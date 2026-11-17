@@ -335,3 +335,4 @@ from . import test_host_reboot
 from . import test_host_reboot_queue
 from . import test_first_steps
 from . import test_local_path
+from . import test_cloud_app_access
