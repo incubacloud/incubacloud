@@ -361,6 +361,10 @@ describe("HostHardeningModal, mounted", () => {
         const asked = [];
         patchWithCleanup(rpc, {
             _rpc(url, params) {
+                if (!url.startsWith("/cloud/")) {
+                    // The mock environment's own requests (the mail store).
+                    return super._rpc(url, params);
+                }
                 if (url !== "/cloud/preflight_host_hardening") {
                     return Promise.reject(new Error(`unexpected request to ${url}`));
                 }
@@ -477,6 +481,10 @@ describe("HostHardeningModal, mounted", () => {
                     asked.trusts.push(params);
                     trusted = !!trustAnswer.ok;
                     return Promise.resolve(trustAnswer);
+                }
+                if (!url.startsWith("/cloud/")) {
+                    // The mock environment's own requests (the mail store).
+                    return super._rpc(url, params);
                 }
                 if (url !== "/cloud/preflight_host_hardening") {
                     return Promise.reject(new Error(`unexpected request to ${url}`));

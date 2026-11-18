@@ -1750,18 +1750,6 @@ msgstr ""
 "%(alert)s. Resuélvala en Alertas y el despliegue empezará solo."
 
 #. module: incubacloud
-#. odoo-javascript
-#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
-msgid "A hardening job is already running for this host."
-msgstr "Ya hay un trabajo de hardening en ejecución para este host."
-
-#. module: incubacloud
-#. odoo-javascript
-#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
-msgid "A hardening job is already waiting in this host's queue."
-msgstr "Ya hay un trabajo de hardening esperando en la cola de este host."
-
-#. module: incubacloud
 #. odoo-python
 #: code:addons/incubacloud/models/cloud_job.py:0
 msgid ""
@@ -2591,13 +2579,6 @@ msgid "Apply & Resolve"
 msgstr "Aplicar y resolver"
 
 #. module: incubacloud
-#. odoo-javascript
-#: code:addons/incubacloud/static/src/components/host_detail/host_detail.xml:0
-#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
-msgid "Apply Hardening"
-msgstr "Aplicar hardening"
-
-#. module: incubacloud
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_job_type__apply_to
 msgid "Apply To"
 msgstr "Aplicar a"
@@ -2613,21 +2594,6 @@ msgstr "Aplicar lista blanca"
 #: code:addons/incubacloud/static/src/components/host_detail/host_detail.xml:0
 msgid "Apply Whitelist on Host"
 msgstr "Aplicar lista blanca en el host"
-
-#. module: incubacloud
-#. odoo-javascript
-#: code:addons/incubacloud/static/src/components/host_detail/host_detail.xml:0
-msgid ""
-"Apply hardening (Ubuntu 22.04+ or Debian 12+ with root or passwordless sudo)"
-msgstr ""
-"Aplicar hardening (Ubuntu 22.04+ o Debian 12+ con root o sudo sin "
-"contraseña)"
-
-#. module: incubacloud
-#. odoo-javascript
-#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
-msgid "Apply hardening to"
-msgstr "¿Aplicar hardening a"
 
 #. module: incubacloud
 #. odoo-javascript
@@ -6829,12 +6795,6 @@ msgid "Failed to purge audit logs"
 msgstr "Falló al purgar los logs de auditoría"
 
 #. module: incubacloud
-#. odoo-javascript
-#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.js:0
-msgid "Failed to queue hardening."
-msgstr "No se pudo encolar el hardening."
-
-#. module: incubacloud
 #. odoo-python
 #: code:addons/incubacloud/controllers/_data_load/_routes_crud.py:0
 msgid "Failed to queue the central deployment"
@@ -6909,18 +6869,13 @@ msgstr "Fallo al enviar mensaje de prueba"
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/host_detail/host_detail.js:0
-msgid "Failed to start full setup."
-msgstr "Error al iniciar configuración completa."
-
-#. module: incubacloud
-#. odoo-javascript
-#: code:addons/incubacloud/static/src/components/host_detail/host_detail.js:0
 msgid "Failed to start host check."
 msgstr "Error al iniciar verificación del host."
 
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/host_detail/host_detail.js:0
+#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.js:0
 msgid "Failed to trust SSH host key."
 msgstr "Falló al confiar en la clave SSH del host."
 
@@ -7226,12 +7181,6 @@ msgstr "Copia congelada hasta"
 #: model:ir.model.fields.selection,name:incubacloud.selection__cloud_instance_backup__backup_type__full
 msgid "Full"
 msgstr "Completo"
-
-#. module: incubacloud
-#. odoo-javascript
-#: code:addons/incubacloud/static/src/components/host_detail/host_detail.xml:0
-msgid "Full Setup"
-msgstr "Configuración completa"
 
 #. module: incubacloud
 #: model:ir.model.fields,help:incubacloud.field_cloud_instance_repo__url
@@ -7669,12 +7618,6 @@ msgid ""
 msgstr ""
 "Repositorio de la solicitud: owner/repo en GitHub, la ruta del proyecto en "
 "GitLab."
-
-#. module: incubacloud
-#. odoo-javascript
-#: code:addons/incubacloud/static/src/components/host_detail/host_detail.xml:0
-msgid "Full setup"
-msgstr "Configuración completa"
 
 #. module: incubacloud
 #. odoo-javascript
@@ -8963,54 +8906,9 @@ msgid "Hardened at"
 msgstr "Endurecido el"
 
 #. module: incubacloud
-#. odoo-javascript
-#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
-msgid "Hardening + Full Setup"
-msgstr "Hardening + configuración completa"
-
-#. module: incubacloud
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_host__hardening_recipe
 msgid "Hardening Recipe"
 msgstr "Receta de hardening"
-
-#. module: incubacloud
-#. odoo-javascript
-#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
-msgid ""
-"Hardening installs an in-host security recipe: a\n"
-"                            non-root operator user, SSH on a rotated port with root\n"
-"                            login disabled at the end, nftables, fail2ban, sysctl,\n"
-"                            unattended-upgrades (security patches; when one needs a\n"
-"                            restart, the panel restarts the server inside its restart\n"
-"                            window, once nothing of the panel runs there), a hardened\n"
-"                            Docker daemon, journald limits and auditd. It needs Ubuntu 22.04+ or Debian 12+\n"
-"                            with root or passwordless sudo. Re-runs are idempotent\n"
-"                            and skip steps that already match."
-msgstr ""
-"El hardening instala en el host una receta de seguridad: un usuario operador"
-" sin privilegios de root, SSH en un puerto rotado con el acceso de root "
-"desactivado al final, nftables, fail2ban, sysctl, unattended-upgrades "
-"(parches de seguridad; cuando uno necesita un reinicio, el panel reinicia el"
-" servidor dentro de su ventana de reinicio, cuando no hay nada del panel en "
-"marcha en él), un daemon de Docker endurecido, límites de journald y auditd."
-" Requiere Ubuntu 22.04+ o Debian 12+ con root o sudo sin contraseña. "
-"Repetirlo es idempotente y omite los pasos que ya están al día."
-
-#. module: incubacloud
-#. odoo-javascript
-#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
-msgid ""
-"Hardening it is optional: you can also apply it\n"
-"                                    later from the host's action bar."
-msgstr ""
-"El hardening es opcional: también puede aplicarlo más tarde desde la barra "
-"de acciones del host."
-
-#. module: incubacloud
-#. odoo-javascript
-#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
-msgid "Hardening only"
-msgstr "Solo hardening"
 
 #. module: incubacloud
 #: model:ir.model.fields,help:incubacloud.field_cloud_instance__rebuild_fingerprint
@@ -9155,90 +9053,12 @@ msgstr "Host"
 
 #. module: incubacloud
 #. odoo-python
-#: code:addons/incubacloud/models/cloud_host_posture.py:0
-msgid ""
-"Host %(host)s answers connections made straight to its address, although it "
-"is set to accept only traffic through its trusted proxies: asked for "
-"%(name)s at %(ip)s on port %(port)s, it answered \"%(answer)s\". Whoever "
-"runs the hosts can close it from the host page: check that the proxy ranges "
-"are applied to it, then Re-apply Hardening, which lets only those ranges in "
-"on ports 80 and 443, and Push Trusted Proxy Settings."
-msgstr ""
-"El host %(host)s responde a conexiones hechas directamente a su dirección, "
-"aunque está configurado para aceptar solo tráfico de sus proxies de "
-"confianza: al pedirle %(name)s en %(ip)s por el puerto %(port)s, respondió "
-"«%(answer)s». Puede cerrarlo quien administre los hosts, desde la ficha del "
-"host: comprobar que se le aplican los rangos de proxy y después «Volver a "
-"aplicar hardening», que solo deja entrar esos rangos por los puertos 80 y "
-"443, y «Enviar ajustes de proxies de confianza»."
-
-#. module: incubacloud
-#. odoo-python
 #: code:addons/incubacloud/models/cloud_instance.py:0
 msgid ""
 "Host %(host)s is archived. Pick another host to revive this instance on."
 msgstr ""
 "El host %(host)s está archivado. Elija otro host en el que revivir esta "
 "instancia."
-
-#. module: incubacloud
-#. odoo-python
-#: code:addons/incubacloud/models/cloud_host_posture.py:0
-msgid ""
-"Host %(host)s is set to accept only traffic through its trusted proxies, but"
-" its firewall was last hardened to let anybody in on ports 80 and 443, so "
-"its address bypasses the CDN. Whoever runs the hosts can close it from the "
-"host page with Re-apply Hardening."
-msgstr ""
-"El host %(host)s está configurado para aceptar solo tráfico de sus proxies "
-"de confianza, pero su último hardening dejó el cortafuegos abierto a "
-"cualquiera en los puertos 80 y 443, así que su dirección permite saltarse la"
-" CDN. Quien administre los hosts puede cerrarlo desde la ficha del host con "
-"«Volver a aplicar hardening»."
-
-#. module: incubacloud
-#. odoo-python
-#: code:addons/incubacloud/models/cloud_host_posture.py:0
-msgid ""
-"Host %(host)s no longer accepts only traffic through its trusted proxies, "
-"but its firewall still lets only them in on ports 80 and 443, so visitors "
-"reaching it directly get no answer. Whoever runs the hosts can open it from "
-"the host page with Re-apply Hardening."
-msgstr ""
-"El host %(host)s ya no acepta solo tráfico de sus proxies de confianza, pero"
-" su cortafuegos sigue dejando entrar solo a ellos por los puertos 80 y 443, "
-"así que quien llega directamente no obtiene respuesta. Quien administre los "
-"hosts puede abrirlo desde la ficha del host con «Volver a aplicar "
-"hardening»."
-
-#. module: incubacloud
-#. odoo-python
-#: code:addons/incubacloud/models/cloud_host_posture.py:0
-msgid ""
-"Host %(host)s was hardened before the panel recorded which hardening it "
-"applied, so what its firewall and security settings hold now is unknown, and"
-" the changes made to the recipe since may be missing. Whoever runs the hosts"
-" can bring it up to date from the host page with Re-apply Hardening."
-msgstr ""
-"El host %(host)s se endureció antes de que el panel registrara qué hardening"
-" le aplicaba, así que no se sabe qué tienen ahora su cortafuegos y sus "
-"ajustes de seguridad, y pueden faltarle los cambios hechos desde entonces en"
-" la receta. Quien administre los hosts puede ponerlo al día desde la ficha "
-"del host con «Volver a aplicar hardening»."
-
-#. module: incubacloud
-#. odoo-python
-#: code:addons/incubacloud/models/cloud_host_posture.py:0
-msgid ""
-"Host %(host)s was hardened with an older recipe (%(applied)s) than the one "
-"this panel ships (%(current)s), so the changes made since are not on it. "
-"Whoever runs the hosts can bring it up to date from the host page with Re-"
-"apply Hardening."
-msgstr ""
-"El host %(host)s se endureció con una receta anterior (%(applied)s) a la que"
-" trae este panel (%(current)s), así que no tiene los cambios hechos desde "
-"entonces. Quien administre los hosts puede ponerlo al día desde la ficha del"
-" host con «Volver a aplicar hardening»."
 
 #. module: incubacloud
 #. odoo-python
@@ -10429,16 +10249,6 @@ msgstr "Es primario"
 #: code:addons/incubacloud/static/src/utils/job_queue.js:0
 msgid "It is a step of a chain: the rest of its chain is cancelled with it."
 msgstr "Es un paso de una cadena: con él se cancela el resto de su cadena."
-
-#. module: incubacloud
-#. odoo-javascript
-#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
-msgid ""
-"It is added to this server's allowed SSH IPs\n"
-"                                        and kept on later runs."
-msgstr ""
-"Se añade a las IPs SSH permitidas de este servidor y se conserva en las "
-"siguientes ejecuciones."
 
 #. module: incubacloud
 #. odoo-python
@@ -14191,19 +14001,6 @@ msgstr "Carga JSON recibida de GitHub."
 
 #. module: incubacloud
 #. odoo-javascript
-#: code:addons/incubacloud/static/src/components/host_detail/host_detail.xml:0
-msgid "Re-apply Hardening"
-msgstr "Volver a aplicar hardening"
-
-#. module: incubacloud
-#. odoo-javascript
-#: code:addons/incubacloud/static/src/components/host_detail/host_detail.xml:0
-msgid "Re-apply hardening (idempotent: re-runs are non-disruptive)"
-msgstr ""
-"Volver a aplicar hardening (idempotente: repetirlo no interrumpe nada)"
-
-#. module: incubacloud
-#. odoo-javascript
 #: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
 msgid "Re-runs are non-disruptive."
 msgstr "Repetirlo no interrumpe nada."
@@ -14446,17 +14243,6 @@ msgstr ""
 #: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
 msgid "Recommended for backups up to 2 GB"
 msgstr "Recomendado para backups de hasta 2 GB"
-
-#. module: incubacloud
-#. odoo-javascript
-#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
-msgid ""
-"Recommended order: hardening before Full Setup, so the tools Full Setup "
-"installs land in the new user's home, not root's."
-msgstr ""
-"Orden recomendado: hardening antes de la configuración completa, para que "
-"las herramientas que esta instala queden en el home del nuevo usuario y no "
-"en el de root."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -15669,12 +15455,6 @@ msgstr "Guarde el destino primero para empezar a medir el consumo."
 
 #. module: incubacloud
 #. odoo-javascript
-#: code:addons/incubacloud/static/src/components/host_detail/host_detail.js:0
-msgid "Save your changes first: the hardening reads the saved values."
-msgstr "Guarde antes sus cambios: el hardening lee los valores guardados."
-
-#. module: incubacloud
-#. odoo-javascript
 #: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
 msgid ""
 "Saved configuration differs from what the last deploy shipped. Rebuild to "
@@ -15682,17 +15462,6 @@ msgid ""
 msgstr ""
 "La configuración guardada difiere de lo que envió el último despliegue. "
 "Reconstruya para aplicarla."
-
-#. module: incubacloud
-#. odoo-javascript
-#: code:addons/incubacloud/static/src/components/host_detail/host_detail.xml:0
-msgid ""
-"Saved host configuration differs from what the last full setup shipped. Re-"
-"run full setup to apply it."
-msgstr ""
-"La configuración guardada del host difiere de lo que envió la última "
-"preparación completa. Vuelva a ejecutar la preparación completa para "
-"aplicarla."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -16900,12 +16669,6 @@ msgid "The series of .copier-answers.yml is not understood: %s."
 msgstr "La serie de .copier-answers.yml no se entiende: %s."
 
 #. module: incubacloud
-#. odoo-javascript
-#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
-msgid "The SSH host key is not trusted yet."
-msgstr "La clave SSH del host aún no es de confianza."
-
-#. module: incubacloud
 #. odoo-python
 #: code:addons/incubacloud/controllers/connect.py:0
 msgid "The Telegram bot token can be %(max)s characters at most."
@@ -16941,27 +16704,6 @@ msgstr ""
 "La copia archivada de %(name)s no está disponible en %(path)s (%(state)s), "
 "así que revivirla dejaría una instancia vacía. Revise el almacenamiento "
 "antes de reintentarlo."
-
-#. module: incubacloud
-#. odoo-python
-#: code:addons/incubacloud/models/observability_central_executor.py:0
-msgid ""
-"The central's host has no direct port applied. Set the port on the host and "
-"press Full Setup."
-msgstr ""
-"El host de la central no tiene puerto directo aplicado. Indique el puerto en"
-" el host y pulse «Configuración completa»."
-
-#. module: incubacloud
-#. odoo-python
-#: code:addons/incubacloud/models/observability_central_executor.py:0
-msgid ""
-"Full Setup has not been run on this server: run it and enable observability "
-"again."
-msgstr ""
-"A este servidor no se le ha hecho la Configuración completa: pulse "
-"«Configuración completa» en el servidor y vuelva a activar la "
-"observabilidad."
 
 #. module: incubacloud
 #: model:ir.model.fields,help:incubacloud.field_cloud_host__metrics_egress_ip
@@ -17199,18 +16941,6 @@ msgstr ""
 "El host descarga el archivo por su cuenta, así que nada queda limitado por "
 "su conexión ni por la nuestra. Se aceptan enlaces con usuario y contraseña; "
 "la contraseña se guarda cifrada y no se vuelve a mostrar."
-
-#. module: incubacloud
-#. odoo-javascript
-#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
-msgid ""
-"The host firewall then accepts only SSH, HTTP and\n"
-"                                    HTTPS: a service installed directly on this server,\n"
-"                                    outside Docker, stops being reachable from outside."
-msgstr ""
-"A partir de entonces el cortafuegos del host solo acepta SSH, HTTP y HTTPS: "
-"un servicio instalado directamente en este servidor, fuera de Docker, deja "
-"de ser accesible desde fuera."
 
 #. module: incubacloud
 #. odoo-python
@@ -17550,16 +17280,6 @@ msgid ""
 msgstr ""
 "Los scopes de este token no se han leído de GitLab, así que se trata como "
 "uno que puede escribir. Use Probar conexión para leerlos."
-
-#. module: incubacloud
-#. odoo-javascript
-#: code:addons/incubacloud/static/src/components/host_detail/host_detail.xml:0
-msgid ""
-"The security recipe has not been applied to this host from the panel. Apply "
-"Hardening installs it; it is optional."
-msgstr ""
-"La receta de seguridad no se ha aplicado a este host desde el panel. "
-"«Aplicar hardening» la instala; es opcional."
 
 #. module: incubacloud
 #. odoo-python
@@ -25773,48 +25493,6 @@ msgid "Server %(name)s is left %(state)s: check it by hand."
 msgstr "El servidor %(name)s queda en estado %(state)s: revíselo a mano."
 
 #. module: incubacloud
-#. odoo-python
-#: code:addons/incubacloud/models/cloud_host_panel_address.py:0
-msgid ""
-"This panel's outgoing address changed from %(old)s to %(new)s. These hosts "
-"let SSH in only from a list without the new address, or from one edited "
-"since they last applied it, so the panel may no longer reach them: "
-"%(hosts)s. First check %(new)s against Odoo.sh's email or the project's page "
-"on Odoo.sh: this notice proves nothing by itself. Then, on each, let it in "
-"from your provider's console and run 'Apply Hardening' from the panel, which "
-"keeps the address it comes from (RB-41). The panel changes no host by "
-"itself."
-msgstr ""
-"La dirección de salida de este panel cambió de %(old)s a %(new)s. Estos "
-"hosts solo admiten SSH desde una lista que no incluye la dirección nueva, o "
-"desde una editada después de la última vez que la aplicaron, así que puede "
-"que el panel ya no llegue a ellos: %(hosts)s. Antes, compruebe %(new)s con "
-"el correo de Odoo.sh o con la página del proyecto en Odoo.sh: este aviso no "
-"prueba nada por sí solo. Después, en cada uno, admítala desde la consola de "
-"su proveedor y ejecute 'Aplicar hardening' desde el panel, que conserva la "
-"dirección desde la que se conecta (RB-41). El panel no cambia ningún host "
-"por sí solo."
-
-#. module: incubacloud
-#. odoo-python
-#: code:addons/incubacloud/models/cloud_host_panel_address.py:0
-msgid ""
-"This panel's outgoing address changed from %(old)s to an address it was not "
-"told. These hosts let SSH in only from a list, so the panel may no longer "
-"reach them: %(hosts)s. Find the new address in Odoo.sh's email or on the "
-"project's page on Odoo.sh, let it in on each from your provider's console, "
-"then run 'Apply Hardening' from the panel, which keeps the address it comes "
-"from (RB-41). The panel changes no host by itself."
-msgstr ""
-"La dirección de salida de este panel cambió de %(old)s a una dirección que "
-"no se le indicó. Estos hosts solo admiten SSH desde una lista, así que puede "
-"que el panel ya no llegue a ellos: %(hosts)s. Busque la dirección nueva en "
-"el correo de Odoo.sh o en la página del proyecto en Odoo.sh, admítala en "
-"cada uno desde la consola de su proveedor y después ejecute 'Aplicar "
-"hardening' desde el panel, que conserva la dirección desde la que se conecta "
-"(RB-41). El panel no cambia ningún host por sí solo."
-
-#. module: incubacloud
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_host__ssh_allowlist_unconfirmed
 msgid "SSH List Edited Since Applied"
 msgstr "Lista SSH editada desde que se aplicó"
@@ -29391,3 +29069,397 @@ msgstr "Cuando lo cree, confirme aquí la clave del servidor."
 #: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.xml:0
 msgid "Save to generate the key, then add it to the server."
 msgstr "Guarde para generar la clave y luego añádala al servidor."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/_data_load/_routes_crud.py:0
+msgid ""
+"This panel could not read the server's SSH key (%(error)s). Check that the "
+"server is on and that its address and port are right."
+msgstr ""
+"Este panel no pudo leer la clave SSH del servidor (%(error)s). Compruebe que"
+" el servidor está encendido y que su dirección y su puerto son correctos."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_host.py:0
+msgid ""
+"Hardening needs Ubuntu %(ubuntu)s or Debian %(debian)s or later, and this "
+"server runs %(system)s."
+msgstr ""
+"El hardening requiere Ubuntu %(ubuntu)s o Debian %(debian)s o posterior, y "
+"este servidor ejecuta %(system)s."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_host.py:0
+msgid ""
+"Hardening needs root or passwordless sudo, and the user this panel connects "
+"as (%(user)s) has neither."
+msgstr ""
+"El hardening requiere root o sudo sin contraseña, y el usuario con el que se"
+" conecta este panel (%(user)s) no tiene ninguno de los dos."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_host.py:0
+msgid ""
+"This panel could not ask the server which system it runs (%(error)s). The "
+"hardening checks it again before it changes anything."
+msgstr ""
+"Este panel no pudo preguntar al servidor qué sistema ejecuta (%(error)s). El"
+" hardening lo vuelve a comprobar antes de cambiar nada."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_host.py:0
+msgid "a system it cannot name"
+msgstr "un sistema que no sabe nombrar"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_host_panel_address.py:0
+msgid ""
+"This panel's outgoing address changed from %(old)s to %(new)s. These hosts "
+"let SSH in only from a list without the new address, or from one edited "
+"since they last applied it, so the panel may no longer reach them: "
+"%(hosts)s. First check %(new)s against Odoo.sh's email or the project's page"
+" on Odoo.sh: this notice proves nothing by itself. Then, on each, let it in "
+"from your provider's console and run Prepare server, with the hardening, "
+"from the panel, which keeps the address it comes from (RB-41). The panel "
+"changes no host by itself."
+msgstr ""
+"La dirección de salida de este panel cambió de %(old)s a %(new)s. Estos "
+"hosts solo admiten SSH desde una lista que no incluye la dirección nueva, o "
+"desde una editada después de la última vez que la aplicaron, así que puede "
+"que el panel ya no llegue a ellos: %(hosts)s. Antes, compruebe %(new)s con "
+"el correo de Odoo.sh o con la página del proyecto en Odoo.sh: este aviso no "
+"prueba nada por sí solo. Después, en cada uno, admítala desde la consola de "
+"su proveedor y ejecute «Preparar servidor», con el hardening, desde el "
+"panel, que conserva la dirección desde la que se conecta (RB-41). El panel "
+"no cambia ningún host por sí solo."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_host_panel_address.py:0
+msgid ""
+"This panel's outgoing address changed from %(old)s to an address it was not "
+"told. These hosts let SSH in only from a list, so the panel may no longer "
+"reach them: %(hosts)s. Find the new address in Odoo.sh's email or on the "
+"project's page on Odoo.sh, let it in on each from your provider's console, "
+"then run Prepare server, with the hardening, from the panel, which keeps the"
+" address it comes from (RB-41). The panel changes no host by itself."
+msgstr ""
+"La dirección de salida de este panel cambió de %(old)s a una dirección que "
+"no se le indicó. Estos hosts solo admiten SSH desde una lista, así que puede"
+" que el panel ya no llegue a ellos: %(hosts)s. Busque la dirección nueva en "
+"el correo de Odoo.sh o en la página del proyecto en Odoo.sh, admítala en "
+"cada uno desde la consola de su proveedor y después ejecute «Preparar "
+"servidor», con el hardening, desde el panel, que conserva la dirección desde"
+" la que se conecta (RB-41). El panel no cambia ningún host por sí solo."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_host_posture.py:0
+msgid ""
+"Host %(host)s answers connections made straight to its address, although it "
+"is set to accept only traffic through its trusted proxies: asked for "
+"%(name)s at %(ip)s on port %(port)s, it answered \"%(answer)s\". Whoever "
+"runs the hosts can close it from the host page: check that the proxy ranges "
+"are applied to it, then Prepare server, its hardening ticked, which lets "
+"only those ranges in on ports 80 and 443, and Push Trusted Proxy Settings."
+msgstr ""
+"El host %(host)s responde a conexiones hechas directamente a su dirección, "
+"aunque está configurado para aceptar solo tráfico de sus proxies de "
+"confianza: al pedirle %(name)s en %(ip)s por el puerto %(port)s, respondió "
+"«%(answer)s». Puede cerrarlo quien administre los hosts, desde la ficha del "
+"host: comprobar que se le aplican los rangos de proxy y después «Preparar "
+"servidor», con el hardening marcado, que solo deja entrar esos rangos por "
+"los puertos 80 y 443, y «Enviar ajustes de proxies de confianza»."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_host_posture.py:0
+msgid ""
+"Host %(host)s is set to accept only traffic through its trusted proxies, but"
+" its firewall was last hardened to let anybody in on ports 80 and 443, so "
+"its address bypasses the CDN. Whoever runs the hosts can close it from the "
+"host page with Prepare server, its hardening ticked."
+msgstr ""
+"El host %(host)s está configurado para aceptar solo tráfico de sus proxies "
+"de confianza, pero su último hardening dejó el cortafuegos abierto a "
+"cualquiera en los puertos 80 y 443, así que su dirección permite saltarse la"
+" CDN. Quien administre los hosts puede cerrarlo desde la ficha del host con "
+"«Preparar servidor», con el hardening marcado."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_host_posture.py:0
+msgid ""
+"Host %(host)s no longer accepts only traffic through its trusted proxies, "
+"but its firewall still lets only them in on ports 80 and 443, so visitors "
+"reaching it directly get no answer. Whoever runs the hosts can open it from "
+"the host page with Prepare server, its hardening ticked."
+msgstr ""
+"El host %(host)s ya no acepta solo tráfico de sus proxies de confianza, pero"
+" su cortafuegos sigue dejando entrar solo a ellos por los puertos 80 y 443, "
+"así que quien llega directamente no obtiene respuesta. Quien administre los "
+"hosts puede abrirlo desde la ficha del host con «Preparar servidor», con el "
+"hardening marcado."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_host_posture.py:0
+msgid ""
+"Host %(host)s was hardened before the panel recorded which hardening it "
+"applied, so what its firewall and security settings hold now is unknown, and"
+" the changes made to the recipe since may be missing. Whoever runs the hosts"
+" can bring it up to date from the host page with Prepare server, its "
+"hardening ticked."
+msgstr ""
+"El host %(host)s se endureció antes de que el panel registrara qué hardening"
+" le aplicaba, así que no se sabe qué tienen ahora su cortafuegos y sus "
+"ajustes de seguridad, y pueden faltarle los cambios hechos desde entonces en"
+" la receta. Quien administre los hosts puede ponerlo al día desde la ficha "
+"del host con «Preparar servidor», con el hardening marcado."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_host_posture.py:0
+msgid ""
+"Host %(host)s was hardened with an older recipe (%(applied)s) than the one "
+"this panel ships (%(current)s), so the changes made since are not on it. "
+"Whoever runs the hosts can bring it up to date from the host page with "
+"Prepare server, its hardening ticked."
+msgstr ""
+"El host %(host)s se endureció con una receta anterior (%(applied)s) a la que"
+" trae este panel (%(current)s), así que no tiene los cambios hechos desde "
+"entonces. Quien administre los hosts puede ponerlo al día desde la ficha del"
+" host con «Preparar servidor», con el hardening marcado."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/observability_central_executor.py:0
+msgid ""
+"Full Setup has not been run on this server: run Prepare server on its page "
+"and enable observability again."
+msgstr ""
+"A este servidor no se le ha hecho la configuración completa: pulse «Preparar"
+" servidor» en su página y vuelva a activar la observabilidad."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/observability_central_executor.py:0
+msgid ""
+"The central's host has no direct port applied. Set the port on the host and "
+"press Prepare server."
+msgstr ""
+"El host de la central no tiene puerto directo aplicado. Indique el puerto en"
+" el host y pulse «Preparar servidor»."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_detail/host_detail.js:0
+msgid "Save your changes first: preparing the server reads the saved values."
+msgstr ""
+"Guarde antes sus cambios: la preparación del servidor lee los valores "
+"guardados."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_detail/host_detail.xml:0
+msgid "Harden the server and run its Full Setup"
+msgstr "Aplicar el hardening al servidor y hacer su configuración completa"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_detail/host_detail.xml:0
+#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
+msgid "Prepare server"
+msgstr "Preparar servidor"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_detail/host_detail.xml:0
+msgid ""
+"Saved host configuration differs from what the last full setup shipped. "
+"Prepare server applies it."
+msgstr ""
+"La configuración guardada del host difiere de lo que envió la última "
+"configuración completa. «Preparar servidor» la aplica."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_detail/host_detail.xml:0
+msgid ""
+"The security recipe has not been applied to this host from the panel. "
+"Prepare server applies it, with Harden the server ticked."
+msgstr ""
+"La receta de seguridad no se ha aplicado a este host desde el panel. "
+"«Preparar servidor» la aplica, con «Aplicar el hardening al servidor» "
+"marcado."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.js:0
+msgid "Failed to queue the preparation."
+msgstr "No se pudo encolar la preparación."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
+msgid ""
+"An in-host security recipe: a non-root operator user,\n"
+"                                SSH on a rotated port with root login disabled at the\n"
+"                                end, nftables, fail2ban, sysctl, unattended-upgrades\n"
+"                                (security patches; when one needs a restart, the panel\n"
+"                                restarts the server inside its restart window, once\n"
+"                                nothing of the panel runs there), a hardened Docker\n"
+"                                daemon, journald limits and auditd. It needs Ubuntu\n"
+"                                22.04+ or Debian 12+ with root or passwordless sudo."
+msgstr ""
+"Una receta de seguridad en el host: un usuario operador sin privilegios de "
+"root, SSH en un puerto rotado con el acceso de root desactivado al final, "
+"nftables, fail2ban, sysctl, unattended-upgrades (parches de seguridad; "
+"cuando uno necesita un reinicio, el panel reinicia el servidor dentro de su "
+"ventana de reinicio, cuando no hay nada del panel en marcha en él), un "
+"daemon de Docker endurecido, límites de journald y auditd. Requiere Ubuntu "
+"22.04+ o Debian 12+ con root o sudo sin contraseña."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
+msgid ""
+"Both steps are idempotent: on a server already prepared\n"
+"                            they skip what already matches."
+msgstr ""
+"Los dos pasos son idempotentes: en un servidor ya preparado omiten lo que ya"
+" está al día."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
+msgid "Check it against the one your provider shows."
+msgstr "Compruébela con la que muestra su proveedor."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
+msgid ""
+"Checks the system and the free disk, installs git,\n"
+"                                Docker, Docker Compose, copier, invoke and pre-commit,\n"
+"                                deploys the Traefik proxy and writes the whitelist."
+msgstr ""
+"Comprueba el sistema y el disco libre, instala git, Docker, Docker Compose, "
+"copier, invoke y pre-commit, despliega el proxy Traefik y escribe la lista "
+"blanca."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
+msgid "First, trust the server's SSH key."
+msgstr "Primero, confíe en la clave SSH del servidor."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
+msgid "Full Setup."
+msgstr "Configuración completa."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
+msgid "Harden the server (recommended)"
+msgstr "Aplicar el hardening al servidor (recomendado)"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
+msgid "Hardening."
+msgstr "Hardening."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
+msgid ""
+"It is added to this server's allowed SSH IPs\n"
+"                                            and kept on later runs."
+msgstr ""
+"Se añade a las IPs SSH permitidas de este servidor y se conserva en las "
+"siguientes ejecuciones."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
+msgid "Only Full Setup runs."
+msgstr "Solo se hace la configuración completa."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
+msgid "Prepare"
+msgstr "Preparar"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
+msgid ""
+"Prepare it now, or later with Prepare server in\n"
+"                                    the host's action bar."
+msgstr ""
+"Prepárelo ahora, o más tarde con «Preparar servidor» en la barra de acciones"
+" del host."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
+msgid ""
+"Preparing the server makes it ready for instances, in\n"
+"                            this order:"
+msgstr "Preparar el servidor lo deja listo para instancias, en este orden:"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
+msgid ""
+"The host firewall then accepts only SSH, HTTP and\n"
+"                                        HTTPS: a service installed directly on this server,\n"
+"                                        outside Docker, stops being reachable from outside."
+msgstr ""
+"A partir de entonces el cortafuegos del host solo acepta SSH, HTTP y HTTPS: "
+"un servicio instalado directamente en este servidor, fuera de Docker, deja "
+"de ser accesible desde fuera."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
+msgid ""
+"The server keeps its root login, SSH on its\n"
+"                                    current port and no firewall from the panel."
+msgstr ""
+"El servidor conserva el acceso de root, SSH en su puerto actual y ningún "
+"cortafuegos del panel."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
+msgid "The server presents this key:"
+msgstr "El servidor presenta esta clave:"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
+msgid "This server is already being prepared."
+msgstr "Este servidor ya se está preparando."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
+msgid "This server's preparation is already waiting in its queue."
+msgstr "La preparación de este servidor ya espera en su cola."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
+msgid "Trust and continue"
+msgstr "Confiar y continuar"
