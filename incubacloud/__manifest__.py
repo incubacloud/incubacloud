@@ -145,6 +145,7 @@ S3 backups, GitHub webhook integration, and a full OWL single-page application.
             # The templates of the components a test mounts or reads.
             "incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml",
             "incubacloud/static/src/components/host_detail/host_detail.xml",
+            "incubacloud/static/src/components/host_degraded_band/host_degraded_band.xml",
             "incubacloud/static/src/components/git_providers_tab/git_providers_tab.xml",
             "incubacloud/static/src/components/repo_editor/repo_editor.xml",
             "incubacloud/static/src/components/ic_menu/ic_menu.xml",

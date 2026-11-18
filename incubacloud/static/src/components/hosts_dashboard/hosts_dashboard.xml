@@ -72,10 +72,17 @@
                             <div class="ic-host-card-head">
                                 <span class="rl-rname" t-esc="host.name"/>
                                 <span class="rl-rspacer"/>
-                                <span t-att-class="'rl-sb ' + host.status">
+                                <span t-att-class="'rl-sb ' + host.status"
+                                      t-att-data-reason="degradedReason(host) or null">
                                     <span class="rl-d"/><t t-esc="statusLabel(host.status)"/>
                                 </span>
                             </div>
+                            <!-- The pill's reason: a tip on hover (its
+                                 data-reason), this line where there is no
+                                 hover or no room, and read after the pill by
+                                 a screen reader. -->
+                            <div t-if="degradedReason(host)" class="ic-host-degraded-why"
+                                 t-esc="degradedReason(host)"/>
 
                             <!-- Meta: ip · cores · ram · region -->
                             <div class="rl-rmeta ic-host-card-meta">

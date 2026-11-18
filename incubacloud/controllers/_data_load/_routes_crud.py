@@ -444,6 +444,11 @@ class CrudMixin:
                             lambda a: a.state == 'active'
                         )
                     ],
+                    # What the card's "Degraded" pill says it is short of.
+                    'degraded_causes': (
+                        host._degraded_causes()
+                        if host.status == 'degraded' else []
+                    ),
                 }
                 for host in hosts
             ],
@@ -918,6 +923,15 @@ class CrudMixin:
                 host.hardened_at.isoformat() if host.hardened_at else ''
             ),
             'config_dirty': host.config_dirty,
+            # Why it is short of disk or of tools, for the band under the
+            # header, and whether its preparation is queued or running,
+            # which the band's Docker Prune waits for.
+            'degraded_causes': host._degraded_causes(),
+            'preparing': bool(request.env['cloud.job'].sudo().search_count([
+                ('host_id', '=', host.id),
+                ('job_type_id.code', 'in', ('host_hardening', 'full_setup')),
+                ('state', 'in', request.env['cloud.job']._active_states),
+            ])),
             'template_drift': host.template_drift,
             'template_drift_details': host.template_drift_details or '',
             'wildcard_domain': host.wildcard_domain or '',
