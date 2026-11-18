@@ -915,6 +915,7 @@ class DeployInstanceExecutor(
         inst = self._inst()
         # sudo: executor is trusted; secret fields are restricted to managers.
         bb = inst.effective_backup_backend.sudo()
+        keys = bb._secrets_for_server(inst)
         # Each line through ``compose_env_line``: the backup service reads
         # this file as its ``env_file``, where a line break, or a value
         # that opens with a quote, would start a variable of its own.
@@ -929,16 +930,16 @@ class DeployInstanceExecutor(
             lines.append(
                 "OPTIONS_EXTRA=--metadata-sync-mode partial --full-if-older-than 1W"
             )
-        elif bb.s3_access_key_id:
-            lines.append(compose_env_line("AWS_ACCESS_KEY_ID", bb.s3_access_key_id))
+        elif keys.access_key_id:
+            lines.append(compose_env_line("AWS_ACCESS_KEY_ID", keys.access_key_id))
         if bb.backend_type == "s3":
-            if bb.s3_secret_access_key:
+            if keys.secret_access_key:
                 lines.append(
-                    compose_env_line("AWS_SECRET_ACCESS_KEY", bb.s3_secret_access_key)
+                    compose_env_line("AWS_SECRET_ACCESS_KEY", keys.secret_access_key)
                 )
-            if bb.s3_endpoint_url:
-                lines.append(compose_env_line("AWS_ENDPOINT_URL", bb.s3_endpoint_url))
-        lines.append(compose_env_line("PASSPHRASE", bb.passphrase or ""))
+            if keys.endpoint_url:
+                lines.append(compose_env_line("AWS_ENDPOINT_URL", keys.endpoint_url))
+        lines.append(compose_env_line("PASSPHRASE", keys.passphrase))
         # What applies is the override's (``_backup_deletion_job``): the
         # template's own ``JOB_800_WHAT`` sits in the service's
         # ``environment:``, which wins over this file. The line stays so
@@ -3063,6 +3064,29 @@ class DeployInstanceExecutor(
             ),)
         return (("Remove the backup SSH directory", f"rm -rf {path}"),)
 
+    def _write_backup_env_step(self, d):
+        """Return the step that puts ``.docker/backup.env`` in place, or removes it.
+
+        With backups on, the file staged by ``before_execute``
+        (``_backup_env_content``). Without them, on a production, whose
+        build strips the ``backup`` service then, whatever an earlier build
+        left goes: the destination's keys and passphrase would stay on the
+        server with no service reading them (a spare, a plan without
+        backups, a destination taken away). Not on another environment,
+        whose compose may still name the file.
+
+        :param str d: the instance directory
+        :rtype: tuple
+        """
+        if not self._backup_enabled() and self._inst().environment == "production":
+            return ("Write backup.env", f"rm -f {d}/.docker/backup.env")
+        return (
+            "Write backup.env",
+            f"f={self._tmp('backup.env')};"
+            f' [ -f "$f" ] &&'
+            f' mv "$f" {d}/.docker/backup.env || true',
+        )
+
     def _write_extra_env_step(self, d):
         """Return the steps moving the staged addon files into place.
 
@@ -3279,13 +3303,8 @@ class DeployInstanceExecutor(
 
         cmds += [
             # 3. Overwrite backup.env with ours (adds AWS_ENDPOINT_URL if set;
-            #    copier's version lacks it). No-op if no backup backend.
-            (
-                "Write backup.env",
-                f"f={self._tmp('backup.env')};"
-                f' [ -f "$f" ] &&'
-                f' mv "$f" {d}/.docker/backup.env || true',
-            ),
+            #    copier's version lacks it), or remove it without backups.
+            self._write_backup_env_step(d),
             *self._relay_oauth_file_step(d),
             *self._write_extra_env_step(d),
             # 3b. Write docker-compose.override.yml: resource limits,

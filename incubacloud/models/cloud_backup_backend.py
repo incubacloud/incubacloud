@@ -5,6 +5,7 @@ import ipaddress
 import logging
 import secrets
 import stat
+from collections import namedtuple
 from datetime import timedelta
 from urllib.parse import urlparse
 
@@ -65,6 +66,14 @@ _SFTP_LISTING_CAP = 10000
 
 #: Seconds a whole SFTP operation of the panel may take.
 _SFTP_OPERATION_TIMEOUT = 60
+
+
+#: What a server is given of a destination (``_secrets_for_server``).
+BackupServerSecrets = namedtuple(
+    "BackupServerSecrets",
+    "access_key_id secret_access_key endpoint_url passphrase "
+    "sftp_private_key sftp_known_hosts",
+)
 
 
 class SftpUnreachable(Exception):
@@ -160,6 +169,15 @@ class CloudBackupBackend(models.Model):
         string="Encryption Passphrase",
         groups="incubacloud.group_cloud_manager",
         help="Auto-generated if left blank. Used as PASSPHRASE inside the backup container.",
+    )
+    never_sent_to_servers = fields.Boolean(
+        string="Never Sent to Servers",
+        copy=False,
+        help="Its keys and passphrase stay in this panel: no server is "
+        "given them, so no instance can back up to it, nor purge its "
+        "copies from its server (``_secrets_for_server``). For a "
+        "destination whose copies only this panel's own machine may "
+        "reach. Set and cleared by the platform only.",
     )
 
     # ── Docker image ────────────────────────────────────────────────────────
@@ -995,6 +1013,13 @@ class CloudBackupBackend(models.Model):
         """
         if self.env.su:
             return
+        if "never_sent_to_servers" in vals:
+            # Cleared by a person, the keys of a destination kept off the
+            # servers would reach them on the next build.
+            raise UserError(_(
+                "Never Sent to Servers is set and cleared by the platform "
+                "only."
+            ))
         refused = sorted(set(vals) & set(_SFTP_SERVER_FIELDS))
         if refused:
             raise UserError(_(
@@ -1220,6 +1245,70 @@ class CloudBackupBackend(models.Model):
             "public": hashlib.sha256(public.encode()).hexdigest() if public else "",
             "host_key": self.sftp_host_key_fingerprint or "",
         }
+
+    # ── What a server is given ─────────────────────────────────────────────
+
+    def _secrets_for_server(self, instance):
+        """Return the credentials of this destination a server of *instance* gets.
+
+        The one place they leave the panel for a server: the backup
+        service's ``backup.env`` and copier answers, the SFTP key files,
+        the recovery agent's ``pitr.env``, and the environments of the
+        purges of an archived copy and of a recovery archive switched off.
+        Each refusal fails the job before anything reaches the server.
+
+        Refused for a destination that is never sent to servers
+        (``never_sent_to_servers``), and for what a module refuses
+        (``_check_secrets_recipient``).
+
+        :param instance: the ``cloud.instance`` whose server is given them
+        :return: the S3 keys and endpoint, the passphrase and the SFTP key
+            files, each ``""`` when the destination has none, all of them
+            on an empty recordset (no destination: nothing to give)
+        :rtype: BackupServerSecrets
+        :raise UserError: when the destination may not reach that server
+        """
+        if not self:
+            return BackupServerSecrets("", "", "", "", "", "")
+        self.ensure_one()
+        # sudo: the secret fields are restricted to managers; the callers
+        # are the platform's builds and purges.
+        backend = self.sudo()
+        if backend.never_sent_to_servers:
+            raise UserError(_(
+                "The backup destination %(name)s is never sent to servers: "
+                "%(instance)s cannot back up to it, nor have its copies "
+                "purged from its server. Give the instance another "
+                "destination; what this one holds is emptied from the "
+                "panel's own machine.",
+                name=backend.name, instance=instance.name,
+            ))
+        backend._check_secrets_recipient(instance)
+        try:
+            sftp_key = backend.sftp_private_key or ""
+        except ValueError:
+            # Unreadable (another Fernet key): the SFTP callers refuse an
+            # empty key in their own words.
+            sftp_key = ""
+        return BackupServerSecrets(
+            access_key_id=backend.s3_access_key_id or "",
+            secret_access_key=backend.s3_secret_access_key or "",
+            endpoint_url=backend.s3_endpoint_url or "",
+            passphrase=backend.passphrase or "",
+            sftp_private_key=sftp_key,
+            sftp_known_hosts=backend.sftp_known_hosts or "",
+        )
+
+    def _check_secrets_recipient(self, instance):
+        """Hook: refuse to give this destination's credentials to *instance*.
+
+        Core gives them to any instance that resolves to the destination.
+        A module that ties destinations to their owners overrides it.
+
+        :param instance: the ``cloud.instance`` whose server would get them
+        :raise UserError: when it may not
+        """
+        self.ensure_one()
 
     # ── Effective alert threshold ──────────────────────────────────────────
 

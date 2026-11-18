@@ -197,18 +197,17 @@ class PurgeArchivedBackupsExecutor(AbstractSSHExecutor):
         since = inst._backup_purge_since(dst)
         if since:
             lines.append(env_line("PURGE_SINCE", since))
+        keys = backend._secrets_for_server(inst)
         if backend.backend_type == "sftp":
             # The key and the trusted server key travel as files of their
             # own (``_sftp_files``), mounted where the program reads them.
             return "\n".join(lines) + "\n"
-        if backend.s3_access_key_id:
-            lines.append(env_line("AWS_ACCESS_KEY_ID", backend.s3_access_key_id))
-        if backend.s3_secret_access_key:
-            lines.append(
-                env_line("AWS_SECRET_ACCESS_KEY", backend.s3_secret_access_key)
-            )
-        if backend.s3_endpoint_url:
-            lines.append(env_line("AWS_ENDPOINT_URL", backend.s3_endpoint_url))
+        if keys.access_key_id:
+            lines.append(env_line("AWS_ACCESS_KEY_ID", keys.access_key_id))
+        if keys.secret_access_key:
+            lines.append(env_line("AWS_SECRET_ACCESS_KEY", keys.secret_access_key))
+        if keys.endpoint_url:
+            lines.append(env_line("AWS_ENDPOINT_URL", keys.endpoint_url))
         return "\n".join(lines) + "\n"
 
     async def before_execute(self, transport):
@@ -266,16 +265,17 @@ class PurgeArchivedBackupsExecutor(AbstractSSHExecutor):
                     "%(path)s is not one instance's folder: nothing was deleted.",
                     path=dst,
                 ))
-        if not backend.sftp_known_hosts or not backend.sftp_private_key:
+        keys = backend._secrets_for_server(self._inst())
+        if not keys.sftp_known_hosts or not keys.sftp_private_key:
             raise UserError(_(
                 "Confirm the SFTP server's key on the backup destination "
                 "%(name)s: nothing was deleted.",
                 name=backend.name,
             ))
-        key = backend.sftp_private_key
+        key = keys.sftp_private_key
         return {
             self._job_path(SFTP_KEY_NAME): key if key.endswith("\n") else key + "\n",
-            self._job_path(SFTP_KNOWN_HOSTS_NAME): backend.sftp_known_hosts.strip() + "\n",
+            self._job_path(SFTP_KNOWN_HOSTS_NAME): keys.sftp_known_hosts.strip() + "\n",
         }
 
     def _refuse_shared_prefix(self):

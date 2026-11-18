@@ -6,6 +6,37 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.237] — unreleased
+
+One place hands a backup destination's keys to a server, and a destination
+can be kept off the servers. The update adds a column on backup destinations
+and has no data migration.
+
+### Security
+
+- **A backup destination's keys reach a server through one method.**
+  The backup service's `backup.env` and copier answers, the SFTP key files,
+  the recovery agent's `pitr.env`, and the purges of an archived copy and of
+  a recovery archive switched off all ask
+  `cloud.backup.backend._secrets_for_server(instance)`. A module that ties
+  destinations to owners refuses there what it must
+  (`_check_secrets_recipient`).
+- **Never sent to servers.** A destination with `never_sent_to_servers`
+  gives its keys and passphrase to no server: a deploy, rebuild or purge
+  that would need them fails before it reaches the host, saying why. Set and
+  cleared by the platform only.
+- **No backup keys left on a production without backups.** A deploy or
+  rebuild of a production whose backups are off removes the
+  `.docker/backup.env` an earlier build left, as it strips the service.
+
+### Added
+
+- **A recovery archive can adopt another destination.**
+  `cloud.instance._pitr_adopt_destination()` records the prefix and
+  destination the instance resolves to now, without `pitr_prefix_changed`,
+  and starts the window from nothing; it returns the prefix it left, for the
+  caller that empties it.
+
 ## [1.0.236] — unreleased
 
 Ansible jobs run on a panel on Odoo.sh, a playbook ends before the

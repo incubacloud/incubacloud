@@ -1451,6 +1451,7 @@ class CloudInstance(models.Model):
             "whitelisted_hosts_devel": [],
         }
         if has_backup and bb:
+            keys = bb._secrets_for_server(inst)
             answers.update(
                 {
                     "backup_dst": inst.instance_backup_dst or "",
@@ -1464,13 +1465,13 @@ class CloudInstance(models.Model):
                     "backup_smtp_report_success": bb.smtp_report_success,
                     "backup_deletion": bb.retention_owner == "cron",
                     "backup_tz": _yaml_dq_escape(bb.backup_tz or "UTC"),
-                    "backup_passphrase": bb.passphrase or "",
+                    "backup_passphrase": keys.passphrase,
                 }
             )
             if bb.backend_type == "s3":
                 answers.update({
-                    "backup_aws_access_key_id": bb.s3_access_key_id or "",
-                    "backup_aws_secret_access_key": bb.s3_secret_access_key or "",
+                    "backup_aws_access_key_id": keys.access_key_id,
+                    "backup_aws_secret_access_key": keys.secret_access_key,
                 })
         return answers
 
@@ -2288,16 +2289,14 @@ class CloudInstance(models.Model):
         bb = self._backup_sftp_backend()
         if not bb:
             return {}
-        if not bb.sftp_host_key_fingerprint or not bb.sftp_known_hosts:
+        keys = bb._secrets_for_server(self)
+        if not bb.sftp_host_key_fingerprint or not keys.sftp_known_hosts:
             raise UserError(_(
                 "Confirm the SFTP server's key on the backup destination "
                 "%(name)s: read it, compare it and trust it, then try again.",
                 name=bb.name,
             ))
-        try:
-            key = bb.sftp_private_key or ""
-        except ValueError:
-            key = ""
+        key = keys.sftp_private_key
         if not key:
             raise UserError(_(
                 "The SFTP key of the backup destination %(name)s cannot be "
@@ -2325,7 +2324,7 @@ class CloudInstance(models.Model):
             ))
         return {
             sftp_dst.SSH_KEY_FILE: key if key.endswith("\n") else key + "\n",
-            sftp_dst.SSH_KNOWN_HOSTS_FILE: bb.sftp_known_hosts.strip() + "\n",
+            sftp_dst.SSH_KNOWN_HOSTS_FILE: keys.sftp_known_hosts.strip() + "\n",
             sftp_dst.SSH_CONFIG_FILE: sftp_dst.SSH_CONFIG,
         }
 
