@@ -1,8 +1,8 @@
 """The recovery agent's keys come through the one method, and an archive adopts.
 
 ``pitr.env`` and the purge of an archive switched off read their keys from
-``cloud.backup.backend._secrets_for_server``: a destination never sent to
-servers refuses both. ``_pitr_adopt_destination`` takes the destination an
+``cloud.backup.backend._secrets_for_server``: what a module refuses in
+``_check_secrets_recipient`` refuses both. ``_pitr_adopt_destination`` takes the destination an
 instance resolves to now as its archive's, so the rebuild that follows says
 nothing (``pitr_prefix_changed``), and starts the window from nothing.
 """
@@ -29,10 +29,19 @@ class TestTheAgentAsksTheOneMethod(_PitrCase):
             "pitr_enabled": True, "pitr_state": "ok", "pitr_cluster_id": "7698",
         })
 
+    def _refused(self):
+        """Have the recipient hook refuse every instance, as a module would.
+
+        :return: the patcher, used as a context manager
+        """
+        return patch.object(
+            type(self.backend), "_check_secrets_recipient", autospec=True,
+            side_effect=UserError("refused by the hook"),
+        )
+
     def test_pitr_env_is_refused(self):
         self.assertIn("AWS_SECRET_ACCESS_KEY=SK\n", self.inst._pitr_env())
-        self.backend.sudo().never_sent_to_servers = True
-        with self.assertRaisesRegex(UserError, "never sent"):
+        with self._refused(), self.assertRaisesRegex(UserError, "refused by the hook"):
             self.inst._pitr_env()
 
     def test_the_purge_of_an_archive_switched_off_is_refused(self):
@@ -42,12 +51,11 @@ class TestTheAgentAsksTheOneMethod(_PitrCase):
             "pitr_off_at": now - timedelta(days=20),
             "pitr_purge_at": now - timedelta(days=1),
         })
-        self.backend.sudo().never_sent_to_servers = True
         executor = self._executor(
             ex.PitrPurgeExecutor, "pitr_purge",
             payload={"before": fields.Datetime.to_string(now - timedelta(days=20))},
         )
-        with self.assertRaisesRegex(UserError, "never sent"):
+        with self._refused(), self.assertRaisesRegex(UserError, "refused by the hook"):
             executor._env_content()
 
 

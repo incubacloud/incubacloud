@@ -170,15 +170,6 @@ class CloudBackupBackend(models.Model):
         groups="incubacloud.group_cloud_manager",
         help="Auto-generated if left blank. Used as PASSPHRASE inside the backup container.",
     )
-    never_sent_to_servers = fields.Boolean(
-        string="Never Sent to Servers",
-        copy=False,
-        help="Its keys and passphrase stay in this panel: no server is "
-        "given them, so no instance can back up to it, nor purge its "
-        "copies from its server (``_secrets_for_server``). For a "
-        "destination whose copies only this panel's own machine may "
-        "reach. Set and cleared by the platform only.",
-    )
 
     # ── Docker image ────────────────────────────────────────────────────────
 
@@ -1013,13 +1004,6 @@ class CloudBackupBackend(models.Model):
         """
         if self.env.su:
             return
-        if "never_sent_to_servers" in vals:
-            # Cleared by a person, the keys of a destination kept off the
-            # servers would reach them on the next build.
-            raise UserError(_(
-                "Never Sent to Servers is set and cleared by the platform "
-                "only."
-            ))
         refused = sorted(set(vals) & set(_SFTP_SERVER_FIELDS))
         if refused:
             raise UserError(_(
@@ -1257,9 +1241,7 @@ class CloudBackupBackend(models.Model):
         purges of an archived copy and of a recovery archive switched off.
         Each refusal fails the job before anything reaches the server.
 
-        Refused for a destination that is never sent to servers
-        (``never_sent_to_servers``), and for what a module refuses
-        (``_check_secrets_recipient``).
+        Refused for what a module refuses (``_check_secrets_recipient``).
 
         :param instance: the ``cloud.instance`` whose server is given them
         :return: the S3 keys and endpoint, the passphrase and the SFTP key
@@ -1274,15 +1256,6 @@ class CloudBackupBackend(models.Model):
         # sudo: the secret fields are restricted to managers; the callers
         # are the platform's builds and purges.
         backend = self.sudo()
-        if backend.never_sent_to_servers:
-            raise UserError(_(
-                "The backup destination %(name)s is never sent to servers: "
-                "%(instance)s cannot back up to it, nor have its copies "
-                "purged from its server. Give the instance another "
-                "destination; what this one holds is emptied from the "
-                "panel's own machine.",
-                name=backend.name, instance=instance.name,
-            ))
         backend._check_secrets_recipient(instance)
         try:
             sftp_key = backend.sftp_private_key or ""
