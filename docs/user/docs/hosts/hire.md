@@ -69,7 +69,7 @@ Provisioning takes a couple of minutes end to end:
 1. Create the server at Hetzner.
 2. Generate an SSH keypair and lock SSH to key-only access, firewalled to the
    platform.
-3. Install Docker and Traefik (Full Setup) and harden the host.
+3. Harden the host, then install Docker and Traefik (Full Setup).
 4. Run the health probe.
 
 When the job ends in green, the host shows up in your list, ready for deploys.

@@ -112,7 +112,7 @@ The chain and its key land in `~/certbot/live/odoo.example.com/`:
 **3. Load it on the host.** **Host → Traefik**: paste `fullchain.pem` under
 **Default certificate** and `privkey.pem` under **Default certificate key**,
 and save. The tab then shows the names it covers and when it expires. **Push
-Trusted Proxy Settings** (or **Full Setup**) ships it to the host.
+Trusted Proxy Settings** (or **Prepare server**) ships it to the host.
 
 **4. Switch the domains.** On each instance, **Networking → Domains**, set
 **Certificate** to *Existing certificate* — the row the panel generated

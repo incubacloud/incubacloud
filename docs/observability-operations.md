@@ -1426,7 +1426,7 @@ check. Its error-log scraping now has a better source in the access logs.
   or drops any of them stops every site on the host on the next restart.
   Existing hosts get the Traefik config retrofitted into their stored
   template on upgrade (a minimal merge that leaves customised templates
-  alone), but it only reaches the host on the next *Setup Host* run.
+  alone), but it only reaches the host on the next Full Setup (*Prepare server*).
 - **The remote-write token is a fleet-wide credential, enforced as HTTP
   basic auth.** Single-node VictoriaMetrics has no bearer-token check, so
   the first version — a token written to every host, sent on every push,
