@@ -70,7 +70,9 @@
 
                             <!-- Header: name + status badge -->
                             <div class="ic-host-card-head">
-                                <span class="rl-rname" t-esc="host.name"/>
+                                <!-- The name breaks after each dot first (a break opportunity),
+                                     then anywhere if a label alone is wider than the card. -->
+                                <span class="rl-rname"><t t-foreach="host.name.split('.')" t-as="part" t-key="part_index"><t t-esc="part"/><t t-if="!part_last">.<wbr/></t></t></span>
                                 <span class="rl-rspacer"/>
                                 <span t-att-class="'rl-sb ' + host.status"
                                       t-att-data-reason="degradedReason(host) or false">

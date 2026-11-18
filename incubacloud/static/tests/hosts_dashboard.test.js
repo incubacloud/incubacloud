@@ -464,6 +464,8 @@ describe("HostsDashboard — what a card paints", () => {
         // The whole name stays: it wraps onto more lines, it is not cut.
         expect(name.height).toBeGreaterThan(badge.height * 1.5);
         expect(queryOne(".ic-host-card-head .rl-rname")).toHaveText(long.name);
+        // It offers a break after each dot, so it wraps between its labels.
+        expect(".ic-host-card-head .rl-rname wbr").toHaveCount(3);
         const meta = queryOne(".ic-host-card-meta");
         expect(meta.scrollWidth).not.toBeGreaterThan(meta.clientWidth);
     });
