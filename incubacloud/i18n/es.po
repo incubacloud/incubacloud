@@ -29268,12 +29268,6 @@ msgstr ""
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/host_detail/host_detail.xml:0
-msgid "Harden the server and run its Full Setup"
-msgstr "Aplicar el hardening al servidor y hacer su configuración completa"
-
-#. module: incubacloud
-#. odoo-javascript
-#: code:addons/incubacloud/static/src/components/host_detail/host_detail.xml:0
 #: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
 msgid "Prepare server"
 msgstr "Preparar servidor"
@@ -29325,16 +29319,6 @@ msgstr ""
 "ventana de reinicio, cuando no hay nada del panel en marcha en él), un "
 "daemon de Docker endurecido, límites de journald y auditd. Requiere Ubuntu "
 "22.04+ o Debian 12+ con root o sudo sin contraseña."
-
-#. module: incubacloud
-#. odoo-javascript
-#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
-msgid ""
-"Both steps are idempotent: on a server already prepared\n"
-"                                they skip what already matches."
-msgstr ""
-"Los dos pasos son idempotentes: en un servidor ya preparado omiten lo que ya"
-" está al día."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -29481,3 +29465,61 @@ msgstr "Confiar en la clave SSH de %(host)s"
 #: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
 msgid "Trust the server's SSH key."
 msgstr "Confíe en la clave SSH del servidor."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.js:0
+msgid ""
+"This server is already prepared: only the hardening will be re-applied."
+msgstr ""
+"Este servidor ya está preparado: solo se volverá a aplicar el "
+"endurecimiento."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.js:0
+msgid ""
+"This server is already prepared: with the hardening off, there is nothing to"
+" run."
+msgstr ""
+"Este servidor ya está preparado: sin el endurecimiento no hay nada que "
+"hacer."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.js:0
+msgid ""
+"This server is set up but was never hardened: Full Setup runs again after "
+"the hardening."
+msgstr ""
+"Este servidor está configurado, pero nunca se ha endurecido: después del "
+"endurecimiento se vuelve a hacer la configuración completa."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.js:0
+msgid ""
+"Full Setup runs only where it is needed: on a server not set up yet, not "
+"compatible, with saved settings not applied yet, or hardened for the first "
+"time."
+msgstr ""
+"La configuración completa solo se hace cuando hace falta: en un servidor aún"
+" sin configurar, no compatible, con ajustes guardados sin aplicar o que se "
+"endurece por primera vez."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.js:0
+msgid ""
+"Full Setup restarts the proxy, which cuts every instance on this server for "
+"a few seconds."
+msgstr ""
+"La configuración completa reinicia el proxy, lo que corta todas las "
+"instancias de este servidor durante unos segundos."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_detail/host_detail.xml:0
+msgid "Harden the server, and run its Full Setup where it needs one"
+msgstr ""
+"Endurecer el servidor y hacer su configuración completa si la necesita"
