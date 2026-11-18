@@ -54,7 +54,7 @@ only your office network reaches has a page of its own there:
   notifications (`/cloud/github/webhook`), GitLab's webhooks
   (`/cloud/gitlab/webhook/`, out of any basic authentication: each delivery
   carries its own token) and AI agents that call from their provider's servers
-  (`/mcp`) need it reachable over HTTPS, from the internet or, for a GitLab of
+  (`/cloud/mcp`, or `/mcp` on a panel installed before) need it reachable over HTTPS, from the internet or, for a GitLab of
   your own, from its network; everything else works on an internal network.
 - **The panel's own address:** a hardened host with a list of allowed SSH
   addresses admits the panel by the address its last hardening came from.
@@ -256,7 +256,7 @@ channels = root:3,root.user:2,root.bg:1
 | `limit_time_real_cron` | Default, or `0` | The panel's scheduled checks visit every host in one run ([RB-18](docs/runbooks/RB-18-tune-host-edge-protection.md)). Its default follows `limit_time_real`, which is enough at 3600; `0` removes the limit. |
 | `max_cron_threads` | At least `1` | The panel's scheduled actions start its background work (health checks, metrics), start any job queue left waiting (every 2 minutes) and close the jobs a lost worker left (every 5). With one thread, one that never ends holds them all: a heartbeat service outside the panel can say so ([RB-38](docs/runbooks/RB-38-scheduled-actions-heartbeat.md)). |
 | `proxy_mode` | `True` | Behind a proxy, Odoo then believes its `X-Forwarded-*` headers for the scheme, the host name and the visitor's address. |
-| `db_name` or `dbfilter` | The panel's database, by name | Without a session, Odoo picks a database only when exactly one matches, and the agents' endpoint (`/mcp`) answers 404 otherwise. Filter by name (`db_name`, or `dbfilter = ^<name>$`), not by host name: the job runner calls its own Odoo on `http_interface` and `http_port` (`0.0.0.0:8069` by default), or on `[queue_job] host` and `port` when they are set, with the database in a header, and Odoo checks that name against `dbfilter` with that address as the host, so a filter built on `%h` or `%d` rejects it and no job runs. |
+| `db_name` or `dbfilter` | The panel's database, by name | Without a session, Odoo picks a database only when exactly one matches, and the agents' endpoint (`/cloud/mcp`, `/mcp`) answers 404 otherwise. Filter by name (`db_name`, or `dbfilter = ^<name>$`), not by host name: the job runner calls its own Odoo on `http_interface` and `http_port` (`0.0.0.0:8069` by default), or on `[queue_job] host` and `port` when they are set, with the database in a header, and Odoo checks that name against `dbfilter` with that address as the host, so a filter built on `%h` or `%d` rejects it and no job runs. |
 
 ### Job channels
 

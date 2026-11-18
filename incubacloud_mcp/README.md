@@ -1,7 +1,8 @@
 # IncubaCloud MCP
 
 Lets AI agents (Claude Code, claude.ai, Claude Desktop, Cursor, VS Code,
-Codex…) operate the panel through the Model Context Protocol, at `POST /mcp`,
+Codex…) operate the panel through the Model Context Protocol, at
+`POST /cloud/mcp` (and `/mcp` while no other installed module declares it),
 as the user who connected them.
 
 - **Who:** OAuth access tokens of the configured issuer, or the panel's own

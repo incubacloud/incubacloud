@@ -16,9 +16,22 @@ User guide: [docs.incubacloud.io/agents](https://docs.incubacloud.io/agents/)
 
 ## Endpoint and protocol
 
-`POST /mcp` on the panel's own domain (`type='http'`, `auth='none'`,
-`csrf=False`). One JSON-RPC message per POST — a batch is an invalid
-request — and JSON answers only, never SSE.
+`POST /cloud/mcp` on the panel's own domain (`type='http'`, `auth='none'`,
+`csrf=False`), and `POST /mcp` as its alias. One JSON-RPC message per POST
+— a batch is an invalid request — and JSON answers only, never SSE.
+
+`/mcp` is where the panels installed before `/cloud/mcp` connected their
+agents, and where a panel the master runs still has them (the master sets
+its MCP address). Another MCP server module installed in the same Odoo may
+declare `/mcp` too: Odoo puts two routes with one URL in the routing map in
+the alphabetical order of their modules, and the first one answers. An
+inheritance of `ir.http._generate_routing_rules`
+(`incubacloud_mcp/models/ir_http.py`) leaves out the panel's aliases —
+`/mcp`, `/.well-known/oauth-protected-resource/mcp` and
+`/.well-known/oauth-protected-resource` — that another installed module
+declares, and logs a warning that names it. The map is built again on every
+load of the registry, so the aliases come back once that module is removed.
+`/cloud/mcp` and its document are never left out.
 
 | Request | Answer |
 |---|---|
@@ -55,7 +68,8 @@ sorted by name, lists only the tools the user's role reaches and, on
 
 A credential longer than 8 KB is refused before it is read. Answers: no or
 bad credential 401 (with an issuer:
-`WWW-Authenticate: Bearer resource_metadata="https://<panel>/.well-known/oauth-protected-resource/mcp"`;
+`WWW-Authenticate: Bearer resource_metadata="https://<panel>/.well-known/oauth-protected-resource/cloud/mcp"`,
+the document of the panel's MCP address, at either path;
 without: `Bearer realm="incubacloud-panel"`). A good credential for a user
 who cannot use the panel — not linked yet ("Sign in to the panel once to
 create your user…"), inactive, not internal, no cloud role — 403, with the
@@ -67,18 +81,22 @@ address may be the proxy's, shared by every client, so going over is only
 logged. The request then runs as the user (`request.update_env`, the user's
 language): never as the superuser.
 
+`/.well-known/oauth-protected-resource/cloud/mcp`,
 `/.well-known/oauth-protected-resource/mcp` and
 `/.well-known/oauth-protected-resource` publish RFC 9728's document
 (`resource`, `authorization_servers`, `bearer_methods_supported`,
 `resource_name`) when an issuer and an MCP address are configured, and
-answer 404 otherwise.
+answer 404 otherwise. A path-inserted document answers only for the MCP
+address's own path: with `…/cloud/mcp`, the one of `/mcp` is 404, and the
+other way round (RFC 9728, §3.3). An address on a path neither route has (a
+proxy that maps it) is answered on both.
 
 ## Configuration
 
 | Setting | Where | Notes |
 |---|---|---|
 | Agents' OAuth issuer | Settings → Agents (`cloud.settings.mcp_oauth_issuer`) | An https URL without credentials, query or fragment. Empty: API keys only. Needs an enabled `auth.oauth.provider` with the same `issuer` (with or without its final slash). |
-| MCP address | Settings → Agents (`incubacloud.mcp.resource`) | Canonical form: lower-case scheme and host, no default port, no trailing slash, nothing after the path; a host and a path a shell would not read (letters, digits, `.`, `_`, `-`; `~` and `%` in the path), since *Connect an agent* pastes it into commands. Set at install from `web.base.url` + `/mcp`, never overwritten. On a panel whose settings another panel pushes, it arrives that way and Settings shows it read-only. |
+| MCP address | Settings → Agents (`incubacloud.mcp.resource`) | Canonical form: lower-case scheme and host, no default port, no trailing slash, nothing after the path; a host and a path a shell would not read (letters, digits, `.`, `_`, `-`; `~` and `%` in the path), since *Connect an agent* pastes it into commands. Set at install from `web.base.url` + `/cloud/mcp`, never overwritten: a panel installed before `/cloud/mcp` keeps its `…/mcp`. Where the stored address is `…/mcp` and another installed module answers `/mcp` (`ir.http._mcp_alias_owners`), the panel uses the same origin with `/cloud/mcp`, writing nothing; `/cloud/mcp/config` and `/cloud/mcp/get_settings` return `conflict` (`{alias: module}`), and *Connect an agent* and Settings name the module. On a panel whose settings another panel pushes, it arrives that way and Settings shows it read-only. |
 | Agent calls per user and minute | Settings → Rates (`rate_limit_mcp_user_per_min`) | 120 by default (zero or less falls back to it); counts every tool call of all the user's agents. |
 | HMAC key | `incubacloud.mcp.secret` | 32 random bytes, created at install. Signs session ids and approval states, with a label each. |
 

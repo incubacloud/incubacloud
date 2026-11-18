@@ -137,11 +137,11 @@ client that runs on your own computer, with an API key.
 
 **1. The MCP address.** **Settings → Agents (MCP) → MCP address** is the address
 the *Connect an agent* page puts in its commands. Left empty, it is the panel's
-own address (`web.base.url`) followed by `/mcp`, and Odoo rewrites that address
+own address (`web.base.url`) followed by `/cloud/mcp`, and Odoo rewrites that address
 each time a user with access to Odoo's Settings signs in: it becomes the one in
 that user's browser, `http://localhost:8069` after a sign-in through an SSH
 tunnel, for instance. Set the address your computers use, for example
-`http://192.0.2.10/mcp`; or set `web.base.url` to the panel's address and
+`http://192.0.2.10/cloud/mcp` (`/mcp` on a panel installed before that path); or set `web.base.url` to the panel's address and
 add the system parameter `web.base.url.freeze` with the value `True`, which
 stops the rewrite. Plain `http` is accepted for the MCP. Connecting the GitHub App needs the panel served over HTTPS, with any certificate your browsers trust; over plain HTTP the panel refuses it.
 
@@ -162,7 +162,7 @@ computer. In Claude Desktop, **Settings → Developer → Edit Config** opens
       "command": "npx",
       "args": [
         "mcp-remote",
-        "http://192.0.2.10/mcp",
+        "http://192.0.2.10/cloud/mcp",
         "--allow-http",
         "--header",
         "Authorization:${AUTH}"
@@ -208,7 +208,7 @@ openssl s_client -connect app.odoo.example.com:443 -servername app.odoo.example.
 | What you see | Why, and what to do |
 |---|---|
 | The agent gets `401` | The key is wrong, revoked or expired, or `Bearer ` is missing in `AUTH`. |
-| `404` on `/mcp` | Odoo cannot tell which database the request is for: select the panel's database by name, with `db_name` or `dbfilter = ^<name>$` ([INSTALL.md](https://github.com/incubacloud/incubacloud/blob/19.0/INSTALL.md#the-odoo-settings-that-matter)). |
+| `404` on the MCP address | Odoo cannot tell which database the request is for: select the panel's database by name, with `db_name` or `dbfilter = ^<name>$` ([INSTALL.md](https://github.com/incubacloud/incubacloud/blob/19.0/INSTALL.md#the-odoo-settings-that-matter)). |
 | `mcp-remote` refuses the `http://` address | Add `--allow-http`. |
 | The commands on *Connect an agent* name `localhost:8069` | Set the MCP address (step 1). |
 | A push does not rebuild the instance | Expected without public access: rebuild by hand. |
