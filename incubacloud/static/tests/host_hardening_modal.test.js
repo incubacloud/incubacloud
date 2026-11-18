@@ -360,10 +360,10 @@ describe("HostHardeningModal, mounted", () => {
     function answeringPreflight(fields = {}) {
         const asked = [];
         patchWithCleanup(rpc, {
-            _rpc(url, params) {
+            _rpc(url, params, ...rest) {
                 if (!url.startsWith("/cloud/")) {
                     // The mock environment's own requests (the mail store).
-                    return super._rpc(url, params);
+                    return super._rpc(url, params, ...rest);
                 }
                 if (url !== "/cloud/preflight_host_hardening") {
                     return Promise.reject(new Error(`unexpected request to ${url}`));
@@ -476,7 +476,7 @@ describe("HostHardeningModal, mounted", () => {
         const asked = { trusts: [], preflights: [] };
         let trusted = false;
         patchWithCleanup(rpc, {
-            _rpc(url, params) {
+            _rpc(url, params, ...rest) {
                 if (url === "/cloud/trust_host_key") {
                     asked.trusts.push(params);
                     trusted = !!trustAnswer.ok;
@@ -484,7 +484,7 @@ describe("HostHardeningModal, mounted", () => {
                 }
                 if (!url.startsWith("/cloud/")) {
                     // The mock environment's own requests (the mail store).
-                    return super._rpc(url, params);
+                    return super._rpc(url, params, ...rest);
                 }
                 if (url !== "/cloud/preflight_host_hardening") {
                     return Promise.reject(new Error(`unexpected request to ${url}`));
