@@ -156,10 +156,16 @@ take the hardening (a system other than Ubuntu 22.04+ or Debian 12+, or a user
 without root or passwordless `sudo`), the dialog says why and the box stays
 off: Full Setup runs alone. Watch the log to follow each step.
 
-Both steps are idempotent: running **Prepare server** again on a prepared
-server skips what already matches, so it is also the way to repair a host or
-to apply saved changes. When it ends in green, the host is ready to receive
-instances.
+Full Setup runs only where the server needs it: not set up yet, not
+`Compatible`, with saved changes it has not applied yet, or hardened for the
+first time (the hardening moves the panel's login to the operator user, whose
+home lacks the tools). Full Setup restarts the proxy, which cuts every instance
+on the server for a few seconds; the dialog warns when instances are running.
+On a server already prepared and hardened before, **Prepare server** re-applies
+the hardening alone, which changes only what differs, and the dialog says so;
+with the box unticked there is nothing to run. So it is also the way to repair
+a `Degraded` host or to apply saved changes. When it ends in green, the host is
+ready to receive instances.
 
 ## What Full Setup changes on the host
 
