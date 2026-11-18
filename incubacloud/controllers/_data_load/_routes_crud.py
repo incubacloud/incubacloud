@@ -1162,7 +1162,14 @@ class CrudMixin:
         offered (``cloud.host._ssh_access_preview``).
         ``hardening_before_full_setup`` is why a Full Setup queued alone
         is hardened first all the same, ``''`` when it is not
-        (``cloud.host._hardening_before_full_setup_reason``).
+        (``cloud.host._hardening_before_full_setup_reason``) or when the
+        host is prepared, where nothing is queued without the hardening.
+        ``already_prepared`` says the host is set up, compatible and with
+        no saved configuration left to ship
+        (``cloud.host._already_prepared``): preparing it again runs the
+        hardening alone, if it was hardened before, and nothing without
+        the hardening (``cloud.host._prepare_runs_full_setup``, which
+        ``/cloud/apply_host_hardening`` follows).
 
         With ``check_system``, and the host's key trusted, the server is
         also asked whether the hardening can run on it
@@ -1214,6 +1221,7 @@ class CrudMixin:
             ('state', 'in', Job._active_states),
         ])
         has_key = _has_encrypted(host, 'known_hosts_key')
+        prepared = host._already_prepared()
         result = {
             'ok': True,
             'host_id': host.id,
@@ -1232,8 +1240,12 @@ class CrudMixin:
                 job.state == 'queued' for job in active_preparation
             ),
             'ssh_access': host._ssh_access_preview(client_ip()),
+            'already_prepared': prepared,
+            # A prepared host gets no Full Setup alone: nothing to say
+            # about what would come before one.
             'hardening_before_full_setup': (
-                host._hardening_before_full_setup_reason()
+                '' if prepared
+                else host._hardening_before_full_setup_reason()
             ),
         }
         if check_system and has_key and not peek_key:
@@ -1292,7 +1304,11 @@ class CrudMixin:
 
         ``chain_full_setup`` queues ``host_hardening → full_setup``, the
         order a host that was never set up needs: Full Setup then installs
-        its tools in the hardened user's home instead of root's.
+        its tools in the hardened user's home instead of root's. Only where
+        the host needs that Full Setup (``cloud.host._prepare_runs_full_setup``):
+        on a host prepared and hardened before, Full Setup would only
+        restart the proxy, cutting every instance there for a few seconds,
+        and the hardening is queued alone, whoever asks.
 
         ``allow_ip`` is the asker's own address, ticked in the dialog's
         "Also allow my IP": added to the host's ``allowed_ssh_ips`` first,
@@ -1303,6 +1319,7 @@ class CrudMixin:
 
         :param int host_id: the ``cloud.host`` to harden
         :param bool chain_full_setup: queue Full Setup after the hardening
+            where the host needs it
         :param str allow_ip: the asker's address to allow, or nothing
         :returns: ``{'ok': True, 'job_ids': [...]}`` in execution order,
             with ``allowed_ssh_ips``, the list as stored, when an address
@@ -1322,7 +1339,7 @@ class CrudMixin:
             with request.env.cr.savepoint():
                 if allow_ip:
                     allowed = host._allow_asker_ssh(allow_ip, client_ip())
-                if chain_full_setup:
+                if chain_full_setup and host._prepare_runs_full_setup(True):
                     job_ids = Job.enqueue_chain([
                         {
                             'host_id': host.id,

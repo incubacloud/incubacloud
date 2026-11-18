@@ -1724,6 +1724,94 @@ class TestHostHardeningRoutes(TestCloudDeleteHostRoute):
         _run_after_commit(self.env)
         self.assertEqual(chain.mapped("state"), ["pending", "wait_dependencies"])
 
+    def _prepare(self, **vals):
+        """Make the host set up, compatible and with nothing left to ship.
+
+        :param vals: what to write on top (``hardened``, ``status``…)
+        """
+        host = self.host.sudo()
+        host.write({"status": "compatible", "traefik_deployed": True} | vals)
+        host.applied_config_hash = host._config_snapshot_hash()
+
+    def _chain(self):
+        """Ask for the preparation with its hardening; return the job types."""
+        data = self._call(
+            "cloud_apply_host_hardening",
+            host_id=self.host.id, chain_full_setup=True,
+        )
+        self.assertTrue(data["ok"], data)
+        return self.env["cloud.job"].sudo().browse(
+            data["job_ids"],
+        ).mapped("job_type_id.code")
+
+    def test_a_prepared_host_hardened_before_gets_the_hardening_alone(self):
+        """Full Setup restarts the proxy and cuts every instance there: on a
+        host with nothing for it to do, the chain asked for is the
+        hardening alone, whoever asks (the dialog, the MCP)."""
+        self._prepare(hardened=True)
+        self.assertTrue(self.host._already_prepared())
+        data = self._call("cloud_preflight_host_hardening", host_id=self.host.id)
+        self.assertIs(data["already_prepared"], True)
+        self.assertEqual(self._chain(), ["host_hardening"])
+
+    def _assert_full_setup_follows(self):
+        """Assert the preflight and the route both run Full Setup here."""
+        self.assertFalse(self.host._already_prepared())
+        data = self._call("cloud_preflight_host_hardening", host_id=self.host.id)
+        self.assertIs(data["already_prepared"], False)
+        self.assertEqual(self._chain(), ["host_hardening", "full_setup"])
+
+    def test_a_host_not_set_up_gets_full_setup_after_the_hardening(self):
+        self._prepare(hardened=True, traefik_deployed=False)
+        self._assert_full_setup_follows()
+
+    def test_a_degraded_host_gets_full_setup_after_the_hardening(self):
+        self._prepare(hardened=True, status="degraded")
+        self._assert_full_setup_follows()
+
+    def test_an_unsupported_host_gets_full_setup_after_the_hardening(self):
+        self._prepare(hardened=True, status="unsupported")
+        self._assert_full_setup_follows()
+
+    def test_saved_settings_not_shipped_bring_full_setup_back(self):
+        self._prepare(hardened=True)
+        self.host.sudo().block_direct_access = not self.host.block_direct_access
+        # Anchored to the hash alone, as the page reads it on a fresh cache.
+        self.host.invalidate_recordset(["config_dirty"])
+        self.assertTrue(self.host.config_dirty)
+        self._assert_full_setup_follows()
+
+    def test_a_direct_port_not_published_brings_full_setup_back(self):
+        """Only Full Setup publishes the direct port: one saved and not
+        published is configuration still to ship."""
+        self._prepare(hardened=True, direct_port=9443)
+        self._assert_full_setup_follows()
+
+    def test_a_first_hardening_of_a_prepared_host_brings_full_setup(self):
+        """The first hardening moves the panel's login to the operator
+        user, whose home lacks the tools: Full Setup follows it."""
+        self._prepare(hardened=False)
+        data = self._call("cloud_preflight_host_hardening", host_id=self.host.id)
+        self.assertIs(data["already_prepared"], True)
+        self.assertIs(data["has_hardened_before"], False)
+        self.assertTrue(self.host._prepare_runs_full_setup(True))
+        self.assertFalse(self.host._prepare_runs_full_setup(False))
+        self.assertEqual(self._chain(), ["host_hardening", "full_setup"])
+
+    def test_a_prepared_host_says_nothing_comes_before_a_full_setup(self):
+        """Without the hardening nothing is queued on a prepared host, so
+        an extension's reason for hardening before a Full Setup alone is
+        not said."""
+        self._prepare(hardened=False)
+        with patch.object(
+            CloudHost, "_hardening_before_full_setup_reason", autospec=True,
+            return_value="Hardened first here.",
+        ):
+            data = self._call(
+                "cloud_preflight_host_hardening", host_id=self.host.id,
+            )
+        self.assertEqual(data["hardening_before_full_setup"], "")
+
     def test_preflight_sees_a_hardening_already_queued(self):
         self._call("cloud_apply_host_hardening", host_id=self.host.id)
         data = self._call("cloud_preflight_host_hardening", host_id=self.host.id)

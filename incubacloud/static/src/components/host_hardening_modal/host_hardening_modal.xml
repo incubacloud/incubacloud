@@ -66,17 +66,16 @@
                                     daemon, journald limits and auditd. It needs Ubuntu
                                     22.04+ or Debian 12+ with root or passwordless sudo.
                                 </li>
-                                <li>
+                                <li t-att-class="fullSetupRuns ? '' : 'ic-hm-step-off'">
                                     <strong>Full Setup.</strong>
                                     Checks the system and the free disk, installs git,
                                     Docker, Docker Compose, copier, invoke and pre-commit,
                                     deploys the Traefik proxy and writes the whitelist.
                                 </li>
                             </ol>
-                            <p class="ic-hm-summary">
-                                Both steps are idempotent: on a server already prepared
-                                they skip what already matches.
-                            </p>
+                            <p t-if="!state.preflight.already_prepared"
+                               class="ic-hm-summary ic-hm-full-setup-when"
+                               t-esc="fullSetupWhenText"/>
                         </t>
 
                         <div t-if="onTrustStep" class="rl-sevban warning ic-hm-trust">
@@ -129,6 +128,11 @@
                         <!-- The rest once the key is trusted: who can open
                              SSH, the warnings and the production gate. -->
                         <t t-if="!onTrustStep">
+                            <div t-if="preparedText" class="rl-sevban info ic-hm-prepared">
+                                <span class="rl-si2"><t t-out="env.icon('check', 18)"/></span>
+                                <div t-esc="preparedText"/>
+                            </div>
+
                             <div t-if="sshAccess"
                                  t-att-class="'rl-sevban ic-hm-ssh ' + sshAccessLevel">
                                 <span class="rl-si2"><t t-out="env.icon('key', 18)"/></span>
@@ -163,15 +167,18 @@
                                     </div>
                                 </div>
                             </t>
-                            <t t-if="willHarden and state.preflight.running_instances > 0">
-                                <div class="rl-sevban warning">
+                            <t t-if="interruptsInstances">
+                                <div class="rl-sevban warning ic-hm-interrupt">
                                     <span class="rl-si2"><t t-out="env.icon('alert', 18)"/></span>
                                     <div>
                                         <strong>Running instances may be interrupted.</strong>
-                                        Restarting Docker may briefly interrupt
-                                        <strong><t t-esc="state.preflight.running_instances"/></strong>
-                                        <t t-if="state.preflight.running_instances === 1"> running instance.</t>
-                                        <t t-else=""> running instances.</t>
+                                        <t t-if="willHarden">
+                                            Restarting Docker may briefly interrupt
+                                            <strong><t t-esc="state.preflight.running_instances"/></strong>
+                                            <t t-if="state.preflight.running_instances === 1"> running instance.</t>
+                                            <t t-else=""> running instances.</t>
+                                        </t>
+                                        <t t-if="fullSetupRuns"> <t t-esc="proxyRestartText"/></t>
                                     </div>
                                 </div>
                             </t>
@@ -184,7 +191,7 @@
                                     </div>
                                 </div>
                             </t>
-                            <t t-elif="willHarden and state.preflight.has_hardened_before">
+                            <t t-elif="hardeningOnly">
                                 <div class="rl-sevban info">
                                     <span class="rl-si2"><t t-out="env.icon('check', 18)"/></span>
                                     <div>

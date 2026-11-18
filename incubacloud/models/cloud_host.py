@@ -2345,6 +2345,50 @@ class CloudHost(models.Model):
         self.ensure_one()
         return ""
 
+    def _already_prepared(self):
+        """Say whether this host is prepared, with nothing for Full Setup to do.
+
+        Set up (its proxy deployed), found compatible by its last check,
+        and with no saved configuration that the last Full Setup did not
+        ship: the proxy's (``config_dirty``) and the direct port, which
+        only Full Setup publishes. Full Setup restarts the proxy, which cuts
+        every instance on the host for a few seconds, so "Prepare server"
+        runs it only where this is false
+        (:meth:`_prepare_runs_full_setup`).
+
+        :return: whether the host is prepared
+        :rtype: bool
+        """
+        self.ensure_one()
+        host = self.sudo()
+        return bool(
+            host.status == "compatible"
+            and host.traefik_deployed
+            and not host.config_dirty
+            and (host.direct_port or 0) == (host.direct_port_shipped or 0)
+        )
+
+    def _prepare_runs_full_setup(self, harden):
+        """Say whether "Prepare server" runs Full Setup on this host.
+
+        It does on a host not prepared (:meth:`_already_prepared`), and
+        after the first hardening of one that is: that hardening moves the
+        panel's login to the operator user, whose home lacks the tools a
+        Full Setup run before it installed in the old login's. A host
+        prepared and hardened before gets the hardening alone. The route
+        that queues the preparation decides with this; the dialog says
+        the same from the preflight's ``already_prepared`` and
+        ``has_hardened_before``.
+
+        :param bool harden: whether the hardening runs first
+        :return: whether Full Setup runs
+        :rtype: bool
+        """
+        self.ensure_one()
+        if harden and not self.sudo().hardened:
+            return True
+        return not self._already_prepared()
+
     def _allow_asker_ssh(self, sent, person):
         """Add the asker's own address to ``allowed_ssh_ips``.
 

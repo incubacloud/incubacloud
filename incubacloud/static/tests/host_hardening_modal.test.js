@@ -75,11 +75,19 @@ const PERSON = "81.40.12.7";
  * @param {boolean} [options.harden=true] "Harden the server" as left
  * @param {object} [options.support] the preflight's ``hardening_support``
  * @param {object} [options.orm] the ORM service the dialog queues with
+ * @param {object} [options.preflight] what else the preflight says
  * @returns {object} the stand-in
  */
 function dialog(
     access,
-    { ticked = false, applied = [], harden = true, support = undefined, orm = undefined } = {}
+    {
+        ticked = false,
+        applied = [],
+        harden = true,
+        support = undefined,
+        orm = undefined,
+        preflight = {},
+    } = {}
 ) {
     const comp = Object.create(HostHardeningModal.prototype);
     comp.env = {};
@@ -101,6 +109,7 @@ function dialog(
             has_hardened_before: false,
             ssh_access: access,
             hardening_support: support,
+            ...preflight,
         },
         prodConfirmInput: "",
         submitting: false,
@@ -339,6 +348,51 @@ describe("HostHardeningModal prepares the server", () => {
         expect(comp.fullSetupAlone).toBe(false);
     });
 
+    test("on a server prepared and hardened before, the hardening alone is asked for", async () => {
+        const sent = answeringApply({ ok: true, job_ids: [9] });
+        const { orm, calls } = recordingOrm(33);
+        const comp = dialog(access("panel_only"), {
+            orm,
+            preflight: { already_prepared: true, has_hardened_before: true },
+        });
+        expect(comp.fullSetupRuns).toBe(false);
+        expect(comp.hardeningOnly).toBe(true);
+        expect(comp.canSubmit).toBe(true);
+        await comp.prepare();
+        expect(sent).toEqual([{ host_id: 7, chain_full_setup: false }]);
+        expect(calls).toEqual([]);
+    });
+
+    test("on a prepared server, unticked, nothing is queued", async () => {
+        const sent = answeringApply({ ok: true, job_ids: [9] });
+        const { orm, calls } = recordingOrm(34);
+        const comp = dialog(access("panel_only"), {
+            orm,
+            harden: false,
+            preflight: { already_prepared: true, has_hardened_before: true },
+        });
+        expect(comp.nothingToRun).toBe(true);
+        expect(comp.fullSetupAlone).toBe(false);
+        expect(comp.canSubmit).toBe(false);
+        await comp.prepare();
+        expect(sent).toEqual([]);
+        expect(calls).toEqual([]);
+    });
+
+    test("the first hardening of a prepared server brings Full Setup after it", async () => {
+        const sent = answeringApply({ ok: true, job_ids: [9, 10] });
+        const comp = dialog(access("panel_only"), {
+            preflight: { already_prepared: true, has_hardened_before: false },
+        });
+        expect(comp.fullSetupRuns).toBe(true);
+        expect(comp.hardeningOnly).toBe(false);
+        await comp.prepare();
+        expect(sent).toEqual([{ host_id: 7, chain_full_setup: true }]);
+        // Unticked, the prepared server has nothing to run.
+        comp.state.harden = false;
+        expect(comp.nothingToRun).toBe(true);
+    });
+
     test("a server that could not be asked keeps the hardening ticked", () => {
         const support = { state: "unknown", system: "", reason: "timeout" };
         const comp = dialog(access("panel_only"), { support });
@@ -478,6 +532,54 @@ describe("HostHardeningModal, mounted", () => {
         expect(".ic-hm-harden-reason").toHaveText(reason);
         expect(".ic-hm-ssh").toHaveCount(0);
         expect(".ic-modal__footer .rl-btn-primary").toBeEnabled();
+    });
+
+    test("a prepared server says only the hardening is re-applied", async () => {
+        answeringPreflight({ already_prepared: true, running_instances: 3 });
+        await mountDialog();
+        await waitFor(".ic-hm-prepared");
+        expect(".ic-hm-prepared").toHaveText(
+            "This server is already prepared: only the hardening will be re-applied."
+        );
+        expect(".ic-hm-steps li:last-child").toHaveClass("ic-hm-step-off");
+        expect(".ic-hm-full-setup-when").toHaveCount(0);
+        // No proxy restart: Docker's own is the only one said.
+        expect(".ic-hm-interrupt").toHaveText(/Restarting Docker may briefly interrupt/);
+        expect(".ic-hm-interrupt").not.toHaveText(/restarts the proxy/);
+        expect(".ic-modal__footer .rl-btn-primary").toBeEnabled();
+    });
+
+    test("a prepared server, unticked, has nothing to run and the button is off", async () => {
+        answeringPreflight({ already_prepared: true });
+        await mountDialog();
+        await waitFor("input.ic-hm-harden-input");
+        await click("input.ic-hm-harden-input");
+        await animationFrame();
+        expect(".ic-hm-prepared").toHaveText(
+            "This server is already prepared: with the hardening off, there is nothing to run."
+        );
+        expect(".ic-hm-step-off").toHaveCount(2);
+        expect(".ic-hm-harden-note").toHaveCount(0);
+        expect(".ic-modal__footer .rl-btn-primary").not.toBeEnabled();
+    });
+
+    test("where Full Setup runs on a server with instances, the proxy restart is said", async () => {
+        answeringPreflight({ running_instances: 2 });
+        await mountDialog();
+        await waitFor("input.ic-hm-harden-input");
+        expect(".ic-hm-full-setup-when").toHaveText(
+            "Full Setup runs only where it is needed: on a server not set up yet, not " +
+                "compatible, with saved settings not applied yet, or hardened for the " +
+                "first time."
+        );
+        expect(".ic-hm-prepared").toHaveCount(0);
+        // Unticked, Full Setup alone still cuts the instances: said too.
+        await click("input.ic-hm-harden-input");
+        await animationFrame();
+        expect(".ic-hm-interrupt").toHaveText(
+            "Running instances may be interrupted. Full Setup restarts the proxy, which " +
+                "cuts every instance on this server for a few seconds."
+        );
     });
 
     test("a host running production asks for its name first", async () => {
