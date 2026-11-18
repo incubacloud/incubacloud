@@ -36,7 +36,6 @@
 import { Component, markup, useState, onWillStart } from "@odoo/owl";
 import { rpc } from "@web/core/network/rpc";
 import { _t } from "@web/core/l10n/translation";
-import { useService } from "@web/core/utils/hooks";
 import { announceJob } from "../../utils/job_queue";
 
 export class HostHardeningModal extends Component {
@@ -66,7 +65,6 @@ export class HostHardeningModal extends Component {
             trusting: false,
             trustError: "",
         });
-        this.orm = useService("orm");
         onWillStart(() => this._loadPreflight());
     }
 
@@ -357,7 +355,10 @@ export class HostHardeningModal extends Component {
         this.state.submitting = true;
         try {
             if (!this.willHarden) {
-                const jobId = await this.orm.call(
+                // The ORM service, read when needed: the dialog needs no
+                // service to open.
+                const orm = this.orm || this.env.services.orm;
+                const jobId = await orm.call(
                     'cloud.job', 'enqueue', [this.props.hostId, false, 'full_setup'],
                 );
                 await announceJob(this.env.toast, jobId);
