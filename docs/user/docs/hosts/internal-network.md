@@ -141,7 +141,7 @@ own address (`web.base.url`) followed by `/cloud/mcp`, and Odoo rewrites that ad
 each time a user with access to Odoo's Settings signs in: it becomes the one in
 that user's browser, `http://localhost:8069` after a sign-in through an SSH
 tunnel, for instance. Set the address your computers use, for example
-`http://192.0.2.10/cloud/mcp` (`/mcp` on a panel installed before that path); or set `web.base.url` to the panel's address and
+`http://192.0.2.10/cloud/mcp`; or set `web.base.url` to the panel's address and
 add the system parameter `web.base.url.freeze` with the value `True`, which
 stops the rewrite. Plain `http` is accepted for the MCP. Connecting the GitHub App needs the panel served over HTTPS, with any certificate your browsers trust; over plain HTTP the panel refuses it.
 

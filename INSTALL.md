@@ -54,7 +54,7 @@ only your office network reaches has a page of its own there:
   notifications (`/cloud/github/webhook`), GitLab's webhooks
   (`/cloud/gitlab/webhook/`, out of any basic authentication: each delivery
   carries its own token) and AI agents that call from their provider's servers
-  (`/cloud/mcp`, or `/mcp` on a panel installed before) need it reachable over HTTPS, from the internet or, for a GitLab of
+  (`/cloud/mcp`, and `/mcp` for the agents connected to it before) need it reachable over HTTPS, from the internet or, for a GitLab of
   your own, from its network; everything else works on an internal network.
 - **The panel's own address:** a hardened host with a list of allowed SSH
   addresses admits the panel by the address its last hardening came from.

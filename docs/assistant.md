@@ -95,7 +95,7 @@ tool runs, with the mark that audit rows and jobs read (`VIA_REQUEST_ATTR`). The
 role check, schema, secret filter, confirmation, savepoint, audit. The call context
 names the version `assistant`, which no MCP client can declare, and the principal's
 credential is the conversation (`assistant:<id>`). The routes a tool reaches limit by
-user; their limits by address (`/mcp`, `/health`) are not in play.
+user; their limits by address (`/cloud/mcp`, `/health`) are not in play.
 
 ## Confirmations
 
