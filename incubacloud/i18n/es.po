@@ -5984,6 +5984,9 @@ msgid "Display Order"
 msgstr "Orden de visualización"
 
 #. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_degraded_band/host_degraded_band.xml:0
+#: code:addons/incubacloud/static/src/components/host_detail/host_detail.js:0
 #: model:cloud.job.type,name:incubacloud.docker_prune
 msgid "Docker Prune"
 msgstr "Limpiar Docker"
@@ -6822,7 +6825,7 @@ msgstr "No se pudo encolar el despliegue de la central"
 #. odoo-python
 #: code:addons/incubacloud/controllers/_data_load/_routes_crud.py:0
 msgid "Failed to queue the hardening"
-msgstr "No se pudo encolar el hardening"
+msgstr "No se pudo encolar el endurecimiento"
 
 #. module: incubacloud
 #. odoo-javascript
@@ -8910,7 +8913,7 @@ msgstr ""
 #. module: incubacloud
 #: model:cloud.job.type,name:incubacloud.host_hardening
 msgid "Harden Host"
-msgstr "Aplicar hardening al host"
+msgstr "Endurecer el host"
 
 #. module: incubacloud
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_host__hardened
@@ -14063,8 +14066,8 @@ msgid ""
 "Reaches the host with Push Trusted Proxy Settings or Full Setup. Clear the "
 "certificate to remove both."
 msgstr ""
-"Llega al host con «Push Trusted Proxy Settings» o «Configuración completa». "
-"Vacíe el certificado para quitar ambos."
+"Llega al host con «Enviar ajustes de proxies de confianza» o con la "
+"configuración completa. Vacíe el certificado para quitar ambos."
 
 #. module: incubacloud
 #: model:cloud.job.type,name:incubacloud.read_last_login
@@ -18309,9 +18312,9 @@ msgid ""
 "Traefik on this host is still running the previous list; use Push Trusted "
 "Proxy Settings, or a full setup run, to ship it."
 msgstr ""
-"El Traefik de este anfitrión sigue ejecutando la lista anterior; use Enviar "
-"ajustes de proxy de confianza, o una configuración completa del anfitrión, "
-"para enviarla."
+"El Traefik de este host sigue ejecutando la lista anterior; use «Enviar "
+"ajustes de proxies de confianza», o una configuración completa, para "
+"enviarla."
 
 #. module: incubacloud
 #: model:cloud.job.type,action_confirm:incubacloud.push_trusted_proxies
@@ -25709,7 +25712,7 @@ msgstr ""
 "Las direcciones de la CDN las comparten todos sus clientes; solo el "
 "certificado de cliente de su zona distingue su tráfico. Deje vacía la "
 "autoridad del certificado para aceptar cualquier conexión que deje pasar el "
-"firewall; se aplica con «Configuración completa» o «Enviar ajustes de "
+"firewall; se aplica con la configuración completa o con «Enviar ajustes de "
 "proxies de confianza»."
 
 #. module: incubacloud
@@ -25777,8 +25780,8 @@ msgid ""
 " replaces it."
 msgstr ""
 "El límite de tasa de conexiones HTTP lo aplica el firewall del host a partir"
-" de la próxima ejecución del hardening. Detrás de una CDN no se aplica: lo "
-"sustituye la lista de direcciones de la CDN."
+" del próximo endurecimiento. Detrás de una CDN no se aplica: lo sustituye la"
+" lista de direcciones de la CDN."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -29375,8 +29378,8 @@ msgid ""
 "Hardening needs Ubuntu %(ubuntu)s or Debian %(debian)s or later, and this "
 "server runs %(system)s."
 msgstr ""
-"El hardening requiere Ubuntu %(ubuntu)s o Debian %(debian)s o posterior, y "
-"este servidor ejecuta %(system)s."
+"El endurecimiento requiere Ubuntu %(ubuntu)s o Debian %(debian)s o "
+"posterior, y este servidor ejecuta %(system)s."
 
 #. module: incubacloud
 #. odoo-python
@@ -29385,8 +29388,8 @@ msgid ""
 "Hardening needs root or passwordless sudo, and the user this panel connects "
 "as (%(user)s) has neither."
 msgstr ""
-"El hardening requiere root o sudo sin contraseña, y el usuario con el que se"
-" conecta este panel (%(user)s) no tiene ninguno de los dos."
+"El endurecimiento requiere root o sudo sin contraseña, y el usuario con el "
+"que se conecta este panel (%(user)s) no tiene ninguno de los dos."
 
 #. module: incubacloud
 #. odoo-python
@@ -29396,7 +29399,7 @@ msgid ""
 "hardening checks it again before it changes anything."
 msgstr ""
 "Este panel no pudo preguntar al servidor qué sistema ejecuta (%(error)s). El"
-" hardening lo vuelve a comprobar antes de cambiar nada."
+" endurecimiento lo vuelve a comprobar antes de cambiar nada."
 
 #. module: incubacloud
 #. odoo-python
@@ -29578,8 +29581,7 @@ msgid ""
 "Prepare server applies it, with Harden the server ticked."
 msgstr ""
 "La receta de seguridad no se ha aplicado a este host desde el panel. "
-"«Preparar servidor» la aplica, con «Aplicar el hardening al servidor» "
-"marcado."
+"«Preparar servidor» la aplica, con «Endurecer el servidor» marcado."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -29642,13 +29644,13 @@ msgstr "Configuración completa."
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
 msgid "Harden the server (recommended)"
-msgstr "Aplicar el hardening al servidor (recomendado)"
+msgstr "Endurecer el servidor (recomendado)"
 
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
 msgid "Hardening."
-msgstr "Hardening."
+msgstr "Endurecimiento."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -29811,3 +29813,74 @@ msgstr ""
 msgid "Harden the server, and run its Full Setup where it needs one"
 msgstr ""
 "Endurecer el servidor y hacer su configuración completa si la necesita"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_degraded_band/host_degraded_band.js:0
+msgid "Free space (Docker's build cache, unused images) or grow the disk."
+msgstr ""
+"Libere espacio (la caché de compilación de Docker, las imágenes sin usar) o "
+"amplíe el disco."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/hosts_dashboard/hosts_dashboard.js:0
+msgid "Low disk"
+msgstr "Poco espacio en disco"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/hosts_dashboard/hosts_dashboard.js:0
+msgid "Low disk and missing tools"
+msgstr "Poco espacio en disco y faltan herramientas"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_degraded_band/host_degraded_band.js:0
+msgid "Low disk: %(free)s GB free (%(needed)s GB needed)."
+msgstr ""
+"Poco espacio en disco: %(free)s GB libres (se necesitan %(needed)s GB)."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_degraded_band/host_degraded_band.js:0
+msgid "Low disk: %(used)s full (%(free)s GB free)."
+msgstr "Poco espacio en disco: %(used)s ocupado (%(free)s GB libres)."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/hosts_dashboard/hosts_dashboard.js:0
+msgid "Missing tools"
+msgstr "Faltan herramientas"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_degraded_band/host_degraded_band.js:0
+msgid "Missing tools."
+msgstr "Faltan herramientas."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_degraded_band/host_degraded_band.js:0
+msgid "Missing tools: %s."
+msgstr "Faltan herramientas: %s."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_degraded_band/host_degraded_band.js:0
+msgid "Prepare server installs them."
+msgstr "«Preparar servidor» las instala."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_degraded_band/host_degraded_band.js:0
+msgid "Remove Docker's build cache and the images no container uses"
+msgstr ""
+"Quitar la caché de compilación de Docker y las imágenes que no usa ningún "
+"contenedor"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_degraded_band/host_degraded_band.js:0
+msgid "The server is being prepared: prune it once that finishes."
+msgstr "El servidor se está preparando: límpielo cuando termine."
