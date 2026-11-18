@@ -222,8 +222,11 @@ class TestRoutesAnswerTheJob(_NoticeCase):
         self.assertEqual(deploy.state, "queued")
 
     def test_the_hardening_dialog_tells_waiting_from_running(self):
-        """The preflight says whether the hardening waits in the queue or runs."""
-        self._job("full_setup", "started", inst=False)
+        """The preflight says whether the preparation waits in the queue or runs.
+
+        Behind a job of another kind it waits; a Full Setup running is the
+        preparation itself running."""
+        self._job("host_probe", "started", inst=False)
         self.env["cloud.job"].enqueue(self.host.id, False, "host_hardening")
         waiting = self._call("cloud_preflight_host_hardening", host_id=self.host.id)
         self.assertTrue(waiting["has_active_job"])
@@ -235,6 +238,14 @@ class TestRoutesAnswerTheJob(_NoticeCase):
         running = self._call("cloud_preflight_host_hardening", host_id=self.host.id)
         self.assertTrue(running["has_active_job"])
         self.assertFalse(running["active_job_queued"])
+        self.env["cloud.job"].search([
+            ("host_id", "=", self.host.id),
+            ("job_type_id.code", "=", "host_hardening"),
+        ]).write({"state": "done"})
+        self._job("full_setup", "started", inst=False)
+        setting_up = self._call("cloud_preflight_host_hardening", host_id=self.host.id)
+        self.assertTrue(setting_up["has_active_job"])
+        self.assertFalse(setting_up["active_job_queued"])
 
     def test_the_alert_history_names_the_resolving_job_in_spanish(self):
         """The job that resolved an alert reads in the reader's language."""

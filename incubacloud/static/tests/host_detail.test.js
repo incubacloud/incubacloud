@@ -658,8 +658,8 @@ describe("HostDetail — method existence", () => {
         expect(typeof HostDetail.prototype.runCheck).toBe("function");
     });
 
-    test("runFullSetup method exists", () => {
-        expect(typeof HostDetail.prototype.runFullSetup).toBe("function");
+    test("openHardeningModal method exists: Prepare server opens it", () => {
+        expect(typeof HostDetail.prototype.openHardeningModal).toBe("function");
     });
 
     test("addWhitelistEntry method exists", () => {

@@ -16,6 +16,14 @@
  *  host name) and the refusal before the host's SSH key is trusted are
  *  computed from the same answer.
  *
+ *  A host whose SSH key is not trusted yet (a server the customer
+ *  brings) starts with that step: the dialog shows the fingerprint the
+ *  server presents, the person compares it with the one the provider
+ *  shows and presses "Trust and continue", which trusts that key and no
+ *  other (``/cloud/trust_host_key`` with ``expected_fingerprint``); the
+ *  dialog then goes on to the rest. A key that changed in between is
+ *  refused by the route, and the dialog says so and shows the new one.
+ *
  *  ``offer`` marks the dialog opened on the operator's behalf, right
  *  after a newly connected host became reachable: Cancel reads
  *  "Not now".
@@ -39,6 +47,7 @@ export class HostHardeningModal extends Component {
         offer: { type: Boolean, optional: true },
         onClose: { type: Function },
         onApplied: { type: Function, optional: true },
+        onKeyTrusted: { type: Function, optional: true },
     };
 
     setup() {
@@ -53,6 +62,9 @@ export class HostHardeningModal extends Component {
             // "Harden the server (recommended)", ticked whenever the
             // dialog opens; the server's answer may turn it off.
             harden: true,
+            // The trust step: in flight, and why the last try was refused.
+            trusting: false,
+            trustError: "",
         });
         this.orm = useService("orm");
         onWillStart(() => this._loadPreflight());
@@ -150,6 +162,20 @@ export class HostHardeningModal extends Component {
     get keyUntrusted() {
         const pf = this.state.preflight;
         return !!pf && !pf.has_known_hosts_key;
+    }
+
+    /** The key the server presents, while it is untrusted, or null. */
+    get presentedKey() {
+        return this.state.preflight?.presented_key || null;
+    }
+
+    /** Whether "Trust and continue" may be clicked now. */
+    get canTrust() {
+        return (
+            this.keyUntrusted
+            && !!this.presentedKey?.fingerprint
+            && !this.state.trusting
+        );
     }
 
     /**
@@ -271,6 +297,37 @@ export class HostHardeningModal extends Component {
     }
 
     // ── Actions ────────────────────────────────────────────────────
+
+    /**
+     * Trust the key shown, and only that one, then go on.
+     *
+     * The fingerprint the person compared goes as ``expected_fingerprint``:
+     * a server presenting another key by now is refused and nothing is
+     * trusted. Either way the preflight is asked again: once trusted, for
+     * the compatibility check and the rest; refused, for the key the
+     * server presents now, shown with the refusal.
+     */
+    async trustKey() {
+        if (!this.canTrust) return;
+        this.state.trusting = true;
+        this.state.trustError = "";
+        try {
+            const res = await rpc("/cloud/trust_host_key", {
+                host_id: this.props.hostId,
+                expected_fingerprint: this.presentedKey.fingerprint,
+            });
+            if (res?.ok) {
+                this.props.onKeyTrusted?.(res);
+            } else {
+                this.state.trustError = res?.error || _t("Failed to trust SSH host key.");
+            }
+        } catch {
+            this.state.trustError = _t("Failed to trust SSH host key.");
+        } finally {
+            this.state.trusting = false;
+        }
+        await this._loadPreflight();
+    }
 
     /** Close the dialog unless a request is in flight. */
     cancel() {

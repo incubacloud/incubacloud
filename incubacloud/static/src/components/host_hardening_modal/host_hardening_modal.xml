@@ -70,7 +70,29 @@
                             they skip what already matches.
                         </p>
 
-                        <div class="ic-hm-harden">
+                        <div t-if="keyUntrusted" class="rl-sevban warning ic-hm-trust">
+                            <span class="rl-si2"><t t-out="env.icon('key', 18)"/></span>
+                            <div>
+                                <strong>First, trust the server's SSH key.</strong>
+                                <t t-if="presentedKey and presentedKey.fingerprint">
+                                    The server presents this key:
+                                    <code class="rl-mono ic-hm-fingerprint"
+                                          t-esc="presentedKey.fingerprint"/>
+                                    <p class="ic-hm-ssh-note">
+                                        Check it against the one your provider shows.
+                                    </p>
+                                </t>
+                                <p t-elif="presentedKey and presentedKey.error"
+                                   class="ic-hm-ssh-note" t-esc="presentedKey.error"/>
+                                <p t-else="" class="ic-hm-ssh-note">
+                                    Trust it from the action bar first.
+                                </p>
+                                <p t-if="state.trustError" class="ic-hm-trust-error"
+                                   role="alert" t-esc="state.trustError"/>
+                            </div>
+                        </div>
+
+                        <div t-else="" class="ic-hm-harden">
                             <label class="ic-hm-harden-label">
                                 <input type="checkbox"
                                        class="ic-hm-harden-input"
@@ -90,114 +112,109 @@
                             </p>
                         </div>
 
-                        <div t-if="sshAccess"
-                             t-att-class="'rl-sevban ic-hm-ssh ' + sshAccessLevel">
-                            <span class="rl-si2"><t t-out="env.icon('key', 18)"/></span>
-                            <div>
-                                <strong>Who can open SSH.</strong> <t t-esc="sshAccessText"/>
-                                <t t-if="showAllowMyIp">
-                                    <label class="ic-hm-allow-ip">
-                                        <input type="checkbox"
-                                               class="ic-hm-allow-ip-input"
-                                               t-model="state.allowMyIp"
-                                               t-att-disabled="state.submitting || null"/>
-                                        <span t-esc="allowMyIpLabel"/>
-                                    </label>
-                                    <p class="ic-hm-ssh-note">
-                                        It is added to this server's allowed SSH IPs
-                                        and kept on later runs.
-                                    </p>
-                                </t>
-                                <p t-elif="sshPersonNote" class="ic-hm-ssh-note"
-                                   t-esc="sshPersonNote"/>
+                        <!-- The rest once the key is trusted: who can open
+                             SSH, the warnings and the production gate. -->
+                        <t t-if="!keyUntrusted">
+                            <div t-if="sshAccess"
+                                 t-att-class="'rl-sevban ic-hm-ssh ' + sshAccessLevel">
+                                <span class="rl-si2"><t t-out="env.icon('key', 18)"/></span>
+                                <div>
+                                    <strong>Who can open SSH.</strong> <t t-esc="sshAccessText"/>
+                                    <t t-if="showAllowMyIp">
+                                        <label class="ic-hm-allow-ip">
+                                            <input type="checkbox"
+                                                   class="ic-hm-allow-ip-input"
+                                                   t-model="state.allowMyIp"
+                                                   t-att-disabled="state.submitting || null"/>
+                                            <span t-esc="allowMyIpLabel"/>
+                                        </label>
+                                        <p class="ic-hm-ssh-note">
+                                            It is added to this server's allowed SSH IPs
+                                            and kept on later runs.
+                                        </p>
+                                    </t>
+                                    <p t-elif="sshPersonNote" class="ic-hm-ssh-note"
+                                       t-esc="sshPersonNote"/>
+                                </div>
                             </div>
-                        </div>
 
-                        <t t-if="keyUntrusted">
-                            <div class="rl-sevban critical">
-                                <span class="rl-si2"><t t-out="env.icon('alert', 18)"/></span>
-                                <div>
-                                    <strong>The SSH host key is not trusted yet.</strong>
-                                    Trust it from the action bar first.
-                                </div>
-                            </div>
-                        </t>
-                        <t t-if="willHarden and !state.preflight.has_hardened_before">
-                            <div class="rl-sevban warning">
-                                <span class="rl-si2"><t t-out="env.icon('alert', 18)"/></span>
-                                <div>
-                                    <strong>Other services lose their ports.</strong>
-                                    The host firewall then accepts only SSH, HTTP and
-                                    HTTPS: a service installed directly on this server,
-                                    outside Docker, stops being reachable from outside.
-                                </div>
-                            </div>
-                        </t>
-                        <t t-if="willHarden and state.preflight.running_instances > 0">
-                            <div class="rl-sevban warning">
-                                <span class="rl-si2"><t t-out="env.icon('alert', 18)"/></span>
-                                <div>
-                                    <strong>Running instances may be interrupted.</strong>
-                                    Restarting Docker may briefly interrupt
-                                    <strong><t t-esc="state.preflight.running_instances"/></strong>
-                                    <t t-if="state.preflight.running_instances === 1"> running instance.</t>
-                                    <t t-else=""> running instances.</t>
-                                </div>
-                            </div>
-                        </t>
-                        <t t-if="firstRunWarning">
-                            <div class="rl-sevban warning">
-                                <span class="rl-si2"><t t-out="env.icon('alert', 18)"/></span>
-                                <div>
-                                    <strong>First run.</strong>
-                                    Docker will be restarted (5-10 s outage).
-                                </div>
-                            </div>
-                        </t>
-                        <t t-elif="willHarden and state.preflight.has_hardened_before">
-                            <div class="rl-sevban info">
-                                <span class="rl-si2"><t t-out="env.icon('check', 18)"/></span>
-                                <div>
-                                    <strong>Re-runs are non-disruptive.</strong>
-                                    Docker only restarts if config changed.
-                                </div>
-                            </div>
-                        </t>
-                        <t t-if="state.preflight.has_active_job">
-                            <div class="rl-sevban warning">
-                                <span class="rl-si2"><t t-out="env.icon('clock', 18)"/></span>
-                                <div t-if="state.preflight.active_job_queued">
-                                    <strong>This server's preparation is already waiting in its queue.</strong>
-                                    It starts once the job running on the host ends.
-                                </div>
-                                <div t-else="">
-                                    <strong>This server is already being prepared.</strong>
-                                    Wait for it to finish.
-                                </div>
-                            </div>
-                        </t>
-
-                        <t t-if="prodGated">
-                            <div class="rl-sevban critical ic-hm-prod-gate">
-                                <span class="rl-si2"><t t-out="env.icon('shield', 18)"/></span>
-                                <div>
-                                    <p>
-                                        This host runs
-                                        <strong><t t-esc="state.preflight.prod_running"/></strong>
-                                        <t t-if="state.preflight.prod_running === 1"> production instance.</t>
-                                        <t t-else=""> production instances.</t> <span id="ic-hm-prod-prompt"><t t-out="prodConfirmPrompt"/></span>
-                                    </p>
-                                    <div class="rl-frow ic-hm-prod-frow">
-                                        <input type="text"
-                                               id="ic-hm-prod-input"
-                                               aria-labelledby="ic-hm-prod-prompt"
-                                               class="ic-hm-prod-input"
-                                               t-model="state.prodConfirmInput"
-                                               t-att-placeholder="props.hostName"
-                                               autocomplete="off"/>
+                            <t t-if="willHarden and !state.preflight.has_hardened_before">
+                                <div class="rl-sevban warning">
+                                    <span class="rl-si2"><t t-out="env.icon('alert', 18)"/></span>
+                                    <div>
+                                        <strong>Other services lose their ports.</strong>
+                                        The host firewall then accepts only SSH, HTTP and
+                                        HTTPS: a service installed directly on this server,
+                                        outside Docker, stops being reachable from outside.
                                     </div>
                                 </div>
-                            </div>
+                            </t>
+                            <t t-if="willHarden and state.preflight.running_instances > 0">
+                                <div class="rl-sevban warning">
+                                    <span class="rl-si2"><t t-out="env.icon('alert', 18)"/></span>
+                                    <div>
+                                        <strong>Running instances may be interrupted.</strong>
+                                        Restarting Docker may briefly interrupt
+                                        <strong><t t-esc="state.preflight.running_instances"/></strong>
+                                        <t t-if="state.preflight.running_instances === 1"> running instance.</t>
+                                        <t t-else=""> running instances.</t>
+                                    </div>
+                                </div>
+                            </t>
+                            <t t-if="firstRunWarning">
+                                <div class="rl-sevban warning">
+                                    <span class="rl-si2"><t t-out="env.icon('alert', 18)"/></span>
+                                    <div>
+                                        <strong>First run.</strong>
+                                        Docker will be restarted (5-10 s outage).
+                                    </div>
+                                </div>
+                            </t>
+                            <t t-elif="willHarden and state.preflight.has_hardened_before">
+                                <div class="rl-sevban info">
+                                    <span class="rl-si2"><t t-out="env.icon('check', 18)"/></span>
+                                    <div>
+                                        <strong>Re-runs are non-disruptive.</strong>
+                                        Docker only restarts if config changed.
+                                    </div>
+                                </div>
+                            </t>
+                            <t t-if="state.preflight.has_active_job">
+                                <div class="rl-sevban warning">
+                                    <span class="rl-si2"><t t-out="env.icon('clock', 18)"/></span>
+                                    <div t-if="state.preflight.active_job_queued">
+                                        <strong>This server's preparation is already waiting in its queue.</strong>
+                                        It starts once the job running on the host ends.
+                                    </div>
+                                    <div t-else="">
+                                        <strong>This server is already being prepared.</strong>
+                                        Wait for it to finish.
+                                    </div>
+                                </div>
+                            </t>
+
+                            <t t-if="prodGated">
+                                <div class="rl-sevban critical ic-hm-prod-gate">
+                                    <span class="rl-si2"><t t-out="env.icon('shield', 18)"/></span>
+                                    <div>
+                                        <p>
+                                            This host runs
+                                            <strong><t t-esc="state.preflight.prod_running"/></strong>
+                                            <t t-if="state.preflight.prod_running === 1"> production instance.</t>
+                                            <t t-else=""> production instances.</t> <span id="ic-hm-prod-prompt"><t t-out="prodConfirmPrompt"/></span>
+                                        </p>
+                                        <div class="rl-frow ic-hm-prod-frow">
+                                            <input type="text"
+                                                   id="ic-hm-prod-input"
+                                                   aria-labelledby="ic-hm-prod-prompt"
+                                                   class="ic-hm-prod-input"
+                                                   t-model="state.prodConfirmInput"
+                                                   t-att-placeholder="props.hostName"
+                                                   autocomplete="off"/>
+                                        </div>
+                                    </div>
+                                </div>
+                            </t>
                         </t>
 
                     </t>
@@ -211,7 +228,15 @@
                         <t t-else="">Cancel</t>
                     </button>
 
-                    <t t-if="state.preflight">
+                    <t t-if="state.preflight and keyUntrusted">
+                        <button class="rl-btn rl-btn-primary ic-hm-trust-btn"
+                                t-att-disabled="!canTrust || null"
+                                t-on-click="trustKey">
+                            <i t-if="state.trusting" class="fa fa-spinner fa-spin"/>
+                            <t t-out="env.icon('key', 15)"/> Trust and continue
+                        </button>
+                    </t>
+                    <t t-elif="state.preflight">
                         <button t-att-class="'rl-btn ' + (prodGated ? 'rl-btn-danger' : 'rl-btn-primary')"
                                 t-att-disabled="!canSubmit || null"
                                 t-on-click="prepare">

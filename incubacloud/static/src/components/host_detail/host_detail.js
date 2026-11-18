@@ -873,34 +873,49 @@ export class HostDetail extends Component {
         }
     }
 
+    /**
+     * Keep a key just trusted, and say what it is.
+     *
+     * Called by the action bar's Trust SSH Key and by the dialog that
+     * prepares the server, which trusts the key the person compared.
+     * Whether this key matches the one revoked by the last endpoint
+     * change is the machine-identity check; saying only "trusted" would
+     * hide the answer the operator came for.
+     *
+     * @param {{fingerprint: string, previous_fingerprint: string, changed: boolean}} res
+     *   what ``/cloud/trust_host_key`` answered
+     */
+    onHostKeyTrusted(res) {
+        this.state.has_known_hosts_key = true;
+        this.state.host = {
+            ...this.state.host,
+            has_known_hosts_key: true,
+            known_hosts_fingerprint: res.fingerprint || "",
+            revoked_key_fingerprint: "",
+        };
+        if (res.changed) {
+            this.env.toast?.error(
+                _t("Key trusted, but it DIFFERS from the previously trusted one (%(old)s → %(new)s). Confirm this machine was rebuilt or replaced — see the alert.", { old: res.previous_fingerprint, new: res.fingerprint })
+            );
+        } else if (res.previous_fingerprint) {
+            this.env.toast?.success(
+                _t("SSH host key trusted: %s — unchanged, same machine as before.", res.fingerprint)
+            );
+        } else {
+            this.env.toast?.success(
+                _t("SSH host key trusted: %s", res.fingerprint || _t("captured"))
+            );
+        }
+    }
+
     async trustHostKey() {
         if (this.state.trusting_host_key) return;
         this.state.trusting_host_key = true;
         try {
             const res = await rpc("/cloud/trust_host_key", { host_id: this.props.host_id });
             if (res?.ok) {
-                this.state.has_known_hosts_key = true;
-                this.state.host = {
-                    ...this.state.host,
-                    has_known_hosts_key: true,
-                    known_hosts_fingerprint: res.fingerprint || "",
-                    revoked_key_fingerprint: "",
-                };
-                // Whether this key matches the one revoked by the last
-                // endpoint change is the machine-identity check; saying only
-                // "trusted" would hide the answer the operator came for.
-                if (res.changed) {
-                    this.env.toast?.error(
-                        _t("Key trusted, but it DIFFERS from the previously trusted one (%(old)s → %(new)s). Confirm this machine was rebuilt or replaced — see the alert.", { old: res.previous_fingerprint, new: res.fingerprint })
-                    );
-                } else if (res.previous_fingerprint) {
-                    this.env.toast?.success(
-                        _t("SSH host key trusted: %s — unchanged, same machine as before.", res.fingerprint)
-                    );
-                } else {
-                    this.env.toast?.success(
-                        _t("SSH host key trusted: %s", res.fingerprint || _t("captured"))
-                    );
+                this.onHostKeyTrusted(res);
+                if (!res.changed && !res.previous_fingerprint) {
                     // A key trusted for the first time is a server that
                     // has just been connected: the moment to offer its
                     // preparation, unless it is already hardened and set up.

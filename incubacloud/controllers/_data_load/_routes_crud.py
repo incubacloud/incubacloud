@@ -1162,8 +1162,12 @@ class CrudMixin:
         With ``check_system``, and the host's key trusted, the server is
         also asked whether the hardening can run on it
         (``cloud.host._hardening_support``), as ``hardening_support``: one
-        SSH command that changes nothing there. The MCP's preflight does
-        not ask it.
+        SSH command that changes nothing there. With the key not trusted
+        yet, ``presented_key`` is what the dialog shows instead, for the
+        person to compare and trust (``/cloud/trust_host_key`` with that
+        ``fingerprint`` as ``expected_fingerprint``): the key the server
+        presents, read by the key exchange alone, or the ``error`` that
+        kept it from being read. The MCP's preflight asks neither.
 
         :param int host_id: the ``cloud.host`` to prepare
         :param bool check_system: ask the server about its system
@@ -1215,6 +1219,26 @@ class CrudMixin:
         }
         if check_system and has_key:
             result['hardening_support'] = host._hardening_support()
+        elif check_system:
+            try:
+                result['presented_key'] = {
+                    'fingerprint': host._presented_fingerprint(),
+                    'error': '',
+                }
+            except Exception as exc:  # noqa: BLE001 — said in the dialog
+                _logger.info(
+                    "preflight: the SSH key of host %s could not be read: %s",
+                    host.id, exc,
+                )
+                result['presented_key'] = {
+                    'fingerprint': '',
+                    'error': _(
+                        "This panel could not read the server's SSH key "
+                        "(%(error)s). Check that the server is on and that "
+                        "its address and port are right.",
+                        error=str(exc) or type(exc).__name__,
+                    ),
+                }
         return result
 
     @http.route(

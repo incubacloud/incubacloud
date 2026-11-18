@@ -78,6 +78,22 @@
         color: var(--rl-fg2);
     }
 
+    /* The trust step: the fingerprint the server presents, on a line of
+       its own so it reads whole, and a refusal of the last try. */
+    .ic-hm-fingerprint {
+        display: block;
+        margin: 6px 0 0;
+        font-size: 12px;
+        overflow-wrap: anywhere;
+    }
+
+    .ic-hm-trust-error {
+        margin: 6px 0 0;
+        font-size: 12px;
+        color: var(--rl-red);
+        font-weight: 600;
+    }
+
     /* Prod-confirm gate: rendered as a critical rl-sevban; tighten the
        inner paragraph + typed-confirm field. */
     .ic-hm-prod-gate {

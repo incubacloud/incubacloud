@@ -3,6 +3,7 @@ import { allowTranslations, patchWithCleanup } from "@web/../tests/web_test_help
 import { rpc } from "@web/core/network/rpc";
 import { InstanceDetail } from "@incubacloud/components/instance_detail/instance_detail";
 import { HostDetail } from "@incubacloud/components/host_detail/host_detail";
+import { HostHardeningModal } from "@incubacloud/components/host_hardening_modal/host_hardening_modal";
 import { JobHistory } from "@incubacloud/components/job_history/job_history";
 import { createToastService } from "@incubacloud/toast/toast";
 import {
@@ -566,10 +567,21 @@ describe("job queue — every button that enqueues says what became of its job",
         expect(comp.toast.shown()).toEqual([["info", "Started: Host Probe"]]);
     });
 
-    test("the host's Full Setup says what it waits behind", async () => {
-        const comp = hostDetail(22);
-        await comp.runFullSetup();
-        expect(comp.toast.shown()).toEqual([["warning", "Queued behind Harden Host"]]);
+    test("the host's Full Setup, prepared without hardening, says what it waits behind", async () => {
+        const toast = toastService();
+        const comp = Object.create(HostHardeningModal.prototype);
+        comp.env = { toast };
+        comp.props = { hostId: 7, hostName: "pool-1", onClose: () => {} };
+        comp.orm = { call: () => Promise.resolve(22) };
+        comp.state = {
+            preflight: { prod_running: 0, has_known_hosts_key: true, has_active_job: false },
+            prodConfirmInput: "",
+            submitting: false,
+            allowMyIp: false,
+            harden: false,
+        };
+        await comp.prepare();
+        expect(toast.shown()).toEqual([["warning", "Queued behind Harden Host"]]);
     });
 
     test("a host action no longer calls a started job queued", async () => {

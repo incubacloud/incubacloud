@@ -1719,10 +1719,14 @@ class TestHostHardeningRoutes(TestCloudDeleteHostRoute):
         """The dialog asks about the system; the MCP's preflight does not,
         and nothing is asked of a server whose key is not trusted."""
         answer = {"state": "supported", "system": "Debian 13", "reason": ""}
+        key = "SHA256:Bv3dmk1l3kM2VbFZcQH0kKkC7a3Zz2gdq3P8xJ1n0Yc"
         with patch.object(
             CloudHost, "_hardening_support", autospec=True,
             return_value=answer,
-        ) as asked:
+        ) as asked, patch.object(
+            CloudHost, "_presented_fingerprint", autospec=True,
+            return_value=key,
+        ) as peeked:
             untrusted = self._call(
                 "cloud_preflight_host_hardening",
                 host_id=self.host.id, check_system=True,
@@ -1736,9 +1740,48 @@ class TestHostHardeningRoutes(TestCloudDeleteHostRoute):
                 host_id=self.host.id, check_system=True,
             )
         self.assertNotIn("hardening_support", untrusted)
+        # Untrusted, the dialog is given the key to compare instead.
+        self.assertEqual(
+            untrusted["presented_key"], {"fingerprint": key, "error": ""},
+        )
         self.assertNotIn("hardening_support", plain)
+        self.assertNotIn("presented_key", plain)
         self.assertEqual(told["hardening_support"], answer)
+        self.assertNotIn("presented_key", told)
         self.assertEqual(asked.call_count, 1)
+        self.assertEqual(peeked.call_count, 1)
+
+    def test_preflight_says_why_the_key_could_not_be_read(self):
+        with patch.object(
+            CloudHost, "_presented_fingerprint", autospec=True,
+            side_effect=OSError("No route to host"),
+        ):
+            data = self._call(
+                "cloud_preflight_host_hardening",
+                host_id=self.host.id, check_system=True,
+            )
+        self.assertEqual(data["presented_key"]["fingerprint"], "")
+        self.assertIn("No route to host", data["presented_key"]["error"])
+
+    def test_the_key_shown_is_the_one_trust_accepts(self):
+        """The fingerprint the dialog shows is computed as the trust route
+        computes the one it compares: the same key gives the same text."""
+        from odoo.addons.incubacloud.models import ssh_host_keys
+
+        key = asyncssh.generate_private_key("ssh-ed25519").convert_to_public()
+        with patch.object(
+            ssh_host_keys, "presented_host_key", autospec=True, return_value=key,
+        ):
+            shown = self.host._presented_fingerprint()
+        self.assertTrue(shown.startswith("SHA256:"))
+        self.assertEqual(
+            shown,
+            CloudHost._known_hosts_fingerprint(self.host._known_hosts_line(key)),
+        )
+        with patch.object(
+            ssh_host_keys, "presented_host_key", autospec=True, return_value=None,
+        ):
+            self.assertEqual(self.host._presented_fingerprint(), "")
 
     def test_both_routes_are_for_whoever_manages_hosts(self):
         developer = new_test_user(
