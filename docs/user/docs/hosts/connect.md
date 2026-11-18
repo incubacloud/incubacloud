@@ -105,16 +105,19 @@ panel has no field for one).
 The host's **Connection** tab keeps showing the public key, so you can copy it
 again later.
 
-Create the host, then click **Trust SSH Key** in its action bar. Green = we
-got in, and the panel keeps the host's key to check it on every connection.
+Create the host, then click **Trust SSH Key** in its action bar
+(**Prepare server** starts with the same step). The dialog shows the
+fingerprint of the key the server presents: check it against the one your
+provider shows, or the one `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`
+prints on the server, and confirm. The panel keeps that key, and no other, to
+check it on every connection.
 
 If the server later presents another key — restored from an image,
 reinstalled or replaced — the panel refuses to connect, revokes the trusted
 key and raises a critical alert; jobs on the host stop. Click **Trust SSH
-Key** again once you know why the key changed, and compare the fingerprint
-it shows with the server's own, which
-`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` prints from your
-provider's console.
+Key** again once you know why the key changed: the dialog shows the new key's
+fingerprint next to the one trusted before, and trusts the new one only when
+you confirm it after comparing it with the server's own.
 
 ### 4. Run `Check`
 
