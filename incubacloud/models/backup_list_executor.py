@@ -201,7 +201,7 @@ class BackupListExecutor(AbstractSSHExecutor):
         dst = inst.instance_backup_dst
         if not dst:
             raise ValueError(
-                "No backup backend configured for this instance."
+                "No backup destination configured for this instance."
             )
         d = self._inst_dir(inst)
         return [

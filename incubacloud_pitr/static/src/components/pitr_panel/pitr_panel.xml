@@ -23,7 +23,7 @@
             </t>
             <t t-elif="state.data and !state.data.available">
                 <div class="ic-pitr-muted">
-                    Needs a backup backend: this instance could then be restored to any minute of its backup window.
+                    Needs a backup destination: this instance could then be restored to any minute of its backup window.
                 </div>
             </t>
             <t t-elif="state.data and state.data.state === 'off' and !state.data.enabled">

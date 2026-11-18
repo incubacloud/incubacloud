@@ -332,8 +332,8 @@ msgstr ""
 #. module: incubacloud_mcp
 #. odoo-python
 #: code:addons/incubacloud_mcp/models/mcp_tools_destructive.py:0
-msgid "Backend not found"
-msgstr "Backend no encontrado"
+msgid "Destination not found"
+msgstr "Destino no encontrado"
 
 #. module: incubacloud_mcp
 #. odoo-python
@@ -649,7 +649,7 @@ msgstr ""
 #. odoo-python
 #: code:addons/incubacloud_mcp/models/mcp_tools_destructive.py:0
 msgid "Delete the backup destination %(name)s. This cannot be undone."
-msgstr "Borrar el destino de backups %(name)s. No se puede deshacer."
+msgstr "Borrar el destino de copias %(name)s. No se puede deshacer."
 
 #. module: incubacloud_mcp
 #. odoo-python
@@ -839,7 +839,7 @@ msgstr "Indique instance_id, o el job_id de una descarga terminada."
 #. odoo-python
 #: code:addons/incubacloud_mcp/models/mcp_tools_settings.py:0
 msgid "Give the backup destination (backend_id)."
-msgstr "Indique el destino de backups (backend_id)."
+msgstr "Indique el destino de copias (backend_id)."
 
 #. module: incubacloud_mcp
 #. odoo-python
@@ -2277,13 +2277,13 @@ msgstr "Esa concesión de subida no existe."
 #. odoo-python
 #: code:addons/incubacloud_mcp/models/mcp_tools_restore.py:0
 msgid ""
-"This instance has no resolvable backup backend, so a pre-restore safety "
-"backup cannot be taken. Configure a backup backend (instance, project or "
-"global) first."
+"This instance has no resolvable backup destination, so a pre-restore safety "
+"backup cannot be taken. Configure a backup destination (instance, project or"
+" global) first."
 msgstr ""
-"Esta instancia no tiene un backend de backup resoluble, por lo que no se "
-"puede tomar un backup de seguridad antes de restaurar. Configure un backend "
-"de backup (de instancia, proyecto o global) primero."
+"Esta instancia no tiene un destino de copias resoluble, por lo que no se "
+"puede tomar un backup de seguridad antes de restaurar. Configure un destino "
+"de copias (de instancia, proyecto o global) primero."
 
 #. module: incubacloud_mcp
 #. odoo-python

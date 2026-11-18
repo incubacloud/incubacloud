@@ -18,7 +18,7 @@ class CloudInstanceBackup(models.Model):
         help=(
             'Internal split of the two backup semantics that used to share '
             'this model by convention only: "chain" rows mirror a duplicity '
-            'backup set on the production backend (synced by backup_list, '
+            'backup set on the production backup destination (synced by backup_list, '
             'pruned when retention purges the set); "archive" rows are '
             'one-shot non-production ZIP dumps with a short-lived download '
             'attachment. The UI keeps calling both "Backups" on purpose — '
@@ -53,7 +53,7 @@ class CloudInstanceBackup(models.Model):
             'Non-production: the attached ZIP size, captured at create '
             'time. Production: total bytes of the duplicity files for '
             'this backup set, populated by the backup_list job via '
-            'boto3 listing of the S3 backend.'
+            'boto3 listing of the S3 destination.'
         ),
     )
 

@@ -2926,14 +2926,14 @@
                         <div class="ic-set-block__body">
                             <div class="ic-rgrid">
                                 <div class="rl-frow ic-w-m">
-                                    <label for="idet-backup_backend_id">Backup backend</label>
+                                    <label for="idet-backup_backend_id">Backup destination</label>
                                     <RlSelect
                     id="'idet-backup_backend_id'"
                     value="state.form.backup_backend_id"
                     options="backupBackendOptions"
                     disabled="backupBackendLocked"
                     emptyLabel.translate="— Use project/global default —"
-                    ariaLabel.translate="Backup backend"
+                    ariaLabel.translate="Backup destination"
                     onChange="(value) => this.onBackupBackendSelect({ target: { value: value } })"
                   />
                                 </div>
@@ -2989,7 +2989,7 @@
         >
                     <div class="ic-backups-info ic-backups-warning">
                         <t t-out="env.icon('alert', 15)" />
-                        No backup backend configured. Choose one above, in the project settings, or set a global default in Settings › General.
+                        No backup destination configured. Choose one above, in the project settings, or set a global default in Settings › General.
                     </div>
                 </t>
 

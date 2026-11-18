@@ -33,7 +33,7 @@ export class BackupBackendsList extends Component {
             this.state.total = data.total || this.state.backends.length;
             this.state.limit = data.limit || 200;
         } catch {
-            this.state.error = _t("Failed to load backup backends.");
+            this.state.error = _t("Failed to load backup destinations.");
         } finally {
             this.state.loading = false;
         }

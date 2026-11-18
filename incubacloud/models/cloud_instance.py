@@ -874,7 +874,7 @@ class CloudInstance(models.Model):
     backup_backend_id = fields.Many2one(
         comodel_name="cloud.backup.backend",
         string="Backup Destination",
-        help="Backup backend for this instance. Overrides the project default.",  # noqa: E501
+        help="Backup destination for this instance. Overrides the project default.",  # noqa: E501
     )
     effective_backup_backend = fields.Many2one(
         comodel_name="cloud.backup.backend",
@@ -1910,9 +1910,9 @@ class CloudInstance(models.Model):
         if self.environment == "production" and not self.effective_backup_backend:
             raise UserError(
                 _(
-                    "No backup backend configured for this instance. "
+                    "No backup destination configured for this instance. "
                     "Set one at instance level, project level, or globally "
-                    "in Settings → General → Default Backup Backend."
+                    "in Settings → General → Default backup destination."
                 )
             )
 
@@ -5253,9 +5253,9 @@ class CloudInstance(models.Model):
         if not self.instance_backup_dst:
             raise UserError(
                 _(
-                    "This instance has no resolvable backup backend, so a "
+                    "This instance has no resolvable backup destination, so a "
                     "pre-restore safety backup cannot be taken. Configure a "
-                    "backup backend (instance, project or global) first."
+                    "backup destination (instance, project or global) first."
                 )
             )
         job_ids = self.env["cloud.job"].enqueue_chain(
@@ -5390,7 +5390,7 @@ class CloudInstance(models.Model):
             Alert.raise_alert(
                 self._NO_BACKUP_ALERT_CODE,
                 f"Production instance '{inst.name}' has no backup "
-                f"backend configured — it is not being backed up.",
+                f"destination configured — it is not being backed up.",
                 host=inst.host_id or None,
                 instance=inst,
             )

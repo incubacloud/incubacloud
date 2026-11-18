@@ -183,7 +183,7 @@ For in-place restore:
 
 ??? note "Restore failed: passphrase mismatch"
     The backup was encrypted with a different passphrase than the one currently
-    configured on the backend. Check `Backend detail → Passphrase`. If you've
+    configured on the destination. Check `Destination detail → Passphrase`. If you've
     rotated passphrases, you need the original to read older backups.
 
 ??? note "The restore of an archive from elsewhere fails while loading it"
@@ -212,7 +212,7 @@ For in-place restore:
     would be a way to make our hosts read things they should not.
 
 ??? note "I want to restore to a different instance, not the source"
-    Deploy a new instance, configure its backup backend to point to the same
+    Deploy a new instance, configure its backup destination to point to the same
     bucket, and the backup list will include the source's backups. Pick the one
     you want and Restore.
 

@@ -352,7 +352,7 @@ class McpToolsDestructive(models.AbstractModel):
         """Name the backup destination."""
         self.env["cloud.security.mixin"]._check_can_manage_settings()
         backend = self._record(
-            "cloud.backup.backend", args["backend_id"], self.env._("Backend not found")
+            "cloud.backup.backend", args["backend_id"], self.env._("Destination not found")
         )
         return self.env._(
             "Delete the backup destination %(name)s. This cannot be undone.",

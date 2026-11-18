@@ -100,21 +100,21 @@ data.
 
 !!! info "IncubaCloud SaaS: managed backup storage"
     When the panel has no backup destination yet, **Order VPS** offers
-    **Set up managed backups next**, ticked. Once the server is ordered, the
+    **Set up managed backup storage next**, ticked. Once the server is ordered, the
     next window shows the storage tiers with their prices: choose one and
     confirm it, and it becomes the panel's default destination. Nothing more
     to configure. Skipped, you can order it later under **Backup
-    Destinations**. See [Managed Backup Storage](../backups/index.md#managed-backup-storage).
+    destinations**. See [Managed backup storage](../backups/index.md#managed-backup-storage).
 
 Otherwise, create a bucket at an S3-compatible storage provider and register it
-under **Backup Destinations → New Backend**, as
+under **Backup destinations → New destination**, as
 [Backup destinations](../backups/index.md#backup-destinations) explains, and
 choose it in **Settings → General → Default backup destination**.
 
 Either way, the backups are encrypted with the destination's **passphrase**,
 and without it nobody can read them ([why](../backups/index.md#encryption)).
 The managed backup storage comes with one the panel generated and never shows.
-Before the first deploy, open it in **Backup Destinations**, and on its
+Before the first deploy, open it in **Backup destinations**, and on its
 **Storage** tab type a passphrase of your own in **Passphrase**, keep a copy in
 your password manager, and save. On a destination of your own, type it when you
 create it. Changed later, it re-encrypts nothing: the backups made before still

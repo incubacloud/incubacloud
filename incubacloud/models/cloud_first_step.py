@@ -706,13 +706,13 @@ class CloudFirstSteps(models.AbstractModel):
             {
                 "code": "backups",
                 "title": _("Set up backups"),
-                "help": _("Production keeps its backups in a storage destination you choose."),
+                "help": _("Production keeps its backups in a destination you choose."),
                 "optional": False,
                 "marks": ["backups"],
                 "actions": [{
                     "code": "new_backup_backend",
                     "label": _("Add a backup destination"),
-                    "screen": _("New Backup Destination"),
+                    "screen": _("New backup destination"),
                     "route": "new_backup_backend", "params": {},
                 }],
                 "guide_url": f"{DOCS_URL}backups/",

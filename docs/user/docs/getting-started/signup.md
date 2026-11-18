@@ -22,7 +22,7 @@ the plan that matches your stage. There are five:
 | **Agency** | Agencies running Odoo for many clients | 100 hosts, 150 instances, 30-day control plane backups, its own server for your control plane (ready within 1 business day) |
 
 The backup days are for the backups we take of your control plane. Your
-instances' backups go to the backup backend you set up, and keep its retention —
+instances' backups go to the backup destination you set up, and keep its retention —
 see [Backups](../backups/index.md#how-long-backups-are-kept).
 
 You can [change plan](../billing/index.md#changing-plans) later. Free has no card

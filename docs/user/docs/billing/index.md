@@ -20,7 +20,7 @@ Prices exclude VAT.
   [order through the platform](../hosts/hire.md) is billed by the hour and does
   not use this allowance.
 - **Control plane backups** are the automatic backups we take of your control
-  plane. Your instances' backups keep the retention of their backup backend —
+  plane. Your instances' backups keep the retention of their backup destination —
   see [Backups](../backups/index.md#how-long-backups-are-kept).
 - On Free, the control plane sleeps when idle and wakes on the next request.
 - **Agency** includes its own server for your control plane: a server that runs
@@ -93,7 +93,7 @@ We use [Stripe](https://stripe.com). Payment is by card; the card is saved
 
 Invoices are generated automatically and stored under
 `My account → Invoices`. They're VAT-compliant for EU customers. What is
-charged at once — an upgrade, an extra, or Managed Backup Storage ordered,
+charged at once — an upgrade, an extra, or managed backup storage ordered,
 reactivated or moved to a bigger tier — gets its own invoice there, with the
 same taxes as your subscription invoices.
 
@@ -156,7 +156,7 @@ our first reply:
     A downgrade is refused while you use more hosts or instances than the target
     plan allows; towards a paid plan you can choose instead to keep the excess
     as paid extras. A move to Free is also refused while you still have an
-    on-demand VPS, active Managed Backup Storage or extras: release, cancel or
+    on-demand VPS, active managed backup storage or extras: release, cancel or
     remove them first.
 
 ## If a payment fails
@@ -164,8 +164,8 @@ our first reply:
 We retry and notify you. If the subscription stays unpaid, the platform steps in
 progressively, counting from the day the payment was found overdue:
 
-- **After ~7 days** — on-demand VPS and Managed Backup Storage are released. A
-  VPS is destroyed once a snapshot of its disk is taken; Managed Backup Storage
+- **After ~7 days** — on-demand VPS and managed backup storage are released. A
+  VPS is destroyed once a snapshot of its disk is taken; managed backup storage
   keeps its bucket, but your access to it is revoked.
 - **After ~14 days** — your control plane is suspended: stopped, with its data
   kept.
@@ -174,7 +174,7 @@ progressively, counting from the day the payment was found overdue:
   days: see [Coming back](#coming-back).
 
 Paying before the deletion brings your control plane back and gives you access
-to your Managed Backup Storage again. A released VPS is not rebuilt for you:
+to your managed backup storage again. A released VPS is not rebuilt for you:
 once you have paid, open it in your panel and use **Restore server** to bring
 its disk back from the snapshot. Servers you connected yourself are not touched
 at any step.
@@ -191,7 +191,7 @@ nothing is kept.
 
 You can cancel at any time from `My account → IncubaCloud → Cancel
 subscription`; only the owner of the account can. Before you confirm, the page
-lists what your account has — instances, servers, Managed Backup Storage and
+lists what your account has — instances, servers, managed backup storage and
 extras — so that you can download what you need first.
 
 - **A paid plan whose current period is paid** — your subscription is not
@@ -200,7 +200,7 @@ extras — so that you can download what you need first.
   it is scheduled you cannot change your plan or buy anything. The next day we
   delete your control plane and its instances, every VPS you
   [ordered through the platform](../hosts/hire.md) (without a snapshot), your
-  Managed Backup Storage and every backup we hold of them, and we keep no copy.
+  managed backup storage and every backup we hold of them, and we keep no copy.
   The VPS hours and the storage over your tier up to that day, and any amount
   carried to your next renewal, are invoiced then and charged to your saved
   card; that invoice stays due if the charge fails.
