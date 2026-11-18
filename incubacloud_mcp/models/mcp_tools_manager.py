@@ -42,7 +42,9 @@ TOOLS = (
     ToolSpec(
         "harden_host",
         "Check what hardening would change on a server, or apply it (apply=true), "
-        "optionally followed by its full setup.",
+        "optionally followed by its full setup where the server needs one: not "
+        "set up, not compatible, with saved settings not applied, or never "
+        "hardened before.",
         _MANAGER,
         obj(
             {
@@ -226,7 +228,9 @@ class McpToolsManager(models.AbstractModel):
         The jobs are the ones run_host_action asks for, with its words: the
         hardening moves SSH to another port and turns off root's login,
         and the full setup may leave every instance unreachable for a
-        while. Checking what the hardening would change asks nothing.
+        while, named only where the server needs one
+        (``cloud.host._prepare_runs_full_setup``). Checking what the
+        hardening would change asks nothing.
 
         :param dict args: the validated arguments
         :return: what the user approves, or None
@@ -237,7 +241,12 @@ class McpToolsManager(models.AbstractModel):
         text = self._confirm_run_host_action(
             {"code": "host_hardening", "host_id": host_id}
         )
-        if args.get("chain_full_setup"):
+        # The route queues the full setup only where the server needs it:
+        # asked for one it will not run, the approval does not name it.
+        host = self.env["cloud.host"].browse(host_id)
+        if args.get("chain_full_setup") and (
+            not host.exists() or host._prepare_runs_full_setup(True)
+        ):
             text += " " + self._confirm_run_host_action(
                 {"code": "full_setup", "host_id": host_id}
             )

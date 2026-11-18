@@ -7,6 +7,16 @@
  *  is idempotent, so it runs whenever the box is ticked, on a hardened
  *  host too.
  *
+ *  Full Setup restarts the proxy, which cuts every instance on the host
+ *  for a few seconds, so it runs only where the host needs it: not set
+ *  up, not compatible, with saved settings not shipped (the preflight's
+ *  ``already_prepared`` false), or on its first hardening, which moves
+ *  the panel's login to a user whose home lacks the tools. On a host
+ *  prepared and hardened before, the box queues the hardening alone and
+ *  the dialog says so; unticked there, there is nothing to run, and the
+ *  button stays disabled with that said. The route that queues follows
+ *  the same rule (``cloud.host._prepare_runs_full_setup``).
+ *
  *  Loads ``/cloud/preflight_host_hardening`` on open, asking the server
  *  too (``check_system``) whether the hardening can run there: on a
  *  system the recipe does not admit, or a login without root or
@@ -181,9 +191,75 @@ export class HostHardeningModal extends Component {
         return this.state.harden && !this.hardeningBlocked;
     }
 
+    /**
+     * Whether the preparation queued now includes Full Setup.
+     *
+     * Not on a host the preflight found prepared, unless this is its
+     * first hardening, as ``cloud.host._prepare_runs_full_setup`` decides.
+     */
+    get fullSetupRuns() {
+        const pf = this.state.preflight;
+        if (!pf?.already_prepared) {
+            return true;
+        }
+        return this.willHarden && !pf.has_hardened_before;
+    }
+
+    /** Whether the server is prepared and only the hardening runs again. */
+    get hardeningOnly() {
+        return this.willHarden && !this.fullSetupRuns;
+    }
+
+    /** Whether nothing would run: a prepared server, without the hardening. */
+    get nothingToRun() {
+        return !this.willHarden && !this.fullSetupRuns;
+    }
+
     /** Whether Full Setup runs alone, as the dialog then says. */
     get fullSetupAlone() {
-        return !this.willHarden && !this.forcedHardening;
+        return !this.willHarden && !this.forcedHardening && this.fullSetupRuns;
+    }
+
+    /**
+     * What preparing a prepared server does, or "" on one that is not.
+     *
+     * @returns {string}
+     */
+    get preparedText() {
+        if (this.hardeningOnly) {
+            return _t("This server is already prepared: only the hardening will be re-applied.");
+        }
+        if (this.nothingToRun) {
+            return _t(
+                "This server is already prepared: with the hardening off, there is nothing to run."
+            );
+        }
+        if (this.state.preflight?.already_prepared && this.fullSetupRuns) {
+            return _t(
+                "This server is set up but was never hardened: Full Setup runs again after the hardening."
+            );
+        }
+        return "";
+    }
+
+    /** When Full Setup runs, and why only then, as one sentence. */
+    get fullSetupWhenText() {
+        return _t(
+            "Full Setup runs only where it is needed: on a server not set up yet, not compatible, with saved settings not applied yet, or hardened for the first time."
+        );
+    }
+
+    /** Whether running instances may be cut by what runs now. */
+    get interruptsInstances() {
+        const pf = this.state.preflight;
+        return !!pf && pf.running_instances > 0 && (this.willHarden || this.fullSetupRuns);
+    }
+
+    /** What Full Setup does to the instances on the server. */
+    get proxyRestartText() {
+        return _t(
+            "Full Setup restarts the proxy, which cuts every instance on this server for a few seconds."
+        );
     }
 
     /** Whether this is the host's first hardening (Docker restarts). */
@@ -362,6 +438,7 @@ export class HostHardeningModal extends Component {
             !!this.state.preflight
             && !this.state.preflight.has_active_job
             && !this.onTrustStep
+            && !this.nothingToRun
             && !this.state.submitting
             && this.prodConfirmOk
         );
@@ -421,10 +498,14 @@ export class HostHardeningModal extends Component {
     }
 
     /**
-     * Queue the preparation: the hardening and Full Setup, or Full Setup.
+     * Queue the preparation: the hardening and Full Setup, the hardening
+     * alone on a prepared server, or Full Setup alone.
      *
      * With the hardening, ``/cloud/apply_host_hardening`` queues both as
-     * one chain. With "Also allow my IP" ticked, the address the box
+     * one chain where Full Setup runs (``chain_full_setup``), and the
+     * hardening alone where it does not; the route decides with the same
+     * rule, and never adds a Full Setup the dialog did not announce. With
+     * "Also allow my IP" ticked, the address the box
      * showed goes along; the server adds it to the host's SSH list only
      * if it is still the asker's, and answers with the list as stored,
      * which is handed to ``onApplied`` for the page to keep. Without the
@@ -445,7 +526,7 @@ export class HostHardeningModal extends Component {
             }
             const params = {
                 host_id: this.props.hostId,
-                chain_full_setup: true,
+                chain_full_setup: this.fullSetupRuns,
             };
             if (this.showAllowMyIp && this.state.allowMyIp) {
                 params.allow_ip = this.sshAccess.person_ip;

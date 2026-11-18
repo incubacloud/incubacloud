@@ -94,7 +94,7 @@
                                  dialog it opens. Check, the read-only
                                  diagnosis, is secondary. -->
                             <button class="rl-btn rl-btn-primary ic-ab-prepare"
-                                    title="Harden the server and run its Full Setup"
+                                    title="Harden the server, and run its Full Setup where it needs one"
                                     t-on-click="() => this.openHardeningModal()">
                                 <t t-out="env.icon('shield', 15)"/> Prepare server
                             </button>
