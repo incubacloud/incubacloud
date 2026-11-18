@@ -74,7 +74,7 @@ Read the lines knowing their limits:
 When nobody of the team did it, and before the cleanup:
 
 1. **Close SSH to everyone but the panel and the team.** Set the server's
-   *allowed SSH IPs* and run **Apply Hardening**; the dialog says who will
+   *allowed SSH IPs* and run **Prepare server**, its hardening ticked; the dialog says who will
    be able to connect. Live, without waiting:
    `sudo nft add element inet filter ic_ssh_allow '{ <address> }'` for each
    address that must keep access, as RB-41 does.
