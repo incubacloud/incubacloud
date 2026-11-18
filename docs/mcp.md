@@ -20,18 +20,21 @@ User guide: [docs.incubacloud.io/agents](https://docs.incubacloud.io/agents/)
 `csrf=False`), and `POST /mcp` as its alias. One JSON-RPC message per POST
 — a batch is an invalid request — and JSON answers only, never SSE.
 
-`/mcp` is where the panels installed before `/cloud/mcp` connected their
-agents, and where a panel the master runs still has them (the master sets
-its MCP address). Another MCP server module installed in the same Odoo may
-declare `/mcp` too: Odoo puts two routes with one URL in the routing map in
-the alphabetical order of their modules, and the first one answers. An
-inheritance of `ir.http._generate_routing_rules`
-(`incubacloud_mcp/models/ir_http.py`) leaves out the panel's aliases —
-`/mcp`, `/.well-known/oauth-protected-resource/mcp` and
-`/.well-known/oauth-protected-resource` — that another installed module
-declares, and logs a warning that names it. The map is built again on every
-load of the registry, so the aliases come back once that module is removed.
-`/cloud/mcp` and its document are never left out.
+`/cloud/mcp` is the MCP address. `/mcp` was the address before, and stays
+for the agents connected to it, and for a panel whose MCP address another
+panel sets as `…/mcp`. It moved because another MCP server module installed
+in the same Odoo may declare `/mcp` too: Odoo puts two routes with one URL
+in the routing map in the alphabetical order of their modules, and the
+first one answers. An inheritance of `ir.http._generate_routing_rules`
+(`incubacloud_mcp/models/ir_http.py`) leaves out all of the panel's aliases
+— `/mcp`, `/.well-known/oauth-protected-resource/mcp` and
+`/.well-known/oauth-protected-resource` — as soon as another installed
+module declares any of them, and logs a warning that names it for each URL
+it declares. The map is built again on every load of the registry, so the
+aliases come back once that module is removed. `/cloud/mcp` and its
+document are never left out. A route belongs to the module of its top
+controller (the direct subclass of `http.Controller`), whichever module
+extends it.
 
 | Request | Answer |
 |---|---|
@@ -63,13 +66,13 @@ sorted by name, lists only the tools the user's role reaches and, on
 
 | Credential | When | Checks |
 |---|---|---|
-| OAuth access token | An issuer is configured (`cloud.settings.mcp_oauth_issuer`). | RS256 only; header `typ: at+jwt` (RFC 9068); `iss` = the issuer; `aud` = this panel's canonical MCP address; `exp`, `nbf`, `iat` with 60 s of leeway; `sub`, `jti` and `client_id` present. Keys: the `jwks_uri` of the issuer's metadata (`/.well-known/oauth-authorization-server`, else `/.well-known/openid-configuration`, whose `issuer` must match), cached an hour; the key set cached ten minutes, fetched again for an unknown `kid` at most every 30 s per process, and kept for a day when the issuer is down. Downloads are bounded in size and time and follow no redirect. User: the `auth.oauth.provider` whose `issuer` is the token's, and its user with `oauth_uid = sub`. |
+| OAuth access token | An issuer is configured (`cloud.settings.mcp_oauth_issuer`). | RS256 only; header `typ: at+jwt` (RFC 9068); `iss` = the issuer; `aud` holds one of this panel's two MCP URLs on the origin of its MCP address, `…/cloud/mcp` or `…/mcp` (`cloud.settings._mcp_audiences`; only the address itself when it is on a path of its own), so an agent keeps its connection whichever of the two it connected to; `exp`, `nbf`, `iat` with 60 s of leeway; `sub`, `jti` and `client_id` present. Keys: the `jwks_uri` of the issuer's metadata (`/.well-known/oauth-authorization-server`, else `/.well-known/openid-configuration`, whose `issuer` must match), cached an hour; the key set cached ten minutes, fetched again for an unknown `kid` at most every 30 s per process, and kept for a day when the issuer is down. Downloads are bounded in size and time and follow no redirect. User: the `auth.oauth.provider` whose `issuer` is the token's, and its user with `oauth_uid = sub`. |
 | Odoo API key | Where the panel allows them (`cloud.settings._mcp_api_keys_allowed()`; a module that extends the panel may refuse them, as on a panel entered only through single sign-on). | `res.users.apikeys._check_credentials(scope='rpc')`. Revoked or expired: 401. |
 
 A credential longer than 8 KB is refused before it is read. Answers: no or
 bad credential 401 (with an issuer:
 `WWW-Authenticate: Bearer resource_metadata="https://<panel>/.well-known/oauth-protected-resource/cloud/mcp"`,
-the document of the panel's MCP address, at either path;
+the document of the URL called: `…/oauth-protected-resource/mcp` on `/mcp`;
 without: `Bearer realm="incubacloud-panel"`). A good credential for a user
 who cannot use the panel — not linked yet ("Sign in to the panel once to
 create your user…"), inactive, not internal, no cloud role — 403, with the
@@ -86,17 +89,19 @@ language): never as the superuser.
 `/.well-known/oauth-protected-resource` publish RFC 9728's document
 (`resource`, `authorization_servers`, `bearer_methods_supported`,
 `resource_name`) when an issuer and an MCP address are configured, and
-answer 404 otherwise. A path-inserted document answers only for the MCP
-address's own path: with `…/cloud/mcp`, the one of `/mcp` is 404, and the
-other way round (RFC 9728, §3.3). An address on a path neither route has (a
-proxy that maps it) is answered on both.
+answer 404 otherwise. A client takes a document only when its `resource`
+is the URL it called (RFC 9728, §3.3): each path-inserted document names
+the URL of its own path on the origin of the MCP address, and the root one
+names `…/mcp`, which the clients connected before `/cloud/mcp` call
+(`cloud.settings._mcp_resource_at`). An address on a path neither route has
+(a proxy that maps it) is named by the three.
 
 ## Configuration
 
 | Setting | Where | Notes |
 |---|---|---|
 | Agents' OAuth issuer | Settings → Agents (`cloud.settings.mcp_oauth_issuer`) | An https URL without credentials, query or fragment. Empty: API keys only. Needs an enabled `auth.oauth.provider` with the same `issuer` (with or without its final slash). |
-| MCP address | Settings → Agents (`incubacloud.mcp.resource`) | Canonical form: lower-case scheme and host, no default port, no trailing slash, nothing after the path; a host and a path a shell would not read (letters, digits, `.`, `_`, `-`; `~` and `%` in the path), since *Connect an agent* pastes it into commands. Set at install from `web.base.url` + `/cloud/mcp`, never overwritten: a panel installed before `/cloud/mcp` keeps its `…/mcp`. Where the stored address is `…/mcp` and another installed module answers `/mcp` (`ir.http._mcp_alias_owners`), the panel uses the same origin with `/cloud/mcp`, writing nothing; `/cloud/mcp/config` and `/cloud/mcp/get_settings` return `conflict` (`{alias: module}`), and *Connect an agent* and Settings name the module. On a panel whose settings another panel pushes, it arrives that way and Settings shows it read-only. |
+| MCP address | Settings → Agents (`incubacloud.mcp.resource`) | Canonical form: lower-case scheme and host, no default port, no trailing slash, nothing after the path; a host and a path a shell would not read (letters, digits, `.`, `_`, `-`; `~` and `%` in the path), since *Connect an agent* pastes it into commands. Set at install from `web.base.url` + `/cloud/mcp`, never overwritten: a panel installed before `/cloud/mcp` keeps its stored `…/mcp`, and gives the same origin with `/cloud/mcp` (`cloud.settings._mcp_resource`), writing nothing. On a panel whose settings another panel pushes (`_mcp_settings_managed()`), it arrives that way, Settings shows it read-only, and it is given as pushed, `…/mcp` included: the panel that pushes it issues the agents' tokens for it, and moves it by pushing `…/cloud/mcp`. There, only while another installed module declares an alias (`ir.http._mcp_alias_owners`), a pushed `…/mcp` gives `…/cloud/mcp`. `/cloud/mcp/config` and `/cloud/mcp/get_settings` return `conflict` (`{alias: module}`), and *Connect an agent* and Settings name the module and say what to do: switch the agents still on `/mcp`, or, where the address is a proxy's path, forward it to `/cloud/mcp`. |
 | Agent calls per user and minute | Settings → Rates (`rate_limit_mcp_user_per_min`) | 120 by default (zero or less falls back to it); counts every tool call of all the user's agents. |
 | HMAC key | `incubacloud.mcp.secret` | 32 random bytes, created at install. Signs session ids and approval states, with a label each. |
 
@@ -301,7 +306,7 @@ may connect the repository to the project).
 - **What a commit may hold.** Never a path under `.git/` or `.github/` in any case (a
   workflow runs with the repository's secrets), never a file with a panel secret in it
   (`git+ssh://git@` is not one), at most 50 files and 180,000 characters in all (they
-  fit in the 256 KB of a request to `/mcp`).
+  fit in the 256 KB of a request to `/cloud/mcp`).
 
 **Commands.** `run_command` runs one non-interactive command in the
 instance's `odoo` container with the terminal's controls (developer,
@@ -537,7 +542,7 @@ transaction rolls back.
 
 **Credentials seen.** The panel keeps no list of the OAuth clients that
 connect, so `incubacloud.mcp.credential` records each credential that
-authenticates on `/mcp` (`user_id`, `client`, `label`, `client_name` as the
+authenticates on `/cloud/mcp` or `/mcp` (`user_id`, `client`, `label`, `client_name` as the
 client declares it, `first_seen`, `last_seen`): one indexed read per request
 and, at most once an hour per credential, one write on a cursor of its own.
 A rule is granted only to one of these (the assistant's to a user who may

@@ -2,11 +2,12 @@
 
 Open the user menu (your name, top right) and choose **Connect an agent**.
 The page shows this panel's **MCP address**, with a button to copy it, and
-the steps for each client, with the address already in every command. On
-IncubaCloud SaaS it is `https://<your panel>/mcp`; a self-hosted panel
-installed with this version or a later one has `https://<your panel>/cloud/mcp`,
-and one installed before keeps `/mcp`. The commands below use `/mcp`: use
-the address the page shows.
+the steps for each client, with the address already in every command.
+
+The MCP address is `https://<your panel>/cloud/mcp`. Panels also answer at
+`/mcp`, the address used before, so agents connected to it keep working; it
+moved because another MCP module in the same Odoo can claim `/mcp`. New
+connections should use `/cloud/mcp`.
 
 How your agent signs in depends on the panel:
 
@@ -27,7 +28,7 @@ How your agent signs in depends on the panel:
 Run, with your panel's address:
 
 ```bash
-claude mcp add --transport http --scope user incubacloud 'https://<your panel>/mcp'
+claude mcp add --transport http --scope user incubacloud 'https://<your panel>/cloud/mcp'
 ```
 
 Then run `/mcp` in Claude Code and choose *incubacloud* to sign in.
@@ -63,7 +64,7 @@ Choose **Add to Cursor** on the panel's page, or add this to
 {
   "mcpServers": {
     "incubacloud": {
-      "url": "https://<your panel>/mcp"
+      "url": "https://<your panel>/cloud/mcp"
     }
   }
 }
@@ -74,7 +75,7 @@ Choose **Add to Cursor** on the panel's page, or add this to
 Run:
 
 ```bash
-code --add-mcp '{"name":"incubacloud","type":"http","url":"https://<your panel>/mcp"}'
+code --add-mcp '{"name":"incubacloud","type":"http","url":"https://<your panel>/cloud/mcp"}'
 ```
 
 ## Codex
@@ -83,7 +84,7 @@ Add this to `~/.codex/config.toml`:
 
 ```toml
 [mcp_servers.incubacloud]
-url = "https://<your panel>/mcp"
+url = "https://<your panel>/cloud/mcp"
 ```
 
 Then run this to sign in:
@@ -123,7 +124,7 @@ exact command shown: see [Approvals](confirmations.md).
 
 | Client | How it sends the key |
 |---|---|
-| Claude Code | `claude mcp add --transport http --scope user incubacloud 'https://<your panel>/mcp' --header "Authorization: Bearer <API_KEY>"` |
+| Claude Code | `claude mcp add --transport http --scope user incubacloud 'https://<your panel>/cloud/mcp' --header "Authorization: Bearer <API_KEY>"` |
 | Claude and Claude Desktop | When adding the connector, in the sign-in settings choose **No sign in** and, under **Request headers**, add `Authorization` with the value `Bearer <API_KEY>`; then choose **Continue** and **Add**. **Request headers** is in beta in Claude and not every account has it: if you do not see it, use Claude Code or another client. On an individual plan only: a connector an Owner or Primary Owner adds in Organization settings is shared by every member, and so would your key be. |
 | Cursor | `~/.cursor/mcp.json` with `"headers": {"Authorization": "Bearer ${env:INCUBACLOUD_API_KEY}"}`: Cursor reads the key from the environment. There is no one-click link: it would carry the key. |
 | VS Code | `code --add-mcp` with `"headers": {"Authorization": "Bearer <API_KEY>"}` |
@@ -141,7 +142,8 @@ filter by host name (`%h`, `%d`) also stops the panel's jobs:
 
 The address the page puts in every command is **Settings → Agents (MCP) → MCP
 address**; left empty, it is the panel's own address (`web.base.url`) followed
-by `/cloud/mcp`. Odoo rewrites `web.base.url` to the address in the browser each time
+by `/cloud/mcp`. One that ends in `/mcp`, as panels stored it before, is given
+with `/cloud/mcp` instead. Odoo rewrites `web.base.url` to the address in the browser each time
 a user with access to Odoo's Settings signs in, so the default follows whoever
 signed in last. Set the MCP address to the address your computers reach the
 panel at, or fix `web.base.url` with the system parameter
@@ -153,9 +155,15 @@ only your network reaches, with Claude Desktop:
 
 If the panel's Odoo also has another module that serves MCP at `/mcp`, that
 module keeps `/mcp` and this panel answers at `/cloud/mcp` only. *Connect an
-agent* and **Settings → Agents (MCP)** name the other module, and the page
-gives `https://<your panel>/cloud/mcp`. An agent you connected to `/mcp`
-before now reaches the other module: connect it again with the address the
-page shows. If your OAuth provider registers the address tokens are for (an
-API identifier or audience), add the new one there too. Once the other
-module is removed, the panel answers at `/mcp` again.
+agent* and **Settings → Agents (MCP)** name the other module. An agent still
+connected to `/mcp` reaches that module, not the panel: change its address
+to `https://<your panel>/cloud/mcp`. If your OAuth provider registers the
+address tokens are for (an API identifier or audience), add `…/cloud/mcp`
+there too. If the panel's MCP address is a path of your proxy that forwards
+to `/mcp`, make the proxy forward it to `/cloud/mcp`. The panel also leaves
+`/mcp` when the other module declares only the OAuth document
+(`/.well-known/oauth-protected-resource`): `/mcp` then answers nothing.
+
+Once the other module is removed, the panel answers at `/mcp` again, and
+agents connected to either address keep working: there is nothing to
+connect again.

@@ -552,12 +552,13 @@ recreates the bot only when it is missing.
 
 ### Documentation
 
-- *Connect an agent* (user guide) says which MCP address each panel has
-  (`/mcp` on IncubaCloud SaaS and on a self-hosted panel installed before,
-  `/cloud/mcp` on one installed since) and what to do when another MCP
-  server module of the same Odoo keeps `/mcp`; *Troubleshooting* has its
-  row, and *Panel on an internal network*, `INSTALL.md`, `docs/mcp.md`,
-  `docs/api-endpoints.md` and `docs/architecture.md` name `/cloud/mcp`.
+- *Connect an agent* (user guide) gives `https://<your panel>/cloud/mcp` as
+  the MCP address, with `/mcp` still answering the agents connected to it,
+  says why it moved, and what to do when another MCP server module of the
+  same Odoo keeps `/mcp`; its commands use `/cloud/mcp`. *Troubleshooting*
+  has its row, and *Panel on an internal network*, `INSTALL.md`,
+  `docs/mcp.md`, `docs/api-endpoints.md`, `docs/architecture.md` and
+  `docs/assistant.md` name `/cloud/mcp`.
 
 - RB-11 and RB-36 check the central through `/r/` with the panel's own
   account, which the operator's `/admin-r/` no longer serves, and RB-11
