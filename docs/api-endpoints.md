@@ -47,8 +47,8 @@ Groups form a hierarchy (each implies the previous): `user` < `consultant` < `pr
 
 | Path | Gate | Description |
 |---|---|---|
-| `/cloud/get_hosts` | none¹ | List hosts with metrics and instance count. |
-| `/cloud/get_host` | manage hosts | Full host detail including Traefik config and alerts. The default certificate comes back as `tls_default_cert` plus `tls_default_info` (names, expiry, issuer, fingerprint); its key only as `has_tls_default_key`, never the value. |
+| `/cloud/get_hosts` | none¹ | List hosts with metrics and instance count; a degraded host's `degraded_causes`, as `/cloud/get_host`. |
+| `/cloud/get_host` | manage hosts | Full host detail including Traefik config and alerts. `degraded_causes` says what the host is short of, from its open alerts (`low_disk` with the GB free and needed, `missing_tools` with their names), and `preparing` whether a hardening or Full Setup of it is queued or running. The default certificate comes back as `tls_default_cert` plus `tls_default_info` (names, expiry, issuer, fingerprint); its key only as `has_tls_default_key`, never the value. |
 | `/cloud/host_defaults` | manage hosts | Defaults for the new-host form. |
 | `/cloud/create_host` | manage hosts | Create host (field whitelist enforced). |
 | `/cloud/save_host` | manage hosts | Update host; also syncs whitelist entries. Accepts `tls_default_cert` / `tls_default_key`: an empty key keeps the stored one, an empty certificate removes both, and a pair that cannot serve is refused with a validation error. |
