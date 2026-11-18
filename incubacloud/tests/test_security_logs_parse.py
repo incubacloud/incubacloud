@@ -139,13 +139,18 @@ class TestRealLines(BaseCase):
         })
 
     def test_sudo_rs(self):
-        """sudo-rs's command line, two spaces after the colon; PAM's line is none."""
-        command, pam = _fixture("sudo_rs.txt")
+        """sudo-rs's command lines, ``sudo -i``'s too; PAM's lines are none."""
+        command, pam, login, login_pam = _fixture("sudo_rs.txt")
         self.assertEqual(logs.parse_sudo(command), {
             "kind": "command", "user": "incubacloud", "run_as": "root",
             "program": "/usr/bin/true", "become": False, "ambiguous": False,
         })
         self.assertIsNone(logs.parse_sudo(pam))
+        self.assertEqual(logs.parse_sudo(login), {
+            "kind": "command", "user": "probador", "run_as": "root",
+            "program": "/usr/bin/bash", "become": False, "ambiguous": False,
+        })
+        self.assertIsNone(logs.parse_sudo(login_pam))
 
     def test_fail2ban(self):
         """A failure found, its ban and its lift."""

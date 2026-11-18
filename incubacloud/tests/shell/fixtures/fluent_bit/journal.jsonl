@@ -17,3 +17,5 @@
 {"SYSLOG_IDENTIFIER": "sudo", "MESSAGE": "probador : PWD=/home/probador ; USER=root ; COMMAND=/bin/sh -c 'echo BECOME-SUCCESS-zzzzzzzzzzzzzzzz ; true'"}
 {"SYSLOG_IDENTIFIER": "sudo", "_EXE": "/usr/lib/cargo/bin/sudo", "MESSAGE": "pam_unix(sudo:auth): authentication failure; logname=incubacloud uid=1001 euid=0 tty= ruser=probador rhost=  user=probador"}
 {"SYSLOG_IDENTIFIER": "sudo", "_EXE": "/usr/lib/cargo/bin/sudo", "MESSAGE": "probador :  PWD=/home/probador ; USER=root ; COMMAND=/usr/bin/whoami"}
+{"SYSLOG_IDENTIFIER": "sudo", "_EXE": "/usr/lib/cargo/bin/sudo", "MESSAGE": "pam_unix(sudo-i:auth): authentication failure; logname=root uid=1000 euid=0 tty=/dev/pts/0 ruser=probador rhost=  user=probador"}
+{"SYSLOG_IDENTIFIER": "sudo", "_EXE": "/usr/lib/cargo/bin/sudo", "MESSAGE": "probador : TTY=/dev/pts/0 ; PWD=/home/probador ; USER=root ; COMMAND=/usr/bin/bash -c whoami"}
