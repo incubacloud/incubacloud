@@ -23,6 +23,20 @@
  *  other (``/cloud/trust_host_key`` with ``expected_fingerprint``); the
  *  dialog then goes on to the rest. A key that changed in between is
  *  refused by the route, and the dialog says so and shows the new one.
+ *  A server whose key was trusted before and revoked (rebuilt, moved,
+ *  or refused for presenting another) is said to differ from that one,
+ *  both fingerprints shown, before the button.
+ *
+ *  ``trust`` marks the dialog opened by the host page's "Trust SSH Key"
+ *  or "Re-trust Key": it starts on that step whatever key the host holds
+ *  (the preflight asked with ``peek_key``), and once the key is trusted
+ *  goes on to the preparation only when the page's ``onKeyTrusted``
+ *  answers true; otherwise it closes. No way of trusting a key skips
+ *  showing it.
+ *
+ *  Where a Full Setup queued alone is hardened first all the same (the
+ *  preflight's ``hardening_before_full_setup``, a module's own rule),
+ *  the box stays ticked and locked, with that reason.
  *
  *  ``offer`` marks the dialog opened on the operator's behalf, right
  *  after a newly connected host became reachable: Cancel reads
@@ -36,6 +50,7 @@
 import { Component, markup, useState, onWillStart } from "@odoo/owl";
 import { rpc } from "@web/core/network/rpc";
 import { _t } from "@web/core/l10n/translation";
+import { useService } from "@web/core/utils/hooks";
 import { announceJob } from "../../utils/job_queue";
 
 export class HostHardeningModal extends Component {
@@ -44,6 +59,7 @@ export class HostHardeningModal extends Component {
         hostId: { type: Number },
         hostName: { type: String },
         offer: { type: Boolean, optional: true },
+        trust: { type: Boolean, optional: true },
         onClose: { type: Function },
         onApplied: { type: Function, optional: true },
         onKeyTrusted: { type: Function, optional: true },
@@ -64,7 +80,10 @@ export class HostHardeningModal extends Component {
             // The trust step: in flight, and why the last try was refused.
             trusting: false,
             trustError: "",
+            // Shown whatever key the host holds: opened to trust it.
+            trustStep: !!this.props.trust,
         });
+        this.orm = useService("orm");
         onWillStart(() => this._loadPreflight());
     }
 
@@ -72,19 +91,24 @@ export class HostHardeningModal extends Component {
      * Fetch the host's preflight figures into ``state.preflight``.
      *
      * The server is asked about its system too; where the hardening
-     * cannot run, the box starts unticked.
+     * cannot run, the box starts unticked, and where a Full Setup alone
+     * is hardened first anyway, ticked. On the trust step opened to
+     * trust the key again, the server is asked for its key instead.
      */
     async _loadPreflight() {
         this.state.loading = true;
         try {
-            const res = await rpc("/cloud/preflight_host_hardening", {
-                host_id: this.props.hostId,
-                check_system: true,
-            });
+            const params = { host_id: this.props.hostId, check_system: true };
+            if (this.state.trustStep) {
+                params.peek_key = true;
+            }
+            const res = await rpc("/cloud/preflight_host_hardening", params);
             if (res?.ok) {
                 this.state.preflight = res;
                 if (res.hardening_support?.state === "unsupported") {
                     this.state.harden = false;
+                } else if (res.hardening_before_full_setup) {
+                    this.state.harden = true;
                 }
             } else {
                 this.state.error = res?.error || _t("Preflight failed.");
@@ -142,9 +166,24 @@ export class HostHardeningModal extends Component {
         return this.hardeningSupport?.state === "unknown";
     }
 
+    /**
+     * Why a Full Setup alone is hardened first here all the same, or "".
+     *
+     * The box is then kept ticked: unticked, the dialog would say Full
+     * Setup runs alone, and it would not.
+     */
+    get forcedHardening() {
+        return this.state.preflight?.hardening_before_full_setup || "";
+    }
+
     /** Whether the preparation queued now includes the hardening. */
     get willHarden() {
         return this.state.harden && !this.hardeningBlocked;
+    }
+
+    /** Whether Full Setup runs alone, as the dialog then says. */
+    get fullSetupAlone() {
+        return !this.willHarden && !this.forcedHardening;
     }
 
     /** Whether this is the host's first hardening (Docker restarts). */
@@ -156,21 +195,55 @@ export class HostHardeningModal extends Component {
         return !!pf && this.willHarden && !pf.has_hardened_before;
     }
 
-    /** Whether the host's SSH key is still untrusted. */
-    get keyUntrusted() {
+    /**
+     * Whether the dialog is on its trust step: the host's SSH key is not
+     * trusted, or the dialog was opened to trust it again.
+     */
+    get onTrustStep() {
         const pf = this.state.preflight;
-        return !!pf && !pf.has_known_hosts_key;
+        return !!pf && (!pf.has_known_hosts_key || this.state.trustStep);
     }
 
-    /** The key the server presents, while it is untrusted, or null. */
+    /** The key the server presents, on the trust step, or null. */
     get presentedKey() {
         return this.state.preflight?.presented_key || null;
+    }
+
+    /**
+     * The key trusted before, when the one presented now is another.
+     *
+     * The one revoked last (a rebuild, an endpoint change, a key the
+     * server stopped presenting), or else the one trusted now; ``""``
+     * when there was none or it is the same.
+     *
+     * @returns {string}
+     */
+    get previousFingerprint() {
+        const key = this.presentedKey;
+        const previous = key?.revoked_fingerprint || key?.trusted_fingerprint || "";
+        return previous && key.fingerprint && previous !== key.fingerprint ? previous : "";
+    }
+
+    /** "This key differs from the one trusted before (…)", or "". */
+    get keyDiffersText() {
+        const previous = this.previousFingerprint;
+        if (!previous) {
+            return "";
+        }
+        return _t("This key differs from the one trusted before (%(fingerprint)s).", {
+            fingerprint: previous,
+        });
+    }
+
+    /** The dialog's title while it only trusts the key. */
+    get trustTitle() {
+        return _t("Trust the SSH key of %(host)s", { host: this.props.hostName });
     }
 
     /** Whether "Trust and continue" may be clicked now. */
     get canTrust() {
         return (
-            this.keyUntrusted
+            this.onTrustStep
             && !!this.presentedKey?.fingerprint
             && !this.state.trusting
         );
@@ -288,7 +361,7 @@ export class HostHardeningModal extends Component {
         return (
             !!this.state.preflight
             && !this.state.preflight.has_active_job
-            && !this.keyUntrusted
+            && !this.onTrustStep
             && !this.state.submitting
             && this.prodConfirmOk
         );
@@ -303,7 +376,9 @@ export class HostHardeningModal extends Component {
      * a server presenting another key by now is refused and nothing is
      * trusted. Either way the preflight is asked again: once trusted, for
      * the compatibility check and the rest; refused, for the key the
-     * server presents now, shown with the refusal.
+     * server presents now, shown with the refusal. Opened only to trust
+     * the key (``trust``), the dialog closes once it is trusted unless
+     * ``onKeyTrusted`` answers that the preparation follows.
      */
     async trustKey() {
         if (!this.canTrust) return;
@@ -315,7 +390,12 @@ export class HostHardeningModal extends Component {
                 expected_fingerprint: this.presentedKey.fingerprint,
             });
             if (res?.ok) {
-                this.props.onKeyTrusted?.(res);
+                const goOn = this.props.onKeyTrusted?.(res);
+                if (this.props.trust && !goOn) {
+                    this.props.onClose();
+                    return;
+                }
+                this.state.trustStep = false;
             } else {
                 this.state.trustError = res?.error || _t("Failed to trust SSH host key.");
             }
@@ -355,10 +435,7 @@ export class HostHardeningModal extends Component {
         this.state.submitting = true;
         try {
             if (!this.willHarden) {
-                // The ORM service, read when needed: the dialog needs no
-                // service to open.
-                const orm = this.orm || this.env.services.orm;
-                const jobId = await orm.call(
+                const jobId = await this.orm.call(
                     'cloud.job', 'enqueue', [this.props.hostId, false, 'full_setup'],
                 );
                 await announceJob(this.env.toast, jobId);

@@ -1474,28 +1474,23 @@ class CloudHost(models.Model):
 
         Only the key exchange runs: no user name, password or client key
         is sent, so asking a server that is not the trusted one gives it
-        nothing. No client key or agent is loaded either: asyncssh would
-        read ``~/.ssh`` first, where a key it cannot import (the empty
-        ``id_rsa`` a Doodba project ships) stops the reading with
-        ``KeyImportError``. The key types keep asyncssh's order, the one
-        the hosts' trusted keys were read in (``ssh_host_keys``).
+        nothing. Bounded in time (``ssh_host_keys.presented_host_key``),
+        as the SFTP destinations' reader is: a server that takes the TCP
+        connection and never answers does not hold the request. No client
+        key or agent is loaded either (that reader's ``client_keys=None``):
+        asyncssh would read ``~/.ssh`` first, where a key it cannot import
+        (the empty ``id_rsa`` a Doodba project ships) stops the reading
+        with ``KeyImportError``. The key types keep asyncssh's order, the
+        one the hosts' trusted keys were read in (``ssh_host_keys``).
 
-        Raises ``asyncssh.Error`` / ``OSError`` on connection failure.
+        Raises ``asyncssh.Error`` / ``OSError`` on connection failure,
+        ``asyncio.TimeoutError`` past ``ssh_host_keys.TOTAL_TIMEOUT``.
 
         :returns: the ``known_hosts`` line for this host's endpoint, or
             ``''`` when the server presented no key
         """
         self.ensure_one()
-        loop = asyncio.new_event_loop()
-        try:
-            server_key = loop.run_until_complete(asyncssh.get_server_host_key(
-                self.ip_address, self.port,
-                options=asyncssh.SSHClientConnectionOptions(
-                    client_keys=None, agent_path=None,
-                ),
-            ))
-        finally:
-            loop.close()
+        server_key = ssh_host_keys.presented_host_key(self.ip_address, self.port)
         return self._known_hosts_line(server_key) if server_key else ""
 
     def _scan_host_key_entry(self, known_hosts=None):
@@ -1543,9 +1538,10 @@ class CloudHost(models.Model):
     def _peek_known_host_key(self):
         """Report the key the server presents now, without trusting it.
 
-        What a person compares before approving a capture they did not
-        start themselves: the MCP's ``trust_host_key`` shows it in its
-        confirmation and passes it back as ``expected_fingerprint``.
+        What a person compares before approving a capture: the MCP's
+        ``trust_host_key`` shows it in its confirmation, and the panel's
+        dialog that prepares a server (or only trusts its key) on its
+        trust step, both passing it back as ``expected_fingerprint``.
 
         Nothing is sent but the key exchange: no credential reaches a
         server that may not be the trusted one.
@@ -1564,27 +1560,6 @@ class CloudHost(models.Model):
             "trusted_fingerprint": self.known_hosts_fingerprint or "",
             "revoked_fingerprint": self.revoked_key_fingerprint or "",
         }
-
-    def _presented_fingerprint(self):
-        """Return the fingerprint of the key the server presents now.
-
-        What the dialog that prepares a server shows before its key is
-        trusted, for the person to compare with the one the provider
-        shows, and sends back as ``expected_fingerprint`` to
-        ``/cloud/trust_host_key``. Only the key exchange runs, bounded in
-        time (``ssh_host_keys.presented_host_key``): no credential is sent.
-
-        :returns: the ``SHA256:…`` fingerprint, or ``''`` when the server
-            presented no key
-        :rtype: str
-        :raise asyncssh.Error, OSError, asyncio.TimeoutError: when the
-            server cannot be reached
-        """
-        self.ensure_one()
-        key = ssh_host_keys.presented_host_key(self.ip_address, self.port)
-        if not key:
-            return ""
-        return self._known_hosts_fingerprint(self._known_hosts_line(key))
 
     def _capture_known_host_key(self, expected_fingerprint=None):
         """Connect once bypassing host-key verification (TOFU) and store
@@ -1642,7 +1617,7 @@ class CloudHost(models.Model):
                     swapped = self._known_hosts_fingerprint(
                         self._presented_host_key_entry(),
                     )
-                except (asyncssh.Error, OSError):
+                except (asyncssh.Error, OSError, asyncio.TimeoutError):
                     swapped = ""
                 # A second look that shows the approved key again says
                 # nothing about the one the login met.
@@ -2283,9 +2258,16 @@ class CloudHost(models.Model):
         over one SSH command (``_hardening_support.PROBE_COMMAND``), which
         changes nothing on the server, for the dialog that prepares it.
 
-        :return: ``state`` (``supported``, ``unsupported``, or ``unknown``
-            when the server could not be asked), ``reason`` (``""`` when
-            supported) and ``system`` (the server's own name for it)
+        The connection is the one every job opens (``get_transport``): a
+        server that no longer presents the trusted key is refused before
+        anything is sent, and its trust revoked as for any job, which
+        ``key_refused`` says.
+
+        :return: ``state`` (``supported``, ``unsupported``, ``unknown``
+            when the server could not be asked, or ``key_refused`` when it
+            presented another key than the trusted one), ``reason``
+            (``""`` when supported or refused) and ``system`` (the
+            server's own name for it)
         :rtype: dict
         """
         self.ensure_one()
@@ -2303,6 +2285,8 @@ class CloudHost(models.Model):
             result = asyncio.run(asyncio.wait_for(
                 _ask(), self._HARDENING_SUPPORT_TIMEOUT,
             ))
+        except HostKeyChanged:
+            return {"state": "key_refused", "system": "", "reason": ""}
         except Exception as exc:
             _logger.info(
                 "Hardening support of host %s could not be asked: %s",
@@ -2344,6 +2328,22 @@ class CloudHost(models.Model):
                 ),
             }
         return {"state": "supported", "system": system, "reason": ""}
+
+    def _hardening_before_full_setup_reason(self):
+        """Say why a Full Setup queued alone here is hardened first anyway.
+
+        The dialog that prepares a server says "Only Full Setup runs"
+        with its hardening box unticked. Core queues that Full Setup
+        alone, so there is nothing to say; a module whose
+        ``cloud.job.enqueue`` puts a hardening before it on some hosts
+        returns, for those, the sentence the dialog shows instead, with
+        the box kept ticked.
+
+        :return: the reason, or ``""`` when Full Setup runs alone
+        :rtype: str
+        """
+        self.ensure_one()
+        return ""
 
     def _allow_asker_ssh(self, sent, person):
         """Add the asker's own address to ``allowed_ssh_ips``.

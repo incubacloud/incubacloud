@@ -330,6 +330,15 @@ describe("HostHardeningModal prepares the server", () => {
         expect(calls).toEqual([["cloud.job", "enqueue", [7, false, "full_setup"]]]);
     });
 
+    test("a Full Setup hardened first all the same is never said to run alone", () => {
+        const support = { state: "unsupported", system: "AlmaLinux 9.4", reason: "no" };
+        const comp = dialog(access("panel_only"), { support });
+        expect(comp.fullSetupAlone).toBe(true);
+        comp.state.preflight.hardening_before_full_setup = "Hardened first here.";
+        expect(comp.forcedHardening).toBe("Hardened first here.");
+        expect(comp.fullSetupAlone).toBe(false);
+    });
+
     test("a server that could not be asked keeps the hardening ticked", () => {
         const support = { state: "unknown", system: "", reason: "timeout" };
         const comp = dialog(access("panel_only"), { support });
@@ -349,6 +358,27 @@ describe("HostHardeningModal prepares the server", () => {
  */
 describe("HostHardeningModal, mounted", () => {
     beforeEach(() => patchTranslations());
+
+    /**
+     * The environment the dialog is mounted in: the icons, and the ORM
+     * service it queues Full Setup alone with, recording each call.
+     *
+     * @param {Array} [calls] receives the arguments of each ORM call
+     * @returns {object}
+     */
+    function dialogEnv(calls = []) {
+        return {
+            icon: relayIcon,
+            services: {
+                orm: {
+                    call: (...args) => {
+                        calls.push(args);
+                        return Promise.resolve(31);
+                    },
+                },
+            },
+        };
+    }
 
     /**
      * Have the server answer the preflight with *fields* over a hardened,
@@ -390,11 +420,16 @@ describe("HostHardeningModal, mounted", () => {
         return asked;
     }
 
-    /** Mount the dialog for host 7, ``pool-1``. */
-    function mountDialog() {
+    /**
+     * Mount the dialog for host 7, ``pool-1``.
+     *
+     * @param {object} [props] what differs from the host page's props
+     * @param {Array} [calls] receives the arguments of each ORM call
+     */
+    function mountDialog(props = {}, calls = []) {
         return mountWithCleanup(HostHardeningModal, {
-            props: { hostId: 7, hostName: "pool-1", onClose: () => {} },
-            env: { icon: relayIcon },
+            props: { hostId: 7, hostName: "pool-1", onClose: () => {}, ...props },
+            env: dialogEnv(calls),
             noMainContainer: true,
         });
     }
@@ -534,7 +569,7 @@ describe("HostHardeningModal, mounted", () => {
                 onClose: () => {},
                 onKeyTrusted: (res) => trusted.push(res.fingerprint),
             },
-            env: { icon: relayIcon },
+            env: dialogEnv(),
             noMainContainer: true,
         });
         await waitFor(".ic-hm-trust");
@@ -567,7 +602,7 @@ describe("HostHardeningModal, mounted", () => {
                 onClose: () => {},
                 onKeyTrusted: (res) => trusted.push(res),
             },
-            env: { icon: relayIcon },
+            env: dialogEnv(),
             noMainContainer: true,
         });
         await waitFor(".ic-hm-trust-btn");
@@ -578,6 +613,184 @@ describe("HostHardeningModal, mounted", () => {
         expect(".ic-hm-trust-error").toHaveText(refusal);
         expect(".ic-hm-fingerprint").toHaveText(SWAPPED);
         expect("input.ic-hm-harden-input").toHaveCount(0);
+    });
+
+    test("unticked, it queues Full Setup alone with the ORM service it is given", async () => {
+        answeringPreflight();
+        const calls = [];
+        const applied = [];
+        let closed = 0;
+        await mountDialog(
+            { onApplied: (ids) => applied.push(ids), onClose: () => closed++ },
+            calls
+        );
+        await waitFor("input.ic-hm-harden-input");
+        await click("input.ic-hm-harden-input");
+        await animationFrame();
+        await click(".ic-modal__footer .rl-btn-primary");
+        await animationFrame();
+        await animationFrame();
+        expect(calls).toEqual([["cloud.job", "enqueue", [7, false, "full_setup"]]]);
+        expect(applied).toEqual([[31]]);
+        expect(closed).toBe(1);
+    });
+
+    test("where a Full Setup alone is hardened first all the same, the box says so and stays ticked", async () => {
+        const reason = "This server is hardened before its first Full Setup.";
+        answeringPreflight({ has_hardened_before: false, hardening_before_full_setup: reason });
+        await mountDialog();
+        await waitFor("input.ic-hm-harden-input");
+        expect("input.ic-hm-harden-input").toBeChecked();
+        expect("input.ic-hm-harden-input").not.toBeEnabled();
+        expect(".ic-hm-harden-note").toHaveText(reason);
+        expect(".ic-hm-ssh").toHaveCount(1);
+        expect(".ic-hm-step-off").toHaveCount(0);
+    });
+
+    /**
+     * Have the server present *presented* and answer the trust with
+     * *trustAnswer*; return what was asked.
+     *
+     * Before a trust is accepted the preflight sends *presented* as its
+     * ``presented_key`` (on a host whose key is trusted, only when asked
+     * with ``peek_key``); after, it is the trusted host's.
+     *
+     * @param {object} presented the preflight's ``presented_key``
+     * @param {object} [options]
+     * @param {boolean} [options.trustedAtStart=false] the host's key trusted already
+     * @param {object} [options.trustAnswer] what ``/cloud/trust_host_key`` answers
+     * @returns {{trusts: Array, preflights: Array}}
+     */
+    function serverPresenting(presented, { trustedAtStart = false, trustAnswer } = {}) {
+        const answer = trustAnswer || {
+            ok: true,
+            fingerprint: presented.fingerprint,
+            previous_fingerprint: "",
+            changed: false,
+        };
+        const asked = { trusts: [], preflights: [] };
+        let trusted = false;
+        patchWithCleanup(rpc, {
+            _rpc(url, params, ...rest) {
+                if (url === "/cloud/trust_host_key") {
+                    asked.trusts.push(params);
+                    trusted = !!answer.ok;
+                    return Promise.resolve(answer);
+                }
+                if (!url.startsWith("/cloud/")) {
+                    // The mock environment's own requests.
+                    return super._rpc(url, params, ...rest);
+                }
+                if (url !== "/cloud/preflight_host_hardening") {
+                    return Promise.reject(new Error(`unexpected request to ${url}`));
+                }
+                asked.preflights.push(params);
+                const base = {
+                    ok: true,
+                    host_id: 7,
+                    host_name: "pool-1",
+                    running_instances: 0,
+                    prod_running: 0,
+                    full_setup_done: false,
+                    has_hardened_before: false,
+                    connecting_user: "root",
+                    has_active_job: false,
+                    active_job_queued: false,
+                    ssh_access: access("open", { panel_ip: "" }),
+                };
+                if (trusted || (trustedAtStart && !params.peek_key)) {
+                    return Promise.resolve({
+                        ...base,
+                        has_known_hosts_key: true,
+                        hardening_support: { state: "supported", system: "Debian 13", reason: "" },
+                    });
+                }
+                return Promise.resolve({
+                    ...base,
+                    has_known_hosts_key: trustedAtStart,
+                    presented_key: { error: "", ...presented },
+                });
+            },
+        });
+        return asked;
+    }
+
+    test("a key other than the one trusted before says so, both shown, before the button", async () => {
+        serverPresenting({ fingerprint: SWAPPED, trusted_fingerprint: "", revoked_fingerprint: SHOWN });
+        await mountDialog();
+        await waitFor(".ic-hm-trust");
+        expect(".ic-hm-fingerprint").toHaveText(SWAPPED);
+        expect(".ic-hm-key-differs").toHaveText(
+            `This key differs from the one trusted before (${SHOWN}).`
+        );
+        expect(".ic-modal__footer .rl-btn-primary").toHaveText("Trust and continue");
+    });
+
+    test("the key trusted before, presented again, is not said to differ", async () => {
+        serverPresenting({ fingerprint: SHOWN, trusted_fingerprint: "", revoked_fingerprint: SHOWN });
+        await mountDialog();
+        await waitFor(".ic-hm-trust");
+        expect(".ic-hm-fingerprint").toHaveText(SHOWN);
+        expect(".ic-hm-key-differs").toHaveCount(0);
+    });
+
+    test("opened by Trust SSH Key on a trusted host, it shows the key, trusts it and closes", async () => {
+        const asked = serverPresenting(
+            { fingerprint: SWAPPED, trusted_fingerprint: SHOWN, revoked_fingerprint: "" },
+            { trustedAtStart: true }
+        );
+        let closed = 0;
+        const trusted = [];
+        await mountDialog({
+            trust: true,
+            onClose: () => closed++,
+            onKeyTrusted: (res) => {
+                trusted.push(res.fingerprint);
+                return false;
+            },
+        });
+        await waitFor(".ic-hm-trust");
+        expect(asked.preflights).toEqual([{ host_id: 7, check_system: true, peek_key: true }]);
+        expect("#ic-hardening-title").toHaveText("Trust the SSH key of pool-1");
+        expect(".ic-hm-steps").toHaveCount(0);
+        expect(".ic-hm-fingerprint").toHaveText(SWAPPED);
+        expect(".ic-hm-key-differs").toHaveText(
+            `This key differs from the one trusted before (${SHOWN}).`
+        );
+        expect(".ic-modal__footer .rl-btn-primary").toHaveText("Trust SSH Key");
+
+        await click(".ic-hm-trust-btn");
+        await animationFrame();
+        await animationFrame();
+        expect(asked.trusts).toEqual([{ host_id: 7, expected_fingerprint: SWAPPED }]);
+        expect(trusted).toEqual([SWAPPED]);
+        expect(closed).toBe(1);
+        expect(asked.preflights.length).toBe(1);
+    });
+
+    test("opened by Trust SSH Key, it goes on to the preparation when the page says so", async () => {
+        const asked = serverPresenting({
+            fingerprint: SHOWN,
+            trusted_fingerprint: "",
+            revoked_fingerprint: "",
+        });
+        let closed = 0;
+        await mountDialog({
+            trust: true,
+            onClose: () => closed++,
+            onKeyTrusted: () => true,
+        });
+        await waitFor(".ic-hm-trust-btn");
+        await click(".ic-hm-trust-btn");
+        await waitFor("input.ic-hm-harden-input");
+        expect(asked.trusts).toEqual([{ host_id: 7, expected_fingerprint: SHOWN }]);
+        expect(asked.preflights).toEqual([
+            { host_id: 7, check_system: true, peek_key: true },
+            { host_id: 7, check_system: true },
+        ]);
+        expect(closed).toBe(0);
+        expect("#ic-hardening-title").toHaveText("Prepare pool-1");
+        expect(".ic-modal__footer .rl-btn-primary").toHaveText("Prepare server");
     });
 
     test("the box is unticked on opening, and again on reopening", async () => {
@@ -601,7 +814,7 @@ describe("HostHardeningModal, mounted", () => {
         }
 
         const hostPage = await mountWithCleanup(HostPage, {
-            env: { icon: relayIcon },
+            env: dialogEnv(),
             noMainContainer: true,
         });
         await waitFor("input.ic-hm-allow-ip-input");

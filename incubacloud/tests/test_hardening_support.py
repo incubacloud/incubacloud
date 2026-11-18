@@ -11,13 +11,15 @@ The server is stood in for at ``CloudHost.get_transport``, with a
 ``MagicMock(spec=SSHTransport)`` answering what each test says.
 """
 import contextlib
+import os
+import subprocess
 from unittest.mock import MagicMock, patch
 
 from odoo.tests.common import TransactionCase
 from odoo.tools import file_open
 
 from odoo.addons.incubacloud.models import _hardening_support as support
-from odoo.addons.incubacloud.models.cloud_host import CloudHost
+from odoo.addons.incubacloud.models.cloud_host import CloudHost, HostKeyChanged
 from odoo.addons.incubacloud.models.transport import CommandResult, SSHTransport
 
 _PLAYBOOK = "incubacloud/ansible/playbooks/host_hardening.yml"
@@ -58,6 +60,28 @@ class TestAdmittedSystems(TransactionCase):
                 self.assertEqual(
                     support.system_admitted(said, ubuntu, debian), admitted,
                 )
+
+    def test_the_command_runs_in_a_real_shell_and_is_read_back(self):
+        """The probe, run by ``sh`` as the server runs it, prints what
+        :func:`parse_probe` reads: this machine's own system and login."""
+        out = subprocess.run(
+            ["sh", "-c", support.PROBE_COMMAND],
+            capture_output=True, text=True, timeout=20, check=True,
+        ).stdout
+        said = support.parse_probe(out)
+        release = {}
+        with contextlib.suppress(OSError), open("/etc/os-release") as f:
+            for line in f:
+                key, sep, value = line.strip().partition("=")
+                if sep:
+                    release[key] = value.strip('"')
+        self.assertEqual(said["id"], release.get("ID", ""))
+        self.assertEqual(said["version"], release.get("VERSION_ID", ""))
+        self.assertEqual(said["name"], release.get("PRETTY_NAME", ""))
+        if os.geteuid() == 0:
+            self.assertEqual(said["priv"], "root")
+        else:
+            self.assertIn(said["priv"], ("sudo", "none"))
 
     def test_the_output_is_read_line_by_line(self):
         said = support.parse_probe(
@@ -144,3 +168,13 @@ class TestHardeningSupport(TransactionCase):
             answer = self.host._hardening_support()
         self.assertEqual(answer["state"], "unknown")
         self.assertIn("Connection refused", answer["reason"])
+
+    def test_a_server_presenting_another_key_is_said_so(self):
+        """The probe's connection refused for another key than the trusted
+        one, which it revokes (``get_transport``): the dialog goes back to
+        the trust step, which ``key_refused`` tells the route."""
+        with self._server(error=HostKeyChanged("another key")):
+            answer = self.host._hardening_support()
+        self.assertEqual(
+            answer, {"state": "key_refused", "system": "", "reason": ""},
+        )

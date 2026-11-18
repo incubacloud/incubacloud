@@ -1146,10 +1146,12 @@ class CrudMixin:
     @http.route(
         ['/cloud/preflight_host_hardening'], type='json', auth='user',
     )
-    def cloud_preflight_host_hardening(self, host_id, check_system=False):
+    def cloud_preflight_host_hardening(self, host_id, check_system=False,
+                                       peek_key=False):
         """Return what the dialog that prepares a host needs to know about it.
 
-        Read-only. The instance counts drive the dialog's warnings and the
+        Changes nothing on the panel nor on the server, with one exception
+        below. The instance counts drive the dialog's warnings and the
         typed confirmation a host running production asks for;
         ``full_setup_done`` and ``connecting_user`` describe the host,
         ``has_known_hosts_key`` whether the host can be reached at all, and
@@ -1158,19 +1160,33 @@ class CrudMixin:
         waits in the host's queue — and ``ssh_access`` who will be able to
         open SSH afterwards, and whether the asker's own address can be
         offered (``cloud.host._ssh_access_preview``).
+        ``hardening_before_full_setup`` is why a Full Setup queued alone
+        is hardened first all the same, ``''`` when it is not
+        (``cloud.host._hardening_before_full_setup_reason``).
 
         With ``check_system``, and the host's key trusted, the server is
         also asked whether the hardening can run on it
         (``cloud.host._hardening_support``), as ``hardening_support``: one
-        SSH command that changes nothing there. With the key not trusted
-        yet, ``presented_key`` is what the dialog shows instead, for the
+        SSH command that changes nothing there. That connection is the one
+        every job opens: a server that presents another key than the
+        trusted one is refused and its trust revoked, as any job's
+        connection would (``cloud.host.get_transport``) — the exception —
+        and the answer then says the key is not trusted.
+
+        With the key not trusted, or with ``peek_key`` whatever the host
+        holds, ``presented_key`` is what the dialog shows instead, for the
         person to compare and trust (``/cloud/trust_host_key`` with that
         ``fingerprint`` as ``expected_fingerprint``): the key the server
-        presents, read by the key exchange alone, or the ``error`` that
-        kept it from being read. The MCP's preflight asks neither.
+        presents, read by the key exchange alone, the one trusted now and
+        the one revoked last (``cloud.host._peek_known_host_key``), or
+        the ``error`` that kept it from being read. The MCP's preflight
+        asks none of it.
 
         :param int host_id: the ``cloud.host`` to prepare
-        :param bool check_system: ask the server about its system
+        :param bool check_system: ask the server about its system, or
+            for its key while that is not trusted
+        :param bool peek_key: ask for the key even with one trusted (the
+            dialog opened to trust it again); the system is not asked
         :returns: ``{'ok': True, ...}`` with the figures, or
             ``{'ok': False, 'error': ...}`` when the host does not exist
         :rtype: dict
@@ -1216,30 +1232,55 @@ class CrudMixin:
                 job.state == 'queued' for job in active_preparation
             ),
             'ssh_access': host._ssh_access_preview(client_ip()),
+            'hardening_before_full_setup': (
+                host._hardening_before_full_setup_reason()
+            ),
         }
-        if check_system and has_key:
-            result['hardening_support'] = host._hardening_support()
-        elif check_system:
-            try:
-                result['presented_key'] = {
-                    'fingerprint': host._presented_fingerprint(),
-                    'error': '',
-                }
-            except Exception as exc:  # noqa: BLE001 — said in the dialog
-                _logger.info(
-                    "preflight: the SSH key of host %s could not be read: %s",
-                    host.id, exc,
-                )
-                result['presented_key'] = {
-                    'fingerprint': '',
-                    'error': _(
-                        "This panel could not read the server's SSH key "
-                        "(%(error)s). Check that the server is on and that "
-                        "its address and port are right.",
-                        error=str(exc) or type(exc).__name__,
-                    ),
-                }
+        if check_system and has_key and not peek_key:
+            support = host._hardening_support()
+            if support['state'] == 'key_refused':
+                # The probe met another key and revoked the trusted one
+                # (``get_transport``), on a cursor of its own, which this
+                # request's snapshot does not see: its word is what says
+                # the key is no longer trusted.
+                has_key = False
+                result['has_known_hosts_key'] = False
+            else:
+                result['hardening_support'] = support
+        if check_system and (peek_key or not has_key):
+            result['presented_key'] = self._presented_key(host)
         return result
+
+    def _presented_key(self, host):
+        """Return the key *host*'s server presents, for the dialog to show.
+
+        :param host: the ``cloud.host``
+        :returns: ``fingerprint`` (presented now), ``trusted_fingerprint``
+            and ``revoked_fingerprint`` (``cloud.host._peek_known_host_key``),
+            and ``error``: ``''``, or why the key could not be read, with
+            ``fingerprint`` empty
+        :rtype: dict
+        """
+        # sudo: the endpoint and the key fields are read as the trust
+        # route reads them, behind the same manager gate.
+        try:
+            return dict(host.sudo()._peek_known_host_key(), error='')
+        except Exception as exc:  # noqa: BLE001 — said in the dialog
+            _logger.info(
+                "preflight: the SSH key of host %s could not be read: %s",
+                host.id, exc,
+            )
+            return {
+                'fingerprint': '',
+                'trusted_fingerprint': host.sudo().known_hosts_fingerprint or '',
+                'revoked_fingerprint': host.sudo().revoked_key_fingerprint or '',
+                'error': _(
+                    "This panel could not read the server's SSH key "
+                    "(%(error)s). Check that the server is on and that "
+                    "its address and port are right.",
+                    error=str(exc) or type(exc).__name__,
+                ),
+            }
 
     @http.route(
         ['/cloud/apply_host_hardening'], type='json', auth='user',

@@ -7,8 +7,14 @@
                  role="dialog" aria-modal="true" aria-labelledby="ic-hardening-title">
                 <header class="ic-modal__header">
                     <h3 id="ic-hardening-title">
-                        <t t-out="env.icon('shield', 15)"/>
-                        Prepare <t t-esc="props.hostName"/>
+                        <t t-if="state.trustStep">
+                            <t t-out="env.icon('key', 15)"/>
+                            <t t-esc="trustTitle"/>
+                        </t>
+                        <t t-else="">
+                            <t t-out="env.icon('shield', 15)"/>
+                            Prepare <t t-esc="props.hostName"/>
+                        </t>
                     </h3>
                     <button class="ic-modal__close" t-on-click="cancel"
                             aria-label="Close" title="Close">✕</button>
@@ -42,42 +48,49 @@
                             </div>
                         </t>
 
-                        <p class="ic-hm-summary">
-                            Preparing the server makes it ready for instances, in
-                            this order:
-                        </p>
-                        <ol class="ic-hm-steps">
-                            <li t-att-class="willHarden ? '' : 'ic-hm-step-off'">
-                                <strong>Hardening.</strong>
-                                An in-host security recipe: a non-root operator user,
-                                SSH on a rotated port with root login disabled at the
-                                end, nftables, fail2ban, sysctl, unattended-upgrades
-                                (security patches; when one needs a restart, the panel
-                                restarts the server inside its restart window, once
-                                nothing of the panel runs there), a hardened Docker
-                                daemon, journald limits and auditd. It needs Ubuntu
-                                22.04+ or Debian 12+ with root or passwordless sudo.
-                            </li>
-                            <li>
-                                <strong>Full Setup.</strong>
-                                Checks the system and the free disk, installs git,
-                                Docker, Docker Compose, copier, invoke and pre-commit,
-                                deploys the Traefik proxy and writes the whitelist.
-                            </li>
-                        </ol>
-                        <p class="ic-hm-summary">
-                            Both steps are idempotent: on a server already prepared
-                            they skip what already matches.
-                        </p>
+                        <!-- What preparing does, unless the dialog was
+                             opened only to trust the key. -->
+                        <t t-if="!state.trustStep">
+                            <p class="ic-hm-summary">
+                                Preparing the server makes it ready for instances, in
+                                this order:
+                            </p>
+                            <ol class="ic-hm-steps">
+                                <li t-att-class="willHarden ? '' : 'ic-hm-step-off'">
+                                    <strong>Hardening.</strong>
+                                    An in-host security recipe: a non-root operator user,
+                                    SSH on a rotated port with root login disabled at the
+                                    end, nftables, fail2ban, sysctl, unattended-upgrades
+                                    (security patches; when one needs a restart, the panel
+                                    restarts the server inside its restart window, once
+                                    nothing of the panel runs there), a hardened Docker
+                                    daemon, journald limits and auditd. It needs Ubuntu
+                                    22.04+ or Debian 12+ with root or passwordless sudo.
+                                </li>
+                                <li>
+                                    <strong>Full Setup.</strong>
+                                    Checks the system and the free disk, installs git,
+                                    Docker, Docker Compose, copier, invoke and pre-commit,
+                                    deploys the Traefik proxy and writes the whitelist.
+                                </li>
+                            </ol>
+                            <p class="ic-hm-summary">
+                                Both steps are idempotent: on a server already prepared
+                                they skip what already matches.
+                            </p>
+                        </t>
 
-                        <div t-if="keyUntrusted" class="rl-sevban warning ic-hm-trust">
+                        <div t-if="onTrustStep" class="rl-sevban warning ic-hm-trust">
                             <span class="rl-si2"><t t-out="env.icon('key', 18)"/></span>
                             <div>
-                                <strong>First, trust the server's SSH key.</strong>
+                                <strong t-if="state.trustStep">Trust the server's SSH key.</strong>
+                                <strong t-else="">First, trust the server's SSH key.</strong>
                                 <t t-if="presentedKey and presentedKey.fingerprint">
                                     The server presents this key:
                                     <code class="rl-mono ic-hm-fingerprint"
                                           t-esc="presentedKey.fingerprint"/>
+                                    <p t-if="keyDiffersText" class="ic-hm-key-differs"
+                                       t-esc="keyDiffersText"/>
                                     <p class="ic-hm-ssh-note">
                                         Check it against the one your provider shows.
                                     </p>
@@ -97,13 +110,15 @@
                                 <input type="checkbox"
                                        class="ic-hm-harden-input"
                                        t-model="state.harden"
-                                       t-att-disabled="hardeningBlocked or state.submitting or null"/>
+                                       t-att-disabled="hardeningBlocked or forcedHardening or state.submitting or null"/>
                                 <span>Harden the server (recommended)</span>
                             </label>
                             <p t-if="hardeningBlocked or hardeningUnchecked"
                                t-att-class="'ic-hm-harden-note' + (hardeningBlocked ? ' ic-hm-harden-reason' : '')"
                                t-esc="hardeningSupport.reason"/>
-                            <p t-if="!willHarden" class="ic-hm-harden-note">
+                            <p t-if="forcedHardening" class="ic-hm-harden-note"
+                               t-esc="forcedHardening"/>
+                            <p t-if="fullSetupAlone" class="ic-hm-harden-note">
                                 Only Full Setup runs.
                                 <t t-if="!state.preflight.has_hardened_before">
                                     The server keeps its root login, SSH on its
@@ -114,7 +129,7 @@
 
                         <!-- The rest once the key is trusted: who can open
                              SSH, the warnings and the production gate. -->
-                        <t t-if="!keyUntrusted">
+                        <t t-if="!onTrustStep">
                             <div t-if="sshAccess"
                                  t-att-class="'rl-sevban ic-hm-ssh ' + sshAccessLevel">
                                 <span class="rl-si2"><t t-out="env.icon('key', 18)"/></span>
@@ -228,12 +243,14 @@
                         <t t-else="">Cancel</t>
                     </button>
 
-                    <t t-if="state.preflight and keyUntrusted">
+                    <t t-if="state.preflight and onTrustStep">
                         <button class="rl-btn rl-btn-primary ic-hm-trust-btn"
                                 t-att-disabled="!canTrust || null"
                                 t-on-click="trustKey">
                             <i t-if="state.trusting" class="fa fa-spinner fa-spin"/>
-                            <t t-out="env.icon('key', 15)"/> Trust and continue
+                            <t t-out="env.icon('key', 15)"/>
+                            <t t-if="state.trustStep"> Trust SSH Key</t>
+                            <t t-else=""> Trust and continue</t>
                         </button>
                     </t>
                     <t t-elif="state.preflight">
