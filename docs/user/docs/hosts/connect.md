@@ -118,16 +118,16 @@ provider's console.
 
 ### 4. Run `Check`
 
-This probes the host: kernel, distro, free disk, RAM, Docker presence.
-Anything missing shows up so you can decide whether to install it manually
-or let us run **Full Setup**.
+This probes the host: kernel, distro, free disk, RAM, Docker presence. It
+changes nothing on the server. Anything missing shows up so you can decide
+whether to install it manually or let **Prepare server** install it.
 
 The Check ends with a verdict on the host's status:
 
 | Status | When | What it means |
 |---|---|---|
 | `Compatible` | Linux, 10 GB free or more, every tool in place. | Ready for instances. The automatic placement chooses it only with 14 GB free or more: the first instance built on a server takes up to 8.5 GB, and 5 GB stay for the others. |
-| `Degraded` | Under 10 GB free, or a tool missing. An alert says which. | The instances already there keep running. With little disk, the automatic placement puts no new one on it and a build may run out of space: free space. For a missing tool, run **Full Setup**. |
+| `Degraded` | Under 10 GB free, or a tool missing. An alert says which. | The instances already there keep running. With little disk, the automatic placement puts no new one on it and a build may run out of space: free space. For a missing tool, run **Prepare server**. |
 | `Unsupported` | Not Linux, or the Check could not reach or read the host. | Nothing is deployed there. |
 
 The job fails only when the Check could not measure the host. Once 11 GB are
@@ -135,12 +135,28 @@ free, the low-disk alert closes by itself within minutes; a Check closes it
 from 10 GB. **Full Setup** on a disk under 10 GB fails and leaves the host
 `Degraded` with the same alert.
 
-### 5. Run `Full Setup`
+### 5. Run `Prepare server`
 
-We install Docker (if missing), drop in Traefik, wire up cert auto-renewal,
-and run a final probe. Watch the log to follow each step.
+**Prepare server**, the main button of the host's action bar, opens a dialog
+that says what it will do, in this order:
 
-When it ends in green, the host is ready to receive instances.
+1. **Hardening** — the security recipe described in
+   [Hardening](#hardening).
+2. **Full Setup** — checks the system and the free disk, installs git, Docker,
+   Docker Compose, copier, invoke and pre-commit, deploys the Traefik proxy,
+   wires up certificate renewal and writes the whitelist (see
+   [What Full Setup changes on the host](#what-full-setup-changes-on-the-host)).
+
+**Harden the server (recommended)** is ticked by default, and both steps run
+one after the other. Untick it to run Full Setup alone. When the server cannot
+take the hardening (a system other than Ubuntu 22.04+ or Debian 12+, or a user
+without root or passwordless `sudo`), the dialog says why and the box stays
+off: Full Setup runs alone. Watch the log to follow each step.
+
+Both steps are idempotent: running **Prepare server** again on a prepared
+server skips what already matches, so it is also the way to repair a host or
+to apply saved changes. When it ends in green, the host is ready to receive
+instances.
 
 ## What Full Setup changes on the host
 
@@ -172,11 +188,12 @@ of the same user.
     network have addresses there, the host cannot reach them. Check before you
     run Full Setup: the panel has no setting for these ranges.
 
-## Hardening (optional)
+## Hardening
 
-The first time you trust a new host's SSH key, the panel offers to harden it.
-You can also do it at any time with **Apply Hardening** in the host's action
-bar; a host that has not been hardened shows **Not hardened** next to its
+The first time you trust a new host's SSH key, the panel offers to prepare
+it. You can also do it at any time with **Prepare server** in the host's action
+bar, which hardens the server while **Harden the server (recommended)** is
+ticked; a host that has not been hardened shows **Not hardened** next to its
 name.
 
 Hardening applies a security recipe on the host:
@@ -206,9 +223,9 @@ Before you apply it:
   reachable from outside**: the firewall only lets SSH, HTTP and HTTPS in.
 - The first run restarts Docker, a 5–10 second interruption for the instances
   already running there.
-- If the host has never been set up and you connect as `root`, choose
-  **Hardening + Full Setup**: Full Setup then installs its tools in the new
-  user's home instead of root's.
+- Hardening runs before Full Setup, so Full Setup installs its tools in the
+  new user's home instead of root's. A host set up first and hardened later
+  misses them: run **Prepare server** again.
 - **Who can open SSH afterwards**: the dialog says it. A panel that knows its
   own address allows only itself and the host's allowed SSH IPs; tick
   **Also allow my IP** to add yours. A panel that does not know its address
@@ -307,12 +324,13 @@ gives no address, find it there. Then, for each host:
 1. Open a shell on the host from your provider's console and let the new
    address in: `sudo nft add element inet filter ic_ssh_allow '{ <new address> }'`
    (`ic_ssh_allow6` for an IPv6 address).
-2. In the panel, click **Apply Hardening** on the host. The run comes from
-   the new address and keeps it for the next reboots.
+2. In the panel, click **Prepare server** on the host, with **Harden the
+   server** ticked. The run comes from the new address and keeps it for the
+   next reboots.
 
 The alert lets go of a host once it is hardened again, and closes when
 none is left. Editing the host's allowed SSH IPs alone does not: the host
-gets the list only with the next **Apply Hardening**. On Odoo.sh, to avoid it, do
+gets the list only with the next hardening (**Prepare server**). On Odoo.sh, to avoid it, do
 not make Odoo.sh's address a host's only way in: leave the list empty (SSH
 open to any address, key only) or add an address of yours that does not
 change.

@@ -1088,7 +1088,8 @@
                     hostName="state.host.name"
                     offer="hardeningState.offer"
                     onClose.bind="closeHardeningModal"
-                    onApplied.bind="onHardeningApplied"/>
+                    onApplied.bind="onHardeningApplied"
+                    onKeyTrusted.bind="onHostKeyTrusted"/>
             </t>
 
             <!-- Confirm dialog -->

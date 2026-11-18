@@ -1565,6 +1565,27 @@ class CloudHost(models.Model):
             "revoked_fingerprint": self.revoked_key_fingerprint or "",
         }
 
+    def _presented_fingerprint(self):
+        """Return the fingerprint of the key the server presents now.
+
+        What the dialog that prepares a server shows before its key is
+        trusted, for the person to compare with the one the provider
+        shows, and sends back as ``expected_fingerprint`` to
+        ``/cloud/trust_host_key``. Only the key exchange runs, bounded in
+        time (``ssh_host_keys.presented_host_key``): no credential is sent.
+
+        :returns: the ``SHA256:…`` fingerprint, or ``''`` when the server
+            presented no key
+        :rtype: str
+        :raise asyncssh.Error, OSError, asyncio.TimeoutError: when the
+            server cannot be reached
+        """
+        self.ensure_one()
+        key = ssh_host_keys.presented_host_key(self.ip_address, self.port)
+        if not key:
+            return ""
+        return self._known_hosts_fingerprint(self._known_hosts_line(key))
+
     def _capture_known_host_key(self, expected_fingerprint=None):
         """Connect once bypassing host-key verification (TOFU) and store
         the server public key in ``known_hosts_key``.

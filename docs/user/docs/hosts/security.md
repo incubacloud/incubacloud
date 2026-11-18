@@ -183,5 +183,5 @@ list.
 
 - [Security alerts](../reference/security-alerts.md): what each one means and
   what to do.
-- [Hardening](connect.md#hardening-optional): the firewall and the bans these
+- [Hardening](connect.md#hardening): the firewall and the bans these
   logs show at work.

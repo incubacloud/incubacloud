@@ -390,7 +390,7 @@ describe("HostHardeningModal, mounted", () => {
     function mountDialog() {
         return mountWithCleanup(HostHardeningModal, {
             props: { hostId: 7, hostName: "pool-1", onClose: () => {} },
-            env: { icon: relayIcon },
+            componentEnv: { icon: relayIcon },
             noMainContainer: true,
         });
     }
@@ -453,6 +453,125 @@ describe("HostHardeningModal, mounted", () => {
         expect(".ic-modal__footer .rl-btn-danger").toBeEnabled();
     });
 
+    const SHOWN = "SHA256:Bv3dmk1l3kM2VbFZcQH0kKkC7a3Zz2gdq3P8xJ1n0Yc";
+    const SWAPPED = "SHA256:9zQk3mUu1d0cXr6Jv8pYb2nTqW4eLs7aHf5gKo1iCx0";
+
+    /**
+     * Have the server hold an untrusted key, *presented* in turn, and
+     * answer the trust with *trustAnswer*; return what was asked.
+     *
+     * Before the trust is accepted the preflight says the key is not
+     * trusted and which one the server presents (the next of
+     * *presented* each time); after, it is the trusted, set-up host.
+     *
+     * @param {object} trustAnswer what ``/cloud/trust_host_key`` answers
+     * @param {string[]} presented the fingerprints presented, in order
+     * @returns {{trusts: Array, preflights: Array}}
+     */
+    function untrustedServer(trustAnswer, presented) {
+        const asked = { trusts: [], preflights: [] };
+        let trusted = false;
+        patchWithCleanup(rpc, {
+            _rpc(url, params) {
+                if (url === "/cloud/trust_host_key") {
+                    asked.trusts.push(params);
+                    trusted = !!trustAnswer.ok;
+                    return Promise.resolve(trustAnswer);
+                }
+                if (url !== "/cloud/preflight_host_hardening") {
+                    return Promise.reject(new Error(`unexpected request to ${url}`));
+                }
+                asked.preflights.push(params);
+                const base = {
+                    ok: true,
+                    host_id: 7,
+                    host_name: "pool-1",
+                    running_instances: 0,
+                    prod_running: 0,
+                    full_setup_done: false,
+                    has_hardened_before: false,
+                    connecting_user: "root",
+                    has_active_job: false,
+                    active_job_queued: false,
+                    ssh_access: access("open", { panel_ip: "" }),
+                };
+                if (trusted) {
+                    return Promise.resolve({
+                        ...base,
+                        has_known_hosts_key: true,
+                        hardening_support: { state: "supported", system: "Debian 13", reason: "" },
+                    });
+                }
+                const fingerprint = presented[Math.min(asked.preflights.length, presented.length) - 1];
+                return Promise.resolve({
+                    ...base,
+                    has_known_hosts_key: false,
+                    presented_key: { fingerprint, error: "" },
+                });
+            },
+        });
+        return asked;
+    }
+
+    test("an untrusted key is shown, compared, trusted, and the dialog goes on", async () => {
+        const asked = untrustedServer(
+            { ok: true, fingerprint: SHOWN, previous_fingerprint: "", changed: false },
+            [SHOWN]
+        );
+        const trusted = [];
+        await mountWithCleanup(HostHardeningModal, {
+            props: {
+                hostId: 7,
+                hostName: "pool-1",
+                onClose: () => {},
+                onKeyTrusted: (res) => trusted.push(res.fingerprint),
+            },
+            componentEnv: { icon: relayIcon },
+            noMainContainer: true,
+        });
+        await waitFor(".ic-hm-trust");
+        expect(".ic-hm-fingerprint").toHaveText(SHOWN);
+        expect(".ic-hm-trust").toHaveText(/Check it against the one your provider shows\./);
+        // Nothing else to decide before the key is trusted.
+        expect("input.ic-hm-harden-input").toHaveCount(0);
+        expect(".ic-modal__footer .rl-btn-primary").toHaveCount(1);
+        expect(".ic-modal__footer .rl-btn-primary").toHaveText("Trust and continue");
+
+        await click(".ic-hm-trust-btn");
+        await waitFor("input.ic-hm-harden-input");
+        expect(asked.trusts).toEqual([{ host_id: 7, expected_fingerprint: SHOWN }]);
+        expect(trusted).toEqual([SHOWN]);
+        expect(".ic-hm-trust").toHaveCount(0);
+        expect("input.ic-hm-harden-input").toBeChecked();
+        expect(".ic-modal__footer .rl-btn-primary").toHaveText("Prepare server");
+    });
+
+    test("a key that changed before the trust is refused, said, and the new one shown", async () => {
+        const refusal =
+            "The server 'pool-1' did not present the approved SSH key " +
+            `${SHOWN}. Nothing was trusted.`;
+        const asked = untrustedServer({ ok: false, error: refusal }, [SHOWN, SWAPPED]);
+        const trusted = [];
+        await mountWithCleanup(HostHardeningModal, {
+            props: {
+                hostId: 7,
+                hostName: "pool-1",
+                onClose: () => {},
+                onKeyTrusted: (res) => trusted.push(res),
+            },
+            componentEnv: { icon: relayIcon },
+            noMainContainer: true,
+        });
+        await waitFor(".ic-hm-trust-btn");
+        await click(".ic-hm-trust-btn");
+        await waitFor(".ic-hm-trust-error");
+        expect(asked.trusts).toEqual([{ host_id: 7, expected_fingerprint: SHOWN }]);
+        expect(trusted).toEqual([]);
+        expect(".ic-hm-trust-error").toHaveText(refusal);
+        expect(".ic-hm-fingerprint").toHaveText(SWAPPED);
+        expect("input.ic-hm-harden-input").toHaveCount(0);
+    });
+
     test("the box is unticked on opening, and again on reopening", async () => {
         answeringPreflight();
 
@@ -474,7 +593,7 @@ describe("HostHardeningModal, mounted", () => {
         }
 
         const hostPage = await mountWithCleanup(HostPage, {
-            env: { icon: relayIcon },
+            componentEnv: { icon: relayIcon },
             noMainContainer: true,
         });
         await waitFor("input.ic-hm-allow-ip-input");
