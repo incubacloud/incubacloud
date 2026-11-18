@@ -41,7 +41,7 @@ msgid ""
 "%(path)s is not on the server of the backup destination %(name)s: nothing "
 "was deleted."
 msgstr ""
-"%(path)s no está en el servidor del destino de copia %(name)s: no se ha "
+"%(path)s no está en el servidor del destino de copias %(name)s: no se ha "
 "borrado nada."
 
 #. module: incubacloud
@@ -61,7 +61,7 @@ msgstr "%(what)s no admite destinos de tipo %(type)s."
 msgid ""
 "<div>\n"
 "    <p>Hello,</p>\n"
-"    <p>The backup backend\n"
+"    <p>The backup destination\n"
 "        <strong t-out=\"object.name\"/>\n"
 "        is currently at\n"
 "        <strong><t t-out=\"ctx.get('backup_alert_pct_used')\"/>%</strong>\n"
@@ -80,7 +80,7 @@ msgid ""
 msgstr ""
 "<div>\n"
 "    <p>Hola,</p>\n"
-"    <p>El backend de backup\n"
+"    <p>El destino de copias\n"
 "        <strong t-out=\"object.name\"/>\n"
 "        está actualmente al\n"
 "        <strong><t t-out=\"ctx.get('backup_alert_pct_used')\"/>%</strong>\n"
@@ -104,7 +104,7 @@ msgid ""
 "A backup destination keeps its type: create a new destination for the other "
 "type."
 msgstr ""
-"Un destino de copia conserva su tipo: cree un destino nuevo para el otro "
+"Un destino de copias conserva su tipo: cree un destino nuevo para el otro "
 "tipo."
 
 #. module: incubacloud
@@ -241,7 +241,7 @@ msgid ""
 "Confirm the SFTP server's key on the backup destination %(name)s: nothing "
 "was deleted."
 msgstr ""
-"Confirme la clave del servidor SFTP en el destino de copia %(name)s: no se "
+"Confirme la clave del servidor SFTP en el destino de copias %(name)s: no se "
 "ha borrado nada."
 
 #. module: incubacloud
@@ -251,8 +251,8 @@ msgid ""
 "Confirm the SFTP server's key on the backup destination %(name)s: read it, "
 "compare it and trust it, then try again."
 msgstr ""
-"Confirme la clave del servidor SFTP en el destino de copia %(name)s: léala, "
-"compárela y confíe en ella; después vuelva a intentarlo."
+"Confirme la clave del servidor SFTP en el destino de copias %(name)s: léala,"
+" compárela y confíe en ella; después vuelva a intentarlo."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -555,7 +555,7 @@ msgid ""
 "The SFTP key of the backup destination %(name)s cannot be read. Generate a "
 "new one, add it to the server and try again."
 msgstr ""
-"No se puede leer la clave SFTP del destino de copia %(name)s. Genere una "
+"No se puede leer la clave SFTP del destino de copias %(name)s. Genere una "
 "nueva, añádala al servidor y vuelva a intentarlo."
 
 #. module: incubacloud
@@ -582,7 +582,7 @@ msgid ""
 "%(presented)s, not the trusted %(trusted)s. Backups to it fail until the key"
 " is checked and trusted again."
 msgstr ""
-"El servidor SFTP del destino de copia %(name)s presenta la clave "
+"El servidor SFTP del destino de copias %(name)s presenta la clave "
 "%(presented)s, no la de confianza %(trusted)s. Las copias a él fallan hasta "
 "que se compruebe la clave y se vuelva a confiar en ella."
 
@@ -2841,49 +2841,38 @@ msgstr "Contador de cierre de sesión"
 #. module: incubacloud
 #. odoo-python
 #: code:addons/incubacloud/controllers/_data_load/_routes_backends.py:0
-msgid "Backend connection test failed"
-msgstr "Falló la prueba de conexión con el backend"
+msgid "Destination connection test failed"
+msgstr "Falló la prueba de conexión con el destino"
 
 #. module: incubacloud
 #. odoo-python
 #: code:addons/incubacloud/controllers/_data_load/_routes_backends.py:0
-msgid "Backend is missing bucket or credentials."
-msgstr "El backend no tiene bucket o credenciales configurados."
+msgid "The destination is missing its bucket or credentials."
+msgstr "El destino no tiene bucket o credenciales configurados."
 
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.js:0
-msgid "Backend name is required"
-msgstr "El nombre del backend es obligatorio"
+msgid "Destination name is required"
+msgstr "El nombre del destino es obligatorio"
 
 #. module: incubacloud
 #. odoo-python
 #: code:addons/incubacloud/controllers/_data_load/_routes_backends.py:0
-msgid "Backend not found"
-msgstr "Backend no encontrado"
+msgid "Destination not found"
+msgstr "Destino no encontrado"
 
 #. module: incubacloud
 #. odoo-python
 #: code:addons/incubacloud/controllers/_data_load/_routes_backends.py:0
-msgid "Backend not found."
-msgstr "Backend no encontrado."
+msgid "Destination not found."
+msgstr "Destino no encontrado."
 
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
 msgid "Backup"
 msgstr "Copia de seguridad"
-
-#. module: incubacloud
-#: model:ir.model,name:incubacloud.model_cloud_backup_backend
-msgid "Backup Backend"
-msgstr "Backend de backup"
-
-#. module: incubacloud
-#. odoo-javascript
-#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
-msgid "Backup backend"
-msgstr "Destino de copia"
 
 #. module: incubacloud
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance__backup_cpus
@@ -2895,22 +2884,16 @@ msgstr "CPUs Backup"
 #: code:addons/incubacloud/static/src/components/settings/settings.xml:0
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance__backup_backend_id
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_project__backup_backend_id
+#: model:ir.model,name:incubacloud.model_cloud_backup_backend
 msgid "Backup Destination"
-msgstr "Destino de copia"
+msgstr "Destino de copias"
 
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/project_detail/project_detail.xml:0
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
 msgid "Backup destination"
-msgstr "Destino de copia"
-
-#. module: incubacloud
-#. odoo-javascript
-#: code:addons/incubacloud/static/src/app/app.xml:0
-#: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.xml:0
-#: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backends_list.xml:0
-msgid "Backup Destinations"
-msgstr "Destinos de copia"
+msgstr "Destino de copias"
 
 #. module: incubacloud
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_backup__attachment_id
@@ -2950,9 +2933,9 @@ msgstr "Tipo de backup"
 
 #. module: incubacloud
 #: model:ir.model.fields,help:incubacloud.field_cloud_instance__backup_backend_id
-msgid "Backup backend for this instance. Overrides the project default."
+msgid "Backup destination for this instance. Overrides the project default."
 msgstr ""
-"Backend de backup para esta instancia. Anula el valor por defecto del "
+"Destino de copias de esta instancia. Anula el valor por defecto del "
 "proyecto."
 
 #. module: incubacloud
@@ -2976,10 +2959,10 @@ msgstr "Falló el escaneo de backups."
 #. module: incubacloud
 #: model:mail.template,subject:incubacloud.mail_template_backup_usage_alert
 msgid ""
-"Backup storage at {{ ctx.get('backup_alert_pct_used') }}% — {{ object.name "
-"}}"
+"Backup destination at {{ ctx.get('backup_alert_pct_used') }}% — {{ "
+"object.name }}"
 msgstr ""
-"Almacenamiento de backup al {{ ctx.get('backup_alert_pct_used') }}% — {{ "
+"Destino de copias al {{ ctx.get('backup_alert_pct_used') }}% — {{ "
 "object.name }}"
 
 #. module: incubacloud
@@ -3429,15 +3412,14 @@ msgstr ""
 #. odoo-python
 #: code:addons/incubacloud/controllers/_data_load/_routes_backends.py:0
 msgid ""
-"Cannot delete: this backend is still the backup destination for existing "
-"records. %(reasons)s Clear those assignments first. Deleting the backend "
-"does not delete the backups it holds — it only makes them unreachable from "
-"the panel."
+"Cannot delete: this destination is still assigned to existing records. "
+"%(reasons)s Clear those assignments first. Deleting the destination does not"
+" delete the backups it holds — it only makes them unreachable from the "
+"panel."
 msgstr ""
-"No se puede eliminar: este backend sigue siendo el destino de backup de "
-"registros existentes. %(reasons)s Quite antes esas asignaciones. Eliminar el"
-" backend no elimina los backups que guarda: solo hace que dejen de ser "
-"accesibles desde el panel."
+"No se puede eliminar: este destino sigue asignado a registros existentes. "
+"%(reasons)s Quite antes esas asignaciones. Eliminar el destino no elimina "
+"las copias que guarda: solo hace que dejen de ser accesibles desde el panel."
 
 #. module: incubacloud
 #. odoo-python
@@ -3649,8 +3631,8 @@ msgstr "Verificar propietario de retención de backups declarado"
 
 #. module: incubacloud
 #: model:ir.actions.server,name:incubacloud.cron_check_managed_unused_ir_actions_server
-msgid "Check Managed Backup Backends Unused"
-msgstr "Verificar backends de almacenamiento gestionado de copias sin usar"
+msgid "Check Unused Managed Backup Destinations"
+msgstr "Comprobar destinos de copias gestionados sin usar"
 
 #. module: incubacloud
 #: model:ir.actions.server,name:incubacloud.cron_check_production_backup_ir_actions_server
@@ -4818,7 +4800,7 @@ msgstr "Fecha de creación"
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.xml:0
-msgid "Create Destination"
+msgid "Create destination"
 msgstr "Crear destino"
 
 #. module: incubacloud
@@ -5271,9 +5253,10 @@ msgstr "Umbral por defecto de avisos de backup (%)"
 
 #. module: incubacloud
 #: model:ir.model.fields,help:incubacloud.field_cloud_project__backup_backend_id
-msgid "Default backup backend for all production instances in this project."
+msgid ""
+"Default backup destination for all production instances in this project."
 msgstr ""
-"Backend de backup por defecto para todas las instancias de producción de "
+"Destino de copias por defecto para todas las instancias de producción de "
 "este proyecto."
 
 #. module: incubacloud
@@ -5297,14 +5280,14 @@ msgstr ""
 #. module: incubacloud
 #: model:ir.model.fields,help:incubacloud.field_cloud_settings__default_backup_alert_threshold_pct
 msgid ""
-"Default percentage at which an email alert is sent when a backup backend's "
-"usage approaches its quota. Per-backend overrides win — set the backend's "
-"own threshold to 0 to inherit this value, -1 to disable, or 1–100 for an "
-"explicit value."
+"Default percentage at which an email alert is sent when a backup "
+"destination's usage approaches its quota. Per-destination overrides win — "
+"set the destination's own threshold to 0 to inherit this value, -1 to "
+"disable, or 1–100 for an explicit value."
 msgstr ""
 "Porcentaje por defecto al que se envía un aviso por email cuando el uso de "
-"un backend de backup se acerca a su cuota. Las sobrescrituras por backend "
-"mandan — ponga el umbral propio del backend a 0 para heredar este valor, -1 "
+"un destino de copias se acerca a su cuota. Las sobrescrituras por destino "
+"mandan — ponga el umbral propio del destino a 0 para heredar este valor, -1 "
 "para desactivarlo, o 1–100 para un valor explícito."
 
 #. module: incubacloud
@@ -5340,12 +5323,6 @@ msgstr "Eliminar \""
 #: model:cloud.job.type,name:incubacloud.purge_archived_backups
 msgid "Delete Archived Copy"
 msgstr "Eliminar copia archivada"
-
-#. module: incubacloud
-#. odoo-javascript
-#: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.js:0
-msgid "Delete Backup Backend"
-msgstr "Eliminar backend de backup"
 
 #. module: incubacloud
 #. odoo-javascript
@@ -5389,9 +5366,15 @@ msgstr "Eliminar instancia archivada"
 
 #. module: incubacloud
 #. odoo-javascript
-#: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.xml:0
+#: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.js:0
 msgid "Delete backup destination"
-msgstr "Eliminar destino de copia"
+msgstr "Eliminar destino de copias"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.xml:0
+msgid "Delete destination"
+msgstr "Eliminar destino"
 
 #. module: incubacloud
 #. odoo-javascript
@@ -6098,7 +6081,7 @@ msgstr "Editar manualmente"
 #. module: incubacloud
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance__effective_backup_backend
 msgid "Effective Backup Destination"
-msgstr "Destino de copia efectivo"
+msgstr "Destino de copias efectivo"
 
 #. module: incubacloud
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance__whitelist_ids
@@ -6475,8 +6458,8 @@ msgstr "Error al comparar con el proyecto."
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.js:0
-msgid "Failed to create backend."
-msgstr "Error al crear el backend."
+msgid "Failed to create destination."
+msgstr "Error al crear el destino."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -6517,8 +6500,8 @@ msgstr "No se pudo eliminar la instancia archivada."
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.js:0
-msgid "Failed to delete backend."
-msgstr "Error al eliminar el backend."
+msgid "Failed to delete destination."
+msgstr "Error al eliminar el destino."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -6595,14 +6578,14 @@ msgstr "No se pudieron cargar las instancias archivadas."
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.js:0
-msgid "Failed to load backup backend."
-msgstr "Error al cargar el backend de backup."
+msgid "Failed to load backup destination."
+msgstr "Error al cargar el destino de copias."
 
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backends_list.js:0
-msgid "Failed to load backup backends."
-msgstr "Falló al cargar los backends de backup."
+msgid "Failed to load backup destinations."
+msgstr "Error al cargar los destinos de copias."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -6742,8 +6725,8 @@ msgstr "No se pudo revivir la instancia."
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.js:0
-msgid "Failed to save backend."
-msgstr "Error al guardar el backend."
+msgid "Failed to save destination."
+msgstr "Error al guardar el destino."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -7109,9 +7092,10 @@ msgstr "URL completa del repositorio GitHub/GitLab."
 #. module: incubacloud
 #: model:res.groups,comment:incubacloud.group_cloud_manager
 msgid ""
-"Full access: hosts, settings, GitHub, backup backends, delete production."
+"Full access: hosts, settings, GitHub, backup destinations, delete "
+"production."
 msgstr ""
-"Acceso total: hosts, ajustes, GitHub, backends de copia y borrado de "
+"Acceso total: hosts, ajustes, GitHub, destinos de copias y borrado de "
 "producción."
 
 #. module: incubacloud
@@ -9744,8 +9728,8 @@ msgstr "Ajustes de IncubaCloud"
 
 #. module: incubacloud
 #: model:mail.template,name:incubacloud.mail_template_backup_usage_alert
-msgid "IncubaCloud: Backup backend approaching quota"
-msgstr "IncubaCloud: Backend de backup cercano a la cuota"
+msgid "IncubaCloud: Backup destination approaching quota"
+msgstr "IncubaCloud: Destino de copias cercano a la cuota"
 
 #. module: incubacloud
 #. odoo-javascript
@@ -10125,15 +10109,15 @@ msgstr ""
 msgid ""
 "Internal split of the two backup semantics that used to share this model by "
 "convention only: \"chain\" rows mirror a duplicity backup set on the "
-"production backend (synced by backup_list, pruned when retention purges the "
-"set); \"archive\" rows are one-shot non-production ZIP dumps with a short-"
-"lived download attachment. The UI keeps calling both \"Backups\" on purpose "
-"— this field exists for the code, not for the user."
+"production backup destination (synced by backup_list, pruned when retention "
+"purges the set); \"archive\" rows are one-shot non-production ZIP dumps with"
+" a short-lived download attachment. The UI keeps calling both \"Backups\" on"
+" purpose — this field exists for the code, not for the user."
 msgstr ""
 "Separación interna de las dos semánticas de backup que antes compartían este"
 " modelo solo por convención: las filas \"cadena\" reflejan un conjunto de "
-"backup de duplicity en el backend de producción (sincronizadas por "
-"backup_list y podadas cuando la retención purga el conjunto); las filas "
+"backup de duplicity en el destino de copias de producción (sincronizadas por"
+" backup_list y podadas cuando la retención purga el conjunto); las filas "
 "\"archivo\" son volcados ZIP puntuales de no-producción con un adjunto de "
 "descarga de vida corta. La interfaz sigue llamando a ambas \"Backups\" a "
 "propósito: este campo existe para el código, no para el usuario."
@@ -10304,10 +10288,10 @@ msgstr ""
 #. odoo-python
 #: code:addons/incubacloud/controllers/_data_load/_routes_backends.py:0
 msgid ""
-"It is the global default backend, inherited by every instance without an "
-"assignment of its own."
+"It is the global default destination, inherited by every instance without an"
+" assignment of its own."
 msgstr ""
-"Es el backend predeterminado global, heredado por todas las instancias que "
+"Es el destino predeterminado global, heredado por todas las instancias que "
 "no tienen una asignación propia."
 
 #. module: incubacloud
@@ -11332,8 +11316,8 @@ msgstr ""
 
 #. module: incubacloud
 #: model:ir.actions.server,name:incubacloud.cron_measure_backup_usage_ir_actions_server
-msgid "Measure Backup Backend Usage"
-msgstr "Medir uso de backends de backup"
+msgid "Measure Backup Destination Usage"
+msgstr "Medir uso de destinos de copias"
 
 #. module: incubacloud
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance__mem_over_threshold_streak
@@ -11816,22 +11800,17 @@ msgstr "No purgar nunca automáticamente"
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backends_list.xml:0
-msgid "New Backend"
-msgstr "Nuevo backend"
-
-#. module: incubacloud
-#. odoo-javascript
-#: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.js:0
-msgid "New Backup Backend"
-msgstr "Nuevo backend de backup"
+msgid "New destination"
+msgstr "Nuevo destino"
 
 #. module: incubacloud
 #. odoo-javascript
 #. odoo-python
 #: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.xml:0
 #: code:addons/incubacloud/models/cloud_first_step.py:0
-msgid "New Backup Destination"
-msgstr "Nuevo destino de copia"
+#: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.js:0
+msgid "New backup destination"
+msgstr "Nuevo destino de copias"
 
 #. module: incubacloud
 #. odoo-javascript
@@ -11998,18 +11977,19 @@ msgstr ""
 #. odoo-python
 #: code:addons/incubacloud/models/cloud_instance.py:0
 msgid ""
-"No backup backend configured for this instance. Set one at instance level, "
-"project level, or globally in Settings → General → Default Backup Backend."
+"No backup destination configured for this instance. Set one at instance "
+"level, project level, or globally in Settings → General → Default backup "
+"destination."
 msgstr ""
-"No hay backend de backup configurado para esta instancia. Configure uno a "
-"nivel de instancia, proyecto o globalmente en Ajustes → General → Backend de"
-" backup por defecto."
+"No hay destino de copias configurado para esta instancia. Configure uno a "
+"nivel de instancia, proyecto o globalmente en Ajustes → General → Destino de"
+" copias por defecto."
 
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backends_list.xml:0
 msgid "No backup destinations configured"
-msgstr "No hay destinos de copia configurados"
+msgstr "No hay destinos de copias configurados"
 
 #. module: incubacloud
 #. odoo-javascript
@@ -12279,11 +12259,11 @@ msgstr "Nadie — archivo infinito"
 msgid ""
 "Non-production: the attached ZIP size, captured at create time. Production: "
 "total bytes of the duplicity files for this backup set, populated by the "
-"backup_list job via boto3 listing of the S3 backend."
+"backup_list job via boto3 listing of the S3 destination."
 msgstr ""
 "No-producción: tamaño del ZIP adjunto, capturado al crearlo. Producción: "
 "bytes totales de los ficheros duplicity de este set de backup, rellenado por"
-" el job backup_list mediante listado boto3 del backend S3."
+" el job backup_list mediante listado boto3 del destino S3."
 
 #. module: incubacloud
 #: model:ir.model.fields,help:incubacloud.field_cloud_instance_backup__with_filestore
@@ -13020,11 +13000,11 @@ msgstr ""
 #. module: incubacloud
 #: model:ir.model.fields,help:incubacloud.field_cloud_backup_backend__managed_reservation_id
 msgid ""
-"Opaque id set by an external module that manages this backend. Core does not"
-" interpret it. Empty for BYO backends."
+"Opaque id set by an external module that manages this destination. Core does"
+" not interpret it. Empty for BYO destinations."
 msgstr ""
-"Id opaco establecido por un módulo externo que gestiona este backend. El "
-"núcleo no lo interpreta. Vacío para los backends propios (BYO)."
+"Id opaco establecido por un módulo externo que gestiona este destino. El "
+"núcleo no lo interpreta. Vacío para los destinos propios (BYO)."
 
 #. module: incubacloud
 #: model:ir.model.fields.selection,name:incubacloud.selection__cloud_host_session__state__open
@@ -13178,8 +13158,8 @@ msgid ""
 "Override for the backup destination path. When set, used instead of the "
 "computed path. Set automatically when importing existing instances."
 msgstr ""
-"Ruta de destino de backup personalizada. Cuando se establece, se usa en "
-"lugar de la ruta calculada. Se establece automáticamente al importar "
+"Ruta personalizada dentro del destino de copias. Cuando se establece, se usa"
+" en lugar de la ruta calculada. Se establece automáticamente al importar "
 "instancias existentes."
 
 #. module: incubacloud
@@ -13432,10 +13412,10 @@ msgstr "Pendiente"
 #. module: incubacloud
 #: model:ir.model.fields,help:incubacloud.field_cloud_backup_backend__alert_threshold_pct
 msgid ""
-"Per-backend override of the system-wide default alert threshold. 0 = inherit"
-" from settings; -1 = disabled; 1–100 = explicit percentage."
+"Per-destination override of the system-wide default alert threshold. 0 = "
+"inherit from settings; -1 = disabled; 1–100 = explicit percentage."
 msgstr ""
-"Sobrescritura por backend del umbral por defecto del sistema. 0 = heredar de"
+"Sobrescritura por destino del umbral por defecto del sistema. 0 = heredar de"
 " ajustes; -1 = desactivado; 1–100 = porcentaje explícito."
 
 #. module: incubacloud
@@ -13733,7 +13713,7 @@ msgstr "Producción"
 #: code:addons/incubacloud/static/src/components/instance_detail/instance_detail_refresh.js:0
 msgid "Production has no backup destination: the refresh takes a live dump."
 msgstr ""
-"Producción no tiene destino de backup: el refresco usa un volcado en vivo."
+"Producción no tiene destino de copias: el refresco usa un volcado en vivo."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -17794,7 +17774,7 @@ msgid ""
 "This instance has no backup destination, so what is\n"
 "                    destroyed here cannot be recovered."
 msgstr ""
-"Esta instancia no tiene destino de backup, así que lo que\n"
+"Esta instancia no tiene destino de copias, así que lo que\n"
 "                    se destruya aquí no se podrá recuperar."
 
 #. module: incubacloud
@@ -17807,13 +17787,13 @@ msgstr "Esta instancia no tiene ninguna copia congelada que limpiar."
 #. odoo-python
 #: code:addons/incubacloud/models/cloud_instance.py:0
 msgid ""
-"This instance has no resolvable backup backend, so a pre-restore safety "
-"backup cannot be taken. Configure a backup backend (instance, project or "
-"global) first."
+"This instance has no resolvable backup destination, so a pre-restore safety "
+"backup cannot be taken. Configure a backup destination (instance, project or"
+" global) first."
 msgstr ""
-"Esta instancia no tiene un backend de backup resoluble, por lo que no se "
-"puede tomar un backup de seguridad antes de restaurar. Configure un backend "
-"de backup (de instancia, proyecto o global) primero."
+"Esta instancia no tiene un destino de copias resoluble, por lo que no se "
+"puede tomar un backup de seguridad antes de restaurar. Configure un destino "
+"de copias (de instancia, proyecto o global) primero."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -18160,12 +18140,12 @@ msgstr ""
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.js:0
 msgid ""
-"This will permanently delete this backup backend. It can only be deleted "
-"once nothing points at it — no instance (archived ones included), no project"
-" default, and not the global default. The backups already stored are not "
-"deleted, but they stop being reachable from the panel."
+"This will permanently delete this backup destination. It can only be deleted"
+" once nothing points at it — no instance (archived ones included), no "
+"project default, and not the global default. The backups already stored are "
+"not deleted, but they stop being reachable from the panel."
 msgstr ""
-"Esto eliminará definitivamente este backend de backup. Solo se puede "
+"Esto eliminará definitivamente este destino de copias. Solo se puede "
 "eliminar cuando ya nada apunta a él: ninguna instancia (tampoco las "
 "archivadas), ningún proyecto que lo use por defecto, y tampoco puede ser el "
 "predeterminado global. Los backups ya guardados no se eliminan, pero dejan "
@@ -18674,7 +18654,7 @@ msgstr "UTC. Cópiela ahora: no se vuelve a mostrar."
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
 msgid "Unavailable: this production has no backup destination"
-msgstr "No disponible: esta producción no tiene destino de backup"
+msgstr "No disponible: esta producción no tiene destino de copias"
 
 #. module: incubacloud
 #. odoo-javascript
@@ -18753,7 +18733,7 @@ msgstr "Operación de lista de acceso desconocida: %s"
 #. odoo-python
 #: code:addons/incubacloud/controllers/_data_load/_routes_crud.py:0
 msgid "Unknown backup destination."
-msgstr "Destino de copia desconocido."
+msgstr "Destino de copias desconocido."
 
 #. module: incubacloud
 #. odoo-python
@@ -19400,11 +19380,11 @@ msgstr ""
 #: model:ir.model.fields,help:incubacloud.field_cloud_alert__dedup_key
 msgid ""
 "What tells two alerts with the same code and target apart, when the target "
-"alone does not: the backup backend, the type of the job that failed. Part of"
-" the alert's identity in raise_alert; empty for most alerts."
+"alone does not: the backup destination, the type of the job that failed. "
+"Part of the alert's identity in raise_alert; empty for most alerts."
 msgstr ""
 "Lo que distingue dos alertas con el mismo código y destino cuando el destino"
-" no basta: el backend de backup, el tipo del trabajo que falló. Forma parte "
+" no basta: el destino de copias, el tipo del trabajo que falló. Forma parte "
 "de la identidad de la alerta en raise_alert; vacío en la mayoría de las "
 "alertas."
 
@@ -19547,13 +19527,14 @@ msgstr ""
 #. module: incubacloud
 #: model:ir.model.fields,help:incubacloud.field_cloud_backup_backend__archived_until
 msgid ""
-"When set, this backend is in retention period — the bucket still works for "
-"backup_download but new backups should not be written here. The module that "
-"manages the backend unlinks the record once the bucket has been purged."
+"When set, this destination is in retention period — the bucket still works "
+"for backup_download but new backups should not be written here. The module "
+"that manages the destination unlinks the record once the bucket has been "
+"purged."
 msgstr ""
-"Cuando está definido, este backend está en periodo de retención: el bucket "
+"Cuando está definido, este destino está en periodo de retención: el bucket "
 "sigue funcionando para backup_download pero no deberían escribirse nuevos "
-"respaldos aquí. El módulo que gestiona el backend desvincula el registro "
+"respaldos aquí. El módulo que gestiona el destino desvincula el registro "
 "cuando el bucket se ha purgado."
 
 #. module: incubacloud
@@ -21484,8 +21465,8 @@ msgstr "— guardada; pegue una nueva para sustituirla"
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.xml:0
-msgid "← Back to Backup Destinations"
-msgstr "← Volver a Destinos de copia"
+msgid "← Back to Backup destinations"
+msgstr "← Volver a Destinos de copias"
 
 #. module: incubacloud
 #. odoo-javascript
@@ -23739,19 +23720,22 @@ msgstr "Volver a los resultados"
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/settings/core_sections.js:0
 msgid "Backup destination of a project"
-msgstr "Destino de copia de un proyecto"
+msgstr "Destino de copias de un proyecto"
 
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/settings/core_sections.js:0
 msgid "Backup destination of an instance"
-msgstr "Destino de copia de una instancia"
+msgstr "Destino de copias de una instancia"
 
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/settings/core_sections.js:0
+#: code:addons/incubacloud/static/src/app/app.xml:0
+#: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.xml:0
+#: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backends_list.xml:0
 msgid "Backup destinations"
-msgstr "Destinos de copia"
+msgstr "Destinos de copias"
 
 #. module: incubacloud
 #. odoo-javascript
@@ -23814,7 +23798,7 @@ msgstr "Ficheros de log fechados que se conservan en el host por instancia."
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/settings/core_sections.js:0
 msgid "Default backup destination"
-msgstr "Destino de copia por defecto"
+msgstr "Destino de copias por defecto"
 
 #. module: incubacloud
 #. odoo-javascript
@@ -24319,7 +24303,7 @@ msgstr ""
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/settings/core_sections.js:0
 msgid "Page · the list of backup destinations"
-msgstr "Página · la lista de destinos de copia"
+msgstr "Página · la lista de destinos de copias"
 
 #. module: incubacloud
 #. odoo-javascript
@@ -25717,12 +25701,11 @@ msgstr "Las copias aparecerán aquí después del primer despliegue."
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
 msgid ""
-"No backup backend configured. Choose one above, in the project settings, or "
-"set a global default in Settings › General."
+"No backup destination configured. Choose one above, in the project settings,"
+" or set a global default in Settings › General."
 msgstr ""
-"No hay backend de respaldo configurado. Elija uno arriba, en la "
-"configuración del proyecto, o defina uno global por defecto en "
-"Configuración › General."
+"No hay destino de copias configurado. Elija uno arriba, en la configuración "
+"del proyecto, o defina uno global por defecto en Configuración › General."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -27799,8 +27782,8 @@ msgid ""
 "it, where every instance keeps its copies. Use a path of the instance's own "
 "under it."
 msgstr ""
-"La ruta de copia personalizada '%(path)s' es la ruta de un destino de copia "
-"o está por encima de ella, donde todas las instancias guardan sus copias. "
+"La ruta de copia personalizada '%(path)s' es la ruta de un destino de copias"
+" o está por encima de ella, donde todas las instancias guardan sus copias. "
 "Use una ruta propia de la instancia dentro de ella."
 
 #. module: incubacloud
@@ -27810,8 +27793,8 @@ msgid ""
 "The backup destination was not imported: %s Add it on the instance before "
 "its next rebuild."
 msgstr ""
-"El destino de copia no se ha importado: %s Añádalo en la instancia antes de "
-"su próxima reconstrucción."
+"El destino de copias no se ha importado: %s Añádalo en la instancia antes de"
+" su próxima reconstrucción."
 
 #. module: incubacloud
 #. odoo-python
@@ -27822,7 +27805,7 @@ msgid ""
 "up elsewhere."
 msgstr ""
 "La ruta de copia %(path)s no se ha importado: %(reason)s Indique la ruta de "
-"copia de la instancia o su destino de copia antes de su próxima "
+"copia de la instancia o su destino de copias antes de su próxima "
 "reconstrucción; si no, las copias irán a otro lugar."
 
 #. module: incubacloud
@@ -28190,16 +28173,14 @@ msgstr "Configure las copias de seguridad"
 #. module: incubacloud
 #. odoo-python
 #: code:addons/incubacloud/models/cloud_first_step.py:0
-msgid "Production keeps its backups in a storage destination you choose."
-msgstr ""
-"Producción guarda sus copias en un destino de almacenamiento que usted "
-"elige."
+msgid "Production keeps its backups in a destination you choose."
+msgstr "Producción guarda sus copias en el destino que usted elige."
 
 #. module: incubacloud
 #. odoo-python
 #: code:addons/incubacloud/models/cloud_first_step.py:0
 msgid "Add a backup destination"
-msgstr "Añadir un destino de copia"
+msgstr "Añadir un destino de copias"
 
 #. module: incubacloud
 #. odoo-python

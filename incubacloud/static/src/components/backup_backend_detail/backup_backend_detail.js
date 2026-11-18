@@ -63,7 +63,7 @@ export class BackupBackendDetail extends Component {
       testing: false,
       refreshingUsage: false,
       error: null,
-      backend: this.isNew ? {name: _t("New Backup Backend")} : null,
+      backend: this.isNew ? {name: _t("New backup destination")} : null,
       form: this.isNew ? EMPTY_FORM() : {},
       has_s3_secret_access_key: false,
       has_passphrase: false,
@@ -83,7 +83,7 @@ export class BackupBackendDetail extends Component {
     this._savedForm = null;
 
     this.validator = useFormValidation(() => ({
-      name: [required(_t("Backend name is required"))],
+      name: [required(_t("Destination name is required"))],
       s3_bucket: [when(isS3, required(_t("Bucket is required")))],
       sftp_host: [
         when(isSftp, required(_t("Server is required"))),
@@ -202,7 +202,7 @@ export class BackupBackendDetail extends Component {
       };
       this._snapshotForm();
     } catch (e) {
-      this.state.error = _t("Failed to load backup backend.");
+      this.state.error = _t("Failed to load backup destination.");
     } finally {
       this.state.loading = false;
     }
@@ -511,7 +511,7 @@ export class BackupBackendDetail extends Component {
       }
     } catch (e) {
       this.env.toast?.error(
-        this.isNew ? _t("Failed to create backend.") : _t("Failed to save backend.")
+        this.isNew ? _t("Failed to create destination.") : _t("Failed to save destination.")
       );
     } finally {
       this.state.saving = false;
@@ -553,9 +553,9 @@ export class BackupBackendDetail extends Component {
 
   async deleteBackend() {
     const confirmed = await this._confirm({
-      title: _t("Delete Backup Backend"),
+      title: _t("Delete backup destination"),
       message: _t(
-        "This will permanently delete this backup backend. It can only be deleted once nothing points at it — no instance (archived ones included), no project default, and not the global default. The backups already stored are not deleted, but they stop being reachable from the panel."
+        "This will permanently delete this backup destination. It can only be deleted once nothing points at it — no instance (archived ones included), no project default, and not the global default. The backups already stored are not deleted, but they stop being reachable from the panel."
       ),
       confirmLabel: _t("Delete"),
       isDanger: true,
@@ -573,7 +573,7 @@ export class BackupBackendDetail extends Component {
         this.env.navigate("backup_backends");
       }
     } catch {
-      this.env.toast?.error(_t("Failed to delete backend."));
+      this.env.toast?.error(_t("Failed to delete destination."));
     } finally {
       this.state.deleting = false;
     }

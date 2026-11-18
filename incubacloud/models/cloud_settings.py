@@ -449,8 +449,8 @@ class CloudSettings(models.Model):
         string='Default backup alert threshold (%)',
         default=80,
         help='Default percentage at which an email alert is sent when a '
-             "backup backend's usage approaches its quota. Per-backend "
-             "overrides win — set the backend's own threshold to 0 to "
+             "backup destination's usage approaches its quota. Per-destination "
+             "overrides win — set the destination's own threshold to 0 to "
              'inherit this value, -1 to disable, or 1–100 for an explicit '
              'value.',
     )

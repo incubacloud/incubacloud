@@ -92,7 +92,7 @@ _SFTP_IDENTITY_FIELDS = ("sftp_host", "sftp_port", "sftp_user")
 class CloudBackupBackend(models.Model):
     _name = "cloud.backup.backend"
     _inherit = ["cloud.security.mixin"]
-    _description = "Backup Backend"
+    _description = "Backup Destination"
 
     name = fields.Char(required=True)
     backend_type = fields.Selection(
@@ -955,7 +955,7 @@ class CloudBackupBackend(models.Model):
     alert_threshold_pct = fields.Integer(
         string="Alert Threshold (%)",
         default=0,
-        help="Per-backend override of the system-wide default alert "
+        help="Per-destination override of the system-wide default alert "
         "threshold. 0 = inherit from settings; -1 = disabled; "
         "1–100 = explicit percentage.",
     )
@@ -980,15 +980,15 @@ class CloudBackupBackend(models.Model):
         readonly=True,
         copy=False,
         help="Opaque id set by an external module that manages this "
-        "backend. Core does not interpret it. Empty for BYO backends.",
+        "destination. Core does not interpret it. Empty for BYO destinations.",
     )
     archived_until = fields.Datetime(
         string="Archived Until",
         readonly=True,
         copy=False,
-        help="When set, this backend is in retention period — the bucket "
+        help="When set, this destination is in retention period — the bucket "
         "still works for backup_download but new backups should not "
-        "be written here. The module that manages the backend unlinks "
+        "be written here. The module that manages the destination unlinks "
         "the record once the bucket has been purged.",
     )
 
@@ -1576,7 +1576,7 @@ class CloudBackupBackend(models.Model):
         for backend in undeclared:
             Alert.raise_alert(
                 self._RETENTION_ALERT_CODE,
-                f"Backup backend '{backend.display_name}' has an "
+                f"Backup destination '{backend.display_name}' has an "
                 f"unconfirmed retention policy — old backups may "
                 f"never be deleted. Open it and pick who owns "
                 f"retention (Duplicity cron / bucket lifecycle / "
@@ -1650,7 +1650,7 @@ class CloudBackupBackend(models.Model):
             flagged += 1
             Alert.raise_alert(
                 self._MANAGED_UNUSED_ALERT_CODE,
-                f"Managed backup backend '{backend.display_name}' "
+                f"Managed backup destination '{backend.display_name}' "
                 f"is not assigned to any instance, project or the "
                 f"global default — it's being paid for and unused.",
                 key=backend._alert_key(),

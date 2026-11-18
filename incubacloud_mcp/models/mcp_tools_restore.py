@@ -244,9 +244,9 @@ class McpToolsRestore(models.AbstractModel):
         if backup_first and not instance.instance_backup_dst:
             raise UserError(
                 self.env._(
-                    "This instance has no resolvable backup backend, so a "
+                    "This instance has no resolvable backup destination, so a "
                     "pre-restore safety backup cannot be taken. Configure a "
-                    "backup backend (instance, project or global) first."
+                    "backup destination (instance, project or global) first."
                 )
             )
         if instance.environment == "production":

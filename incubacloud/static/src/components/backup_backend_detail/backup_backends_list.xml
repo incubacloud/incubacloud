@@ -6,14 +6,14 @@
             <!-- Header -->
             <div class="rl-phead">
                 <div class="rl-htext">
-                    <h1 class="rl-ptitle">Backup Destinations</h1>
+                    <h1 class="rl-ptitle">Backup destinations</h1>
                     <p class="rl-psub">
                         <t t-esc="state.total"/> destination<t t-if="state.total !== 1">s</t>
                     </p>
                 </div>
                 <div class="rl-pactions">
                     <button class="rl-btn rl-btn-primary" t-on-click="newBackend">
-                        <t t-out="env.icon('plus', 15)"/> New Backend
+                        <t t-out="env.icon('plus', 15)"/> New destination
                     </button>
                 </div>
             </div>
@@ -22,7 +22,7 @@
             <TruncationBanner truncated="state.truncated"
                               total="state.total"
                               limit="state.limit"
-                              label="'backup backends'"/>
+                              label="'backup destinations'"/>
 
             <!-- Loading -->
             <t t-if="state.loading">

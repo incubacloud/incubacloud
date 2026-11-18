@@ -99,7 +99,7 @@ class CloudInstance(models.Model):
         copy=False,
         help="Archive this production instance's database continuously "
         "and copy its filestore as it changes, so it can be restored to "
-        "any minute of its backup window. Needs a backup backend. "
+        "any minute of its backup window. Needs a backup destination. "
         "Switching it on or off rebuilds the instance and restarts its "
         "database once.",
     )
@@ -1474,7 +1474,7 @@ class CloudInstance(models.Model):
         if not self._pitr_applicable():
             raise UserError(_(
                 "Continuous recovery needs a production instance with an "
-                "S3 backup backend.",
+                "S3 backup destination.",
             ))
         self._pitr_refuse_busy()
         if self._pitr_purge_due():

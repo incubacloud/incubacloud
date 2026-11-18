@@ -57,7 +57,7 @@ DNS at it later for custom domains.
 
 ### 4. Confirm
 
-If the panel has no backup destination yet, **Set up managed backups next** is
+If the panel has no backup destination yet, **Set up managed backup storage next** is
 ticked under the size: a production instance cannot be deployed without one.
 Once the server is ordered, the next window offers the
 [managed backup storage](../backups/index.md#managed-backup-storage) with each
@@ -103,7 +103,7 @@ more than the monthly cap).
     Hetzner enforces creation rate limits. Wait 5 minutes and retry.
 
 ??? note "I want extra storage or a snapshot service"
-    Out of scope today. Use the host's local disk plus [backup backends](../backups/index.md)
+    Out of scope today. Use the host's local disk plus [backup destinations](../backups/index.md)
     pointed at S3 — same outcome, portable across providers.
 
 ## See also

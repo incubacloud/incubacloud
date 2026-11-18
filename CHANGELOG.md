@@ -37,6 +37,18 @@ data migration.
   "production instance has no backup backend" check leaves those out and
   resolves their alert.
 
+### Changed
+
+- **One name for where the backups go.** Screens, messages, emails, crons
+  and help texts say *backup destination* (Spanish *destino de copias*)
+  where some said *backup backend*, *backend*, *destino de copia* or
+  *destino de backup*: the list's **New destination** button, the form's
+  default name and delete dialog, the instance's selector, the usage alert
+  email and its subject, the errors of the destination routes and of a
+  restore without one, the daily alerts and the continuous-recovery card.
+  The user guide follows. Model, field, route and MCP tool names are
+  unchanged.
+
 ## [1.0.236] — unreleased
 
 Ansible jobs run on a panel on Odoo.sh, a playbook ends before the

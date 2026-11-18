@@ -94,7 +94,7 @@ class CloudAlert(models.Model):
         readonly=True,
         index=True,
         help="What tells two alerts with the same code and target apart, "
-             "when the target alone does not: the backup backend, the "
+             "when the target alone does not: the backup destination, the "
              "type of the job that failed. Part of the alert's identity "
              "in raise_alert; empty for most alerts.",
     )

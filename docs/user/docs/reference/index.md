@@ -8,7 +8,7 @@ cover each area; the pages below go into one subject in depth.
 - [Projects](../projects/index.md) — what a project is and what lives inside.
 - [Instances](../instances/index.md) — Odoo deployments and their lifecycle.
 - [Hosts](../hosts/index.md) — VPS registration, health, and provisioning.
-- [Backups](../backups/index.md) — backup backends, schedules, encryption.
+- [Backups](../backups/index.md) — backup destinations, schedules, encryption.
 - [Billing](../billing/index.md) — plans, invoices, subscription changes.
 - [Migrations](../migrations/index.md) — bringing data from elsewhere.
 - [Notifications](notifications.md) — in-app, email, Telegram and webhook channels.
