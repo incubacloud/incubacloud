@@ -333,6 +333,11 @@ recreates the bot only when it is missing.
 
 ### Fixed
 
+- **A wrong password for `sudo -i` on Ubuntu 26.04 is counted.** sudo-rs
+  writes it as PAM's line of the service `sudo-i`, not `sudo`, and the
+  agents counted only the latter, so a refused `sudo -i` was missing from
+  the refused sudo count. Both count now; the command line of a
+  `sudo -i` that ran was already read.
 - **Every line of Monitoring's Load per core names its server.** The
   fleet's load is the 15-minute load divided by the cores, matched on the
   account and the server's id, and a division matched on some labels keeps

@@ -68,9 +68,11 @@ local function sudo(msg, out, exe)
     -- sudo-rs writes no line of its own for a wrong password, only PAM's,
     -- one per refused sudo (Ubuntu 26.04, sudo-rs 0.2.13). GNU sudo writes
     -- PAM's too, beside the line above: counted for sudo-rs alone, or each
-    -- refusal would count twice there.
+    -- refusal would count twice there. ``sudo -i`` goes through PAM's
+    -- service sudo-i, the rest through sudo.
     if is_sudo_rs(exe)
-        and msg:find("^pam_unix%(sudo:auth%): authentication failure") then
+        and (msg:find("^pam_unix%(sudo:auth%): authentication failure")
+            or msg:find("^pam_unix%(sudo%-i:auth%): authentication failure")) then
         out.c_sudo_failed = "1"
         return
     end
