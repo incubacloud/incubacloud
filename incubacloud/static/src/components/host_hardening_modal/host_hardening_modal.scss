@@ -87,6 +87,15 @@
         overflow-wrap: anywhere;
     }
 
+    /* The note under the fingerprint when the key differs from the one
+       trusted before; its fingerprint wraps inside the card. */
+    .ic-hm-key-differs {
+        margin: 6px 0 0;
+        font-size: 12px;
+        color: var(--rl-muted);
+        overflow-wrap: anywhere;
+    }
+
     .ic-hm-trust-error {
         margin: 6px 0 0;
         font-size: 12px;
