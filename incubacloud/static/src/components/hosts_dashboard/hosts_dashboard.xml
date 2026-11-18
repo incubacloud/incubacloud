@@ -73,7 +73,7 @@
                                 <span class="rl-rname" t-esc="host.name"/>
                                 <span class="rl-rspacer"/>
                                 <span t-att-class="'rl-sb ' + host.status"
-                                      t-att-data-reason="degradedReason(host) or null">
+                                      t-att-data-reason="degradedReason(host) or false">
                                     <span class="rl-d"/><t t-esc="statusLabel(host.status)"/>
                                 </span>
                             </div>
