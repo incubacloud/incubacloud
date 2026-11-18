@@ -339,3 +339,4 @@ from . import test_first_steps
 from . import test_local_path
 from . import test_cloud_app_access
 from . import test_backup_backend_region
+from . import test_cron_schedule_update
