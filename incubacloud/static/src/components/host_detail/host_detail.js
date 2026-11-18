@@ -154,7 +154,6 @@ export class HostDetail extends Component {
             // Whether the panel's server has sshpass: without it hosts log
             // in with a key only (the server says so with the host's data).
             passwordLoginAvailable:    true,
-            trusting_host_key:         false,
             // Code of the pluggable action being enqueued, "" when idle.
             actionBusy: "",
             // Tags
@@ -175,9 +174,10 @@ export class HostDetail extends Component {
             auditActions: [],
             auditPurging: false,
         });
-        // The hardening dialog; ``offer`` when the panel opened it for
-        // the operator instead of the operator asking for it.
-        this.hardeningState = useState({ open: false, offer: false });
+        // The dialog that prepares the server; ``offer`` when the panel
+        // opened it for the operator instead of the operator asking for
+        // it, ``trust`` when Trust SSH Key opened it at its trust step.
+        this.hardeningState = useState({ open: false, offer: false, trust: false });
 
         // Dirty tracking: snapshot the form after every load/save so
         // ``hasUnsavedChanges`` reflects real divergence, not the
@@ -761,7 +761,7 @@ export class HostDetail extends Component {
 
     /** Close the dialog that prepares the server. */
     closeHardeningModal() {
-        Object.assign(this.hardeningState, { open: false, offer: false });
+        Object.assign(this.hardeningState, { open: false, offer: false, trust: false });
     }
 
     /**
@@ -874,16 +874,23 @@ export class HostDetail extends Component {
     }
 
     /**
-     * Keep a key just trusted, and say what it is.
+     * Keep a key just trusted, say what it is, and say whether the
+     * dialog goes on to the server's preparation.
      *
-     * Called by the action bar's Trust SSH Key and by the dialog that
-     * prepares the server, which trusts the key the person compared.
-     * Whether this key matches the one revoked by the last endpoint
-     * change is the machine-identity check; saying only "trusted" would
-     * hide the answer the operator came for.
+     * Called by the dialog that prepares the server once it trusted the
+     * key the person compared. Whether this key matches the one revoked
+     * by the last endpoint change is the machine-identity check; saying
+     * only "trusted" would hide the answer the operator came for.
+     *
+     * Opened by Prepare server, the dialog goes on. Opened by Trust SSH
+     * Key, it goes on, offered, only for a key trusted for the first
+     * time on a server not yet hardened or set up: a server that has
+     * just been connected, the moment to offer its preparation, which is
+     * otherwise easy to never run. Otherwise it closes.
      *
      * @param {{fingerprint: string, previous_fingerprint: string, changed: boolean}} res
      *   what ``/cloud/trust_host_key`` answered
+     * @returns {boolean} whether the dialog goes on to the preparation
      */
     onHostKeyTrusted(res) {
         this.state.has_known_hosts_key = true;
@@ -906,32 +913,32 @@ export class HostDetail extends Component {
                 _t("SSH host key trusted: %s", res.fingerprint || _t("captured"))
             );
         }
+        if (!this.hardeningState.trust) {
+            return true;
+        }
+        this.hardeningState.trust = false;
+        const host = this.state.host;
+        if (
+            !res.changed && !res.previous_fingerprint
+            && (host.hardened === false || !host.traefik_deployed)
+        ) {
+            // Refused, with a warning, while the form has unsaved changes.
+            this.openHardeningModal(true);
+        }
+        return this.hardeningState.offer;
     }
 
-    async trustHostKey() {
-        if (this.state.trusting_host_key) return;
-        this.state.trusting_host_key = true;
-        try {
-            const res = await rpc("/cloud/trust_host_key", { host_id: this.props.host_id });
-            if (res?.ok) {
-                this.onHostKeyTrusted(res);
-                if (!res.changed && !res.previous_fingerprint) {
-                    // A key trusted for the first time is a server that
-                    // has just been connected: the moment to offer its
-                    // preparation, unless it is already hardened and set up.
-                    const host = this.state.host;
-                    if (host && (host.hardened === false || !host.traefik_deployed)) {
-                        this.openHardeningModal(true);
-                    }
-                }
-            } else {
-                this.env.toast?.error(res?.error || _t("Failed to trust SSH host key."));
-            }
-        } catch {
-            this.env.toast?.error(_t("Failed to trust SSH host key."));
-        } finally {
-            this.state.trusting_host_key = false;
-        }
+    /**
+     * Trust the server's SSH key: open the dialog at its trust step.
+     *
+     * The dialog shows the key the server presents, beside the one
+     * trusted before when it differs, and trusts that key only once the
+     * person confirms it ("Trust SSH Key" and "Re-trust Key" alike):
+     * no key is trusted unseen.
+     */
+    trustHostKey() {
+        if (!this.state.host) return;
+        Object.assign(this.hardeningState, { open: true, offer: false, trust: true });
     }
 
     /**

@@ -117,10 +117,8 @@
                             <t t-if="!state.has_known_hosts_key">
                                 <button class="rl-btn rl-btn-ghost ic-ab-warn"
                                         title="Trust SSH host key (required before any SSH operation)"
-                                        t-att-disabled="state.trusting_host_key || null"
                                         t-on-click="trustHostKey">
-                                    <i t-if="state.trusting_host_key" class="fa fa-spinner fa-spin"/>
-                                    <i t-else="" class="fa fa-shield"/>
+                                    <i class="fa fa-shield"/>
                                     Trust SSH Key
                                 </button>
                             </t>
@@ -146,10 +144,8 @@
                                 <t t-if="state.has_known_hosts_key">
                                     <button class="rl-btn rl-btn-ghost"
                                             title="Re-trust SSH host key"
-                                            t-att-disabled="state.trusting_host_key || null"
                                             t-on-click="trustHostKey">
-                                        <i t-if="state.trusting_host_key" class="fa fa-spinner fa-spin"/>
-                                        <i t-else="" class="fa fa-shield"/>
+                                        <i class="fa fa-shield"/>
                                         Re-trust Key
                                     </button>
                                 </t>
@@ -1087,6 +1083,7 @@
                     hostId="state.host.id"
                     hostName="state.host.name"
                     offer="hardeningState.offer"
+                    trust="hardeningState.trust"
                     onClose.bind="closeHardeningModal"
                     onApplied.bind="onHardeningApplied"
                     onKeyTrusted.bind="onHostKeyTrusted"/>
