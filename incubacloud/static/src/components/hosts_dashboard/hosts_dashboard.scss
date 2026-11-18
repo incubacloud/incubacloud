@@ -101,6 +101,14 @@
         }
     }
 
+    // A tag with a very long name wraps inside the card instead of
+    // widening it.
+    .rl-tag-badge {
+        max-inline-size: 100%;
+        min-inline-size: 0;
+        overflow-wrap: anywhere;
+    }
+
     // Tag badge colour dot (style comes inline from tagDotStyle()).
     .ic-tag-dot {
         width: 5px;

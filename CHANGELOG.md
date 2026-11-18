@@ -181,7 +181,9 @@ recreates the bot only when it is missing.
   grew wider than the card and the badge stuck out past its right edge,
   at any screen width. The whole name now wraps onto more lines, the badge
   keeps its size at the top right of the card, and an address or a region
-  with no spaces on the line below breaks the same way.
+  with no spaces on the line below breaks the same way. A name breaks
+  after its dots first, between its labels, and a tag with a very long name
+  wraps inside the card.
 
 - **A long name with no spaces no longer pushes a badge or a button out of
   its place on three more screens.** On the backup destinations list the
