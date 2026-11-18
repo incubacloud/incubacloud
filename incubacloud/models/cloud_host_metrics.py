@@ -15,6 +15,7 @@ observability v2 (a later batch of the metrics work, not the
 roadmap's phase 2). That job therefore stays.
 """
 import logging
+import re
 
 from odoo import api, fields, models
 
@@ -63,6 +64,17 @@ _QUERIES = {
 #: reporting must not show its last figures as if they were current
 #: (12-nov-2026).
 USAGE_FRESH_SECONDS = 900
+
+#: Active alerts of the disk readings that say a host's disk is nearly
+#: full: the SSH probe's (over ``DISK_CRITICAL_THRESHOLD`` used) and the
+#: seeded metric rule's. Beside the Check's low-disk alert, the causes of
+#: a degraded host the host page names (``_degraded_causes``).
+_DISK_USAGE_ALERTS = ("disk_critical", "metrics_disk_critical")
+
+#: The tools the Check's missing-tools alert names, as its message lists
+#: them (``HostProbeExecutor.on_success``): "Missing deployment tools:
+#: docker, copier. Run ...".
+_MISSING_TOOLS_LISTED = re.compile(r"Missing deployment tools: (.+?)\.(?:\s|$)")
 
 
 def _percent(value):
@@ -364,6 +376,20 @@ class CloudHost(models.Model):
 
         :rtype: bool
         """
+        low_disk, tools = self._check_degraded_alerts()
+        return bool(low_disk or tools)
+
+    def _check_degraded_alerts(self):
+        """Return the Check's alerts that keep this host degraded.
+
+        The rule of :meth:`_check_keeps_degraded`, which says whether
+        there is one; :meth:`_degraded_causes` reads what they say.
+
+        :return: ``(low_disk, tools)``: the newest low-disk alert and the
+            newest missing-tools alert of the host, each an empty
+            recordset when it keeps nothing degraded
+        :rtype: tuple
+        """
         self.ensure_one()
         alerts = self.env["cloud.alert"].sudo()
         target = [("host_id", "=", self.id), ("instance_id", "=", False)]
@@ -371,18 +397,65 @@ class CloudHost(models.Model):
             [("code", "=", LOW_DISK_ALERT), *target],
             order="id desc", limit=1,
         )
-        if low_disk.state == "active" or (
+        if not (low_disk.state == "active" or (
             low_disk.resolution == "manual"
             and self.disk_free_gb < MIN_DISK_GB
-        ):
-            return True
-        newest = alerts.search(
+        )):
+            low_disk = alerts.browse()
+        tools = alerts.search(
             [("code", "=", MISSING_TOOLS_ALERT), *target],
             order="id desc", limit=1,
         )
-        return bool(newest) and (
-            newest.state == "active" or newest.resolution == "manual"
-        )
+        if not (tools.state == "active" or tools.resolution == "manual"):
+            tools = alerts.browse()
+        return low_disk, tools
+
+    def _degraded_causes(self):
+        """Say what this host is short of, disk or tools, from its alerts.
+
+        For the host page's band and the hosts' cards, which say why a
+        host is degraded and what to do. Short of disk is the Check's
+        low-disk alert that keeps the host degraded
+        (:meth:`_check_degraded_alerts`), or an active alert of the disk
+        readings (``_DISK_USAGE_ALERTS``); short of tools, the Check's
+        missing-tools alert that keeps it degraded, whose message names
+        them. Nothing is stored for it: the causes go when the alerts do.
+
+        :return: the causes, short of disk first, each a dict:
+            ``{"cause": "low_disk", "free_gb", "needed_gb", "used_pct",
+            "by_usage"}``, ``by_usage`` true when only the readings' usage
+            alerts say so (the disk is that full, whatever its free GB);
+            ``{"cause": "missing_tools", "tools": [names]}``, empty names
+            when the message does not list them
+        :rtype: list
+        """
+        self.ensure_one()
+        low_disk, tools = self._check_degraded_alerts()
+        by_usage = bool(self.env["cloud.alert"].sudo().search_count([
+            ("code", "in", _DISK_USAGE_ALERTS),
+            ("host_id", "=", self.id),
+            ("instance_id", "=", False),
+            ("state", "=", "active"),
+        ]))
+        causes = []
+        if low_disk or by_usage:
+            causes.append({
+                "cause": "low_disk",
+                "free_gb": round(self.disk_free_gb or 0.0, 1),
+                "needed_gb": MIN_DISK_GB,
+                "used_pct": round(self.disk_usage or 0.0),
+                "by_usage": not low_disk,
+            })
+        if tools:
+            listed = _MISSING_TOOLS_LISTED.match(tools.message or "")
+            causes.append({
+                "cause": "missing_tools",
+                "tools": [
+                    name.strip() for name in listed.group(1).split(",")
+                    if name.strip()
+                ] if listed else [],
+            })
+        return causes
 
     def _close_missing_tools_dismissed_by_hand(self):
         """Close as resolved the missing-tools alerts a user dismissed.

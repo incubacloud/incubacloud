@@ -1,0 +1,36 @@
+<templates>
+
+    <t t-name="incubacloud.HostDegradedBand">
+        <div t-if="lines.length" class="rl-sevban warning ic-degraded-band" role="status">
+            <span class="rl-si2"><t t-out="env.icon('alert', 18)"/></span>
+            <ul class="ic-db-lines">
+                <t t-foreach="lines" t-as="line" t-key="line.cause">
+                    <li t-att-class="'ic-db-line ic-db-' + line.cause">
+                        <div class="ic-db-text">
+                            <strong t-esc="line.what"/>
+                            <t t-esc="' ' + line.todo"/>
+                        </div>
+                        <t t-if="props.canAct">
+                            <button t-if="line.cause === 'low_disk'"
+                                    class="rl-btn rl-btn-ghost rl-btn-sm ic-db-prune"
+                                    t-att-title="pruneTitle"
+                                    t-att-disabled="props.preparing or props.pruneBusy ? true : null"
+                                    t-on-click="() => props.onPrune()">
+                                <i t-if="props.pruneBusy" class="fa fa-spinner fa-spin"/>
+                                <i t-else="" class="fa fa-recycle"/>
+                                Docker Prune
+                            </button>
+                            <button t-if="line.cause === 'missing_tools'"
+                                    class="rl-btn rl-btn-ghost rl-btn-sm ic-db-prepare"
+                                    title="Harden the server, and run its Full Setup where it needs one"
+                                    t-on-click="() => props.onPrepare()">
+                                <t t-out="env.icon('shield', 14)"/> Prepare server
+                            </button>
+                        </t>
+                    </li>
+                </t>
+            </ul>
+        </div>
+    </t>
+
+</templates>

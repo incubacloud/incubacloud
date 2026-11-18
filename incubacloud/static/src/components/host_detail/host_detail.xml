@@ -167,6 +167,17 @@
                     </div>
                 </t>
 
+                <!-- Why the host is degraded and what to do, one line per
+                     cause its open alerts give; nothing without one. -->
+                <t t-if="!isNew and state.host">
+                    <HostDegradedBand causes="state.host.degraded_causes || []"
+                                      canAct="!!env.permissions?.can_manage_hosts"
+                                      preparing="!!state.host.preparing"
+                                      pruneBusy="state.actionBusy === 'docker_prune'"
+                                      onPrune.bind="runDockerPrune"
+                                      onPrepare="() => this.openHardeningModal()"/>
+                </t>
+
                 <!-- ═══════════════════════════════════════════════════════════
                      Tabs — keeps `ic-detail-tabs` so a layer's Security patch
                      (xpath on `hasclass('ic-detail-tabs')`) resolves.

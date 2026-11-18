@@ -23,6 +23,7 @@ import { HostHardeningModal } from "../host_hardening_modal/host_hardening_modal
 import { HostBoard } from "../metrics/host_board";
 import { HostSecurityBoard } from "../metrics/host_security_board";
 import { HostAccess } from "../host_access/host_access";
+import { HostDegradedBand } from "../host_degraded_band/host_degraded_band";
 
 /** Tabs a link may open the page on (``?tab=``). */
 const LINKABLE_TABS = new Set(["overview", "metrics"]);
@@ -84,6 +85,7 @@ export class HostDetail extends Component {
     static components = {
         PasswordInput, RemoteFileBrowser, TagSelector, IcConfirmDialog, RlSelect, IcPager,
         HostHardeningModal, IcMenu, HostBoard, HostSecurityBoard, HostAccess, SaveBar, SettingAdvanced,
+        HostDegradedBand,
     };
 
     /** Rows per page for the server-paginated audit log. */
@@ -871,6 +873,15 @@ export class HostDetail extends Component {
         } finally {
             this.state.actionBusy = "";
         }
+    }
+
+    /**
+     * Queue a Docker Prune of the host, from the band that says it is
+     * short of disk: the job the nightly cron runs, through the same
+     * path as the page's other host actions (``hostAction``).
+     */
+    runDockerPrune() {
+        return this.hostAction({ code: "docker_prune", name: _t("Docker Prune") });
     }
 
     /**

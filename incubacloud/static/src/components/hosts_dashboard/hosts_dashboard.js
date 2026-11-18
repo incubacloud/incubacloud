@@ -348,6 +348,25 @@ export class HostsDashboard extends Component {
         });
     }
 
+    /**
+     * Say in one short phrase what a degraded host is short of, for its
+     * card's pill: from the causes the server reads from its open alerts.
+     *
+     * @param {Object} host as ``/cloud/get_hosts`` serves it
+     * @returns {string} "Low disk", "Missing tools", both, or "" when the
+     *   host is not degraded or no cause is known
+     */
+    degradedReason(host) {
+        if (host.status !== "degraded") return "";
+        const causes = new Set((host.degraded_causes || []).map((c) => c.cause));
+        const disk = causes.has("low_disk");
+        const tools = causes.has("missing_tools");
+        if (disk && tools) return _t("Low disk and missing tools");
+        if (disk) return _t("Low disk");
+        if (tools) return _t("Missing tools");
+        return "";
+    }
+
     statusLabel(status) {
         return {
             compatible: _t("Compatible"),
