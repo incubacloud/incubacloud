@@ -93,7 +93,7 @@ incubacloud/
     └── test_*.py             # Unit and integration tests
 
 incubacloud_mcp/              # Agents (MCP): see mcp.md
-├── controllers/              # /mcp, RFC 9728 documents, approval page, download link, settings
+├── controllers/              # /cloud/mcp (and /mcp), RFC 9728 documents, approval page, download link, settings
 ├── models/                   # Credentials, server, catalog and dispatch, tools by group, approvals
 ├── protocol/                 # Pure helpers: versions, headers, signing, schema, redaction, limits
 └── static/src/               # Connect an agent, Settings → Agents, the audit's agent mark
@@ -1271,9 +1271,9 @@ A separate module, off until switched on per production instance (managers; a st
 
 ## Agents (MCP, `incubacloud_mcp`)
 
-A separate module: `POST /mcp` lets AI agents operate the panel as the user who connected them. Full reference in [`mcp.md`](mcp.md); user guide in `docs/user/docs/agents/`.
+A separate module: `POST /cloud/mcp` (and `/mcp`, an alias that gives way to another installed module declaring it) lets AI agents operate the panel as the user who connected them. Full reference in [`mcp.md`](mcp.md); user guide in `docs/user/docs/agents/`.
 
-- **Authentication.** `Authorization: Bearer` only, never the cookie: an RS256 `at+jwt` of the configured issuer whose audience is this panel's canonical `/mcp` URL (keys found through the issuer's metadata, cached), or an Odoo API key where the panel allows them. The request then runs as that user (`request.update_env`), never as the superuser.
+- **Authentication.** `Authorization: Bearer` only, never the cookie: an RS256 `at+jwt` of the configured issuer whose audience is this panel's canonical MCP address (keys found through the issuer's metadata, cached), or an Odoo API key where the panel allows them. The request then runs as that user (`request.update_env`), never as the superuser.
 - **Protocol.** 2026-07-28 statelessly; 2025-03-26 to 2025-11-25 through `initialize` and a session id the server signs and does not store.
 - **Dispatch.** Each tool resolves its route in `ir.http.routing_map()` and calls the final endpoint inside a savepoint: the panel's own role checks, record rules and the overrides of modules on top apply. Tools and route policies form a registry (`incubacloud.mcp.catalog`) each module extends; a test fails on an unclassified `/cloud/*` route of any module built on it.
 - **Approval.** Destructive and security-sensitive tools wait for the user: a form in the client, the panel's approval page (URL elicitation or `-32042`), or a link in the answer. `incubacloud.mcp.approval` binds the user, the credential, the tool and the arguments, ten minutes, once. It protects from the model's mistakes and from injected instructions, not from a malicious client.

@@ -2,7 +2,11 @@
 
 Open the user menu (your name, top right) and choose **Connect an agent**.
 The page shows this panel's **MCP address**, with a button to copy it, and
-the steps for each client, with the address already in every command.
+the steps for each client, with the address already in every command. On
+IncubaCloud SaaS it is `https://<your panel>/mcp`; a self-hosted panel
+installed with this version or a later one has `https://<your panel>/cloud/mcp`,
+and one installed before keeps `/mcp`. The commands below use `/mcp`: use
+the address the page shows.
 
 How your agent signs in depends on the panel:
 
@@ -131,16 +135,27 @@ exact command shown: see [Approvals](confirmations.md).
     refused, whoever created it.
 
 A server with several databases must select the panel's database by name,
-with `db_name` or `dbfilter = ^<name>$`; without it, `/mcp` answers 404. A
+with `db_name` or `dbfilter = ^<name>$`; without it, the MCP address answers 404. A
 filter by host name (`%h`, `%d`) also stops the panel's jobs:
 [INSTALL.md](https://github.com/incubacloud/incubacloud/blob/19.0/INSTALL.md#the-odoo-settings-that-matter).
 
 The address the page puts in every command is **Settings → Agents (MCP) → MCP
 address**; left empty, it is the panel's own address (`web.base.url`) followed
-by `/mcp`. Odoo rewrites `web.base.url` to the address in the browser each time
+by `/cloud/mcp`. Odoo rewrites `web.base.url` to the address in the browser each time
 a user with access to Odoo's Settings signs in, so the default follows whoever
 signed in last. Set the MCP address to the address your computers reach the
 panel at, or fix `web.base.url` with the system parameter
 `web.base.url.freeze` set to `True`. A panel
 only your network reaches, with Claude Desktop:
 [Panel on an internal network](../hosts/internal-network.md#ai-agents).
+
+### Another MCP server in the same Odoo
+
+If the panel's Odoo also has another module that serves MCP at `/mcp`, that
+module keeps `/mcp` and this panel answers at `/cloud/mcp` only. *Connect an
+agent* and **Settings → Agents (MCP)** name the other module, and the page
+gives `https://<your panel>/cloud/mcp`. An agent you connected to `/mcp`
+before now reaches the other module: connect it again with the address the
+page shows. If your OAuth provider registers the address tokens are for (an
+API identifier or audience), add the new one there too. Once the other
+module is removed, the panel answers at `/mcp` again.

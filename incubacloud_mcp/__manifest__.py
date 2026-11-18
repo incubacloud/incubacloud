@@ -9,7 +9,7 @@
 Model Context Protocol server for the IncubaCloud panel.
 
 Agents (Claude Code, claude.ai, Claude Desktop, Cursor, VS Code, Codex…)
-connect to POST /mcp and act with the role and project rules of the user
+connect to POST /cloud/mcp (or /mcp, while no other module declares it) and act with the role and project rules of the user
 they sign in as: OAuth tokens of the configured issuer, or the panel's own
 API keys. Destructive and security-sensitive actions wait for that user's
 approval, unless an Administrator granted that credential auto-approval until

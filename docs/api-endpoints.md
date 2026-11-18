@@ -279,8 +279,8 @@ Agents' endpoint and the MCP's own pages; see [`mcp.md`](mcp.md).
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| POST | `/mcp` | `Authorization: Bearer` (OAuth access token or API key); the cookie is ignored | The MCP endpoint. One JSON-RPC message per POST, JSON answers, 256 KiB at most. `GET`/`DELETE`: 405. |
-| GET | `/.well-known/oauth-protected-resource/mcp`, `/.well-known/oauth-protected-resource` | **public** | RFC 9728 document of `/mcp`; 404 without an issuer. |
+| POST | `/cloud/mcp`, `/mcp` | `Authorization: Bearer` (OAuth access token or API key); the cookie is ignored | The MCP endpoint. One JSON-RPC message per POST, JSON answers, 256 KiB at most. `GET`/`DELETE`: 405. `/mcp` is an alias, left to another installed module that declares it. |
+| GET | `/.well-known/oauth-protected-resource/cloud/mcp`, `/.well-known/oauth-protected-resource/mcp`, `/.well-known/oauth-protected-resource` | **public** | RFC 9728 document of the panel's MCP address; 404 without an issuer, and a path-inserted one 404 for the path that is not the address's. The last two are aliases, as `/mcp`. |
 | GET, POST | `/cloud/mcp/approve/<token>` | user (the one whose agent asked; others 403) | Approval page of an agent's action. GET shows; POST (CSRF) approves or cancels. Never framed or cached. |
 | GET | `/cloud/mcp/download/<token>` | **public** (single-use token) | The backup an approved `download_backup` link names: once, 15 minutes; the user's role and access checked again; another user's session 404, `HEAD` 405, a file gone 410. |
 | JSON | `/cloud/mcp/config` | cloud user | What *Connect an agent* shows: the MCP address, the issuer, whether API keys are accepted, the links, and the user's own auto-approval rules that still count. |
@@ -347,11 +347,11 @@ DB-backed tumbling counters (`cloud.rate.limit`), 60-second windows, atomic upse
 | `POST /cloud/gitlab/webhook/<hook_key>` | per IP (same bucket) | 300/min | yes; a 429 is a lost delivery, GitLab does not retry |
 | `/cloud/terminal/open` | per user | 10/min | yes |
 | `/cloud/terminal/open` | per instance | 30/min | yes |
-| `POST /mcp` (failed authentications) | per IP (IPv6 /64) | 60/min; refused only where trusted proxies are declared, else logged | no |
-| `POST /mcp` (tool calls of all of a user's agents) | per user | 120/min | yes |
+| `POST /cloud/mcp`, `/mcp` (failed authentications) | per IP (IPv6 /64) | 60/min; refused only where trusted proxies are declared, else logged | no |
+| `POST /cloud/mcp`, `/mcp` (tool calls of all of a user's agents) | per user | 120/min | yes |
 | Reads of a Git provider's repository (`get_repo_branches`, `get_branch_head`, `get_repo_modules`, `get_repo_requirements`, freeze) | per user | 120/hour | yes |
 
-Exceeding a limit returns HTTP 429 (HTTP endpoints, webhook adds `Retry-After: 60`) or `{ok: false, error}` (JSON-RPC). Over the agents' limit, a tool call answers an MCP error result (`isError`); over the failed authentications, `/mcp` answers 429 with `Retry-After: 60`. `run_command` also counts in the terminal's buckets, and `run_host_command` in the host console's.
+Exceeding a limit returns HTTP 429 (HTTP endpoints, webhook adds `Retry-After: 60`) or `{ok: false, error}` (JSON-RPC). Over the agents' limit, a tool call answers an MCP error result (`isError`); over the failed authentications, the endpoint answers 429 with `Retry-After: 60`. `run_command` also counts in the terminal's buckets, and `run_host_command` in the host console's.
 
 ## Error handling
 
