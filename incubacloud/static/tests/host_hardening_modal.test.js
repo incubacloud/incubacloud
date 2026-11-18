@@ -394,7 +394,7 @@ describe("HostHardeningModal, mounted", () => {
     function mountDialog() {
         return mountWithCleanup(HostHardeningModal, {
             props: { hostId: 7, hostName: "pool-1", onClose: () => {} },
-            componentEnv: { icon: relayIcon },
+            env: { icon: relayIcon },
             noMainContainer: true,
         });
     }
@@ -534,7 +534,7 @@ describe("HostHardeningModal, mounted", () => {
                 onClose: () => {},
                 onKeyTrusted: (res) => trusted.push(res.fingerprint),
             },
-            componentEnv: { icon: relayIcon },
+            env: { icon: relayIcon },
             noMainContainer: true,
         });
         await waitFor(".ic-hm-trust");
@@ -567,7 +567,7 @@ describe("HostHardeningModal, mounted", () => {
                 onClose: () => {},
                 onKeyTrusted: (res) => trusted.push(res),
             },
-            componentEnv: { icon: relayIcon },
+            env: { icon: relayIcon },
             noMainContainer: true,
         });
         await waitFor(".ic-hm-trust-btn");
@@ -601,7 +601,7 @@ describe("HostHardeningModal, mounted", () => {
         }
 
         const hostPage = await mountWithCleanup(HostPage, {
-            componentEnv: { icon: relayIcon },
+            env: { icon: relayIcon },
             noMainContainer: true,
         });
         await waitFor("input.ic-hm-allow-ip-input");
