@@ -197,6 +197,7 @@ class PurgeArchivedBackupsExecutor(AbstractSSHExecutor):
         since = inst._backup_purge_since(dst)
         if since:
             lines.append(env_line("PURGE_SINCE", since))
+        keys = backend._secrets_for_server(inst)
         if backend.backend_type == "sftp":
             # The key and the trusted server key travel as files of their
             # own (``_sftp_files``), mounted where the program reads them;
@@ -206,14 +207,12 @@ class PurgeArchivedBackupsExecutor(AbstractSSHExecutor):
                     env_line("BACKEND_PASSWORD", backend.sftp_password or "")
                 )
             return "\n".join(lines) + "\n"
-        if backend.s3_access_key_id:
-            lines.append(env_line("AWS_ACCESS_KEY_ID", backend.s3_access_key_id))
-        if backend.s3_secret_access_key:
-            lines.append(
-                env_line("AWS_SECRET_ACCESS_KEY", backend.s3_secret_access_key)
-            )
-        if backend.s3_endpoint_url:
-            lines.append(env_line("AWS_ENDPOINT_URL", backend.s3_endpoint_url))
+        if keys.access_key_id:
+            lines.append(env_line("AWS_ACCESS_KEY_ID", keys.access_key_id))
+        if keys.secret_access_key:
+            lines.append(env_line("AWS_SECRET_ACCESS_KEY", keys.secret_access_key))
+        if keys.endpoint_url:
+            lines.append(env_line("AWS_ENDPOINT_URL", keys.endpoint_url))
         if backend.s3_region:
             lines.append(env_line("AWS_DEFAULT_REGION", backend.s3_region))
         return "\n".join(lines) + "\n"
@@ -276,8 +275,9 @@ class PurgeArchivedBackupsExecutor(AbstractSSHExecutor):
                     path=dst,
                 ))
         password_login = backend.sftp_auth_method == "password"
-        if not backend.sftp_known_hosts or not (
-            password_login or backend.sftp_private_key
+        keys = backend._secrets_for_server(self._inst())
+        if not keys.sftp_known_hosts or not (
+            password_login or keys.sftp_private_key
         ):
             raise UserError(_(
                 "Confirm the SFTP server's key on the backup destination "
@@ -291,10 +291,10 @@ class PurgeArchivedBackupsExecutor(AbstractSSHExecutor):
                 name=backend.name,
             ))
         files = {
-            self._job_path(SFTP_KNOWN_HOSTS_NAME): backend.sftp_known_hosts.strip() + "\n",
+            self._job_path(SFTP_KNOWN_HOSTS_NAME): keys.sftp_known_hosts.strip() + "\n",
         }
         if not password_login:
-            key = backend.sftp_private_key
+            key = keys.sftp_private_key
             files[self._job_path(SFTP_KEY_NAME)] = (
                 key if key.endswith("\n") else key + "\n"
             )
