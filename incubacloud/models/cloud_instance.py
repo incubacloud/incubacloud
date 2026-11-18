@@ -1928,6 +1928,20 @@ class CloudInstance(models.Model):
         bb = self.effective_backup_backend
         return bool(bb and bb.backup_dst)
 
+    def _backup_expected(self):
+        """Whether this instance should have a backup destination at all.
+
+        Default: every production instance should, so the daily check
+        (:meth:`cron_check_production_backup`) alerts on one without.
+        Modules layered on top override it to leave out the instances
+        that run without backups on purpose; the check then neither
+        alerts on them nor keeps an earlier alert open.
+
+        :rtype: bool
+        """
+        self.ensure_one()
+        return True
+
     def _backup_retention(self):
         """Return the retention this instance's backups keep (``7D``, ``3M``).
 
@@ -5357,6 +5371,8 @@ class CloudInstance(models.Model):
         Unlike the backend-scoped alerts in cloud.backup.backend, this
         one has a natural ``instance_id`` target so it's visible to
         every member of the instance's project, not just managers.
+        An instance that runs without backups on purpose
+        (:meth:`_backup_expected` False) is left out, its alert resolved.
         """
         Alert = self.env["cloud.alert"].sudo()
         instances = self.search(
@@ -5367,7 +5383,7 @@ class CloudInstance(models.Model):
         )
         flagged = 0
         for inst in instances:
-            if inst.effective_backup_backend:
+            if inst.effective_backup_backend or not inst._backup_expected():
                 Alert.resolve_alert(self._NO_BACKUP_ALERT_CODE, instance=inst)
                 continue
             flagged += 1

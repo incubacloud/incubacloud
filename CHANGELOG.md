@@ -614,6 +614,11 @@ and has no data migration.
   destination the instance resolves to now, without `pitr_prefix_changed`,
   and starts the window from nothing; it returns the prefix it left, for the
   caller that empties it.
+- **Instances without backups on purpose are not flagged.**
+  `cloud.instance._backup_expected()`, True by default, lets a module say
+  which production instances run without backups by design; the daily
+  "production instance has no backup backend" check leaves those out and
+  resolves their alert.
 
 ## [1.0.236] — unreleased
 
