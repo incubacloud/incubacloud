@@ -2,12 +2,12 @@
 
 ``cloud.backup.backend._secrets_for_server`` is what the backup service's
 ``backup.env`` and copier answers, the SFTP key files and the purge of an
-archived copy read their keys from. A destination that is never sent to
-servers (``never_sent_to_servers``) refuses every one of them, and so does
-what a module refuses in ``_check_secrets_recipient``: the job fails before
-anything reaches the host. A production whose backups are off loses the
-``backup.env`` an earlier build left.
+archived copy read their keys from. What a module refuses in
+``_check_secrets_recipient`` refuses every one of them: the job fails before
+anything reaches the host. Core itself refuses nothing. A production whose
+backups are off loses the ``backup.env`` an earlier build left.
 """
+from contextlib import contextmanager
 from unittest.mock import patch
 
 import asyncssh
@@ -75,8 +75,17 @@ class _SecretsCase(TransactionCase):
         executor._host_cpus = 0
         return executor
 
-    def _never_sent(self, backend=None):
-        (backend or self.backend).sudo().never_sent_to_servers = True
+    @contextmanager
+    def _refused(self):
+        """Have the recipient hook refuse every instance, as a module would.
+
+        :return: the patched hook, for the calls it saw
+        """
+        with patch.object(
+            self.Backend, "_check_secrets_recipient", autospec=True,
+            side_effect=UserError("refused by the hook"),
+        ) as hook:
+            yield hook
 
 
 class TestTheOneMethod(_SecretsCase):
@@ -96,11 +105,6 @@ class TestTheOneMethod(_SecretsCase):
         )
         self.assertEqual(set(keys), {""})
 
-    def test_never_sent_refuses_naming_the_destination(self):
-        self._never_sent()
-        with self.assertRaisesRegex(UserError, "secrets-s3.*never sent"):
-            self.backend._secrets_for_server(self.instance)
-
     def test_a_module_refuses_through_its_hook(self):
         with patch.object(
             self.Backend, "_check_secrets_recipient", autospec=True,
@@ -110,31 +114,33 @@ class TestTheOneMethod(_SecretsCase):
                 self.backend._secrets_for_server(self.instance)
         hook.assert_called_once_with(self.backend.sudo(), self.instance)
 
-    def test_only_the_platform_sets_or_clears_the_flag(self):
-        with self.assertRaisesRegex(UserError, "platform only"):
-            admin = self.env.ref("base.user_admin")
-            self.backend.with_user(admin)._check_server_fields(
-                {"never_sent_to_servers": False},
-            )
-        self.backend.sudo().write({"never_sent_to_servers": True})
-        self.assertTrue(self.backend.never_sent_to_servers)
+    def test_core_refuses_no_destination(self):
+        """Core has no flag of its own: only a module's hook refuses."""
+        self.assertNotIn("never_sent_to_servers", self.Backend._fields)
+        other = self.env["cloud.instance"].create({
+            "name": "secother",
+            "project_id": self.project.id,
+            "environment": "staging",
+            "host_id": self.host.id,
+        })
+        self.assertEqual(
+            self.backend._secrets_for_server(other).passphrase, "pp-sec",
+        )
 
 
 class TestEveryPathAsksIt(_SecretsCase):
 
     def test_backup_env_is_refused(self):
         self.assertIn("AWS_SECRET_ACCESS_KEY=sk-sec", self._executor()._backup_env_content())
-        self._never_sent()
-        with self.assertRaisesRegex(UserError, "never sent"):
+        with self._refused(), self.assertRaisesRegex(UserError, "refused by the hook"):
             self._executor()._backup_env_content()
 
     def test_copier_answers_are_refused(self):
         answers = self.instance._render_copier_answers()
         self.assertEqual(answers["backup_aws_secret_access_key"], "sk-sec")
         self.assertEqual(answers["backup_passphrase"], "pp-sec")
-        self._never_sent()
         self.instance.invalidate_recordset()
-        with self.assertRaisesRegex(UserError, "never sent"):
+        with self._refused(), self.assertRaisesRegex(UserError, "refused by the hook"):
             self.instance._render_copier_answers()
 
     def test_the_hook_sees_every_build_path(self):
@@ -150,9 +156,9 @@ class TestEveryPathAsksIt(_SecretsCase):
     def test_a_drift_check_that_cannot_render_is_not_dirty(self):
         """The refusal reaches no page: the drift pill reads it as untracked."""
         self.instance.applied_config_hash = "x" * 64
-        self._never_sent()
         self.instance.invalidate_recordset()
-        self.assertFalse(self.instance.config_dirty)
+        with self._refused():
+            self.assertFalse(self.instance.config_dirty)
 
 
 class TestSftpKeyFiles(_SecretsCase):
@@ -177,8 +183,7 @@ class TestSftpKeyFiles(_SecretsCase):
 
     def test_the_key_files_are_refused(self):
         self.assertTrue(self.instance._backup_sftp_files())
-        self._never_sent(self.sftp)
-        with self.assertRaisesRegex(UserError, "never sent"):
+        with self._refused(), self.assertRaisesRegex(UserError, "refused by the hook"):
             self.instance._backup_sftp_files()
 
 
@@ -188,8 +193,10 @@ class TestArchivedPurgeAsksIt(_ArchivedPurgeBase):
         job = self.env["cloud.job"].browse(
             self._archive().delete_archived()[0],
         )
-        self.backend.sudo().never_sent_to_servers = True
-        with self.assertRaisesRegex(UserError, "never sent"):
+        with patch.object(
+            type(self.backend), "_check_secrets_recipient", autospec=True,
+            side_effect=UserError("refused by the hook"),
+        ), self.assertRaisesRegex(UserError, "refused by the hook"):
             self._executor(job)._env_content()
 
 

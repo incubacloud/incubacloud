@@ -90,17 +90,10 @@ Choose the destination on an instance, on its project, or for every production
 instance in **Settings → General → Default backup destination**. An instance
 uses its own if it has one, else its project's, else the default.
 
-Every host whose instances back up to a destination holds its keys and its
-passphrase: whoever has root on one of those hosts can read, and delete,
-everything the destination holds, other hosts' copies included. To keep the
-copies of one customer, or of one host, out of the others' reach, give each of
-them a destination of its own, with keys that reach only its bucket.
-
-A destination can be kept off the hosts altogether (*Never sent to servers*,
-set from the panel's own machine by whoever runs it): no build, rebuild or
-purge on a host is given its keys, and each one stops with a message before
-it reaches the host. Use it for a destination only the panel's own machine
-writes to, such as the panel's own backups.
+If the instances on a panel belong to different customers, keep each
+customer's copies out of the others' reach: every host whose instances back up
+to a destination holds its keys, so give each customer a destination of its
+own, with keys that reach only its bucket.
 
 ## SFTP
 
