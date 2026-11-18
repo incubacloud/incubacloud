@@ -6874,7 +6874,6 @@ msgstr "Error al iniciar verificación del host."
 
 #. module: incubacloud
 #. odoo-javascript
-#: code:addons/incubacloud/static/src/components/host_detail/host_detail.js:0
 #: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.js:0
 msgid "Failed to trust SSH host key."
 msgstr "Falló al confiar en la clave SSH del host."
@@ -18391,6 +18390,7 @@ msgstr ""
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/host_detail/host_detail.xml:0
+#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
 msgid "Trust SSH Key"
 msgstr "Confiar clave SSH"
 
@@ -29114,7 +29114,7 @@ msgstr ""
 #. odoo-python
 #: code:addons/incubacloud/models/cloud_host.py:0
 msgid "a system it cannot name"
-msgstr "un sistema que no sabe nombrar"
+msgstr "un sistema sin identificar"
 
 #. module: incubacloud
 #. odoo-python
@@ -29463,3 +29463,21 @@ msgstr "La preparación de este servidor ya espera en su cola."
 #: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
 msgid "Trust and continue"
 msgstr "Confiar y continuar"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.js:0
+msgid "This key differs from the one trusted before (%(fingerprint)s)."
+msgstr "Esta clave es distinta de la confiada antes (%(fingerprint)s)."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.js:0
+msgid "Trust the SSH key of %(host)s"
+msgstr "Confiar en la clave SSH de %(host)s"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
+msgid "Trust the server's SSH key."
+msgstr "Confíe en la clave SSH del servidor."
