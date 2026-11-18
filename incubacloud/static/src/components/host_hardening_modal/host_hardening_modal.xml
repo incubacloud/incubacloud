@@ -8,7 +8,7 @@
                 <header class="ic-modal__header">
                     <h3 id="ic-hardening-title">
                         <t t-out="env.icon('shield', 15)"/>
-                        Apply hardening to <t t-esc="props.hostName"/>?
+                        Prepare <t t-esc="props.hostName"/>
                     </h3>
                     <button class="ic-modal__close" t-on-click="cancel"
                             aria-label="Close" title="Close">✕</button>
@@ -36,23 +36,59 @@
                                 <span class="rl-si2"><t t-out="env.icon('shield', 18)"/></span>
                                 <div>
                                     <strong>This server is now reachable.</strong>
-                                    Hardening it is optional: you can also apply it
-                                    later from the host's action bar.
+                                    Prepare it now, or later with Prepare server in
+                                    the host's action bar.
                                 </div>
                             </div>
                         </t>
 
                         <p class="ic-hm-summary">
-                            Hardening installs an in-host security recipe: a
-                            non-root operator user, SSH on a rotated port with root
-                            login disabled at the end, nftables, fail2ban, sysctl,
-                            unattended-upgrades (security patches; when one needs a
-                            restart, the panel restarts the server inside its restart
-                            window, once nothing of the panel runs there), a hardened
-                            Docker daemon, journald limits and auditd. It needs Ubuntu 22.04+ or Debian 12+
-                            with root or passwordless sudo. Re-runs are idempotent
-                            and skip steps that already match.
+                            Preparing the server makes it ready for instances, in
+                            this order:
                         </p>
+                        <ol class="ic-hm-steps">
+                            <li t-att-class="willHarden ? '' : 'ic-hm-step-off'">
+                                <strong>Hardening.</strong>
+                                An in-host security recipe: a non-root operator user,
+                                SSH on a rotated port with root login disabled at the
+                                end, nftables, fail2ban, sysctl, unattended-upgrades
+                                (security patches; when one needs a restart, the panel
+                                restarts the server inside its restart window, once
+                                nothing of the panel runs there), a hardened Docker
+                                daemon, journald limits and auditd. It needs Ubuntu
+                                22.04+ or Debian 12+ with root or passwordless sudo.
+                            </li>
+                            <li>
+                                <strong>Full Setup.</strong>
+                                Checks the system and the free disk, installs git,
+                                Docker, Docker Compose, copier, invoke and pre-commit,
+                                deploys the Traefik proxy and writes the whitelist.
+                            </li>
+                        </ol>
+                        <p class="ic-hm-summary">
+                            Both steps are idempotent: on a server already prepared
+                            they skip what already matches.
+                        </p>
+
+                        <div class="ic-hm-harden">
+                            <label class="ic-hm-harden-label">
+                                <input type="checkbox"
+                                       class="ic-hm-harden-input"
+                                       t-model="state.harden"
+                                       t-att-disabled="hardeningBlocked or state.submitting or null"/>
+                                <span>Harden the server (recommended)</span>
+                            </label>
+                            <p t-if="hardeningBlocked or hardeningUnchecked"
+                               t-att-class="'ic-hm-harden-note' + (hardeningBlocked ? ' ic-hm-harden-reason' : '')"
+                               t-esc="hardeningSupport.reason"/>
+                            <p t-if="!willHarden" class="ic-hm-harden-note">
+                                Only Full Setup runs.
+                                <t t-if="!state.preflight.has_hardened_before">
+                                    The server keeps its root login, SSH on its
+                                    current port and no firewall from the panel.
+                                </t>
+                            </p>
+                        </div>
 
                         <div t-if="sshAccess"
                              t-att-class="'rl-sevban ic-hm-ssh ' + sshAccessLevel">
@@ -86,7 +122,7 @@
                                 </div>
                             </div>
                         </t>
-                        <t t-if="!state.preflight.has_hardened_before">
+                        <t t-if="willHarden and !state.preflight.has_hardened_before">
                             <div class="rl-sevban warning">
                                 <span class="rl-si2"><t t-out="env.icon('alert', 18)"/></span>
                                 <div>
@@ -97,7 +133,7 @@
                                 </div>
                             </div>
                         </t>
-                        <t t-if="state.preflight.running_instances > 0">
+                        <t t-if="willHarden and state.preflight.running_instances > 0">
                             <div class="rl-sevban warning">
                                 <span class="rl-si2"><t t-out="env.icon('alert', 18)"/></span>
                                 <div>
@@ -118,7 +154,7 @@
                                 </div>
                             </div>
                         </t>
-                        <t t-elif="state.preflight.has_hardened_before">
+                        <t t-elif="willHarden and state.preflight.has_hardened_before">
                             <div class="rl-sevban info">
                                 <span class="rl-si2"><t t-out="env.icon('check', 18)"/></span>
                                 <div>
@@ -131,11 +167,11 @@
                             <div class="rl-sevban warning">
                                 <span class="rl-si2"><t t-out="env.icon('clock', 18)"/></span>
                                 <div t-if="state.preflight.active_job_queued">
-                                    <strong>A hardening job is already waiting in this host's queue.</strong>
+                                    <strong>This server's preparation is already waiting in its queue.</strong>
                                     It starts once the job running on the host ends.
                                 </div>
                                 <div t-else="">
-                                    <strong>A hardening job is already running for this host.</strong>
+                                    <strong>This server is already being prepared.</strong>
                                     Wait for it to finish.
                                 </div>
                             </div>
@@ -176,29 +212,12 @@
                     </button>
 
                     <t t-if="state.preflight">
-                        <t t-if="showSmartSuggestion">
-                            <button class="rl-btn rl-btn-ghost"
-                                    t-att-disabled="!canSubmit || null"
-                                    t-on-click="applyHardeningOnly">
-                                <i t-if="state.submitting" class="fa fa-spinner fa-spin"/>
-                                Hardening only
-                            </button>
-                            <button t-att-class="'rl-btn ' + (prodGated ? 'rl-btn-danger' : 'rl-btn-primary')"
-                                    t-att-disabled="!canSubmit || null"
-                                    t-on-click="applyHardeningAndFullSetup"
-                                    title="Recommended order: hardening before Full Setup, so the tools Full Setup installs land in the new user's home, not root's.">
-                                <i t-if="state.submitting" class="fa fa-spinner fa-spin"/>
-                                <t t-out="env.icon('shield', 15)"/> Hardening + Full Setup
-                            </button>
-                        </t>
-                        <t t-else="">
-                            <button t-att-class="'rl-btn ' + (prodGated ? 'rl-btn-danger' : 'rl-btn-primary')"
-                                    t-att-disabled="!canSubmit || null"
-                                    t-on-click="applyHardeningOnly">
-                                <i t-if="state.submitting" class="fa fa-spinner fa-spin"/>
-                                <t t-out="env.icon('shield', 15)"/> Apply Hardening
-                            </button>
-                        </t>
+                        <button t-att-class="'rl-btn ' + (prodGated ? 'rl-btn-danger' : 'rl-btn-primary')"
+                                t-att-disabled="!canSubmit || null"
+                                t-on-click="prepare">
+                            <i t-if="state.submitting" class="fa fa-spinner fa-spin"/>
+                            <t t-out="env.icon('shield', 15)"/> Prepare server
+                        </button>
                     </t>
                 </footer>
 

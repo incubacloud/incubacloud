@@ -1627,8 +1627,9 @@ class TestStoreCertificatesDeclared(TransactionCase):
 class TestHostHardeningRoutes(TestCloudDeleteHostRoute):
     """``/cloud/preflight_host_hardening`` and ``/cloud/apply_host_hardening``.
 
-    The dialog behind the host's "Apply Hardening" reads the first and
-    queues through the second; both are gated like every host action.
+    The dialog behind the host's "Prepare server" reads the first and
+    queues the hardening and Full Setup through the second; both are
+    gated like every host action.
     Reuses the parent's manager user, host and NOT NULL workaround.
     """
 
@@ -1727,6 +1728,38 @@ class TestHostHardeningRoutes(TestCloudDeleteHostRoute):
         self._call("cloud_apply_host_hardening", host_id=self.host.id)
         data = self._call("cloud_preflight_host_hardening", host_id=self.host.id)
         self.assertTrue(data["has_active_job"])
+
+    def test_preflight_sees_a_full_setup_already_asked_for(self):
+        """Preparing the server queues Full Setup too: one already asked
+        for is the preparation under way, and a second is not offered."""
+        self.env["cloud.job"].sudo().enqueue(self.host.id, False, "full_setup")
+        data = self._call("cloud_preflight_host_hardening", host_id=self.host.id)
+        self.assertTrue(data["has_active_job"])
+
+    def test_preflight_asks_the_server_only_when_told_and_trusted(self):
+        """The dialog asks about the system; the MCP's preflight does not,
+        and nothing is asked of a server whose key is not trusted."""
+        answer = {"state": "supported", "system": "Debian 13", "reason": ""}
+        with patch.object(
+            CloudHost, "_hardening_support", autospec=True,
+            return_value=answer,
+        ) as asked:
+            untrusted = self._call(
+                "cloud_preflight_host_hardening",
+                host_id=self.host.id, check_system=True,
+            )
+            self.host.sudo().write({"known_hosts_key": "h ssh-ed25519 AAAA"})
+            plain = self._call(
+                "cloud_preflight_host_hardening", host_id=self.host.id,
+            )
+            told = self._call(
+                "cloud_preflight_host_hardening",
+                host_id=self.host.id, check_system=True,
+            )
+        self.assertNotIn("hardening_support", untrusted)
+        self.assertNotIn("hardening_support", plain)
+        self.assertEqual(told["hardening_support"], answer)
+        self.assertEqual(asked.call_count, 1)
 
     def test_both_routes_are_for_whoever_manages_hosts(self):
         developer = new_test_user(

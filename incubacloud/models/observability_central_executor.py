@@ -539,8 +539,8 @@ class ObservabilityCentralExecutor(AnsibleExecutor):
         if self._host().traefik_deployed:
             return ""
         return _(
-            "Full Setup has not been run on this server: run it and enable "
-            "observability again."
+            "Full Setup has not been run on this server: run Prepare server "
+            "on its page and enable observability again."
         )
 
     def _direct_port_problem(self):
@@ -561,7 +561,7 @@ class ObservabilityCentralExecutor(AnsibleExecutor):
             return ""
         return _(
             "The central's host has no direct port applied. Set the port on "
-            "the host and press Full Setup."
+            "the host and press Prepare server."
         )
 
     def _single_name_vars(self):

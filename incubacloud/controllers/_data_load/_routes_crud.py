@@ -1146,21 +1146,27 @@ class CrudMixin:
     @http.route(
         ['/cloud/preflight_host_hardening'], type='json', auth='user',
     )
-    def cloud_preflight_host_hardening(self, host_id):
-        """Return what the hardening confirmation needs to know about a host.
+    def cloud_preflight_host_hardening(self, host_id, check_system=False):
+        """Return what the dialog that prepares a host needs to know about it.
 
         Read-only. The instance counts drive the dialog's warnings and the
         typed confirmation a host running production asks for;
-        ``full_setup_done`` and ``connecting_user`` decide whether it
-        offers hardening and Full Setup as one chain,
+        ``full_setup_done`` and ``connecting_user`` describe the host,
         ``has_known_hosts_key`` whether the host can be reached at all, and
-        ``has_active_job`` that a hardening is already asked for —
-        ``active_job_queued`` when it only waits in the host's queue —
-        and ``ssh_access`` who will be able to open SSH afterwards, and
-        whether the asker's own address can be offered
-        (``cloud.host._ssh_access_preview``).
+        ``has_active_job`` that its preparation (a hardening or a Full
+        Setup) is already asked for — ``active_job_queued`` when it only
+        waits in the host's queue — and ``ssh_access`` who will be able to
+        open SSH afterwards, and whether the asker's own address can be
+        offered (``cloud.host._ssh_access_preview``).
 
-        :param int host_id: the ``cloud.host`` to harden
+        With ``check_system``, and the host's key trusted, the server is
+        also asked whether the hardening can run on it
+        (``cloud.host._hardening_support``), as ``hardening_support``: one
+        SSH command that changes nothing there. The MCP's preflight does
+        not ask it.
+
+        :param int host_id: the ``cloud.host`` to prepare
+        :param bool check_system: ask the server about its system
         :returns: ``{'ok': True, ...}`` with the figures, or
             ``{'ok': False, 'error': ...}`` when the host does not exist
         :rtype: dict
@@ -1182,12 +1188,13 @@ class CrudMixin:
             ('environment', '=', 'production'),
         ])
         Job = request.env['cloud.job'].sudo()
-        active_hardening = Job.search([
+        active_preparation = Job.search([
             ('host_id', '=', host.id),
-            ('job_type_id.code', '=', 'host_hardening'),
+            ('job_type_id.code', 'in', ('host_hardening', 'full_setup')),
             ('state', 'in', Job._active_states),
         ])
-        return {
+        has_key = _has_encrypted(host, 'known_hosts_key')
+        result = {
             'ok': True,
             'host_id': host.id,
             'host_name': host.name,
@@ -1196,16 +1203,19 @@ class CrudMixin:
             # Full Setup is what brings Traefik up.
             'full_setup_done': bool(host.traefik_deployed),
             'has_hardened_before': bool(host.hardened),
-            'has_known_hosts_key': _has_encrypted(host, 'known_hosts_key'),
+            'has_known_hosts_key': has_key,
             'connecting_user': host.user or '',
-            'has_active_job': bool(active_hardening),
+            'has_active_job': bool(active_preparation),
             # Every one of them still waiting in the host's queue: the
             # dialog says it waits, not that it runs.
-            'active_job_queued': bool(active_hardening) and all(
-                job.state == 'queued' for job in active_hardening
+            'active_job_queued': bool(active_preparation) and all(
+                job.state == 'queued' for job in active_preparation
             ),
             'ssh_access': host._ssh_access_preview(client_ip()),
         }
+        if check_system and has_key:
+            result['hardening_support'] = host._hardening_support()
+        return result
 
     @http.route(
         ['/cloud/apply_host_hardening'], type='json', auth='user',

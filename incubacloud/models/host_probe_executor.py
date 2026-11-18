@@ -220,7 +220,8 @@ class HostProbeExecutor(AnsibleExecutor):
             self._alert(
                 MISSING_TOOLS_ALERT,
                 f"Missing deployment tools: {missing_str}. "
-                "Run 'Setup Host' to install all missing tools.",
+                "Run Prepare server on the host page to install all "
+                "missing tools.",
                 level="warning",
             )
         else:
@@ -239,7 +240,7 @@ class HostProbeExecutor(AnsibleExecutor):
                 )
             if self._missing_tools:
                 self._sys(
-                    "Host marked as degraded — run Setup Host to install "
+                    "Host marked as degraded — run Prepare server to install "
                     "missing tools."
                 )
         else:

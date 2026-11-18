@@ -32,6 +32,7 @@ from ..net.trusted_proxies import (
     parse_ranges,
 )
 from . import _config_snapshot_diff as _snapshot_diff
+from . import _hardening_support as _support
 from . import ssh_host_keys
 from ._concurrency import read_committed_cursor
 from .cloud_host_whitelist import DEFAULT_WHITELIST
@@ -2247,6 +2248,81 @@ class CloudHost(models.Model):
         else:
             preview["person"] = "offer"
         return preview
+
+    #: Seconds the preparation dialog waits for the server's answer about
+    #: its system before saying it could not tell.
+    _HARDENING_SUPPORT_TIMEOUT = 20
+
+    def _hardening_support(self):
+        """Ask the server whether the hardening can run on it.
+
+        The two questions the hardening's preflight asks before it touches
+        anything (``ansible/playbooks/host_hardening.yml``): a system it
+        admits, and a login that is root or has passwordless sudo. Asked
+        over one SSH command (``_hardening_support.PROBE_COMMAND``), which
+        changes nothing on the server, for the dialog that prepares it.
+
+        :return: ``state`` (``supported``, ``unsupported``, or ``unknown``
+            when the server could not be asked), ``reason`` (``""`` when
+            supported) and ``system`` (the server's own name for it)
+        :rtype: dict
+        """
+        self.ensure_one()
+        with file_open("incubacloud/ansible/playbooks/host_hardening.yml") as f:
+            ubuntu, debian_min = _support.admitted_systems(f.read())
+
+        async def _ask():
+            async with self.get_transport() as transport:
+                return await transport.run(
+                    _support.PROBE_COMMAND,
+                    timeout=self._HARDENING_SUPPORT_TIMEOUT,
+                )
+
+        try:
+            result = asyncio.run(asyncio.wait_for(
+                _ask(), self._HARDENING_SUPPORT_TIMEOUT,
+            ))
+        except Exception as exc:
+            _logger.info(
+                "Hardening support of host %s could not be asked: %s",
+                self.name, exc,
+            )
+            return {
+                "state": "unknown",
+                "system": "",
+                "reason": _(
+                    "This panel could not ask the server which system it "
+                    "runs (%(error)s). The hardening checks it again before "
+                    "it changes anything.",
+                    error=str(exc) or type(exc).__name__,
+                ),
+            }
+        said = _support.parse_probe(result.stdout)
+        system = said["name"] or " ".join(
+            part for part in (said["id"], said["version"]) if part
+        )
+        if not _support.system_admitted(said, ubuntu, debian_min):
+            return {
+                "state": "unsupported",
+                "system": system,
+                "reason": _(
+                    "Hardening needs Ubuntu %(ubuntu)s or Debian %(debian)s "
+                    "or later, and this server runs %(system)s.",
+                    ubuntu="/".join(ubuntu), debian=debian_min,
+                    system=system or _("a system it cannot name"),
+                ),
+            }
+        if said["priv"] not in ("root", "sudo"):
+            return {
+                "state": "unsupported",
+                "system": system,
+                "reason": _(
+                    "Hardening needs root or passwordless sudo, and the "
+                    "user this panel connects as (%(user)s) has neither.",
+                    user=self.user or "?",
+                ),
+            }
+        return {"state": "supported", "system": system, "reason": ""}
 
     def _allow_asker_ssh(self, sent, person):
         """Add the asker's own address to ``allowed_ssh_ips``.

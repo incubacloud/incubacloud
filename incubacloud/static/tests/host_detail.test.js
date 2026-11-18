@@ -1,6 +1,7 @@
 import { beforeEach, Deferred, describe, expect, test } from "@odoo/hoot";
 import { patchTranslations, patchWithCleanup } from "@web/../tests/web_test_helpers";
 import { rpc } from "@web/core/network/rpc";
+import { getTemplate } from "@web/core/templates";
 import { HostDetail } from "@incubacloud/components/host_detail/host_detail";
 
 /**
@@ -37,6 +38,47 @@ describe("HostDetail — class structure", () => {
         comp.isNew = true;
         comp.env = { permissions: { can_view_metrics: true } };
         expect(comp.canViewMetrics).toBe(false);
+    });
+});
+
+/**
+ * The action bar (18-nov-2026): one filled button, "Prepare server",
+ * which opens the dialog that hardens the server and runs its Full
+ * Setup; Check, the read-only diagnosis, is secondary; the separate
+ * Full Setup and Apply/Re-apply Hardening buttons are gone.
+ */
+describe("HostDetail — action bar", () => {
+    /** The action bar of the host page's template. */
+    function actionBar() {
+        return getTemplate("incubacloud.HostDetail").querySelector(".ic-action-bar");
+    }
+
+    /** The visible label of *button*, spaces collapsed. */
+    function label(button) {
+        return button.textContent.replace(/\s+/g, " ").trim();
+    }
+
+    test("has one primary button, Prepare server, which opens the dialog", () => {
+        const primary = actionBar().querySelectorAll(".rl-btn-primary");
+        expect(primary.length).toBe(1);
+        expect(label(primary[0])).toBe("Prepare server");
+        expect(primary[0].getAttribute("t-on-click")).toBe("() => this.openHardeningModal()");
+    });
+
+    test("keeps Check as a secondary action", () => {
+        const check = [...actionBar().querySelectorAll("button")].filter(
+            (b) => label(b) === "Check"
+        );
+        expect(check.length).toBe(1);
+        expect(check[0].classList.contains("rl-btn-ghost")).toBe(true);
+        expect(check[0].getAttribute("t-on-click")).toBe("runCheck");
+    });
+
+    test("no longer has Full Setup or hardening buttons of its own", () => {
+        const labels = [...actionBar().querySelectorAll("button")].map(label);
+        for (const gone of ["Full Setup", "Apply Hardening", "Re-apply Hardening"]) {
+            expect(labels.includes(gone)).toBe(false);
+        }
     });
 });
 

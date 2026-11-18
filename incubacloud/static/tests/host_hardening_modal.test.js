@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "@odoo/hoot";
-import { click, waitFor } from "@odoo/hoot-dom";
+import { click, edit, waitFor } from "@odoo/hoot-dom";
 import { animationFrame } from "@odoo/hoot-mock";
 import { Component, markup, useState, xml } from "@odoo/owl";
 import {
@@ -56,10 +56,10 @@ describe("HostHardeningModal production gate", () => {
 /**
  * Who can open SSH after the hardening.
  *
- * The dialog says it in every mode, and the asker's own address enters
- * the host's list only by its checkbox: nothing is added by itself.
- * The getters and ``_apply`` are the shipped ones, on a stand-in; the
- * server is ``rpc`` answering what each test says.
+ * The dialog says it whenever the hardening is ticked, and the asker's
+ * own address enters the host's list only by its checkbox: nothing is
+ * added by itself. The getters and ``prepare`` are the shipped ones, on
+ * a stand-in; the server is ``rpc`` answering what each test says.
  */
 
 const PANEL = "198.51.100.126";
@@ -72,11 +72,18 @@ const PERSON = "81.40.12.7";
  * @param {object} [options]
  * @param {boolean} [options.ticked=false] the box as the user left it
  * @param {Array} [options.applied] receives each ``onApplied`` call
+ * @param {boolean} [options.harden=true] "Harden the server" as left
+ * @param {object} [options.support] the preflight's ``hardening_support``
+ * @param {object} [options.orm] the ORM service the dialog queues with
  * @returns {object} the stand-in
  */
-function dialog(access, { ticked = false, applied = [] } = {}) {
+function dialog(
+    access,
+    { ticked = false, applied = [], harden = true, support = undefined, orm = undefined } = {}
+) {
     const comp = Object.create(HostHardeningModal.prototype);
     comp.env = {};
+    comp.orm = orm;
     comp.props = {
         hostId: 7,
         hostName: "pool-1",
@@ -91,11 +98,14 @@ function dialog(access, { ticked = false, applied = [] } = {}) {
             prod_running: 0,
             has_known_hosts_key: true,
             has_active_job: false,
+            has_hardened_before: false,
             ssh_access: access,
+            hardening_support: support,
         },
         prodConfirmInput: "",
         submitting: false,
         allowMyIp: ticked,
+        harden,
     };
     return comp;
 }
@@ -161,8 +171,8 @@ describe("HostHardeningModal says who can open SSH", () => {
         const comp = dialog(access("panel_only", { person: "offer", person_ip: PERSON }), {
             applied,
         });
-        await comp.applyHardeningOnly();
-        expect(sent).toEqual([{ host_id: 7, chain_full_setup: false }]);
+        await comp.prepare();
+        expect(sent).toEqual([{ host_id: 7, chain_full_setup: true }]);
         expect(applied).toEqual([[[9], undefined]]);
     });
 
@@ -174,7 +184,7 @@ describe("HostHardeningModal says who can open SSH", () => {
             access("list", { entries: ["45.10.20.0/24"], person: "offer", person_ip: PERSON }),
             { ticked: true, applied }
         );
-        await comp.applyHardeningAndFullSetup();
+        await comp.prepare();
         expect(sent).toEqual([{ host_id: 7, chain_full_setup: true, allow_ip: PERSON }]);
         expect(applied).toEqual([[[9, 10], list]]);
     });
@@ -190,8 +200,8 @@ describe("HostHardeningModal says who can open SSH", () => {
         );
         expect(comp.showAllowMyIp).toBe(false);
         expect(comp.sshPersonNote).toBe("");
-        await comp.applyHardeningOnly();
-        expect(sent).toEqual([{ host_id: 7, chain_full_setup: false }]);
+        await comp.prepare();
+        expect(sent).toEqual([{ host_id: 7, chain_full_setup: true }]);
     });
 
     test("closed by IncubaCloud's edge: said so, and no box", () => {
@@ -251,6 +261,86 @@ describe("HostHardeningModal says who can open SSH", () => {
 });
 
 /**
+ * "Harden the server (recommended)": the hardening and Full Setup as one
+ * chain when ticked, Full Setup alone when not, and off with the
+ * server's reason where the hardening cannot run there.
+ */
+describe("HostHardeningModal prepares the server", () => {
+    beforeEach(() => allowTranslations());
+
+    /**
+     * An ORM stand-in recording each call; ``enqueue`` answers *jobId*.
+     *
+     * @param {number} jobId
+     * @returns {{orm: object, calls: Array}}
+     */
+    function recordingOrm(jobId) {
+        const calls = [];
+        return {
+            calls,
+            orm: {
+                call: (...args) => {
+                    calls.push(args);
+                    return Promise.resolve(jobId);
+                },
+            },
+        };
+    }
+
+    test("ticked, the hardening and Full Setup are queued as one chain", async () => {
+        const sent = answeringApply({ ok: true, job_ids: [9, 10] });
+        const { orm, calls } = recordingOrm(31);
+        const comp = dialog(access("panel_only"), { orm });
+        expect(comp.willHarden).toBe(true);
+        await comp.prepare();
+        expect(sent).toEqual([{ host_id: 7, chain_full_setup: true }]);
+        expect(calls).toEqual([]);
+    });
+
+    test("unticked, Full Setup alone is queued, and no address is sent", async () => {
+        const sent = answeringApply({ ok: true, job_ids: [9] });
+        const { orm, calls } = recordingOrm(31);
+        const applied = [];
+        const comp = dialog(access("panel_only", { person: "offer", person_ip: PERSON }), {
+            orm,
+            applied,
+            harden: false,
+            ticked: true,
+        });
+        expect(comp.willHarden).toBe(false);
+        // Who can open SSH is the hardening's to change: nothing to say.
+        expect(comp.sshAccess).toBe(null);
+        expect(comp.showAllowMyIp).toBe(false);
+        expect(comp.firstRunWarning).toBe(false);
+        await comp.prepare();
+        expect(sent).toEqual([]);
+        expect(calls).toEqual([["cloud.job", "enqueue", [7, false, "full_setup"]]]);
+        expect(applied).toEqual([[[31]]]);
+    });
+
+    test("a server the hardening cannot run on gets Full Setup alone", async () => {
+        const sent = answeringApply({ ok: true, job_ids: [9] });
+        const { orm, calls } = recordingOrm(32);
+        const support = { state: "unsupported", system: "AlmaLinux 9.4", reason: "no" };
+        const comp = dialog(access("panel_only"), { orm, support });
+        expect(comp.hardeningBlocked).toBe(true);
+        expect(comp.willHarden).toBe(false);
+        await comp.prepare();
+        expect(sent).toEqual([]);
+        expect(calls).toEqual([["cloud.job", "enqueue", [7, false, "full_setup"]]]);
+    });
+
+    test("a server that could not be asked keeps the hardening ticked", () => {
+        const support = { state: "unknown", system: "", reason: "timeout" };
+        const comp = dialog(access("panel_only"), { support });
+        expect(comp.hardeningBlocked).toBe(false);
+        expect(comp.hardeningUnchecked).toBe(true);
+        expect(comp.willHarden).toBe(true);
+        expect(comp.firstRunWarning).toBe(true);
+    });
+});
+
+/**
  * The real dialog, mounted as the host page mounts it: behind a ``t-if``
  * that a close turns off and the next opening turns back on, so each
  * opening is a new dialog. "Also allow my IP" must be unticked every
@@ -260,12 +350,21 @@ describe("HostHardeningModal says who can open SSH", () => {
 describe("HostHardeningModal, mounted", () => {
     beforeEach(() => patchTranslations());
 
-    test("the box is unticked on opening, and again on reopening", async () => {
+    /**
+     * Have the server answer the preflight with *fields* over a hardened,
+     * set-up host; return the params of every preflight request.
+     *
+     * @param {object} [fields] what differs from that host
+     * @returns {Array}
+     */
+    function answeringPreflight(fields = {}) {
+        const asked = [];
         patchWithCleanup(rpc, {
-            _rpc(url) {
+            _rpc(url, params) {
                 if (url !== "/cloud/preflight_host_hardening") {
                     return Promise.reject(new Error(`unexpected request to ${url}`));
                 }
+                asked.push(params);
                 return Promise.resolve({
                     ok: true,
                     host_id: 7,
@@ -279,9 +378,83 @@ describe("HostHardeningModal, mounted", () => {
                     has_active_job: false,
                     active_job_queued: false,
                     ssh_access: access("panel_only", { person: "offer", person_ip: PERSON }),
+                    hardening_support: { state: "supported", system: "Debian 13", reason: "" },
+                    ...fields,
                 });
             },
         });
+        return asked;
+    }
+
+    /** Mount the dialog for host 7, ``pool-1``. */
+    function mountDialog() {
+        return mountWithCleanup(HostHardeningModal, {
+            props: { hostId: 7, hostName: "pool-1", onClose: () => {} },
+            env: { icon: relayIcon },
+            noMainContainer: true,
+        });
+    }
+
+    test("it prepares the server, the hardening ticked, in one button", async () => {
+        const asked = answeringPreflight();
+        await mountDialog();
+        await waitFor("input.ic-hm-harden-input");
+        expect(asked).toEqual([{ host_id: 7, check_system: true }]);
+        expect("#ic-hardening-title").toHaveText("Prepare pool-1");
+        expect(".ic-hm-steps li").toHaveCount(2);
+        expect(".ic-hm-harden-label").toHaveText("Harden the server (recommended)");
+        expect("input.ic-hm-harden-input").toBeChecked();
+        expect("input.ic-hm-harden-input").toBeEnabled();
+        expect(".ic-modal__footer .rl-btn-primary").toHaveCount(1);
+        expect(".ic-modal__footer .rl-btn-primary").toHaveText("Prepare server");
+        expect(".ic-hm-ssh").toHaveCount(1);
+    });
+
+    test("unticked, it says Full Setup alone runs and no longer who can open SSH", async () => {
+        answeringPreflight({ has_hardened_before: false });
+        await mountDialog();
+        await waitFor("input.ic-hm-harden-input");
+        await click("input.ic-hm-harden-input");
+        await animationFrame();
+        expect("input.ic-hm-harden-input").not.toBeChecked();
+        expect(".ic-hm-harden-note").toHaveText(
+            "Only Full Setup runs. The server keeps its root login, SSH on its " +
+                "current port and no firewall from the panel."
+        );
+        expect(".ic-hm-ssh").toHaveCount(0);
+        expect(".ic-hm-step-off").toHaveCount(1);
+    });
+
+    test("where the hardening cannot run, the box is off and says why", async () => {
+        const reason =
+            "Hardening needs Ubuntu 22.04/24.04/26.04 or Debian 12 or later, and " +
+            "this server runs AlmaLinux 9.4.";
+        answeringPreflight({
+            hardening_support: { state: "unsupported", system: "AlmaLinux 9.4", reason },
+        });
+        await mountDialog();
+        await waitFor("input.ic-hm-harden-input");
+        expect("input.ic-hm-harden-input").not.toBeChecked();
+        expect("input.ic-hm-harden-input").not.toBeEnabled();
+        expect(".ic-hm-harden-reason").toHaveText(reason);
+        expect(".ic-hm-ssh").toHaveCount(0);
+        expect(".ic-modal__footer .rl-btn-primary").toBeEnabled();
+    });
+
+    test("a host running production asks for its name first", async () => {
+        answeringPreflight({ prod_running: 1, running_instances: 1 });
+        await mountDialog();
+        await waitFor("input.ic-hm-prod-input");
+        expect(".ic-modal__footer .rl-btn-danger").toHaveText("Prepare server");
+        expect(".ic-modal__footer .rl-btn-danger").not.toBeEnabled();
+        await click("input.ic-hm-prod-input");
+        await edit("pool-1");
+        await animationFrame();
+        expect(".ic-modal__footer .rl-btn-danger").toBeEnabled();
+    });
+
+    test("the box is unticked on opening, and again on reopening", async () => {
+        answeringPreflight();
 
         class HostPage extends Component {
             static template = xml`
