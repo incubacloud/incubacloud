@@ -163,7 +163,7 @@ class TestOriginProbe(PostureCase):
         self.assertEqual(alert.audience, "fleet")
         # What answered, where, and the step that closes it.
         for part in ("posture-host", _HOST_IP, "443", "403 Forbidden",
-                     "Re-apply Hardening"):
+                     "Prepare server"):
             with self.subTest(part=part):
                 self.assertIn(part, alert.message)
 
@@ -529,7 +529,7 @@ class TestHardeningCurrent(PostureCase):
         self.assertEqual(alert.level, "warning")
         self.assertEqual(alert.audience, "fleet")
         for part in ("posture-host", "0123456789ab", self.recipe,
-                     "Re-apply Hardening"):
+                     "Prepare server"):
             with self.subTest(part=part):
                 self.assertIn(part, alert.message)
 
@@ -562,7 +562,7 @@ class TestHardeningCurrent(PostureCase):
         """Every host hardened before this check existed: what it runs is
         unknown, so it is not assumed current."""
         self.host.hardening_recipe = False
-        self.assertIn("Re-apply Hardening", self._run().message)
+        self.assertIn("Prepare server", self._run().message)
 
     def test_a_host_closed_after_its_hardening_raises_it(self):
         """Ticked by hand, or by Full Setup on a host joining a pool after
@@ -570,7 +570,7 @@ class TestHardeningCurrent(PostureCase):
         self.host.hardening_cdn_only = False
         alert = self._run()
         self.assertIn("80 and 443", alert.message)
-        self.assertIn("Re-apply Hardening", alert.message)
+        self.assertIn("Prepare server", alert.message)
 
     def test_a_host_reopened_after_its_hardening_raises_it(self):
         """Taken off the CDN, its firewall still drops every visitor."""

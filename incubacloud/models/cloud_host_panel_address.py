@@ -217,9 +217,9 @@ class CloudHost(models.Model):
                 "%(hosts)s. First check %(new)s against Odoo.sh's email or "
                 "the project's page on Odoo.sh: this notice proves nothing "
                 "by itself. Then, on each, let it in from your provider's "
-                "console and run 'Apply Hardening' from the panel, which "
-                "keeps the address it comes from (RB-41). The panel changes "
-                "no host by itself.",
+                "console and run Prepare server, with the hardening, from "
+                "the panel, which keeps the address it comes from (RB-41). "
+                "The panel changes no host by itself.",
                 old=change["old"], new=str(new_ip), hosts=names,
             )
         else:
@@ -229,9 +229,9 @@ class CloudHost(models.Model):
                 "a list, so the panel may no longer reach them: %(hosts)s. "
                 "Find the new address in Odoo.sh's email or on the "
                 "project's page on Odoo.sh, let it in on each from your "
-                "provider's console, then run 'Apply Hardening' from the "
-                "panel, which keeps the address it comes from (RB-41). The "
-                "panel changes no host by itself.",
+                "provider's console, then run Prepare server, with the "
+                "hardening, from the panel, which keeps the address it comes "
+                "from (RB-41). The panel changes no host by itself.",
                 old=change["old"], hosts=names,
             )
         Alert.raise_alert(

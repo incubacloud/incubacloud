@@ -18,6 +18,66 @@
         margin: 0 0 14px;
     }
 
+    /* The two steps of the preparation; the hardening greyed when the
+       box below leaves it out. */
+    .ic-hm-steps {
+        color: var(--rl-muted);
+        font-size: 13px;
+        line-height: 1.5;
+        margin: 0 0 10px;
+        padding-left: 20px;
+
+        li + li {
+            margin-top: 6px;
+        }
+
+        strong {
+            color: var(--rl-fg2);
+        }
+    }
+
+    .ic-hm-step-off {
+        opacity: 0.55;
+    }
+
+    /* "Harden the server (recommended)" and why it is off, when it is. */
+    .ic-hm-harden {
+        border: 1px solid var(--rl-line2);
+        border-radius: 8px;
+        padding: 10px 12px;
+        margin: 0 0 14px;
+    }
+
+    .ic-hm-harden-label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 0;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--rl-fg2);
+        cursor: pointer;
+
+        input {
+            margin: 0;
+        }
+
+        input:disabled,
+        input:disabled + span {
+            cursor: not-allowed;
+        }
+    }
+
+    .ic-hm-harden-note {
+        margin: 6px 0 0;
+        font-size: 12px;
+        color: var(--rl-muted);
+    }
+
+    .ic-hm-harden-reason {
+        color: var(--rl-fg2);
+    }
+
     /* Prod-confirm gate: rendered as a critical rl-sevban; tighten the
        inner paragraph + typed-confirm field. */
     .ic-hm-prod-gate {

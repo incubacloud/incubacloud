@@ -1,24 +1,34 @@
-/** HostHardeningModal — confirmation for the "Apply Hardening" action.
+/** HostHardeningModal — the dialog behind the host's "Prepare server".
  *
- *  Loads ``/cloud/preflight_host_hardening`` on open to compute the
- *  warnings and the production gate. Two action buttons when Full Setup
- *  hasn't run on a root host yet ("Hardening only" vs "Hardening + Full
- *  Setup"); otherwise a single one. When ``prod_running > 0`` the
- *  primary button stays disabled until the user types the host name,
- *  and nothing can be queued before the host's SSH key is trusted.
+ *  Preparing a server is its hardening, then its Full Setup. The
+ *  "Harden the server (recommended)" box, ticked by default, queues the
+ *  chain ``host_hardening → full_setup`` (``/cloud/apply_host_hardening``
+ *  with ``chain_full_setup``); unticked, Full Setup alone. The hardening
+ *  is idempotent, so it runs whenever the box is ticked, on a hardened
+ *  host too.
+ *
+ *  Loads ``/cloud/preflight_host_hardening`` on open, asking the server
+ *  too (``check_system``) whether the hardening can run there: on a
+ *  system the recipe does not admit, or a login without root or
+ *  passwordless sudo, the box is unticked and disabled with the reason,
+ *  and the button runs Full Setup alone. The warnings, the production
+ *  gate (the primary button stays disabled until the user types the
+ *  host name) and the refusal before the host's SSH key is trusted are
+ *  computed from the same answer.
  *
  *  ``offer`` marks the dialog opened on the operator's behalf, right
- *  after a newly connected host became reachable: it says the hardening
- *  is optional and turns Cancel into "Not now".
+ *  after a newly connected host became reachable: Cancel reads
+ *  "Not now".
  *
- *  It always says who will be able to open SSH afterwards, as the
- *  preflight's ``ssh_access`` works it out, and offers the asker's own
- *  address with an "Also allow my IP" box, unticked on every opening:
- *  nothing joins the host's SSH list unless it is ticked.
+ *  With the hardening ticked it says who will be able to open SSH
+ *  afterwards, as the preflight's ``ssh_access`` works it out, and offers
+ *  the asker's own address with an "Also allow my IP" box, unticked on
+ *  every opening: nothing joins the host's SSH list unless it is ticked.
  */
 import { Component, markup, useState, onWillStart } from "@odoo/owl";
 import { rpc } from "@web/core/network/rpc";
 import { _t } from "@web/core/l10n/translation";
+import { useService } from "@web/core/utils/hooks";
 import { announceJob } from "../../utils/job_queue";
 
 export class HostHardeningModal extends Component {
@@ -40,19 +50,32 @@ export class HostHardeningModal extends Component {
             submitting: false,
             // "Also allow my IP", unticked whenever the dialog opens.
             allowMyIp: false,
+            // "Harden the server (recommended)", ticked whenever the
+            // dialog opens; the server's answer may turn it off.
+            harden: true,
         });
+        this.orm = useService("orm");
         onWillStart(() => this._loadPreflight());
     }
 
-    /** Fetch the host's preflight figures into ``state.preflight``. */
+    /**
+     * Fetch the host's preflight figures into ``state.preflight``.
+     *
+     * The server is asked about its system too; where the hardening
+     * cannot run, the box starts unticked.
+     */
     async _loadPreflight() {
         this.state.loading = true;
         try {
             const res = await rpc("/cloud/preflight_host_hardening", {
                 host_id: this.props.hostId,
+                check_system: true,
             });
             if (res?.ok) {
                 this.state.preflight = res;
+                if (res.hardening_support?.state === "unsupported") {
+                    this.state.harden = false;
+                }
             } else {
                 this.state.error = res?.error || _t("Preflight failed.");
             }
@@ -94,14 +117,24 @@ export class HostHardeningModal extends Component {
         return this.state.prodConfirmInput.trim() === this.props.hostName;
     }
 
-    /** Whether to offer hardening and Full Setup as one chain. */
-    get showSmartSuggestion() {
-        const pf = this.state.preflight;
-        return (
-            !!pf
-            && !pf.full_setup_done
-            && (pf.connecting_user || "") === "root"
-        );
+    /** What the server said about running the hardening, or null. */
+    get hardeningSupport() {
+        return this.state.preflight?.hardening_support || null;
+    }
+
+    /** Whether the hardening cannot run on this server: the box is off. */
+    get hardeningBlocked() {
+        return this.hardeningSupport?.state === "unsupported";
+    }
+
+    /** Whether the server could not be asked: the box stays, with a note. */
+    get hardeningUnchecked() {
+        return this.hardeningSupport?.state === "unknown";
+    }
+
+    /** Whether the preparation queued now includes the hardening. */
+    get willHarden() {
+        return this.state.harden && !this.hardeningBlocked;
     }
 
     /** Whether this is the host's first hardening (Docker restarts). */
@@ -110,7 +143,7 @@ export class HostHardeningModal extends Component {
         // live-restore is not active before the first run, so restarting
         // Docker stops the running containers; "hardened before" is the
         // closest thing to knowing the daemon.json the panel has.
-        return !!pf && !pf.has_hardened_before;
+        return !!pf && this.willHarden && !pf.has_hardened_before;
     }
 
     /** Whether the host's SSH key is still untrusted. */
@@ -119,8 +152,15 @@ export class HostHardeningModal extends Component {
         return !!pf && !pf.has_known_hosts_key;
     }
 
-    /** What the preflight says about who can open SSH afterwards. */
+    /**
+     * What the preflight says about who can open SSH afterwards.
+     *
+     * Only the hardening changes who can: without it, nothing to say.
+     */
     get sshAccess() {
+        if (!this.willHarden) {
+            return null;
+        }
         return this.state.preflight?.ssh_access || null;
     }
 
@@ -246,50 +286,49 @@ export class HostHardeningModal extends Component {
     }
 
     /**
-     * Queue the hardening, alone or followed by Full Setup.
+     * Queue the preparation: the hardening and Full Setup, or Full Setup.
      *
-     * With "Also allow my IP" ticked, the address the box showed goes
-     * along; the server adds it to the host's SSH list only if it is
-     * still the asker's, and answers with the list as stored, which is
-     * handed to ``onApplied`` for the page to keep.
-     *
-     * @param {boolean} chainFullSetup queue Full Setup after it
+     * With the hardening, ``/cloud/apply_host_hardening`` queues both as
+     * one chain. With "Also allow my IP" ticked, the address the box
+     * showed goes along; the server adds it to the host's SSH list only
+     * if it is still the asker's, and answers with the list as stored,
+     * which is handed to ``onApplied`` for the page to keep. Without the
+     * hardening, Full Setup is queued as the job it is.
      */
-    async _apply(chainFullSetup) {
+    async prepare() {
         if (!this.canSubmit) return;
         this.state.submitting = true;
         try {
+            if (!this.willHarden) {
+                const jobId = await this.orm.call(
+                    'cloud.job', 'enqueue', [this.props.hostId, false, 'full_setup'],
+                );
+                await announceJob(this.env.toast, jobId);
+                this.props.onApplied?.([jobId]);
+                this.props.onClose();
+                return;
+            }
             const params = {
                 host_id: this.props.hostId,
-                chain_full_setup: chainFullSetup,
+                chain_full_setup: true,
             };
             if (this.showAllowMyIp && this.state.allowMyIp) {
                 params.allow_ip = this.sshAccess.person_ip;
             }
             const res = await rpc("/cloud/apply_host_hardening", params);
             if (res?.ok) {
-                // The hardening, first of the chain when Full Setup
-                // follows: started, or queued behind the host's job.
+                // The hardening, first of the chain: started, or queued
+                // behind the host's job.
                 await announceJob(this.env.toast, res.job_ids?.[0]);
                 this.props.onApplied?.(res.job_ids || [], res.allowed_ssh_ips);
                 this.props.onClose();
             } else {
                 this.state.error = res?.error || _t("Failed to queue.");
             }
-        } catch {
-            this.state.error = _t("Failed to queue hardening.");
+        } catch (e) {
+            this.state.error = e?.data?.message || _t("Failed to queue the preparation.");
         } finally {
             this.state.submitting = false;
         }
-    }
-
-    /** Queue the hardening on its own. */
-    applyHardeningOnly() {
-        return this._apply(false);
-    }
-
-    /** Queue the hardening followed by Full Setup. */
-    applyHardeningAndFullSetup() {
-        return this._apply(true);
     }
 }

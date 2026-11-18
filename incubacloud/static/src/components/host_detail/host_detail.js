@@ -740,10 +740,11 @@ export class HostDetail extends Component {
     }
 
     /**
-     * Open the hardening dialog.
+     * Open the dialog that prepares the server ("Prepare server"): its
+     * hardening, then its Full Setup.
      *
-     * Refused while the form has unsaved changes: the hardening reads the
-     * host's saved values, not the ones on screen.
+     * Refused while the form has unsaved changes: both read the host's
+     * saved values, not the ones on screen.
      *
      * @param {boolean} [offer=false] opened on the operator's behalf
      */
@@ -751,20 +752,20 @@ export class HostDetail extends Component {
         if (!this.state.host) return;
         if (this.hasUnsavedChanges) {
             this.env.toast?.warning(
-                _t("Save your changes first: the hardening reads the saved values.")
+                _t("Save your changes first: preparing the server reads the saved values.")
             );
             return;
         }
         Object.assign(this.hardeningState, { open: true, offer });
     }
 
-    /** Close the hardening dialog. */
+    /** Close the dialog that prepares the server. */
     closeHardeningModal() {
         Object.assign(this.hardeningState, { open: false, offer: false });
     }
 
     /**
-     * Refresh the host and its jobs once the hardening is queued.
+     * Refresh the host and its jobs once its preparation is queued.
      *
      * When the dialog added the asker's address to the SSH list, the
      * list as stored replaces the form's, and the saved baseline's too:
@@ -786,17 +787,6 @@ export class HostDetail extends Component {
             }
         }
         this._silentRefresh();
-    }
-
-    async runFullSetup() {
-        try {
-            const jobId = await this.orm.call(
-                'cloud.job', 'enqueue', [this.props.host_id, false, 'full_setup'],
-            );
-            await announceJob(this.env.toast, jobId);
-        } catch (e) {
-            this.env.toast?.error(e.data?.message || e.message || _t("Failed to start full setup."));
-        }
     }
 
     /**
@@ -912,9 +902,10 @@ export class HostDetail extends Component {
                         _t("SSH host key trusted: %s", res.fingerprint || _t("captured"))
                     );
                     // A key trusted for the first time is a server that
-                    // has just been connected: the moment to offer the
-                    // hardening, which is otherwise easy to never run.
-                    if (this.state.host?.hardened === false) {
+                    // has just been connected: the moment to offer its
+                    // preparation, unless it is already hardened and set up.
+                    const host = this.state.host;
+                    if (host && (host.hardened === false || !host.traefik_deployed)) {
                         this.openHardeningModal(true);
                     }
                 }
@@ -1182,7 +1173,7 @@ export class HostDetail extends Component {
         return (
             "The saved Traefik configuration is missing settings the " +
             "shipped templates declare. Upgrading the module adds them; " +
-            "re-run full setup afterwards to ship them.\n\n" + details
+            "Prepare server ships them afterwards.\n\n" + details
         );
     }
 
