@@ -8,8 +8,7 @@
                 <header class="ic-modal__header">
                     <h3 id="ic-hardening-title">
                         <t t-if="state.trustStep">
-                            <t t-out="env.icon('key', 15)"/>
-                            <t t-esc="trustTitle"/>
+                            <t t-out="env.icon('key', 15)"/> <t t-esc="trustTitle"/>
                         </t>
                         <t t-else="">
                             <t t-out="env.icon('shield', 15)"/>
