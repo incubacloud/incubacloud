@@ -184,7 +184,9 @@ class TestFullSetupWithADirectPort(_DirectSetupCase):
         self.assertEqual(self.host.direct_port_shipped, 9443)
 
     def test_a_port_set_to_zero_clears_the_direct_path(self):
-        self.host.write({"direct_port": 0, "direct_port_shipped": 9443})
+        self.host.write({
+            "direct_port": 0, "direct_port_shipped": 9443, "hardened": True,
+        })
         executor = self._executor(FullSetupExecutor, "full_setup")
         uploaded, _messages = self._before(executor)
         self.assertNotIn(executor._job_path(_TOKEN_STAGED), uploaded)
@@ -192,6 +194,21 @@ class TestFullSetupWithADirectPort(_DirectSetupCase):
         self.assertIn(
             "direct_allowlist.sh clear 9443", commands["Clear the direct path"],
         )
+        self.assertIn(
+            "rm -f ~/traefik/dynamic/direct.yml",
+            commands["Remove the direct list for Traefik"],
+        )
+
+    def test_a_host_never_hardened_has_no_firewall_to_clear(self):
+        """Its ruleset is not there (nor ``nft``, on a minimal Debian 13
+        image): ``direct_allowlist.sh clear`` could only fail, and the
+        setup warned of firewall rules it could not remove."""
+        self.host.write({"direct_port": 0, "direct_port_shipped": 9443})
+        executor = self._executor(FullSetupExecutor, "full_setup")
+        self._before(executor)
+        commands = dict(c[:2] for c in executor.get_commands())
+        self.assertNotIn("Clear the direct path", commands)
+        self.assertNotIn("direct_allowlist.sh", " ".join(commands.values()))
         self.assertIn(
             "rm -f ~/traefik/dynamic/direct.yml",
             commands["Remove the direct list for Traefik"],
