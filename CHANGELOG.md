@@ -6,6 +6,40 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.240] — unreleased
+
+A download from the backup store, a staging's manual backup and a restore
+from a clone, a refresh or a move measure the server's disk before they
+write, and refuse what it cannot take, saying why.
+
+### Fixed
+
+- **A download from the backup store refuses what the disk cannot take
+  before the store sends anything.** It measured only before packaging:
+  the store had already written the whole backup on Docker's disk,
+  however little was free there, and a package refused then left it
+  there. The restore from the store now counts the database as it runs
+  and, for a full backup, its files, as a live dump does, and refuses,
+  writing nothing, when that, the copy and the archive packaging it makes
+  would leave less than 5 GiB free; a package refused all the same
+  removes what the store gave back. Nothing is packaged after a restore
+  from the store that failed. The job fails with the step's own words,
+  how much it needs and how much the server has.
+- **A staging's manual backup leaves the reserve free.** Its dump, the
+  same as a download's live dump, was told no reserve and wrote whatever
+  the disk held; it now refuses as a download does, and the job says why
+  in the step's words, not with its exit status.
+- **A clone, a refresh and a move restore their handoff only with room to
+  unpack it.** On the server it was dumped on, the handoff is measured
+  where it lies; from another server, it is measured before it is sent
+  there, so an archive the disk cannot take is no longer uploaded and
+  unpacked until the disk fills.
+
+### Documentation
+
+- RB-19 says that a download from the backup store, a staging's manual
+  backup and a restore from a handoff measure the disk too.
+
 ## [1.0.239] — unreleased
 
 A restore, and the download a clone, a refresh or a move restores, land

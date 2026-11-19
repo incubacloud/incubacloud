@@ -3,9 +3,9 @@
 #
 # Usage:
 #   backup_download.sh live-dump    <dir> <dbname> <archive> <db|all> [running]
-#   backup_download.sh restore-sql  <dir> <dbname> <time>
+#   backup_download.sh restore-sql  <dir> <dbname> <time> <archive>
 #   backup_download.sh package-sql  <dir> <dbname> <tmpdir> <archive>
-#   backup_download.sh restore-full <dir> <time>
+#   backup_download.sh restore-full <dir> <dbname> <time> <archive>
 #   backup_download.sh package-full <dir> <dbname> <tmpdir> <archive>
 #   backup_download.sh handover     <dir> <archive> <handoff_dir>
 #
@@ -49,6 +49,13 @@
 # ``package-*`` count what the store gave back, and need twice that where
 # the archive lands, the copy and the archive made of it. A dump is
 # smaller than its database: the measure errs on the side of the disk.
+# ``restore-*`` cannot see the backup before the store gives it back, so
+# they count the database as it runs and, for ``restore-full``, its files,
+# as a live dump does (19-nov-2026): the restore writes that much on
+# Docker's disk, and packaging it needs twice that where the <archive> the
+# package step will build lands, so a download the disk cannot take is
+# refused before the store sends anything rather than after. A package
+# refused for want of room removes what the store gave back.
 #
 # Exit codes:
 #   0   done
@@ -142,7 +149,7 @@ case "$reserve" in
 esac
 
 # package_room <archive> <what>: refuse what the store gave back when
-# packaging it would not leave the reserve free (see above).
+# packaging it would not leave the reserve free (see above), and remove it.
 package_room() {
     [ -n "$reserve" ] || return 0
     local kib disks
@@ -152,7 +159,38 @@ package_room() {
     disks="$(bkdl_disks "$(dirname "$1")")" \
         || ic_die "could not measure the free disk on the server: nothing was packaged"
     # shellcheck disable=SC2086  # four numbers, one word each
-    bkdl_fits $disks "$reserve" 2 0 $(( kib * 1024 )) "$2" || exit "$EXIT_NO_ROOM"
+    if ! bkdl_fits $disks "$reserve" 2 0 $(( kib * 1024 )) "$2"; then
+        docker compose exec -T backup rm -rf "$CTR_TMP" </dev/null \
+            || ic_warn "could not remove what the backup store gave back"
+        exit "$EXIT_NO_ROOM"
+    fi
+}
+
+# store_room <dbname> <db|all> <archive>: refuse a restore from the store
+# when the backup, measured as the database and its files run now, and
+# its packaging would not leave the reserve free (see above).
+store_room() {
+    [ -n "$reserve" ] || return 0
+    local size kib=0 disks
+    size="$(docker compose exec -T backup psql -tA -d "$1" \
+        -c 'SELECT pg_database_size(current_database())' </dev/null | tr -d '[:space:]')" \
+        || ic_die "could not measure the database $1: nothing was restored"
+    case "$size" in ''|*[!0-9]*) ic_die "could not measure the database $1: nothing was restored" ;; esac
+    if [ "$2" = all ]; then
+        # $SRC is the backup container's, where it keeps the files it
+        # backs up (``odoo`` is the filestore): it must reach it unexpanded.
+        # shellcheck disable=SC2016
+        kib="$(docker compose exec -T backup sh -c \
+            'd="$SRC/odoo/filestore/$1"; if [ -d "$d" ]; then du -sk "$d"; else echo 0; fi' \
+            files "$1" </dev/null | tail -n 1 | cut -f1)" \
+            || ic_die "could not measure the files of $1: nothing was restored"
+        case "$kib" in ''|*[!0-9]*) ic_die "could not measure the files of $1: nothing was restored" ;; esac
+    fi
+    disks="$(bkdl_disks "$(dirname "$3")")" \
+        || ic_die "could not measure the free disk on the server: nothing was restored"
+    # shellcheck disable=SC2086  # four numbers, one word each
+    bkdl_fits $disks "$reserve" 2 1 $(( size + kib * 1024 )) "the backup of $1" \
+        || exit "$EXIT_NO_ROOM"
 }
 
 case "$op" in
@@ -262,9 +300,10 @@ case "$op" in
         ;;
 
     restore-sql)
-        ic_require_args 2 "$#" \
-            "backup_download.sh restore-sql <dir> <dbname> <time>"
-        dbname="$1"; when="$2"
+        ic_require_args 3 "$#" \
+            "backup_download.sh restore-sql <dir> <dbname> <time> <archive>"
+        dbname="$1"; when="$2"; archive="$3"
+        store_room "$dbname" db "$archive"
         ic_log "restoring $dbname.sql from backup ($when)"
         # $DST is the duplicity destination, defined inside the backup
         # container — it must reach it unexpanded, hence the quoting.
@@ -288,9 +327,10 @@ case "$op" in
         ;;
 
     restore-full)
-        ic_require_args 1 "$#" \
-            "backup_download.sh restore-full <dir> <time>"
-        when="$1"
+        ic_require_args 3 "$#" \
+            "backup_download.sh restore-full <dir> <dbname> <time> <archive>"
+        dbname="$1"; when="$2"; archive="$3"
+        store_room "$dbname" all "$archive"
         ic_log "restoring the full backup ($when)"
         docker compose exec -T backup sh -c \
             "rm -rf $CTR_TMP && mkdir -p $CTR_TMP && dup restore --force \
