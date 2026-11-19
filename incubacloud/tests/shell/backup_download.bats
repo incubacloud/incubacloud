@@ -47,6 +47,10 @@ fi
 if [ "$1" = "compose" ] && [ "$2" = "exec" ] && [[ "$*" == *"du -sk"* ]]; then
     printf '%s\t/tmp/bkdl\n' "$DU_KB"
 fi
+if [ "$1" = "compose" ] && [ "$2" = "exec" ] && [ "$5" = "psql" ]; then
+    [ ! -e "$DB_SIZE_FAIL" ] || exit 1
+    printf ' %s\n' "$DB_SIZE"
+fi
 if [ "$1" = "inspect" ]; then
     # The ids ``compose ps -q`` printed are the service names themselves.
     shift 3
@@ -65,9 +69,12 @@ STUB
     export CONFIG_FAIL="$TMP/config_fail"
     export INNER="$TMP/inner"
     # ``docker info`` names Docker's disk; ``du -sk`` in the backup
-    # container answers DU_KB.
+    # container answers DU_KB, and ``psql`` there DB_SIZE (DB_SIZE_FAIL
+    # makes it fail).
     export DOCKER_ROOT="$TMP"
     export DU_KB=1
+    export DB_SIZE=1024
+    export DB_SIZE_FAIL="$TMP/db_size_fail"
     export PATH="$TMP/bin:$PATH"
 }
 
@@ -258,7 +265,7 @@ teardown() {
 }
 
 @test "restore-sql pulls a single dump out of duplicity" {
-    run bash "$SCRIPT" restore-sql "$DIR" prod latest
+    run bash "$SCRIPT" restore-sql "$DIR" prod latest /tmp/out.zip
     [ "$status" -eq 0 ]
     [[ "$(cat "$CALLS")" == *"docker compose exec -T backup sh -c"* ]]
     [[ "$(cat "$CALLS")" == *"dup restore --force"* ]]
@@ -267,19 +274,19 @@ teardown() {
 }
 
 @test "restore-full restores the whole tree, unfiltered" {
-    run bash "$SCRIPT" restore-full "$DIR" latest
+    run bash "$SCRIPT" restore-full "$DIR" prod latest /tmp/out.zip
     [ "$status" -eq 0 ]
     [[ "$(cat "$CALLS")" == *"dup restore --force"* ]]
     [[ "$(cat "$CALLS")" != *"--path-to-restore"* ]]
 }
 
 @test "'latest' omits the --time flag" {
-    run bash "$SCRIPT" restore-sql "$DIR" prod latest
+    run bash "$SCRIPT" restore-sql "$DIR" prod latest /tmp/out.zip
     [[ "$(cat "$CALLS")" != *"--time"* ]]
 }
 
 @test "an explicit timestamp becomes a --time flag" {
-    run bash "$SCRIPT" restore-sql "$DIR" prod 2026-03-19T02:00:00
+    run bash "$SCRIPT" restore-sql "$DIR" prod 2026-03-19T02:00:00 /tmp/out.zip
     [[ "$(cat "$CALLS")" == *"--time 2026-03-19T02:00:00"* ]]
 }
 
@@ -318,12 +325,12 @@ teardown() {
 }
 
 @test "a tilde instance directory resolves against HOME" {
-    run bash "$SCRIPT" restore-sql "~/projects/inst" prod latest
+    run bash "$SCRIPT" restore-sql "~/projects/inst" prod latest /tmp/out.zip
     [ "$status" -eq 0 ]
 }
 
 @test "a missing instance directory fails loudly" {
-    run bash "$SCRIPT" restore-sql "$HOME/projects/gone" prod latest
+    run bash "$SCRIPT" restore-sql "$HOME/projects/gone" prod latest /tmp/out.zip
     [ "$status" -eq 1 ]
     [[ "$output" == *"instance directory not found"* ]]
 }
@@ -507,4 +514,78 @@ room_stubs() {
     [ "$status" -eq 0 ]
     run bkdl_fits 1 $(( 7 << 30 )) 1 $(( 6 << 30 )) $(( 5 << 30 )) 1 1 $(( 1 << 30 )) "x"
     [ "$status" -eq 1 ]
+}
+
+# ── room: a restore from the store, before the store sends anything ───
+
+@test "a restore from the store the free disk can take goes ahead" {
+    mkdir -p "$TMP/job"
+    IC_RESERVE_BYTES=0 run bash "$SCRIPT" restore-full "$DIR" prod latest "$TMP/job/backup.zip"
+    [ "$status" -eq 0 ]
+    # The database and its files, measured in the backup container, then
+    # the restore.
+    [[ "$(cat "$CALLS")" == *"docker compose exec -T backup psql -tA -d prod -c SELECT pg_database_size(current_database())"* ]]
+    [[ "$(cat "$CALLS")" == *'d="$SRC/odoo/filestore/$1"'*" files prod"* ]]
+    [[ "$(cat "$CALLS")" == *"dup restore --force"* ]]
+    [ "$(grep -n 'psql' "$CALLS" | cut -d: -f1)" -lt "$(grep -n 'dup restore' "$CALLS" | cut -d: -f1)" ]
+}
+
+@test "a restore from the store the free disk cannot take restores nothing" {
+    # 19-nov-2026: the store wrote the whole backup on Docker's disk,
+    # however little was free there; only its packaging measured.
+    mkdir -p "$TMP/job"
+    for op in restore-sql restore-full; do
+        : > "$CALLS"
+        DB_SIZE=$(( 64 << 30 )) IC_RESERVE_BYTES=$(( 1 << 60 )) \
+            run bash "$SCRIPT" "$op" "$DIR" prod latest "$TMP/job/backup.zip"
+        [ "$status" -eq 26 ]
+        [[ "$output" == *"ERROR: Not enough free disk on the server for the backup of prod: it takes about 64.0 GiB"* ]]
+        [[ "$(cat "$CALLS")" != *"dup restore"* ]]
+        [[ "$(cat "$CALLS")" != *"rm -rf /tmp/bkdl"* ]]
+    done
+}
+
+@test "a restore from the store counts the restore and its packaging" {
+    # One disk: the backup on Docker's, then its copy and the archive
+    # where the package lands, and the reserve. ``df`` says 20 GiB free.
+    mkdir -p "$TMP/job"
+    printf '#!/usr/bin/env bash\necho Avail\necho %s\n' $(( 20 << 30 )) > "$TMP/bin/df"
+    chmod +x "$TMP/bin/df"
+    DB_SIZE=$(( 5 << 30 )) IC_RESERVE_BYTES=$(( 5 << 30 )) \
+        run bash "$SCRIPT" restore-sql "$DIR" prod latest "$TMP/job/backup.zip"
+    [ "$status" -eq 0 ]
+    : > "$CALLS"
+    DB_SIZE=$(( (5 << 30) + 1 )) IC_RESERVE_BYTES=$(( 5 << 30 )) \
+        run bash "$SCRIPT" restore-sql "$DIR" prod latest "$TMP/job/backup.zip"
+    [ "$status" -eq 26 ]
+    [[ "$output" == *"the download needs 20.0 GiB free"* ]]
+    [[ "$(cat "$CALLS")" != *"dup restore"* ]]
+}
+
+@test "a restore whose database cannot be measured restores nothing" {
+    mkdir -p "$TMP/job"
+    : > "$DB_SIZE_FAIL"
+    IC_RESERVE_BYTES=0 run bash "$SCRIPT" restore-sql "$DIR" prod latest "$TMP/job/backup.zip"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"could not measure the database prod: nothing was restored"* ]]
+    [[ "$(cat "$CALLS")" != *"dup restore"* ]]
+    rm -f "$DB_SIZE_FAIL"
+    DB_SIZE=many IC_RESERVE_BYTES=0 run bash "$SCRIPT" restore-sql "$DIR" prod latest "$TMP/job/backup.zip"
+    [ "$status" -eq 1 ]
+    [[ "$(cat "$CALLS")" != *"dup restore"* ]]
+}
+
+@test "a restore from the store asked for no reserve measures nothing, as before" {
+    run bash "$SCRIPT" restore-full "$DIR" prod latest /tmp/out.zip
+    [ "$status" -eq 0 ]
+    [[ "$(cat "$CALLS")" != *"psql"* ]]
+    [[ "$(cat "$CALLS")" != *"docker info"* ]]
+}
+
+@test "a package refused for want of room removes what the store gave back" {
+    DU_KB=$(( 64 * 1024 * 1024 )) IC_RESERVE_BYTES=$(( 1 << 60 )) \
+        run bash "$SCRIPT" package-sql "$DIR" prod "$TMPDIR_ARG" /tmp/out.zip
+    [ "$status" -eq 26 ]
+    [[ "$(cat "$CALLS")" == *"docker compose exec -T backup rm -rf /tmp/bkdl"* ]]
+    [[ "$(cat "$CALLS")" != *"zip "* ]]
 }

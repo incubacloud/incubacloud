@@ -26,6 +26,7 @@ from ..models.backup_download_neutralized_executor import (
     BackupDownloadNeutralizedExecutor,
 )
 from ..models.transport import CommandResult, SSHTransport
+from ..restore_space import RESERVE_BYTES
 
 #: A job directory pinned for the tests: it is random in a run.
 _JOB_DIR = "/tmp/.incubacloud-job-00112233aabbccdd"
@@ -112,7 +113,7 @@ class TestTheStepsApart(_BackupCase):
                 {"time": "latest", "download_type": mode},
             )
             self.assertEqual(self._apart(stored.get_commands()), {
-                restore: {"detached": True},
+                restore: {"stop_on_failure": True, "detached": True},
                 "Extract and package": {"detached": True},
             }, mode)
 
@@ -383,6 +384,38 @@ class TestADownloadWithoutRoomSaysWhy(_BackupCase):
             "measuring", f"[incubacloud] ERROR: {self._SAID}", "",
         ])
         self.assertEqual(errors, [self._SAID])
+
+    def test_a_restore_from_the_store_says_it_too(self):
+        """Measured before the store sends anything (19-nov-2026): the
+        restore's own refusal fails the job in its words."""
+        executor = self._executor(
+            BackupDownloadExecutor, self.prod,
+            {"time": "latest", "download_type": "all"},
+        )
+        executor._running_step = "Restore full from backup"
+        asyncio.run(executor.on_stderr(f"[incubacloud] ERROR: {self._SAID}"))
+        self.assertEqual(executor.parse_results({
+            "Restore full from backup": {"exit_status": 26, "stdout": ""},
+        }), [self._SAID])
+
+    def test_a_staging_s_copy_is_told_the_reserve_and_says_it_too(self):
+        """Its dump is the download's live dump: it leaves the reserve
+        free, and a refusal fails the copy in the step's words
+        (19-nov-2026); before, the copy was told no reserve at all."""
+        executor = self._executor(BackupCreateExecutor, self.staging, {})
+        (step,) = executor.get_commands()
+        self.assertIn(f"IC_RESERVE_BYTES={RESERVE_BYTES} ", step[1])
+        executor._running_step = "Create backup"
+        asyncio.run(executor.on_stdout(f"[incubacloud] ERROR: {self._SAID}"))
+        self.assertEqual(executor.parse_results({
+            "Create backup": {"exit_status": 26, "stdout": ""},
+        }), [self._SAID])
+        self.assertEqual(executor.parse_results({
+            "Create backup": {"exit_status": 1, "stdout": ""},
+        }), ["'Create backup' exited with status 1"])
+        # A production's copy is the backup store's own run: no reserve.
+        (step,) = self._executor(BackupCreateExecutor, self.prod, {}).get_commands()
+        self.assertNotIn("IC_RESERVE_BYTES", step[1])
 
     def test_another_failure_keeps_its_status(self):
         """Another exit, or a 26 that said nothing, names the step's status."""

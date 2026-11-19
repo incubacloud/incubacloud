@@ -49,6 +49,7 @@ from odoo.addons.incubacloud.models.restore_instance_executor import (
     RestoreInstanceExecutor,
 )
 from odoo.addons.incubacloud.models.transport import CommandResult, SSHTransport
+from odoo.addons.incubacloud.restore_space import GIB, disks_command, room_needed
 from ._transport import take_the_tar
 
 
@@ -137,11 +138,29 @@ class _RestoreExecutorMixin:
             "name": f"{code} test job",
         })
 
-    def _transport(self):
-        """Return a host link whose commands all succeed."""
+    def _transport(self, free=100 * GIB, size=GIB):
+        """Return a host link whose commands all succeed.
+
+        A restore measures the disk before it takes an archive
+        (``restore_space``): the host answers that it has *free* bytes
+        free on one disk, and that any archive it is asked the size of
+        has *size* bytes.
+
+        :param int free: bytes free on the host's one disk
+        :param int size: bytes of an archive on the host
+        """
         transport = create_autospec(SSHTransport, instance=True)
         take_the_tar(transport)
-        transport.run.return_value = CommandResult("", 0)
+
+        def run(command, *_args, **_kwargs):
+            """Answer *command* as the host would."""
+            if command.startswith("m() {"):
+                return CommandResult(f"30 {free}\n30 {free}\n", 0)
+            if command.startswith("stat -c %s -- "):
+                return CommandResult(f"{size}\n", 0)
+            return CommandResult("", 0)
+
+        transport.run.side_effect = run
         return transport
 
 
@@ -269,9 +288,9 @@ class TestBackupDownloadHandoff(_RestoreExecutorMixin, TransactionCase):
             ({"time": "live", "download_type": "all", "handoff": "host"},
              ("Create live backup",)),
             ({"time": "latest", "download_type": "all", "handoff": "host"},
-             ("Extract and package",)),
+             ("Restore full from backup", "Extract and package")),
             ({"time": "latest", "download_type": "dump"},
-             ("Extract and package",)),
+             ("Restore SQL from backup", "Extract and package")),
         ):
             with self.subTest(payload=payload):
                 ex = self._download(payload)
@@ -375,6 +394,50 @@ class TestFromHostTransfer(_HandoffBase):
         return patch.object(
             type(self.env["cloud.host"]), "get_transport", fake_get_transport,
         )
+
+    def test_a_handoff_the_disk_cannot_unpack_is_not_restored(self):
+        """19-nov-2026: a clone, a refresh or a move unpacked the handoff
+        however little was free; the archive is measured first, and the
+        disk of the handoff's own directory, on its host."""
+        source, ex = self._restore_pair(self.host_a)
+        size = 4 * GIB
+        own = self._transport(free=room_needed(size) - 1, size=size)
+        with self.assertRaisesRegex(RuntimeError, "Not enough free disk"):
+            asyncio.run(ex.before_execute(own))
+        runs = [c.args[0] for c in own.run.await_args_list]
+        self.assertIn(
+            f"stat -c %s -- {handoff_archive_path(self.env, source.id)}", runs,
+        )
+        self.assertIn(disks_command(handoff_dir(self.env, source.id)), runs)
+        own = self._transport(free=room_needed(size), size=size)
+        asyncio.run(ex.before_execute(own))  # must not raise
+
+    def test_a_handoff_from_another_host_is_not_sent_without_room(self):
+        """Measured on this host before the upload: the archive the core
+        fetched, and its copy here."""
+        _, ex = self._restore_pair(self.host_b)
+        payload = b"x" * 4096
+
+        async def fetched(_remote, local):
+            """The source's archive, on the core."""
+            Path(local).write_bytes(payload)
+
+        src = self._transport()
+        src.download_file.side_effect = fetched
+        own = self._transport(free=room_needed(len(payload), copies=1) - 1)
+        with self._patch_source_transport(src), self.assertRaisesRegex(
+            RuntimeError, "Not enough free disk",
+        ):
+            asyncio.run(ex.before_execute(own))
+        own.upload_file.assert_not_called()
+        runs = [c.args[0] for c in own.run.await_args_list]
+        self.assertIn(disks_command(ex._job_dir()), runs)
+        # Its size is the core's copy's: nothing is asked of this host.
+        self.assertFalse([r for r in runs if r.startswith("stat ")])
+        own = self._transport(free=room_needed(len(payload), copies=1))
+        with self._patch_source_transport(src):
+            asyncio.run(ex.before_execute(own))
+        own.upload_file.assert_awaited_once()
 
     def test_same_host_transfers_nothing(self):
         _, ex = self._restore_pair(self.host_a)
