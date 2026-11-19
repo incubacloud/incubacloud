@@ -7,6 +7,11 @@ Both are written here and both are read back; a job that cannot confirm
 them fails, and nothing is recorded. The proxy is never restarted: its
 file provider reloads the document on its own.
 
+A host that was never hardened has no firewall of ours: no ruleset for
+the set to live in and, on a minimal image, no ``nft``. There the list
+is Traefik's alone and the firewall is left as it is; the hardening,
+when it runs, renders the set from the list this job recorded.
+
 Then each direct name the host publishes is probed from the host itself
 (``direct_probe.sh``), and the outcome moves the name's state
 (``cloud.settings._direct_probe_apply``).
@@ -83,9 +88,18 @@ class SyncDirectPathExecutor(AbstractSSHExecutor):
             f"{'y' if len(self._peers) == 1 else 'ies'}, "
             f"{len(self._names)} direct name(s) to probe."
         )
+        if not host.hardened:
+            self._sys(
+                f"{host.name} is not hardened: it has no firewall of ours, so "
+                "Traefik alone admits the list. Hardening the host adds it "
+                "to the firewall."
+            )
 
     def get_commands(self):
-        """Install the document, apply the list, read it back, probe."""
+        """Install the document, apply the list, read it back, probe.
+
+        The list goes to the firewall only on a hardened host.
+        """
         host = self._host()
         port = str(host.direct_port_shipped)
         commands = [
@@ -94,13 +108,14 @@ class SyncDirectPathExecutor(AbstractSSHExecutor):
                 install_direct_yml_command(self._job_path(_STAGED)),
                 {"stop_on_failure": True},
             ),
-            (
+        ]
+        if host.hardened:
+            commands.append((
                 _APPLY,
                 self.run_script("direct_allowlist.sh", ["set", port, *self._peers]),
                 {"stop_on_failure": True},
-            ),
-            (_READ_BACK, f"cat {DIRECT_DYNAMIC_FILE}"),
-        ]
+            ))
+        commands.append((_READ_BACK, f"cat {DIRECT_DYNAMIC_FILE}"))
         for name in self._names:
             cacert = ["--cacert", name["ca_path"]] if name.get("ca_path") else []
             commands.append((
@@ -127,7 +142,8 @@ class SyncDirectPathExecutor(AbstractSSHExecutor):
             )
         except ValueError:
             same = False
-        if not same:
+        # A host never hardened is not given the list in nftables.
+        if not same and self._host().hardened:
             errors.append(
                 "The direct list nftables holds is not the one this job sent."
             )
