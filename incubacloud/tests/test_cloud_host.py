@@ -1837,7 +1837,7 @@ class TestHostHardeningRoutes(TestCloudDeleteHostRoute):
             return_value=answer,
         ) as asked, patch.object(
             CloudHost, "_peek_known_host_key", autospec=True,
-            return_value=dict(self.PEEK),
+            return_value=self.PEEK.copy(),
         ) as peeked:
             untrusted = self._call(
                 "cloud_preflight_host_hardening",
@@ -1855,7 +1855,7 @@ class TestHostHardeningRoutes(TestCloudDeleteHostRoute):
         # Untrusted, the dialog is given the key to compare instead, with
         # the one trusted before, which it says the key differs from.
         self.assertEqual(
-            untrusted["presented_key"], dict(self.PEEK, error=""),
+            untrusted["presented_key"], self.PEEK | {"error": ""},
         )
         self.assertNotIn("hardening_support", plain)
         self.assertNotIn("presented_key", plain)
@@ -1873,14 +1873,14 @@ class TestHostHardeningRoutes(TestCloudDeleteHostRoute):
             CloudHost, "_hardening_support", autospec=True,
         ) as asked, patch.object(
             CloudHost, "_peek_known_host_key", autospec=True,
-            return_value=dict(self.PEEK),
+            return_value=self.PEEK.copy(),
         ):
             data = self._call(
                 "cloud_preflight_host_hardening",
                 host_id=self.host.id, check_system=True, peek_key=True,
             )
         self.assertTrue(data["has_known_hosts_key"])
-        self.assertEqual(data["presented_key"], dict(self.PEEK, error=""))
+        self.assertEqual(data["presented_key"], self.PEEK | {"error": ""})
         self.assertNotIn("hardening_support", data)
         asked.assert_not_called()
 
@@ -1898,7 +1898,7 @@ class TestHostHardeningRoutes(TestCloudDeleteHostRoute):
             return_value={"state": "key_refused", "system": "", "reason": ""},
         ) as probed, patch.object(
             CloudHost, "_peek_known_host_key", autospec=True,
-            return_value=dict(self.PEEK),
+            return_value=self.PEEK.copy(),
         ):
             data = self._call(
                 "cloud_preflight_host_hardening",
@@ -1907,7 +1907,7 @@ class TestHostHardeningRoutes(TestCloudDeleteHostRoute):
         probed.assert_called_once()
         self.assertFalse(data["has_known_hosts_key"])
         self.assertNotIn("hardening_support", data)
-        self.assertEqual(data["presented_key"], dict(self.PEEK, error=""))
+        self.assertEqual(data["presented_key"], self.PEEK | {"error": ""})
 
     def test_preflight_says_why_the_key_could_not_be_read(self):
         self.host.sudo().write({

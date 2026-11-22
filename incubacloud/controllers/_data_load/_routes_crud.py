@@ -1290,7 +1290,7 @@ class CrudMixin:
         # sudo: the endpoint and the key fields are read as the trust
         # route reads them, behind the same manager gate.
         try:
-            return dict(host.sudo()._peek_known_host_key(), error='')
+            return host.sudo()._peek_known_host_key() | {'error': ''}
         except Exception as exc:  # noqa: BLE001 — said in the dialog
             _logger.info(
                 "preflight: the SSH key of host %s could not be read: %s",
