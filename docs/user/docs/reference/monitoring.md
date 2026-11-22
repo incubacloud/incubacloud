@@ -99,7 +99,7 @@ compete with Odoo for resources. A server shared with Odoo instances the
 panel manages also works. The server where the panel itself runs is not
 supported.
 
-Add the server to the panel like any other, run **Prepare server** on it, then
+Add the server to the panel like any other, run Full Setup on it, then
 enable observability against it. The central installs no proxy of its
 own: when you publish it under a public name, it uses the one that Full
 Setup leaves on every managed server, so a server that has not been

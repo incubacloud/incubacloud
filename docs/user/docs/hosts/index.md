@@ -15,7 +15,7 @@ your own VPS or order one through the platform.
 
 ## What we install
 
-Once a host is registered and you run **Prepare server**, we deploy:
+Once a host is registered and you run **Full Setup**, we deploy:
 
 - **Docker + docker-compose** (if missing).
 - **Traefik** as the network proxy. It terminates HTTPS and routes traffic to
@@ -72,7 +72,7 @@ the full chain and its private key, then save.
   expires and who issued it. The key is never shown again; leave its box empty
   to keep it, or clear the certificate to remove both.
 - Saving marks the host's configuration as not deployed. **Push Trusted Proxy
-  Settings** (or **Prepare server**) ships it to the host.
+  Settings** (or **Full Setup**) ships it to the host.
 
 On the hosted service the platform supplies the origin certificate to its own
 hosts behind the CDN; a certificate set on a host here takes precedence over it.
@@ -84,7 +84,7 @@ hosts behind the CDN; a certificate set on a host here takes precedence over it.
 with. It is there for the things a panel does not cover: looking at the disk,
 the Docker daemon or a system service.
 
-- **Who can** — Administrators only, the same role that can prepare
+- **Who can** — Administrators only, the same role that can run Full Setup on
   the host. A Developer keeps the terminal of each instance, which stays inside
   its container.
 - **What is recorded** — who opened it, when, from which address and browser,
@@ -102,7 +102,6 @@ Everything you run there affects the whole server and every instance on it.
 
 - [Connect your own VPS](connect.md)
 - [Order a VPS through the platform](hire.md)
-- Prepare a host: hardening, then Full Setup (Host detail → Prepare server)
 - Check host health (Host detail → Check)
 - Whitelist external domains that may proxy through (Host detail → Whitelist).
   This is also the list a new staging on this host starts with — each staging
