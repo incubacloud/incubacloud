@@ -18,6 +18,7 @@ from odoo.addons.incubacloud.models.purge_archived_executor import (
     SFTP_KNOWN_HOSTS_NAME,
 )
 
+from .test_backup_secrets_for_server import _unreadable
 from .test_purge_archived import _ArchivedPurgeBase
 
 
@@ -80,3 +81,21 @@ class TestArchivedSftpPurge(_ArchivedPurgeBase):
             with self.assertRaises(UserError):
                 asyncio.run(executor.before_execute(None))
         upload.assert_not_awaited()
+
+    def test_an_unreadable_key_deletes_nothing(self):
+        """A key no Fernet key opens asks for a new key, as a build does."""
+        executor = self._job_executor()
+        with _unreadable(self.sftp, "sftp_private_key"), \
+                self.assertRaisesRegex(
+                    UserError,
+                    "The SFTP key of the backup destination pa-sftp cannot be "
+                    "read. Generate a new one",
+                ):
+            executor._sftp_files()
+
+    def test_an_untrusted_server_key_deletes_nothing(self):
+        """Without a trusted server key the purge asks to confirm it."""
+        executor = self._job_executor()
+        self.sftp.sudo().sftp_known_hosts = False
+        with self.assertRaisesRegex(UserError, "Confirm the SFTP server's key"):
+            executor._sftp_files()

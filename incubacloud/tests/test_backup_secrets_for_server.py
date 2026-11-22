@@ -14,8 +14,9 @@ import asyncssh
 
 from odoo.exceptions import UserError
 from odoo.tests.common import TransactionCase
+from odoo.tools import SQL
 
-from odoo.addons.incubacloud.models import ssh_host_keys
+from odoo.addons.incubacloud.models import encrypted_char, ssh_host_keys
 from odoo.addons.incubacloud.models.cloud_backup_backend import (
     BackupServerSecrets,
 )
@@ -27,6 +28,33 @@ from odoo.addons.incubacloud.models.rebuild_instance_executor import (
 )
 
 from .test_purge_archived import _ArchivedPurgeBase
+
+#: A password the server accepts, of characters compose reads as written.
+_PASSWORD = "Secret-pass 94"
+
+
+@contextmanager
+def _unreadable(record, field_name):
+    """Leave *record*'s secret *field_name* unreadable while inside.
+
+    Writes a ciphertext no key opens, as a restore from another
+    environment leaves, with SQL: the ORM would encrypt it again. The
+    operator's alert a failed read raises is patched out.
+
+    :param record: the record whose secret is spoiled
+    :param field_name: the name of an encrypted field of *record*
+    :return: the patched alert, for the reads that failed
+    """
+    record.env.cr.execute(SQL(
+        "UPDATE %s SET %s = %s WHERE id = %s",
+        SQL.identifier(record._table), SQL.identifier(field_name),
+        "enc:garbage", record.id,
+    ))
+    record.invalidate_recordset([field_name])
+    with patch.object(
+        encrypted_char, "_alert_unreadable", autospec=True,
+    ) as alert:
+        yield alert
 
 
 class _SecretsCase(TransactionCase):
@@ -75,6 +103,31 @@ class _SecretsCase(TransactionCase):
         executor._host_cpus = 0
         return executor
 
+    def _password_destination(self):
+        """Create an SFTP destination that logs in with a password.
+
+        Its server key is trusted, on the port the instance's path names.
+
+        :return: the ``cloud.backup.backend``
+        """
+        backend = self.env["cloud.backup.backend"].create({
+            "name": "secrets-sftp-pw",
+            "backend_type": "sftp",
+            "sftp_host": "backup.example.com",
+            "sftp_port": 23,
+            "sftp_user": "u1",
+            "sftp_path": "backups",
+            "sftp_auth_method": "password",
+            "sftp_password": _PASSWORD,
+        })
+        server_key = asyncssh.generate_private_key("ssh-ed25519")
+        backend.sudo().write({
+            "sftp_known_hosts": ssh_host_keys.known_hosts_line(
+                "backup.example.com", 23, server_key,
+            ),
+        })
+        return backend
+
     @contextmanager
     def _refused(self):
         """Have the recipient hook refuse every instance, as a module would.
@@ -98,6 +151,22 @@ class TestTheOneMethod(_SecretsCase):
         self.assertEqual(keys.endpoint_url, "https://s3.example.net")
         self.assertEqual(keys.passphrase, "pp-sec")
         self.assertEqual(keys.sftp_private_key, "")
+
+    def test_it_gives_the_sftp_password(self):
+        """A password destination gives its password and no key."""
+        keys = self._password_destination()._secrets_for_server(self.instance)
+        self.assertEqual(keys.sftp_password, _PASSWORD)
+        self.assertEqual(keys.sftp_private_key, "")
+        self.assertTrue(keys.sftp_known_hosts)
+
+    def test_an_unreadable_password_is_empty(self):
+        """The callers refuse an empty password in their own words."""
+        backend = self._password_destination()
+        with _unreadable(backend, "sftp_password") as alert:
+            keys = backend._secrets_for_server(self.instance)
+        self.assertEqual(keys.sftp_password, "")
+        self.assertTrue(keys.sftp_known_hosts)
+        alert.assert_called()
 
     def test_no_destination_gives_nothing(self):
         keys = self.env["cloud.backup.backend"].browse()._secrets_for_server(
@@ -185,6 +254,25 @@ class TestSftpKeyFiles(_SecretsCase):
         self.assertTrue(self.instance._backup_sftp_files())
         with self._refused(), self.assertRaisesRegex(UserError, "refused by the hook"):
             self.instance._backup_sftp_files()
+
+
+class TestSftpPasswordFiles(_SecretsCase):
+
+    def setUp(self):
+        super().setUp()
+        self.instance.backup_backend_id = self._password_destination()
+
+    def test_the_password_files_are_refused(self):
+        """The server key's files and ``backup.env``'s password ask it too."""
+        self.assertTrue(self.instance._backup_sftp_files())
+        self.assertIn(
+            f"BACKEND_PASSWORD={_PASSWORD}\n",
+            self._executor()._backup_env_content(),
+        )
+        with self._refused(), self.assertRaisesRegex(UserError, "refused by the hook"):
+            self.instance._backup_sftp_files()
+        with self._refused(), self.assertRaisesRegex(UserError, "refused by the hook"):
+            self._executor()._backup_env_content()
 
 
 class TestArchivedPurgeAsksIt(_ArchivedPurgeBase):

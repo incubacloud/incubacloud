@@ -50,6 +50,28 @@ write, and refuse what it cannot take, saying why.
   where it lies; from another server, it is measured before it is sent
   there, so an archive the disk cannot take is no longer uploaded and
   unpacked until the disk fills.
+- **The direct port of a server that was never hardened is kept by
+  Traefik alone, and its list no longer fails every hour.** The list goes
+  into the firewall the hardening sets up (`nftables`); a server set up
+  without the hardening has no such ruleset and, started from a minimal
+  Debian 13 image, no `nft`. The direct list's sync failed there at its
+  firewall step, was queued again every hour and raised *direct list
+  behind* after half an hour, and Full Setup, when the port was taken
+  away, warned of firewall rules it could not remove. On such a server
+  both now leave the firewall alone: the sync applies and checks the list
+  in Traefik, probes the direct names and says why, and hardening the
+  server later puts the list in its firewall too. A hardened server works
+  as before.
+- **A wrong password for `sudo -i` on Ubuntu 26.04 is counted.** sudo-rs
+  writes it as PAM's line of the service `sudo-i`, not `sudo`, and the
+  agents counted only the latter, so a refused `sudo -i` was missing from
+  the refused sudo count. Both count now; the command line of a
+  `sudo -i` that ran was already read.
+- **A host card's long name breaks after its dots first,** between its
+  labels, and a tag with a very long name wraps inside the card.
+- **Deleting an archived copy on SFTP names an unreadable key.** When the
+  destination's key cannot be read, the purge says so and asks for a new
+  one, as a build does, instead of asking to confirm the server's key.
 
 ### Documentation
 
