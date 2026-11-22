@@ -470,9 +470,14 @@ class TestTheCopierSecretsAreStagedPrivately(_StagingCase):
     def test_the_steps_still_read_them_where_they_were_staged(self):
         """Copier reads the answers, a step moves backup.env into the
         instance, another deletes the answers and the copier settings
-        file a series may have: the staged paths."""
+        file a series may have: the staged paths. With backups on: without
+        them the step removes the file instead."""
         executor = self._executor(DeployInstanceExecutor, "deploy_instance")
-        commands = dict(item[:2] for item in executor.get_commands())
+        with patch.object(
+            DeployInstanceExecutor, "_backup_enabled", autospec=True,
+            return_value=True,
+        ):
+            commands = dict(item[:2] for item in executor.get_commands())
         answers, backup = executor._tmp("answers.yml"), executor._tmp("backup.env")
         self.assertIn(f" {answers} ", commands["Deploy with copier"])
         self.assertIn(f"f={backup};", commands["Write backup.env"])

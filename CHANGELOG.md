@@ -8,9 +8,85 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [1.0.240] — unreleased
 
-A download from the backup store, a staging's manual backup and a restore
-from a clone, a refresh or a move measure the server's disk before they
-write, and refuse what it cannot take, saying why.
+One Prepare server button on the host page trusts a new server's key after
+showing it, hardens the server and runs its Full Setup where it needs one,
+and a degraded host says why and what to do. A backup destination's keys
+reach a server through one method, and where the backups go is called a
+backup destination everywhere. A download from the backup store, a
+staging's manual backup and a restore from a clone, a refresh or a move
+measure the server's disk before they write. The direct list of a server
+never hardened no longer fails every hour, and a wrong password for
+`sudo -i` on Ubuntu 26.04 is counted.
+
+The update has no data migration and adds no column.
+
+### Security
+
+- **A backup destination's keys reach a server through one method.**
+  The backup service's `backup.env` and copier answers, the SFTP key files
+  and password, the recovery agent's `pitr.env`, and the purges of an
+  archived copy and of a recovery archive switched off all ask
+  `cloud.backup.backend._secrets_for_server(instance)`. A module that ties
+  destinations to owners refuses there what it must
+  (`_check_secrets_recipient`).
+- **No backup keys left on a production without backups.** A deploy or
+  rebuild of a production whose backups are off removes the
+  `.docker/backup.env` an earlier build left, as it strips the service.
+- **No SSH key is trusted unseen.** Trust SSH Key and Re-trust Key open
+  the Prepare server dialog at its trust step, which shows the key the
+  server presents (the key exchange alone, no credential sent) and trusts
+  that key only (`/cloud/trust_host_key` with `expected_fingerprint`);
+  a key that changed in the meantime is refused and shown, and one that
+  differs from the key trusted before says so.
+
+### Added
+
+- **Prepare server.** The host page's action bar has one filled button,
+  Prepare server, and Check as the read-only diagnosis beside it. Its
+  dialog starts, on a server whose key is not trusted yet, by showing the
+  key to compare with the provider's; then it checks the system and the
+  login (`check_system`, the hardening preflight's list) and offers
+  "Harden the server", ticked by default and turned off with the reason
+  where the system or the login cannot take it. Ticked, it queues the
+  hardening and Full Setup as one chain; on a server already prepared
+  (compatible, proxy deployed, no configuration left to ship, direct port
+  published as saved) it re-applies the hardening alone and does not
+  restart the proxy, and says so. Where Full Setup runs, the dialog says
+  that restarting the proxy cuts the running instances for a few seconds.
+  `/cloud/apply_host_hardening` follows the same rule whoever asks, the
+  MCP included. `cloud.host._hardening_before_full_setup_reason`, empty in
+  core, lets a module that hardens before a Full Setup queued alone say
+  why. The alerts and job logs that named the old buttons name Prepare
+  server.
+- **A degraded host says why.** An amber band under the host page's
+  header has one line per cause (short of disk, with the GB free and
+  needed, or short of tools, naming them) with Docker Prune or Prepare
+  server beside it, and the hosts list's Degraded pill names the cause on
+  hover, or under the pill on touch and narrow screens. The causes are
+  read from the open alerts (`cloud.host._degraded_causes`), nothing is
+  stored; `/cloud/get_host` and `/cloud/get_hosts` serve them.
+- **A recovery archive can adopt another destination.**
+  `cloud.instance._pitr_adopt_destination()` records the prefix and
+  destination the instance resolves to now, without `pitr_prefix_changed`,
+  and starts the window from nothing; it returns the prefix it left, for the
+  caller that empties it.
+- **Instances without backups on purpose are not flagged.**
+  `cloud.instance._backup_expected()`, True by default, lets a module say
+  which production instances run without backups by design; the daily
+  "production instance has no backup backend" check leaves those out and
+  resolves their alert.
+
+### Changed
+
+- **One name for where the backups go.** Screens, messages, emails, crons
+  and help texts say *backup destination* (Spanish *destino de copias*)
+  where some said *backup backend*, *backend*, *destino de copia* or
+  *destino de backup*: the list's **New destination** button, the form's
+  default name and delete dialog, the instance's selector, the usage alert
+  email and its subject, the errors of the destination routes and of a
+  restore without one, the daily alerts and the continuous-recovery card.
+  The user guide follows. Model, field, route and MCP tool names are
+  unchanged.
 
 ### Fixed
 
@@ -46,11 +122,20 @@ write, and refuse what it cannot take, saying why.
   in Traefik, probes the direct names and says why, and hardening the
   server later puts the list in its firewall too. A hardened server works
   as before.
+- **A wrong password for `sudo -i` on Ubuntu 26.04 is counted.** sudo-rs
+  writes it as PAM's line of the service `sudo-i`, not `sudo`, and the
+  agents counted only the latter, so a refused `sudo -i` was missing from
+  the refused sudo count. Both count now; the command line of a
+  `sudo -i` that ran was already read.
+- **A host card's long name breaks after its dots first,** between its
+  labels, and a tag with a very long name wraps inside the card.
 
 ### Documentation
 
 - RB-19 says that a download from the backup store, a staging's manual
   backup and a restore from a handoff measure the disk too.
+- The runbooks, the observability notes and the API notes name Prepare
+  server where they named Apply Hardening or Full Setup.
 
 ## [1.0.239] — unreleased
 
@@ -289,11 +374,6 @@ recreates the bot only when it is missing.
 
 ### Fixed
 
-- **A wrong password for `sudo -i` on Ubuntu 26.04 is counted.** sudo-rs
-  writes it as PAM's line of the service `sudo-i`, not `sudo`, and the
-  agents counted only the latter, so a refused `sudo -i` was missing from
-  the refused sudo count. Both count now; the command line of a
-  `sudo -i` that ran was already read.
 - **Every line of Monitoring's Load per core names its server.** The
   fleet's load is the 15-minute load divided by the cores, matched on the
   account and the server's id, and a division matched on some labels keeps
@@ -349,9 +429,7 @@ recreates the bot only when it is missing.
   grew wider than the card and the badge stuck out past its right edge,
   at any screen width. The whole name now wraps onto more lines, the badge
   keeps its size at the top right of the card, and an address or a region
-  with no spaces on the line below breaks the same way. A name breaks
-  after its dots first, between its labels, and a tag with a very long name
-  wraps inside the card.
+  with no spaces on the line below breaks the same way.
 
 - **A long name with no spaces no longer pushes a badge or a button out of
   its place on three more screens.** On the backup destinations list the

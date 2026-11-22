@@ -12,10 +12,10 @@
 
                     <!-- Breadcrumb -->
                     <div class="rl-crumb">
-                        <a t-on-click="goBack">Backup Destinations</a>
+                        <a t-on-click="goBack">Backup destinations</a>
                         <span class="rl-sep">/</span>
                         <span class="rl-cur">
-                            <t t-if="isNew">New Backup Destination</t>
+                            <t t-if="isNew">New backup destination</t>
                             <t t-else="" t-esc="state.backend.name" />
                         </span>
                     </div>
@@ -24,7 +24,7 @@
                     <div class="rl-phead">
                         <div class="rl-htext ic-detail-title">
                             <h1 class="rl-ptitle">
-                                <t t-if="isNew">New Backup Destination</t>
+                                <t t-if="isNew">New backup destination</t>
                                 <t t-else="" t-esc="state.backend.name" />
                             </h1>
                         </div>
@@ -36,7 +36,7 @@
                                 <button
                   class="rl-iconbtn danger"
                   title="Delete"
-                  aria-label="Delete backup destination"
+                  aria-label="Delete destination"
                   t-att-disabled="state.deleting"
                   t-on-click="deleteBackend"
                 >
@@ -715,7 +715,7 @@
                                 <t t-if="isNew">Creating…</t>
                             </t>
                             <t t-else="">
-                                <t t-if="isNew">Create Destination</t>
+                                <t t-if="isNew">Create destination</t>
                             </t>
                         </button>
                     </div>
@@ -730,7 +730,7 @@
             <t t-elif="state.error">
                 <div class="ic-detail-error-state" role="alert">
                     <p t-esc="state.error" />
-                    <button t-on-click="goBack">← Back to Backup Destinations</button>
+                    <button t-on-click="goBack">← Back to Backup destinations</button>
                 </div>
             </t>
 

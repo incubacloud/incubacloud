@@ -815,14 +815,13 @@ class PitrPurgeExecutor(_PitrExecutor):
         since = inst._backup_purge_since(prefix)
         if since:
             lines.append(env_line("PURGE_SINCE", since))
-        if backend.s3_access_key_id:
-            lines.append(env_line("AWS_ACCESS_KEY_ID", backend.s3_access_key_id))
-        if backend.s3_secret_access_key:
-            lines.append(
-                env_line("AWS_SECRET_ACCESS_KEY", backend.s3_secret_access_key)
-            )
-        if backend.s3_endpoint_url:
-            lines.append(env_line("AWS_ENDPOINT_URL", backend.s3_endpoint_url))
+        keys = backend._secrets_for_server(inst)
+        if keys.access_key_id:
+            lines.append(env_line("AWS_ACCESS_KEY_ID", keys.access_key_id))
+        if keys.secret_access_key:
+            lines.append(env_line("AWS_SECRET_ACCESS_KEY", keys.secret_access_key))
+        if keys.endpoint_url:
+            lines.append(env_line("AWS_ENDPOINT_URL", keys.endpoint_url))
         if backend.s3_region:
             lines.append(env_line("AWS_DEFAULT_REGION", backend.s3_region))
         return "\n".join(lines) + "\n"

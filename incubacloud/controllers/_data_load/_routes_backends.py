@@ -135,7 +135,7 @@ class BackendsMixin:
         self._sec()._check_can_manage_settings()
         b = request.env["cloud.backup.backend"].browse(backend_id)
         if not b.exists():
-            return {"ok": False, "error": _("Backend not found")}
+            return {"ok": False, "error": _("Destination not found")}
         return {
             "id": b.id,
             "name": b.name,
@@ -201,7 +201,7 @@ class BackendsMixin:
         self._sec()._check_can_manage_settings()
         b = request.env["cloud.backup.backend"].browse(backend_id)
         if not b.exists():
-            return {"ok": False, "error": _("Backend not found")}
+            return {"ok": False, "error": _("Destination not found")}
         safe = {k: v for k, v in vals.items() if k in self._BACKUP_BACKEND_ALLOWED}
         b.write(safe)
         # Writing the retention owner confirms it (see the model's write):
@@ -243,7 +243,7 @@ class BackendsMixin:
         self._sec()._check_can_manage_settings()
         b = request.env["cloud.backup.backend"].browse(backend_id)
         if not b.exists():
-            return None, {"ok": False, "error": _("Backend not found")}
+            return None, {"ok": False, "error": _("Destination not found")}
         if b.backend_type != "sftp":
             return None, {
                 "ok": False, "error": _("This destination is not SFTP."),
@@ -300,7 +300,7 @@ class BackendsMixin:
         self._sec()._check_can_manage_settings()
         b = request.env["cloud.backup.backend"].browse(backend_id)
         if not b.exists():
-            return {"ok": False, "error": _("Backend not found")}
+            return {"ok": False, "error": _("Destination not found")}
         b._sftp_regenerate_key()
         return {"ok": True, "sftp_public_key": b.sftp_public_key or ""}
 
@@ -309,7 +309,7 @@ class BackendsMixin:
         self._sec()._check_can_manage_settings()
         b = request.env["cloud.backup.backend"].browse(backend_id)
         if not b.exists():
-            return {"ok": False, "error": _("Backend not found")}
+            return {"ok": False, "error": _("Destination not found")}
         # Every route an instance can reach this backend by, not just the
         # direct assignment: a project default and the global default are
         # backends too, and archived instances still have chains in the
@@ -343,7 +343,7 @@ class BackendsMixin:
         if blockers["is_global_default"]:
             reasons.append(
                 _(
-                    "It is the global default backend, inherited by every "
+                    "It is the global default destination, inherited by every "
                     "instance without an assignment of its own."
                 )
             )
@@ -351,9 +351,9 @@ class BackendsMixin:
             return {
                 "ok": False,
                 "error": _(
-                    "Cannot delete: this backend is still the backup "
-                    "destination for existing records. %(reasons)s Clear "
-                    "those assignments first. Deleting the backend does "
+                    "Cannot delete: this destination is still assigned to "
+                    "existing records. %(reasons)s Clear "
+                    "those assignments first. Deleting the destination does "
                     "not delete the backups it holds — it only makes them "
                     "unreachable from the panel.",
                     reasons=" ".join(reasons),
@@ -376,7 +376,7 @@ class BackendsMixin:
         self._sec()._check_can_manage_settings()
         b = request.env["cloud.backup.backend"].browse(backend_id)
         if not b.exists():
-            return {"ok": False, "error": _("Backend not found.")}
+            return {"ok": False, "error": _("Destination not found.")}
         if b.backend_type == "sftp":
             limited = self._sftp_rate_limited()
             if limited:
@@ -450,7 +450,7 @@ class BackendsMixin:
                 "error": _("S3 error %(code)s: %(msg)s") % {"code": code, "msg": msg},
             }
         except Exception as exc:
-            return safe_error_response(exc, _("Backend connection test failed"))
+            return safe_error_response(exc, _("Destination connection test failed"))
 
     def _sftp_failure(self, b, exc):
         """Say why the panel could not use an SFTP destination.
@@ -518,7 +518,7 @@ class BackendsMixin:
         self._sec()._check_can_manage_settings()
         b = request.env["cloud.backup.backend"].browse(backend_id)
         if not b.exists():
-            return {"ok": False, "error": _("Backend not found.")}
+            return {"ok": False, "error": _("Destination not found.")}
         if b.backend_type == "sftp":
             limited = self._sftp_rate_limited()
             if limited:
@@ -538,7 +538,7 @@ class BackendsMixin:
         if not b.s3_bucket or not b.s3_access_key_id:
             return {
                 "ok": False,
-                "error": _("Backend is missing bucket or credentials."),
+                "error": _("The destination is missing its bucket or credentials."),
             }
         try:
             b.sudo()._measure_usage()

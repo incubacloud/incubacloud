@@ -6,8 +6,8 @@ run the schedule and the encryption.
 
 ## How it works
 
-1. You register a **backup backend** (your S3 bucket or SFTP server, its access, and a passphrase).
-2. You attach the backend to a project (or set it as the global default).
+1. You register a **backup destination** (your S3 bucket or SFTP server, its access, and a passphrase).
+2. You attach the destination to a project (or set it as the global default).
 3. The platform runs a nightly backup on every production instance and
    uploads the encrypted bundle to your bucket.
 4. Manual backups are available any time from the instance detail.
@@ -17,8 +17,7 @@ in an encrypted archive.
 
 ## Backup destinations
 
-A destination (a *backup backend*) is a bucket or an SFTP server, and the way
-in. A production instance cannot be deployed without one.
+A backup destination is a bucket or an SFTP server, and the way in. A production instance cannot be deployed without one.
 
 ### S3-compatible storage or SFTP
 
@@ -38,7 +37,7 @@ the hosts and from the panel**.
 2. Create a key that can **list the bucket, and read, write and delete
    objects** in it: backups write, the panel lists, the retention and the end
    of an instance delete.
-3. In the panel, **Backup Destinations → New Backend**: a **Name** on the
+3. In the panel, **Backup destinations → New destination**: a **Name** on the
    **General** tab, then the **Storage** tab:
 
     | Field | What to put |
@@ -90,6 +89,11 @@ Choose the destination on an instance, on its project, or for every production
 instance in **Settings → General → Default backup destination**. An instance
 uses its own if it has one, else its project's, else the default.
 
+If the instances on a panel belong to different customers, keep each
+customer's copies out of the others' reach: every host whose instances back up
+to a destination holds its keys, so give each customer a destination of its
+own, with keys that reach only its bucket.
+
 ## SFTP
 
 An SFTP destination is a folder on a server you reach over SSH: a storage
@@ -100,7 +104,7 @@ key is refused.
 
 ### Create one
 
-1. **Backup Destinations → New Backend**: a **Name** and the type **SFTP** on
+1. **Backup destinations → New destination**: a **Name** and the type **SFTP** on
    the **General** tab, then the **Storage** tab:
 
     | Field | What to put |
@@ -110,7 +114,7 @@ key is refused.
     | **User** | The SFTP user, for instance `backups`. |
     | **Folder** | Under the user's home, `backups` by default; start with `/` for an absolute path. Each instance writes under `<folder>/<project folder>/<instance>/`. |
 
-2. **Create Destination**. The **Keys** block now shows the public key, as a
+2. **Create destination**. The **Keys** block now shows the public key, as a
    line for `authorized_keys`. Add it to the user's `~/.ssh/authorized_keys`
    on the server (**Copy** puts it on the clipboard). The line starts with
    `restrict`, which keeps the key to file transfers; leave it out if your
@@ -155,7 +159,7 @@ only holds encrypted files.
 
 ## How long backups are kept
 
-Every backup backend has a **retention period** (under **Advanced** on its
+Every backup destination has a **retention period** (under **Advanced** on its
 **General** tab) — 3 months unless you change it (`30D`, `3M`, `1Y`…) — and a
 **Who deletes old backups** setting, which says who removes the backups older
 than that:
@@ -175,7 +179,7 @@ into the same bucket, and expires under the same rules.
     30 on Professional, Business and Agency, none on Free — are for the backups
     we take of your **control plane**, the panel at
     `<subdomain>.incubacloud.io`. They do not change how long your instances'
-    backups are kept: that is always the retention of their backend.
+    backups are kept: that is always the retention of their destination.
 
 ## What happens to backups when an instance ends
 
@@ -199,13 +203,13 @@ project's Archived tab — and it stays until you revive the instance or delete 
     Both deleting an instance and deleting an archived one destroy the objects
     in your bucket. Download a backup first if you might need the data.
 
-## Managed Backup Storage
+## Managed backup storage
 
 !!! info "IncubaCloud SaaS — paid add-on"
 
 If you'd rather not bring your own bucket, the platform can provision one for
 you: a dedicated bucket with its own scoped credentials, handed to you as a
-ready-to-use backup backend. Three tiers:
+ready-to-use backup destination. Three tiers:
 
 | Tier | Included storage | Monthly | Overage |
 | --- | --- | --- | --- |
@@ -230,7 +234,7 @@ you stay on your current tier and we tell you.
 
 ## Encryption
 
-Every backup is encrypted with the **passphrase** you set on the backend before
+Every backup is encrypted with the **passphrase** you set on the destination before
 it leaves the host. We don't store the passphrase in clear and we can't recover it.
 Treat it like a master key — store a copy in your password manager.
 
@@ -249,7 +253,7 @@ Treat it like a master key — store a copy in your password manager.
 ## What lives where
 
 - **Bucket** — your S3, encrypted bundles. We never see the raw data.
-- **IncubaCloud database** — backend metadata (endpoint, bucket, path).
+- **IncubaCloud database** — destination metadata (endpoint, bucket, path).
   Credentials are encrypted at rest with the panel's key
   (`INCUBACLOUD_SECRET_KEY` on a self-hosted panel).
 
@@ -258,6 +262,6 @@ Treat it like a master key — store a copy in your password manager.
 - [Set up a backup destination](#backup-destinations)
 - [Restore a backup](restore.md)
 - [Restore to any minute](any-minute.md) with continuous recovery
-- Receive an email when a backup completes (Backend detail → Notifications)
-- Override the project-level backend on a single instance
+- Receive an email when a backup completes (destination detail → Notifications)
+- Override the project-level destination on a single instance
   (Instance detail → Backups → Destination)

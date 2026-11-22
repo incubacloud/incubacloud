@@ -115,6 +115,6 @@ Turning it off and saving deletes both.
 
 ## Backup usage alerts
 
-Separately from these notifications, each backup backend can email a warning when
-bucket usage crosses a threshold (default 80%). Configure it on the backend
+Separately from these notifications, each backup destination can email a warning when
+bucket usage crosses a threshold (default 80%). Configure it on the destination
 detail page.

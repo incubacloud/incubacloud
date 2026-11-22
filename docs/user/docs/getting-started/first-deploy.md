@@ -16,7 +16,7 @@ log in real time.
       disabled. Deploy production, then use **Clone to Staging**, next to it
       in the project's side menu, for a staging with production's data.
     - **Production needs a backup destination.** Deploying one without any is
-      refused (*No backup backend configured for this instance*). Register a
+      refused (*No backup destination configured for this instance*). Register a
       destination first ([Backups](../backups/index.md#backup-destinations))
       and choose it on the instance, on its project, or for every production
       instance in **Settings → General → Default backup destination**.

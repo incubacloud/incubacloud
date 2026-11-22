@@ -2,6 +2,8 @@
 Tier 2 — ORM integration tests for cloud.instance.
 """
 
+from unittest.mock import patch
+
 from odoo.exceptions import UserError, ValidationError
 from odoo.tests.common import TransactionCase
 
@@ -901,3 +903,18 @@ class TestCronCheckProductionBackup(TransactionCase):
         inst.backup_backend_id = self.bb.id
         self.env["cloud.instance"].cron_check_production_backup()
         self.assertFalse(self._alert(inst))
+
+    def test_instance_without_backups_on_purpose_not_flagged(self):
+        """One a module says runs without backups is left out, its alert gone."""
+        inst = self._instance()
+        self.env["cloud.instance"].cron_check_production_backup()
+        self.assertTrue(self._alert(inst))
+        Instance = type(self.env["cloud.instance"])
+        with patch.object(
+            Instance, "_backup_expected", autospec=True, return_value=False
+        ):
+            self.env["cloud.instance"].cron_check_production_backup()
+        self.assertFalse(self._alert(inst))
+
+    def test_backup_expected_by_default(self):
+        self.assertTrue(self._instance()._backup_expected())

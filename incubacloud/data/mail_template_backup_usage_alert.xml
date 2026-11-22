@@ -13,15 +13,15 @@
         version set on the existing record.
     -->
     <record id="mail_template_backup_usage_alert" model="mail.template">
-        <field name="name">IncubaCloud: Backup backend approaching quota</field>
+        <field name="name">IncubaCloud: Backup destination approaching quota</field>
         <field name="model_id" ref="model_cloud_backup_backend"/>
-        <field name="subject">Backup storage at {{ ctx.get('backup_alert_pct_used') }}% — {{ object.name }}</field>
+        <field name="subject">Backup destination at {{ ctx.get('backup_alert_pct_used') }}% — {{ object.name }}</field>
         <field name="email_from">{{ object.email_from or user.email or user.company_id.email or '' }}</field>
         <field name="email_layout_xmlid">incubacloud.mail_layout</field>
         <field name="body_html" type="html">
 <div>
     <p>Hello,</p>
-    <p>The backup backend
+    <p>The backup destination
         <strong t-out="object.name"/>
         is currently at
         <strong><t t-out="ctx.get('backup_alert_pct_used')"/>%</strong>

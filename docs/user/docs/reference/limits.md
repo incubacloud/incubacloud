@@ -49,9 +49,9 @@ synchronously, or a query with no index behind it.
     The request was abandoned, not the job. Reload the page before repeating the
     operation: quite often it completed.
 
-## Where managed backups are stored
+## Where managed backup storage keeps the backups { #where-managed-backups-are-stored }
 
-If you use **Managed Backup Storage** (the paid add-on that provisions a bucket
+If you use **managed backup storage** (the paid add-on that provisions a bucket
 for you instead of you bringing your own), the bucket lives on **Cloudflare R2
 in the European Union** — the endpoint is `eu.r2.cloudflarestorage.com`, and the
 data does not leave that jurisdiction.
@@ -66,8 +66,8 @@ does not apply.
 
 Traffic to instances on the hosted service is proxied by **Cloudflare**, which
 therefore processes connection metadata (source address, hostname, request
-headers) on our behalf. Cloudflare also stores managed backup buckets, as
-described above.
+headers) on our behalf. Cloudflare also stores the buckets of managed backup
+storage, as described above.
 
 For the contractual side — the full list of the providers we rely on, and the
 data-protection terms that govern them — see the

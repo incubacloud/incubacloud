@@ -271,12 +271,9 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
         ))
 
         cmds += [
-            # 4. Overwrite backup.env with ours (adds AWS_ENDPOINT_URL).
-            (
-                "Write backup.env",
-                f"f={self._tmp('backup.env')};"
-                f" [ -f \"$f\" ] && mv \"$f\" {d}/.docker/backup.env || true",
-            ),
+            # 4. Overwrite backup.env with ours (adds AWS_ENDPOINT_URL), or
+            #    remove it without backups.
+            self._write_backup_env_step(d),
             *self._relay_oauth_file_step(d),
             *self._write_extra_env_step(d),
             # 4b. Write the panel's copy of the encryption key (merged

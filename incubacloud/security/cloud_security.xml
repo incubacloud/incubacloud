@@ -50,7 +50,7 @@
         <record id="group_cloud_manager" model="res.groups">
             <field name="name">Administrator</field>
             <field name="sequence">50</field>
-            <field name="comment">Full access: hosts, settings, GitHub, backup backends, delete production.</field>
+            <field name="comment">Full access: hosts, settings, GitHub, backup destinations, delete production.</field>
             <field name="privilege_id" ref="res_groups_privilege_cloud_security"/>
             <field name="implied_ids" eval="[(4, ref('group_cloud_developer'))]"/>
             <field name="user_ids" eval="[(4, ref('base.user_root')), (4, ref('base.user_admin'))]"/>

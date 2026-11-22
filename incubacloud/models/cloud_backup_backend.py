@@ -5,6 +5,7 @@ import ipaddress
 import logging
 import secrets
 import stat
+from collections import namedtuple
 from datetime import timedelta
 from urllib.parse import urlparse
 
@@ -78,6 +79,14 @@ _SFTP_LISTING_CAP = 10000
 _SFTP_OPERATION_TIMEOUT = 60
 
 
+#: What a server is given of a destination (``_secrets_for_server``).
+BackupServerSecrets = namedtuple(
+    "BackupServerSecrets",
+    "access_key_id secret_access_key endpoint_url passphrase "
+    "sftp_private_key sftp_known_hosts sftp_password",
+)
+
+
 class SftpUnreachable(Exception):
     """The panel could not reach or log in to an SFTP server.
 
@@ -94,7 +103,7 @@ _SFTP_IDENTITY_FIELDS = ("sftp_host", "sftp_port", "sftp_user")
 class CloudBackupBackend(models.Model):
     _name = "cloud.backup.backend"
     _inherit = ["cloud.security.mixin"]
-    _description = "Backup Backend"
+    _description = "Backup Destination"
 
     name = fields.Char(required=True)
     backend_type = fields.Selection(
@@ -1064,7 +1073,7 @@ class CloudBackupBackend(models.Model):
     alert_threshold_pct = fields.Integer(
         string="Alert Threshold (%)",
         default=0,
-        help="Per-backend override of the system-wide default alert "
+        help="Per-destination override of the system-wide default alert "
         "threshold. 0 = inherit from settings; -1 = disabled; "
         "1–100 = explicit percentage.",
     )
@@ -1089,15 +1098,15 @@ class CloudBackupBackend(models.Model):
         readonly=True,
         copy=False,
         help="Opaque id set by an external module that manages this "
-        "backend. Core does not interpret it. Empty for BYO backends.",
+        "destination. Core does not interpret it. Empty for BYO destinations.",
     )
     archived_until = fields.Datetime(
         string="Archived Until",
         readonly=True,
         copy=False,
-        help="When set, this backend is in retention period — the bucket "
+        help="When set, this destination is in retention period — the bucket "
         "still works for backup_download but new backups should not "
-        "be written here. The module that manages the backend unlinks "
+        "be written here. The module that manages the destination unlinks "
         "the record once the bucket has been purged.",
     )
 
@@ -1421,6 +1430,65 @@ class CloudBackupBackend(models.Model):
             snapshot.update({"auth": "password", "password": fingerprint[:16]})
         return snapshot
 
+    # ── What a server is given ─────────────────────────────────────────────
+
+    def _secrets_for_server(self, instance):
+        """Return the credentials of this destination a server of *instance* gets.
+
+        The one place they leave the panel for a server: the backup
+        service's ``backup.env`` and copier answers, the SFTP key files,
+        the recovery agent's ``pitr.env``, and the environments of the
+        purges of an archived copy and of a recovery archive switched off.
+        Each refusal fails the job before anything reaches the server.
+
+        Refused for what a module refuses (``_check_secrets_recipient``).
+
+        :param instance: the ``cloud.instance`` whose server is given them
+        :return: the S3 keys and endpoint, the passphrase, the SFTP key
+            files and the SFTP password, each ``""`` when the destination
+            has none or it cannot be read, all of them
+            on an empty recordset (no destination: nothing to give)
+        :rtype: BackupServerSecrets
+        :raise UserError: when the destination may not reach that server
+        """
+        if not self:
+            return BackupServerSecrets("", "", "", "", "", "", "")
+        self.ensure_one()
+        # sudo: the secret fields are restricted to managers; the callers
+        # are the platform's builds and purges.
+        backend = self.sudo()
+        backend._check_secrets_recipient(instance)
+        try:
+            sftp_key = backend.sftp_private_key or ""
+        except ValueError:
+            # Unreadable (another Fernet key): the SFTP callers refuse an
+            # empty key in their own words.
+            sftp_key = ""
+        try:
+            sftp_password = backend.sftp_password or ""
+        except ValueError:
+            sftp_password = ""
+        return BackupServerSecrets(
+            access_key_id=backend.s3_access_key_id or "",
+            secret_access_key=backend.s3_secret_access_key or "",
+            endpoint_url=backend.s3_endpoint_url or "",
+            passphrase=backend.passphrase or "",
+            sftp_private_key=sftp_key,
+            sftp_known_hosts=backend.sftp_known_hosts or "",
+            sftp_password=sftp_password,
+        )
+
+    def _check_secrets_recipient(self, instance):
+        """Hook: refuse to give this destination's credentials to *instance*.
+
+        Core gives them to any instance that resolves to the destination.
+        A module that ties destinations to their owners overrides it.
+
+        :param instance: the ``cloud.instance`` whose server would get them
+        :raise UserError: when it may not
+        """
+        self.ensure_one()
+
     # ── Effective alert threshold ──────────────────────────────────────────
 
     def _effective_alert_threshold(self):
@@ -1718,7 +1786,7 @@ class CloudBackupBackend(models.Model):
         for backend in undeclared:
             Alert.raise_alert(
                 self._RETENTION_ALERT_CODE,
-                f"Backup backend '{backend.display_name}' has an "
+                f"Backup destination '{backend.display_name}' has an "
                 f"unconfirmed retention policy — old backups may "
                 f"never be deleted. Open it and pick who deletes old "
                 f"backups (the backup service (Duplicity) / a lifecycle "
@@ -1792,7 +1860,7 @@ class CloudBackupBackend(models.Model):
             flagged += 1
             Alert.raise_alert(
                 self._MANAGED_UNUSED_ALERT_CODE,
-                f"Managed backup backend '{backend.display_name}' "
+                f"Managed backup destination '{backend.display_name}' "
                 f"is not assigned to any instance, project or the "
                 f"global default — it's being paid for and unused.",
                 key=backend._alert_key(),

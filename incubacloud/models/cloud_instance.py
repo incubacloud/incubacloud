@@ -862,7 +862,7 @@ class CloudInstance(models.Model):
     backup_backend_id = fields.Many2one(
         comodel_name="cloud.backup.backend",
         string="Backup Destination",
-        help="Backup backend for this instance. Overrides the project default.",  # noqa: E501
+        help="Backup destination for this instance. Overrides the project default.",  # noqa: E501
     )
     effective_backup_backend = fields.Many2one(
         comodel_name="cloud.backup.backend",
@@ -1453,6 +1453,7 @@ class CloudInstance(models.Model):
             "whitelisted_hosts_devel": [],
         }
         if has_backup and bb:
+            keys = bb._secrets_for_server(inst)
             answers.update(
                 {
                     "backup_dst": inst.instance_backup_dst or "",
@@ -1466,13 +1467,13 @@ class CloudInstance(models.Model):
                     "backup_smtp_report_success": bb.smtp_report_success,
                     "backup_deletion": bb.retention_owner == "cron",
                     "backup_tz": _yaml_dq_escape(bb.backup_tz or "UTC"),
-                    "backup_passphrase": bb.passphrase or "",
+                    "backup_passphrase": keys.passphrase,
                 }
             )
             if bb.backend_type == "s3":
                 answers.update({
-                    "backup_aws_access_key_id": bb.s3_access_key_id or "",
-                    "backup_aws_secret_access_key": bb.s3_secret_access_key or "",
+                    "backup_aws_access_key_id": keys.access_key_id,
+                    "backup_aws_secret_access_key": keys.secret_access_key,
                 })
         return answers
 
@@ -1887,9 +1888,9 @@ class CloudInstance(models.Model):
         if self.environment == "production" and not self.effective_backup_backend:
             raise UserError(
                 _(
-                    "No backup backend configured for this instance. "
+                    "No backup destination configured for this instance. "
                     "Set one at instance level, project level, or globally "
-                    "in Settings → General → Default Backup Backend."
+                    "in Settings → General → Default backup destination."
                 )
             )
 
@@ -1904,6 +1905,20 @@ class CloudInstance(models.Model):
         self.ensure_one()
         bb = self.effective_backup_backend
         return bool(bb and bb.backup_dst)
+
+    def _backup_expected(self):
+        """Whether this instance should have a backup destination at all.
+
+        Default: every production instance should, so the daily check
+        (:meth:`cron_check_production_backup`) alerts on one without.
+        Modules layered on top override it to leave out the instances
+        that run without backups on purpose; the check then neither
+        alerts on them nor keeps an earlier alert open.
+
+        :rtype: bool
+        """
+        self.ensure_one()
+        return True
 
     def _backup_retention(self):
         """Return the retention this instance's backups keep (``7D``, ``3M``).
@@ -2294,18 +2309,15 @@ class CloudInstance(models.Model):
         bb = self._backup_sftp_backend()
         if not bb:
             return {}
-        if not bb.sftp_host_key_fingerprint or not bb.sftp_known_hosts:
+        keys = bb._secrets_for_server(self)
+        if not bb.sftp_host_key_fingerprint or not keys.sftp_known_hosts:
             raise UserError(_(
                 "Confirm the SFTP server's key on the backup destination "
                 "%(name)s: read it, compare it and trust it, then try again.",
                 name=bb.name,
             ))
         if bb.sftp_auth_method == "password":
-            try:
-                password = bb.sftp_password or ""
-            except ValueError:
-                password = ""
-            if not password:
+            if not keys.sftp_password:
                 raise UserError(_(
                     "The SFTP password of the backup destination %(name)s "
                     "cannot be read. Enter it again on the destination and "
@@ -2314,10 +2326,7 @@ class CloudInstance(models.Model):
                 ))
             key = ""
         else:
-            try:
-                key = bb.sftp_private_key or ""
-            except ValueError:
-                key = ""
+            key = keys.sftp_private_key
             if not key:
                 raise UserError(_(
                     "The SFTP key of the backup destination %(name)s cannot be "
@@ -2343,7 +2352,7 @@ class CloudInstance(models.Model):
                 "folder of its own: it would be shared with other instances.",
                 instance=self.name, path=dst,
             ))
-        known_hosts = bb.sftp_known_hosts.strip() + "\n"
+        known_hosts = keys.sftp_known_hosts.strip() + "\n"
         if not key:
             return {
                 sftp_dst.SSH_KNOWN_HOSTS_FILE: known_hosts,
@@ -5218,9 +5227,9 @@ class CloudInstance(models.Model):
         if not self.instance_backup_dst:
             raise UserError(
                 _(
-                    "This instance has no resolvable backup backend, so a "
+                    "This instance has no resolvable backup destination, so a "
                     "pre-restore safety backup cannot be taken. Configure a "
-                    "backup backend (instance, project or global) first."
+                    "backup destination (instance, project or global) first."
                 )
             )
         job_ids = self.env["cloud.job"].enqueue_chain(
@@ -5336,6 +5345,8 @@ class CloudInstance(models.Model):
         Unlike the backend-scoped alerts in cloud.backup.backend, this
         one has a natural ``instance_id`` target so it's visible to
         every member of the instance's project, not just managers.
+        An instance that runs without backups on purpose
+        (:meth:`_backup_expected` False) is left out, its alert resolved.
         """
         Alert = self.env["cloud.alert"].sudo()
         instances = self.search(
@@ -5346,14 +5357,14 @@ class CloudInstance(models.Model):
         )
         flagged = 0
         for inst in instances:
-            if inst.effective_backup_backend:
+            if inst.effective_backup_backend or not inst._backup_expected():
                 Alert.resolve_alert(self._NO_BACKUP_ALERT_CODE, instance=inst)
                 continue
             flagged += 1
             Alert.raise_alert(
                 self._NO_BACKUP_ALERT_CODE,
                 f"Production instance '{inst.name}' has no backup "
-                f"backend configured — it is not being backed up.",
+                f"destination configured — it is not being backed up.",
                 host=inst.host_id or None,
                 instance=inst,
             )

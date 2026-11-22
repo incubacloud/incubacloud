@@ -99,7 +99,7 @@ class CloudInstance(models.Model):
         copy=False,
         help="Archive this production instance's database continuously "
         "and copy its filestore as it changes, so it can be restored to "
-        "any minute of its backup window. Needs a backup backend. "
+        "any minute of its backup window. Needs a backup destination. "
         "Switching it on or off rebuilds the instance and restarts its "
         "database once.",
     )
@@ -679,18 +679,19 @@ class CloudInstance(models.Model):
             host
         """
         backend = self.effective_backup_backend.sudo()
+        keys = backend._secrets_for_server(self)
         bucket, path = self._pitr_bucket_path()
         key = self._pitr_key_value()
         # The destination's region; without one, R2's ``auto`` behind an
         # endpoint and AWS's default otherwise. Providers such as OVH
         # refuse a request signed for another region.
         region = backend.s3_region or (
-            "auto" if backend.s3_endpoint_url else "us-east-1"
+            "auto" if keys.endpoint_url else "us-east-1"
         )
         lines = [
             f"IC_PITR_PREFIX={self._pitr_prefix_base()}",
-            f"AWS_ACCESS_KEY_ID={backend.s3_access_key_id or ''}",
-            f"AWS_SECRET_ACCESS_KEY={backend.s3_secret_access_key or ''}",
+            f"AWS_ACCESS_KEY_ID={keys.access_key_id}",
+            f"AWS_SECRET_ACCESS_KEY={keys.secret_access_key}",
             f"AWS_REGION={region}",
             "AWS_S3_FORCE_PATH_STYLE=true",
             f"WALG_LIBSODIUM_KEY={key}",
@@ -705,9 +706,8 @@ class CloudInstance(models.Model):
             f"PGDATA={PGDATA}",
             "RCLONE_CONFIG_PITRS3_TYPE=s3",
             "RCLONE_CONFIG_PITRS3_PROVIDER=Other",
-            f"RCLONE_CONFIG_PITRS3_ACCESS_KEY_ID={backend.s3_access_key_id or ''}",
-            "RCLONE_CONFIG_PITRS3_SECRET_ACCESS_KEY="
-            f"{backend.s3_secret_access_key or ''}",
+            f"RCLONE_CONFIG_PITRS3_ACCESS_KEY_ID={keys.access_key_id}",
+            f"RCLONE_CONFIG_PITRS3_SECRET_ACCESS_KEY={keys.secret_access_key}",
             f"RCLONE_CONFIG_PITRS3_REGION={region}",
             "RCLONE_CONFIG_PITRS3_NO_CHECK_BUCKET=true",
             "RCLONE_CONFIG_PITR_TYPE=alias",
@@ -717,10 +717,10 @@ class CloudInstance(models.Model):
             "RCLONE_CONFIG_PITRC_PASSWORD="
             f"{rclone_obscure(filestore_password(key))}",
         ]
-        if backend.s3_endpoint_url:
+        if keys.endpoint_url:
             lines += [
-                f"AWS_ENDPOINT={backend.s3_endpoint_url}",
-                f"RCLONE_CONFIG_PITRS3_ENDPOINT={backend.s3_endpoint_url}",
+                f"AWS_ENDPOINT={keys.endpoint_url}",
+                f"RCLONE_CONFIG_PITRS3_ENDPOINT={keys.endpoint_url}",
             ]
         # Each line through ``compose_env_line``: the agent reads this file
         # as its ``env_file``, where a line break, or a value that opens
@@ -1104,6 +1104,54 @@ class CloudInstance(models.Model):
             "pitr_rendered_backend_id": backend.id,
         })
 
+    def _pitr_adopt_destination(self):
+        """Take the destination the instance resolves to now as its archive's.
+
+        For a flow that gives the instance another backup destination and
+        answers for what the old prefix holds itself (emptied by hand on a
+        date it says, say): the rebuild that follows renders the new
+        prefix without ``pitr_prefix_changed``, since what it would say is
+        already said. The window starts from nothing: the base copies, the
+        earlier clusters and the restores' timelines it records are under
+        the old prefix, out of reach of the new destination's keys. The
+        next base copy is due at once (``_pitr_base_due``).
+
+        Called again to go back (the old destination resolved again), it
+        adopts that one the same way: what the archive holds there has a
+        gap since it was left, so it starts from a new base copy too.
+
+        Nothing to adopt when the server is given no recovery credentials
+        (``_pitr_writes_env``), or when the prefix and destination are
+        already the ones recorded.
+
+        :return: the prefix and destination recorded before, ``("",
+            empty)`` when there was nothing to adopt
+        :rtype: tuple
+        """
+        self.ensure_one()
+        Backend = self.env["cloud.backup.backend"]
+        if not self._pitr_writes_env():
+            return "", Backend
+        backend = self.effective_backup_backend
+        prefix = self._pitr_prefix_base()
+        old_prefix = self.pitr_rendered_prefix or ""
+        old_backend = self.pitr_rendered_backend_id
+        if old_prefix == prefix and old_backend == backend:
+            return "", Backend
+        self.sudo().write({
+            "pitr_rendered_prefix": prefix,
+            "pitr_rendered_backend_id": backend.id,
+            "pitr_oldest_base_at": False,
+            "pitr_last_base_at": False,
+            "pitr_previous_clusters": False,
+            "pitr_timelines": False,
+        })
+        _logger.info(
+            "Instance %s: recovery archive adopted at %s (was %s).",
+            self.name, prefix, old_prefix or "nothing recorded",
+        )
+        return old_prefix, old_backend
+
     def _pitr_alert_prefix_changed(self, old_prefix, old_backend, prefix):
         """Raise ``pitr_prefix_changed`` for the prefix a rebuild left.
 
@@ -1432,7 +1480,7 @@ class CloudInstance(models.Model):
         if not self._pitr_applicable():
             raise UserError(_(
                 "Continuous recovery needs a production instance with an "
-                "S3 backup backend.",
+                "S3 backup destination.",
             ))
         self._pitr_refuse_busy()
         if self._pitr_purge_due():
