@@ -250,8 +250,9 @@ class PurgeArchivedBackupsExecutor(AbstractSSHExecutor):
 
         :return: ``{remote path: content}``, empty for an S3 destination
         :rtype: dict
-        :raise UserError: when a prefix is not this destination's, or the
-            server key was never trusted
+        :raise UserError: when a prefix is not this destination's, the
+            server key was never trusted, or the key or password cannot be
+            read
         """
         backend = self._inst().effective_backup_backend.sudo()
         if backend.backend_type != "sftp":
@@ -274,9 +275,7 @@ class PurgeArchivedBackupsExecutor(AbstractSSHExecutor):
                 ))
         password_login = backend.sftp_auth_method == "password"
         keys = backend._secrets_for_server(self._inst())
-        if not keys.sftp_known_hosts or not (
-            password_login or keys.sftp_private_key
-        ):
+        if not keys.sftp_known_hosts:
             raise UserError(_(
                 "Confirm the SFTP server's key on the backup destination "
                 "%(name)s: nothing was deleted.",
@@ -286,6 +285,12 @@ class PurgeArchivedBackupsExecutor(AbstractSSHExecutor):
             raise UserError(_(
                 "Enter the SFTP password again on the backup destination "
                 "%(name)s: nothing was deleted.",
+                name=backend.name,
+            ))
+        if not password_login and not keys.sftp_private_key:
+            raise UserError(_(
+                "The SFTP key of the backup destination %(name)s cannot be "
+                "read. Generate a new one, add it to the server and try again.",
                 name=backend.name,
             ))
         files = {

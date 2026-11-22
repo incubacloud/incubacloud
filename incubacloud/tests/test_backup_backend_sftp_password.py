@@ -39,6 +39,7 @@ from odoo.addons.incubacloud.models.purge_archived_executor import (
 )
 from odoo.addons.incubacloud.net.outbound import OutboundError
 
+from .test_backup_secrets_for_server import _unreadable
 from .test_purge_archived import _ArchivedPurgeBase
 
 _PRESENTED = "odoo.addons.incubacloud.models.ssh_host_keys.presented_host_key"
@@ -409,6 +410,13 @@ class TestSftpPasswordDeploy(_PasswordDeployCase):
         with self.assertRaisesRegex(UserError, "Confirm the SFTP server's key"):
             self.instance._extra_env_files()
 
+    def test_an_unreadable_password_stops_the_build(self):
+        """A password no key opens stops the build before anything is written."""
+        self._trust()
+        with _unreadable(self.backend, "sftp_password"), \
+                self.assertRaisesRegex(UserError, "cannot be read"):
+            self.instance._extra_env_files()
+
     def test_the_trusted_key_and_the_config_without_an_identity(self):
         self._trust()
         files = self.instance._extra_env_files()
@@ -491,3 +499,10 @@ class TestSftpPasswordArchivedPurge(_ArchivedPurgeBase):
         names = {path.rsplit("/", 1)[-1] for path in uploaded}
         self.assertEqual(names, {"purge.env", SFTP_KNOWN_HOSTS_NAME})
         self.assertNotIn(SFTP_KEY_NAME, names)
+
+    def test_an_unreadable_password_deletes_nothing(self):
+        """A password no key opens stops the purge before anything leaves."""
+        executor = self._job_executor()
+        with _unreadable(self.sftp, "sftp_password"), \
+                self.assertRaisesRegex(UserError, "Enter the SFTP password again"):
+            executor._sftp_files()
