@@ -61,7 +61,11 @@ archive and its handoff), the other backup downloads and the export,
 each the size of the instance's data. A download measures what it is
 about to write first, and refuses, writing nothing, when that and its
 copies would leave less than the 5 GiB reserve free
-(`backup_download.sh`, `IC_RESERVE_BYTES`).
+(`backup_download.sh`, `IC_RESERVE_BYTES`); from the backup store, it
+counts the database as it runs and its files before the store sends
+anything, and a staging's manual backup does as a live dump. A restore
+from a handoff is measured as an archive on the server is, before it is
+sent there from another server.
 
 A door takes **one file**, `restore.zip`, sent as the dialog says:
 

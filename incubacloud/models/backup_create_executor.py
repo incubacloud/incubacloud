@@ -9,9 +9,10 @@ from odoo import fields
 
 from ._odoo_versions import script_env
 from .abstract_executor import AbstractSSHExecutor
+from .backup_download_executor import RoomRefusalMixin
 
 
-class BackupCreateExecutor(AbstractSSHExecutor):
+class BackupCreateExecutor(RoomRefusalMixin, AbstractSSHExecutor):
     """Create a manual backup.
 
     Production instances: triggers the duplicity jobrunner inside the
@@ -19,7 +20,10 @@ class BackupCreateExecutor(AbstractSSHExecutor):
 
     Non-production instances: uses click-odoo-backupdb inside the odoo
     container to create a ZIP (DB + filestore), then downloads it via
-    SFTP and stores it as an ir.attachment with a 2-hour TTL.
+    SFTP and stores it as an ir.attachment with a 2-hour TTL. The dump
+    is told the reserve to leave free, as a download's, and refuses
+    saying so when the server's disk cannot take it
+    (``RoomRefusalMixin``).
     """
 
     _job_type = "backup_create"
@@ -101,15 +105,23 @@ class BackupCreateExecutor(AbstractSSHExecutor):
                         "live-dump", d, dbname, self._remote_tmp(),
                         "all" if with_filestore else "db",
                     ],
-                    env=script_env(inst.odoo_version),
+                    env=script_env(inst.odoo_version) | self._ROOM_ENV,
                 ),
                 {"stop_on_failure": True, "detached": True},
             ),
         ]
 
     def parse_results(self, results):
+        """Return an error for each step that failed.
+
+        A dump refused for want of free disk says, as the step wrote it,
+        how much it needs and how much the server has.
+
+        :param dict results: the steps that ran, by label
+        :rtype: list
+        """
         return [
-            f"'{label}' exited with status {data.get('exit_status')}"
+            self._room_error(label, data.get('exit_status', 1))
             for label, data in results.items()
             if data.get('exit_status', 1) != 0
         ]

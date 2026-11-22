@@ -758,7 +758,7 @@ class RestoreInstanceExecutor(
             int(grant_id),
         ).exists()
 
-    async def _disks(self, transport):
+    async def _disks(self, transport, where=None):
         """Return what is free on the two disks a restore writes on.
 
         The disk of this job's directory, where the archive lands, and
@@ -767,10 +767,12 @@ class RestoreInstanceExecutor(
         where Docker keeps its data on a disk of its own.
 
         :param transport: the job's open transport, its directory made
+        :param str where: the directory the archive lies in, when not the
+            job's own (a handoff restored in place)
         :rtype: restore_space.Disks
         :raise RuntimeError: when the host does not say
         """
-        answer = await transport.run(disks_command(self._job_dir()))
+        answer = await transport.run(disks_command(where or self._job_dir()))
         disks = parse_disks(answer.stdout) if answer.exit_status == 0 else None
         if disks is None:
             raise RuntimeError(
@@ -779,27 +781,34 @@ class RestoreInstanceExecutor(
             )
         return disks
 
-    async def _check_room(self, transport, archive, copies):
+    async def _check_room(self, transport, archive, copies, size=None,
+                          where=None):
         """Refuse an archive on the host the disk free cannot restore.
 
         :param transport: the job's open transport, its directory made
         :param str archive: the archive's path on the host
         :param int copies: further copies of it the restore makes
-            (``restore_space.room_needed``)
+            (``restore_space.room_needed``); an archive still to be sent
+            to the host counts as one
+        :param int size: the archive's size when it is not on the host
+            yet; read there otherwise
+        :param str where: the directory the archive lies in, when not the
+            job's own (``_disks``)
         :raise RuntimeError: without room, or when its size or the space
             free cannot be read
         """
-        sized = await transport.run(
-            f"stat -c %s -- {shlex.quote(archive)}",
-        )
-        size = parse_free(sized.stdout) if sized.exit_status == 0 else None
+        if size is None:
+            sized = await transport.run(
+                f"stat -c %s -- {shlex.quote(archive)}",
+            )
+            size = parse_free(sized.stdout) if sized.exit_status == 0 else None
         if size is None:
             raise RuntimeError(
                 "The size of the archive on the server could not be read: "
                 "not restored."
             )
         refusal = room_refusal(
-            await self._disks(transport), size, copies,
+            await self._disks(transport, where), size, copies,
             f"an archive of {in_gib(size)}",
         )
         if refusal:
@@ -902,6 +911,13 @@ class RestoreInstanceExecutor(
                 # No ``return`` here: what follows the modes (the mark's
                 # refusal, the source's keys) holds for this one too; a
                 # staging refreshed on production's host skipped both.
+                # Not without room to unpack it (``restore_space``), on
+                # the disk of the handoff, which is not the job's
+                # directory.
+                await self._check_room(
+                    transport, src_path, copies=0,
+                    where=handoff_dir(self.env, source.id),
+                )
                 self._sys("Using the backup handed over on this host.")
             else:
                 # Cross-host: relay through the core's *disk* — both SFTP
@@ -919,6 +935,12 @@ class RestoreInstanceExecutor(
                     async with source.host_id.get_transport() as src_transport:
                         await src_transport.download_file(src_path, local_path)
                     await self._ensure_job_dir(transport)
+                    # Not sent without room for it and its unpacking
+                    # (``restore_space``): its size is the copy here.
+                    await self._check_room(
+                        transport, self._remote_path(), copies=1,
+                        size=os.path.getsize(local_path),
+                    )
                     self._sys("Uploading backup to this host via SFTP…")
                     await transport.upload_file(local_path, self._remote_path())
                 finally:

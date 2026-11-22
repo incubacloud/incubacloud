@@ -15,7 +15,74 @@ from .abstract_executor import (
 )
 
 
-class BackupDownloadExecutor(AbstractSSHExecutor):
+class RoomRefusalMixin:
+    """What a job running ``backup_download.sh`` steps tells and reads of room.
+
+    Every step that writes an archive is told the reserve to leave free
+    (``_ROOM_ENV``); a step that refused for want of it fails with the
+    line it wrote last, which says how much it needs and has, rather than
+    its exit status (``_room_error``).
+    """
+
+    #: What every step that writes the archive is told to leave free
+    #: (``backup_download.sh``, ``restore_space.RESERVE_BYTES``).
+    _ROOM_ENV = {"IC_RESERVE_BYTES": RESERVE_BYTES}
+
+    #: The exit status of a step of ``backup_download.sh`` that refused for
+    #: want of free disk (its ``EXIT_NO_ROOM``): the job's error is then the
+    #: line the step wrote last, which says how much it needs and has.
+    _EXIT_NO_ROOM = 26
+
+    #: What the script writes before each error line (``lib/common.sh``).
+    _ERROR_MARK = "[incubacloud] ERROR: "
+
+    #: The last error line each step wrote, by label (``_keep_error``).
+    _said_of = None
+
+    async def on_stdout(self, line):
+        """Log *line*, and keep it if it is an error of the running step.
+
+        :param str line: a line of the running step's output; a step apart
+            hands its whole log over here, stderr included
+        """
+        await super().on_stdout(line)
+        self._keep_error(line)
+
+    async def on_stderr(self, line):
+        """Log *line*, and keep it if it is an error of the running step.
+
+        :param str line: a line the running step wrote on stderr
+        """
+        await super().on_stderr(line)
+        self._keep_error(line)
+
+    def _keep_error(self, line):
+        """Keep *line* as the last error of the running step, if it is one.
+
+        :param str line: a line the step wrote
+        """
+        text = (line or "").strip()
+        if text.startswith(self._ERROR_MARK) and text[len(self._ERROR_MARK):]:
+            if self._said_of is None:
+                self._said_of = {}
+            self._said_of[getattr(self, "_running_step", None)] = (
+                text[len(self._ERROR_MARK):]
+            )
+
+    def _room_error(self, label, status):
+        """Return the error of step *label*, which exited with *status*.
+
+        :param str label: the step's label
+        :param int status: its exit status, not 0
+        :rtype: str
+        """
+        said = (self._said_of or {}).get(label)
+        if status == self._EXIT_NO_ROOM and said:
+            return said
+        return f"'{label}' exited with status {status}"
+
+
+class BackupDownloadExecutor(RoomRefusalMixin, AbstractSSHExecutor):
     """Download an exact-state backup as a ZIP file.
 
     Production: restore the requested timestamp from duplicity/S3 in
@@ -53,21 +120,6 @@ class BackupDownloadExecutor(AbstractSSHExecutor):
     #: small tmpfs (18-nov-2026), as the handoff it becomes
     #: (``HANDOFF_PREFIX``).
     _job_dir_prefix = STAGING_JOB_DIR_PREFIX
-
-    #: What every step that writes the archive is told to leave free
-    #: (``backup_download.sh``, ``restore_space.RESERVE_BYTES``).
-    _ROOM_ENV = {"IC_RESERVE_BYTES": RESERVE_BYTES}
-
-    #: The exit status of a step of ``backup_download.sh`` that refused for
-    #: want of free disk (its ``EXIT_NO_ROOM``): the job's error is then the
-    #: line the step wrote last, which says how much it needs and has.
-    _EXIT_NO_ROOM = 26
-
-    #: What the script writes before each error line (``lib/common.sh``).
-    _ERROR_MARK = "[incubacloud] ERROR: "
-
-    #: The last error line each step wrote, by label (``_keep_error``).
-    _said_of = None
 
     def _inst(self):
         return self.job.instance_id
@@ -226,15 +278,21 @@ class BackupDownloadExecutor(AbstractSSHExecutor):
         tmp_dir = self._tmp_dir()
 
         # Production: restore inside the backup container, then copy out.
+        # The restore is told the reserve too: it writes the backup on
+        # Docker's disk, and refuses, writing nothing, when that and its
+        # packaging would not leave it free. Nothing is packaged after a
+        # restore that failed: what the container holds then is not the
+        # backup asked for.
         if mode == 'dump':
             return [
                 (
                     "Restore SQL from backup",
                     self.run_script(
                         "backup_download.sh",
-                        ["restore-sql", d, dbname, raw_time],
+                        ["restore-sql", d, dbname, raw_time, archive],
+                        env=self._ROOM_ENV,
                     ),
-                    {"detached": True},
+                    {"stop_on_failure": True, "detached": True},
                 ),
                 (
                     "Extract and package",
@@ -253,9 +311,11 @@ class BackupDownloadExecutor(AbstractSSHExecutor):
             (
                 "Restore full from backup",
                 self.run_script(
-                    "backup_download.sh", ["restore-full", d, raw_time],
+                    "backup_download.sh",
+                    ["restore-full", d, dbname, raw_time, archive],
+                    env=self._ROOM_ENV,
                 ),
-                {"detached": True},
+                {"stop_on_failure": True, "detached": True},
             ),
             (
                 "Extract and package",
@@ -269,36 +329,6 @@ class BackupDownloadExecutor(AbstractSSHExecutor):
             *self._handover_step(),
         ]
 
-    async def on_stdout(self, line):
-        """Log *line*, and keep it if it is an error of the running step.
-
-        :param str line: a line of the running step's output; a step apart
-            hands its whole log over here, stderr included
-        """
-        await super().on_stdout(line)
-        self._keep_error(line)
-
-    async def on_stderr(self, line):
-        """Log *line*, and keep it if it is an error of the running step.
-
-        :param str line: a line the running step wrote on stderr
-        """
-        await super().on_stderr(line)
-        self._keep_error(line)
-
-    def _keep_error(self, line):
-        """Keep *line* as the last error of the running step, if it is one.
-
-        :param str line: a line the step wrote
-        """
-        text = (line or "").strip()
-        if text.startswith(self._ERROR_MARK) and text[len(self._ERROR_MARK):]:
-            if self._said_of is None:
-                self._said_of = {}
-            self._said_of[getattr(self, "_running_step", None)] = (
-                text[len(self._ERROR_MARK):]
-            )
-
     def parse_results(self, results):
         """Return an error for each step that failed.
 
@@ -310,17 +340,11 @@ class BackupDownloadExecutor(AbstractSSHExecutor):
         :param dict results: the steps that ran, by label
         :rtype: list
         """
-        errors = []
-        for label, data in results.items():
-            status = data.get('exit_status', 1)
-            if status == 0:
-                continue
-            said = (self._said_of or {}).get(label)
-            if status == self._EXIT_NO_ROOM and said:
-                errors.append(said)
-            else:
-                errors.append(f"'{label}' exited with status {status}")
-        return errors
+        return [
+            self._room_error(label, data.get('exit_status', 1))
+            for label, data in results.items()
+            if data.get('exit_status', 1) != 0
+        ]
 
     async def after_commands(self, transport, results):
         if self._handoff():

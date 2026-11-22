@@ -919,9 +919,13 @@ class TestBackupCreateGetCommands(BaseCase):
     def test_non_prod_runs_the_downloads_live_dump(self):
         """The same script as the download's live dump, with the series'
         tool named for it: ``run --rm`` out of Traefik, the ZIP landing
-        on the host through the /tmp bind mount, no exec and no cp."""
+        on the host through the /tmp bind mount, no exec and no cp; and
+        the reserve to leave free, as the download's (19-nov-2026)."""
         env, argv = self._live_dump(self._make_executor(environment="staging"))
-        self.assertEqual(env, {"IC_DB_TOOL": "click-odoo", "IC_NEUTRALIZE": "odoo"})
+        self.assertEqual(env, {
+            "IC_DB_TOOL": "click-odoo", "IC_NEUTRALIZE": "odoo",
+            "IC_RESERVE_BYTES": str(RESERVE_BYTES),
+        })
         self.assertEqual(argv[6], "all")
 
     def test_non_prod_default_payload_includes_filestore(self):
@@ -1192,7 +1196,9 @@ class TestBackupDownloadGetCommands(BaseCase):
     def test_the_live_dump_is_told_the_series_tool(self):
         """The dump runs inside the instance's image, whose tool the
         series' card names, and leaves the reserve free as every step that
-        writes the archive does; the store's restores run no Odoo tool."""
+        writes the archive does; the store's restores run no Odoo tool,
+        and are told the reserve too: they write the backup on Docker's
+        disk (19-nov-2026)."""
         live = self._make_executor("staging", mode="all").get_commands()[0]
         self.assertEqual(
             self._env(live), {
@@ -1200,8 +1206,12 @@ class TestBackupDownloadGetCommands(BaseCase):
                 "IC_RESERVE_BYTES": str(RESERVE_BYTES),
             },
         )
-        stored = self._make_executor("production", mode="dump").get_commands()[0]
-        self.assertEqual(self._env(stored), {})
+        for mode in ("dump", "all"):
+            stored = self._make_executor("production", mode=mode).get_commands()[0]
+            self.assertEqual(
+                self._env(stored), {"IC_RESERVE_BYTES": str(RESERVE_BYTES)},
+                mode,
+            )
 
     # ── production: restore from the backup store, then package ───────
 
@@ -1212,7 +1222,12 @@ class TestBackupDownloadGetCommands(BaseCase):
             [c[0] for c in cmds],
             ["Restore SQL from backup", "Extract and package"],
         )
-        self.assertScriptCall(cmds[0], "restore-sql", ["prod", "latest"])
+        # Told where the package lands: its disk is measured first.
+        self.assertScriptCall(
+            cmds[0], "restore-sql", ["prod", "latest", ex._job_path("backup.zip")],
+        )
+        # Nothing is packaged after a restore that failed.
+        self.assertEqual(cmds[0][2], {"stop_on_failure": True, "detached": True})
         # Packaged in the job's own directory.
         self.assertScriptCall(
             cmds[1], "package-sql",
@@ -1226,7 +1241,10 @@ class TestBackupDownloadGetCommands(BaseCase):
             [c[0] for c in cmds],
             ["Restore full from backup", "Extract and package"],
         )
-        self.assertScriptCall(cmds[0], "restore-full", ["latest"])
+        self.assertScriptCall(
+            cmds[0], "restore-full", ["prod", "latest", ex._job_path("backup.zip")],
+        )
+        self.assertEqual(cmds[0][2], {"stop_on_failure": True, "detached": True})
         self.assertScriptCall(
             cmds[1], "package-full",
             ["prod", ex._job_path("bkdl"), ex._job_path("backup.zip")],
@@ -1239,7 +1257,7 @@ class TestBackupDownloadGetCommands(BaseCase):
         self.assertScriptCall(
             ex.get_commands()[0],
             "restore-sql",
-            ["prod", "2026-03-19T02:00:00"],
+            ["prod", "2026-03-19T02:00:00", ex._job_path("backup.zip")],
         )
 
 
