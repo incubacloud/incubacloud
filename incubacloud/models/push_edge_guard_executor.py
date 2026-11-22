@@ -128,7 +128,8 @@ class PushEdgeGuardExecutor(AbstractSSHExecutor):
                 EDGE_GUARD_ALERT,
                 f"The proxy on {host.name} does not read its dynamic "
                 "directory, so the edge guard that refuses Odoo's "
-                "/website/info is not applied. Run Full Setup on the host.",
+                "/website/info is not applied. Run Prepare server on the host, "
+                "whose Full Setup mounts it.",
                 level="warning",
             )
             return

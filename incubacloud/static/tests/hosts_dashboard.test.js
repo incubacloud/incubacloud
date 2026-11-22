@@ -464,6 +464,8 @@ describe("HostsDashboard — what a card paints", () => {
         // The whole name stays: it wraps onto more lines, it is not cut.
         expect(name.height).toBeGreaterThan(badge.height * 1.5);
         expect(queryOne(".ic-host-card-head .rl-rname")).toHaveText(long.name);
+        // It offers a break after each dot, so it wraps between its labels.
+        expect(".ic-host-card-head .rl-rname wbr").toHaveCount(3);
         const meta = queryOne(".ic-host-card-meta");
         expect(meta.scrollWidth).not.toBeGreaterThan(meta.clientWidth);
     });
@@ -472,5 +474,73 @@ describe("HostsDashboard — what a card paints", () => {
         const off = { ...stale, usage_state: "off" };
         await mountWith([off], { observability: { configure: false } });
         expect(".ic-usage-reason").toHaveText("Live usage is not available on this panel.");
+    });
+});
+
+/**
+ * Why a host is degraded, on its card (18-nov-2026): the "Degraded" pill
+ * says what the host is short of in one phrase, as a tip on hover and as
+ * a line under it, read after the pill by a screen reader and drawn
+ * where nothing hovers (``hosts_dashboard.scss``).
+ */
+describe("HostsDashboard — the reason of a degraded host", () => {
+    beforeEach(() => allowTranslations());
+
+    const base = {
+        ip_address: "10.0.0.1", region: "", tags: [],
+        cpu_cores: 4, ram_total_gb: 16, disk: 40, usage_state: "stale",
+    };
+    const DISK = { cause: "low_disk", free_gb: 3.1, needed_gb: 10, used_pct: 96, by_usage: false };
+    const TOOLS = { cause: "missing_tools", tools: ["docker"] };
+
+    /**
+     * Mount the dashboard with these hosts, as the card tests above.
+     *
+     * @param {Object[]} hosts
+     */
+    async function mountWith(hosts) {
+        patchWithCleanup(HostsDashboard.prototype, {
+            setup() {
+                this.env = useEnv();
+                this.state = useState({
+                    hosts, visible_hosts: hosts, truncated: false,
+                    total: hosts.length, limit: 200, loading: false, error: "",
+                });
+            },
+        });
+        await mountWithCleanup(HostsDashboard, {
+            env: { icon: relayIcon, features: {}, navigate() {} },
+            noMainContainer: true,
+        });
+    }
+
+    test("each cause, and both, in one short phrase", () => {
+        const card = Object.create(HostsDashboard.prototype);
+        const host = (causes) => ({ status: "degraded", degraded_causes: causes });
+        expect(String(card.degradedReason(host([DISK])))).toBe("Low disk");
+        expect(String(card.degradedReason(host([TOOLS])))).toBe("Missing tools");
+        expect(String(card.degradedReason(host([DISK, TOOLS]))))
+            .toBe("Low disk and missing tools");
+        expect(card.degradedReason(host([]))).toBe("");
+        expect(card.degradedReason({ status: "compatible", degraded_causes: [DISK] })).toBe("");
+    });
+
+    test("the pill of a degraded host carries the reason for its tip, and the line under it", async () => {
+        await mountWith([
+            { ...base, id: 1, name: "short-host", status: "degraded", degraded_causes: [DISK, TOOLS] },
+        ]);
+        expect(".ic-host-card-head .rl-sb.degraded").toHaveAttribute(
+            "data-reason", "Low disk and missing tools"
+        );
+        expect(".ic-host-card .ic-host-degraded-why").toHaveText("Low disk and missing tools");
+    });
+
+    test("a host that is not degraded, or with no cause known, has neither", async () => {
+        await mountWith([
+            { ...base, id: 1, name: "fine-host", status: "compatible", degraded_causes: [] },
+            { ...base, id: 2, name: "odd-host", status: "degraded", degraded_causes: [] },
+        ]);
+        expect(".rl-sb[data-reason]").toHaveCount(0);
+        expect(".ic-host-degraded-why").toHaveCount(0);
     });
 });

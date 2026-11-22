@@ -218,7 +218,7 @@ as Closed or as Hardened as Set* (`cron_check_host_posture`,
   of one of its instances (its address when it serves none). The
   message names the port and what answered; Traefik's `403` counts, it
   means the firewall half is missing. Fix: check that the host's
-  **Applied to this host** ranges are there, **Re-apply Hardening**,
+  **Applied to this host** ranges are there, **Prepare server** (hardening ticked),
   then **Push Trusted Proxy Settings**. It clears on the first run whose
   connections are left unanswered until the wait runs out while the
   same name answers through the CDN on 443 — the control that keeps a
@@ -234,7 +234,7 @@ as Closed or as Hardened as Set* (`cron_check_host_posture`,
   hardened before this check existed), set closed after its hardening
   (a host joining a pool after it, or the box ticked by hand), opened
   after it, or an older recipe — a change to the playbook other than in
-  its comment lines. Fix: **Re-apply Hardening**; its success clears it.
+  its comment lines. Fix: **Prepare server** (hardening ticked); its success clears it.
 
 Neither re-applies anything: re-running hardening touches a live host,
 and that stays a decision. To check by hand, from outside the CDN:

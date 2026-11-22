@@ -32,6 +32,7 @@ from ..net.trusted_proxies import (
     parse_ranges,
 )
 from . import _config_snapshot_diff as _snapshot_diff
+from . import _hardening_support as _support
 from . import ssh_host_keys
 from ._concurrency import read_committed_cursor
 from .cloud_host_whitelist import DEFAULT_WHITELIST
@@ -1473,21 +1474,18 @@ class CloudHost(models.Model):
 
         Only the key exchange runs: no user name, password or client key
         is sent, so asking a server that is not the trusted one gives it
-        nothing.
+        nothing. Bounded in time (``ssh_host_keys.presented_host_key``),
+        as the SFTP destinations' reader is: a server that takes the TCP
+        connection and never answers does not hold the request.
 
-        Raises ``asyncssh.Error`` / ``OSError`` on connection failure.
+        Raises ``asyncssh.Error`` / ``OSError`` on connection failure,
+        ``asyncio.TimeoutError`` past ``ssh_host_keys.TOTAL_TIMEOUT``.
 
         :returns: the ``known_hosts`` line for this host's endpoint, or
             ``''`` when the server presented no key
         """
         self.ensure_one()
-        loop = asyncio.new_event_loop()
-        try:
-            server_key = loop.run_until_complete(
-                asyncssh.get_server_host_key(self.ip_address, self.port),
-            )
-        finally:
-            loop.close()
+        server_key = ssh_host_keys.presented_host_key(self.ip_address, self.port)
         return self._known_hosts_line(server_key) if server_key else ""
 
     def _scan_host_key_entry(self, known_hosts=None):
@@ -1535,9 +1533,10 @@ class CloudHost(models.Model):
     def _peek_known_host_key(self):
         """Report the key the server presents now, without trusting it.
 
-        What a person compares before approving a capture they did not
-        start themselves: the MCP's ``trust_host_key`` shows it in its
-        confirmation and passes it back as ``expected_fingerprint``.
+        What a person compares before approving a capture: the MCP's
+        ``trust_host_key`` shows it in its confirmation, and the panel's
+        dialog that prepares a server (or only trusts its key) on its
+        trust step, both passing it back as ``expected_fingerprint``.
 
         Nothing is sent but the key exchange: no credential reaches a
         server that may not be the trusted one.
@@ -1613,7 +1612,7 @@ class CloudHost(models.Model):
                     swapped = self._known_hosts_fingerprint(
                         self._presented_host_key_entry(),
                     )
-                except (asyncssh.Error, OSError):
+                except (asyncssh.Error, OSError, asyncio.TimeoutError):
                     swapped = ""
                 # A second look that shows the approved key again says
                 # nothing about the one the login met.
@@ -2240,6 +2239,150 @@ class CloudHost(models.Model):
         else:
             preview["person"] = "offer"
         return preview
+
+    #: Seconds the preparation dialog waits for the server's answer about
+    #: its system before saying it could not tell.
+    _HARDENING_SUPPORT_TIMEOUT = 20
+
+    def _hardening_support(self):
+        """Ask the server whether the hardening can run on it.
+
+        The two questions the hardening's preflight asks before it touches
+        anything (``ansible/playbooks/host_hardening.yml``): a system it
+        admits, and a login that is root or has passwordless sudo. Asked
+        over one SSH command (``_hardening_support.PROBE_COMMAND``), which
+        changes nothing on the server, for the dialog that prepares it.
+
+        The connection is the one every job opens (``get_transport``): a
+        server that no longer presents the trusted key is refused before
+        anything is sent, and its trust revoked as for any job, which
+        ``key_refused`` says.
+
+        :return: ``state`` (``supported``, ``unsupported``, ``unknown``
+            when the server could not be asked, or ``key_refused`` when it
+            presented another key than the trusted one), ``reason``
+            (``""`` when supported or refused) and ``system`` (the
+            server's own name for it)
+        :rtype: dict
+        """
+        self.ensure_one()
+        with file_open("incubacloud/ansible/playbooks/host_hardening.yml") as f:
+            ubuntu, debian_min = _support.admitted_systems(f.read())
+
+        async def _ask():
+            async with self.get_transport() as transport:
+                return await transport.run(
+                    _support.PROBE_COMMAND,
+                    timeout=self._HARDENING_SUPPORT_TIMEOUT,
+                )
+
+        try:
+            result = asyncio.run(asyncio.wait_for(
+                _ask(), self._HARDENING_SUPPORT_TIMEOUT,
+            ))
+        except HostKeyChanged:
+            return {"state": "key_refused", "system": "", "reason": ""}
+        except Exception as exc:
+            _logger.info(
+                "Hardening support of host %s could not be asked: %s",
+                self.name, exc,
+            )
+            return {
+                "state": "unknown",
+                "system": "",
+                "reason": _(
+                    "This panel could not ask the server which system it "
+                    "runs (%(error)s). The hardening checks it again before "
+                    "it changes anything.",
+                    error=str(exc) or type(exc).__name__,
+                ),
+            }
+        said = _support.parse_probe(result.stdout)
+        system = said["name"] or " ".join(
+            part for part in (said["id"], said["version"]) if part
+        )
+        if not _support.system_admitted(said, ubuntu, debian_min):
+            return {
+                "state": "unsupported",
+                "system": system,
+                "reason": _(
+                    "Hardening needs Ubuntu %(ubuntu)s or Debian %(debian)s "
+                    "or later, and this server runs %(system)s.",
+                    ubuntu="/".join(ubuntu), debian=debian_min,
+                    system=system or _("a system it cannot name"),
+                ),
+            }
+        if said["priv"] not in ("root", "sudo"):
+            return {
+                "state": "unsupported",
+                "system": system,
+                "reason": _(
+                    "Hardening needs root or passwordless sudo, and the "
+                    "user this panel connects as (%(user)s) has neither.",
+                    user=self.user or "?",
+                ),
+            }
+        return {"state": "supported", "system": system, "reason": ""}
+
+    def _hardening_before_full_setup_reason(self):
+        """Say why a Full Setup queued alone here is hardened first anyway.
+
+        The dialog that prepares a server says "Only Full Setup runs"
+        with its hardening box unticked. Core queues that Full Setup
+        alone, so there is nothing to say; a module whose
+        ``cloud.job.enqueue`` puts a hardening before it on some hosts
+        returns, for those, the sentence the dialog shows instead, with
+        the box kept ticked.
+
+        :return: the reason, or ``""`` when Full Setup runs alone
+        :rtype: str
+        """
+        self.ensure_one()
+        return ""
+
+    def _already_prepared(self):
+        """Say whether this host is prepared, with nothing for Full Setup to do.
+
+        Set up (its proxy deployed), found compatible by its last check,
+        and with no saved configuration that the last Full Setup did not
+        ship: the proxy's (``config_dirty``) and the direct port, which
+        only Full Setup publishes. Full Setup restarts the proxy, which cuts
+        every instance on the host for a few seconds, so "Prepare server"
+        runs it only where this is false
+        (:meth:`_prepare_runs_full_setup`).
+
+        :return: whether the host is prepared
+        :rtype: bool
+        """
+        self.ensure_one()
+        host = self.sudo()
+        return bool(
+            host.status == "compatible"
+            and host.traefik_deployed
+            and not host.config_dirty
+            and (host.direct_port or 0) == (host.direct_port_shipped or 0)
+        )
+
+    def _prepare_runs_full_setup(self, harden):
+        """Say whether "Prepare server" runs Full Setup on this host.
+
+        It does on a host not prepared (:meth:`_already_prepared`), and
+        after the first hardening of one that is: that hardening moves the
+        panel's login to the operator user, whose home lacks the tools a
+        Full Setup run before it installed in the old login's. A host
+        prepared and hardened before gets the hardening alone. The route
+        that queues the preparation decides with this; the dialog says
+        the same from the preflight's ``already_prepared`` and
+        ``has_hardened_before``.
+
+        :param bool harden: whether the hardening runs first
+        :return: whether Full Setup runs
+        :rtype: bool
+        """
+        self.ensure_one()
+        if harden and not self.sudo().hardened:
+            return True
+        return not self._already_prepared()
 
     def _allow_asker_ssh(self, sent, person):
         """Add the asker's own address to ``allowed_ssh_ips``.

@@ -23,6 +23,7 @@ import { HostHardeningModal } from "../host_hardening_modal/host_hardening_modal
 import { HostBoard } from "../metrics/host_board";
 import { HostSecurityBoard } from "../metrics/host_security_board";
 import { HostAccess } from "../host_access/host_access";
+import { HostDegradedBand } from "../host_degraded_band/host_degraded_band";
 
 /** Tabs a link may open the page on (``?tab=``). */
 const LINKABLE_TABS = new Set(["overview", "metrics"]);
@@ -84,6 +85,7 @@ export class HostDetail extends Component {
     static components = {
         PasswordInput, RemoteFileBrowser, TagSelector, IcConfirmDialog, RlSelect, IcPager,
         HostHardeningModal, IcMenu, HostBoard, HostSecurityBoard, HostAccess, SaveBar, SettingAdvanced,
+        HostDegradedBand,
     };
 
     /** Rows per page for the server-paginated audit log. */
@@ -154,7 +156,6 @@ export class HostDetail extends Component {
             // Whether the panel's server has sshpass: without it hosts log
             // in with a key only (the server says so with the host's data).
             passwordLoginAvailable:    true,
-            trusting_host_key:         false,
             // Code of the pluggable action being enqueued, "" when idle.
             actionBusy: "",
             // Tags
@@ -175,9 +176,10 @@ export class HostDetail extends Component {
             auditActions: [],
             auditPurging: false,
         });
-        // The hardening dialog; ``offer`` when the panel opened it for
-        // the operator instead of the operator asking for it.
-        this.hardeningState = useState({ open: false, offer: false });
+        // The dialog that prepares the server; ``offer`` when the panel
+        // opened it for the operator instead of the operator asking for
+        // it, ``trust`` when Trust SSH Key opened it at its trust step.
+        this.hardeningState = useState({ open: false, offer: false, trust: false });
 
         // Dirty tracking: snapshot the form after every load/save so
         // ``hasUnsavedChanges`` reflects real divergence, not the
@@ -740,10 +742,11 @@ export class HostDetail extends Component {
     }
 
     /**
-     * Open the hardening dialog.
+     * Open the dialog that prepares the server ("Prepare server"): its
+     * hardening, then its Full Setup.
      *
-     * Refused while the form has unsaved changes: the hardening reads the
-     * host's saved values, not the ones on screen.
+     * Refused while the form has unsaved changes: both read the host's
+     * saved values, not the ones on screen.
      *
      * @param {boolean} [offer=false] opened on the operator's behalf
      */
@@ -751,20 +754,20 @@ export class HostDetail extends Component {
         if (!this.state.host) return;
         if (this.hasUnsavedChanges) {
             this.env.toast?.warning(
-                _t("Save your changes first: the hardening reads the saved values.")
+                _t("Save your changes first: preparing the server reads the saved values.")
             );
             return;
         }
         Object.assign(this.hardeningState, { open: true, offer });
     }
 
-    /** Close the hardening dialog. */
+    /** Close the dialog that prepares the server. */
     closeHardeningModal() {
-        Object.assign(this.hardeningState, { open: false, offer: false });
+        Object.assign(this.hardeningState, { open: false, offer: false, trust: false });
     }
 
     /**
-     * Refresh the host and its jobs once the hardening is queued.
+     * Refresh the host and its jobs once its preparation is queued.
      *
      * When the dialog added the asker's address to the SSH list, the
      * list as stored replaces the form's, and the saved baseline's too:
@@ -786,17 +789,6 @@ export class HostDetail extends Component {
             }
         }
         this._silentRefresh();
-    }
-
-    async runFullSetup() {
-        try {
-            const jobId = await this.orm.call(
-                'cloud.job', 'enqueue', [this.props.host_id, false, 'full_setup'],
-            );
-            await announceJob(this.env.toast, jobId);
-        } catch (e) {
-            this.env.toast?.error(e.data?.message || e.message || _t("Failed to start full setup."));
-        }
     }
 
     /**
@@ -883,49 +875,81 @@ export class HostDetail extends Component {
         }
     }
 
-    async trustHostKey() {
-        if (this.state.trusting_host_key) return;
-        this.state.trusting_host_key = true;
-        try {
-            const res = await rpc("/cloud/trust_host_key", { host_id: this.props.host_id });
-            if (res?.ok) {
-                this.state.has_known_hosts_key = true;
-                this.state.host = {
-                    ...this.state.host,
-                    has_known_hosts_key: true,
-                    known_hosts_fingerprint: res.fingerprint || "",
-                    revoked_key_fingerprint: "",
-                };
-                // Whether this key matches the one revoked by the last
-                // endpoint change is the machine-identity check; saying only
-                // "trusted" would hide the answer the operator came for.
-                if (res.changed) {
-                    this.env.toast?.error(
-                        _t("Key trusted, but it DIFFERS from the previously trusted one (%(old)s → %(new)s). Confirm this machine was rebuilt or replaced — see the alert.", { old: res.previous_fingerprint, new: res.fingerprint })
-                    );
-                } else if (res.previous_fingerprint) {
-                    this.env.toast?.success(
-                        _t("SSH host key trusted: %s — unchanged, same machine as before.", res.fingerprint)
-                    );
-                } else {
-                    this.env.toast?.success(
-                        _t("SSH host key trusted: %s", res.fingerprint || _t("captured"))
-                    );
-                    // A key trusted for the first time is a server that
-                    // has just been connected: the moment to offer the
-                    // hardening, which is otherwise easy to never run.
-                    if (this.state.host?.hardened === false) {
-                        this.openHardeningModal(true);
-                    }
-                }
-            } else {
-                this.env.toast?.error(res?.error || _t("Failed to trust SSH host key."));
-            }
-        } catch {
-            this.env.toast?.error(_t("Failed to trust SSH host key."));
-        } finally {
-            this.state.trusting_host_key = false;
+    /**
+     * Queue a Docker Prune of the host, from the band that says it is
+     * short of disk: the job the nightly cron runs, through the same
+     * path as the page's other host actions (``hostAction``).
+     */
+    runDockerPrune() {
+        return this.hostAction({ code: "docker_prune", name: _t("Docker Prune") });
+    }
+
+    /**
+     * Keep a key just trusted, say what it is, and say whether the
+     * dialog goes on to the server's preparation.
+     *
+     * Called by the dialog that prepares the server once it trusted the
+     * key the person compared. Whether this key matches the one revoked
+     * by the last endpoint change is the machine-identity check; saying
+     * only "trusted" would hide the answer the operator came for.
+     *
+     * Opened by Prepare server, the dialog goes on. Opened by Trust SSH
+     * Key, it goes on, offered, only for a key trusted for the first
+     * time on a server not yet hardened or set up: a server that has
+     * just been connected, the moment to offer its preparation, which is
+     * otherwise easy to never run. Otherwise it closes.
+     *
+     * @param {{fingerprint: string, previous_fingerprint: string, changed: boolean}} res
+     *   what ``/cloud/trust_host_key`` answered
+     * @returns {boolean} whether the dialog goes on to the preparation
+     */
+    onHostKeyTrusted(res) {
+        this.state.has_known_hosts_key = true;
+        this.state.host = {
+            ...this.state.host,
+            has_known_hosts_key: true,
+            known_hosts_fingerprint: res.fingerprint || "",
+            revoked_key_fingerprint: "",
+        };
+        if (res.changed) {
+            this.env.toast?.error(
+                _t("Key trusted, but it DIFFERS from the previously trusted one (%(old)s → %(new)s). Confirm this machine was rebuilt or replaced — see the alert.", { old: res.previous_fingerprint, new: res.fingerprint })
+            );
+        } else if (res.previous_fingerprint) {
+            this.env.toast?.success(
+                _t("SSH host key trusted: %s — unchanged, same machine as before.", res.fingerprint)
+            );
+        } else {
+            this.env.toast?.success(
+                _t("SSH host key trusted: %s", res.fingerprint || _t("captured"))
+            );
         }
+        if (!this.hardeningState.trust) {
+            return true;
+        }
+        this.hardeningState.trust = false;
+        const host = this.state.host;
+        if (
+            !res.changed && !res.previous_fingerprint
+            && (host.hardened === false || !host.traefik_deployed)
+        ) {
+            // Refused, with a warning, while the form has unsaved changes.
+            this.openHardeningModal(true);
+        }
+        return this.hardeningState.offer;
+    }
+
+    /**
+     * Trust the server's SSH key: open the dialog at its trust step.
+     *
+     * The dialog shows the key the server presents, beside the one
+     * trusted before when it differs, and trusts that key only once the
+     * person confirms it ("Trust SSH Key" and "Re-trust Key" alike):
+     * no key is trusted unseen.
+     */
+    trustHostKey() {
+        if (!this.state.host) return;
+        Object.assign(this.hardeningState, { open: true, offer: false, trust: true });
     }
 
     /**
@@ -1182,7 +1206,7 @@ export class HostDetail extends Component {
         return (
             "The saved Traefik configuration is missing settings the " +
             "shipped templates declare. Upgrading the module adds them; " +
-            "re-run full setup afterwards to ship them.\n\n" + details
+            "Prepare server ships them afterwards.\n\n" + details
         );
     }
 

@@ -1,0 +1,45 @@
+// The band under the host page's header: one line per cause of a
+// degraded host, its action beside it. The box is the rl-sevban warning.
+
+.ic-degraded-band {
+    align-items: flex-start;
+
+    .ic-db-lines {
+        flex: 1;
+        min-width: 0;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    // The text takes the room, the button keeps its size beside it and
+    // goes under the text where the line has no room for both.
+    .ic-db-line {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px 12px;
+    }
+
+    .ic-db-text {
+        flex: 1 1 240px;
+        min-width: 0;
+        font-size: 13px;
+        line-height: 1.5;
+        color: var(--rl-muted);
+        overflow-wrap: anywhere;
+
+        strong {
+            color: var(--rl-fg);
+            font-weight: 600;
+        }
+    }
+
+    .ic-db-line .rl-btn {
+        flex: none;
+    }
+}

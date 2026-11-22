@@ -1,6 +1,7 @@
 import { beforeEach, Deferred, describe, expect, test } from "@odoo/hoot";
 import { allowTranslations, patchWithCleanup } from "@web/../tests/web_test_helpers";
 import { rpc } from "@web/core/network/rpc";
+import { getTemplate } from "@web/core/templates";
 import { HostDetail } from "@incubacloud/components/host_detail/host_detail";
 
 /**
@@ -37,6 +38,186 @@ describe("HostDetail — class structure", () => {
         comp.isNew = true;
         comp.env = { permissions: { can_view_metrics: true } };
         expect(comp.canViewMetrics).toBe(false);
+    });
+});
+
+/**
+ * The action bar (18-nov-2026): one filled button, "Prepare server",
+ * which opens the dialog that hardens the server and runs its Full
+ * Setup; Check, the read-only diagnosis, is secondary; the separate
+ * Full Setup and Apply/Re-apply Hardening buttons are gone.
+ */
+describe("HostDetail — action bar", () => {
+    /** The action bar of the host page's template. */
+    function actionBar() {
+        return getTemplate("incubacloud.HostDetail").querySelector(".ic-action-bar");
+    }
+
+    /** The visible label of *button*, spaces collapsed. */
+    function label(button) {
+        return button.textContent.replace(/\s+/g, " ").trim();
+    }
+
+    test("has one primary button, Prepare server, which opens the dialog", () => {
+        const primary = actionBar().querySelectorAll(".rl-btn-primary");
+        expect(primary.length).toBe(1);
+        expect(label(primary[0])).toBe("Prepare server");
+        expect(primary[0].getAttribute("t-on-click")).toBe("() => this.openHardeningModal()");
+    });
+
+    test("keeps Check as a secondary action", () => {
+        const check = [...actionBar().querySelectorAll("button")].filter(
+            (b) => label(b) === "Check"
+        );
+        expect(check.length).toBe(1);
+        expect(check[0].classList.contains("rl-btn-ghost")).toBe(true);
+        expect(check[0].getAttribute("t-on-click")).toBe("runCheck");
+    });
+
+    test("no longer has Full Setup or hardening buttons of its own", () => {
+        const labels = [...actionBar().querySelectorAll("button")].map(label);
+        for (const gone of ["Full Setup", "Apply Hardening", "Re-apply Hardening"]) {
+            expect(labels.includes(gone)).toBe(false);
+        }
+    });
+});
+
+/**
+ * Trusting the server's SSH key (18-nov-2026): "Trust SSH Key" and
+ * "Re-trust Key" open the dialog that prepares the server at its trust
+ * step, which shows the key before it is trusted; nothing trusts a key
+ * unseen. Once trusted, a key trusted for the first time on a server not
+ * hardened or not set up goes on to its preparation, offered ("Not
+ * now"); otherwise the dialog closes.
+ *
+ * The methods are the shipped ones, on a stand-in holding the state
+ * they read; the toasts are recorded.
+ */
+describe("HostDetail — trusting the SSH key", () => {
+    beforeEach(() => allowTranslations());
+
+    const KEY = "SHA256:Bv3dmk1l3kM2VbFZcQH0kKkC7a3Zz2gdq3P8xJ1n0Yc";
+    const OLD = "SHA256:9zQk3mUu1d0cXr6Jv8pYb2nTqW4eLs7aHf5gKo1iCx0";
+
+    /**
+     * A host page stand-in for a host *hardened* and *set up* as given.
+     *
+     * @param {object} [options]
+     * @param {boolean} [options.hardened=false]
+     * @param {boolean} [options.setUp=false] Full Setup's Traefik deployed
+     * @param {object} [options.dialog] the dialog's state as opened
+     * @returns {{comp: object, toasts: Array}}
+     */
+    function page({ hardened = false, setUp = false, dialog = {} } = {}) {
+        const toasts = [];
+        const comp = Object.create(HostDetail.prototype);
+        comp.props = { host_id: 7 };
+        comp.isNew = false;
+        comp.env = {
+            toast: {
+                success: (msg) => toasts.push(["success", msg]),
+                error: (msg) => toasts.push(["error", msg]),
+                warning: (msg) => toasts.push(["warning", msg]),
+            },
+        };
+        comp.state = {
+            host: {
+                id: 7,
+                name: "pool-1",
+                hardened,
+                traefik_deployed: setUp,
+                has_known_hosts_key: false,
+                known_hosts_fingerprint: "",
+                revoked_key_fingerprint: OLD,
+            },
+            has_known_hosts_key: false,
+            form: {},
+        };
+        comp.hardeningState = { open: false, offer: false, trust: false, ...dialog };
+        return { comp, toasts };
+    }
+
+    /** What ``/cloud/trust_host_key`` answers for a key trusted. */
+    function trusted({ previous = "", changed = false } = {}) {
+        return { ok: true, fingerprint: KEY, previous_fingerprint: previous, changed };
+    }
+
+    test("Trust SSH Key opens the dialog at its trust step, and trusts nothing itself", async () => {
+        const sent = [];
+        patchWithCleanup(rpc, {
+            _rpc(url, params) {
+                sent.push(url);
+                return Promise.resolve({ ok: true });
+            },
+        });
+        const { comp } = page();
+        await comp.trustHostKey();
+        expect(comp.hardeningState).toEqual({ open: true, offer: false, trust: true });
+        expect(sent).toEqual([]);
+    });
+
+    test("the template hands the dialog its trust step and the page's answer", () => {
+        const modal = getTemplate("incubacloud.HostDetail").querySelector("HostHardeningModal");
+        expect(modal.getAttribute("trust")).toBe("hardeningState.trust");
+        expect(modal.getAttribute("onKeyTrusted.bind")).toBe("onHostKeyTrusted");
+        const trustButtons = [
+            ...getTemplate("incubacloud.HostDetail").querySelectorAll(".ic-action-bar button"),
+        ].filter((b) => b.getAttribute("t-on-click") === "trustHostKey");
+        // Trust SSH Key, and Re-trust Key under «More».
+        expect(trustButtons.length).toBe(2);
+    });
+
+    test("from Prepare server, the key is kept and the dialog goes on", () => {
+        const { comp, toasts } = page({ dialog: { open: true } });
+        expect(comp.onHostKeyTrusted(trusted())).toBe(true);
+        expect(comp.state.has_known_hosts_key).toBe(true);
+        expect(comp.state.host.known_hosts_fingerprint).toBe(KEY);
+        expect(comp.state.host.revoked_key_fingerprint).toBe("");
+        expect(comp.hardeningState).toEqual({ open: true, offer: false, trust: false });
+        expect(toasts).toEqual([["success", `SSH host key trusted: ${KEY}`]]);
+    });
+
+    for (const [name, host] of [
+        ["not hardened", { hardened: false, setUp: true }],
+        ["not set up", { hardened: true, setUp: false }],
+    ]) {
+        test(`a first key on a server ${name} goes on to its preparation, offered`, () => {
+            const { comp } = page({ ...host, dialog: { open: true, trust: true } });
+            expect(comp.onHostKeyTrusted(trusted())).toBe(true);
+            expect(comp.hardeningState).toEqual({ open: true, offer: true, trust: false });
+        });
+    }
+
+    test("a first key on a server hardened and set up closes the dialog", () => {
+        const { comp } = page({ hardened: true, setUp: true, dialog: { open: true, trust: true } });
+        expect(comp.onHostKeyTrusted(trusted())).toBe(false);
+        expect(comp.hardeningState.offer).toBe(false);
+    });
+
+    test("a key that differs from the one trusted before is said in red, and not offered on", () => {
+        const { comp, toasts } = page({ dialog: { open: true, trust: true } });
+        expect(comp.onHostKeyTrusted(trusted({ previous: OLD, changed: true }))).toBe(false);
+        expect(comp.hardeningState.offer).toBe(false);
+        expect(toasts.length).toBe(1);
+        expect(toasts[0][0]).toBe("error");
+        expect(toasts[0][1]).toInclude(`${OLD} → ${KEY}`);
+    });
+
+    test("the same machine as before is said so, and not offered on", () => {
+        const { comp, toasts } = page({ dialog: { open: true, trust: true } });
+        expect(comp.onHostKeyTrusted(trusted({ previous: KEY }))).toBe(false);
+        expect(toasts).toEqual([
+            ["success", `SSH host key trusted: ${KEY} — unchanged, same machine as before.`],
+        ]);
+    });
+
+    test("with changes unsaved, the preparation is not offered", () => {
+        const { comp, toasts } = page({ dialog: { open: true, trust: true } });
+        comp._savedForm = "saved";
+        comp._currentFormKey = () => "edited";
+        expect(comp.onHostKeyTrusted(trusted())).toBe(false);
+        expect(comp.hardeningState.offer).toBe(false);
+        expect(toasts.map(([kind]) => kind)).toEqual(["success", "warning"]);
     });
 });
 
@@ -616,8 +797,8 @@ describe("HostDetail — method existence", () => {
         expect(typeof HostDetail.prototype.runCheck).toBe("function");
     });
 
-    test("runFullSetup method exists", () => {
-        expect(typeof HostDetail.prototype.runFullSetup).toBe("function");
+    test("openHardeningModal method exists: Prepare server opens it", () => {
+        expect(typeof HostDetail.prototype.openHardeningModal).toBe("function");
     });
 
     test("addWhitelistEntry method exists", () => {

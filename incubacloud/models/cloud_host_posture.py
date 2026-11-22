@@ -191,8 +191,8 @@ class CloudHost(models.Model):
                 "hardening it applied, so what its firewall and security "
                 "settings hold now is unknown, and the changes made to the "
                 "recipe since may be missing. Whoever runs the hosts can "
-                "bring it up to date from the host page with Re-apply "
-                "Hardening.",
+                "bring it up to date from the host page with Prepare "
+                "server, its hardening ticked.",
                 host=self.name,
             )
         wanted = self._hardening_admits_only_proxies()
@@ -202,7 +202,7 @@ class CloudHost(models.Model):
                 "trusted proxies, but its firewall was last hardened to let "
                 "anybody in on ports 80 and 443, so its address bypasses "
                 "the CDN. Whoever runs the hosts can close it from the host "
-                "page with Re-apply Hardening.",
+                "page with Prepare server, its hardening ticked.",
                 host=self.name,
             )
         if self.hardening_cdn_only and not wanted:
@@ -211,7 +211,7 @@ class CloudHost(models.Model):
                 "trusted proxies, but its firewall still lets only them in "
                 "on ports 80 and 443, so visitors reaching it directly get "
                 "no answer. Whoever runs the hosts can open it from the "
-                "host page with Re-apply Hardening.",
+                "host page with Prepare server, its hardening ticked.",
                 host=self.name,
             )
         # Here, not at the top: the executor's module imports this one.
@@ -223,7 +223,7 @@ class CloudHost(models.Model):
                 "(%(applied)s) than the one this panel ships (%(current)s), "
                 "so the changes made since are not on it. Whoever runs the "
                 "hosts can bring it up to date from the host page with "
-                "Re-apply Hardening.",
+                "Prepare server, its hardening ticked.",
                 host=self.name, applied=self.hardening_recipe, current=recipe,
             )
         return ""
@@ -266,8 +266,9 @@ class CloudHost(models.Model):
                     "%(ip)s on port %(port)s, it answered \"%(answer)s\". "
                     "Whoever runs the hosts can close it from the host page: "
                     "check that the proxy ranges are applied to it, then "
-                    "Re-apply Hardening, which lets only those ranges in on "
-                    "ports 80 and 443, and Push Trusted Proxy Settings.",
+                    "Prepare server, its hardening ticked, which lets only "
+                    "those ranges in on ports 80 and 443, and Push Trusted "
+                    "Proxy Settings.",
                     host=host.name, name=name, ip=host.ip_address,
                     port=port, answer=answer,
                 ),

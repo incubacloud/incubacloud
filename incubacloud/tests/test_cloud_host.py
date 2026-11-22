@@ -1624,8 +1624,9 @@ class TestStoreCertificatesDeclared(TransactionCase):
 class TestHostHardeningRoutes(TestCloudDeleteHostRoute):
     """``/cloud/preflight_host_hardening`` and ``/cloud/apply_host_hardening``.
 
-    The dialog behind the host's "Apply Hardening" reads the first and
-    queues through the second; both are gated like every host action.
+    The dialog behind the host's "Prepare server" reads the first and
+    queues the hardening and Full Setup through the second; both are
+    gated like every host action.
     Reuses the parent's manager user, host and NOT NULL workaround.
     """
 
@@ -1719,10 +1720,251 @@ class TestHostHardeningRoutes(TestCloudDeleteHostRoute):
         _run_after_commit(self.env)
         self.assertEqual(chain.mapped("state"), ["pending", "wait_dependencies"])
 
+    def _prepare(self, **vals):
+        """Make the host set up, compatible and with nothing left to ship.
+
+        :param vals: what to write on top (``hardened``, ``status``…)
+        """
+        host = self.host.sudo()
+        host.write({"status": "compatible", "traefik_deployed": True} | vals)
+        host.applied_config_hash = host._config_snapshot_hash()
+
+    def _chain(self):
+        """Ask for the preparation with its hardening; return the job types."""
+        data = self._call(
+            "cloud_apply_host_hardening",
+            host_id=self.host.id, chain_full_setup=True,
+        )
+        self.assertTrue(data["ok"], data)
+        return self.env["cloud.job"].sudo().browse(
+            data["job_ids"],
+        ).mapped("job_type_id.code")
+
+    def test_a_prepared_host_hardened_before_gets_the_hardening_alone(self):
+        """Full Setup restarts the proxy and cuts every instance there: on a
+        host with nothing for it to do, the chain asked for is the
+        hardening alone, whoever asks (the dialog, the MCP)."""
+        self._prepare(hardened=True)
+        self.assertTrue(self.host._already_prepared())
+        data = self._call("cloud_preflight_host_hardening", host_id=self.host.id)
+        self.assertIs(data["already_prepared"], True)
+        self.assertEqual(self._chain(), ["host_hardening"])
+
+    def _assert_full_setup_follows(self):
+        """Assert the preflight and the route both run Full Setup here."""
+        self.assertFalse(self.host._already_prepared())
+        data = self._call("cloud_preflight_host_hardening", host_id=self.host.id)
+        self.assertIs(data["already_prepared"], False)
+        self.assertEqual(self._chain(), ["host_hardening", "full_setup"])
+
+    def test_a_host_not_set_up_gets_full_setup_after_the_hardening(self):
+        self._prepare(hardened=True, traefik_deployed=False)
+        self._assert_full_setup_follows()
+
+    def test_a_degraded_host_gets_full_setup_after_the_hardening(self):
+        self._prepare(hardened=True, status="degraded")
+        self._assert_full_setup_follows()
+
+    def test_an_unsupported_host_gets_full_setup_after_the_hardening(self):
+        self._prepare(hardened=True, status="unsupported")
+        self._assert_full_setup_follows()
+
+    def test_saved_settings_not_shipped_bring_full_setup_back(self):
+        self._prepare(hardened=True)
+        self.host.sudo().block_direct_access = not self.host.block_direct_access
+        # Anchored to the hash alone, as the page reads it on a fresh cache.
+        self.host.invalidate_recordset(["config_dirty"])
+        self.assertTrue(self.host.config_dirty)
+        self._assert_full_setup_follows()
+
+    def test_a_direct_port_not_published_brings_full_setup_back(self):
+        """Only Full Setup publishes the direct port: one saved and not
+        published is configuration still to ship."""
+        self._prepare(hardened=True, direct_port=9443)
+        self._assert_full_setup_follows()
+
+    def test_a_first_hardening_of_a_prepared_host_brings_full_setup(self):
+        """The first hardening moves the panel's login to the operator
+        user, whose home lacks the tools: Full Setup follows it."""
+        self._prepare(hardened=False)
+        data = self._call("cloud_preflight_host_hardening", host_id=self.host.id)
+        self.assertIs(data["already_prepared"], True)
+        self.assertIs(data["has_hardened_before"], False)
+        self.assertTrue(self.host._prepare_runs_full_setup(True))
+        self.assertFalse(self.host._prepare_runs_full_setup(False))
+        self.assertEqual(self._chain(), ["host_hardening", "full_setup"])
+
+    def test_a_prepared_host_says_nothing_comes_before_a_full_setup(self):
+        """Without the hardening nothing is queued on a prepared host, so
+        an extension's reason for hardening before a Full Setup alone is
+        not said."""
+        self._prepare(hardened=False)
+        with patch.object(
+            CloudHost, "_hardening_before_full_setup_reason", autospec=True,
+            return_value="Hardened first here.",
+        ):
+            data = self._call(
+                "cloud_preflight_host_hardening", host_id=self.host.id,
+            )
+        self.assertEqual(data["hardening_before_full_setup"], "")
+
     def test_preflight_sees_a_hardening_already_queued(self):
         self._call("cloud_apply_host_hardening", host_id=self.host.id)
         data = self._call("cloud_preflight_host_hardening", host_id=self.host.id)
         self.assertTrue(data["has_active_job"])
+
+    def test_preflight_sees_a_full_setup_already_asked_for(self):
+        """Preparing the server queues Full Setup too: one already asked
+        for is the preparation under way, and a second is not offered."""
+        self.env["cloud.job"].sudo().enqueue(self.host.id, False, "full_setup")
+        data = self._call("cloud_preflight_host_hardening", host_id=self.host.id)
+        self.assertTrue(data["has_active_job"])
+
+    #: What a peek reports of a server presenting another key than the one
+    #: trusted before (``cloud.host._peek_known_host_key``).
+    PEEK = {
+        "fingerprint": "SHA256:Bv3dmk1l3kM2VbFZcQH0kKkC7a3Zz2gdq3P8xJ1n0Yc",
+        "trusted_fingerprint": "",
+        "revoked_fingerprint": "SHA256:9zQk3mUu1d0cXr6Jv8pYb2nTqW4eLs7aHf5gKo1iCx0",
+    }
+
+    def test_preflight_asks_the_server_only_when_told_and_trusted(self):
+        """The dialog asks about the system; the MCP's preflight does not,
+        and nothing is asked of a server whose key is not trusted."""
+        answer = {"state": "supported", "system": "Debian 13", "reason": ""}
+        with patch.object(
+            CloudHost, "_hardening_support", autospec=True,
+            return_value=answer,
+        ) as asked, patch.object(
+            CloudHost, "_peek_known_host_key", autospec=True,
+            return_value=dict(self.PEEK),
+        ) as peeked:
+            untrusted = self._call(
+                "cloud_preflight_host_hardening",
+                host_id=self.host.id, check_system=True,
+            )
+            self.host.sudo().write({"known_hosts_key": "h ssh-ed25519 AAAA"})
+            plain = self._call(
+                "cloud_preflight_host_hardening", host_id=self.host.id,
+            )
+            told = self._call(
+                "cloud_preflight_host_hardening",
+                host_id=self.host.id, check_system=True,
+            )
+        self.assertNotIn("hardening_support", untrusted)
+        # Untrusted, the dialog is given the key to compare instead, with
+        # the one trusted before, which it says the key differs from.
+        self.assertEqual(
+            untrusted["presented_key"], dict(self.PEEK, error=""),
+        )
+        self.assertNotIn("hardening_support", plain)
+        self.assertNotIn("presented_key", plain)
+        self.assertEqual(told["hardening_support"], answer)
+        self.assertNotIn("presented_key", told)
+        self.assertEqual(asked.call_count, 1)
+        self.assertEqual(peeked.call_count, 1)
+
+    def test_preflight_reads_the_key_of_a_trusted_host_when_told(self):
+        """Opened to trust the key again, the dialog is shown the key the
+        server presents, next to the one trusted now; the system is not
+        asked, that dialog trusts and goes no further."""
+        self.host.sudo().write({"known_hosts_key": "h ssh-ed25519 AAAA"})
+        with patch.object(
+            CloudHost, "_hardening_support", autospec=True,
+        ) as asked, patch.object(
+            CloudHost, "_peek_known_host_key", autospec=True,
+            return_value=dict(self.PEEK),
+        ):
+            data = self._call(
+                "cloud_preflight_host_hardening",
+                host_id=self.host.id, check_system=True, peek_key=True,
+            )
+        self.assertTrue(data["has_known_hosts_key"])
+        self.assertEqual(data["presented_key"], dict(self.PEEK, error=""))
+        self.assertNotIn("hardening_support", data)
+        asked.assert_not_called()
+
+    def test_a_probe_refused_its_key_goes_back_to_the_trust_step(self):
+        """A trusted server that presents another key to the system probe
+        has its trust revoked by that connection (``get_transport``): the
+        dialog is told the key is no longer trusted and shown the one the
+        server presents, rather than offered a preparation bound to fail."""
+        self.host.sudo().write({"known_hosts_key": "h ssh-ed25519 AAAA"})
+        # The revocation is written on a cursor of its own, which the
+        # request's snapshot does not see: the probe's word is what counts,
+        # the record left as this request read it.
+        with patch.object(
+            CloudHost, "_hardening_support", autospec=True,
+            return_value={"state": "key_refused", "system": "", "reason": ""},
+        ) as probed, patch.object(
+            CloudHost, "_peek_known_host_key", autospec=True,
+            return_value=dict(self.PEEK),
+        ):
+            data = self._call(
+                "cloud_preflight_host_hardening",
+                host_id=self.host.id, check_system=True,
+            )
+        probed.assert_called_once()
+        self.assertFalse(data["has_known_hosts_key"])
+        self.assertNotIn("hardening_support", data)
+        self.assertEqual(data["presented_key"], dict(self.PEEK, error=""))
+
+    def test_preflight_says_why_the_key_could_not_be_read(self):
+        self.host.sudo().write({
+            "revoked_key_fingerprint": self.PEEK["revoked_fingerprint"],
+        })
+        with patch.object(
+            CloudHost, "_peek_known_host_key", autospec=True,
+            side_effect=OSError("No route to host"),
+        ):
+            data = self._call(
+                "cloud_preflight_host_hardening",
+                host_id=self.host.id, check_system=True,
+            )
+        self.assertEqual(data["presented_key"]["fingerprint"], "")
+        self.assertIn("No route to host", data["presented_key"]["error"])
+        self.assertEqual(
+            data["presented_key"]["revoked_fingerprint"],
+            self.PEEK["revoked_fingerprint"],
+        )
+
+    def test_the_key_shown_is_the_one_trust_accepts(self):
+        """The fingerprint the dialog shows is computed as the trust route
+        computes the one it compares: the same key gives the same text,
+        read by the key exchange alone, bounded in time."""
+        from odoo.addons.incubacloud.models import ssh_host_keys
+
+        key = asyncssh.generate_private_key("ssh-ed25519").convert_to_public()
+        with patch.object(
+            ssh_host_keys, "presented_host_key", autospec=True, return_value=key,
+        ) as read:
+            shown = self.host._peek_known_host_key()["fingerprint"]
+        read.assert_called_once_with(self.host.ip_address, self.host.port)
+        self.assertTrue(shown.startswith("SHA256:"))
+        self.assertEqual(
+            shown,
+            CloudHost._known_hosts_fingerprint(self.host._known_hosts_line(key)),
+        )
+        with patch.object(
+            ssh_host_keys, "presented_host_key", autospec=True, return_value=None,
+        ):
+            self.assertEqual(self.host._peek_known_host_key()["fingerprint"], "")
+
+    def test_preflight_says_no_hardening_comes_with_a_full_setup_alone(self):
+        """Core puts nothing before a Full Setup queued on its own: the
+        dialog may say Full Setup alone runs. An extension that does says
+        why, through ``_hardening_before_full_setup_reason``."""
+        self.assertEqual(self.host._hardening_before_full_setup_reason(), "")
+        data = self._call("cloud_preflight_host_hardening", host_id=self.host.id)
+        self.assertEqual(data["hardening_before_full_setup"], "")
+        with patch.object(
+            CloudHost, "_hardening_before_full_setup_reason", autospec=True,
+            return_value="Hardened first here.",
+        ):
+            data = self._call(
+                "cloud_preflight_host_hardening", host_id=self.host.id,
+            )
+        self.assertEqual(data["hardening_before_full_setup"], "Hardened first here.")
 
     def test_both_routes_are_for_whoever_manages_hosts(self):
         developer = new_test_user(
@@ -2037,6 +2279,8 @@ class TestTrustOnlyTheApprovedKey(KnownHostsCase):
 
     def test_a_peek_names_the_presented_key_without_logging_in(self):
         """A peek names the key presented now, sends no credential, stores nothing."""
+        from odoo.addons.incubacloud.models import ssh_host_keys
+
         host = self._host()
         trusted = host.known_hosts_key
         presented = asyncssh.generate_private_key("ssh-ed25519")
@@ -2047,7 +2291,14 @@ class TestTrustOnlyTheApprovedKey(KnownHostsCase):
         self.assertEqual(peek["trusted_fingerprint"], host.known_hosts_fingerprint)
         self.assertEqual(peek["revoked_fingerprint"], "")
         self.assertEqual(host.known_hosts_key, trusted)
-        scan.assert_called_once_with(host.ip_address, host.port)
+        # Bounded in time: a server that answers the TCP connection and
+        # never the key exchange does not hold the request.
+        scan.assert_called_once()
+        self.assertEqual(scan.call_args.args, (host.ip_address, host.port))
+        self.assertEqual(
+            scan.call_args.kwargs["options"].connect_timeout,
+            ssh_host_keys.CONNECT_TIMEOUT,
+        )
         connect.assert_not_called()
 
     def test_the_approved_key_is_trusted_and_the_login_accepts_only_it(self):

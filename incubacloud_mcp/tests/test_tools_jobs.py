@@ -208,6 +208,20 @@ class TestJobTools(PanelFixtureMixin, McpUsersMixin, TransactionCase):
         self.assertIn('full setup of the server "mcp-host" (10.0.0.90)', message)
         self.assertIn("unreachable for a while", message)
 
+    def test_a_full_setup_the_server_does_not_need_is_not_asked_for(self):
+        """On a server prepared and hardened before, the route queues the
+        hardening alone: the approval names no full setup."""
+        host = self.host.sudo()
+        host.write({"status": "compatible", "traefik_deployed": True, "hardened": True})
+        host.applied_config_hash = host._config_snapshot_hash()
+        _args, message = self._ask(
+            self.manager,
+            "harden_host",
+            {"host_id": self.host.id, "apply": True, "chain_full_setup": True},
+        )
+        self.assertIn('"Harden Host" on the server "mcp-host"', message)
+        self.assertNotIn("full setup", message)
+
     def test_a_server_action_is_a_manager_s(self):
         """Below manager, refused before anything is asked."""
         with self.assertRaises(AccessError):

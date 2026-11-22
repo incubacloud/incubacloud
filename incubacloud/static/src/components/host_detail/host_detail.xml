@@ -46,7 +46,7 @@
                                 <t t-if="state.host.config_dirty">
                                     <span
                       class="rl-pill pending"
-                      title="Saved host configuration differs from what the last full setup shipped. Re-run full setup to apply it."
+                      title="Saved host configuration differs from what the last full setup shipped. Prepare server applies it."
                     >
                                         Changes not applied
                                     </span>
@@ -59,7 +59,7 @@
                                 </t>
                                 <t t-if="state.host.hardened === false">
                                     <span class="rl-pill pending"
-                                          title="The security recipe has not been applied to this host from the panel. Apply Hardening installs it; it is optional.">
+                                          title="The security recipe has not been applied to this host from the panel. Prepare server applies it, with Harden the server ticked.">
                                         Not hardened
                                     </span>
                                 </t>
@@ -89,28 +89,19 @@
                              the right. An extension that appends buttons
                              inside the bar sees them before the trash. -->
                         <div class="ic-ab-group">
-                            <button class="rl-btn rl-btn-primary" title="Check host"
+                            <!-- One primary action: preparing the server is
+                                 its hardening, then its Full Setup, in the
+                                 dialog it opens. Check, the read-only
+                                 diagnosis, is secondary. -->
+                            <button class="rl-btn rl-btn-primary ic-ab-prepare"
+                                    title="Harden the server, and run its Full Setup where it needs one"
+                                    t-on-click="() => this.openHardeningModal()">
+                                <t t-out="env.icon('shield', 15)"/> Prepare server
+                            </button>
+                            <button class="rl-btn rl-btn-ghost" title="Check host"
                                     t-on-click="runCheck">
                                 <t t-out="env.icon('refresh', 15)"/> Check
                             </button>
-                            <button class="rl-btn rl-btn-ghost" title="Full setup"
-                                    t-on-click="runFullSetup">
-                                <t t-out="env.icon('settings', 15)"/> Full Setup
-                            </button>
-                            <t t-if="state.host.hardened">
-                                <button class="rl-btn rl-btn-ghost"
-                                        title="Re-apply hardening (idempotent: re-runs are non-disruptive)"
-                                        t-on-click="() => this.openHardeningModal()">
-                                    <t t-out="env.icon('shield', 15)"/> Re-apply Hardening
-                                </button>
-                            </t>
-                            <t t-else="">
-                                <button class="rl-btn rl-btn-ghost"
-                                        title="Apply hardening (Ubuntu 22.04+ or Debian 12+ with root or passwordless sudo)"
-                                        t-on-click="() => this.openHardeningModal()">
-                                    <t t-out="env.icon('shield', 15)"/> Apply Hardening
-                                </button>
-                            </t>
                             <!-- Same gate as the endpoint behind it
                                  (_check_can_manage_hosts): root on the whole
                                  machine is for whoever manages hosts. -->
@@ -126,10 +117,8 @@
                             <t t-if="!state.has_known_hosts_key">
                                 <button class="rl-btn rl-btn-ghost ic-ab-warn"
                                         title="Trust SSH host key (required before any SSH operation)"
-                                        t-att-disabled="state.trusting_host_key || null"
                                         t-on-click="trustHostKey">
-                                    <i t-if="state.trusting_host_key" class="fa fa-spinner fa-spin"/>
-                                    <i t-else="" class="fa fa-shield"/>
+                                    <i class="fa fa-shield"/>
                                     Trust SSH Key
                                 </button>
                             </t>
@@ -155,10 +144,8 @@
                                 <t t-if="state.has_known_hosts_key">
                                     <button class="rl-btn rl-btn-ghost"
                                             title="Re-trust SSH host key"
-                                            t-att-disabled="state.trusting_host_key || null"
                                             t-on-click="trustHostKey">
-                                        <i t-if="state.trusting_host_key" class="fa fa-spinner fa-spin"/>
-                                        <i t-else="" class="fa fa-shield"/>
+                                        <i class="fa fa-shield"/>
                                         Re-trust Key
                                     </button>
                                 </t>
@@ -178,6 +165,17 @@
                             </button>
                         </div>
                     </div>
+                </t>
+
+                <!-- Why the host is degraded and what to do, one line per
+                     cause its open alerts give; nothing without one. -->
+                <t t-if="!isNew and state.host">
+                    <HostDegradedBand causes="state.host.degraded_causes || []"
+                                      canAct="!!env.permissions?.can_manage_hosts"
+                                      preparing="!!state.host.preparing"
+                                      pruneBusy="state.actionBusy === 'docker_prune'"
+                                      onPrune.bind="runDockerPrune"
+                                      onPrepare="() => this.openHardeningModal()"/>
                 </t>
 
                 <!-- ═══════════════════════════════════════════════════════════
@@ -1096,8 +1094,10 @@
                     hostId="state.host.id"
                     hostName="state.host.name"
                     offer="hardeningState.offer"
+                    trust="hardeningState.trust"
                     onClose.bind="closeHardeningModal"
-                    onApplied.bind="onHardeningApplied"/>
+                    onApplied.bind="onHardeningApplied"
+                    onKeyTrusted.bind="onHostKeyTrusted"/>
             </t>
 
             <!-- Confirm dialog -->

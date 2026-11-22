@@ -63,7 +63,7 @@ For each host the alert names:
    before 27-oct-2026 lacks. If `nft` says the set does not exist, the host
    was hardened before the sets: add the address to the SSH rule in
    `/etc/nftables.conf` and load it with `sudo nft -f /etc/nftables.conf`.
-2. In the panel, run **Apply Hardening** on the host. The run comes from
+2. In the panel, run **Prepare server** on the host, its hardening ticked. The run comes from
    the new address and keeps it in the rules the host loads at boot: the
    change of step 1 alone is lost at the next reboot.
 
@@ -77,7 +77,7 @@ module that extends the panel. An edit of the host's *allowed SSH IPs* by
 hand reaches the host only with the next hardening run, so it does not
 take the host out of the alert, and a host whose list was edited since
 its last hardening is named, whatever the field says: what it lets in is
-unknown until *Apply Hardening* runs.
+unknown until a hardening (*Prepare server*) runs.
 
 ## Avoid it
 
@@ -91,4 +91,4 @@ unknown until *Apply Hardening* runs.
 
 Nothing to roll back: the alert changes no host. To take the new address
 out of a host again, `sudo nft delete element inet filter ic_ssh_allow
-'{ <address> }'`, then *Apply Hardening* from an address its list admits.
+'{ <address> }'`, then *Prepare server* from an address its list admits.
