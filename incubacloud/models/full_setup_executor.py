@@ -421,19 +421,20 @@ class FullSetupExecutor(
                 install_direct_yml_command(stage(_DIRECT_STAGED)),
             )]
         elif host.direct_port_shipped:
-            direct_steps = [
-                (
-                    "Remove the direct list for Traefik",
-                    f"rm -f {DIRECT_DYNAMIC_FILE}",
-                ),
-                (
+            direct_steps = [(
+                "Remove the direct list for Traefik",
+                f"rm -f {DIRECT_DYNAMIC_FILE}",
+            )]
+            # A host never hardened has no firewall of ours to clear:
+            # no ruleset and, on a minimal image, no ``nft``.
+            if host.hardened:
+                direct_steps.append((
                     "Clear the direct path",
                     self.run_script(
                         "direct_allowlist.sh",
                         ["clear", str(host.direct_port_shipped)],
                     ),
-                ),
-            ]
+                ))
         else:
             direct_steps = []
         if host._edge_guard_leaves_alone():

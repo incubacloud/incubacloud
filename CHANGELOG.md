@@ -6,6 +6,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- **The direct port of a server that was never hardened is kept by
+  Traefik alone, and its list no longer fails every hour.** The list goes
+  into the firewall the hardening sets up (`nftables`); a server set up
+  without the hardening has no such ruleset and, started from a minimal
+  Debian 13 image, no `nft`. The direct list's sync failed there at its
+  firewall step, was queued again every hour and raised *direct list
+  behind* after half an hour, and Full Setup, when the port was taken
+  away, warned of firewall rules it could not remove. On such a server
+  both now leave the firewall alone: the sync applies and checks the list
+  in Traefik, probes the direct names and says why, and hardening the
+  server later puts the list in its firewall too. A hardened server works
+  as before.
+
 ## [1.0.239] — unreleased
 
 A restore, and the download a clone, a refresh or a move restores, land

@@ -31,14 +31,15 @@ _GOOD_PROBE = (
 )
 
 
-class TestTheSyncJob(TransactionCase):
+class _SyncJobCase(TransactionCase):
+    """A host publishing a direct port, the central's, and its job."""
 
     def setUp(self):
         self.registry_enter_test_mode()
         super().setUp()
         self.host = make_host(
             self.env, "sj-central", "46.4.0.70",
-            direct_port=9443, direct_port_shipped=9443,
+            direct_port=9443, direct_port_shipped=9443, hardened=True,
         )
         self.settings = self.env["cloud.settings"].sudo()._get_system()
         self.settings.write({
@@ -76,6 +77,9 @@ class TestTheSyncJob(TransactionCase):
             "Probe direct.metrics.example.test": {"stdout": probe, "exit_status": 0},
         }
 
+
+class TestTheSyncJob(_SyncJobCase):
+
     def test_the_document_is_staged_and_the_list_passed_as_arguments(self):
         executor, transport = self._executor()
         uploaded = transport.upload_text_files.await_args.args[0]
@@ -97,7 +101,7 @@ class TestTheSyncJob(TransactionCase):
         step, and with it a job whose list was applied."""
         self.host = make_host(
             self.env, "sj-named", "sj-named.example.com",
-            direct_port=9443, direct_port_shipped=9443,
+            direct_port=9443, direct_port_shipped=9443, hardened=True,
         )
         self.settings.metrics_central_host_id = self.host
         with patch.object(
@@ -220,6 +224,54 @@ class TestTheSyncJob(TransactionCase):
             ("host_id", "=", self.host.id),
             ("job_type_id.code", "=", "sync_direct_path"),
         ]))
+
+
+class TestAHostThatWasNeverHardened(_SyncJobCase):
+    """A host set up without the hardening has no firewall of its own.
+
+    Its ruleset, the ``inet filter`` table the hardening writes, is not
+    there, and on a minimal Debian 13 image neither is ``nft``:
+    ``direct_allowlist.sh`` could only fail, and the cron queued the job
+    again every hour. Traefik admits the list alone there; the hardening,
+    when it runs, puts the list in the firewall too.
+    """
+
+    def setUp(self):
+        """The same host as the others, never hardened."""
+        super().setUp()
+        self.host.hardened = False
+
+    def _results(self, executor, allow=None, readback=None, probe=_GOOD_PROBE):
+        """What a good run printed: no firewall step on this host."""
+        results = super()._results(executor, allow, readback, probe)
+        del results["Apply the direct list in the firewall"]
+        return results
+
+    def test_the_firewall_is_not_touched(self):
+        """No firewall step; the document, the probes and a word on why."""
+        with patch.object(SyncDirectPathExecutor, "_sys", autospec=True) as sys_:
+            executor, _transport = self._executor()
+        commands = {c[0]: c[1] for c in executor.get_commands()}
+        self.assertNotIn("Apply the direct list in the firewall", commands)
+        self.assertNotIn("direct_allowlist.sh", " ".join(commands.values()))
+        self.assertIn("Install the direct list for Traefik", commands)
+        self.assertIn("Probe direct.metrics.example.test", commands)
+        said = " ".join(c.args[1] for c in sys_.call_args_list)
+        self.assertIn("not hardened", said)
+
+    def test_a_good_run_is_good_and_records_the_list(self):
+        """Without the firewall step the run passes and keeps the list."""
+        executor, _transport = self._executor()
+        results = self._results(executor)
+        self.assertEqual(executor.parse_results(results), [])
+        asyncio.run(executor.on_success(results))
+        self.assertEqual(self.host.direct_allowlist_shipped.split(), executor._peers)
+
+    def test_a_traefik_list_that_is_not_the_one_sent_still_fails(self):
+        """Traefik's copy is still read back and compared."""
+        executor, _transport = self._executor()
+        errors = executor.parse_results(self._results(executor, readback="other"))
+        self.assertTrue([e for e in errors if "Traefik" in e])
 
 
 class TestTheButton(TransactionCase):
