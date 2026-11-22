@@ -9,14 +9,14 @@ from odoo.addons.incubacloud_mcp.models.cloud_settings import RESOURCE_PARAM
 from odoo.addons.incubacloud_mcp.models.mcp_auth import AUTH_FAILURES_PER_MIN
 from odoo.addons.incubacloud_mcp.protocol.errors import AuthError
 
-from .common import CLIENT_ID, ISSUER, JwtMixin, McpUsersMixin
+from .common import CLIENT_ID, ISSUER, JwtMixin, McpUsersMixin, StandalonePanelMixin
 
 RESOURCE = "https://panel.example.test/mcp"
 AUTH_LOGGER = "odoo.addons.incubacloud_mcp.models.mcp_auth"
 
 
 @tagged("post_install", "-at_install")
-class TestAuthenticate(JwtMixin, McpUsersMixin, TransactionCase):
+class TestAuthenticate(StandalonePanelMixin, JwtMixin, McpUsersMixin, TransactionCase):
     """``post_install``: its users need a partner, and a module installed
     later may add a column to it."""
 

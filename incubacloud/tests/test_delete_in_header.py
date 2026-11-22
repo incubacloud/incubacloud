@@ -71,11 +71,11 @@ class TestDeleteInHeader(TransactionCase):
         )
 
     def test_the_host_bar_keeps_the_daily_actions_out_of_the_menu(self):
-        """Check, Full Setup, hardening and the shell are in the row; the rest, under More."""
+        """Prepare server, Check and the shell are in the row; the rest, under More."""
         bar = _template("host_detail").xpath(
             "//div[contains(@class, 'ic-action-bar')]"
         )[0]
-        row = ["runCheck", "runFullSetup", "openHardeningModal", "openHostShell"]
+        row = ["openHardeningModal", "runCheck", "openHostShell"]
         in_menu = bar.xpath(".//IcMenu//button/@t-on-click")
         for handler in row:
             with self.subTest(handler=handler):
