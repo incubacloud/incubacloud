@@ -16,7 +16,7 @@ from odoo.tests.common import HttpCase, TransactionCase
 from odoo.addons.incubacloud_mcp.models.cloud_settings import RESOURCE_PARAM
 from odoo.addons.incubacloud_mcp.models.ir_http import MODULE, route_module
 
-from .common import JwtMixin, McpHttpMixin, McpUsersMixin
+from .common import JwtMixin, McpHttpMixin, McpUsersMixin, StandalonePanelMixin
 
 #: The made-up addon of another MCP server, and what its routes answer.
 OTHER = "mcp_probe_other"
@@ -109,7 +109,7 @@ class OtherModuleMixin:
 
 
 @tagged("post_install", "-at_install")
-class TestTheAliasesInTheMap(OtherModuleMixin, TransactionCase):
+class TestTheAliasesInTheMap(StandalonePanelMixin, OtherModuleMixin, TransactionCase):
     """The routing map, with and without another module on ``/mcp``."""
 
     def setUp(self):
@@ -158,7 +158,7 @@ class TestTheAliasesInTheMap(OtherModuleMixin, TransactionCase):
         with self._other_module(endpoint=False):
             owners = self._owners()
             conflicts = self.Settings._mcp_conflicts()
-            with self._managed():
+            with self._managed_panel():
                 resource = self.Settings._mcp_resource()
         self.assertEqual(owners[METADATA], {OTHER})
         self.assertEqual(owners["/mcp"], set())
@@ -255,22 +255,11 @@ class TestTheAliasesInTheMap(OtherModuleMixin, TransactionCase):
         ):
             self.assertEqual(self.Settings._mcp_resource_at(path), resource, path)
 
-    @contextmanager
-    def _managed(self):
-        """Have this panel's settings set from above, as a layer above says."""
-        with patch.object(
-            type(self.Settings),
-            "_mcp_settings_managed",
-            autospec=True,
-            return_value=True,
-        ):
-            yield
-
     def test_a_url_set_from_above_is_given_as_pushed(self):
         """A pushed ``…/mcp`` is the panel's while no other module declares
         an alias, ``…/cloud/mcp`` while one does, and is never rewritten."""
         self.ICP.set_param(RESOURCE_PARAM, "https://acme.example.test/mcp")
-        with self._managed():
+        with self._managed_panel():
             self.assertEqual(
                 self.Settings._mcp_resource(), "https://acme.example.test/mcp"
             )
@@ -295,7 +284,8 @@ class TestTheAliasesInTheMap(OtherModuleMixin, TransactionCase):
 
 @tagged("post_install", "-at_install")
 class TestTheTwoPaths(
-    OtherModuleMixin, JwtMixin, McpUsersMixin, McpHttpMixin, HttpCase
+    StandalonePanelMixin, OtherModuleMixin, JwtMixin, McpUsersMixin, McpHttpMixin,
+    HttpCase,
 ):
     """What an agent meets at ``/cloud/mcp`` and ``/mcp``, over HTTP."""
 
@@ -407,7 +397,10 @@ class TestTheTwoPaths(
             response = self._post({}, path="/mcp", headers=self.database)
             self.assertEqual(response.text, OTHER_ANSWER)
             self.assertEqual(self._document(METADATA).text, OTHER_ANSWER)
-            self.assertEqual(self._document(METADATA + "/mcp").status_code, 404)
+            if "website" not in self.registry._init_modules:
+                # With website, the 404 page builds the assets of every
+                # installed module, and the made-up one has no manifest.
+                self.assertEqual(self._document(METADATA + "/mcp").status_code, 404)
             self._challenge_points_to("/cloud/mcp", METADATA + "/cloud/mcp")
             document = self._document(METADATA + "/cloud/mcp")
             self.assertEqual(document.status_code, 200)

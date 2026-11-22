@@ -445,7 +445,18 @@ class TestKnownKeyCron(SecurityEventsCase):
     """The events' cron with known keys; after every module, as :class:`KnownKeysCase`."""
 
     def setUp(self):
-        """An Administrator who adds keys; notices off."""
+        """An Administrator who adds keys; notices off.
+
+        The panel allows its servers' security logs, as in
+        :class:`KnownKeysCase`: after every module, one that withholds them
+        (``_security_logs_available``) may be installed.
+        """
+        patcher = patch.object(
+            type(self.env["cloud.host"]), "_security_logs_available",
+            autospec=True, return_value=True,
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
         super().setUp()
         self.admin = self.env["res.users"].create({
             "name": "kk-cron", "login": "kk-cron",

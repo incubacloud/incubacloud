@@ -3504,3 +3504,7 @@ msgstr ""
 "reenvía la dirección MCP de este panel a /mcp, haga que la reenvíe a "
 "/cloud/mcp."
 
+#. module: incubacloud_mcp
+#: model:ir.model,name:incubacloud_mcp.model_ir_http
+msgid "HTTP Routing"
+msgstr "Enrutamiento HTTP"
