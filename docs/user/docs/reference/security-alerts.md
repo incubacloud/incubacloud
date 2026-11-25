@@ -33,7 +33,8 @@ sign in from raises it too, and the text names the key.
   dismiss it. To stop the alerts of a key of your own, add it to the
   server's [known keys](../hosts/security.md#known-keys).
 - If nobody you know signed in, treat the server as taken over: limit who may
-  reach SSH (**Apply Hardening** with the server's allowed SSH IPs), remove
+  reach SSH (**Prepare server**, its hardening ticked, with the server's allowed
+  SSH IPs), remove
   the keys you do not know from `~/.ssh/authorized_keys` of every user, and
   look at **Changes to watched files** and **sudo** in the Security view for
   what was done.
@@ -92,11 +93,11 @@ tasks also run as `root`. The text names the file, the program and who.
 **`security_ssh_bruteforce`** · warning. More than 100 failed SSH logins in
 10 minutes, two checks in a row. Bots try every server on the internet; the
 alert says this one is a target now. Limit the addresses that may reach SSH
-with the server's allowed SSH IPs and **Apply Hardening**.
+with the server's allowed SSH IPs and **Prepare server**, its hardening ticked.
 
 **`security_f2b_ineffective`** · critical. More than 20 attempts in 30 minutes
 from addresses fail2ban had already banned, two checks in a row: the bans are
-not stopping them. **Apply Hardening** again; if it goes on, the server's
+not stopping them. Run **Prepare server** again; if it goes on, the server's
 firewall (nftables) is not loading fail2ban's rules.
 
 **`security_weblogin_bruteforce`** · warning. More than 50 failed sign-ins to
