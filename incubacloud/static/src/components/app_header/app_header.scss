@@ -363,6 +363,37 @@
   flex-shrink: 0;
 }
 
+// The user has no e-mail address: a dot beside the avatar, and the
+// warning that opens the address at the top of the menu.
+.ic-header-user-warn {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: $state-warning;
+  flex-shrink: 0;
+  margin-left: -6px;
+  align-self: flex-start;
+}
+
+.ic-header-user-email-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(var(--rl-amber-rgb), 0.35);
+  background: rgba(var(--rl-amber-rgb), 0.08);
+  color: $state-warning-text;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+
+  .fa { color: $state-warning; margin-top: 2px; }
+  &:hover { background: rgba(var(--rl-amber-rgb), 0.16); }
+}
+
 .ic-header-user-name {
   font-size: 0.85rem;
   max-width: 120px;
@@ -501,6 +532,14 @@
   font-size: 10.5px;
   color: $text-secondary;
   margin-right: 4px;
+}
+
+.ic-notif-card-sub--warn { color: $state-warning-text; }
+
+.ic-notif-email-row {
+  margin-bottom: 10px;
+
+  .ic-notif-help { margin: 0; }
 }
 
 .ic-notif-card-chevron {

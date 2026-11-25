@@ -2,6 +2,7 @@
 
 import {rpc} from "@web/core/network/rpc";
 import {_t} from "@web/core/l10n/translation";
+import {askForEmail} from "../../store/user_email";
 
 /** The authentication of a relay that signs in to Microsoft 365 with OAuth2. */
 export const RELAY_OAUTH = "oauth2_microsoft";
@@ -116,7 +117,30 @@ export const RelayMixin = (Base) =>
       if (this.hasUnsavedChanges) {
         return _t("Save the changes and apply them first.");
       }
+      if (this.relayTestNeedsEmail) {
+        return _t("Your user has no e-mail address to send the test to.");
+      }
       return this.state.inst?.relay_test_refusal || "";
+    }
+
+    /**
+     * Whether the only thing that holds the test back is the user's own
+     * address, which the test goes to: the note then offers to add it.
+     *
+     * @returns {boolean}
+     */
+    get relayTestNeedsEmail() {
+      return (
+        !this.hasUnsavedChanges
+        && !this.state.inst?.relay_test_refusal
+        && !!this.userEmail?.loaded
+        && !this.userEmail.email
+      );
+    }
+
+    /** Open the notification preferences on the user's own address. */
+    addRelayTestEmail() {
+      askForEmail();
     }
 
     /**

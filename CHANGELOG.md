@@ -16,7 +16,8 @@ backup destination everywhere. A download from the backup store, a
 staging's manual backup and a restore from a clone, a refresh or a move
 measure the server's disk before they write. The direct list of a server
 never hardened no longer fails every hour, and a wrong password for
-`sudo -i` on Ubuntu 26.04 is counted.
+`sudo -i` on Ubuntu 26.04 is counted. A user sets their own e-mail
+address from the panel, and the panel says when there is none.
 
 The update has no data migration and adds no column.
 
@@ -75,6 +76,17 @@ The update has no data migration and adds no column.
   which production instances run without backups by design; the daily
   "production instance has no backup backend" check leaves those out and
   resolves their alert.
+- **Your own e-mail address, from the panel** (issue #14). A self-hosted
+  panel's Administrator has none, and nothing in the panel set it, so the
+  relay's Send test mail was refused and alerts reached nobody. The Email
+  card of Notifications in the user menu now holds the address, saved
+  with the rest (`/cloud/save_user_preferences`, `email`: left out keeps
+  it, empty removes it; one that is not a mailbox, or that another user
+  signs in with, is refused). Without one, a dot beside the avatar and a
+  line in the user menu say so and open the field, the modal opens on
+  it, and Send test mail says why it waits with **Add your e-mail
+  address** beside it. `/cloud/get_config` and
+  `/cloud/get_user_preferences` serve the address.
 
 ### Changed
 

@@ -111,6 +111,10 @@ from the relay's queue; one that did also sends at once the mail that was
 waiting. When the server only defers the mail for a reason the panel does not
 recognise, the job gives no verdict and the regular checks decide.
 
+Your own address is the one under **Notifications** in your user menu, where
+alerts go too. Without one, the button says so and **Add your e-mail address**
+opens that field.
+
 ## When the relay does not deliver
 
 The panel checks every production relay every few minutes. When it cannot hand
