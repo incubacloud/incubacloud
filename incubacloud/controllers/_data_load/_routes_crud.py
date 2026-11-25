@@ -164,6 +164,9 @@ class CrudMixin:
             'user': {
                 'name': user.name or user.login or '',
                 'login': user.login or '',
+                # Where alerts and test mails go: the header warns
+                # when there is none.
+                'email': user.email or '',
                 'avatar_url': (
                     f'/web/image?model=res.users'
                     f'&id={user.id}&field=image_128'

@@ -13,12 +13,14 @@ import {
     loadFirstSteps,
     setFirstStepsHidden,
 } from "../first_steps/first_steps";
+import { setUserEmail, userEmailStore } from "../../store/user_email";
 
 // The control of each field a notification Save can stop on.
 const NOTIF_FIELD_IDS = {
     telegramToken: "ic-notif-telegram-token",
     telegramChatId: "ic-notif-telegram-chat",
     webhookUrl: "ic-notif-webhook-url",
+    email: "ic-notif-email",
 };
 
 export class AppHeader extends Component {
@@ -36,6 +38,7 @@ export class AppHeader extends Component {
 
     setup() {
         this.firstSteps = useState(firstStepsStore);
+        this.userEmail = useState(userEmailStore);
         this.state = useState({
             userName: session.name || session.username || "",
             userLogin: session.username || "",
@@ -60,6 +63,10 @@ export class AppHeader extends Component {
             notifMuted: [],        // [{id, name}] muted projects
             notifProjects: [],     // [{id, name}] pickable projects
             notifSaving: false,
+            // The user's own address as the modal shows it, and as it
+            // was loaded: Save sends it only when the two differ.
+            notifEmail: "",
+            notifEmailSaved: "",
             // Telegram
             // The card's switch: on while the channel is saved; off on
             // Save deletes the token and the chat ID.
@@ -83,6 +90,19 @@ export class AppHeader extends Component {
         // The id of the field Save stopped on, focused on the next render.
         this.focusNext = null;
         useEffect(() => this.restoreFocus());
+        // A page asked for the address (``askForEmail``): the modal
+        // opens on it. Requests made before this header existed are not
+        // replayed.
+        let seenEmailRequests = userEmailStore.editRequests;
+        useEffect(
+            (requests) => {
+                if (requests !== seenEmailRequests) {
+                    seenEmailRequests = requests;
+                    this.openNotifModal("email");
+                }
+            },
+            () => [this.userEmail.editRequests],
+        );
 
         this._closeMenus = (ev) => {
             if (!ev.target.closest(".ic-header-user-wrap")) {
@@ -126,7 +146,17 @@ export class AppHeader extends Component {
     // ── Notification preference dots ────────────────────────────────────
 
     get emailConfigured() {
-        return this.state.emailEnabled;
+        return this.state.emailEnabled && !!(this.state.notifEmail || "").trim();
+    }
+
+    /** @returns {boolean} whether the signed-in user has no address to warn about */
+    get missingEmail() {
+        return this.userEmail.loaded && !this.userEmail.email;
+    }
+
+    /** @returns {string} the user menu button's name, with the missing address */
+    get userMenuLabel() {
+        return this.missingEmail ? _t("User menu: no e-mail address") : _t("User menu");
     }
 
     // Telegram's and the webhook's follow their switch, as Email's does.
@@ -383,7 +413,20 @@ export class AppHeader extends Component {
             cloud_telegram_chat_id: (telegram && this.state.telegramChatId) || "",
             cloud_webhook_url: (webhook && this.state.webhookUrl) || "",
             cloud_webhook_secret: (webhook && this.state._webhookSecret) || "",
+            ...this._emailChange(),
         });
+    }
+
+    /**
+     * The address to save, when it changed since the modal opened: one
+     * stored before the panel checked addresses is not checked again by
+     * a save that leaves it alone.
+     *
+     * @returns {object} ``{email}``, or nothing when it is unchanged
+     */
+    _emailChange() {
+        const email = (this.state.notifEmail || "").trim();
+        return email === (this.state.notifEmailSaved || "") ? {} : { email };
     }
 
     /**
@@ -409,7 +452,7 @@ export class AppHeader extends Component {
      * secret typed before a Cancel is dropped, so the next Save keeps the
      * stored ones.
      */
-    async openNotifModal() {
+    async openNotifModal(section = null) {
         this.state.showUserMenu = false;
         this.state.expandedSection = null;
         this.state.notifErrors = {};
@@ -425,6 +468,8 @@ export class AppHeader extends Component {
             this.state.telegramChatId = prefs?.cloud_telegram_chat_id || "";
             this.state.webhookSecretConfigured = prefs?.cloud_webhook_configured || false;
             this.state.webhookUrl = prefs?.cloud_webhook_url || "";
+            this.state.notifEmail = prefs?.email || "";
+            this.state.notifEmailSaved = this.state.notifEmail;
             this.state.telegramEnabled = (
                 this.state.telegramTokenConfigured || !!this.state.telegramChatId
             );
@@ -438,6 +483,15 @@ export class AppHeader extends Component {
                 (p) => ({ id: p.id, name: p.name }),
             );
         } catch (_e) { console.debug("Projects fetch skipped:", _e); }
+        // Without an address the Email card opens on it.
+        if (section === "email" || !this.state.notifEmail) {
+            this.state.expandedSection = "email";
+            if (section === "email") {
+                this.focusNext = NOTIF_FIELD_IDS.email;
+            }
+        } else {
+            this.state.expandedSection = section;
+        }
         this.state.showNotifModal = true;
     }
 
@@ -510,13 +564,22 @@ export class AppHeader extends Component {
                 );
                 return;
             }
+            const emailChange = this._emailChange();
             const res = await this._savePrefsSilent();
             if (res?.ok === false) {
                 // Nothing was saved: the modal stays open on what to fix.
+                if (res.field === "email") {
+                    this._notifFieldError("email", "email", res.error);
+                    return;
+                }
                 this.env.toast?.error(
                     res.error || _t("Failed to save notification preferences"),
                 );
                 return;
+            }
+            if ("email" in emailChange) {
+                setUserEmail(emailChange.email);
+                this.state.notifEmailSaved = emailChange.email;
             }
             this.env.toast?.success(_t("Notification preferences saved"));
             this.state.showNotifModal = false;
@@ -599,6 +662,16 @@ export class AppHeader extends Component {
     /** Set from PasswordInput onChange — store in temp state for save. */
     onTelegramTokenChange(value) {
         this.state._telegramToken = value;
+        this.state.notifErrors = {};
+    }
+
+    /**
+     * Take the address typed; a refusal of the last one is cleared.
+     *
+     * @param {string} value the address as typed
+     */
+    onNotifEmailInput(value) {
+        this.state.notifEmail = value;
         this.state.notifErrors = {};
     }
 

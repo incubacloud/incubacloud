@@ -2249,7 +2249,7 @@ class CloudInstance(models.Model):
         if not _relay_oauth.valid_mailbox(self.env.user.email):
             raise UserError(_(
                 "Your user has no e-mail address to send the test to. Add "
-                "one to your profile."
+                "one under Notifications, in your user menu."
             ))
         bucket = f"relay_test_mail:{self.id}"
         if not consume_quota(

@@ -1,7 +1,12 @@
 import { describe, expect, test } from "@odoo/hoot";
-import { patchWithCleanup } from "@web/../tests/web_test_helpers";
+import { allowTranslations, patchWithCleanup } from "@web/../tests/web_test_helpers";
 import { rpc } from "@web/core/network/rpc";
 import { AppHeader } from "@incubacloud/components/app_header/app_header";
+import {
+    askForEmail,
+    setUserEmail,
+    userEmailStore,
+} from "@incubacloud/store/user_email";
 
 /**
  * AppHeader relies on session, onMounted/onWillUnmount for document listeners,
@@ -366,5 +371,142 @@ describe("AppHeader — notification preferences", () => {
             ["/cloud/telegram_detect_chat_id", { bot_token: "123:typed" }],
             ["/cloud/telegram_send_test", { bot_token: "123:typed", chat_id: "77" }],
         ]);
+    });
+});
+
+describe("AppHeader — the user's own e-mail address (issue #14)", () => {
+    /**
+     * An AppHeader stand-in for the address: the modal's state, the
+     * store as the real header reads it, and toasts recorded.
+     *
+     * @returns {object} the stand-in, with its ``toasts``
+     */
+    function standIn() {
+        allowTranslations();
+        const comp = Object.create(AppHeader.prototype);
+        comp.state = {
+            showUserMenu: false, showNotifModal: false, expandedSection: null,
+            notifMuted: [], notifProjects: [], notifSaving: false,
+            notifEmail: "", notifEmailSaved: "", notifErrors: {},
+            telegramEnabled: false, webhookEnabled: false,
+        };
+        comp.userEmail = userEmailStore;
+        comp.toasts = [];
+        comp.env = {
+            toast: {
+                success(msg) { comp.toasts.push(["success", String(msg)]); },
+                error(msg) { comp.toasts.push(["error", String(msg)]); },
+            },
+        };
+        return comp;
+    }
+
+    /**
+     * Answer the modal's reads with *email* and record what Save sends.
+     *
+     * @param {string} email the stored address
+     * @param {object} answer what the save answers
+     * @returns {object[]} the saves' params
+     */
+    function server(email, answer = { ok: true }) {
+        const saved = [];
+        patchWithCleanup(rpc, {
+            _rpc(url, params) {
+                if (url === "/cloud/get_user_preferences") {
+                    return Promise.resolve({ email });
+                }
+                if (url === "/cloud/get_projects") {
+                    return Promise.resolve({ items: [] });
+                }
+                if (url === "/cloud/save_user_preferences") {
+                    saved.push(params);
+                    return Promise.resolve(answer);
+                }
+                return Promise.resolve({});
+            },
+        });
+        return saved;
+    }
+
+    test("a user without an address is warned, once the config said so", () => {
+        const header = standIn();
+        userEmailStore.loaded = false;
+        userEmailStore.email = "";
+        expect(header.missingEmail).toBe(false);
+        setUserEmail("");
+        expect(header.missingEmail).toBe(true);
+        expect(header.userMenuLabel).toBe("User menu: no e-mail address");
+        setUserEmail("me@example.org");
+        expect(header.missingEmail).toBe(false);
+        expect(header.userMenuLabel).toBe("User menu");
+    });
+
+    test("without an address the modal opens on the Email card", async () => {
+        server("");
+        const header = standIn();
+        await header.openNotifModal();
+        expect(header.state.showNotifModal).toBe(true);
+        expect(header.state.expandedSection).toBe("email");
+        // Opened from the menu, not asked for: no focus taken.
+        expect(header.focusNext).toBe(undefined);
+    });
+
+    test("asked for the address, the modal focuses its field", async () => {
+        server("me@example.org");
+        const header = standIn();
+        await header.openNotifModal("email");
+        expect(header.state.expandedSection).toBe("email");
+        expect(header.focusNext).toBe("ic-notif-email");
+        expect(header.state.notifEmail).toBe("me@example.org");
+    });
+
+    test("with an address the modal opens folded", async () => {
+        server("me@example.org");
+        const header = standIn();
+        await header.openNotifModal();
+        expect(header.state.expandedSection).toBe(null);
+        // The card's dot: the switch on and an address typed.
+        expect(header.emailConfigured).toBe(true);
+        header.onNotifEmailInput("  ");
+        expect(header.emailConfigured).toBe(false);
+    });
+
+    test("Save sends the address only when it changed, and the store follows", async () => {
+        const saved = server("");
+        setUserEmail("");
+        const header = standIn();
+        await header.openNotifModal();
+        await header.saveNotifPrefs();
+        expect("email" in saved[0]).toBe(false);
+        await header.openNotifModal();
+        header.onNotifEmailInput("  me@example.org ");
+        await header.saveNotifPrefs();
+        expect(saved[1].email).toBe("me@example.org");
+        expect(userEmailStore.email).toBe("me@example.org");
+        expect(header.missingEmail).toBe(false);
+        expect(header.state.showNotifModal).toBe(false);
+    });
+
+    test("an address the server refuses stays in the modal, under its field", async () => {
+        server("", { ok: false, field: "email", error: "Enter a valid e-mail address." });
+        setUserEmail("");
+        const header = standIn();
+        await header.openNotifModal();
+        header.onNotifEmailInput("admin");
+        await header.saveNotifPrefs();
+        expect(header.state.notifErrors).toEqual({ email: "Enter a valid e-mail address." });
+        expect(header.state.expandedSection).toBe("email");
+        expect(header.focusNext).toBe("ic-notif-email");
+        expect(header.state.showNotifModal).toBe(true);
+        expect(userEmailStore.email).toBe("");
+        // Typing clears it.
+        header.onNotifEmailInput("me@example.org");
+        expect(header.state.notifErrors).toEqual({});
+    });
+
+    test("a page asking for the address counts one request more", () => {
+        const before = userEmailStore.editRequests;
+        askForEmail();
+        expect(userEmailStore.editRequests).toBe(before + 1);
     });
 });
