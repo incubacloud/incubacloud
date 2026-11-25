@@ -161,6 +161,12 @@ the line.
   presents and the one trusted. **Test** on the destination says the same.
   Nothing is trusted on its own: check the new key with your provider and
   trust it again.
+- **The destination trusts the server's RSA key and the backups fail**:
+  the backups check the server's Ed25519 or ECDSA key first, and a server
+  with a recent OpenSSH presents that one. The alert says the server still
+  presents the trusted RSA key: the key did not change, the backups need
+  the other one. **Read the server key**, check it with your provider,
+  **Trust this key**, then rebuild the instances on the destination.
 
 Retention works as for S3, except that a server has no bucket for a lifecycle
 rule: under **Who deletes old backups**, choose **The backup service
