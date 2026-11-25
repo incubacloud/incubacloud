@@ -30,6 +30,15 @@ write, and refuse what it cannot take, saying why.
 
 ### Fixed
 
+- **A long job log opens at its last line and keeps following new ones.**
+  The log page scrolled to the bottom with a smooth animation, and a long
+  log made that animation fire scroll events on the way that read as the
+  person scrolling up, so the view stopped in the middle and stopped
+  following. It now jumps to the bottom, follows while it is at the bottom,
+  stops when the person scrolls up and follows again when they return to
+  the bottom. The same page opens from the job drawer, the instance's and
+  the host's job tabs and the alerts.
+
 - **A download from the backup store refuses what the disk cannot take
   before the store sends anything.** It measured only before packaging:
   the store had already written the whole backup on Docker's disk,
