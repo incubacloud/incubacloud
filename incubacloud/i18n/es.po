@@ -143,6 +143,12 @@ msgstr ""
 "opciones."
 
 #. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
+msgid "Add your e-mail address"
+msgstr "Añada su dirección de correo"
+
+#. module: incubacloud
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance__admin_password_checked_at
 msgid "Admin password checked"
 msgstr "Contraseña del administrador comprobada"
@@ -186,6 +192,12 @@ msgstr ""
 "Otro servidor u otro puerto quita la clave de servidor de confianza. Lea la "
 "nueva y confíe en ella antes del siguiente despliegue o reconstrucción de "
 "las instancias de este destino: hasta entonces se rechazan."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/connect.py:0
+msgid "Another user of this panel signs in with this address."
+msgstr "Otro usuario de este panel inicia sesión con esta dirección."
 
 #. module: incubacloud
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_github_app__owner_type
@@ -347,6 +359,12 @@ msgstr "Introduzca un nombre de host o una dirección IPv4"
 
 #. module: incubacloud
 #. odoo-python
+#: code:addons/incubacloud/controllers/connect.py:0
+msgid "Enter a valid e-mail address."
+msgstr "Introduzca una dirección de correo válida."
+
+#. module: incubacloud
+#. odoo-python
 #: code:addons/incubacloud/models/cloud_backup_backend.py:0
 msgid "Enter the SFTP server as a host name or an IPv4 address."
 msgstr "Introduzca el servidor SFTP como nombre de host o dirección IPv4."
@@ -405,6 +423,14 @@ msgstr "Sin usuario administrador"
 
 #. module: incubacloud
 #. odoo-javascript
+#: code:addons/incubacloud/static/src/components/app_header/app_header.xml:0
+msgid "No e-mail address: alerts and test mails cannot reach you. Add one"
+msgstr ""
+"Sin dirección de correo: las alertas y los correos de prueba no le llegan. "
+"Añada una"
+
+#. module: incubacloud
+#. odoo-javascript
 #: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.xml:0
 msgid ""
 "Not trusted yet: instances cannot back up to this destination until you "
@@ -412,6 +438,16 @@ msgid ""
 msgstr ""
 "Aún no es de confianza: las instancias no pueden hacer copias en este "
 "destino hasta que confíe en la clave del servidor."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/app_header/app_header.xml:0
+msgid ""
+"Notifications and the test mails of a mail relay go to this\n"
+"                                address. Saved with the rest of this form."
+msgstr ""
+"Las notificaciones y los correos de prueba de un relé de correo van a esta\n"
+"                                dirección. Se guarda con el resto de este formulario."
 
 #. module: incubacloud
 #. odoo-python
@@ -6296,6 +6332,34 @@ msgstr ""
 "Tal como la nombra su proveedor. La recuperación continua firma sus "
 "peticiones con ella. Déjela vacía para Cloudflare R2 (auto) o AWS S3 en us-"
 "east-1."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/app_header/app_header.js:0
+msgid "User menu: no e-mail address"
+msgstr "Menú de usuario: sin dirección de correo"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/app_header/app_header.xml:0
+msgid "Your e-mail address"
+msgstr "Su dirección de correo"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail_relay.js:0
+msgid "Your user has no e-mail address to send the test to."
+msgstr "Su usuario no tiene dirección de correo a la que enviar la prueba."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_instance.py:0
+msgid ""
+"Your user has no e-mail address to send the test to. Add one under "
+"Notifications, in your user menu."
+msgstr ""
+"Su usuario no tiene dirección de correo a la que enviar la prueba. Añada una"
+" en Notificaciones, en su menú de usuario."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -19364,12 +19428,6 @@ msgstr ""
 "Si se marca, este host no se elegirá automáticamente para instancias nuevas."
 
 #. module: incubacloud
-#. odoo-javascript
-#: code:addons/incubacloud/static/src/components/app_header/app_header.xml:0
-msgid "When enabled, notifications are sent to"
-msgstr "Cuando está activado, las notificaciones se envían a"
-
-#. module: incubacloud
 #: model:ir.model.fields,help:incubacloud.field_cloud_project__pr_reviews_enabled
 msgid ""
 "When enabled, opening a PR on a repo configured in the production instance "
@@ -20145,12 +20203,6 @@ msgstr "backups@example.com"
 
 #. module: incubacloud
 #. odoo-javascript
-#: code:addons/incubacloud/static/src/components/app_header/app_header.xml:0
-msgid "based on your general settings above."
-msgstr "según su configuración general de arriba."
-
-#. module: incubacloud
-#. odoo-javascript
 #: code:addons/incubacloud/static/src/components/metrics/metrics_board.js:0
 msgid "blocks %s"
 msgstr "bloquea a %s"
@@ -20662,6 +20714,12 @@ msgstr "my-backup-bucket"
 #: code:addons/incubacloud/static/src/components/project_detail/project_detail.js:0
 msgid "never checked"
 msgstr "nunca comprobada"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/app_header/app_header.xml:0
+msgid "no address"
+msgstr "sin dirección"
 
 #. module: incubacloud
 #. odoo-javascript
@@ -21251,6 +21309,12 @@ msgstr "memoria en uso · discontinua: límite"
 #: code:addons/incubacloud/static/src/components/metrics/chart_board.js:0
 msgid "written"
 msgstr "escrito"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/app_header/app_header.xml:0
+msgid "you@example.com"
+msgstr "usted@ejemplo.com"
 
 #. module: incubacloud
 #. odoo-javascript
@@ -22892,16 +22956,6 @@ msgstr ""
 "Con OAuth2 – Microsoft 365 el relé envía a través de smtp.office365.com, "
 "puerto 587, con STARTTLS; el host, el puerto y el cifrado no se pueden "
 "cambiar."
-
-#. module: incubacloud
-#. odoo-python
-#: code:addons/incubacloud/models/cloud_instance.py:0
-msgid ""
-"Your user has no e-mail address to send the test to. Add one to your "
-"profile."
-msgstr ""
-"Su usuario no tiene dirección de correo a la que enviar la prueba. Añada una"
-" en su perfil."
 
 #. module: incubacloud
 #. odoo-javascript
