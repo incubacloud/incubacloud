@@ -51,3 +51,11 @@ class TestConsolePagesDrawWithRelay(BaseCase):
                     text.index("document.fonts.load(\"13px 'JetBrains Mono'\")"),
                     text.index("new Terminal("),
                 )
+
+    def test_the_job_log_follows_its_end_without_a_smooth_scroll(self):
+        """A smooth scroll over a long log fires scroll events that stop the following."""
+        text = (_VIEWS / "log_terminal_page.xml").read_text()
+        self.assertNotIn("scroll-behavior", text)
+        self.assertIn("createLogFollower(terminal)", text)
+        self.assertNotIn("userScrolledUp", text)
+
