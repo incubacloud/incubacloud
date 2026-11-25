@@ -534,7 +534,7 @@ class TestRelayTestMailRequest(_RelayCase):
 
     def test_an_asker_without_an_address_is_told(self):
         self.env.user.email = False
-        with self.assertRaisesRegex(UserError, "no e-mail address"):
+        with self.assertRaisesRegex(UserError, "no e-mail address.*under Notifications"):
             self.inst.send_relay_test_mail()
 
 
