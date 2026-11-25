@@ -1476,7 +1476,12 @@ class CloudHost(models.Model):
         is sent, so asking a server that is not the trusted one gives it
         nothing. Bounded in time (``ssh_host_keys.presented_host_key``),
         as the SFTP destinations' reader is: a server that takes the TCP
-        connection and never answers does not hold the request.
+        connection and never answers does not hold the request. No client
+        key or agent is loaded either (that reader's ``client_keys=None``):
+        asyncssh would read ``~/.ssh`` first, where a key it cannot import
+        (the empty ``id_rsa`` a Doodba project ships) stops the reading
+        with ``KeyImportError``. The key types keep asyncssh's order, the
+        one the hosts' trusted keys were read in (``ssh_host_keys``).
 
         Raises ``asyncssh.Error`` / ``OSError`` on connection failure,
         ``asyncio.TimeoutError`` past ``ssh_host_keys.TOTAL_TIMEOUT``.
