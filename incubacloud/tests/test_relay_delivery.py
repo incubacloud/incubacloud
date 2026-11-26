@@ -537,6 +537,19 @@ class TestRelayTestMailRequest(_RelayCase):
         with self.assertRaisesRegex(UserError, "no e-mail address.*under My Preferences"):
             self.inst.send_relay_test_mail()
 
+    def test_without_a_preferences_link_the_asker_is_sent_to_support(self):
+        """A panel that serves no link names no place the user cannot reach."""
+        self.env.user.email = False
+        with patch.object(
+            type(self.env["res.users"]), "_cloud_preferences_url",
+            autospec=True, return_value="",
+        ):
+            with self.assertRaises(UserError) as caught:
+                self.inst.send_relay_test_mail()
+        message = str(caught.exception)
+        self.assertIn("Contact support to add one", message)
+        self.assertNotIn("My Preferences", message)
+
 
 @tagged("post_install", "-at_install")
 class TestRelayTestMailAsker(_RelayCase):

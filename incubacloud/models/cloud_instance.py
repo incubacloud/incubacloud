@@ -2225,9 +2225,16 @@ class CloudInstance(models.Model):
         if refusal:
             raise UserError(refusal)
         if not _relay_oauth.valid_mailbox(self.env.user.email):
+            # Where the user adds it, when the panel has such a place
+            # (``res.users._cloud_preferences_url``); else whom to ask.
+            if self.env.user._cloud_preferences_url():
+                raise UserError(_(
+                    "Your user has no e-mail address to send the test to. "
+                    "Add one under My Preferences, in Odoo."
+                ))
             raise UserError(_(
-                "Your user has no e-mail address to send the test to. Add "
-                "one under My Preferences, in Odoo."
+                "Your user has no e-mail address to send the test to. "
+                "Contact support to add one."
             ))
         bucket = f"relay_test_mail:{self.id}"
         if not consume_quota(
