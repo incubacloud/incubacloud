@@ -67,9 +67,13 @@ class TestSettingsTools(
         )
         self.assertTrue(config["docs_url"])
         # Their own preferences, where the API keys are: the action of
-        # Odoo's dialog, opened by URL, is a new user's form instead.
+        # Odoo's dialog, opened by URL, is a new user's form instead. The
+        # link is the one their layer gives: none where users never reach /odoo.
         self.assertEqual(
-            config["preferences_url"], f"/odoo/my-preferences/{stakeholder.id}"
+            config["preferences_url"], stakeholder._cloud_preferences_url()
+        )
+        self.assertIn(
+            config["preferences_url"], ("", f"/odoo/my-preferences/{stakeholder.id}")
         )
 
     def test_a_manager_saves_the_mcp_settings_and_a_managed_panel_refuses_the_issuer(
