@@ -49,9 +49,9 @@ class TestOwnEmail(HttpCase):
     def test_no_address_is_served_empty_with_the_preferences_link(self):
         """The route serves the link the user's layer gives, as it is.
 
-        Core gives Odoo's My Preferences; a layer whose users never reach
-        ``/odoo`` (``incubacloud_tenant``) gives none, and then the route
-        serves an empty ``preferences_url``.
+        Core gives Odoo's My Preferences; a module above whose users never
+        reach ``/odoo`` gives none, and then the route serves an empty
+        ``preferences_url``.
         """
         user = self._config()
         self.assertEqual(user['email'], '')
