@@ -111,9 +111,10 @@ from the relay's queue; one that did also sends at once the mail that was
 waiting. When the server only defers the mail for a reason the panel does not
 recognise, the job gives no verdict and the regular checks decide.
 
-Your own address is the one under **Notifications** in your user menu, where
-alerts go too. Without one, the button says so and **Add your e-mail address**
-opens that field.
+Your own address is your Odoo user's, the one alerts go to as well: set it in
+**My Preferences** in Odoo. Without one, the user menu says so and links there,
+and the button's refusal offers **Open My Preferences**. On a managed panel, it
+is the address you sign in with.
 
 ## When the relay does not deliver
 
