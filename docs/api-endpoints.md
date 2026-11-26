@@ -32,7 +32,7 @@ Groups form a hierarchy (each implies the previous): `user` < `consultant` < `pr
 | Path | Gate | Description |
 |---|---|---|
 | `/cloud/ping` | none | Liveness check, returns `{response: "pong"}`. |
-| `/cloud/get_config` | none | Feature flags, permissions and global settings for the SPA. |
+| `/cloud/get_config` | none | Feature flags, permissions and global settings for the SPA, and the signed-in `user`: name, login, avatar, `email` (empty when the user has none) and `preferences_url`, where they set it (Odoo's My Preferences, `/odoo/my-preferences/<uid>`; empty where a module that extends the panel keeps its users out of the Odoo backend). |
 | `/cloud/get_dashboard` | record rules | Counts (hosts, projects, instances), active alerts, recent jobs. |
 | `/cloud/get_langs` | none | Available Odoo language codes and names. |
 | `/cloud/get_odoo_versions` | none | Offered Odoo versions the panel's template pin can render, with each one's PostgreSQL range; the last is a new project's default. |
@@ -182,8 +182,8 @@ There are **no** dedicated `/cloud/*` routes for job history, log chunks or canc
 
 | Path | Gate | Description |
 |---|---|---|
-| `/cloud/get_user_preferences` | own user | Notification prefs and the user's own `email`; secrets returned only as booleans (`cloud_telegram_configured`, `cloud_webhook_configured`). |
-| `/cloud/save_user_preferences` | own user | Save prefs (level, mode, email toggle, muted projects, Telegram, webhook; webhook URL must be `https://`). An empty bot token or signing secret keeps the stored one, unless the save leaves the channel's address empty (Telegram's chat ID, the webhook URL): the channel is then off, and its secret is deleted with it, one sent in the same save included. `email` sets the user's own address, where alerts and test mails go (omitted: unchanged; empty: removed); one that is not a mailbox, or that another user signs in with, is refused with `field: "email"`. |
+| `/cloud/get_user_preferences` | own user | Notification prefs; secrets returned only as booleans (`cloud_telegram_configured`, `cloud_webhook_configured`). |
+| `/cloud/save_user_preferences` | own user | Save prefs (level, mode, email toggle, muted projects, Telegram, webhook; webhook URL must be `https://`). An empty bot token or signing secret keeps the stored one, unless the save leaves the channel's address empty (Telegram's chat ID, the webhook URL): the channel is then off, and its secret is deleted with it, one sent in the same save included. |
 | `/cloud/telegram_detect_chat_id` | own user | Poll the bot's `getUpdates` to auto-detect the chat id, with the token typed (`bot_token`) or else the stored one. Saves nothing. |
 | `/cloud/telegram_send_test` | own user | Send a test message, with the token and chat typed (`bot_token`, `chat_id`) or else the stored ones. Saves nothing. |
 

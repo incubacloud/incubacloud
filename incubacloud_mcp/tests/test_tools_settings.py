@@ -54,7 +54,7 @@ class TestSettingsTools(
 
     def test_the_connect_page_data_is_for_every_role(self):
         """A stakeholder reads what the Connect an agent page shows."""
-        self._cloud_user("mcp-set-stakeholder", group="group_cloud_user")
+        stakeholder = self._cloud_user("mcp-set-stakeholder", group="group_cloud_user")
         self.authenticate("mcp-set-stakeholder", "mcp-set-stakeholder")
         config = self._session_rpc("/cloud/mcp/config")["result"]
         # The panel stored ``…/mcp`` (``_resource_here``) and gives /cloud/mcp.
@@ -66,6 +66,11 @@ class TestSettingsTools(
             ("", True, False),
         )
         self.assertTrue(config["docs_url"])
+        # Their own preferences, where the API keys are: the action of
+        # Odoo's dialog, opened by URL, is a new user's form instead.
+        self.assertEqual(
+            config["preferences_url"], f"/odoo/my-preferences/{stakeholder.id}"
+        )
 
     def test_a_manager_saves_the_mcp_settings_and_a_managed_panel_refuses_the_issuer(
         self,

@@ -42,7 +42,6 @@ import {RefreshMixin} from "./instance_detail_refresh";
 import {AuditMixin} from "./instance_detail_audit";
 import {MailsMixin} from "./instance_detail_mails";
 import {RelayMixin} from "./instance_detail_relay";
-import {userEmailStore} from "../../store/user_email";
 import { confirmVia } from "../../utils/use_confirm";
 import {
   fetchOdooVersionFacts,
@@ -446,8 +445,6 @@ export class InstanceDetail extends JobsMixin(
     this.requestsBoxRef = useRef("requestsBox");
     // The new-instance page, where Create looks for the first field to fix.
     this.newPageRef = useRef("newPage");
-    // The user's own address: "Send test mail" needs one (RelayMixin).
-    this.userEmail = useState(userEmailStore);
 
     this.state = useState({
       tab: "overview",
@@ -1892,6 +1889,8 @@ export class InstanceDetail extends JobsMixin(
    * @param {Object} [opts]
    * @param {boolean} [opts.goToOverview=false] - jump to the Overview tab on success
    * @param {string}  [opts.errorLabel]         - fallback toast message
+   * @param {Object}  [opts.errorAction]        - ``{label, onClick}``, a button
+   *                                              on the error toast
    * @returns {Object|null} the response data, or null on error
    */
   async _enqueueJob(
@@ -1899,6 +1898,7 @@ export class InstanceDetail extends JobsMixin(
     {
       goToOverview = false,
       errorLabel,
+      errorAction,
       loadingKey = "actionLoading",
     } = {}
   ) {
@@ -1909,7 +1909,9 @@ export class InstanceDetail extends JobsMixin(
       // orm.call returns a plain id; rpc endpoints return {ok, job_id}
       const jobId = typeof data === "number" ? data : data?.job_id;
       if (data?.ok === false || data?.error) {
-        this.env.toast?.error(data.error || errorLabel || _t("Action failed"));
+        this.env.toast?.error(
+          data.error || errorLabel || _t("Action failed"), errorAction
+        );
         return null;
       }
       if (data?.blocked) {
@@ -1932,7 +1934,8 @@ export class InstanceDetail extends JobsMixin(
       return data;
     } catch (e) {
       this.env.toast?.error(
-        e.data?.message || e.message || errorLabel || _t("Action failed")
+        e.data?.message || e.message || errorLabel || _t("Action failed"),
+        errorAction
       );
       return null;
     } finally {
