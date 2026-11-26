@@ -175,6 +175,11 @@ write, and refuse what it cannot take, saying why.
 - **Deleting an archived copy on SFTP names an unreadable key.** When the
   destination's key cannot be read, the purge says so and asks for a new
   one, as a build does, instead of asking to confirm the server's key.
+- **Connect an agent's link to create an API key opens the user's own
+  preferences.** It opened Odoo's preferences action without the user,
+  which is a new user's form: anyone but a user administrator got an
+  Access Error. It now opens `/odoo/my-preferences/<uid>`, whose Security
+  tab holds the API keys.
 
 ### Documentation
 

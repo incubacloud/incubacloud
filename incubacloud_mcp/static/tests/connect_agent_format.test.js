@@ -76,10 +76,10 @@ describe("Connect an agent — what it shows", () => {
             issuer: "",
             api_keys: true,
             docs_url: "https://docs.incubacloud.io/agents/",
-            preferences_url: "/odoo/action-base.action_res_users_my",
+            preferences_url: "/odoo/my-preferences/2",
         });
         expect(view.docsUrl).toBe("https://docs.incubacloud.io/agents/");
-        expect(view.preferencesUrl).toBe("/odoo/action-base.action_res_users_my");
+        expect(view.preferencesUrl).toBe("/odoo/my-preferences/2");
         expect(view.agentsUrl).toBe("");
         expect(connectView().url).toBe("");
     });
