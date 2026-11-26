@@ -8,8 +8,6 @@ from ..protocol.canonical import canonical_resource
 
 #: The user documentation of agents.
 DOCS_URL = "https://docs.incubacloud.io/agents/"
-#: Where an internal user of a self-hosted panel creates an API key.
-PREFERENCES_URL = "/odoo/action-base.action_res_users_my"
 #: What a panel that is set from above refuses to save.
 _MANAGED = {"mcp_oauth_issuer", "mcp_resource"}
 _SAVABLE = _MANAGED | {"rate_limit_mcp_user_per_min"}
@@ -42,7 +40,13 @@ class McpSettingsController(http.Controller):
             "managed": Settings._mcp_settings_managed(),
             "agents_url": Settings._mcp_agents_url(),
             "docs_url": DOCS_URL,
-            "preferences_url": PREFERENCES_URL if api_keys else "",
+            # Where an internal user of a self-hosted panel creates an API
+            # key: their own preferences form, Security tab. The action of
+            # Odoo's dialog, opened by URL without the user's id, is a new
+            # user's form, which only a user administrator may create.
+            "preferences_url": (
+                request.env.user._cloud_preferences_url() if api_keys else ""
+            ),
         }
 
     @http.route("/cloud/mcp/get_settings", type="jsonrpc", auth="user")
