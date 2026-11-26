@@ -5,7 +5,6 @@ import { _t } from "@web/core/l10n/translation";
 import { useService } from "@web/core/utils/hooks";
 import { useDebouncedBus } from "../utils/use_debounced_bus";
 import { createProjectStore } from "../store/project_store";
-import { setUserEmail } from "../store/user_email";
 import { ProjectDashboard } from "../components/project_dashboard/project_dashboard";
 import { ProjectDetail } from "../components/project_detail/project_detail";
 
@@ -270,6 +269,10 @@ export class Chrome extends Component {
             userName: '',
             userLogin: '',
             avatarUrl: '',
+            // The user's own address, null until the config answers,
+            // and where they set it ("" where the panel has no link).
+            userEmail: null,
+            preferencesUrl: '',
             alertCount: 0,
             navCounts: {},   // { projects, hosts, backups, ... } for sidebar badges
             projectName: "",
@@ -358,7 +361,8 @@ export class Chrome extends Component {
                     this.state.userName = config.user.name || '';
                     this.state.userLogin = config.user.login || '';
                     this.state.avatarUrl = config.user.avatar_url || '';
-                    setUserEmail(config.user.email);
+                    this.state.userEmail = config.user.email || '';
+                    this.state.preferencesUrl = config.user.preferences_url || '';
                 }
             } catch (_e) { console.warn("Failed to load initial config:", _e); }
         });
@@ -452,6 +456,8 @@ export class Chrome extends Component {
                     name: appState.userName,
                     login: appState.userLogin,
                     avatarUrl: appState.avatarUrl,
+                    email: appState.userEmail,
+                    preferencesUrl: appState.preferencesUrl,
                 };
             },
             get currentRoute() {

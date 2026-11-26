@@ -2626,12 +2626,6 @@
                   class="ic-smtp-note"
                   t-esc="relayTestDisabledReason"
                 />
-                                <button
-                  t-if="relayTestNeedsEmail"
-                  type="button"
-                  class="rl-btn rl-btn-ghost rl-btn-sm ic-relay-add-email"
-                  t-on-click="addRelayTestEmail"
-                >Add your e-mail address</button>
                             </div>
                         </div>
                     </section>

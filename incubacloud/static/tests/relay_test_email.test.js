@@ -1,58 +1,80 @@
 import { describe, expect, test } from "@odoo/hoot";
-import { allowTranslations } from "@web/../tests/web_test_helpers";
+import { allowTranslations, patchWithCleanup } from "@web/../tests/web_test_helpers";
+import { browser } from "@web/core/browser/browser";
+import { rpc } from "@web/core/network/rpc";
 import { InstanceDetail } from "@incubacloud/components/instance_detail/instance_detail";
-import { setUserEmail, userEmailStore } from "@incubacloud/store/user_email";
+
+const PREFS = "/odoo/my-preferences/2";
+const REFUSAL = "Your user has no e-mail address to send the test to. "
+    + "Add one under My Preferences, in Odoo.";
 
 /**
  * "Send test mail" goes to the asker's own address (GitHub issue #14):
- * without one the button says so and offers to add it, on the real
- * component's getters, without mounting it.
+ * the button never waits for one, the server refuses without it, and the
+ * refusal's toast opens where the address is added. On the real
+ * component's methods, without mounting it.
  *
- * @param {string} refusal the server's reason (``relay_test_refusal``)
- * @returns {object} the stand-in
+ * @param {object} userInfo ``env.userInfo``: ``email`` and ``preferencesUrl``
+ * @param {string} [refusal] the server's reason (``relay_test_refusal``)
+ * @returns {object} the stand-in, with the error toasts it showed in ``errors``
  */
-function relay(refusal = "") {
+function relay(userInfo, refusal = "") {
     allowTranslations();
     const ctx = Object.create(InstanceDetail.prototype);
+    ctx.props = { instance_id: 7 };
     ctx.state = { inst: { relay_test_refusal: refusal } };
-    ctx.userEmail = userEmailStore;
+    ctx._silentRefresh = () => {};
+    ctx.errors = [];
+    ctx.env = {
+        userInfo,
+        toast: {
+            error(msg, action) { ctx.errors.push({ msg: String(msg), action }); },
+        },
+    };
     return ctx;
 }
 
-describe("Send test mail and the user's own address", () => {
-    test("without an address the note says so and offers to add one", () => {
-        setUserEmail("");
-        const ctx = relay();
-        expect(ctx.relayTestNeedsEmail).toBe(true);
-        expect(ctx.relayTestDisabledReason).toBe(
-            "Your user has no e-mail address to send the test to.",
-        );
+/** Make the test-mail route answer with the server's refusal. */
+function refuseForTheAddress() {
+    patchWithCleanup(rpc, {
+        _rpc(url) {
+            if (url === "/cloud/instance_relay_test_mail") {
+                return Promise.resolve({ ok: false, error: REFUSAL });
+            }
+            return Promise.resolve({});
+        },
     });
+}
 
-    test("with an address nothing holds the test back", () => {
-        setUserEmail("me@example.org");
-        const ctx = relay();
-        expect(ctx.relayTestNeedsEmail).toBe(false);
+describe("Send test mail and the user's own address", () => {
+    test("no address does not hold the button back", () => {
+        const ctx = relay({ email: "", preferencesUrl: PREFS });
         expect(ctx.relayTestDisabledReason).toBe("");
     });
 
-    test("the server's reason comes first, with no offer", () => {
-        setUserEmail("");
-        const ctx = relay("Deploy the instance first.");
-        expect(ctx.relayTestNeedsEmail).toBe(false);
-        expect(ctx.relayTestDisabledReason).toBe("Deploy the instance first.");
+    test("the refusal's toast offers to open My Preferences", async () => {
+        refuseForTheAddress();
+        const opened = [];
+        patchWithCleanup(browser.location, { assign: (url) => opened.push(url) });
+        const ctx = relay({ email: "", preferencesUrl: PREFS });
+        await ctx.sendRelayTestMail();
+        expect(ctx.errors.length).toBe(1);
+        expect(ctx.errors[0].msg).toBe(REFUSAL);
+        expect(ctx.errors[0].action.label).toBe("Open My Preferences");
+        ctx.errors[0].action.onClick();
+        expect(opened).toEqual([PREFS]);
     });
 
-    test("before the config answered, no warning", () => {
-        userEmailStore.loaded = false;
-        userEmailStore.email = "";
-        expect(relay().relayTestNeedsEmail).toBe(false);
+    test("where the panel serves no link, the toast has no button", async () => {
+        refuseForTheAddress();
+        const ctx = relay({ email: "", preferencesUrl: "" });
+        await ctx.sendRelayTestMail();
+        expect(ctx.errors[0].msg).toBe(REFUSAL);
+        expect(ctx.errors[0].action).toBe(undefined);
     });
 
-    test("the offer asks the header for the address", () => {
-        setUserEmail("");
-        const before = userEmailStore.editRequests;
-        relay().addRelayTestEmail();
-        expect(userEmailStore.editRequests).toBe(before + 1);
+    test("with an address, another refusal has no button", () => {
+        expect(relay({ email: "me@example.org", preferencesUrl: PREFS }).relayTestEmailAction)
+            .toBe(undefined);
     });
 });

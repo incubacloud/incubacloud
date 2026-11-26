@@ -210,6 +210,22 @@ class ResUsers(models.Model):
         self.ensure_one()
         return self.sudo().cloud_webhook_secret
 
+    def _cloud_preferences_url(self):
+        """Return where this user edits their own Odoo preferences.
+
+        Odoo's full-page My Preferences form (``mail``'s
+        ``action_res_users_my_fullpage``), opened on this user: it holds
+        the e-mail address alerts and test mails go to, which Odoo lets
+        any internal user change on themselves. The panel links there
+        when the address is missing. A layer whose users never reach
+        ``/odoo`` serves none instead (``/cloud/get_config``).
+
+        :return: the URL, relative to the panel's host
+        :rtype: str
+        """
+        self.ensure_one()
+        return f'/odoo/my-preferences/{self.id}'
+
     def _cloud_project_muted(self, project):
         """Return True when *project* is in this user's muted list.
 

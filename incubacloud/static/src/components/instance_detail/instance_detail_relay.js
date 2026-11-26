@@ -2,7 +2,7 @@
 
 import {rpc} from "@web/core/network/rpc";
 import {_t} from "@web/core/l10n/translation";
-import {askForEmail} from "../../store/user_email";
+import {browser} from "@web/core/browser/browser";
 
 /** The authentication of a relay that signs in to Microsoft 365 with OAuth2. */
 export const RELAY_OAUTH = "oauth2_microsoft";
@@ -117,30 +117,7 @@ export const RelayMixin = (Base) =>
       if (this.hasUnsavedChanges) {
         return _t("Save the changes and apply them first.");
       }
-      if (this.relayTestNeedsEmail) {
-        return _t("Your user has no e-mail address to send the test to.");
-      }
       return this.state.inst?.relay_test_refusal || "";
-    }
-
-    /**
-     * Whether the only thing that holds the test back is the user's own
-     * address, which the test goes to: the note then offers to add it.
-     *
-     * @returns {boolean}
-     */
-    get relayTestNeedsEmail() {
-      return (
-        !this.hasUnsavedChanges
-        && !this.state.inst?.relay_test_refusal
-        && !!this.userEmail?.loaded
-        && !this.userEmail.email
-      );
-    }
-
-    /** Open the notification preferences on the user's own address. */
-    addRelayTestEmail() {
-      askForEmail();
     }
 
     /**
@@ -153,7 +130,28 @@ export const RelayMixin = (Base) =>
         () => rpc("/cloud/instance_relay_test_mail", {
           instance_id: this.props.instance_id,
         }),
-        {errorLabel: _t("Could not send the test mail"), loadingKey: "relayTestLoading"}
+        {
+          errorLabel: _t("Could not send the test mail"),
+          errorAction: this.relayTestEmailAction,
+          loadingKey: "relayTestLoading",
+        }
       );
+    }
+
+    /**
+     * The button of the refusal's toast when the user has no address,
+     * which the server refuses the test for: it opens where they add
+     * one. None when they have one, or where the panel has no such
+     * place (its users have no Odoo backend).
+     *
+     * @returns {{label: string, onClick: Function}|undefined}
+     */
+    get relayTestEmailAction() {
+      const info = this.env.userInfo;
+      if (info?.email !== "" || !info.preferencesUrl) return undefined;
+      return {
+        label: _t("Open My Preferences"),
+        onClick: () => browser.location.assign(info.preferencesUrl),
+      };
     }
   };
