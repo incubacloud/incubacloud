@@ -20080,6 +20080,16 @@ msgstr ""
 " en Mis preferencias, en Odoo."
 
 #. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_instance.py:0
+msgid ""
+"Your user has no e-mail address to send the test to. Contact support to add "
+"one."
+msgstr ""
+"Su usuario no tiene dirección de correo a la que enviar la prueba. Contacte "
+"con soporte para añadir una."
+
+#. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/metrics/fleet_board.xml:0
 #: code:addons/incubacloud/static/src/components/metrics/host_board.xml:0
