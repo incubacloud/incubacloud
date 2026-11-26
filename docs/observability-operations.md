@@ -34,7 +34,9 @@
    14-nov-2026: revision 2, Loki's series per query and its restart when
    its configuration changes; 15-nov-2026: revision 3, Loki splitting a
    query by day; 17-nov-2026: revision 4, the operator's `/admin-r/`
-   closed in vmauth and in the proxy's routers). A change of Loki's configuration restarts Loki alone:
+   closed in vmauth and in the proxy's routers; 26-nov-2026: revision 5,
+   vmauth's config directory mounted, so a new account list is loaded in
+   place). A change of Loki's configuration restarts Loki alone:
    about 20 s in which a log read says the central does not answer and
    the agents keep their lines and send them again (Loki 2.9.8, its
    write-ahead log on the volume).
@@ -142,7 +144,20 @@ bridge). It served the accounts' `query` and `query_range` and `/health`
 from 12-nov-2026, and the whole backend (`/admin-r/.*`) before. The
 deployment and the account sync prove the gateway with the panel's own
 account instead: `/r/api/v1/query?query=vector(1)` must answer 200
-(`tasks/vmauth_acl_apply.yml`). `/r/` and `/lr/` served Grafana's
+(`tasks/vmauth_acl_apply.yml`). Before that, vmauth reads the list again
+through `/-/reload` on the bridge, on every deployment and sync, never by
+a restart (its labels carry the central's routers on the host's Traefik)
+nor by a signal sent through Docker (which cancels `restart:
+unless-stopped`), and the job fails unless vmauth's own metrics count a
+load after the reload and say it succeeded
+(`vmauth_config_last_reload_total`, `vmauth_config_last_reload_successful`).
+When vmauth's container is new or restarted
+(`incubacloud.metrics_vmauth_generation`), the panel that deploys the
+central applies its servers' agents again and each restarts vmagent once:
+a vmagent that connected while the routers were gone is answered 421 for
+good from Traefik v2.11.47. A managed panel runs neither that deployment
+nor the sync, so its servers are not restarted this way. `/r/`
+and `/lr/` served Grafana's
 endpoints too (series, labels, label values, metadata, the log index)
 until 1.0.230.
 

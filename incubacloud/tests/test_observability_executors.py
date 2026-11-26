@@ -9,6 +9,7 @@ Built the same way as the hardening executor's tests — instantiated
 without ``__init__`` so no SSH transport or job record is needed.
 """
 import asyncio
+import importlib.util
 import pathlib
 import re
 from unittest.mock import MagicMock, patch
@@ -16,6 +17,7 @@ from unittest.mock import MagicMock, patch
 import yaml
 
 from odoo.exceptions import UserError
+from odoo.modules.module import get_module_path
 from odoo.tests.common import TransactionCase
 
 from odoo.addons.incubacloud.models.abstract_executor import (
@@ -26,6 +28,7 @@ from odoo.addons.incubacloud.models.metrics_acl_sync_executor import (
     MetricsAclSyncExecutor,
 )
 from odoo.addons.incubacloud.models.observability_agents_executor import (
+    AGENTS_REVISION,
     ObservabilityAgentsExecutor,
 )
 from odoo.addons.incubacloud.models.observability_central_executor import (
@@ -36,6 +39,7 @@ from odoo.addons.incubacloud.models.observability_central_executor import (
     _DELETE_KEY_IN_FILE_PARAM,
     _OPERATOR_DELETE_PATH,
     _OPERATOR_MAX_CONCURRENT,
+    VMAUTH_GENERATION_PARAM,
     ObservabilityCentralExecutor,
 )
 from odoo.addons.incubacloud.tests._direct import central_names_as_new
@@ -916,3 +920,193 @@ class TestTheCentralsSecretsOutliveTheJob(JobEndAssertions, ObservabilityExecuto
             account = self.settings.metrics_account
         self.end_job()
         self.assertEqual(account, self.stored(self.settings, "metrics_account"))
+
+
+class TestTheAgentsFollowANewGateway(ObservabilityExecutorCase):
+    """A new vmauth container sends every server's agents to reconnect.
+
+    Its routers on the central's host Traefik are its labels; a vmagent
+    that connected while they were gone is answered 421 for good.
+    """
+
+    _GENERATION = "4f1c 2026-11-26T10:29:10.352943945Z"
+
+    def setUp(self):
+        super().setUp()
+        self.host.write({
+            "metrics_agents_state": "installed",
+            "metrics_agents_revision": 4,
+        })
+
+    def _note(self, executor_cls, generation):
+        """Run ``_note_vmauth_generation`` with *generation* exported.
+
+        :param executor_cls: the executor class to build.
+        :param generation: what the playbook exported, or ``None``.
+        :return: the method's answer.
+        """
+        executor = self._make(executor_cls)
+        if generation is not None:
+            executor._facts = {"ic_vmauth_generation": generation}
+        answer = executor._note_vmauth_generation()
+        self.host.invalidate_recordset()
+        return answer
+
+    def _param(self):
+        """Return the generation the panel recorded."""
+        return self.env["ir.config_parameter"].sudo().get_param(VMAUTH_GENERATION_PARAM)
+
+    def test_a_new_container_reapplies_every_installed_server(self):
+        for cls in (ObservabilityCentralExecutor, MetricsAclSyncExecutor):
+            with self.subTest(job=cls._job_type):
+                self.env["ir.config_parameter"].sudo().set_param(VMAUTH_GENERATION_PARAM, False)
+                self.host.metrics_agents_revision = 4
+                self.assertTrue(self._note(cls, self._GENERATION))
+                self.assertEqual(self._param(), self._GENERATION)
+                self.assertEqual(self.host.metrics_agents_revision, 0)
+
+    def test_the_same_container_leaves_the_agents_alone(self):
+        self.env["ir.config_parameter"].sudo().set_param(
+            VMAUTH_GENERATION_PARAM, self._GENERATION,
+        )
+        # Folded by YAML, the two halves may come with a line break.
+        self.assertFalse(self._note(
+            MetricsAclSyncExecutor, self._GENERATION.replace(" ", "\n"),
+        ))
+        self.assertEqual(self.host.metrics_agents_revision, 4)
+
+    def test_nothing_read_changes_nothing(self):
+        self.env["ir.config_parameter"].sudo().set_param(
+            VMAUTH_GENERATION_PARAM, self._GENERATION,
+        )
+        for generation in (None, "", "  "):
+            with self.subTest(generation=generation):
+                self.assertFalse(self._note(MetricsAclSyncExecutor, generation))
+        self.assertEqual(self._param(), self._GENERATION)
+        self.assertEqual(self.host.metrics_agents_revision, 4)
+
+    def test_a_deployment_notes_it_on_success(self):
+        executor = self._make(ObservabilityCentralExecutor)
+        executor._facts = {
+            "ic_central_up": "True",
+            "ic_central_gateway": "http://172.17.0.1:8428",
+            "ic_vmauth_generation": self._GENERATION,
+        }
+        executor._shipped_accounts = []
+        asyncio.run(executor.on_success({}))
+        self.host.invalidate_recordset()
+        self.assertEqual(self._param(), self._GENERATION)
+        self.assertEqual(self.host.metrics_agents_revision, 0)
+
+    def test_the_agents_install_carries_it(self):
+        self.env["ir.config_parameter"].sudo().set_param(
+            VMAUTH_GENERATION_PARAM, self._GENERATION,
+        )
+        extra = self._make(ObservabilityAgentsExecutor).get_extra_vars()
+        self.assertEqual(extra["ic_vmauth_generation"], self._GENERATION)
+
+    def test_before_any_is_read_the_agents_install_carries_none(self):
+        extra = self._make(ObservabilityAgentsExecutor).get_extra_vars()
+        self.assertEqual(extra["ic_vmauth_generation"], "")
+
+    _NEXT = "9a07 2026-11-26T11:02:41.118503612Z"
+
+    def _install_ends(self, executor, **facts):
+        """Run the agents install's ``on_success`` with *facts* exported.
+
+        :param executor: an agents executor, rendered or not.
+        :param facts: what the playbook exported besides the agents' count.
+        :return: the revision the host holds after it.
+        """
+        executor._facts = {"ic_agents_running": "3", "ic_instances_labelled": "0"} | facts
+        asyncio.run(executor.on_success({}))
+        self.host.invalidate_recordset()
+        return self.host.metrics_agents_revision
+
+    def test_a_container_recreated_during_an_install_records_no_revision(self):
+        """The install read the old container; the deployment that recreated
+        vmauth re-applied every server meanwhile, this one too: recording
+        the revision over that would leave it on its old connection."""
+        self.env["ir.config_parameter"].sudo().set_param(
+            VMAUTH_GENERATION_PARAM, self._GENERATION,
+        )
+        executor = self._make(ObservabilityAgentsExecutor)
+        executor.get_extra_vars()
+        self.assertTrue(self._note(ObservabilityCentralExecutor, self._NEXT))
+        self.assertEqual(self.host.metrics_agents_revision, 0)
+        self.assertEqual(self._install_ends(
+            executor, ic_vmauth_generation_installed=self._GENERATION,
+        ), 0)
+
+    def test_the_same_container_through_the_install_records_the_revision(self):
+        self.env["ir.config_parameter"].sudo().set_param(
+            VMAUTH_GENERATION_PARAM, self._GENERATION,
+        )
+        self.host.metrics_agents_revision = 0
+        executor = self._make(ObservabilityAgentsExecutor)
+        executor.get_extra_vars()
+        self.assertEqual(self._install_ends(
+            executor, ic_vmauth_generation_installed=self._GENERATION.replace(" ", "\n"),
+        ), AGENTS_REVISION)
+
+    def test_a_resumed_install_is_judged_by_what_the_playbook_installed(self):
+        """Resumed by a worker that did not render it: the playbook's word."""
+        self.env["ir.config_parameter"].sudo().set_param(VMAUTH_GENERATION_PARAM, self._NEXT)
+        cases = (
+            ("an older container", {"ic_vmauth_generation_installed": self._GENERATION}, 0),
+            ("the current one", {"ic_vmauth_generation_installed": self._NEXT}, AGENTS_REVISION),
+            ("none known then", {"ic_vmauth_generation_installed": ""}, 0),
+            # A playbook from before the export says nothing to compare.
+            ("a playbook from before", {}, AGENTS_REVISION),
+        )
+        for label, facts, expected in cases:
+            with self.subTest(case=label):
+                self.host.metrics_agents_revision = 0
+                executor = self._make(ObservabilityAgentsExecutor)
+                self.assertEqual(self._install_ends(executor, **facts), expected)
+
+
+def _load_central_migration():
+    """Import 1.0.239's end-deploy-central script as a module."""
+    path = pathlib.Path(get_module_path("incubacloud")) / (
+        "migrations/1.0.239/end-deploy-central.py"
+    )
+    spec = importlib.util.spec_from_file_location("ic_end_1_0_239_central", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class TestTheUpdateDeploysTheCentral(ObservabilityExecutorCase):
+    """1.0.239 queues the central's deployment that mounts vmauth's directory."""
+
+    def setUp(self):
+        super().setUp()
+        self.settings.write({
+            "metrics_central_host_id": self.host.id,
+            "metrics_central_revision": 4,
+        })
+
+    def _deployments(self):
+        """Return the central's deployments queued on this test's host."""
+        return self.env["cloud.job"].search([
+            ("host_id", "=", self.host.id),
+            ("job_type_id.code", "=", "deploy_metrics_central"),
+        ])
+
+    def test_a_central_behind_is_queued(self):
+        _load_central_migration().migrate(self.env.cr, "1.0.238")
+        self.assertEqual(len(self._deployments()), 1)
+
+    def test_a_new_install_queues_nothing(self):
+        _load_central_migration().migrate(self.env.cr, None)
+        self.assertFalse(self._deployments())
+
+    def test_a_refused_queue_does_not_stop_the_update(self):
+        with patch.object(
+            type(self.env["cloud.host"]), "_reconcile_central_revision",
+            side_effect=RuntimeError("busy"),
+        ):
+            _load_central_migration().migrate(self.env.cr, "1.0.238")
+        self.assertFalse(self._deployments())
+

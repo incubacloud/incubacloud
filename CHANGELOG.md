@@ -275,6 +275,24 @@ Import dialog.
   other module and say that agents still on `/mcp` have to switch to
   `/cloud/mcp`, or, where the address is a path of the panel's proxy, that
   the proxy has to forward it to `/cloud/mcp`.
+- **A server's agents keep sending metrics to the central after its
+  account list changes.** A sync of the accounts restarted vmauth, and the
+  central's routers on its host's Traefik live on vmauth's labels: a sync
+  that ran while a server's agents reconnected left them a connection with
+  the proxy's default TLS options, and from Traefik v2.11.47 every later
+  request on it was answered *421 Misdirected Request*, so that server
+  sent no metrics again. vmauth now loads the list in place, through its
+  own reload address on the central's bridge, from its configuration
+  directory, which the compose file mounts instead of the file; every
+  deployment and sync reloads it and fails, saying why, unless vmauth's
+  own metrics show a successful load after the reload. When vmauth's
+  container is new or restarted, the panel that deploys the central applies
+  its servers' agents again and each restarts vmagent once, which also
+  frees that panel's servers already stranded; a managed panel's servers
+  are not restarted this way.
+  The update deploys the central once more (`CENTRAL_REVISION` 5), which
+  recreates vmauth with the new mount; until it has run, an account sync
+  fails and asks for that deployment.
 - **Export for Development works on a server started from a minimal
   Debian 13 image.** The export copies the instance with `rsync`, which
   such an image does not ship and Full Setup did not install, so the copy
