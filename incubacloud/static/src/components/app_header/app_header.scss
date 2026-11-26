@@ -364,7 +364,8 @@
 }
 
 // The user has no e-mail address: a dot beside the avatar, and the
-// warning that opens the address at the top of the menu.
+// warning at the top of the menu, a link to where they add one when the
+// panel has such a place.
 .ic-header-user-warn {
   width: 8px;
   height: 8px;
@@ -388,10 +389,19 @@
   font-size: 0.75rem;
   line-height: 1.4;
   text-align: left;
-  cursor: pointer;
+  text-decoration: none;
 
   .fa { color: $state-warning; margin-top: 2px; }
-  &:hover { background: rgba(var(--rl-amber-rgb), 0.16); }
+}
+
+a.ic-header-user-email-warn {
+  cursor: pointer;
+
+  &:hover {
+    background: rgba(var(--rl-amber-rgb), 0.16);
+    color: $state-warning-text;
+    text-decoration: none;
+  }
 }
 
 .ic-header-user-name {
@@ -532,14 +542,6 @@
   font-size: 10.5px;
   color: $text-secondary;
   margin-right: 4px;
-}
-
-.ic-notif-card-sub--warn { color: $state-warning-text; }
-
-.ic-notif-email-row {
-  margin-bottom: 10px;
-
-  .ic-notif-help { margin: 0; }
 }
 
 .ic-notif-card-chevron {

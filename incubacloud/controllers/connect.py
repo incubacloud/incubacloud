@@ -9,9 +9,7 @@ import asyncssh
 from odoo import http, _
 from odoo.exceptions import AccessError
 from odoo.http import request
-from odoo.tools import escape_psql
 
-from ..models._relay_oauth import valid_mailbox
 from ..net.outbound import OutboundError, validate_url
 
 from ._rate_limit import Rule, rate_gate_json
@@ -495,7 +493,6 @@ class InstanceConnectController(http.Controller):
             'cloud_telegram_chat_id': user.cloud_telegram_chat_id or '',
             'cloud_webhook_configured': bool(user._get_cloud_webhook_secret()),
             'cloud_webhook_url': user.cloud_webhook_url or '',
-            'email': user.email or '',
         }
 
     @http.route('/cloud/save_user_preferences', type='json', auth='user',
@@ -507,20 +504,12 @@ class InstanceConnectController(http.Controller):
                               cloud_telegram_bot_token=None,
                               cloud_telegram_chat_id=None,
                               cloud_webhook_url=None,
-                              cloud_webhook_secret=None,
-                              email=None):
+                              cloud_webhook_secret=None):
         """Persist the caller's notification preferences.
 
         Muted ids are sanitised to the projects the caller may read;
         ids beyond that are dropped silently, since muting a project
         you cannot see has no observable effect anyway.
-
-        :param email: the caller's own e-mail address, where alerts and
-            test mails go (``res.users.email``, which Odoo lets a user
-            change on themselves); ``None`` leaves it as it is and an
-            empty one removes it. One that is not a mailbox, or that
-            another user signs in with, is refused with ``field:
-            'email'``, and nothing is saved.
         """
         if not request.env.user._is_internal():
             # The SPA that owns this form is internal-only (``/cloud``
@@ -600,11 +589,6 @@ class InstanceConnectController(http.Controller):
             vals['cloud_webhook_url'] = url
         if cloud_webhook_secret:
             vals['cloud_webhook_secret'] = cloud_webhook_secret
-        if email is not None:
-            refusal = self._own_email_refusal(email)
-            if refusal:
-                return {'ok': False, 'error': refusal, 'field': 'email'}
-            vals['email'] = email.strip() or False
         # A channel is on while its address is saved, which is what its
         # senders check: the chat ID for Telegram, the URL for the
         # webhook. A save that leaves the address empty turns the channel
@@ -622,36 +606,6 @@ class InstanceConnectController(http.Controller):
             vals['cloud_webhook_url'] = False
         user.sudo().write(vals)
         return {'ok': True}
-
-    def _own_email_refusal(self, email):
-        """Why the caller may not take *email* as their address, or ''.
-
-        The address must be a mailbox the test mail can use
-        (``valid_mailbox``). It may not be another user's login: the
-        panel finds some users by login or address alike (a managed
-        panel's owner, for one), so a member could otherwise pass for
-        them. Inactive users count, as they can come back.
-
-        :param str email: the address as typed; empty removes it
-        :returns: the reason, translated, or '' when it may be saved
-        :rtype: str
-        """
-        if not isinstance(email, str):
-            return _('Enter a valid e-mail address.')
-        email = email.strip()
-        if not email:
-            return ''
-        if not valid_mailbox(email):
-            return _('Enter a valid e-mail address.')
-        user = request.env.user
-        taken = request.env['res.users'].sudo().with_context(
-            active_test=False,
-        ).search_count([
-            ('login', '=ilike', escape_psql(email)), ('id', '!=', user.id),
-        ], limit=1)
-        if taken:
-            return _('Another user of this panel signs in with this address.')
-        return ''
 
     @http.route('/cloud/telegram_detect_chat_id', type='json', auth='user',
                 methods=['POST'])

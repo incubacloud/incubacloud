@@ -166,15 +166,20 @@
                         <div class="ic-header-user-info">
                             <span class="ic-header-user-info-name" t-esc="state.userName"/>
                             <span class="ic-header-user-info-login" t-esc="state.userLogin"/>
-                            <button t-if="missingEmail" type="button"
-                                    class="ic-header-user-email-warn"
-                                    t-on-click="() => this.openNotifModal('email')">
-                                <i class="fa fa-exclamation-triangle" aria-hidden="true"/>
-                                <span>No e-mail address: alerts and test mails cannot reach you. Add one</span>
-                            </button>
+                            <t t-if="missingEmail">
+                                <a t-if="preferencesUrl" class="ic-header-user-email-warn"
+                                   t-att-href="preferencesUrl">
+                                    <i class="fa fa-exclamation-triangle" aria-hidden="true"/>
+                                    <span>No e-mail address: alerts and test mails cannot reach you. Add one in My Preferences</span>
+                                </a>
+                                <div t-else="" class="ic-header-user-email-warn" role="note">
+                                    <i class="fa fa-exclamation-triangle" aria-hidden="true"/>
+                                    <span>No e-mail address: alerts and test mails cannot reach you. Contact support to add one.</span>
+                                </div>
+                            </t>
                         </div>
                         <div class="ic-header-user-sep"/>
-                        <button class="ic-header-user-action" t-on-click="() => this.openNotifModal()">
+                        <button class="ic-header-user-action" t-on-click="openNotifModal">
                             <i class="fa fa-bell-o" aria-hidden="true"/> Notifications
                         </button>
                         <button class="ic-header-user-action" t-on-click="goToSessions">
@@ -266,31 +271,16 @@
                          t-on-click="() => this.toggleSection('email')">
                         <span t-att-class="emailConfigured ? 'ic-notif-card-dot configured' : 'ic-notif-card-dot empty'"/>
                         <span class="ic-notif-card-name">Email</span>
-                        <span class="ic-notif-card-sub ic-notif-card-sub--warn" t-if="!state.notifEmailSaved">no address</span>
-                        <span class="ic-notif-card-sub" t-elif="state.emailEnabled">enabled</span>
+                        <span class="ic-notif-card-sub" t-if="emailConfigured">enabled</span>
                         <span class="ic-notif-card-sub" t-else="">disabled</span>
                         <i t-att-class="state.expandedSection === 'email' ? 'fa fa-chevron-up ic-notif-card-chevron' : 'fa fa-chevron-down ic-notif-card-chevron'"/>
                     </div>
                     <div class="ic-notif-card-body" t-if="state.expandedSection === 'email'">
-                        <div t-att-class="'ic-form-row ic-notif-email-row' + (state.notifErrors?.email ? ' has-error' : '')">
-                            <label for="ic-notif-email">Your e-mail address</label>
-                            <input id="ic-notif-email"
-                                   type="email"
-                                   class="ic-notif-url-input"
-                                   autocomplete="email"
-                                   spellcheck="false"
-                                   t-att-aria-describedby="state.notifErrors?.email ? 'ic-notif-err-email ic-notif-email-hint' : 'ic-notif-email-hint'"
-                                   t-att-aria-invalid="state.notifErrors?.email ? 'true' : undefined"
-                                   t-att-value="state.notifEmail"
-                                   t-on-input="(ev) => this.onNotifEmailInput(ev.target.value)"
-                                   placeholder="you@example.com"/>
-                            <span t-if="state.notifErrors?.email" class="ic-field-error"
-                                  id="ic-notif-err-email" t-esc="state.notifErrors.email"/>
-                            <span class="ic-notif-help" id="ic-notif-email-hint">
-                                Notifications and the test mails of a mail relay go to this
-                                address. Saved with the rest of this form.
-                            </span>
-                        </div>
+                        <p class="ic-notif-help">
+                            When enabled, notifications are sent to
+                            <strong t-esc="env.userInfo?.email or 'your configured email'"/>
+                            based on your general settings above.
+                        </p>
                         <p class="ic-notif-help">
                             Disabling email does not affect other notification
                             channels — they continue following your general
