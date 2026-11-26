@@ -166,8 +166,8 @@ class CrudMixin:
                 'login': user.login or '',
                 # Where alerts and test mails go: the header warns
                 # when there is none, and links to where the user sets
-                # it. A layer whose users have no Odoo backend empties
-                # the link, and the warning then names no place.
+                # it. A layer whose users have no Odoo backend returns
+                # no link there, and the warning then names no place.
                 'email': user.email or '',
                 'preferences_url': user._cloud_preferences_url(),
                 'avatar_url': (

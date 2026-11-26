@@ -85,10 +85,11 @@ The update has no data migration and adds no column.
   line opens Odoo's My Preferences (`/odoo/my-preferences/<uid>`) in the
   same tab. Send test mail is not held back: the server's refusal names
   My Preferences, and its toast has an **Open My Preferences** button.
-  `/cloud/get_config` serves the user's `email` and `preferences_url`; a
-  module that extends the panel and keeps its users out of the Odoo
-  backend serves an empty `preferences_url`, and the warning then says to
-  contact support, with no link and no button.
+  `/cloud/get_config` serves the user's `email` and `preferences_url`
+  (`res.users._cloud_preferences_url`). A module that extends the panel
+  and keeps its users out of the Odoo backend returns none there: the
+  warning and the refusal then say to contact support, with no link and
+  no button.
 
 ### Changed
 

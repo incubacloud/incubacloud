@@ -218,9 +218,12 @@ class ResUsers(models.Model):
         the e-mail address alerts and test mails go to, which Odoo lets
         any internal user change on themselves. The panel links there
         when the address is missing. A layer whose users never reach
-        ``/odoo`` serves none instead (``/cloud/get_config``).
+        ``/odoo`` overrides this to return ``''``: ``/cloud/get_config``
+        then serves no link, and the warning and the relay's test mail
+        refusal say to contact support instead.
 
-        :return: the URL, relative to the panel's host
+        :return: the URL, relative to the panel's host, or ``''`` where
+            the panel has no such place
         :rtype: str
         """
         self.ensure_one()
