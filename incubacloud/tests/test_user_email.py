@@ -11,6 +11,8 @@ import json
 from odoo.tests import tagged
 from odoo.tests.common import HttpCase
 
+from odoo.addons.incubacloud.models.res_users_ext import ResUsers as CoreResUsers
+
 
 @tagged('-at_install', 'post_install')
 class TestOwnEmail(HttpCase):
@@ -45,11 +47,20 @@ class TestOwnEmail(HttpCase):
         ).json()['result']['user']
 
     def test_no_address_is_served_empty_with_the_preferences_link(self):
+        """The route serves the link the user's layer gives, as it is.
+
+        Core gives Odoo's My Preferences; a layer whose users never reach
+        ``/odoo`` (``incubacloud_tenant``) gives none, and then the route
+        serves an empty ``preferences_url``.
+        """
         user = self._config()
         self.assertEqual(user['email'], '')
         self.assertEqual(
-            user['preferences_url'], f'/odoo/my-preferences/{self.user.id}',
+            user['preferences_url'], self.user._cloud_preferences_url(),
         )
+        self.assertIn(user['preferences_url'], (
+            '', f'/odoo/my-preferences/{self.user.id}',
+        ))
 
     def test_the_address_set_in_odoo_is_the_one_served(self):
         self.user.email = 'issue14@example.org'
@@ -59,7 +70,8 @@ class TestOwnEmail(HttpCase):
         """The path is the one of the action Odoo's user menu opens."""
         action = self.env.ref('mail.action_res_users_my_fullpage')
         self.assertEqual(action.path, 'my-preferences')
+        # Core's own method, whatever layer overrides it where installed.
         self.assertEqual(
-            self.user._cloud_preferences_url(),
+            CoreResUsers._cloud_preferences_url(self.user),
             f'/odoo/{action.path}/{self.user.id}',
         )
