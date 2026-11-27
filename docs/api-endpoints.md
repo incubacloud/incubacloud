@@ -195,6 +195,7 @@ The outbound job-state webhook (payload, `X-IncubaCloud-Signature` HMAC header) 
 |---|---|---|
 | `/cloud/get_general_settings` | manage hosts | Global defaults (singleton `cloud.settings`). |
 | `/cloud/save_general_settings` | manage hosts | Update global defaults. |
+| `/cloud/get_panel_version` | manage hosts | The version the panel runs and, once the daily check has read it, the latest one published, whether it is newer, and the links to the CHANGELOG and to *Update the panel*. |
 | `/cloud/get_core_rate_limits` | manage hosts | Current admin-tunable rate limits. |
 | `/cloud/save_core_rate_limits` | manage hosts | Update rate limits. |
 

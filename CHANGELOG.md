@@ -19,8 +19,12 @@ measure the server's disk before they write. The direct list of a server
 never hardened no longer fails every hour, and a wrong password for
 `sudo -i` on Ubuntu 26.04 is counted. The panel says when a user has no
 e-mail address, and links to Odoo's My Preferences, where they add one.
+Settings shows the version the panel runs, and the panel says when a newer
+one is published.
 
-The update has no data migration and adds no column.
+The update adds three columns to the settings, `update_check_enabled` (on),
+`update_latest_version` and `update_checked_at` (empty). Its data migration,
+1.0.240's `post-cron-bot`, gives the new daily update check to the cron bot.
 
 ### Security
 
@@ -90,6 +94,25 @@ The update has no data migration and adds no column.
   and keeps its users out of the Odoo backend returns none there: the
   warning and the refusal then say to contact support, with no link and
   no button.
+
+- **The version the panel runs, and a notice when a newer one is
+  published.** **Settings › General › Version** shows the installed version
+  of `incubacloud`, as this file names it. Once a day the panel reads the
+  version in `incubacloud/__manifest__.py` at the head of its branch on
+  GitHub (`raw.githubusercontent.com`), what *Update the panel* in the
+  install guide pulls; when it is newer, the alert `panel_update_available`
+  names both versions, with links to this file and to *Update the panel*,
+  and Settings says so too. The alert closes as soon as the update that
+  reaches that version has loaded, and one a user dismissed stays dismissed
+  for that version: only a newer one raises it again. The request is one
+  GET of the same address from every panel, with a generic User-Agent and
+  nothing of the panel's (not the machine's `~/.netrc` or proxy variables
+  either); a failure is only logged, and the next day tries again. **Check
+  for updates**, beside it, turns it off, and the alert closes with it. The
+  panel does not update itself: it is installed in too many different ways
+  for that to be safe, so an update is always the install guide's steps.
+  For agents, `get_panel_version` (manager) answers the version running
+  and, once read, the latest and whether it is newer.
 
 ### Changed
 
@@ -194,6 +217,15 @@ write, and refuse what it cannot take, saying why.
 
 - RB-19 says that a download from the backup store, a staging's manual
   backup and a restore from a handoff measure the disk too.
+- The runbooks, the observability notes and the API notes name Prepare
+  server where they named Apply Hardening or Full Setup.
+- The install guide's *Update the panel* says where the panel shows its
+  version and the notice of a newer one, and why it does not update itself.
+
+### Migration
+
+- `post-cron-bot` gives the new daily update check to the cron bot, as every
+  cron of the panel.
 
 ## [1.0.239] — unreleased
 
