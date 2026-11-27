@@ -57,6 +57,12 @@ msgid "%(what)s does not handle %(type)s destinations."
 msgstr "%(what)s no admite destinos de tipo %(type)s."
 
 #. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/settings/core_settings_block.js:0
+msgid "%s is available."
+msgstr "%s está disponible."
+
+#. module: incubacloud
 #: model:mail.template,body_html:incubacloud.mail_template_backup_usage_alert
 msgid ""
 "<div>\n"
@@ -232,6 +238,18 @@ msgid "Check admin passwords"
 msgstr "Comprobar las contraseñas de administrador"
 
 #. module: incubacloud
+#: model:ir.actions.server,name:incubacloud.cron_panel_update_check_ir_actions_server
+msgid "Check for a newer version of the panel"
+msgstr "Buscar una versión más reciente del panel"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/settings/core_sections.js:0
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_settings__update_check_enabled
+msgid "Check for updates"
+msgstr "Buscar actualizaciones"
+
+#. module: incubacloud
 #: model:cloud.job.type,description:incubacloud.check_admin_password
 msgid ""
 "Checks whether a running instance's Odoo admin user still has Odoo's "
@@ -367,6 +385,13 @@ msgstr ""
 "Empiece por / para una ruta absoluta."
 
 #. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/alert_history/alert_history.xml:0
+#: code:addons/incubacloud/static/src/components/settings/core_settings_block.xml:0
+msgid "How to update"
+msgstr "Cómo actualizar"
+
+#. module: incubacloud
 #. odoo-python
 #: code:addons/incubacloud/models/cloud_backup_backend.py:0
 msgid ""
@@ -374,6 +399,14 @@ msgid ""
 msgstr ""
 "Las direcciones IPv6 aún no se admiten para SFTP: introduzca un nombre de "
 "host."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/panel_version.py:0
+msgid "IncubaCloud %(latest)s is available; this panel runs %(running)s."
+msgstr ""
+"IncubaCloud %(latest)s está disponible; este panel tiene la versión "
+"%(running)s."
 
 #. module: incubacloud
 #: model:ir.model.fields.selection,name:incubacloud.selection__cloud_instance__admin_password_state__own
@@ -385,6 +418,16 @@ msgstr "Contraseña propia"
 #: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.xml:0
 msgid "Keys"
 msgstr "Claves"
+
+#. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_settings__update_checked_at
+msgid "Last update check"
+msgstr "Última comprobación de actualizaciones"
+
+#. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_settings__update_latest_version
+msgid "Latest version"
+msgstr "Última versión"
 
 #. module: incubacloud
 #. odoo-python
@@ -405,6 +448,12 @@ msgstr "Sin usuario administrador"
 
 #. module: incubacloud
 #. odoo-javascript
+#: code:addons/incubacloud/static/src/components/settings/core_settings_block.js:0
+msgid "No newer version is published."
+msgstr "No hay ninguna versión más reciente publicada."
+
+#. module: incubacloud
+#. odoo-javascript
 #: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.xml:0
 msgid ""
 "Not trusted yet: instances cannot back up to this destination until you "
@@ -412,6 +461,27 @@ msgid ""
 msgstr ""
 "Aún no es de confianza: las instancias no pueden hacer copias en este "
 "destino hasta que confíe en la clave del servidor."
+
+#. module: incubacloud
+#: model:ir.model.fields,help:incubacloud.field_cloud_settings__update_check_enabled
+msgid ""
+"Once a day the panel reads the latest version from its public repository on "
+"GitHub, and alerts its administrators when it is newer than the one running."
+" Nothing about the panel is sent. Off: nothing is read."
+msgstr ""
+"Una vez al día el panel lee la última versión de su repositorio público en "
+"GitHub y avisa a sus administradores cuando es más reciente que la que "
+"funciona. No se envía nada sobre el panel. Desactivado: no se lee nada."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/settings/core_sections.js:0
+msgid ""
+"Once a day, reads the latest version from GitHub and alerts the "
+"administrators when it is newer. Nothing about the panel is sent."
+msgstr ""
+"Una vez al día, lee la última versión en GitHub y avisa a los "
+"administradores cuando es más reciente. No se envía nada sobre el panel."
 
 #. module: incubacloud
 #. odoo-python
@@ -747,6 +817,27 @@ msgid "The key was not trusted."
 msgstr "No se pudo confiar en la clave."
 
 #. module: incubacloud
+#: model:ir.model.fields,help:incubacloud.field_cloud_settings__update_latest_version
+msgid ""
+"The latest version the last check read, e.g. 1.0.240. Empty until a check "
+"succeeds, and while the check is off."
+msgstr ""
+"La última versión que leyó la última comprobación, p. ej. 1.0.240. Vacío "
+"hasta que una comprobación sale bien, y mientras la comprobación está "
+"desactivada."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/settings/core_settings_block.xml:0
+msgid ""
+"The panel does not update itself: it is installed in too many different ways"
+" for that to be safe. Update the panel, in the install guide, has the steps."
+msgstr ""
+"El panel no se actualiza solo: se instala de demasiadas formas distintas "
+"para que sea seguro. Los pasos están en «Update the panel», en la guía de "
+"instalación."
+
+#. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.xml:0
 msgid ""
@@ -832,6 +923,16 @@ msgstr ""
 #: code:addons/incubacloud/controllers/_data_load/_routes_backends.py:0
 msgid "The user may not write in %(path)s."
 msgstr "El usuario no puede escribir en %(path)s."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/settings/core_sections.js:0
+msgid ""
+"The version of the panel's modules installed in this database, as the "
+"CHANGELOG names it."
+msgstr ""
+"La versión de los módulos del panel instalada en esta base de datos, tal "
+"como la nombra el CHANGELOG."
 
 #. module: incubacloud
 #. odoo-python
@@ -6302,6 +6403,31 @@ msgstr ""
 #: code:addons/incubacloud/static/src/components/app_header/app_header.js:0
 msgid "User menu: no e-mail address"
 msgstr "Menú de usuario: sin dirección de correo"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/settings/core_sections.js:0
+#: code:addons/incubacloud/static/src/components/settings/core_settings_block.xml:0
+msgid "Version"
+msgstr "Versión"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/settings/core_sections.js:0
+msgid "Version running"
+msgstr "Versión en funcionamiento"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/alert_history/alert_history.xml:0
+#: code:addons/incubacloud/static/src/components/settings/core_settings_block.xml:0
+msgid "What changes"
+msgstr "Qué cambia"
+
+#. module: incubacloud
+#: model:ir.model.fields,help:incubacloud.field_cloud_settings__update_checked_at
+msgid "When the latest version was last read."
+msgstr "Cuándo se leyó por última vez la última versión."
 
 #. module: incubacloud
 #. odoo-javascript
