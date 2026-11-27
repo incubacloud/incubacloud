@@ -52,6 +52,7 @@ from . import cloud_host_posture
 from . import cloud_host_panel_address
 from . import cloud_settings_metrics_purge
 from . import geoip
+from . import panel_version
 from . import cloud_security_event
 from . import cloud_security_events
 from . import metrics_security

@@ -8,6 +8,8 @@ from odoo.http import request
 from odoo.tests import tagged
 from odoo.tests.common import HttpCase
 
+from odoo.addons.incubacloud.models import panel_version
+
 from .common import (
     FORM_CAPABILITIES,
     McpHttpMixin,
@@ -15,6 +17,9 @@ from .common import (
     PanelFixtureMixin,
     StandalonePanelMixin,
 )
+
+#: Where the update check reaches GitHub.
+_GET = "odoo.addons.incubacloud.models.panel_version.requests.Session.get"
 
 
 class _ApprovalProbe(http.Controller):
@@ -412,3 +417,64 @@ class TestSettingsTools(
             .get_param("incubacloud.audit_log_retention_days"),
             "90",
         )
+
+
+@tagged("post_install", "-at_install")
+class TestPanelVersionTool(PanelFixtureMixin, McpUsersMixin, McpHttpMixin, HttpCase):
+    """get_panel_version: the version running and, once read, the latest."""
+
+    def setUp(self):
+        """A manager with an API key, and the check on with nothing read yet,
+        on a panel whose updates nobody manages from above."""
+        super().setUp()
+        self.startPatcher(patch.object(
+            type(self.env["cloud.settings"]), "_update_check_managed",
+            autospec=True, return_value=False,
+        ))
+        self._resource_here()
+        self._panel_fixture()
+        self.key = self._api_key(self._cloud_user("mcp-ver-mgr", group="group_cloud_manager"))
+        self.settings = self.env["cloud.settings"]._get_system()
+        self.settings.write({"update_check_enabled": True, "update_latest_version": False})
+        self.running = panel_version.running_version(self.env)
+
+    def _version(self):
+        """Call get_panel_version, with any request to GitHub refused.
+
+        :returns: what the tool answered
+        :rtype: dict
+        """
+        with patch(_GET, autospec=True) as get:
+            result = self._call_tool(self.key, "get_panel_version", {})
+        get.assert_not_called()
+        self.assertFalse(result["isError"], result)
+        return self._payload(result)
+
+    def test_it_is_a_read_only_tool_of_the_manager(self):
+        """Read-only, without arguments, for a manager; a developer is refused."""
+        spec = self.env["incubacloud.mcp.catalog"]._spec("get_panel_version")
+        self.assertTrue(spec.read_only)
+        self.assertEqual(spec.input_schema.get("properties") or {}, {})
+        self._assert_refused_by_role(
+            self._api_key(self._cloud_user("mcp-ver-dev")), "get_panel_version", {},
+        )
+
+    def test_before_any_check_it_says_the_version_running(self):
+        """The version running; the latest unknown and no update."""
+        answer = self._version()
+        self.assertEqual(answer["running"], self.running)
+        self.assertIsNone(answer["latest"])
+        self.assertFalse(answer["update_available"])
+        self.assertEqual(answer["update_url"], panel_version.UPDATE_URL)
+
+    def test_once_a_newer_one_is_read_it_says_so(self):
+        """What the daily check stored, compared with the version running."""
+        *head, last = self.running.split(".")
+        newer = ".".join([*head, str(int(last) + 1)])
+        self.settings.update_latest_version = newer
+        answer = self._version()
+        self.assertEqual((answer["latest"], answer["update_available"]), (newer, True))
+        self.assertEqual(answer["changelog_url"], panel_version.CHANGELOG_URL)
+        self.settings.update_check_enabled = False
+        answer = self._version()
+        self.assertEqual((answer["latest"], answer["update_available"]), (None, False))

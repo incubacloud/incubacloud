@@ -317,6 +317,7 @@ from . import test_security_events
 from . import test_known_keys
 from . import test_central_without_grafana
 from . import test_geoip
+from . import test_panel_version
 from . import test_security_board
 from . import test_host_access
 from . import test_fleet_security

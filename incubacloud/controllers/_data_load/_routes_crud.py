@@ -2040,6 +2040,12 @@ class CrudMixin:
             'log_search_max_files': settings.log_search_max_files or 0,
             'log_search_timeout_s': settings.log_search_timeout_s or 0,
             'cron_heartbeat_url': settings.cron_heartbeat_url or '',
+            # ── Version ────────────────────────────────────────────────
+            # The switch as saved, and what it shows: the version running,
+            # the latest one read and whether it is newer. Where a layer
+            # manages updates, the switch is not offered.
+            'update_check_enabled': bool(settings.update_check_enabled),
+            'panel_version': Settings._panel_version_info(),
             # ── Observability ──────────────────────────────────────────
             # The remote-write token is write-only, like the GitHub PAT:
             # it is a fleet-wide write credential, so the browser only
@@ -2097,6 +2103,19 @@ class CrudMixin:
             'trusted_proxy_source': Settings._trusted_proxy_source(),
         }
 
+    @http.route(['/cloud/get_panel_version'], type='jsonrpc', auth='user')
+    def cloud_get_panel_version(self):
+        """The version the panel runs and, when known, the latest one.
+
+        Manager-gated, as the general settings that show it. Reads what
+        the daily check stored; it reaches nothing outside the panel.
+
+        :returns: ``cloud.settings._panel_version_info()``
+        :rtype: dict
+        """
+        self._sec()._check_can_manage_hosts()
+        return request.env['cloud.settings'].sudo()._panel_version_info()
+
     @http.route(['/cloud/save_general_settings'], type='jsonrpc', auth='user')
     def cloud_save_general_settings(
         self, autoassign_enabled=None, default_backup_backend_id=None,
@@ -2117,7 +2136,7 @@ class CrudMixin:
         metrics_collect_pg=None,
         metrics_central_direct_host=None, acme_dns_cloudflare_token=None,
         metrics_central_single_path=None, metrics_central_write_access=None,
-        cron_heartbeat_url=None,
+        cron_heartbeat_url=None, update_check_enabled=None,
     ):
         """Save the settings a Settings section sent, and only those.
 
@@ -2287,6 +2306,16 @@ class CrudMixin:
                     request.env['cloud.settings'].sudo()._get().write({
                         'cron_heartbeat_url': url or False,
                     })
+
+                # ── Check for updates ─────────────────────────────────────
+                # Not where a layer manages the panel's updates: the check is
+                # off there whatever the switch says.
+                if update_check_enabled is not None and not request.env[
+                    'cloud.settings'
+                ].sudo()._update_check_managed():
+                    request.env['cloud.settings'].sudo()._set_update_check(
+                        update_check_enabled,
+                    )
 
                 # ── Observability ─────────────────────────────────────────
                 # Each field is written only when the client actually sent it, so

@@ -98,6 +98,18 @@ settingsBlocks.add("core-general", {
             help: _t("Email when a destination reaches this share of its quota. Each destination can override it."),
             synonyms: ["backup", "quota", "disk", "alert", "storage usage"],
         },
+        {
+            id: "panel_version", type: "custom", block: _t("Version"),
+            label: _t("Version running"),
+            help: _t("The version of the panel's modules installed in this database, as the CHANGELOG names it."),
+            synonyms: ["version", "update", "upgrade", "release", "changelog"],
+        },
+        {
+            id: "update_check_enabled", type: "toggle", block: _t("Version"),
+            label: _t("Check for updates"),
+            help: _t("Once a day, reads the latest version from GitHub and alerts the administrators when it is newer. Nothing about the panel is sent."),
+            synonyms: ["update", "upgrade", "version", "github", "release"],
+        },
     ],
 });
 

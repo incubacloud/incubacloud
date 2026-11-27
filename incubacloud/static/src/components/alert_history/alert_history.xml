@@ -99,6 +99,11 @@
                                 </div>
                             </div>
                             <div class="rl-ad ah-card-message" t-esc="alert.message"/>
+                            <t t-set="links" t-value="updateLinks(alert)"/>
+                            <div t-if="links" class="ah-card-links">
+                                <a t-att-href="links.changelog" target="_blank" rel="noopener noreferrer">What changes</a>
+                                <a t-att-href="links.update" target="_blank" rel="noopener noreferrer">How to update</a>
+                            </div>
                             <div class="ah-card-resolved" t-if="alert.state === 'dismissed' and alert.resolution">
                                 <t t-if="alert.resolution === 'auto'">Resolved automatically</t>
                                 <t t-else="">Closed by a user</t>
