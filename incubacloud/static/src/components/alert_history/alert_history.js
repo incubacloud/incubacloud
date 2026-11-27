@@ -292,6 +292,21 @@ export class AlertHistory extends Component {
         return alert.state;
     }
 
+    /**
+     * The links of an alert that says a newer version of the panel is
+     * published: what changes and how to update, from its payload.
+     * Only https addresses, so a payload cannot make a link run code.
+     * @param {Object} alert alert entry from ``get_alert_history``
+     * @returns {{changelog: string, update: string}|null} the two links,
+     *   or null for any other alert
+     */
+    updateLinks(alert) {
+        if (alert.code !== "panel_update_available" || !alert.payload) return null;
+        const https = (url) => typeof url === "string" && url.startsWith("https://");
+        const { changelog_url: changelog, update_url: update } = alert.payload;
+        return https(changelog) && https(update) ? { changelog, update } : null;
+    }
+
     formatDate(dateStr) {
         if (!dateStr) return "—";
         const d = parseUTC(dateStr);

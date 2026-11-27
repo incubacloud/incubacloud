@@ -31,6 +31,24 @@
                                   options="backupBackendOptions" emptyLabel.translate="None"/>
                     <SettingField id="'default_backup_alert_threshold_pct'" form="form"/>
                 </SettingsBlock>
+                <SettingsBlock title.translate="Version"
+                               how.translate="The panel does not update itself: it is installed in too many different ways for that to be safe. Update the panel, in the install guide, has the steps.">
+                    <SettingRow id="'panel_version'" plain="true">
+                        <span class="ic-set-ro" t-esc="runningVersion"/>
+                        <t t-set-slot="after">
+                            <p t-if="latestVersionText" t-att-class="state.panelVersion.update_available ? 'ic-set-warn' : 'ic-set-note'">
+                                <t t-esc="latestVersionText"/>
+                                <t t-if="state.panelVersion.update_available">
+                                    <a t-att-href="state.panelVersion.changelog_url" target="_blank" rel="noopener noreferrer">What changes</a>
+                                    ·
+                                    <a t-att-href="state.panelVersion.update_url" target="_blank" rel="noopener noreferrer">How to update</a>
+                                </t>
+                            </p>
+                        </t>
+                    </SettingRow>
+                    <SettingField t-if="state.panelVersion and !state.panelVersion.check_managed"
+                                  id="'update_check_enabled'" form="form"/>
+                </SettingsBlock>
             </t>
 
             <!-- ── Instances ───────────────────────────────────────── -->

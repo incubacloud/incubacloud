@@ -139,6 +139,15 @@
     word-break: break-word;
 }
 
+// The links of the alert that says a newer version is published.
+.ah-card-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    margin-top: 6px;
+    font-size: 13px;
+}
+
 // ── State badge (overrides rl-sb buckets for alert semantics) ──────────────────
 // An "active" alert is an open problem (red), a "dismissed" one is muted.
 

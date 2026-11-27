@@ -43,6 +43,7 @@ SAVE_GENERAL_PARAMS = (
     "move_frozen_source_hours",
     "move_cut_alert_seconds",
     "cron_heartbeat_url",
+    "update_check_enabled",
 )
 #: What ``save_core_rate_limits`` accepts.
 CORE_RATE_KEYS = (
@@ -187,6 +188,17 @@ TOOLS = (
         handler="_tool_update_settings",
         confirm="conditional",
     ),
+    ToolSpec(
+        "get_panel_version",
+        "The version of IncubaCloud this panel runs and, once the daily check has "
+        "read it, the latest one published and whether it is newer, with links to "
+        "the CHANGELOG and to how to update. The panel does not update itself: "
+        "whoever runs it follows those steps.",
+        _MANAGER,
+        obj(),
+        route="/cloud/get_panel_version",
+        read_only=True,
+    ),
 )
 
 ROUTES = {
@@ -196,6 +208,7 @@ ROUTES = {
     "/cloud/get_core_rate_limits": "get_settings",
     "/cloud/get_github_app": "get_settings",
     "/cloud/mcp/get_settings": "get_settings",
+    "/cloud/get_panel_version": "get_panel_version",
     "/cloud/save_general_settings": "update_settings",
     "/cloud/save_core_rate_limits": "update_settings",
     "/cloud/create_backup_backend": "update_settings",

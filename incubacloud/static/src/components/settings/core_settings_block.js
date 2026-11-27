@@ -21,7 +21,7 @@ import { useSettingsSave } from "../settings_form/use_settings_save";
 export const CORE_PARTS = Object.freeze({
     general: [
         "autoassign_enabled", "default_backup_backend_id",
-        "default_backup_alert_threshold_pct",
+        "default_backup_alert_threshold_pct", "update_check_enabled",
     ],
     instances: [
         "move_frozen_source_hours", "move_cut_alert_seconds", "staging_autopurge_days",
@@ -53,6 +53,7 @@ const DEFAULTS = {
     autoassign_enabled: false,
     default_backup_backend_id: null,
     default_backup_alert_threshold_pct: 80,
+    update_check_enabled: true,
     move_frozen_source_hours: 48,
     move_cut_alert_seconds: 90,
     staging_autopurge_days: 90,
@@ -185,6 +186,9 @@ export class CoreSettingsBlock extends Component {
             // Whether a module above decides who may write to the central.
             writeAccessFixed: false,
             checkingCentralName: false,
+            // What Settings › General says of the version (running,
+            // latest, update_available, check_managed, the two links).
+            panelVersion: null,
         });
         // The page's record of what is saved, for "Save first".
         this.formStore = this.env.settingsForm ? useState(this.env.settingsForm.store) : null;
@@ -224,6 +228,7 @@ export class CoreSettingsBlock extends Component {
             this.state.writeAccessFixed = Boolean(data.metrics_central_write_access_fixed);
             this.state.centralHost = data.metrics_central_host || null;
             this.state.centralRetirable = Boolean(data.metrics_central_retirable);
+            this.state.panelVersion = data.panel_version || null;
             if (part === "monitoring") {
                 // The central's destination picker. The rest of the page
                 // works without it.
@@ -278,6 +283,22 @@ export class CoreSettingsBlock extends Component {
     /** @returns {{value: number, label: string}[]} the destinations */
     get backupBackendOptions() {
         return this.state.backupBackends.map((bb) => ({ value: bb.id, label: bb.name }));
+    }
+
+    /** @returns {string} the version running, or a dash when unknown */
+    get runningVersion() {
+        return this.state.panelVersion?.running || "—";
+    }
+
+    /** @returns {string} what the version row says of the latest one */
+    get latestVersionText() {
+        const version = this.state.panelVersion;
+        if (!version?.latest) {
+            return "";
+        }
+        return version.update_available
+            ? _t("%s is available.", version.latest)
+            : _t("No newer version is published.");
     }
 
     // ── Logs ──────────────────────────────────────────────────────────

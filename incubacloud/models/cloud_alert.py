@@ -40,6 +40,8 @@ PROVIDER_ALERT_CODES = frozenset({
     "prune_swept_network",
     # Odoo limits of the server that runs the jobs (``_job_server_limits``).
     "job_server_limits_too_low",
+    # A newer version of the panel's code is published (``panel_version``).
+    "panel_update_available",
 })
 
 
