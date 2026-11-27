@@ -472,6 +472,14 @@ panel opens none of its secrets. Restoring the panel:
 An update is new code for the modules, sometimes new Python packages, and a
 module update that runs the migrations. Do it when no job is running.
 
+**Settings › General › Version** shows the version the panel runs. Once a day
+the panel reads the latest one from this repository's branch, sending nothing
+about itself, and when it is newer raises the alert `panel_update_available`
+with links to the [CHANGELOG](CHANGELOG.md) and to this section; *Check for
+updates* turns it off. The panel does not update itself: it is installed in
+too many different ways for that to be safe, so an update is always these
+steps.
+
 **1. See that nothing is running.** **Job History** (in the panel's header)
 shows what runs; or ask the database:
 

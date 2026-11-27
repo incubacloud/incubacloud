@@ -205,7 +205,7 @@ N+1 starts where page N ended.
 | `restore_from_link`, `restore_from_host_file`, `restore_from_upload` | developer | yes | always |
 | `grant_restore_upload` | developer | | always |
 | `check_restore_upload`, `revoke_restore_upload` | developer | | |
-| `get_host`, `get_audit_log`, `get_settings`, `browse_host_dir` | manager | | |
+| `get_host`, `get_audit_log`, `get_settings`, `get_panel_version`, `browse_host_dir` | manager | | |
 | `import_host_instance`, `deploy_monitoring`, `configure_pitr` (bridge) | manager | | |
 | `harden_host` | manager | | applying it (`apply`), and the full setup it chains |
 | `manage_host` | manager | | a change of the server's trusted proxy ranges |
@@ -213,7 +213,7 @@ N+1 starts where page N ended.
 | `trust_host_key`, `run_host_command` | manager | | always |
 | `delete_project`, `delete_archived_instance`, `delete_host`, `delete_backup_backend`, `move_instance`, `rollback_move`, `reset_github_app`, `purge_audit_logs`, `pitr_restore` (bridge) | manager | yes | always |
 
-Seventy-four tools with the bridge's three. Security settings of
+Seventy-five tools with the bridge's three. Security settings of
 `update_settings` (D2): the audit retention, the trusted proxy ranges, every
 rate limit (the agents' included), the agents' issuer and the MCP address,
 and whatever `get_config` hides on that panel (observability, on a panel whose
