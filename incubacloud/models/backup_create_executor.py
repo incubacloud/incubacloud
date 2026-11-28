@@ -5,7 +5,7 @@ from contextlib import suppress
 from datetime import datetime
 from pathlib import Path
 
-from odoo import fields
+from odoo import _, fields
 
 from ._odoo_versions import script_env
 from .abstract_executor import AbstractSSHExecutor
@@ -16,7 +16,7 @@ class BackupCreateExecutor(RoomRefusalMixin, AbstractSSHExecutor):
     """Create a manual backup.
 
     Production instances: triggers the duplicity jobrunner inside the
-    backup container (full backup to S3).
+    backup container (full backup to the instance's backup destination).
 
     Non-production instances: uses click-odoo-backupdb inside the odoo
     container to create a ZIP (DB + filestore), then downloads it via
@@ -133,7 +133,29 @@ class BackupCreateExecutor(RoomRefusalMixin, AbstractSSHExecutor):
 
     async def on_success(self, results):
         if self._is_production():
-            self._sys("✓ Backup created successfully in S3.")
+            self._sys(self._created_in_destination())
+
+    def _created_in_destination(self):
+        """Return the log line of a production's copy, naming where it went.
+
+        The instance's backup destination by its name and its type as the
+        destination form shows it (S3 compatible or SFTP), so the line is
+        true for either.
+
+        :return: the translated line
+        :rtype: str
+        """
+        backend = self._inst().effective_backup_backend.sudo()
+        if not backend:
+            return _("✓ Backup created.")
+        types = dict(
+            backend._fields["backend_type"]._description_selection(backend.env)
+        )
+        return _(
+            "✓ Backup created in the backup destination '%(name)s' (%(type)s).",
+            name=backend.name,
+            type=types.get(backend.backend_type, backend.backend_type),
+        )
 
     async def _download_backup(self, transport):
         """Download the non-prod backup ZIP via SFTP."""

@@ -1356,7 +1356,7 @@
                 <h3 class="ic-confirm-title">Create Backup</h3>
                 <t t-if="state.inst.environment === 'production'">
                     <p class="ic-confirm-message">
-                        Triggers a duplicity backup to S3. The chain is incremental:
+                        Triggers a duplicity backup to the instance's backup destination. The chain is incremental:
                         full once a week, incrementals in between.
                         A backup_list job runs right after to refresh the table below.
                     </p>

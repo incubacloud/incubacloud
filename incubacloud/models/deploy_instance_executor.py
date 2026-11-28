@@ -2743,7 +2743,7 @@ class DeployInstanceExecutor(
                 "The backup destination of this instance holds a quote, a "
                 "backslash, a $ or a line break, which the compose file "
                 "cannot carry. Correct the instance's backup path or its "
-                "backup destination's bucket and path."
+                "backup destination."
             )
         if not answers.get("backup_dst"):
             return

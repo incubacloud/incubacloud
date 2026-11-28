@@ -193,6 +193,20 @@ version the database was at.
   which is a new user's form: anyone but a user administrator got an
   Access Error. It now opens `/odoo/my-preferences/<uid>`, whose Security
   tab holds the API keys.
+- **What a backup says names the destination it went to.** A production's
+  manual backup wrote *Backup created successfully in S3* in its job log
+  whatever its destination; it now names the backup destination and its
+  type, *Backup created in the backup destination 'Backups' (SFTP)*. The
+  backup list's contents read *Duplicity chain* instead of *S3 chain*, the
+  neutralized download's first step restores *from the backup destination*,
+  and the manual backup's dialog, the usage alert email, the backup size's
+  help, a deploy error and the new destination's name placeholder no longer
+  speak of S3 or a bucket. The alert of an unconfirmed retention no longer
+  offers an SFTP destination a lifecycle rule on a bucket, the help of who
+  deletes old backups says that rule is for S3-compatible destinations, and
+  that of a destination in its retention period speaks of the destination.
+  The texts of an S3 destination's own form and test, and of continuous
+  recovery, which needs an S3 destination, keep them.
 
 ### Documentation
 
@@ -210,6 +224,13 @@ version the database was at.
   server where they named Apply Hardening or Full Setup.
 - The install guide's *Update the panel* says where the panel shows its
   version and the notice of a newer one, and why it does not update itself.
+- The user guide's *Backups*, *Restore a backup*, *Projects*, *From zero to Odoo in
+  production*, *Order a VPS through the platform*, *Notifications* and
+  *Service limits* say *destination* where they said *bucket* or *S3* for
+  any destination, and *Restore to any minute* says continuous recovery
+  needs an S3-compatible destination. The READMEs, the module
+  description, `docs/architecture.md`, `docs/api-endpoints.md` and
+  `THIRD_PARTY_NOTICES.md` name SFTP destinations too.
 
 ### Migration
 

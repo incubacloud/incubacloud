@@ -9,7 +9,7 @@ run the schedule and the encryption.
 1. You register a **backup destination** (your S3 bucket or SFTP server, its access, and a passphrase).
 2. You attach the destination to a project (or set it as the global default).
 3. The platform runs a nightly backup on every production instance and
-   uploads the encrypted bundle to your bucket.
+   uploads the encrypted bundle to your destination.
 4. Manual backups are available any time from the instance detail.
 
 The backup format is the standard Odoo dump (`dump.sql + filestore/`) wrapped
@@ -27,7 +27,7 @@ created and does not change. **Azure Blob Storage, a local disk and FTP are not
 destinations.**
 
 Each instance's backups are made on its host, by a backup container that runs
-[duplicity](https://duplicity.us/). The panel also reads the bucket, to list
+[duplicity](https://duplicity.us/). The panel also reads the destination, to list
 the backups and measure their size, so the endpoint must be reachable **from
 the hosts and from the panel**.
 
@@ -90,7 +90,7 @@ uses its own if it has one, else its project's, else the default.
 If the instances on a panel belong to different customers, keep each
 customer's copies out of the others' reach: every host whose instances back up
 to a destination holds its keys, so give each customer a destination of its
-own, with keys that reach only its bucket.
+own, with keys that reach only its own bucket or folder.
 
 ## SFTP
 
@@ -189,7 +189,7 @@ than that:
   growing.
 
 A manual backup of a production instance runs the same job as the nightly one,
-into the same bucket, and expires under the same rules.
+into the same destination, and expires under the same rules.
 
 !!! info "IncubaCloud SaaS: the backup days in your plan"
     The backup days in your [plan](../billing/index.md#plans) — 7 on Starter,
@@ -209,16 +209,16 @@ Backups belong to the instance that made them, and they never outlive it.
 
 There is no third option, and no "delete the instance but leave the backups":
 a chain nobody owns is one nobody can find, restore or prune, while it keeps
-consuming your bucket.
+consuming your storage.
 
 Archiving takes a **fresh full backup first** and prunes everything older, so
 the copy is from the moment you archived rather than from the last nightly run.
-That copy still counts against your bucket storage — you can see its size in the
+That copy still counts against your destination's storage — you can see its size in the
 project's Archived tab — and it stays until you revive the instance or delete it.
 
 !!! warning "Deleting cannot be undone"
-    Both deleting an instance and deleting an archived one destroy the objects
-    in your bucket. Download a backup first if you might need the data.
+    Both deleting an instance and deleting an archived one destroy its backups
+    in your destination. Download a backup first if you might need the data.
 
 ## Managed backup storage
 
@@ -269,8 +269,8 @@ Treat it like a master key — store a copy in your password manager.
 
 ## What lives where
 
-- **Bucket** — your S3, encrypted bundles. We never see the raw data.
-- **IncubaCloud database** — destination metadata (endpoint, bucket, path).
+- **Backup destination** — your bucket or SFTP server, encrypted bundles. We never see the raw data.
+- **IncubaCloud database** — destination metadata (endpoint or server, bucket, path).
   Credentials are encrypted at rest with the panel's key
   (`INCUBACLOUD_SECRET_KEY` on a self-hosted panel).
 

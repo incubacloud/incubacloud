@@ -120,7 +120,10 @@ class TestTheStepsApart(_BackupCase):
     def test_a_neutralized_download(self):
         """The source, its neutralization and the dump; not the cleanup."""
         for inst, time_, source in (
-            (self.prod, "latest", "Restore source dump from S3"),
+            (
+                self.prod, "latest",
+                "Restore source dump from the backup destination",
+            ),
             (self.staging, "live", "Dump live database"),
         ):
             for with_filestore, dump in (
@@ -207,11 +210,16 @@ class TestAStoppedNeutralizedDownloadDropsItsDatabase(_BackupCase):
             "queue_job_uuid": executor.job.queue_job_uuid,
             "data": json.dumps({
                 "plan": [
-                    ["Restore source dump from S3", "src", apart],
+                    [
+                        "Restore source dump from the backup destination",
+                        "src", apart,
+                    ],
                     ["Restore and neutralize in temp DB", "neutralize", apart],
                 ],
                 "results": {
-                    "Restore source dump from S3": {"stdout": "", "exit_status": 0},
+                    "Restore source dump from the backup destination": {
+                        "stdout": "", "exit_status": 0,
+                    },
                 },
                 "job_dir": _JOB_DIR, "private_uploads": [], "carried": {},
             }),
@@ -425,4 +433,59 @@ class TestADownloadWithoutRoomSaysWhy(_BackupCase):
         self.assertEqual(
             self._failed(26, ["no error line"]),
             ["'Extract and package' exited with status 26"],
+        )
+
+
+class TestTheCopyNamesItsDestination(_BackupCase):
+    """A production's copy says in its log the destination it went to.
+
+    By the destination's name and its type, as the destination form shows
+    it: a copy on an SFTP server does not say it went to S3.
+    """
+
+    def _line(self, backend):
+        """Return the last line a production's copy on *backend* logs.
+
+        :param backend: the ``cloud.backup.backend`` of the production's
+            project, or an empty one
+        :rtype: str
+        """
+        self.prod.project_id.backup_backend_id = backend
+        executor = self._executor(BackupCreateExecutor, self.prod, {})
+        asyncio.run(executor.on_success({}))
+        return executor._log_buffer[-1][0]
+
+    def test_an_sftp_destination(self):
+        """Its name and SFTP; no S3."""
+        backend = self.env["cloud.backup.backend"].create({
+            "name": "Offsite", "backend_type": "sftp",
+            "sftp_host": "backup.example.com", "sftp_port": 23,
+            "sftp_user": "u1", "sftp_path": "backups",
+        })
+        line = self._line(backend)
+        self.assertEqual(
+            line, "✓ Backup created in the backup destination 'Offsite' (SFTP).",
+        )
+        self.assertNotIn("S3", line)
+
+    def test_an_s3_destination(self):
+        """Its name and the type's label."""
+        backend = self.env["cloud.backup.backend"].create({
+            "name": "Bucket copies", "backend_type": "s3",
+            "s3_bucket": "copies", "s3_access_key_id": "AKCOPY",
+            "s3_secret_access_key": "sk-copy",
+        })
+        self.assertEqual(
+            self._line(backend),
+            "✓ Backup created in the backup destination 'Bucket copies' "
+            "(S3 Compatible).",
+        )
+
+    def test_no_destination(self):
+        """Nothing named that is not there."""
+        self.env["ir.config_parameter"].sudo().set_param(
+            "incubacloud.backup_backend_id", "0",
+        )
+        self.assertEqual(
+            self._line(self.env["cloud.backup.backend"]), "✓ Backup created.",
         )

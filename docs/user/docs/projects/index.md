@@ -11,7 +11,7 @@ its instances, its repositories, its environments.
 - **Repository** — Git URL where your custom modules live, on GitHub or on
   [GitLab](gitlab.md). Detected as doodba (via `.copier-answers.yml`) or Odoo.sh
   (via `.gitmodules`).
-- **Backup destination** — the S3 destination for backups. Inherited from project
+- **Backup destination** — where backups go: an S3-compatible bucket or an SFTP server. Inherited from project
   unless overridden per instance.
 
 !!! note "Odoo Enterprise"

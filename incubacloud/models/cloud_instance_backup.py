@@ -52,8 +52,8 @@ class CloudInstanceBackup(models.Model):
         help=(
             'Non-production: the attached ZIP size, captured at create '
             'time. Production: total bytes of the duplicity files for '
-            'this backup set, populated by the backup_list job via '
-            'boto3 listing of the S3 destination.'
+            'this backup set, populated by the backup_list job from a '
+            'listing of the backup destination.'
         ),
     )
 

@@ -77,8 +77,8 @@ msgid ""
 "        <t t-out=\"ctx.get('backup_alert_threshold_pct')\"/>%).</p>\n"
 "    <p>Destination: <code t-out=\"object.backup_dst\"/></p>\n"
 "    <p>To stop receiving these alerts, raise the quota, lower the\n"
-"        threshold to <code>-1</code> (disabled), or move objects out\n"
-"        of the bucket.</p>\n"
+"        threshold to <code>-1</code> (disabled), or free space in\n"
+"        the destination.</p>\n"
 "    <p>This alert will not re-fire for at least 7 days while usage\n"
 "        remains above the threshold.</p>\n"
 "</div>\n"
@@ -96,8 +96,8 @@ msgstr ""
 "        <t t-out=\"ctx.get('backup_alert_threshold_pct')\"/>%).</p>\n"
 "    <p>Destino: <code t-out=\"object.backup_dst\"/></p>\n"
 "    <p>Para dejar de recibir estos avisos, suba la cuota, baje el\n"
-"        umbral a <code>-1</code> (desactivado) o mueva objetos fuera\n"
-"        del bucket.</p>\n"
+"        umbral a <code>-1</code> (desactivado) o libere espacio en\n"
+"        el destino.</p>\n"
 "    <p>Este aviso no se repetirá en al menos 7 días mientras el uso\n"
 "        siga por encima del umbral.</p>\n"
 "</div>\n"
@@ -11808,8 +11808,8 @@ msgstr "Proyectos silenciados"
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.xml:0
-msgid "My S3 Backup"
-msgstr "Mi backup S3"
+msgid "My Backups"
+msgstr "Mis copias"
 
 #. module: incubacloud
 #. odoo-javascript
@@ -12380,11 +12380,11 @@ msgstr "Nadie: se guarda todo"
 msgid ""
 "Non-production: the attached ZIP size, captured at create time. Production: "
 "total bytes of the duplicity files for this backup set, populated by the "
-"backup_list job via boto3 listing of the S3 destination."
+"backup_list job from a listing of the backup destination."
 msgstr ""
 "No-producción: tamaño del ZIP adjunto, capturado al crearlo. Producción: "
-"bytes totales de los ficheros duplicity de este set de backup, rellenado por"
-" el job backup_list mediante listado boto3 del destino S3."
+"bytes totales de los ficheros duplicity de esta copia, rellenado por el "
+"trabajo backup_list a partir de un listado del destino de copias."
 
 #. module: incubacloud
 #: model:ir.model.fields,help:incubacloud.field_cloud_instance_backup__with_filestore
@@ -15314,8 +15314,8 @@ msgstr "Compatible con S3"
 #. module: incubacloud
 #. odoo-python
 #: code:addons/incubacloud/controllers/_data_load/_routes_ops.py:0
-msgid "S3 chain"
-msgstr "Cadena S3"
+msgid "Duplicity chain"
+msgstr "Cadena de duplicity"
 
 #. module: incubacloud
 #. odoo-python
@@ -18473,12 +18473,13 @@ msgstr ""
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
 msgid ""
-"Triggers a duplicity backup to S3. The chain is incremental:\n"
+"Triggers a duplicity backup to the instance's backup destination. The chain is incremental:\n"
 "                        full once a week, incrementals in between.\n"
 "                        A backup_list job runs right after to refresh the table below."
 msgstr ""
-"Lanza un backup de duplicity a S3. La cadena es incremental: una completa "
-"por semana e incrementales en el medio. Después se ejecuta un job "
+"Lanza una copia de duplicity al destino de copias de la instancia. La cadena "
+"es incremental: una completa "
+"por semana e incrementales en el medio. Después se ejecuta un trabajo "
 "backup_list para refrescar la tabla siguiente."
 
 #. module: incubacloud
@@ -19573,15 +19574,15 @@ msgstr ""
 #. module: incubacloud
 #: model:ir.model.fields,help:incubacloud.field_cloud_backup_backend__archived_until
 msgid ""
-"When set, this destination is in retention period — the bucket still works "
-"for backup_download but new backups should not be written here. The module "
-"that manages the destination unlinks the record once the bucket has been "
+"When set, this destination is in retention period — it still works for "
+"backup_download but new backups should not be written here. The module that "
+"manages the destination unlinks the record once the destination has been "
 "purged."
 msgstr ""
-"Cuando está definido, este destino está en periodo de retención: el bucket "
-"sigue funcionando para backup_download pero no deberían escribirse nuevos "
-"respaldos aquí. El módulo que gestiona el destino desvincula el registro "
-"cuando el bucket se ha purgado."
+"Cuando está definido, este destino está en periodo de retención: sigue "
+"funcionando para backup_download pero no deberían escribirse nuevos "
+"copias aquí. El módulo que gestiona el destino desvincula el registro "
+"cuando el destino se ha purgado."
 
 #. module: incubacloud
 #: model:ir.model.fields,help:incubacloud.field_cloud_job__retry_of_id
@@ -19943,12 +19944,13 @@ msgstr "Las copias con más antigüedad que el período de retención las borra 
 #: model:ir.model.fields,help:incubacloud.field_cloud_backup_backend__retention_owner
 msgid ""
 "Who deletes old backups: the daily deletion cron inside the container, a "
-"bucket lifecycle policy configured outside IncubaCloud, or nobody (backups "
-"are kept forever)."
+"bucket lifecycle policy configured outside IncubaCloud (S3-compatible "
+"destinations only), or nobody (backups are kept forever)."
 msgstr ""
-"Quién elimina los backups antiguos: el cron de eliminación diario dentro del"
+"Quién elimina las copias antiguas: la tarea diaria de eliminación dentro del"
 " contenedor, una política de ciclo de vida del bucket configurada fuera de "
-"IncubaCloud, o nadie (los backups se conservan para siempre)."
+"IncubaCloud (solo en destinos compatibles con S3), o nadie (las copias se "
+"conservan para siempre)."
 
 #. module: incubacloud
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_host__direct_reach_reason
@@ -21578,6 +21580,18 @@ msgstr "→ enviar a proyecto"
 #: code:addons/incubacloud/models/cloud_job.py:0
 msgid "⚠ Could not undo what the job had prepared: %s"
 msgstr "⚠ No se pudo deshacer lo que el trabajo había preparado: %s"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/backup_create_executor.py:0
+msgid "✓ Backup created."
+msgstr "✓ Copia creada."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/backup_create_executor.py:0
+msgid "✓ Backup created in the backup destination '%(name)s' (%(type)s)."
+msgstr "✓ Copia creada en el destino de copias «%(name)s» (%(type)s)."
 
 #. module: incubacloud
 #. odoo-python
