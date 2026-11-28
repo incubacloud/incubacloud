@@ -132,6 +132,25 @@ version the database was at.
 
 ### Fixed
 
+- **Full Setup right after hardening waits for the unattended upgrade.**
+  Hardening starts unattended-upgrades, which installs the day's patches
+  and holds dpkg's lock for minutes; apt-get gave up at once, so Docker's
+  installer failed, and with it Compose, the deployment tools and the
+  proxy. Every apt run of the install, Docker's installer's included, now
+  waits up to 600 s for that lock (an apt drop-in, `DPkg::Lock::Timeout`,
+  removed when the install ends), and an update that finds the package
+  lists locked is tried again every 10 s for as long. The hardening
+  packages' install waits as long (`lock_timeout: 600`, the recipe a host
+  hardened before stands for), and so does the logrotate install of a
+  deploy and of the proxy's access log.
+
+- **Full Setup stops before the proxy on a server without Docker.** It went
+  on to start the proxy, which failed with 127, and every step after it.
+  A check after the tools' checks stops the run there when Docker or its
+  Compose plugin is missing, and the job says which tools are. A server
+  that has Docker still gets its proxy updated when the install failed
+  elsewhere.
+
 - **The degraded band writes the GB as the reader's language does.** Its
   free and needed GB came with a decimal point whatever the language, so
   Spanish read «3.1 GB»; they follow the user's language now (Spanish

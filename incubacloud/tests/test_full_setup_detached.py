@@ -151,3 +151,77 @@ class TestFullSetupResumed(_FullSetupCase):
         again._adopt_checkpoint(row)
         self.assertEqual(list(again._acme_retired), ["old.fs-apart.example.com"])
         self.assertTrue(again._acme_prune_errors({}))
+
+
+class TestFullSetupStopsWithoutDocker(_FullSetupCase):
+    """A server the install left without Docker is not taken any further.
+
+    unattended-upgrades held dpkg's lock right after hardening, Docker's
+    installer failed, and the run went on to the proxy, which failed with
+    127, with every step after it (QA, a server bought at OVH, 28-nov-2026).
+    """
+
+    def _run_plan(self, has_docker):
+        """Run the Full Setup's steps on a server whose install fails.
+
+        The install runs attached (the server answers 79 to the start).
+
+        :param bool has_docker: whether the server has Docker all the same
+        :return: the executor, and ``(results, skipped)`` of ``_run_steps``
+        """
+        executor = self._executor()
+        plan = executor.get_commands()
+
+        async def _run(command, timeout=3600):
+            """The server's answers: 79 to the start, nothing else."""
+            if "detached_step.sh start" in command:
+                return CommandResult("", DETACHED_EXIT_MISSING_TOOLS)
+            return CommandResult("", 0)
+
+        async def _execute(command, *args, **kwargs):
+            """The install fails; without Docker, whatever asks for it too."""
+            if "full_setup_install.sh" in command:
+                return CommandResult("", 1)
+            if "docker" in command and not has_docker:
+                if "FAILED" in command:
+                    return CommandResult("FAILED", 0)
+                return CommandResult("", 127)
+            return CommandResult("ok", 0)
+
+        transport = MagicMock(spec=SSHTransport)
+        take_the_tar(transport)
+        transport.run.side_effect = _run
+        transport.execute = AsyncMock(side_effect=_execute)
+        transport.upload_text_files = AsyncMock()
+
+        async def _go():
+            """The step loop, then the staging removed as a run removes it."""
+            try:
+                return await executor._run_steps(transport, plan)
+            finally:
+                await executor._discard_staging(transport)
+
+        return executor, asyncio.run(_go())
+
+    def test_the_run_stops_before_the_proxy(self):
+        """The Docker check stops it: nothing of Traefik's runs, and the
+        tools it lacks are the job's errors."""
+        executor, (results, skipped) = self._run_plan(has_docker=False)
+        self.assertIn("Start Traefik", skipped)
+        self.assertNotIn("Start Traefik", results)
+        self.assertNotIn("Create traefik directory", results)
+        for label in ("Verify docker", "Verify compose", "Verify zip"):
+            with self.subTest(label=label):
+                self.assertIn(label, results)
+        results["check:os"]["stdout"] = "Linux"
+        results["check:disk"]["stdout"] = str(100 * 1024 ** 3)
+        errors = executor._outcome_errors(results, skipped)
+        self.assertIn("docker installation failed", errors)
+        self.assertIn("compose installation failed", errors)
+
+    def test_a_server_with_docker_goes_on_to_the_proxy(self):
+        """An install that failed elsewhere (a third-party apt source, say)
+        still updates the proxy of a server that has Docker, as before."""
+        _executor, (results, skipped) = self._run_plan(has_docker=True)
+        self.assertEqual(skipped, [])
+        self.assertIn("Start Traefik", results)

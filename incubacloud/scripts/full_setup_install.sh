@@ -32,11 +32,54 @@ export PATH="$HOME/.local/bin:$PATH"
 # that unit.
 APT="sudo DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get"
 
+# Right after hardening, unattended-upgrades installs the day's patches and
+# holds dpkg's lock for minutes, and apt-get gives up at once: Docker's
+# installer failed there, and with it everything after (QA, a server bought
+# at OVH, 28-nov-2026). For this run every apt run on the host, Docker's
+# installer's included, waits for that lock instead, up to 600 s: room for
+# the unattended upgrade of a new server, well inside the step's 3600 s.
+# The drop-in goes when the script ends, however it ends, so the host's apt
+# behaves afterwards as it did before. One left by a run killed outright
+# only makes an apt run wait for the lock instead of failing at once, and
+# the next Full Setup removes it.
+APT_LOCK_TIMEOUT=600
+APT_LOCK_CONF="${IC_APT_CONF_DIR:-/etc/apt/apt.conf.d}/90incubacloud-lock-timeout"
+trap 'sudo rm -f "$APT_LOCK_CONF"' EXIT
+
+# apt_update: refresh the package index, waiting for the lists' lock.
+# ``apt-get update`` takes that lock, which DPkg::Lock::Timeout does not
+# wait for (apt 2.4, tried on 28-nov-2026), and apt-daily's own update may
+# hold it on a new server: a run that finds it held is tried again every
+# 10 s, up to APT_LOCK_TIMEOUT. Any other error ends it at once.
+# Returns apt-get's status; its errors and warnings go to stderr.
+apt_update() {
+    local waited=0 err
+    while :; do
+        if err="$($APT update -qq 2>&1 >/dev/null)"; then
+            # Its warnings, if any, still reach the job log.
+            [ -z "$err" ] || printf '%s\n' "$err" >&2
+            return 0
+        fi
+        if [[ "$err" != *"Could not get lock"* ]] \
+                || [ "$waited" -ge "$APT_LOCK_TIMEOUT" ]; then
+            printf '%s\n' "$err" >&2
+            return 1
+        fi
+        sleep 10
+        waited=$((waited + 10))
+    done
+}
+
+ic_log "Making apt wait for dpkg's lock during the setup..."
+printf 'DPkg::Lock::Timeout "%s";\n' "$APT_LOCK_TIMEOUT" \
+    | sudo tee "$APT_LOCK_CONF" >/dev/null \
+    || ic_warn "could not write $APT_LOCK_CONF: an apt run that finds dpkg locked fails at once"
+
 ic_log "Keeping needrestart off cloud-init's hotplug hook..."
 ic_needrestart_keep_hotplug || :
 
 ic_log "Updating package index..."
-$APT update -qq || ic_die "apt-get update failed"
+apt_update || ic_die "apt-get update failed"
 
 ic_log "Installing git..."
 command -v git >/dev/null 2>&1 || $APT install -y -qq git || ic_die "git install failed"

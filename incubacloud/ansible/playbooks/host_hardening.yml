@@ -204,6 +204,11 @@
           - nftables
           - python3-systemd
         state: present
+        # An image's own unattended-upgrades (Ubuntu's) can hold dpkg's
+        # lock for minutes on a new server, and on a server hardened
+        # before, ours: the 60 s apt waits by default ran out. 600 s as
+        # full_setup_install.sh (28-nov-2026).
+        lock_timeout: 600
 
     - name: Enable Docker on boot when it is installed
       ansible.builtin.systemd_service:
