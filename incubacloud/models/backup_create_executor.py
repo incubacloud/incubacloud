@@ -152,7 +152,7 @@ class BackupCreateExecutor(RoomRefusalMixin, AbstractSSHExecutor):
             backend._fields["backend_type"]._description_selection(backend.env)
         )
         return _(
-            "✓ Backup created in the backup destination %(name)s (%(type)s).",
+            "✓ Backup created in the backup destination '%(name)s' (%(type)s).",
             name=backend.name,
             type=types.get(backend.backend_type, backend.backend_type),
         )

@@ -464,7 +464,7 @@ class TestTheCopyNamesItsDestination(_BackupCase):
         })
         line = self._line(backend)
         self.assertEqual(
-            line, "✓ Backup created in the backup destination Offsite (SFTP).",
+            line, "✓ Backup created in the backup destination 'Offsite' (SFTP).",
         )
         self.assertNotIn("S3", line)
 
@@ -477,7 +477,7 @@ class TestTheCopyNamesItsDestination(_BackupCase):
         })
         self.assertEqual(
             self._line(backend),
-            "✓ Backup created in the backup destination Bucket copies "
+            "✓ Backup created in the backup destination 'Bucket copies' "
             "(S3 Compatible).",
         )
 

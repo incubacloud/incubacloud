@@ -12383,8 +12383,8 @@ msgid ""
 "backup_list job from a listing of the backup destination."
 msgstr ""
 "No-producción: tamaño del ZIP adjunto, capturado al crearlo. Producción: "
-"bytes totales de los ficheros duplicity de este set de backup, rellenado por"
-" el job backup_list a partir de un listado del destino de copias."
+"bytes totales de los ficheros duplicity de esta copia, rellenado por el "
+"trabajo backup_list a partir de un listado del destino de copias."
 
 #. module: incubacloud
 #: model:ir.model.fields,help:incubacloud.field_cloud_instance_backup__with_filestore
@@ -18477,9 +18477,9 @@ msgid ""
 "                        full once a week, incrementals in between.\n"
 "                        A backup_list job runs right after to refresh the table below."
 msgstr ""
-"Lanza un backup de duplicity al destino de copias de la instancia. La cadena "
+"Lanza una copia de duplicity al destino de copias de la instancia. La cadena "
 "es incremental: una completa "
-"por semana e incrementales en el medio. Después se ejecuta un job "
+"por semana e incrementales en el medio. Después se ejecuta un trabajo "
 "backup_list para refrescar la tabla siguiente."
 
 #. module: incubacloud
@@ -19581,7 +19581,7 @@ msgid ""
 msgstr ""
 "Cuando está definido, este destino está en periodo de retención: sigue "
 "funcionando para backup_download pero no deberían escribirse nuevos "
-"respaldos aquí. El módulo que gestiona el destino desvincula el registro "
+"copias aquí. El módulo que gestiona el destino desvincula el registro "
 "cuando el destino se ha purgado."
 
 #. module: incubacloud
@@ -19947,9 +19947,9 @@ msgid ""
 "bucket lifecycle policy configured outside IncubaCloud (S3-compatible "
 "destinations only), or nobody (backups are kept forever)."
 msgstr ""
-"Quién elimina los backups antiguos: el cron de eliminación diario dentro del"
+"Quién elimina las copias antiguas: la tarea diaria de eliminación dentro del"
 " contenedor, una política de ciclo de vida del bucket configurada fuera de "
-"IncubaCloud (solo en destinos compatibles con S3), o nadie (los backups se "
+"IncubaCloud (solo en destinos compatibles con S3), o nadie (las copias se "
 "conservan para siempre)."
 
 #. module: incubacloud
@@ -21590,8 +21590,8 @@ msgstr "✓ Copia creada."
 #. module: incubacloud
 #. odoo-python
 #: code:addons/incubacloud/models/backup_create_executor.py:0
-msgid "✓ Backup created in the backup destination %(name)s (%(type)s)."
-msgstr "✓ Copia creada en el destino de copias %(name)s (%(type)s)."
+msgid "✓ Backup created in the backup destination '%(name)s' (%(type)s)."
+msgstr "✓ Copia creada en el destino de copias «%(name)s» (%(type)s)."
 
 #. module: incubacloud
 #. odoo-python
