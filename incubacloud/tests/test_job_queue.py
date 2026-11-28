@@ -2917,7 +2917,7 @@ class TestChains(_QueueCase):
             [(first.id, "failed"), (second.id, "cancelled")],
         )
         self.assertEqual(
-            self._note(second), f"Not run: step #{first.id} ended failed.",
+            self._note(second), f"Not run: the step “{first.job_type_id.name}” failed.",
         )
         with self.assertRaisesRegex(UserError, "Only failed jobs"):
             second.retry_job()
@@ -3259,7 +3259,7 @@ class TestMoves(_QueueCase):
         self.assertEqual(cleanup.state, "cancelled")
         self.assertFalse(cleanup.queue_job_id.date_started)
         self.assertEqual(
-            self._note(cleanup), f"Not run: step #{failing.id} ended failed.",
+            self._note(cleanup), f"Not run: the step “{failing.job_type_id.name}” failed.",
         )
         self.assertFalse(self._job_failed_alert(cleanup))
         self.assertEqual(

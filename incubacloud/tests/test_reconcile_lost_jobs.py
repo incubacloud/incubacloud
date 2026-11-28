@@ -240,7 +240,9 @@ class TestALostWorkerIsReconciled(_LostJobCase):
         self.assertEqual(tail.state, "cancelled")
         self.assertEqual(tail.queue_job_id.state, "cancelled")
         on_never_run.assert_called_once()
-        self.assertIn("ended failed", self._log(tail))
+        self.assertIn(
+            f"the step “{self.job.job_type_id.name}” failed", self._log(tail)
+        )
         self.assertFalse(self._failures(tail))
 
     def test_a_job_whose_queue_job_is_gone_is_closed_failed(self):

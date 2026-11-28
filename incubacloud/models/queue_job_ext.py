@@ -628,10 +628,13 @@ class QueueJob(models.Model):
             "[queue_job_ext] cancelled %d chained jobs after cloud.job %s",
             len(steps), cjob.id,
         )
+        # The step by its name, as the job list shows it: its number told
+        # the person nothing (owner, 28-nov-2026).
+        step = cjob.job_type_id.name or cjob.name
         if cjob.state == 'failed':
-            note = _("Not run: step #%(step)s ended failed.", step=cjob.id)
+            note = _("Not run: the step “%(step)s” failed.", step=step)
         else:
-            note = _("Not run: step #%(step)s ended cancelled.", step=cjob.id)
+            note = _("Not run: the step “%(step)s” was cancelled.", step=step)
         self.env['cloud.job.log.chunk'].sudo().create([
             {"job_id": step.id, "content": note, "source": "system"}
             for step in steps
