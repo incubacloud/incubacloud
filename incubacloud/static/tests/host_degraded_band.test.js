@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, test } from "@odoo/hoot";
 import { click } from "@odoo/hoot-dom";
-import { allowTranslations, mountWithCleanup } from "@web/../tests/web_test_helpers";
+import {
+    allowTranslations,
+    mountWithCleanup,
+    patchWithCleanup,
+} from "@web/../tests/web_test_helpers";
+import { user } from "@web/core/user";
 import { getTemplate } from "@web/core/templates";
 import { relayIcon } from "@incubacloud/utils/icons";
 import { HostDegradedBand } from "@incubacloud/components/host_degraded_band/host_degraded_band";
@@ -60,6 +65,18 @@ describe("HostDegradedBand — what it paints", () => {
         expect(".ic-db-prepare").toHaveCount(0);
         await click(".ic-db-prune");
         expect(calls.prune).toBe(1);
+    });
+
+    test("the GB are written with the reader's decimal separator", async () => {
+        patchWithCleanup(user, { get lang() { return "es-ES"; } });
+        await mountBand({ causes: [LOW_DISK] });
+        expect(".ic-db-low_disk strong").toHaveText("Low disk: 3,1 GB free (10 GB needed).");
+    });
+
+    test("a nearly full disk writes its free GB with the reader's separator too", async () => {
+        patchWithCleanup(user, { get lang() { return "es-ES"; } });
+        await mountBand({ causes: [{ ...NEARLY_FULL, free_gb: 12345.5 }] });
+        expect(".ic-db-low_disk strong").toHaveText("Low disk: 92% full (12.345,5 GB free).");
     });
 
     test("a disk the readings find nearly full says how full", async () => {

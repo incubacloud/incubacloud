@@ -132,6 +132,11 @@ version the database was at.
 
 ### Fixed
 
+- **The degraded band writes the GB as the reader's language does.** Its
+  free and needed GB came with a decimal point whatever the language, so
+  Spanish read «3.1 GB»; they follow the user's language now (Spanish
+  «3,1 GB»), and a whole number keeps no decimals.
+
 - **A long job log opens at its last line and keeps following new ones.**
   The log page scrolled to the bottom with a smooth animation, and a long
   log made that animation fire scroll events on the way that read as the
