@@ -270,7 +270,7 @@ class TestTheDownloadCountsForTheRepetition(BaseCase):
                 target.write_text(f"{seconds}\n", encoding="utf-8")
             status, _out = host.run(
                 f"cd {work} && "
-                + _build_retried_once(_COMPOSE_BUILD, fetched=True),
+                + _build_retried_once(_COMPOSE_BUILD),
                 shell,
             )
             return status, [c for c in host.calls() if c.startswith("docker")]
@@ -318,7 +318,7 @@ class TestTheBuildContextsGoAfterTheBuild(BaseCase):
             status, _out = host.run(
                 _then_context_prune(
                     f"cd {tmp} && "
-                    + _build_retried_once(_COMPOSE_BUILD, fetched=True),
+                    + _build_retried_once(_COMPOSE_BUILD),
                 ),
                 shell,
             )
@@ -341,19 +341,18 @@ class TestTheBuildContextsGoAfterTheBuild(BaseCase):
         self.assertEqual(status, 0)
         self.assertEqual(calls, [_COMPOSE_BUILD, _CONTEXT_PRUNE])
 
-    def test_only_a_series_that_fetches_removes_them(self):
-        """A deploy's and a rebuild's build, with 19.0 on the host and sent
-        back to the image by ``incubacloud.repos_in_image_series``."""
+    def test_every_series_removes_them(self):
+        """A deploy's and a rebuild's build, in every series: each fetches
+        its repositories on the host (#92, phase 3)."""
         for make, label in (
             (_make_deploy_executor, _BUILD),
             (_make_rebuild_executor, "Rebuild Odoo image"),
         ):
-            for in_image in ((), ("19.0",)):
-                with self.subTest(label=label, in_image=in_image):
-                    ex = make()
-                    ex._repos_in_image_series = lambda v=in_image: frozenset(v)
+            for version in ("8.0", "19.0", "20.0"):
+                with self.subTest(label=label, version=version):
+                    ex = make(odoo_version=version)
                     command = {c[0]: c for c in ex.get_commands()}[label][1]
-                    self.assertEqual(_CONTEXT_PRUNE in command, not in_image)
+                    self.assertIn(_CONTEXT_PRUNE, command)
 
 
 class TestTheDeployBuildsInAStepOfItsOwn(BaseCase):

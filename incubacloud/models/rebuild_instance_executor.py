@@ -192,25 +192,16 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
                 "Fast rebuild: only code changes detected, using Docker cache."
             )
 
-        # A series that fetches its repositories does it in a step of its
-        # own, with the download's timeout, and the build keeps its own.
-        # One step for both had the transport's TERM kill the outer ``bash
-        # -c`` and leave deploy.sh running. The seconds it took count
-        # for the build's repetition. The others record the heads in the
-        # build's step (below).
-        prefetch = self._prefetches()
-        build = _build_retried_once(
+        # Every series fetches its repositories in a step of its own, with
+        # the download's timeout, and the build keeps its own. One step for
+        # both had the transport's TERM kill the outer ``bash -c`` and
+        # leave deploy.sh running. The seconds it took count for the
+        # build's repetition. The build's context holds the trees: removed
+        # once it is built.
+        build = _then_context_prune(f"cd {d} && " + _build_retried_once(
             "docker compose build --pull --no-cache odoo"
             if needs_full_rebuild else "docker compose build odoo",
-            fetched=prefetch,
-        )
-        fetch_steps = []
-        if prefetch:
-            fetch_steps = [self._fetch_step(d)]
-            # Its context holds the trees: removed once it is built.
-            build = _then_context_prune(f"cd {d} && {build}")
-        else:
-            build = f"{self._record_heads_command(d)} && cd {d} && {build}"
+        ))
 
         cmds = [
             # 1. Commit any dirty files so copier update finds a clean repo.
@@ -313,7 +304,6 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
                 f" && rm -rf {self._modules_stage_dir()}",
             ),
             *self._debian_archive_steps(d),
-            *self._git_trust_steps(d),
             # 7. Write Odoo conf, pip.txt, apt.txt.
             (
                 "Write Odoo conf",
@@ -343,19 +333,15 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
             ),
             # 10. Rebuild Odoo image.
             #     Smart rebuild: full (--pull --no-cache) when config that
-            #     affects the image has changed; cached otherwise. A cached
-            #     one still clones a branch that moved: the heads file
-            #     written first is in the build context (5-nov-2026). One
-            #     step with the build, so a layer that drops the build
-            #     drops the lookup with it.
-            #     A series that fetches its repositories does it first
-            #     instead, in a step of its own.
+            #     affects the image has changed; cached otherwise. The
+            #     repositories are fetched first, in a step of their own: a
+            #     branch that moved changes its tree in the build context.
             #     Run apart on the host (11-nov-2026): a build without
             #     cache passes the 0.4 of limit_time_real a step in the
             #     request may last (p90 450 s, max 541 s on 10-nov), and it
             #     comes before the point of no return, so a stop leaves the
             #     instance on its previous image.
-            *fetch_steps,
+            self._fetch_step(d),
             (_LABEL_BUILD, build, {"stop_on_failure": True, "detached": True}),
         ]
         # 11 + 12: safe boot test and actual module update both rely

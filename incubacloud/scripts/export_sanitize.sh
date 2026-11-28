@@ -37,7 +37,8 @@ archive="$(ic_expand_home "$3")"
 #    them with ``invoke git-aggregate``, from the repos.yaml exported with
 #    every line), the step's own files there (``.ic-*``), their
 #    Dockerfile.dockerignore, and the git settings and CA certificates of
-#    the instance's Git servers.
+#    the instance's Git servers that an image which cloned its
+#    repositories needed, still on an instance not rebuilt since.
 ic_log "copying $inst_dir to a staging area"
 rm -rf "${staging:?}"
 mkdir -p "$staging"
