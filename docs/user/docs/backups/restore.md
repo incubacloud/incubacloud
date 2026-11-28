@@ -18,7 +18,7 @@ If you need a forensic copy with original credentials and crons, **download exac
 ## Download a backup
 
 1. Open the instance and go to **Backups**. You see a chronological list of backups
-   available in your bucket.
+   available in its backup destination.
 2. Pick a backup, click **Download**.
 3. Choose **Exact** or **Neutralized**.
 4. The job starts and shows a progress bar.
@@ -213,7 +213,7 @@ For in-place restore:
 
 ??? note "I want to restore to a different instance, not the source"
     Deploy a new instance, configure its backup destination to point to the same
-    bucket, and the backup list will include the source's backups. Pick the one
+    bucket or SFTP folder, and the backup list will include the source's backups. Pick the one
     you want and Restore.
 
 ## See also

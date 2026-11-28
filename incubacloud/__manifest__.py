@@ -8,7 +8,8 @@ IncubaCloud — Cloud Infrastructure Management
 ==============================================
 Deploy, rebuild and monitor doodba-based Odoo instances on your own servers.
 Safe rebuilds with boot tests, automatic module updates via click-odoo-update,
-S3 backups, GitHub webhook integration, and a full OWL single-page application.
+S3-compatible or SFTP backups, GitHub webhook integration, and a full OWL
+single-page application.
     """,
     "category": "Tools",
     "website": "https://www.incubacloud.io",

@@ -24,7 +24,7 @@ Built on Odoo Community: the panel itself uses no Enterprise modules, so you don
 - Deploy [doodba](https://github.com/Tecnativa/doodba)-based Odoo instances on your own servers with a single click
 - Full instance lifecycle: safe rebuilds with boot tests, start/stop/restart, clone to staging, delete
 - GitHub App integration with webhook-triggered auto-rebuilds
-- S3 backups via duplicity: list, create, download, restore
+- Backups via duplicity to S3-compatible storage or SFTP: list, create, download, restore
 - Interactive terminals (xterm.js) and container log viewer
 - Connect-as: passwordless login to managed instances
 - 5-tier role-based access control with full audit trail

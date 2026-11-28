@@ -59,7 +59,7 @@ data does not leave that jurisdiction.
 Backups are encrypted with your passphrase before they leave the host, so the
 storage provider holds ciphertext only. See [Backups](../backups/index.md).
 
-If you bring your own bucket, backups live wherever your bucket lives and this
+If you bring your own destination, backups live wherever it lives and this
 does not apply.
 
 ## Third parties in the path

@@ -29,7 +29,7 @@ Features
 - **GitHub integration** — connect a GitHub App for automatic webhook-triggered
   rebuilds on push, or use a Personal Access Token for private repository
   access during deploys.
-- **Backup management** — configure S3-compatible backup destinations, list/create/
+- **Backup management** — configure S3-compatible or SFTP backup destinations, list/create/
   download/restore backups powered by [duplicity](https://duplicity.gitlab.io/)
   inside each instance's backup container. Scheduled backup list refresh and
   attachment cleanup via cron.
@@ -77,7 +77,7 @@ Architecture
 | `cloud.host` | Server with IP, port, SSH credentials (key or password) |
 | `cloud.project` | Project grouping instances, repos and members |
 | `cloud.instance` | Odoo instance (production/staging/development) |
-| `cloud.backup.backend` | S3 backup destination (passphrase and secret are EncryptedChar) |
+| `cloud.backup.backend` | S3-compatible or SFTP backup destination (passphrase and secrets are encrypted) |
 | `cloud.job` | Async SSH job (uses `queue_job`) |
 | `cloud.job.type` | Job type registry (deploy, rebuild, probe, backup, etc.) |
 | `cloud.job.log.chunk` | SSH output line (stdout/stderr/system) |
