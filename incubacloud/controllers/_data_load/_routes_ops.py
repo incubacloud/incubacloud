@@ -155,11 +155,11 @@ class OpsMixin:
 
         Non-prod attachment + ``with_filestore`` → ``"DB + filestore"``
         Non-prod attachment + no filestore       → ``"DB only"``
-        Prod (no attachment)                     → ``"S3 chain"``
+        Prod (no attachment)                     → ``"Duplicity chain"``
         """
         if backup.attachment_id:
             return _("DB + filestore") if backup.with_filestore else _("DB only")
-        return _("S3 chain")
+        return _("Duplicity chain")
 
     @http.route(["/cloud/list_backups"], type="json", auth="user")
     def cloud_list_backups(self, instance_id, refresh=False, offset=0, limit=None):

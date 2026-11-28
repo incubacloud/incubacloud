@@ -1483,7 +1483,7 @@ class TestBackupContentsLabel(TransactionCase):
 
     def test_prod_no_attachment_label(self):
         row = self._row(False, True)
-        self.assertEqual(self._label(row), 'S3 chain')
+        self.assertEqual(self._label(row), 'Duplicity chain')
 
 
 class TestDuplicityFilenameParser(TransactionCase):

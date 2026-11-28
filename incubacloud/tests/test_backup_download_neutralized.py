@@ -110,7 +110,7 @@ class TestNeutralizedProd(NeutralizedCase):
         self.assertEqual(
             [c[0] for c in self.cmds],
             [
-                "Restore source dump from S3",
+                "Restore source dump from the backup destination",
                 "Restore and neutralize in temp DB",
                 "Create neutralized backup (SQL only)",
                 "Drop temp DB and cleanup",
@@ -118,7 +118,9 @@ class TestNeutralizedProd(NeutralizedCase):
         )
 
     def test_prod_restores_from_the_backup_store(self):
-        step = _find(self.cmds, "Restore source dump from S3")
+        step = _find(
+            self.cmds, "Restore source dump from the backup destination",
+        )
         self.assertScriptCall(step, "prepare-src-prod", ["prod", "latest", HOST_TMP])
         # The store's restore runs no Odoo tool.
         self.assertToldTheTool(step, told=False)
@@ -144,7 +146,7 @@ class TestNeutralizedProd(NeutralizedCase):
 
     def test_critical_steps_have_stop_on_failure(self):
         for label in (
-            "Restore source dump from S3",
+            "Restore source dump from the backup destination",
             "Restore and neutralize in temp DB",
         ):
             step = _find(self.cmds, label)
@@ -161,7 +163,7 @@ class TestNeutralizedProd(NeutralizedCase):
             environment='production', time='12h_ago',
         ).get_commands()
         self.assertScriptCall(
-            _find(cmds, "Restore source dump from S3"),
+            _find(cmds, "Restore source dump from the backup destination"),
             "prepare-src-prod",
             ["prod", "12h_ago", HOST_TMP],
         )
@@ -224,7 +226,9 @@ class TestNeutralizedStaging(NeutralizedCase):
         self.assertToldTheTool(step)
 
     def test_non_prod_skips_the_backup_store(self):
-        self.assertIsNone(_find(self.cmds, "Restore source dump from S3"))
+        self.assertIsNone(_find(
+            self.cmds, "Restore source dump from the backup destination",
+        ))
 
     def test_non_prod_still_neutralizes(self):
         self.assertScriptCall(

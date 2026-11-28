@@ -106,10 +106,11 @@ class BackupDownloadNeutralizedExecutor(AbstractSSHExecutor):
         # drops the throwaway database and removes the job's files.
         #
         # Step 1: produce a source dump on the host, landing at
-        # {host_tmp}/src.zip (non-prod live, or prod packaged from S3).
+        # {host_tmp}/src.zip (non-prod live, or prod packaged from the
+        # backup destination).
         if is_prod:
             step_prepare_src = (
-                "Restore source dump from S3",
+                "Restore source dump from the backup destination",
                 self.run_script(
                     "backup_neutralized.sh",
                     [
