@@ -533,6 +533,26 @@ $HEADS_SHA	refs/heads/8.0
     done
 }
 
+@test "fetch-repos trusts a server's own CA for its URLs alone, as /h/ca-<server>.pem" {
+    _instance_80
+    printf 'private CA\n' > "$TMP/own-ca.pem"
+    printf 'addons\tref\tmain\t%s\t%s\t%s\t\n' "$GL_URL" "$GL_AUTH" "$TMP/own-ca.pem" > "$TMP/spec"
+    export LS_REMOTE_OUT="$HEADS_SHA	refs/heads/main
+"
+    _fetch
+    [ "$status" -eq 0 ]
+    # The gitconfig points at the copy in the mounted HOME, and the copy
+    # that reached the container is the server's CA.
+    grep -l 'sslCAInfo = /h/ca-git.acme.tld_8443.pem' "$CALLS".gitconfig.* > /dev/null
+    for cfg in "$CALLS".gitconfig.*; do
+        if grep -q 'sslCAInfo' "$cfg"; then
+            [ "$(git config -f "$cfg" --get-urlmatch http.sslCAInfo "$GL_PLAIN")" = "/h/ca-git.acme.tld_8443.pem" ]
+            [ -z "$(git config -f "$cfg" --get-urlmatch http.sslCAInfo https://github.com/acme/other.git)" ]
+        fi
+    done
+    [ "$(cat "$(ls "$CALLS".ca.* | head -1)")" = "private CA" ]
+}
+
 @test "fetch-repos fetches a repository with several merges, and moves its marker when any of them moves" {
     _instance_80
     printf 'addons\tref\tmain\t%s\t%s\t\t\n' "$GL_URL" "$GL_AUTH" > "$TMP/spec"
