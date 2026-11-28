@@ -317,8 +317,8 @@ _BUILD_RETRY_MAX_FIRST_S = 900
 def _build_retried_once(build):
     """Return a shell command that repeats a failed image build once.
 
-    The build cloned every repository of the image, so a passing failure
-    at GitHub would otherwise fail the whole rebuild (QA, 31-oct-2026) or
+    Before 1.0.241 the build cloned the repositories inside the image, so a
+    passing failure at GitHub would otherwise fail the whole rebuild (QA, 31-oct-2026) or
     deploy (QA, 8-nov-2026); since every series fetches them first, a
     passing failure of the registry or of apt still does. The repetition
     also runs for a build that fails for good: it only costs that build's

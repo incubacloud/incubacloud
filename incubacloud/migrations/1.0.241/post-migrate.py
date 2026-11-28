@@ -32,7 +32,7 @@ def migrate(cr, version):
     held = [value for (value,) in cr.fetchall() if (value or "").strip()]
     if held:
         _logger.warning(
-            "1.0.241: %s named %s, which cloned in the image; every series "
+            "1.0.241: %s named %s, which were set to clone in the image; every series "
             "now fetches its repositories on the host, from its next deploy "
             "or rebuild",
             _ICP_REPOS_IN_IMAGE, ", ".join(held),
