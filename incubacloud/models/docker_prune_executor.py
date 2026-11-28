@@ -762,16 +762,15 @@ class DockerPruneExecutor(AnsibleExecutor):
         """Return the git helper image the play prepares, or "".
 
         The image ``deploy.sh fetch-repos`` runs (``GIT_HELPER_IMAGE``),
-        on a host with an instance of a series that fetches its
-        repositories on the host: there the night pays its pull, about
-        730 MB, not the first job, and the tags of other digests go
-        (10-nov-2026). A host whose instances all
-        clone in the image does not hold it for nothing.
+        on a host with an instance of a series the panel knows: there the
+        night pays its pull, about 730 MB, not the first job, and the tags
+        of other digests go (10-nov-2026). A host without instances does
+        not hold it for nothing.
 
         :rtype: str
         """
         # Imported here: deploy_instance_executor imports this module.
-        from ._odoo_versions import VERSIONS, prefetch_repos
+        from ._odoo_versions import VERSIONS
         from .deploy_instance_executor import GIT_HELPER_IMAGE
 
         versions = set(
@@ -779,7 +778,7 @@ class DockerPruneExecutor(AnsibleExecutor):
                 [("host_id", "=", self.job.host_id.id)],
             ).mapped("odoo_version")
         )
-        if any(v in VERSIONS and prefetch_repos(v) for v in versions):
+        if any(v in VERSIONS for v in versions):
             return GIT_HELPER_IMAGE
         return ""
 

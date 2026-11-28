@@ -56,15 +56,13 @@ class TestTheSeriesCards(BaseCase):
         def card(
             postgres, neutralize="odoo", db_tool="click-odoo", template=None,
             offered=False, debian_archive=False, headless="--no-http",
-            beyond_template=False, prefetch_repos=True, image_git_safe=True,
+            beyond_template=False,
         ):
             return {
                 "offered": offered, "postgres": postgres, "db_tool": db_tool,
                 "neutralize": neutralize, "template_min": template,
                 "debian_archive": debian_archive, "headless": headless,
                 "postgres_beyond_template": beyond_template,
-                "prefetch_repos": prefetch_repos,
-                "image_git_safe": image_git_safe,
             }
 
         expected = {
@@ -76,11 +74,9 @@ class TestTheSeriesCards(BaseCase):
             # 15.0 start at 12 instead of the template's 10
             # (7-nov-2026). No neutralization of Odoo's own before 16.0.
             # 8.0 to 10.0 are built on Debian 8, gone from the mirrors,
-            # and have no ``--no-http`` (7-nov-2026). Their git 2.1.4
-            # follows a redirect to plain http with the token: no way back
-            # to cloning in the image (8-nov-2026). Every series
-            # fetches its repositories before the build: all but 19.0
-            # from core 1.0.222, 19.0 too from 1.0.224.
+            # and have no ``--no-http`` (7-nov-2026). Every series
+            # fetches its repositories before the build, and no card says
+            # otherwise since core 1.0.241 (#92).
             # Offered since 11-nov-2026 (8.0 since 13-nov-2026, its run of
             # the series having passed with the fix of Connect as user),
             # their run of the series having passed on the production
@@ -90,7 +86,7 @@ class TestTheSeriesCards(BaseCase):
                 card(
                     ("12", "12", "12"), "sql", debian_archive=True,
                     headless="--no-xmlrpc", beyond_template=True,
-                    image_git_safe=False, offered=True,
+                    offered=True,
                 ),
             ),
             **dict.fromkeys(
@@ -122,8 +118,7 @@ class TestTheSeriesCards(BaseCase):
                     {
                         "offered", "postgres", "db_tool", "neutralize",
                         "template_min", "debian_archive", "headless",
-                        "postgres_beyond_template", "prefetch_repos",
-                        "image_git_safe",
+                        "postgres_beyond_template",
                     },
                 )
                 self.assertIn(card["db_tool"], versions.DB_TOOLS)
@@ -135,12 +130,12 @@ class TestTheSeriesCards(BaseCase):
                 self.assertLessEqual(lowest, default)
                 self.assertLessEqual(default, highest)
 
-    def test_every_series_fetches_its_repositories_first(self):
-        """19.0 too, from core 1.0.224."""
-        self.assertEqual(
-            [v for v in versions.VERSIONS if not versions.prefetch_repos(v)],
-            [],
-        )
+    def test_no_card_sends_a_series_back_to_the_image_s_clone(self):
+        """Every series fetches its repositories on the host, from core
+        1.0.241 with no way back (#92): neither the cards' switch nor the
+        one of the series whose image git may clone again is left."""
+        self.assertFalse(hasattr(versions, "prefetch_repos"))
+        self.assertFalse(hasattr(versions, "image_git_safe"))
 
     def test_a_card_refuses_what_the_scripts_do_not_implement(self):
         with self.assertRaises(ValueError):

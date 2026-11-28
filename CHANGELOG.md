@@ -6,6 +6,59 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.241] — unreleased
+
+The repositories of every series are fetched on the server, with no way
+back to cloning them in the image: the steps «Record repository heads» and
+«Trust the Git servers», the GitLab address pinned for the image's build
+and the system parameter `incubacloud.repos_in_image_series` are gone
+(#92, phase 3).
+
+The update deletes `incubacloud.repos_in_image_series`. A panel where it
+named a series logs a warning naming it, and that series fetches on the
+server from its next deploy or rebuild. Nothing changes on the servers: an instance not rebuilt since its
+series moved (1.0.222, 1.0.224 for 19.0) moves at its next deploy or
+rebuild, as before.
+
+### Removed
+
+- **The way back to the image's own clone.** The series' cards no longer
+  say whether a series fetches (`prefetch_repos`) or may go back
+  (`image_git_safe`), the executors no longer read
+  `incubacloud.repos_in_image_series` (`_prefetches`), and
+  `deploy.sh record-heads` and `deploy.sh git-trust` are gone with their
+  steps, «Record repository heads» and «Trust the Git servers». The
+  override of the odoo service builds with `AGGREGATE=false` alone: the
+  `extra_hosts` that pinned a GitLab server for the image's git went, as
+  the helper container pins it with `--add-host`. `repos.yaml` on the
+  server never carries a credential, on any series.
+- **The host's git.** Every head is read in the helper container
+  (`remote_ref_head`), with redirects refused for every server; the git of
+  the server's account, which only `record-heads` used, is never run.
+
+### Changed
+
+- When GitHub issues neither the App's token nor the one scoped to the
+  instance, a private repository the personal access token reads gets it
+  on every series, naming it in the job's log. A series sent back to the
+  image refused the job instead.
+- The daily maintenance prepares the git helper image on every server
+  with an instance.
+- A head that cannot be read says the repository is downloaded again,
+  rather than that the image is built without its cache.
+
+### Documentation
+
+- `docs/architecture.md` and RB-32 say there is no way back to the
+  image's clone, what the update does with the parameter, and how to roll
+  core back.
+
+### Migration
+
+- 1.0.241's `post-migrate` deletes `incubacloud.repos_in_image_series`
+  and, when it named a series, logs a warning naming it. A second run
+  finds nothing.
+
 ## [1.0.240] — unreleased
 
 One Prepare server button on the host page trusts a new server's key after

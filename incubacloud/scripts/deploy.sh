@@ -8,8 +8,6 @@
 #   deploy.sh inject-secret-env  <dir>
 #   deploy.sh cap-hostnames      <dir>
 #   deploy.sh set-system-params  <dir> <pg_user> <dbname> <base_url_sql> <report_url>
-#   deploy.sh record-heads       <dir> <spec_file> [helper_image]
-#   deploy.sh git-trust          <dir> <spec_file>
 #   deploy.sh fetch-repos        <dir> <spec_file> <helper_image> <series> [retry_wait] [budget]
 #   deploy.sh debian-archive     <dir>
 #
@@ -29,13 +27,12 @@ IC_DIR_ARG="$2"
 dir="$(ic_expand_home "$2")"
 shift 2
 
-# Seconds one ``git ls-remote`` may take in record-heads. GitHub answers
-# in well under a second; a host that cannot reach it should not hold
-# the build for minutes (5-nov-2026).
-HEADS_TIMEOUT=20
-# The same from the helper container, whose start counts too: a host
-# busy building would otherwise take a slow start for a server that does
-# not answer, and fetch every repository of it again (10-nov-2026).
+# Seconds one ``git ls-remote`` may take in the helper container, whose
+# start counts too. GitHub answers in well under a second; a host that
+# cannot reach it should not hold the step for minutes (20 s on the
+# host's git, 5-nov-2026), and a host busy building would otherwise take
+# a slow start for a server that does not answer, and fetch every
+# repository of it again (10-nov-2026).
 HEADS_CONTAINER_TIMEOUT=40
 
 # Seconds set-system-params waits for ``db`` to accept connections. A
@@ -72,14 +69,10 @@ FETCH_BUDGET="${IC_FETCH_BUDGET:-1200}"
 IC_TREES="${IC_GIT_TREES:-$HOME/.incubacloud/git-trees}"
 
 # The git helper image (the executor's GIT_HELPER_IMAGE, doodba's by
-# digest), for record-heads with a pinned address and for fetch-repos,
-# which run it under its local, protected tag (ic_git_helper_tag). Empty:
-# no helper container is run.
+# digest), for fetch-repos, which runs every git call in it under its
+# local, protected tag (ic_git_helper_tag). Empty: no helper container is
+# run.
 GIT_HELPER_IMAGE=""
-
-# Set by fetch-repos: every git call goes through the helper container,
-# with redirects refused for GitHub too.
-IC_GIT_ALL_IN_CONTAINER=""
 
 # The helper container running now, removed on exit, hang-up or
 # termination; the temporary directories to remove on exit; and the
@@ -190,9 +183,8 @@ ic_git_container() {
 }
 
 # Start git's config in <home>: what holds for every URL of the call.
-# Redirects are refused for every server when every git call runs in the
-# helper container (fetch-repos), and git has the identity a merge needs
-# (``rebuild.sh``'s own).
+# Redirects are refused for every server, and git has the identity a
+# merge needs (``rebuild.sh``'s own).
 #
 # Usage: ic_git_home_begin <home>
 ic_git_home_begin() {
@@ -202,9 +194,7 @@ ic_git_home_begin() {
         umask 077
         {
             printf '[user]\n\tname = IncubaCloud\n\temail = system@incubacloud\n'
-            if [ -n "$IC_GIT_ALL_IN_CONTAINER" ]; then
-                printf '[http]\n\tfollowRedirects = false\n'
-            fi
+            printf '[http]\n\tfollowRedirects = false\n'
         } > "$home/.gitconfig"
     )
 }
@@ -212,7 +202,7 @@ ic_git_home_begin() {
 # Add to <home>'s git config what one URL needs, and print the URL without
 # its credentials.
 #
-# Usage: ic_git_home_add <home> <url> <cred_authority> <ca_file> <in_container>
+# Usage: ic_git_home_add <home> <url> <cred_authority> <ca_file>
 #
 # The credentials of an https URL travel as an ``Authorization`` header in
 # that HOME's config, not on git's command line, which every user of the
@@ -224,11 +214,11 @@ ic_git_home_begin() {
 # exactly, over https, and not at all with a ? # or \ before the path
 # (5-nov-2026); off GitHub, a URL without them must name that server over
 # https too. Off GitHub, redirects are refused for that server, and its
-# own CA (<ca_file>) is trusted for its URLs alone. Returns 1, writing
-# nothing, for a URL refused.
+# own CA (<ca_file>), copied into <home>, is trusted for its URLs alone.
+# Returns 1, writing nothing, for a URL refused.
 ic_git_home_add() {
     local home="$1" url="$2" cred_authority="${3:-github.com}" ca_file="$4"
-    local in_container="$5" auth="" authority bare ca_ref="" user_info pem
+    local auth="" authority bare ca_ref="" user_info pem
     authority="${url#*://}"
     authority="${authority%%/*}"
     bare="${authority##*@}"
@@ -259,13 +249,9 @@ ic_git_home_add() {
         return 1
     fi
     if [ -n "$ca_file" ]; then
-        if [ -n "$in_container" ]; then
-            pem="ca-${cred_authority//[^A-Za-z0-9.-]/_}.pem"
-            install -m 0600 "$ca_file" "$home/$pem"
-            ca_ref="/h/$pem"
-        else
-            ca_ref="$ca_file"
-        fi
+        pem="ca-${cred_authority//[^A-Za-z0-9.-]/_}.pem"
+        install -m 0600 "$ca_file" "$home/$pem"
+        ca_ref="/h/$pem"
     fi
     (
         umask 077
@@ -290,7 +276,7 @@ ic_git_home_add() {
 # Write git's config for one URL into <home>, and print the URL without
 # its credentials: ic_git_home_begin, then ic_git_home_add.
 #
-# Usage: ic_git_home <home> <url> <cred_authority> <ca_file> <in_container>
+# Usage: ic_git_home <home> <url> <cred_authority> <ca_file>
 ic_git_home() {
     ic_git_home_begin "$1"
     ic_git_home_add "$@"
@@ -314,65 +300,47 @@ ic_split_tabs() {
 }
 
 # Set IC_HEAD to the commit(s) <ref> names at <url>, space-separated, or
-# nothing, and IC_HEADS_SECS to the seconds it was given (HEADS_TIMEOUT,
-# or HEADS_CONTAINER_TIMEOUT from the helper container). Variables, not
-# printed: a helper container must run in this shell, not in a command
-# substitution, for the traps to remove it.
+# nothing, and IC_HEADS_SECS to the seconds it was given
+# (HEADS_CONTAINER_TIMEOUT). git runs in the helper container, never with
+# the host's git, whose version may ignore a pin (Ubuntu 22.04's 2.34
+# drops http.curloptResolve silently). Variables, not printed: a helper
+# container must run in this shell, not in a command substitution, for
+# the traps to remove it.
 #
 # Usage: remote_ref_head <git_home> <url> <ref> [cred_authority] [ca_file] [pin_ip]
 #   <git_home>  an empty owner-only directory, git's HOME for the call
-#   <url>       the repository, as repos.yaml names it (token included)
+#   <url>       the repository, as the spec names it (token included)
 #   <ref>       a branch or tag name, or a full ``refs/...`` name
 #   <cred_authority>, <ca_file>: see ic_git_home
-#   <pin_ip>    the address the panel checked for the server: git then
-#               runs in the helper container with ``--add-host``, never
-#               with the host's git, whose version may ignore a pin
-#               (Ubuntu 22.04's 2.34 drops http.curloptResolve silently)
+#   <pin_ip>    the address the panel checked for the server, pinned in
+#               the container with ``--add-host``
 #
 # A plain name is asked exactly as ``refs/heads/<ref>`` and
 # ``refs/tags/<ref>``: a bare pattern also matches ``refs/heads/x/main``
 # or ``refs/pull/*/head``. Both are kept when both exist, since a
-# fetch prefers the tag. git runs without the host's configuration (see
-# record-heads), says nothing, and asks nothing. Returns git's status,
-# 124 (137 if KILL ended it) when it ran out of time, 1 for a URL
-# refused (ic_git_home) or a pin with no helper image.
+# fetch prefers the tag. git runs without the host's configuration (the
+# container's own HOME, ``GIT_CONFIG_NOSYSTEM``), says nothing, and asks
+# nothing. Returns git's status, 124 (137 if KILL ended it) when it ran
+# out of time, 1 for a URL refused (ic_git_home) or with no helper image.
 remote_ref_head() {
     local home="$1" url="$2" ref="$3" cred_authority="${4:-github.com}"
-    local ca_file="${5:-}" pin_ip="${6:-}" out in_container="" add_host=-
+    local ca_file="${5:-}" pin_ip="${6:-}" out add_host=-
     local out_file rc=0
     local wanted=("refs/heads/$ref" "refs/tags/$ref")
     IC_HEAD=""
-    IC_HEADS_SECS="$HEADS_TIMEOUT"
+    IC_HEADS_SECS="$HEADS_CONTAINER_TIMEOUT"
     [[ "$ref" != refs/* ]] || wanted=("$ref")
-    if [ -n "$pin_ip" ] || [ -n "$IC_GIT_ALL_IN_CONTAINER" ]; then
-        [ -n "$GIT_HELPER_IMAGE" ] || return 1
-        in_container=1
-        [ -z "$pin_ip" ] || add_host="${cred_authority%:*}:$pin_ip"
-    fi
-    url="$(ic_git_home "$home" "$url" "$cred_authority" "$ca_file" "$in_container")" \
+    [ -n "$GIT_HELPER_IMAGE" ] || return 1
+    [ -z "$pin_ip" ] || add_host="${cred_authority%:*}:$pin_ip"
+    url="$(ic_git_home "$home" "$url" "$cred_authority" "$ca_file")" \
         || return 1
-    if [ -n "$in_container" ]; then
-        IC_HEADS_SECS="$HEADS_CONTAINER_TIMEOUT"
-        out_file="$home/.ic-out"
-        ic_git_container "$HEADS_CONTAINER_TIMEOUT" "$home" - "$add_host" git \
-            -c credential.helper= -c protocol.version=2 \
-            ls-remote -- "$url" "${wanted[@]}" > "$out_file" 2>/dev/null || rc=$?
-        out="$(cat "$out_file")"
-        rm -f "$out_file"
-        [ "$rc" -eq 0 ] || return "$rc"
-    else
-        out="$(
-            cd "$home" && env -u GIT_CONFIG_GLOBAL -u GIT_CONFIG_SYSTEM \
-                -u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT -u GIT_DIR \
-                -u GIT_ASKPASS -u SSH_ASKPASS \
-                HOME="$home" XDG_CONFIG_HOME="$home/.config" \
-                GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 \
-                GIT_CEILING_DIRECTORIES="$(dirname "$home")" \
-                "$IC_TIMEOUT" -k 5 "$HEADS_TIMEOUT" \
-                git -c credential.helper= -c protocol.version=2 \
-                    ls-remote -- "$url" "${wanted[@]}" 2>/dev/null </dev/null
-        )" || return
-    fi
+    out_file="$home/.ic-out"
+    ic_git_container "$HEADS_CONTAINER_TIMEOUT" "$home" - "$add_host" git \
+        -c credential.helper= -c protocol.version=2 \
+        ls-remote -- "$url" "${wanted[@]}" > "$out_file" 2>/dev/null || rc=$?
+    out="$(cat "$out_file")"
+    rm -f "$out_file"
+    [ "$rc" -eq 0 ] || return "$rc"
     IC_HEAD="$(awk -v a="${wanted[0]}" -v b="${wanted[1]:-}" \
         '$2 == a || ($2 == b && b != "") {print $1}' <<< "$out" \
         | sort -u | paste -sd ' ')"
@@ -384,9 +352,9 @@ remote_ref_head() {
 # Usage: ic_resolve_heads <spec_file> <heads_file>
 #
 # <spec_file>: one ``<alias>TAB<kind>TAB<ref>TAB<url>`` line per merge of
-# repos.yaml, with the same URL (and token) the build clones from, and
-# optionally three more columns: ``<cred_authority>TAB<ca_file>TAB<pin_ip>``
-# (a line of four is read as before, a GitHub one). <kind> is ``pin`` for
+# repos.yaml, with its URL and token, and optionally three more columns:
+# ``<cred_authority>TAB<ca_file>TAB<pin_ip>`` (a line of four is a GitHub
+# one). <kind> is ``pin`` for
 # a commit the panel pinned, its own head; ``ref`` for a branch or tag,
 # asked to the remote. Neither URL nor git's own messages are printed:
 # they carry the token.
@@ -399,8 +367,7 @@ ic_resolve_heads() {
     # git asks from a HOME of its own, without the system's config,
     # so no credential helper of the host's user (store, cache,
     # libsecret, a credential manager) is ever handed the token
-    # (5-nov-2026). Variables rather than GIT_CONFIG_GLOBAL, which
-    # git before 2.32 ignores.
+    # (5-nov-2026).
     ic_git_tmpdir
     git_home="$IC_TMP"
     while IFS= read -r line; do
@@ -434,11 +401,11 @@ ic_resolve_heads() {
         fi
         if [ -z "$sha" ]; then
             # Unknown is never taken as unchanged: a value of its own
-            # makes this build clone every repository again, which
-            # is slower but cannot ship old code. If GitHub is really
-            # out of reach, that clone fails the build instead.
+            # makes fetch-repos download the repository again, which is
+            # slower but cannot ship old code. If its server is really
+            # out of reach, that download fails the step instead.
             sha="unknown-$(date +%s%N)-$$-$RANDOM"
-            ic_warn "could not read the head of $alias ($ref): the image is built again without the cache of its repositories"
+            ic_warn "could not read the head of $alias ($ref): it is downloaded again"
         fi
         ic_log "head of $alias ($ref): $sha"
         printf '%s %s %s\n' "$alias" "$ref" "$sha" >> "$tmp_heads"
@@ -680,37 +647,6 @@ ic_heads_unmoved() {
     done
 }
 
-# Undo fetch-repos in <dir>: remove the trees it put in place (those with
-# a marker, never through a link), the markers, its temporary trees, the
-# build's ignore file and its seconds. Nothing to do on an instance that
-# never fetched.
-#
-# Usage: ic_unfetch <dir>
-ic_unfetch() {
-    local src="$1/odoo/custom/src" heads_dir marker name
-    heads_dir="$(ic_heads_dir "$src")"
-    ic_heads_dir_unlink "$src"
-    if [ -d "$heads_dir" ]; then
-        for marker in "$heads_dir"/*; do
-            [ -e "$marker" ] || continue
-            name="${marker##*/}"
-            if [[ "$name" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]] \
-                && ! ic_reserved_alias "$name" \
-                && [ -d "$src/$name" ] && [ ! -L "$src/$name" ]; then
-                rm -rf "${src:?}/${name:?}"
-            fi
-        done
-        rm -rf "${heads_dir:?}"
-        ic_log "removed the repositories fetched on the host: the image clones them"
-    fi
-    for marker in "$src"/.ic-tmp-*; do
-        [ -e "$marker" ] || [ -L "$marker" ] || continue
-        rm -rf "${marker:?}"
-    done
-    rm -f "$1/odoo/Dockerfile.dockerignore" "$src/.ic-fetch-seconds" \
-        "$src/.ic-fetch.lock"
-}
-
 # Download one repository of the spec, every merge of it, into a new tree
 # of the host's cache (IC_TREES), with doodba's git-aggregator in the
 # helper container: the command doodba's ``autoaggregate`` runs in the
@@ -745,7 +681,7 @@ ic_fetch_tree() {
         ic_split_tabs "${ROWS[$i]}"
         url="${IC_COLS[3]}" cred_authority="${IC_COLS[4]:-github.com}"
         ca_file="${IC_COLS[5]}" pin_ip="${IC_COLS[6]}"
-        ic_git_home_add "$home" "$url" "$cred_authority" "$ca_file" 1 \
+        ic_git_home_add "$home" "$url" "$cred_authority" "$ca_file" \
             >/dev/null || return 5
         [ -z "$pin_ip" ] || add_hosts+=" ${cred_authority%:*}:$pin_ip"
         if [ "${#idx[@]}" -eq 1 ] && [ "${IC_COLS[1]}" = pin ]; then
@@ -994,103 +930,6 @@ INSERT INTO ir_config_parameter (key,value) VALUES \
 ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value; END IF; END \$\$;"
         ;;
 
-    record-heads)
-        ic_require_args 1 "$#" "deploy.sh record-heads <dir> <spec_file> [helper_image]"
-        spec="$1"
-        GIT_HELPER_IMAGE="${2:-}"
-        # The image clones every repository inside its build (doodba's
-        # ONBUILD gitaggregate, after ``COPY ./custom``), so the build
-        # context alone decides whether Docker reuses its cache: with
-        # nothing in it changed, a branch that moved was not cloned again
-        # and a push went live as the old code (5-nov-2026). This file,
-        # inside that context, names the commit each branch points at
-        # now: a branch that moved changes it and the build clones again;
-        # with none moved the build stays cached. See ic_resolve_heads
-        # for the spec; a line with a pinned address is asked from the
-        # helper container (<helper_image>).
-        heads="$dir/odoo/custom/incubacloud-heads.txt"
-        ic_git_traps
-        # The containers a killed run left go before its HOMEs: one still
-        # running reads its token from the HOME it mounts.
-        [ -z "$GIT_HELPER_IMAGE" ] || ic_git_reap
-        ic_git_sweep
-        # An instance back from fetching its repositories on the host
-        # (the series named in incubacloud.repos_in_image_series): its
-        # trees, their markers and the build's ignore file go, or the
-        # image's gitaggregate would find directories without ``.git``
-        # where it clones, and fail.
-        ic_unfetch "$dir"
-        if [ -n "$GIT_HELPER_IMAGE" ]; then
-            ic_git_helper_prepare "$GIT_HELPER_IMAGE" \
-                || ic_die "could not prepare the git helper image"
-            GIT_HELPER_IMAGE="$(ic_git_helper_tag "$GIT_HELPER_IMAGE")"
-        fi
-        ic_resolve_heads "$spec" "$heads"
-        # Rewritten by every build: kept out of the instance's history.
-        ic_git_exclude "$dir" odoo/custom/incubacloud-heads.txt
-        ;;
-
-    git-trust)
-        ic_require_args 1 "$#" "deploy.sh git-trust <dir> <spec_file>"
-        spec="$1"
-        # What the image's git needs to clone from a Git provider other
-        # than GitHub (a series incubacloud.repos_in_image_series sends
-        # back to cloning inside the build): no
-        # redirect followed for that server, and its own CA trusted for
-        # its URLs alone. doodba runs ``odoo/custom/build.d`` in name
-        # order with its own, and 060 comes before 100-repos-aggregate
-        # (checked on 11.0 and 19.0, 8-nov-2026). Written again by every
-        # deploy and rebuild; with no such server, both go.
-        build_d="$dir/odoo/custom/build.d"
-        pem_dir="$dir/odoo/custom/incubacloud-git"
-        step="$build_d/060-incubacloud-git"
-        ic_git_exclude "$dir" odoo/custom/build.d/060-incubacloud-git
-        ic_git_exclude "$dir" odoo/custom/incubacloud-git/
-        declare -A ca_of=()
-        authorities=()
-        while IFS= read -r line; do
-            ic_split_tabs "$line"
-            cred_authority="${IC_COLS[4]}"
-            ca_file="${IC_COLS[5]}"
-            if [ -z "$cred_authority" ] || [ "$cred_authority" = github.com ]; then
-                continue
-            fi
-            [[ "$cred_authority" =~ ^[A-Za-z0-9.-]+(:[0-9]{1,5})?$ ]] \
-                || ic_die "invalid Git server in the spec: $cred_authority"
-            if [ -z "${ca_of[$cred_authority]+x}" ]; then
-                authorities+=("$cred_authority")
-                ca_of[$cred_authority]="$ca_file"
-            fi
-        done < "$spec"
-        rm -rf "${pem_dir:?}"
-        rm -f "${step:?}"
-        if [ "${#authorities[@]}" -eq 0 ]; then
-            ic_log "no Git server besides GitHub: the image's git is left as it is"
-            exit 0
-        fi
-        mkdir -p "$build_d" "$pem_dir"
-        tmp_step="$step.ic-tmp"
-        {
-            printf '#!/bin/sh\n'
-            printf '# Written by IncubaCloud on every deploy and rebuild.\n'
-            printf 'set -e\n'
-            for authority in "${authorities[@]}"; do
-                printf 'git config --system http.https://%s/.followRedirects false\n' \
-                    "$authority"
-                if [ -n "${ca_of[$authority]}" ]; then
-                    pem="${authority//:/_}.pem"
-                    install -m 0644 "${ca_of[$authority]}" "$pem_dir/$pem"
-                    printf 'git config --system http.https://%s/.sslCAInfo /opt/odoo/custom/incubacloud-git/%s\n' \
-                        "$authority" "$pem"
-                fi
-            done
-            printf 'echo "[incubacloud] the image trusts its Git servers"\n'
-        } > "$tmp_step"
-        chmod 0755 "$tmp_step"
-        mv "$tmp_step" "$step"
-        ic_log "the image's git refuses redirects for ${#authorities[@]} Git server(s)"
-        ;;
-
     fetch-repos)
         ic_require_args 3 "$#" \
             "deploy.sh fetch-repos <dir> <spec_file> <helper_image> <series> [retry_wait] [budget]"
@@ -1117,7 +956,6 @@ ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value; END IF; END \$\$;"
         if [ -L "$IC_TREES" ] || [ -L "$(dirname "$IC_TREES")" ]; then
             ic_die "the host's cache of trees is a link: $IC_TREES"
         fi
-        IC_GIT_ALL_IN_CONTAINER=1
         # The spec holds the credentials and serves this step alone: it
         # goes when the step ends, however it ends.
         IC_TMP_DIRS+=("$spec")
@@ -1147,7 +985,9 @@ ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value; END IF; END \$\$;"
         if [ -d "$heads_dir" ]; then
             rm -f "$heads_dir"/.tmp-*
         fi
-        # What cloning in the image needed, which nothing builds with now.
+        # What cloning in the image needed (before core 1.0.224 for 19.0),
+        # which nothing builds with now: an instance not rebuilt since
+        # still has it.
         rm -f "$dir/odoo/custom/build.d/060-incubacloud-git"
         rm -rf "${dir:?}/odoo/custom/incubacloud-git"
         declare -A IDX_OF=()
@@ -1179,7 +1019,7 @@ ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value; END IF; END \$\$;"
         ic_git_helper_prepare "$GIT_HELPER_IMAGE" \
             || ic_die "could not prepare the git helper image"
         GIT_HELPER_IMAGE="$(ic_git_helper_tag "$GIT_HELPER_IMAGE")"
-        # 3. The heads, as record-heads reads them: one per merge.
+        # 3. The heads, one per merge.
         heads="$dir/odoo/custom/incubacloud-heads.txt"
         ic_resolve_heads "$spec" "$heads"
         HEAD_AT=()

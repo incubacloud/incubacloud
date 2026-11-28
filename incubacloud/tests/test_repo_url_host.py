@@ -1,8 +1,8 @@
 """A repository line names ``https://github.com/<owner>/<repo>`` and nothing else.
 
-The build clones every repository line with the panel's GitHub token
-(the App's or the PAT), and from 5-nov-2026 ``deploy.sh record-heads``
-asks each one's head with it too. The token used to go to any URL that
+The server fetches every repository line, and asks its head, with the
+panel's GitHub token (the App's or the PAT; ``deploy.sh fetch-repos``,
+the image's build and ``record-heads`` before it). The token used to go to any URL that
 contained ``github.com``, and the line's own check let through URLs with
 a query, a fragment, a tab or a newline in them. Every way a line is
 written (the panel's routes, which the MCP and the assistant call too,

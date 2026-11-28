@@ -1,16 +1,16 @@
 # RB-32 — The repositories downloaded on the host
 
 **Severity:** warning · **When:** «Fetch the repositories» fails or runs out
-of time on a series, a series has to go back to cloning in the image, the
-build record or old images of a host have to be cleared now, the personal
-access token is rotated, the host's cache of trees takes too much disk, or
-the instances still to be rebuilt are wanted.
+of time on a series, the build record or old images of a host have to be
+cleared now, the personal access token is rotated, the host's cache of trees
+takes too much disk, or the instances still to be rebuilt are wanted.
 
 Every series downloads each repository of `repos.yaml` on the host, in
 doodba's image used as a helper, before the image is built with
 `AGGREGATE=false` ([architecture](../architecture.md#safe-rebuild)): all but
-19.0 from core 1.0.222, 19.0 too from 1.0.224. No credential enters the
-image, its build or the instance's container. An instance moves to this at
+19.0 from core 1.0.222, 19.0 too from 1.0.224, with no way back to cloning
+in the image from 1.0.241. No credential enters the image, its build or the
+instance's container. An instance moves to this at
 its next deploy or rebuild; until then its image and its `repos.yaml` on the
 host still hold the token they were built with.
 
@@ -27,8 +27,7 @@ The job's log names the repository and the cause:
 | `the step's budget of 1200s ran out ...` | The downloads together took longer than the budget | Rebuild again: what arrived is kept and only the rest is downloaded |
 | `<alias>: the commit that arrived is not the one pinned` | A pinned commit the server does not hold | Correct the pin |
 | `⚠ GitHub refused the GitHub App's installation token ...` / `⚠ GitHub did not issue the GitHub App's installation token ...` | GitHub refused the App (4xx), or failed twice; the job goes on with the PAT alone | A refusal: check the App in Settings. A failure: nothing, unless a repository below fails |
-| `<url>: fetched with the PAT, because ...` | The App gave no token (its own, or the one scoped to the instance) and the series downloads on the server, where the PAT does not stay | Nothing for this job; fix the App's cause so the next one uses it |
-| `Refused: the GitHub App did not issue its token ..., and <url> is private ...` | The App gave no token and the series clones into the image, where the PAT would stay | Run the job again once the App issues its token |
+| `<url>: fetched with the PAT, because ...` | The App gave no token (its own, or the one scoped to the instance); the PAT is used on the server and does not stay | Nothing for this job; fix the App's cause so the next one uses it |
 | `Refused: GitHub did not issue the App's token limited to ... the personal access token does not read <url>` | The scoped token was refused and the PAT does not read that repository | Give the PAT access, or run the job again once GitHub issues the scoped token |
 | `Refused: GitHub's API did not answer for <owner>/<repo> ...` | GitHub's API failed twice (timeout, 5xx, rate limit) while the panel asked who reads the repository | Run the job again; the repository is never fetched without credentials instead |
 | `<alias>: its pinned commit could not be asked with its credential ...` | The host's cache has the tree, but this instance's credential no longer reads the repository | Nothing, if access was taken away on purpose: the download that follows fails naming it. Otherwise give access back |
@@ -49,17 +48,16 @@ $ cat odoo/custom/src/.ic-fetch-seconds             # the seconds of the last do
 $ du -sh ~/.incubacloud/git-trees                   # the host's trees
 ```
 
-## 2. Send a series back to cloning in the image
+## 2. No way back to cloning in the image
 
-Without a new version of core: set the system parameter
-`incubacloud.repos_in_image_series` (Settings → Technical → System
-Parameters) to the series, separated by commas, for example `19.0` or
-`18.0,20.0`. 8.0 to 10.0 cannot go back: their image's git is not safe.
-
-The next deploy or rebuild of each instance of that series removes its
-downloaded trees, markers and `odoo/Dockerfile.dockerignore` (step «Record
-repository heads») and the image clones again, with the token in
-`repos.yaml`. Empty the parameter to return.
+From core 1.0.241 every series fetches on the host, always: the steps
+«Record repository heads» and «Trust the Git servers», the GitLab address
+pinned for the build (`extra_hosts`) and the system parameter
+`incubacloud.repos_in_image_series`, which sent a series back to the
+image's own clone from 1.0.222 to 1.0.240, are gone. The update deletes the
+parameter; when it named a series, the panel's log says which, with a
+warning, and that series fetches on the host from its next deploy or
+rebuild. The only way back is a rollback of core (below).
 
 ## 3. Clear the build record and old images now
 
@@ -155,10 +153,13 @@ Rebuild each from the panel.
 
 ## Rollback
 
-- **Of a series:** section 2.
+- **Of a series:** none from 1.0.241 (section 2).
+- **Of core from 1.0.241 to 1.0.224–1.0.240:** nothing by hand. Every
+  series still fetches on the host; the parameter of those versions is
+  read again, and is empty.
 - **Of core from 1.0.224 to 1.0.222 or 1.0.223:** nothing by hand. 19.0 goes
   back to cloning in the image, and the next deploy or rebuild of each 19.0
-  instance removes its downloaded trees, as section 2 does.
+  instance removes its downloaded trees.
 - **Of core to a version before 1.0.222:** an instance already moved does not
   build until, in its directory on the host, `odoo/Dockerfile.dockerignore`
   and the trees of `odoo/custom/src` are removed (everything but `private`,
@@ -172,9 +173,8 @@ Rebuild each from the panel.
         -exec rm -rf {} +
   ```
 
-  The parameter of section 2 is the way intended; this one is for a
-  rollback of core. The older core does not know the host's cache of trees
-  either: once every instance is back, remove it too.
+  The older core does not know the host's cache of trees either: once every
+  instance is back, remove it too.
 
   ```bash
   $ rm -rf ~/.incubacloud/git-trees
