@@ -22,8 +22,9 @@ Settings shows the version the panel runs, and the panel says when a newer
 one is published.
 
 The update adds three columns to the settings, `update_check_enabled` (on),
-`update_latest_version` and `update_checked_at` (empty). Its data migration,
-1.0.240's `post-cron-bot`, gives the new daily update check to the cron bot.
+`update_latest_version` and `update_checked_at` (empty). The new daily
+update check goes to the cron bot whenever its data file loads, whatever
+version the database was at.
 
 ### Security
 
@@ -207,8 +208,10 @@ The update adds three columns to the settings, `update_check_enabled` (on),
 
 ### Migration
 
-- `post-cron-bot` gives the new daily update check to the cron bot, as every
-  cron of the panel.
+- The new daily update check goes to the cron bot, as every cron of the
+  panel, from its data file (`data/panel_update_check_cron.xml`) on every
+  update rather than from a post-migration: a database already at 1.0.240
+  when the cron arrived skipped 1.0.240's migrations and kept it on uid 1.
 
 ## [1.0.239] — unreleased
 
