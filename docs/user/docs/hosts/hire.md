@@ -104,7 +104,7 @@ more than the monthly cap).
 
 ??? note "I want extra storage or a snapshot service"
     Out of scope today. Use the host's local disk plus [backup destinations](../backups/index.md)
-    pointed at S3 — same outcome, portable across providers.
+    pointed at S3-compatible storage or an SFTP server — same outcome, portable across providers.
 
 ## See also
 

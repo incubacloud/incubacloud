@@ -106,7 +106,7 @@ data.
     to configure. Skipped, you can order it later under **Backup
     destinations**. See [Managed backup storage](../backups/index.md#managed-backup-storage).
 
-Otherwise, create a bucket at an S3-compatible storage provider and register it
+Otherwise, create a bucket at an S3-compatible storage provider, or a folder on an SFTP server, and register it
 under **Backup destinations → New destination**, as
 [Backup destinations](../backups/index.md#backup-destinations) explains, and
 choose it in **Settings → General → Default backup destination**.

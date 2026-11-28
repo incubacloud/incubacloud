@@ -6,8 +6,9 @@ the database's changes are archived as they happen and the files copied as
 they change, so a mistake at 11:42 can be undone by going back to 11:41.
 
 It lives in the instance's **Backups** tab, in the *Continuous recovery*
-card above the list of backups. It needs a backup destination, like the
-nightly backups, and uses the same bucket.
+card above the list of backups. It needs an S3-compatible backup destination,
+and uses the same bucket as the nightly backups; an SFTP destination does not
+support it.
 
 !!! info "IncubaCloud SaaS"
     On the hosted service it comes with the plan: switched on by the
