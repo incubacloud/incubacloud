@@ -14,5 +14,13 @@
             <field name="interval_type">days</field>
         </record>
 
+        <!-- The cron goes to the cron bot whenever this file loads, on any
+             update: a database already at the version that brought it
+             skips that version's post-migrations and kept it on uid 1.
+             Before the bot exists, on install, nothing changes here and
+             the post-init hook gives it the crons. -->
+        <function model="res.users" name="_incubacloud_assign_cron_user_id"
+                  eval="['incubacloud']"/>
+
     </data>
 </odoo>

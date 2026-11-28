@@ -10,6 +10,7 @@ import odoo
 from odoo.exceptions import AccessError
 from odoo.tests.common import TransactionCase, tagged
 from odoo.tools import SQL, mute_logger
+from odoo.tools.convert import convert_file
 
 from ..models.res_users_ext import CRON_BOT_LOGIN, CRON_BOT_XML_ID
 
@@ -457,3 +458,27 @@ class TestCronBotAfterTheUpdate(TransactionCase):
         ]).mapped("res_id")).exists()
         self.assertTrue(crons)
         self.assertEqual(set(crons.mapped("user_id")), {bot})
+
+
+@tagged("post_install", "-at_install")
+class TestCronBotOnAnyUpdate(TransactionCase):
+    """The update check goes to the bot on any update, not on one version only.
+
+    A database already at this module's version when the cron arrived
+    (a copy updated to an earlier build of the same version) skips that
+    version's post-migrations: the copy of production on ci-1, 28-nov-2026,
+    kept ``cron_panel_update_check`` on uid 1. The cron's data file gives it
+    to the bot each time it is loaded.
+    """
+
+    def test_loading_the_cron_again_gives_it_to_the_bot(self):
+        """A cron left on uid 1 is the bot's once its data file loads, as an update does."""
+        cron = self.env.ref("incubacloud.cron_panel_update_check")
+        cron.user_id = self.env.ref("base.user_root")
+        self.env.flush_all()
+        convert_file(
+            self.env, "incubacloud", "data/panel_update_check_cron.xml", {},
+            mode="update",
+        )
+        self.env.invalidate_all()
+        self.assertEqual(cron.user_id, self.env.ref(CRON_BOT_XML_ID))
