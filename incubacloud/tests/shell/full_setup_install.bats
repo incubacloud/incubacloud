@@ -294,6 +294,26 @@ exit 0'
     [ "$(wc -l < "$TMP/sleep_calls")" -eq 2 ]
 }
 
+# A host in another language would print the lock's message translated.
+@test "an update reads the lock's message in English on a host in another language" {
+    _stub apt-get 'echo "apt-get $*" >> "$APT_CALLS"
+case "$*" in update*)
+    n=$(grep -c "apt-get update" "$APT_CALLS")
+    if [ "$n" -lt 2 ]; then
+        if [ "${LC_ALL:-}" = C ]; then
+            echo "E: Could not get lock /var/lib/apt/lists/lock." >&2
+        else
+            echo "E: No se pudo bloquear /var/lib/apt/lists/lock." >&2
+        fi
+        exit 100
+    fi;;
+esac
+exit 0'
+    LANG=es_ES.UTF-8 run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ "$(grep -c "apt-get update" "$APT_CALLS")" -eq 2 ]
+}
+
 @test "an update that fails for any other reason fails the script at once" {
     _stub apt-get 'echo "apt-get $*" >> "$APT_CALLS"
 case "$*" in update*) echo "E: The repository is not signed." >&2; exit 100;; esac
