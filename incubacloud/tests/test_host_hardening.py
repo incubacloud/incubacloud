@@ -206,6 +206,16 @@ class TestHardeningPreflight(TransactionCase):
         self.assertIn("cloud-init status --wait", script)
         self.assertIn("|| true", script)
 
+    def test_the_packages_wait_for_an_unattended_upgrade(self):
+        """unattended-upgrades holds dpkg's lock for minutes while it
+        installs the day's patches, past apt's 60 s (QA, 28-nov-2026)."""
+        tasks = self._playbook()["tasks"]
+        install = next(
+            task for task in tasks
+            if task.get("name") == "Install the hardening packages"
+        )
+        self.assertEqual(install["ansible.builtin.apt"]["lock_timeout"], 600)
+
     def test_the_rotated_port_survives_a_reboot(self):
         """The socket's listen port must be pinned by our own drop-in.
 
