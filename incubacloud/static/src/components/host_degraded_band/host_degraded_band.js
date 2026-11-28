@@ -1,5 +1,17 @@
 import { Component } from "@odoo/owl";
 import { _t } from "@web/core/l10n/translation";
+import { formatNumber } from "../metrics/formatters";
+
+/**
+ * Write a size in GB as the reader's language writes decimals.
+ *
+ * @param {number} gb the size, rounded to one decimal by the server
+ * @returns {string} e.g. "3.1" in English, "3,1" in Spanish, "10" for a
+ *   whole number
+ */
+function formatGb(gb) {
+    return formatNumber(gb || 0, 1);
+}
 
 /**
  * Why a host is degraded and what to do, under the host page's header.
@@ -55,11 +67,11 @@ export class HostDegradedBand extends Component {
                 what: cause.by_usage
                     ? _t("Low disk: %(used)s full (%(free)s GB free).", {
                           used: `${cause.used_pct}%`,
-                          free: cause.free_gb,
+                          free: formatGb(cause.free_gb),
                       })
                     : _t("Low disk: %(free)s GB free (%(needed)s GB needed).", {
-                          free: cause.free_gb,
-                          needed: cause.needed_gb,
+                          free: formatGb(cause.free_gb),
+                          needed: formatGb(cause.needed_gb),
                       }),
                 todo: _t("Free space (Docker's build cache, unused images) or grow the disk."),
             };
