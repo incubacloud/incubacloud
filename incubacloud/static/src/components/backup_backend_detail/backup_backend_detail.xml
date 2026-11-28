@@ -87,7 +87,7 @@
                     t-att-aria-invalid="validator.fieldError('name') ? 'true' : undefined"
                     t-att-aria-describedby="validator.fieldError('name') ? 'bbd-err-name' : undefined"
                     type="text"
-                    placeholder="My S3 Backup"
+                    placeholder="My Backups"
                     t-att-value="state.form.name"
                     t-on-input="(ev) => this.onInput('name', ev)"
                     t-on-blur="() => validator.touch('name')"

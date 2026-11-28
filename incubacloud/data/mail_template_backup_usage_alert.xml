@@ -31,8 +31,8 @@
         <t t-out="ctx.get('backup_alert_threshold_pct')"/>%).</p>
     <p>Destination: <code t-out="object.backup_dst"/></p>
     <p>To stop receiving these alerts, raise the quota, lower the
-        threshold to <code>-1</code> (disabled), or move objects out
-        of the bucket.</p>
+        threshold to <code>-1</code> (disabled), or free space in
+        the destination.</p>
     <p>This alert will not re-fire for at least 7 days while usage
         remains above the threshold.</p>
 </div>
