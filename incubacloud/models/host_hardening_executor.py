@@ -123,7 +123,12 @@ _EQUIVALENT_RECIPES = {
     # ``sshd -T`` also takes ``prohibit-password``, which OpenSSH 10.2
     # prints where 10.0 and before print ``without-password``. A host on
     # any OS admitted before runs the same steps with the same values.
-    "261515794a0b": frozenset({"0b5a14aa18f2", "3ab1139825de"}),
+    # 28-nov-2026: the hardening packages' install waits up to 600 s for
+    # dpkg's lock instead of apt's 60. It only waits longer: a host it
+    # hardened is as one hardened by the new recipe.
+    "8adacaf2c002": frozenset({
+        "261515794a0b", "0b5a14aa18f2", "3ab1139825de",
+    }),
 }
 
 

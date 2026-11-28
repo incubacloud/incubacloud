@@ -17,6 +17,9 @@ setup() {
     export IC_DOCKER_DAEMON_JSON="$TMP/daemon.json"
     # No needrestart unless a test makes the directory.
     export IC_NEEDRESTART_CONF_DIR="$TMP/needrestart"
+    # apt's drop-ins, for the one that makes apt wait for dpkg's lock.
+    export IC_APT_CONF_DIR="$TMP/apt.conf.d"
+    mkdir -p "$IC_APT_CONF_DIR"
     export TMP
     : > "$APT_CALLS"
 
@@ -40,6 +43,7 @@ setup() {
     _stub rsync 'exit 0'
     _stub systemctl 'echo "systemctl $*" >> "$TMP/systemctl_calls"'
     _stub groups 'echo "cloud docker"'
+    _stub sleep 'echo "sleep $*" >> "$TMP/sleep_calls"'
     _stub docker 'case "$*" in "--version") echo "Docker version 27";; "compose version") exit 0;; *) exit 0;; esac'
     _stub git 'case "$1" in "--version") echo "git version 2.4";; "config") exit 0;; *) exit 0;; esac'
     export PATH="$TMP/bin:$PATH"
@@ -240,4 +244,101 @@ _path_without() {
     [ "$(stat -c %a "$IC_DOCKER_DAEMON_JSON")" = 644 ]
     [ "$(stat -c %a "$step")" = 700 ]
     bash "$step/ctl.sh" clean "$step"
+}
+
+# Right after hardening, unattended-upgrades holds dpkg's lock while it
+# installs the day's patches, and apt-get gives up at once: Docker's
+# installer failed there, and everything after it (QA, OVH, 28-nov-2026).
+@test "every apt run, Docker's installer's included, waits up to 600 s for dpkg's lock" {
+    rm "$TMP/bin/psql" "$TMP/bin/crontab" "$TMP/bin/zip" "$TMP/bin/docker"
+    _stub apt-get 'cat "$IC_APT_CONF_DIR"/* 2>/dev/null | tr -d "\n" >> "$APT_CALLS"; echo " | $*" >> "$APT_CALLS"'
+    _stub dpkg 'exit 1'
+    # get.docker.com, as sh reads it: what the installer's apt would see.
+    _stub curl 'echo "{ cat \"\$IC_APT_CONF_DIR\"/* 2>/dev/null | tr -d \"\\n\"; echo \" | docker-installer\"; } >> \"$APT_CALLS\""'
+    PATH="$(_path_without docker)" run bash "$SCRIPT"
+    grep -q " | docker-installer$" "$APT_CALLS"
+    grep -q " | install -y -qq python3-pip python3-venv$" "$APT_CALLS"
+    ! grep -v '^DPkg::Lock::Timeout "600";' "$APT_CALLS"
+}
+
+@test "the lock's drop-in goes when the script ends" {
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ -z "$(ls -A "$IC_APT_CONF_DIR")" ]
+}
+
+@test "the lock's drop-in goes too when an install fails the script" {
+    _stub docker 'case "$*" in "compose version") exit 1;; *) exit 0;; esac'
+    _stub apt-get 'case "$*" in *docker-compose-plugin*) exit 100;; *) exit 0;; esac'
+    run bash "$SCRIPT"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"docker-compose-plugin install failed"* ]]
+    [ -z "$(ls -A "$IC_APT_CONF_DIR")" ]
+}
+
+# apt-get update takes the lists' lock, which DPkg::Lock::Timeout does not
+# wait for: apt-daily's own update can hold it on a new server.
+@test "an update that finds the lists locked is tried again" {
+    _stub apt-get 'echo "apt-get $*" >> "$APT_CALLS"
+case "$*" in update*)
+    n=$(grep -c "apt-get update" "$APT_CALLS")
+    if [ "$n" -lt 3 ]; then
+        echo "E: Could not get lock /var/lib/apt/lists/lock. It is held by process 4242 (apt-get)" >&2
+        exit 100
+    fi;;
+esac
+exit 0'
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ "$(grep -c "apt-get update" "$APT_CALLS")" -eq 3 ]
+    [ "$(wc -l < "$TMP/sleep_calls")" -eq 2 ]
+}
+
+# A host in another language would print the lock's message translated.
+@test "an update reads the lock's message in English on a host in another language" {
+    _stub apt-get 'echo "apt-get $*" >> "$APT_CALLS"
+case "$*" in update*)
+    n=$(grep -c "apt-get update" "$APT_CALLS")
+    if [ "$n" -lt 2 ]; then
+        if [ "${LC_ALL:-}" = C ]; then
+            echo "E: Could not get lock /var/lib/apt/lists/lock." >&2
+        else
+            echo "E: No se pudo bloquear /var/lib/apt/lists/lock." >&2
+        fi
+        exit 100
+    fi;;
+esac
+exit 0'
+    LANG=es_ES.UTF-8 run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ "$(grep -c "apt-get update" "$APT_CALLS")" -eq 2 ]
+}
+
+@test "an update that fails for any other reason fails the script at once" {
+    _stub apt-get 'echo "apt-get $*" >> "$APT_CALLS"
+case "$*" in update*) echo "E: The repository is not signed." >&2; exit 100;; esac
+exit 0'
+    run bash "$SCRIPT"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"The repository is not signed."* ]]
+    [[ "$output" == *"apt-get update failed"* ]]
+    [ "$(grep -c "apt-get update" "$APT_CALLS")" -eq 1 ]
+    [ ! -e "$TMP/sleep_calls" ]
+}
+
+@test "an update that finds the lists locked for good gives up after 600 s" {
+    _stub apt-get 'case "$*" in update*) echo "E: Could not get lock /var/lib/apt/lists/lock." >&2; exit 100;; esac
+exit 0'
+    run bash "$SCRIPT"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"apt-get update failed"* ]]
+    [ "$(wc -l < "$TMP/sleep_calls")" -eq 60 ]
+}
+
+@test "an update's warnings still reach the job log" {
+    _stub apt-get 'case "$*" in update*) echo "W: An unsigned source." >&2;; esac
+exit 0'
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"W: An unsigned source."* ]]
 }

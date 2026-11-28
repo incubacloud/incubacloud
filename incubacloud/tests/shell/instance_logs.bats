@@ -121,6 +121,21 @@ STUB
     grep -q "apt-get NEEDRESTART_MODE=l install -y -qq logrotate" "$CALLS"
 }
 
+# An unattended upgrade holding dpkg's lock fails an apt run at once
+# (full_setup_install.sh, 28-nov-2026).
+@test "installing logrotate waits up to 600 s for dpkg's lock" {
+    MIN="$TMP/min"
+    mkdir -p "$MIN"
+    for tool in bash dirname id mkdir stat chmod mktemp cat rm cp grep env; do
+        ln -sf "$(command -v "$tool")" "$MIN/$tool"
+    done
+    ln -sf "$TMP/bin/sudo" "$MIN/sudo"
+    ln -sf "$TMP/bin/apt-get" "$MIN/apt-get"
+    PATH="$MIN" run bash "$SCRIPT" install "$HOME/project/inst" inst 60
+    [ "$status" -eq 0 ]
+    grep -q "apt-get install -y -qq logrotate -o DPkg::Lock::Timeout=600$" "$CALLS"
+}
+
 @test "a failing chown warns but does not fail the deploy" {
     # Report the directory as owned by root so the script tries the
     # chown at all (the user running these tests may well be uid 1000),

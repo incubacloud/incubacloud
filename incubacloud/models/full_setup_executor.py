@@ -96,6 +96,19 @@ VERIFY_COMMANDS = [
 
 _VERIFY_LABELS = tuple(label for label, _cmd in VERIFY_COMMANDS)
 
+#: After the checks, before the proxy: without Docker and its Compose
+#: plugin nothing after runs, so the run stops there and the checks above
+#: say what is missing. Right after hardening, unattended-upgrades held
+#: dpkg's lock, Docker's installer failed, and the run went on to start the
+#: proxy, which failed with 127 (QA, a server bought at OVH, 28-nov-2026).
+#: The install's own exit does not stop it: a server that has Docker gets
+#: its proxy updated even when, say, a third-party apt source failed it.
+_DOCKER_CHECK = (
+    "Check Docker before the proxy",
+    "docker --version >/dev/null 2>&1 && docker compose version >/dev/null 2>&1",
+    {"stop_on_failure": True},
+)
+
 
 # ── Traefik template helpers (Phase 3) ────────────────────────────────
 # The panel password hash is compatible with ``htpasswd -nB`` (Traefik's
@@ -471,6 +484,7 @@ class FullSetupExecutor(
                 {"detached": True},
             ),
         ] + VERIFY_COMMANDS + [
+            _DOCKER_CHECK,
             # ── Phase 3: Traefik ──────────────────────────────────────
             *direct_check,
             (

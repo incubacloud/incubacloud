@@ -59,7 +59,9 @@ case "$1" in
 
         if ! command -v logrotate >/dev/null 2>&1; then
             ic_log "Installing logrotate..."
-            ic_root env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get install -y -qq logrotate \
+            # Waiting up to 600 s for dpkg's lock, which an unattended
+            # upgrade holds for minutes (full_setup_install.sh, 28-nov-2026).
+            ic_root env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get install -y -qq logrotate -o DPkg::Lock::Timeout=600 \
                 || ic_warn "could not install logrotate: the access log will not be rotated"
         fi
 
