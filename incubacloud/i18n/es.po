@@ -12461,14 +12461,14 @@ msgstr "Ahora no"
 #. module: incubacloud
 #. odoo-python
 #: code:addons/incubacloud/models/queue_job_ext.py:0
-msgid "Not run: step #%(step)s ended cancelled."
-msgstr "No se ejecutó: el paso #%(step)s se canceló."
+msgid "Not run: the step “%(step)s” was cancelled."
+msgstr "No se ejecutó: el paso «%(step)s» se canceló."
 
 #. module: incubacloud
 #. odoo-python
 #: code:addons/incubacloud/models/queue_job_ext.py:0
-msgid "Not run: step #%(step)s ended failed."
-msgstr "No se ejecutó: el paso #%(step)s terminó con error."
+msgid "Not run: the step “%(step)s” failed."
+msgstr "No se ejecutó: el paso «%(step)s» terminó con error."
 
 #. module: incubacloud
 #. odoo-javascript

@@ -124,6 +124,10 @@ The update adds three columns to the settings, `update_check_enabled` (on),
   restore without one, the daily alerts and the continuous-recovery card.
   The user guide follows. Model, field, route and MCP tool names are
   unchanged.
+- **A step that never ran names the one that stopped it.** Its log says
+  *Not run: the step “Rebuild Instance” failed.* (or *was cancelled*),
+  with the step's name as the job list shows it, where it gave the other
+  job's number.
 
 ### Fixed
 
