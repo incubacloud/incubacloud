@@ -149,6 +149,25 @@ class TestCloudBackupBackendRetentionOwner(TransactionCase):
         second = self._alert(b)
         self.assertEqual(first.id, second.id)
 
+    def test_an_s3_destination_is_offered_the_lifecycle_rule(self):
+        """An S3 destination's alert names the bucket's lifecycle rule."""
+        b = self._create(s3_bucket="my-bucket", retention_owner_declared=False)
+        self.Backend._cron_check_retention_declared()
+        self.assertIn("a lifecycle rule on the bucket", self._alert(b).message)
+
+    def test_an_sftp_destination_is_not_offered_a_bucket(self):
+        """An SFTP server has no bucket: its alert offers the other two."""
+        b = self.Backend.create({
+            "name": "Offsite", "backend_type": "sftp",
+            "sftp_host": "backup.example.com", "sftp_port": 23,
+            "sftp_user": "u1", "sftp_path": "backups",
+            "retention_owner_declared": False,
+        })
+        self.Backend._cron_check_retention_declared()
+        message = self._alert(b).message
+        self.assertIn("(the backup service (Duplicity) / nobody)", message)
+        self.assertNotIn("bucket", message)
+
 
 class TestCloudBackupBackendManagedUnused(TransactionCase):
     """Imprescindible #9b — orphaned managed backend alert."""

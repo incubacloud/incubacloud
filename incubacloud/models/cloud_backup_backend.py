@@ -268,7 +268,8 @@ class CloudBackupBackend(models.Model):
         required=True,
         help="Who deletes old backups: the daily deletion cron inside "
         "the container, a bucket lifecycle policy configured "
-        "outside IncubaCloud, or nobody (backups are kept forever).",
+        "outside IncubaCloud (S3-compatible destinations only), or "
+        "nobody (backups are kept forever).",
     )
     retention_owner_declared = fields.Boolean(
         default=True,
@@ -1223,10 +1224,10 @@ class CloudBackupBackend(models.Model):
         string="Archived Until",
         readonly=True,
         copy=False,
-        help="When set, this destination is in retention period — the bucket "
+        help="When set, this destination is in retention period — it "
         "still works for backup_download but new backups should not "
         "be written here. The module that manages the destination unlinks "
-        "the record once the bucket has been purged.",
+        "the record once the destination has been purged.",
     )
 
     # ── Password handling ───────────────────────────────────────────────────
@@ -1897,13 +1898,20 @@ class CloudBackupBackend(models.Model):
         Alert = self.env["cloud.alert"]
         undeclared = self.search([("retention_owner_declared", "=", False)])
         for backend in undeclared:
+            # An SFTP server has no bucket for a lifecycle rule
+            # (``_check_sftp_fields``): its alert offers the other two.
+            owners = (
+                "the backup service (Duplicity) / nobody"
+                if backend.backend_type == "sftp"
+                else "the backup service (Duplicity) / a lifecycle "
+                "rule on the bucket / nobody"
+            )
             Alert.raise_alert(
                 self._RETENTION_ALERT_CODE,
                 f"Backup destination '{backend.display_name}' has an "
                 f"unconfirmed retention policy — old backups may "
                 f"never be deleted. Open it and pick who deletes old "
-                f"backups (the backup service (Duplicity) / a lifecycle "
-                f"rule on the bucket / nobody).",
+                f"backups ({owners}).",
                 key=backend._alert_key(),
                 payload={"backup_backend_id": backend.id},
             )
