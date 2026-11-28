@@ -51,11 +51,15 @@ trap 'sudo rm -f "$APT_LOCK_CONF"' EXIT
 # wait for (apt 2.4, tried on 28-nov-2026), and apt-daily's own update may
 # hold it on a new server: a run that finds it held is tried again every
 # 10 s, up to APT_LOCK_TIMEOUT. Any other error ends it at once.
+# It runs under LC_ALL=C so the lock's message reads in English whatever
+# the host's language: a customer's server in Spanish would otherwise
+# never be tried again.
 # Returns apt-get's status; its errors and warnings go to stderr.
 apt_update() {
     local waited=0 err
     while :; do
-        if err="$($APT update -qq 2>&1 >/dev/null)"; then
+        if err="$(sudo LC_ALL=C DEBIAN_FRONTEND=noninteractive \
+                NEEDRESTART_MODE=l apt-get update -qq 2>&1 >/dev/null)"; then
             # Its warnings, if any, still reach the job log.
             [ -z "$err" ] || printf '%s\n' "$err" >&2
             return 0
