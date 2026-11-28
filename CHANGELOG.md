@@ -191,9 +191,12 @@ The update adds three columns to the settings, `update_check_enabled` (on),
   neutralized download's first step restores *from the backup destination*,
   and the manual backup's dialog, the usage alert email, the backup size's
   help, a deploy error and the new destination's name placeholder no longer
-  speak of S3 or a bucket. The texts of an S3 destination's own form and
-  test, and of continuous recovery, which needs an S3 destination, keep
-  them.
+  speak of S3 or a bucket. The alert of an unconfirmed retention no longer
+  offers an SFTP destination a lifecycle rule on a bucket, the help of who
+  deletes old backups says that rule is for S3-compatible destinations, and
+  that of a destination in its retention period speaks of the destination.
+  The texts of an S3 destination's own form and test, and of continuous
+  recovery, which needs an S3 destination, keep them.
 
 ### Documentation
 
@@ -215,8 +218,9 @@ The update adds three columns to the settings, `update_check_enabled` (on),
   production*, *Order a VPS through the platform*, *Notifications* and
   *Service limits* say *destination* where they said *bucket* or *S3* for
   any destination, and *Restore to any minute* says continuous recovery
-  needs an S3-compatible destination. The READMEs and the module
-  description name SFTP destinations too.
+  needs an S3-compatible destination. The READMEs, the module
+  description, `docs/architecture.md`, `docs/api-endpoints.md` and
+  `THIRD_PARTY_NOTICES.md` name SFTP destinations too.
 
 ### Migration
 

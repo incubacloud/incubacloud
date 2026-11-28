@@ -131,13 +131,13 @@ Two JSON-RPC routes cover the archives that never pass through the panel: `cloud
 
 | Path | Gate | Description |
 |---|---|---|
-| `/cloud/get_backup_backends` | manager; below, names only | List S3 backends (no secrets, truncation-capped). Below a manager, the backends' ids and names alone, for the forms that choose one; their bucket, path and endpoint stay a manager's. |
+| `/cloud/get_backup_backends` | manager; below, names only | List backup destinations, S3-compatible and SFTP (no secrets, truncation-capped). Below a manager, the destinations' ids and names alone, for the forms that choose one; their bucket or server, path and endpoint stay a manager's. |
 | `/cloud/get_backup_backend` | manage settings | Backend detail (never returns `s3_secret_access_key` / `passphrase`). |
 | `/cloud/create_backup_backend` | manage settings | Create backend; passphrase and secret auto-generated if omitted. |
 | `/cloud/save_backup_backend` | manage settings | Update backend; empty secret fields preserve the stored value. |
 | `/cloud/delete_backup_backend` | manage settings | Delete backend. |
-| `/cloud/test_backup_backend` | manage settings | Test S3 connectivity via boto3. |
-| `/cloud/measure_backup_usage` | manage settings | Measure bucket usage (feeds quota alerts). |
+| `/cloud/test_backup_backend` | manage settings | Test the destination: an S3-compatible one via boto3, an SFTP one by signing in and writing to its folder. |
+| `/cloud/measure_backup_usage` | manage settings | Measure the destination's usage (feeds quota alerts). |
 
 ## Secrets
 
