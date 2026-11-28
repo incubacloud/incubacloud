@@ -186,7 +186,7 @@ The update adds three columns to the settings, `update_check_enabled` (on),
 - **What a backup says names the destination it went to.** A production's
   manual backup wrote *Backup created successfully in S3* in its job log
   whatever its destination; it now names the backup destination and its
-  type, *Backup created in the backup destination Backups (SFTP)*. The
+  type, *Backup created in the backup destination 'Backups' (SFTP)*. The
   backup list's contents read *Duplicity chain* instead of *S3 chain*, the
   neutralized download's first step restores *from the backup destination*,
   and the manual backup's dialog, the usage alert email, the backup size's
