@@ -11265,6 +11265,11 @@ msgstr ""
 "Identificador legible por máquina para deduplicación (ej. disk_critical)."
 
 #. module: incubacloud
+#: model:ir.model,name:incubacloud.model_mail_render_mixin
+msgid "Mail Render Mixin"
+msgstr "Mixin de renderización de correo"
+
+#. module: incubacloud
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_settings__rate_limit_mail_reads_per_min
 msgid "Mail reads per minute (per user)"
 msgstr "Lecturas de correo por minuto (por usuario)"

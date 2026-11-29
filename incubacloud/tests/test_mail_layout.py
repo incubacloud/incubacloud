@@ -84,7 +84,7 @@ class TestTheCompanyLayout(TransactionCase):
         """A phone is 390 pixels wide: both tables take the width they
         are given up to 600 pixels, never a fixed 600."""
         # What only Outlook reads, in its conditional comments, is apart.
-        email = re.sub(r'<!--.*?-->', '', self._wrap(), flags=re.S)
+        email = re.sub(r'<!--.*?-->', '', self._wrap(), flags=re.DOTALL)
         self.assertNotRegex(email, r'width="600"')
         tables = re.findall(r'<table[^>]*>', email)
         self.assertEqual(len(tables), 3)
