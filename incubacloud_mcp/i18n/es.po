@@ -2398,7 +2398,7 @@ msgid ""
 "the branch and the credential under Settings → Git providers."
 msgstr ""
 "El panel no pudo leer este repositorio con git (%s). Revise la dirección, la"
-" rama y la credencial en Ajustes → Proveedores Git."
+" rama y la credencial en Configuración → Proveedores Git."
 
 #. module: incubacloud_mcp
 #. odoo-python
@@ -2406,7 +2406,7 @@ msgstr ""
 msgid ""
 "There is no Git provider for %s: add it under Settings → Git providers."
 msgstr ""
-"No hay un proveedor Git para %s: añádalo en Ajustes → Proveedores Git."
+"No hay un proveedor Git para %s: añádalo en Configuración → Proveedores Git."
 
 #. module: incubacloud_mcp
 #. odoo-python

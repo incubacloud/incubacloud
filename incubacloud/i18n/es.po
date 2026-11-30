@@ -7948,7 +7948,7 @@ msgstr ""
 #: code:addons/incubacloud/models/cloud_github_credential_service.py:0
 msgid "GitHub App is not configured. Go to Settings → GitHub to set it up."
 msgstr ""
-"La GitHub App no está configurada. Vaya a Ajustes → GitHub para "
+"La GitHub App no está configurada. Vaya a Configuración → GitHub para "
 "configurarla."
 
 #. module: incubacloud
@@ -8927,7 +8927,7 @@ msgid ""
 "and rebuild by hand the instances that need it."
 msgstr ""
 "GitLab ha desactivado el webhook de %(path)s tras varias entregas fallidas: "
-"los pushes de ese tiempo se perdieron. Pulse Verificar en Ajustes → "
+"los pushes de ese tiempo se perdieron. Pulse Verificar en Configuración → "
 "Proveedores Git y reconstruya a mano las instancias que lo necesiten."
 
 #. module: incubacloud
@@ -12139,8 +12139,8 @@ msgid ""
 "destination."
 msgstr ""
 "No hay destino de copias configurado para esta instancia. Configure uno a "
-"nivel de instancia, proyecto o globalmente en Ajustes → General → Destino de"
-" copias por defecto."
+"nivel de instancia, proyecto o globalmente en Configuración → General → "
+"Destino de copias por defecto."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -12339,7 +12339,7 @@ msgid ""
 " Set it in Settings first."
 msgstr ""
 "No hay ninguna URL de remote-write configurada, así que los agentes no "
-"tendrían dónde enviar. Configúrela antes en Ajustes."
+"tendrían dónde enviar. Configúrela antes en Configuración."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -12724,8 +12724,8 @@ msgid ""
 "Observability is disabled. Enable it in Settings and set the remote-write "
 "URL before installing agents."
 msgstr ""
-"La observabilidad está desactivada. Actívela en Ajustes y configure la URL "
-"de remote-write antes de instalar los agentes."
+"La observabilidad está desactivada. Actívela en Configuración y configure la"
+" URL de remote-write antes de instalar los agentes."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -12777,8 +12777,8 @@ msgid ""
 "pinned to %(pinned)s (Settings → Doodba template version, runbook RB-15)."
 msgstr ""
 "Odoo %(version)s necesita la plantilla doodba %(needed)s o posterior; el "
-"panel está fijado a %(pinned)s (Ajustes → Versión de la plantilla Doodba, "
-"runbook RB-15)."
+"panel está fijado a %(pinned)s (Configuración → Versión de la plantilla "
+"doodba, runbook RB-15)."
 
 #. module: incubacloud
 #. odoo-python
@@ -21896,8 +21896,8 @@ msgid ""
 "%(alias)s: there is no Git provider for %(host)s. Add it under Settings → "
 "Git providers and import again."
 msgstr ""
-"%(alias)s: no hay un proveedor Git para %(host)s. Añádalo en Ajustes → "
-"Proveedores Git y vuelva a importar."
+"%(alias)s: no hay un proveedor Git para %(host)s. Añádalo en Configuración →"
+" Proveedores Git y vuelva a importar."
 
 #. module: incubacloud
 #. odoo-python
@@ -22280,8 +22280,8 @@ msgid ""
 "No credential of %(provider)s covers %(path)s: add one under Settings → Git "
 "providers."
 msgstr ""
-"Ninguna credencial de %(provider)s cubre %(path)s: añada una en Ajustes → "
-"Proveedores Git."
+"Ninguna credencial de %(provider)s cubre %(path)s: añada una en "
+"Configuración → Proveedores Git."
 
 #. module: incubacloud
 #. odoo-python
@@ -22494,8 +22494,8 @@ msgid ""
 "The server refused the credential: check the token and its scopes under "
 "Settings → Git providers."
 msgstr ""
-"El servidor rechazó la credencial: revise el token y sus scopes en Ajustes →"
-" Proveedores Git."
+"El servidor rechazó la credencial: revise el token y sus scopes en "
+"Configuración → Proveedores Git."
 
 #. module: incubacloud
 #. odoo-python
@@ -22505,7 +22505,7 @@ msgid ""
 "Settings → Git providers."
 msgstr ""
 "El certificado del servidor no es de confianza: añada la CA del servidor en "
-"Ajustes → Proveedores Git."
+"Configuración → Proveedores Git."
 
 #. module: incubacloud
 #. odoo-python
@@ -22524,8 +22524,8 @@ msgid ""
 "The token lacks the scope or role this needs: check it under Settings → Git "
 "providers."
 msgstr ""
-"Al token le falta el scope o el rol que hace falta: revíselo en Ajustes → "
-"Proveedores Git."
+"Al token le falta el scope o el rol que hace falta: revíselo en "
+"Configuración → Proveedores Git."
 
 #. module: incubacloud
 #. odoo-python
@@ -22552,7 +22552,7 @@ msgstr "Ya hay un proveedor Git para este servidor."
 msgid ""
 "There is no Git provider for %s: add it under Settings → Git providers."
 msgstr ""
-"No hay un proveedor Git para %s: añádalo en Ajustes → Proveedores Git."
+"No hay un proveedor Git para %s: añádalo en Configuración → Proveedores Git."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -23205,8 +23205,8 @@ msgid ""
 msgstr ""
 "El panel no pudo escribir su nota en el merge request !%(iid)s de %(repo)s "
 "en %(server)s: %(reason)s La vista previa funciona sin ella; revise la "
-"credencial del repositorio en Ajustes → Proveedores Git (necesita el scope "
-"api)."
+"credencial del repositorio en Configuración → Proveedores Git (necesita el "
+"scope api)."
 
 #. module: incubacloud
 #: model:ir.model.fields,help:incubacloud.field_cloud_instance__pr_state
@@ -23300,7 +23300,7 @@ msgstr ""
 "instalada en la cuenta %(account)s, que no es la instalación con la que "
 "trabaja este panel: no se crea ninguna vista previa de %(instance)s para él."
 " El panel atiende los pull requests de una sola instalación, la que figura "
-"en Ajustes → GitHub."
+"en Configuración → GitHub."
 
 #. module: incubacloud
 #. odoo-python
