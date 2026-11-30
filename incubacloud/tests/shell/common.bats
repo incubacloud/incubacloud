@@ -582,3 +582,22 @@ _needrestart_reads() {
     [[ "$output" == *"WARNING: needrestart: could not write"* ]]
     [ -z "$(ls -A "$IC_NEEDRESTART_CONF_DIR")" ]
 }
+
+@test "ic_pg_backup_sql reserves the backup's WAL in a temporary slot from 10 on, by a valid name only" {
+    for v in 10 14 15 18; do
+        run ic_pg_backup_sql "$v" slot ic_boot_copy_42
+        [ "$status" -eq 0 ]
+        [ "$output" = "SELECT lsn FROM pg_create_physical_replication_slot('ic_boot_copy_42', true, true)" ]
+    done
+    run ic_pg_backup_sql 9.6 slot ic_boot_copy_42
+    [ "$status" -eq 1 ]
+    [ -z "$output" ]
+    long="$(printf 'a%.0s' $(seq 64))"
+    for name in "" IC_boot_copy_42 ic-boot-copy "ic_boot'; DROP" "$long"; do
+        run ic_pg_backup_sql 17 slot "$name"
+        [ "$status" -eq 1 ]
+        [ -z "$output" ]
+    done
+    run ic_pg_backup_sql 17 slot "${long:1}"
+    [ "$status" -eq 0 ]
+}

@@ -366,7 +366,17 @@ ic_running_services() {
 # Print the SQL of one end of a non-exclusive base backup on PostgreSQL
 # <major>, for a psql session that stays open from the start to the stop:
 # the backup ends with the session that started it.
-#   ic_pg_backup_sql <major> start|stop
+#   ic_pg_backup_sql <major> slot <name>|start|stop
+# ``slot`` reserves the WAL from now on in a temporary physical
+# replication slot <name>, and answers the LSN it holds from; sent before
+# the start, it keeps every segment from the backup's start on until the
+# session ends. Without it nothing does: a non-exclusive backup that does
+# not wait for the archive holds no WAL, and a checkpoint between the
+# clone's walk of pg_wal and its second one recycles segments the copy
+# needs (the review of phase 1's code, 1-dec-2026). The same call from 10 to
+# 18: ``(slot_name, immediately_reserve, temporary)``. A name is lower
+# case letters, digits and ``_``, at most 63, as PostgreSQL takes it;
+# another returns 1.
 # ``start`` answers the backup's starting LSN, after a fast checkpoint.
 # ``stop`` answers ``<lsn>|<backup_label in base64, on one line>``: the
 # label is what the copy needs as its backup_label, and ``encode`` breaks
@@ -375,11 +385,16 @@ ic_running_services() {
 # 9.6 has the non-exclusive backup but its stop always waits for the
 # archive, and an unknown major is not guessed at.
 ic_pg_backup_sql() {
-    local major="$1" end="$2" label="'incubacloud boot test'"
+    local major="$1" end="$2" slot="${3:-}" label="'incubacloud boot test'"
     local fields="lsn, translate(encode(convert_to(labelfile, 'UTF8'), 'base64'), E'\\n', '')"
+    local reserve="SELECT lsn FROM pg_create_physical_replication_slot('$slot', true, true)"
+    if [ "$end" = slot ] && ! [[ "$slot" =~ ^[a-z0-9_]{1,63}$ ]]; then
+        return 1
+    fi
     case "$major" in
         10|11|12|13|14)
             case "$end" in
+                slot) printf '%s\n' "$reserve" ;;
                 start) printf "SELECT pg_start_backup(%s, true, false)\n" "$label" ;;
                 stop) printf 'SELECT %s FROM pg_stop_backup(false, false)\n' "$fields" ;;
                 *) return 1 ;;
@@ -390,6 +405,7 @@ ic_pg_backup_sql() {
             # backup is gone.
             [[ "$major" =~ ^[0-9]+$ ]] && [ "$major" -ge 15 ] || return 1
             case "$end" in
+                slot) printf '%s\n' "$reserve" ;;
                 start) printf "SELECT pg_backup_start(%s, true)\n" "$label" ;;
                 stop) printf 'SELECT %s FROM pg_backup_stop(false)\n' "$fields" ;;
                 *) return 1 ;;

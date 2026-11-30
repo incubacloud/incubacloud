@@ -58,6 +58,10 @@ IC_BOOT_BACKUP_SQL_S=600
 IC_BOOT_READY_S=300
 #: How often the boot on an instant copy reads Docker's free space, in s.
 IC_BOOT_WATCH_S=5
+#: How long a failed instant copy waits for its volume to be released, in
+#: seconds, before the rebuild fails: the helper's ``--rm`` may still be
+#: removing its container when ``docker rm -f`` returns.
+IC_BOOT_VOLUME_RM_S=10
 
 ic_require_args 2 "$#" "rebuild.sh <operation> <dir> ..."
 
@@ -294,6 +298,9 @@ case "$op" in
         ic_log "safe boot test for instance $inst_id"
         boot_volume="ic_boot_${inst_id}"
         copy_container="ic_boot_copy_${inst_id}"
+        # The temporary replication slot that holds the WAL of the instant
+        # copy's base backup (``ic_pg_backup_sql``): the copy's name.
+        boot_slot="$copy_container"
         pg_container="ic_boot_pg_${inst_id}"
         boot_net="ic_boot_${inst_id}"
         odoo_container="ic_boot_odoo_${inst_id}"
@@ -585,12 +592,14 @@ case "$op" in
         }
         # ic_boot_reflink: take the instant copy into the volume (plan §3,
         # phase 1, and Fable's review of 30-nov-2026). A non-exclusive base
-        # backup is started in a psql session that stays open; the data
-        # directory is cloned with ``cp --reflink``; the backup is stopped
-        # in the same session, without waiting for the WAL archive; then
-        # pg_wal is cloned again (the stop switches segments, and the one
-        # in use was cloned half written) and the stop's label is written
-        # as the copy's backup_label. The throwaway PG then opens the clone
+        # backup is started in a psql session that stays open, after a
+        # temporary replication slot in that session that holds its WAL;
+        # the data directory is cloned with ``cp --reflink``; the backup is
+        # stopped in the same session, without waiting for the WAL archive;
+        # then pg_wal is cloned again (the stop switches segments, and the
+        # one in use was cloned half written) and the stop's label is
+        # written as the copy's backup_label; the session, and its slot,
+        # end after that. The throwaway PG then opens the clone
         # on no network and stops cleanly: a clone that does not reach a
         # consistent state is a failed copy here, not a failed boot later.
         # Returns 0 with the copy in the volume; 1 with ``reflink_why``.
@@ -600,9 +609,24 @@ case "$op" in
                 exec docker exec -i -e "PGAPPNAME=$copy_container" "$db_id" \
                     psql -XAtq -v ON_ERROR_STOP=1 -U "$pg_user" -d "$dbname"
             }
-            backup_pid="$IC_BOOT_BACKUP_PID"
-            backup_in="${IC_BOOT_BACKUP[1]}"
-            backup_out="${IC_BOOT_BACKUP[0]}"
+            # A psql that ends at once (a database gone meanwhile) may take
+            # the coprocess's variables with it before they are read: under
+            # ``set -u`` that would end the script, and it is one more
+            # failed instant copy.
+            backup_pid="${IC_BOOT_BACKUP_PID:-}"
+            backup_in="${IC_BOOT_BACKUP[1]:-}"
+            backup_out="${IC_BOOT_BACKUP[0]:-}"
+            if [ -z "$backup_pid" ] || [ -z "$backup_in" ] || [ -z "$backup_out" ]; then
+                ic_boot_reflink_fail "the database's session for the base backup did not start"
+                return 1
+            fi
+            # The WAL from here on stays in the database's pg_wal until the
+            # session ends, after the clone's second copy of it: nothing
+            # else holds it (``ic_pg_backup_sql``).
+            if ! ic_boot_backup_ask "$(ic_pg_backup_sql "$pg_version" slot "$boot_slot")"; then
+                ic_boot_reflink_fail "the database did not reserve the base backup's WAL in the replication slot $boot_slot"
+                return 1
+            fi
             if ! ic_boot_backup_ask "$(ic_pg_backup_sql "$pg_version" start)"; then
                 ic_boot_reflink_fail "the database did not start a base backup"
                 return 1
@@ -625,11 +649,13 @@ case "$op" in
             fi
             lsn="${backup_answer%%|*}"
             label="${backup_answer#*|}"
-            ic_boot_backup_end
             if ! "${boot_helper[@]}" finish "$label"; then
                 ic_boot_reflink_fail "the clone's WAL and backup_label could not be written"
                 return 1
             fi
+            # Only now: the session's slot held the WAL until pg_wal was
+            # cloned again.
+            ic_boot_backup_end
             ic_log "boot test: cloned in $(( SECONDS - started )) s, the backup stopped at $lsn; opening the clone"
             if ! docker run -d --name "$pg_container" --network none \
                 -v "$boot_volume:/var/lib/postgresql/data" "${boot_pg[@]}" >/dev/null; then
@@ -656,13 +682,19 @@ case "$op" in
         # What a run killed before its trap left (a job whose worker died,
         # a server that rebooted): its containers, then its volume, which
         # pg_basebackup would refuse as a target that is not empty; the
-        # session of an instant copy's base backup; and the copy releases
-        # before 1.0.228 made inside the database's own container, the
-        # size of the database.
+        # session of an instant copy's base backup, and its slot, should
+        # one outlive it (a temporary slot ends with its session; one of
+        # the same name that did not would hold the WAL for good); and the
+        # copy releases before 1.0.228 made inside the database's own
+        # container, the size of the database.
         docker rm -f "$copy_container" "$odoo_container" "$pg_container" 2>/dev/null || true
         docker network rm "$boot_net" 2>/dev/null || true
         docker volume rm "$boot_volume" >/dev/null 2>&1 || true
         ic_boot_backup_end
+        if [[ "$boot_slot" =~ ^[a-z0-9_]{1,63}$ ]]; then
+            ic_boot_psql "SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots WHERE slot_name = '$boot_slot' AND NOT active" \
+                >/dev/null 2>&1 || true
+        fi
         docker compose exec -T db rm -rf "/tmp/ic_boot_backup_${inst_id}" 2>/dev/null || true
 
         # Measure before copying (#91, plan of 6-nov-2026): the database's
@@ -715,8 +747,11 @@ case "$op" in
             && rm -f /dst/postmaster.pid /dst/postmaster.opts \
             && rm -rf /dst/pg_replslot/* ;;
 esac'
-        boot_helper=(docker run --rm --name "$copy_container" --volumes-from "$db_id:ro"
-            -v "$boot_volume:/dst" --user postgres --entrypoint sh "$pg_image"
+        # ``--init``: a TERM from the clone's ``timeout`` ends it at once,
+        # where a shell as PID 1 would ignore it until the KILL. No network:
+        # it reads and writes files only.
+        boot_helper=(docker run --rm --init --network none --name "$copy_container"
+            --volumes-from "$db_id:ro" -v "$boot_volume:/dst" --user postgres --entrypoint sh "$pg_image"
             -c "$boot_helper_sh" sh "$data_dir")
         ic_boot_volume
         ic_boot_choose
@@ -731,8 +766,15 @@ esac'
         # copy, measured and budgeted as if it had been the first choice.
         if [ "$copy" = reflink ] && ! ic_boot_reflink; then
             ic_warn "the instant copy failed: $reflink_why; taking the full copy instead"
-            docker volume rm "$boot_volume" >/dev/null \
-                || ic_die "could not empty the volume $boot_volume after the instant copy failed"
+            # Its helper's container may still be on its way out (``--rm``),
+            # holding the volume for a moment.
+            rm_waited=0
+            until docker volume rm "$boot_volume" >/dev/null; do
+                [ "$rm_waited" -lt "$IC_BOOT_VOLUME_RM_S" ] \
+                    || ic_die "could not empty the volume $boot_volume after the instant copy failed"
+                sleep 1
+                rm_waited=$(( rm_waited + 1 ))
+            done
             ic_boot_volume
             copy=full
             ic_boot_plan
@@ -897,13 +939,16 @@ esac'
         # ic_boot_follow SECONDS: follow the boot container's log for at
         # most SECONDS; 124 past them, as ``timeout``. On an instant copy
         # the shell reads Docker's free space every IC_BOOT_WATCH_S
-        # meanwhile (Fable's review, point 7): the copy was let in with a
-        # fifth of the database free, and grows by every page the update
-        # rewrites. Under the 5 GiB the server's other instances keep, the
-        # test stops. The clone never takes more than a full copy would at
-        # the same moment (the whole database up front, and the same
-        # writes on top), so a disk this stops would have been at least as
-        # short under the full copy, which is not watched.
+        # meanwhile (Fable's review, point 7), and under the 5 GiB the
+        # server's other instances keep, the test stops. Only a clone is
+        # watched, and on purpose: it shares its blocks with production,
+        # so every block either side rewrites in place, production's own
+        # writes and the WAL segments it recycles included, needs a free
+        # block it did not need before. The clone was let in with a fifth
+        # of the database free and grows into the room production writes
+        # in, and a disk full under production is a PANIC of the live
+        # database, not a failed test. A full copy took its room up front,
+        # and leaves production's own as it was.
         ic_boot_follow() {
             local follow_pid free
             if [ "$copy" != reflink ]; then
