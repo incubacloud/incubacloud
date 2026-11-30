@@ -26,7 +26,7 @@
   gather_facts: true
 
   vars:
-    ic_obs_dir: "{{ ansible_env.HOME }}/observability"
+    ic_obs_dir: "{{ ansible_facts['env']['HOME'] }}/observability"
     ic_remote_write_url: ""
     # Where the security logs are pushed. Empty sends none rather than
     # starting a collector that pushes into the void.
@@ -478,7 +478,7 @@
               {% endfor %}
                 },
                 user = {{ ic_panel_ssh_user | to_json(ensure_ascii=False) }},
-                uid = {{ (ansible_user_uid | string) | to_json }},
+                uid = {{ (ansible_facts['user_uid'] | string) | to_json }},
                 instances = {
               {% for inst in ic_instances %}
                   {id = {{ (inst.instance_id | string) | to_json }}, prefix = {{ (inst.traefik_prefix | default('')) | to_json }}, extra = {
@@ -874,7 +874,7 @@
     # owner's decision, 12-nov-2026).
     - name: Note whether this run connects as root
       ansible.builtin.set_fact:
-        ic_as_root: "{{ ansible_user_id == 'root' }}"
+        ic_as_root: "{{ ansible_facts['user_id'] == 'root' }}"
         ic_pg_collector: "off"
         ic_pg_collector_error: ""
         ic_disk_collector: installed
@@ -1108,7 +1108,7 @@
           exec 9>"{{ ic_obs_dir }}/.collect_disk.lock"
           flock -n 9 || exit 0
           # Minutes a filestore reading stands for, less five of slack.
-          fs_fresh={{ (60 if (ansible_memtotal_mb | int) < (ic_filestore_hourly_below_mb | int) else 10) - 5 }}
+          fs_fresh={{ (60 if (ansible_facts['memtotal_mb'] | int) < (ic_filestore_hourly_below_mb | int) else 10) - 5 }}
           measure_fs=0
           if [ ! -e "$fs_out" ] || [ -z "$(find "$fs_out" -mmin "-$fs_fresh" 2>/dev/null)" ]; then
             measure_fs=1
@@ -1143,7 +1143,7 @@
             echo "# HELP ic_instance_disk_bytes Disk used by an instance directory."
             echo "# TYPE ic_instance_disk_bytes gauge"
           {% for inst in ic_instances %}
-          {% set inst_dir = inst.dir | regex_replace('^~/', ansible_env.HOME ~ '/') %}
+          {% set inst_dir = inst.dir | regex_replace('^~/', ansible_facts['env']['HOME'] ~ '/') %}
             if [ -d "{{ inst_dir }}" ]; then
               size=$(du -sb "{{ inst_dir }}" 2>/dev/null | awk '{print $1}') || size=""
               [ -n "${size:-}" ] && printf 'ic_instance_disk_bytes{instance_id="%s",instance_name="%s"} %s\n' \
@@ -1375,7 +1375,7 @@
           # The address the panel came in from and the uid it signs in
           # as, both read without become (plan #84, A1 and M2).
           ic_panel_source: "{{ (ic_panel_connection.stdout | default('')).split(' ') | first | truncate(64, true, '') }}"
-          ic_panel_uid: "{{ ansible_user_uid | default('') }}"
+          ic_panel_uid: "{{ ansible_facts['user_uid'] | default('') }}"
           # installed, failed or off, and what failed.
           ic_pg_collector: "{{ ic_pg_collector }}"
           ic_pg_collector_error: "{{ ic_pg_collector_error }}"

@@ -517,7 +517,7 @@ class TestDeleteHostTakesThePanelsAccess(HostStateCase):
 
     def test_one_session_runs_the_script_as_root(self):
         run = self._access_step()["block"][0]
-        self.assertEqual(run["become"], "{{ ansible_user_id != 'root' }}")
+        self.assertEqual(run["become"], "{{ ansible_facts['user_id'] != 'root' }}")
         # Pipelined: no temporary files to remove afterwards through a
         # login that no longer works.
         self.assertIs(run["vars"]["ansible_pipelining"], True)
@@ -527,7 +527,7 @@ class TestDeleteHostTakesThePanelsAccess(HostStateCase):
         self.assertTrue(_ACCESS_SCRIPT.is_file())
         self.assertEqual(run["environment"], {
             "IC_PANEL_KEY": "{{ ic_panel_key | default('') }}",
-            "IC_CONNECT_USER": "{{ ansible_user_id }}",
+            "IC_CONNECT_USER": "{{ ansible_facts['user_id'] }}",
             "IC_OPERATOR_USER": "{{ ic_operator_user | default('') }}",
         })
         self.assertIn("Removed", run["changed_when"])

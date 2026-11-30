@@ -630,7 +630,7 @@ class TestThePanelsAddresses(AgentsCase):
         asyncio.run(executor.on_success({}))
         self.assertEqual(self.host.security_panel_uid, "1001")
         export = playbook.task("Export the agent facts")["ansible.builtin.set_stats"]["data"]
-        self.assertIn("ansible_user_uid", export["ic_panel_uid"])
+        self.assertIn("ansible_facts['user_uid']", export["ic_panel_uid"])
 
 
 class TestThePanelLua(TransactionCase):

@@ -32,12 +32,12 @@
   gather_facts: true
 
   vars:
-    ic_central_dir: "{{ ansible_env.HOME }}/observability-central"
+    ic_central_dir: "{{ ansible_facts['env']['HOME'] }}/observability-central"
     # The WHOLE access-control document — every account, not just the new
     # ones. It replaces the file, so a partial list would revoke everyone
     # missing from it.
     ic_vmauth_config: ""
-    ic_bridge_ip: "{{ ansible_docker0.ipv4.address | default('172.17.0.1') }}"
+    ic_bridge_ip: "{{ ansible_facts['docker0']['ipv4']['address'] | default('172.17.0.1') }}"
     ic_gateway_bind: "{{ ic_bridge_ip }}:8428"
 
   tasks:

@@ -16,7 +16,7 @@
   gather_facts: true
 
   vars:
-    whitelist_dir: "{{ ansible_env.HOME }}/globalwhitelist"
+    whitelist_dir: "{{ ansible_facts['env']['HOME'] }}/globalwhitelist"
     whitelist_project: globalwhitelist
 
   tasks:
