@@ -434,6 +434,8 @@ instant_copy_fell_back() {
     clone="$(line_of "/var/lib/postgresql/data copy")"
     [ "$(awk -v n="$clone" 'NR > n && $0 == "docker volume rm ic_boot_42"' "$CALLS" | wc -l)" -ge 4 ]
     [ "$(grep -cx 'sleep 1' "$CALLS")" -ge 3 ]
+    # Docker's complaint on each try is not the job's log.
+    [[ "$output" != *"volume is in use"* ]]
 }
 
 @test "boot-test fails when the volume of a failed instant copy is never released" {
@@ -444,6 +446,8 @@ instant_copy_fell_back() {
     # Ten seconds, one try a second, and the first.
     clone="$(line_of "/var/lib/postgresql/data copy")"
     [ "$(awk -v n="$clone" 'NR > n && $0 == "docker volume rm ic_boot_42"' "$CALLS" | wc -l)" -ge 11 ]
+    # Docker's reason, once: from the last try, not from every one.
+    [ "$(grep -c "volume is in use" <<< "$output")" -eq 1 ]
     [[ "$(cat "$CALLS")" != *"pg_basebackup"* ]]
     [[ "$(cat "$CALLS")" == *"compose start db odoo smtp"* ]]
 }
@@ -457,6 +461,45 @@ instant_copy_fell_back() {
 @test "boot-test takes the full copy when the clone's WAL and label cannot be written" {
     STUB_REFLINK=1 STUB_FINISH_RC=1 run bash "$SCRIPT" boot-test "$DIR" 42 myproj odoo 17 prod
     instant_copy_fell_back "the clone's WAL and backup_label could not be written"
+}
+
+@test "boot-test cuts a finish that hangs, ends the session that holds the WAL and takes the full copy" {
+    # While the finish runs, the slot keeps the live database's WAL: it is
+    # bounded as the clone is, and past it the session and its slot end.
+    cat > "$TMP/bin/timeout" <<'STUB'
+#!/usr/bin/env bash
+echo "timeout $*" >> "$CALLS"
+case "$*" in *" finish "*) exit 124 ;; esac
+while [ "${1#-}" != "$1" ]; do shift; done
+shift
+exec "$@"
+STUB
+    chmod +x "$TMP/bin/timeout"
+    STUB_REFLINK=1 run bash "$SCRIPT" boot-test "$DIR" 42 myproj odoo 17 prod
+    instant_copy_fell_back "the clone's WAL and backup_label took more than 120 s"
+    cut="$(line_of "timeout --kill-after=10 120 docker run --rm --init --network none --name ic_boot_copy_42 ")"
+    [ -n "$cut" ]
+    [ -n "$(sed -n "${cut}"',$p' "$CALLS" | grep -F "/var/lib/postgresql/data finish ")" ]
+    ended="$(line_after "$cut" "application_name = 'ic_boot_copy_42'")"
+    gone="$(line_after "$cut" "rm -f ic_boot_copy_42 ic_boot_pg_42")"
+    basebackup="$(line_of "--entrypoint pg_basebackup")"
+    [ -n "$ended" ]
+    [ -n "$gone" ]
+    [ "$ended" -lt "$basebackup" ]
+    [ "$gone" -lt "$basebackup" ]
+    # Never opened: no throwaway PG on the clone.
+    [[ "$(cat "$CALLS")" != *"run -d --name ic_boot_pg_42 --network none"* ]]
+}
+
+@test "boot-test refuses a slot name PostgreSQL would not take, before any session" {
+    STUB_REFLINK=1 run bash "$SCRIPT" boot-test "$DIR" Ab1 myproj odoo 17 prod
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"WARNING: the instant copy failed: the replication slot's name ic_boot_copy_Ab1 is not one PostgreSQL takes; taking the full copy instead"* ]]
+    calls="$(cat "$CALLS")"
+    [[ "$calls" != *"PGAPPNAME"* ]]
+    [[ "$calls" != *"session "* ]]
+    [[ "$calls" != *"/var/lib/postgresql/data copy"* ]]
+    [[ "$calls" == *"--entrypoint pg_basebackup"* ]]
 }
 
 @test "boot-test takes the full copy when the throwaway PG does not open the clone" {
