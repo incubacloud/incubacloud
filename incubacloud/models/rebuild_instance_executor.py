@@ -75,6 +75,15 @@ BOOT_TEST_SKIPPED_ALERT = "boot_test_skipped"
 #: What ``rebuild.sh boot-test`` writes before the reason it stopped the
 #: test for (no room, no time): the job's error is that reason.
 _BOOT_TEST_STOPPED_MARK = "boot test stopped: "
+#: The system parameter that says how the boot test copies the database
+#: (#91 phase 1, Fable's review of 30-nov-2026): ``auto``, the default, takes
+#: the instant copy (``cp --reflink`` inside a base backup) where Docker's
+#: disk can clone files and the full copy (pg_basebackup) elsewhere;
+#: ``full`` always takes the full copy. It is the production kill switch of
+#: the instant copy, and the way a QA on XFS tests what ext4 hosts do.
+BOOT_TEST_COPY_PARAM = "incubacloud.boot_test_copy"
+#: Its values, as ``rebuild.sh boot-test`` takes them.
+BOOT_TEST_COPY_MODES = ("auto", "full")
 
 
 class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
@@ -373,6 +382,7 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
                             inst.postgres_version or "17",
                             inst.postgres_dbname or "prod",
                             BOOT_TEST_CAP_S,
+                            self._boot_test_copy(),
                         ],
                     ),
                     {
@@ -552,6 +562,29 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
             for label, data in results.items()
             if data.get("exit_status", 1) != 0 and label not in ignored
         ]
+
+    def _boot_test_copy(self):
+        """Return how the boot test copies the database, ``auto`` or ``full``.
+
+        Read from the system parameter ``BOOT_TEST_COPY_PARAM``; unset or
+        empty is ``auto``. Any other value is taken for ``full``, said in
+        the job's log: whoever set it meant to change the default, and the
+        full copy is the one every host can take.
+
+        :return: one of ``BOOT_TEST_COPY_MODES``
+        :rtype: str
+        """
+        raw = self.env["ir.config_parameter"].sudo().get_param(
+            BOOT_TEST_COPY_PARAM, "",
+        )
+        mode = (raw or "").strip().lower() or "auto"
+        if mode not in BOOT_TEST_COPY_MODES:
+            self._sys(
+                f"⚠ The system parameter {BOOT_TEST_COPY_PARAM} is {raw!r},"
+                " neither auto nor full: the boot test takes the full copy."
+            )
+            mode = "full"
+        return mode
 
     @staticmethod
     def _boot_test_stop_reason(results):
