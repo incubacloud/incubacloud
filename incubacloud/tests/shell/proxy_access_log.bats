@@ -168,14 +168,14 @@ STUB
 
 # An unattended upgrade holding dpkg's lock fails an apt run at once
 # (full_setup_install.sh, 28-nov-2026).
-@test "installing logrotate waits up to 600 s for dpkg's lock" {
+@test "installing logrotate waits up to 300 s for dpkg's lock" {
     rm "$TMP/bin/logrotate"
     for tool in bash cat cp chmod dirname env id mkdir mktemp rm; do
         ln -s "$(command -v "$tool")" "$TMP/bin/$tool"
     done
     run env PATH="$TMP/bin" "$SCRIPT" install
     [ "$status" -eq 0 ]
-    grep -q "apt-get install -y -qq logrotate -o DPkg::Lock::Timeout=600$" "$CALLS"
+    grep -q "apt-get install -y -qq logrotate -o DPkg::Lock::Timeout=300$" "$CALLS"
 }
 
 @test "an unknown operation fails" {

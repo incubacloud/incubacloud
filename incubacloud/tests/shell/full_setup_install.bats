@@ -51,9 +51,15 @@ echo "systemctl $*" >> "$TMP/systemctl_calls"'
     _stub fuser 'exit 1'
     _stub groups 'echo "cloud docker"'
     _stub sleep 'echo "sleep $*" >> "$TMP/sleep_calls"'
-    # The script reads its waits on the clock ($SECONDS). In every bash the
-    # test starts this function stands for sleep: it moves that clock on by
-    # the whole seconds it is asked for instead of waiting them.
+    # The script reads its waits on the clock ($SECONDS), and the test owns
+    # that clock: BASH_ENV unsets SECONDS in every bash the test starts and
+    # sets it to 0, which makes it a plain variable that real time does not
+    # move, and this function, standing for sleep there, moves it on by the
+    # whole seconds it is asked for instead of waiting them. Moved by sleep
+    # alone, bash kept adding real seconds on top, and on a loaded runner
+    # the waits ran out one sleep early.
+    printf 'unset SECONDS\nSECONDS=0\n' > "$TMP/frozen-clock"
+    export BASH_ENV="$TMP/frozen-clock"
     sleep() {
         echo "sleep $*" >> "$TMP/sleep_calls"
         local s="${1%%.*}"
@@ -535,32 +541,58 @@ exit 0'
 
 # Run attached to the panel's request (detached_step.sh answered 78 or 79),
 # the install ends with the request, at its limit_time_real (900 s on
-# Odoo.sh): the panel passes waits that end before it.
-@test "the panel's IC_APT_UPGRADE_WAIT shortens the wait for the upgrade" {
+# Odoo.sh): the panel passes one budget for all its waits for apt, so the
+# installs keep the rest.
+@test "the panel's IC_APT_WAIT_BUDGET bounds the wait for the upgrade, and apt's after it" {
     _upgrade_runs_for 100000
-    IC_APT_UPGRADE_WAIT=180 run bash "$SCRIPT"
+    _stub apt-get 'cat "$IC_APT_CONF_DIR"/* 2>/dev/null | tr -d "\n" >> "$APT_CALLS"; echo " | $*" >> "$APT_CALLS"'
+    IC_APT_WAIT_BUDGET=180 run bash "$SCRIPT"
     [ "$status" -eq 0 ]
     [[ "$output" =~ of\ 180\ s\) ]]
     [[ "$output" == *"still running after 180 s"* ]]
+    [[ "$output" == *"waits up to 0 s"* ]]
     [ "$(wc -l < "$TMP/sleep_calls")" -eq 18 ]
 }
 
-@test "the panel's IC_APT_LOCK_TIMEOUT shortens apt's wait for the locks" {
-    _stub apt-get 'cat "$IC_APT_CONF_DIR"/* >> "$APT_CALLS" 2>/dev/null
-case "$*" in update*) echo "E: Could not get lock /var/lib/apt/lists/lock." >&2; exit 100;; esac
+@test "each wait for apt takes only what is left of the budget" {
+    # 60 s for the upgrade, 30 s for the lists' lock: 90 s of 180 left
+    # for dpkg's lock when the PostgreSQL client is installed.
+    _upgrade_runs_for 6
+    rm "$TMP/bin/psql"
+    _stub apt-get 'case "$*" in update*)
+    n=$(( $(cat "$TMP/updates" 2>/dev/null || echo 0) + 1 ))
+    echo "$n" > "$TMP/updates"
+    if [ "$n" -le 3 ]; then echo "E: Could not get lock /var/lib/apt/lists/lock." >&2; exit 100; fi;;
+esac
+cat "$IC_APT_CONF_DIR"/* 2>/dev/null | tr -d "\n" >> "$APT_CALLS"; echo " | $*" >> "$APT_CALLS"'
+    IC_APT_WAIT_BUDGET=180 PATH="$(_path_without psql)" run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ "$(wc -l < "$TMP/sleep_calls")" -eq 9 ]
+    grep -qx 'DPkg::Lock::Timeout "90"; | install -y -qq postgresql-client' "$APT_CALLS"
+}
+
+@test "an update's wait for the lists' lock ends with the budget" {
+    _stub apt-get 'case "$*" in update*) echo "E: Could not get lock /var/lib/apt/lists/lock." >&2; exit 100;; esac
 exit 0'
-    IC_APT_LOCK_TIMEOUT=180 run bash "$SCRIPT"
+    IC_APT_WAIT_BUDGET=180 run bash "$SCRIPT"
     [ "$status" -ne 0 ]
-    grep -qx 'DPkg::Lock::Timeout "180";' "$APT_CALLS"
+    [[ "$output" == *"apt-get update failed"* ]]
     [ "$(wc -l < "$TMP/sleep_calls")" -eq 18 ]
 }
 
-@test "waits that are not a number of seconds keep the script's own" {
+@test "a budget that is not a number of seconds keeps the script's own waits" {
     _upgrade_runs_for 100000
-    IC_APT_UPGRADE_WAIT=soon IC_APT_LOCK_TIMEOUT=-1 run bash "$SCRIPT"
+    IC_APT_WAIT_BUDGET=soon run bash "$SCRIPT"
     [ "$status" -eq 0 ]
     [[ "$output" == *"still running after 2400 s"* ]]
     [[ "$output" == *"waits up to 1800 s"* ]]
+}
+
+@test "an unattended-upgrade run by the plural name that links to it counts" {
+    _processes "/usr/bin/python3 /usr/bin/unattended-upgrades --verbose"
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ "$(wc -l < "$TMP/sleep_calls")" -eq 1 ]
 }
 
 # An apt-daily run that starts in the middle of the setup holds the lists'
@@ -606,4 +638,25 @@ SH'
     [ "$status" -ne 0 ]
     [ "$(cat "$TMP/docker_runs")" -eq 181 ]
     [[ "$output" == *"Docker install failed"* ]]
+}
+
+@test "Docker's installer's wait for the lists' lock ends with the budget" {
+    _docker_installer 100000 "Could not get lock /var/lib/apt/lists/lock."
+    IC_APT_WAIT_BUDGET=60 PATH="$(_path_without docker)" run bash "$SCRIPT"
+    [ "$status" -ne 0 ]
+    [ "$(cat "$TMP/docker_runs")" -eq 7 ]
+    [[ "$output" == *"Docker install failed"* ]]
+}
+
+# A cap or a cut request ends the script with a signal while Docker's
+# installer runs: its output's temporary file goes with the lock's drop-in.
+@test "a run killed while Docker's installer runs leaves no temporary file" {
+    rm "$TMP/bin/docker"
+    mkdir -p "$TMP/tmpdir"
+    # get.docker.com, as sh reads it: it ends the script that runs it.
+    _stub curl 'echo "kill -TERM \$PPID; exit 100"'
+    TMPDIR="$TMP/tmpdir" PATH="$(_path_without docker)" run bash "$SCRIPT"
+    [ "$status" -eq 143 ]
+    [ -z "$(ls -A "$TMP/tmpdir")" ]
+    [ -z "$(ls -A "$IC_APT_CONF_DIR")" ]
 }

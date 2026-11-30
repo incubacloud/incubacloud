@@ -9,9 +9,9 @@ other steps are short and stay attached, with the options they had.
 
 A server that lacks a tool the script needs (79) runs the step attached,
 as before, and the job log says why. Attached, the request cuts it at
-``limit_time_real``: the install then waits for apt no longer than
-``ATTACHED_APT_WAIT_SHARE`` of what a step in the request may take
-(30-nov-2026). What the closing hooks read that
+``limit_time_real``: the install's waits for apt then take, all together,
+no more than ``ATTACHED_APT_WAIT_SHARE`` of what a step in the request may
+take (30-nov-2026). What the closing hooks read that
 ``before_execute`` set (the certificates retired from the store) is kept
 for an attempt that takes the job up after a park.
 """
@@ -105,9 +105,9 @@ class TestFullSetupInstallsItsToolsApart(_FullSetupCase):
 
     def test_attached_its_waits_for_apt_end_before_the_request(self):
         """Run in the request, the install's waits for the upgrade and for
-        apt's locks are half of what a step there may take each (0.4 ×
-        ``limit_time_real``), not the 2400 s and 1800 s it has apart: 180 s
-        on Odoo.sh's 900, 240 s with our production's 1200."""
+        apt's locks share one budget, half of what a step there may take
+        (0.4 × ``limit_time_real``): 180 s on Odoo.sh's 900, 240 s with our
+        production's 1200. Apart, the script's own waits hold."""
         for limit, wait in ((900, 180), (1200, 240)):
             with self.subTest(limit=limit):
                 self._limit(limit)
@@ -117,8 +117,7 @@ class TestFullSetupInstallsItsToolsApart(_FullSetupCase):
                 )
                 attached = opts["attached_command"]
                 self.assertTrue(opts["detached"])
-                self.assertIn(f"IC_APT_UPGRADE_WAIT={wait} ", attached)
-                self.assertIn(f"IC_APT_LOCK_TIMEOUT={wait} ", attached)
+                self.assertIn(f"IC_APT_WAIT_BUDGET={wait} ", attached)
                 self.assertTrue(attached.endswith(command), attached)
                 self.assertNotIn("IC_APT_", command)
 
@@ -131,7 +130,7 @@ class TestFullSetupInstallsItsToolsApart(_FullSetupCase):
         install = next(item[2] for item in plan if item[0] == _INSTALL)[
             "attached_command"
         ]
-        self.assertIn("IC_APT_UPGRADE_WAIT=180 ", install)
+        self.assertIn("IC_APT_WAIT_BUDGET=180 ", install)
 
         async def _run(command, timeout=3600):
             """The server's answers: 79 to the start, nothing else."""
