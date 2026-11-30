@@ -331,5 +331,5 @@ class TestTheTeardownRemovesIt(TransactionCase):
         self.assertEqual(block["when"], "ic_shared_guard.stat.exists")
         self.assertIn("rescue", block)
         task = block["block"][0]
-        self.assertEqual(task["become"], "{{ ansible_user_id != 'root' }}")
+        self.assertEqual(task["become"], "{{ ansible_facts['user_id'] != 'root' }}")
         self.assertIn("shared_guard.sh uninstall", task["ansible.builtin.command"]["cmd"])

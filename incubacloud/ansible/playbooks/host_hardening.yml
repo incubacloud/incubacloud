@@ -55,18 +55,18 @@
       ansible.builtin.assert:
         that:
           - >-
-            (ansible_distribution == 'Ubuntu'
-             and ansible_distribution_version in supported_ubuntu)
-            or (ansible_distribution == 'Debian'
-                and ansible_distribution_major_version | int >= debian_min_major)
+            (ansible_facts['distribution'] == 'Ubuntu'
+             and ansible_facts['distribution_version'] in supported_ubuntu)
+            or (ansible_facts['distribution'] == 'Debian'
+                and ansible_facts['distribution_major_version'] | int >= debian_min_major)
         fail_msg: >-
           Hardening only supports Ubuntu {{ supported_ubuntu | join('/') }} and
           Debian {{ debian_min_major }}+. Detected:
-          {{ ansible_distribution }} {{ ansible_distribution_version }}.
+          {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}.
           Open a request to add support for your OS.
         success_msg: >-
-          OS supported: {{ ansible_distribution }}
-          {{ ansible_distribution_version }}
+          OS supported: {{ ansible_facts['distribution'] }}
+          {{ ansible_facts['distribution_version'] }}
       become: false
 
     - name: "Preflight: probe passwordless sudo (non-root connection)"
