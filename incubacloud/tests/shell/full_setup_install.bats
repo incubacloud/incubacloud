@@ -580,6 +580,63 @@ exit 0'
     [ "$(wc -l < "$TMP/sleep_calls")" -eq 18 ]
 }
 
+# The upgrade's 60 s come out of the budget before the update starts: the
+# update's retries get the 120 s that are left, not the 180 s of the whole.
+@test "an update's retries stop when the shared budget is spent, after the upgrade took its part" {
+    # 6 checks 10 s apart (60 s), then the lists' lock is held for good:
+    # 120 s of retries, 12 sleeps.
+    _upgrade_runs_for 6
+    _stub apt-get 'case "$*" in update*) echo "E: Could not get lock /var/lib/apt/lists/lock." >&2; exit 100;; esac
+exit 0'
+    IC_APT_WAIT_BUDGET=180 run bash "$SCRIPT"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"apt-get update failed"* ]]
+    [ "$(wc -l < "$TMP/sleep_calls")" -eq 18 ]
+}
+
+# Docker's installer reads what is left of the budget in the drop-in, which
+# is written again before each of its runs.
+@test "Docker's installer's retries stop when the shared budget is spent, and it sees the drop-in shrink" {
+    _upgrade_runs_for 6
+    rm "$TMP/bin/docker"
+    # get.docker.com, as sh reads it: it says what the drop-in reads at its
+    # start, and the lists are locked for good.
+    printf '%s\n' 'cat "$IC_APT_CONF_DIR"/* 2>/dev/null | tr -d "\n" >> "$TMP/docker_conf"; echo >> "$TMP/docker_conf"' \
+        'echo "E: Could not get lock /var/lib/apt/lists/lock." >&2; exit 100' > "$TMP/installer.sh"
+    _stub curl 'cat "$TMP/installer.sh"'
+    IC_APT_WAIT_BUDGET=180 PATH="$(_path_without docker)" run bash "$SCRIPT"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"Docker install failed"* ]]
+    # 60 s for the upgrade, then 120 s of retries: 13 runs, 12 sleeps.
+    [ "$(wc -l < "$TMP/sleep_calls")" -eq 18 ]
+    [ "$(wc -l < "$TMP/docker_conf")" -eq 13 ]
+    [ "$(sed -n 1p "$TMP/docker_conf")" = 'DPkg::Lock::Timeout "120";' ]
+    [ "$(sed -n 2p "$TMP/docker_conf")" = 'DPkg::Lock::Timeout "110";' ]
+    [ "$(sed -n 13p "$TMP/docker_conf")" = 'DPkg::Lock::Timeout "0";' ]
+}
+
+# A budget larger than any wait does not lift the waits' own limits: the
+# upgrade's 2400 s and the lock's 1800 s.
+@test "a budget larger than the waits' own limits leaves them as they are" {
+    _upgrade_runs_for 100000
+    rm "$TMP/bin/psql"
+    _stub apt-get 'cat "$IC_APT_CONF_DIR"/* 2>/dev/null | tr -d "\n" >> "$APT_CALLS"; echo " | $*" >> "$APT_CALLS"'
+    # A wait that ignores its limit would go on for 100000 s of checks: the
+    # clock past 2500 s ends the run instead.
+    sleep() {
+        echo "sleep $*" >> "$TMP/sleep_calls"
+        SECONDS=$((SECONDS + ${1%%.*}))
+        [ "$SECONDS" -lt 2500 ] || exit 99
+    }
+    export -f sleep
+    IC_APT_WAIT_BUDGET=100000 PATH="$(_path_without psql)" run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"still running after 2400 s"* ]]
+    [ "$(wc -l < "$TMP/sleep_calls")" -eq 240 ]
+    grep -qx 'DPkg::Lock::Timeout "1800"; | install -y -qq postgresql-client' "$APT_CALLS"
+    ! grep -v '^DPkg::Lock::Timeout "1800"; | ' "$APT_CALLS"
+}
+
 @test "a budget that is not a number of seconds keeps the script's own waits" {
     _upgrade_runs_for 100000
     IC_APT_WAIT_BUDGET=soon run bash "$SCRIPT"
