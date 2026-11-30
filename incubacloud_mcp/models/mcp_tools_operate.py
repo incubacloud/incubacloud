@@ -467,7 +467,9 @@ TOOLS = (
     ),
     ToolSpec(
         "dismiss_alerts",
-        "Dismiss one alert (alert_id) or every alert the user sees (all=true).",
+        "Dismiss one alert (alert_id) or every alert the user sees (all=true). "
+        "With all=true, orphan VM alerts (vps_orphan_vm) are kept; only a "
+        "manager dismisses one, by alert_id.",
         _CONSULTANT,
         obj(
             {

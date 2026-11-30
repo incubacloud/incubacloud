@@ -5,12 +5,20 @@ import { rpc } from "@web/core/network/rpc";
 import { _t } from "@web/core/l10n/translation";
 import { announceJob } from "../../utils/job_queue";
 import { parseUTC, userLocale } from "../../utils/dates";
+import { confirmVia } from "../../utils/use_confirm";
+import { IcConfirmDialog } from "../ic_confirm_dialog/ic_confirm_dialog";
 import { IcModal } from "../ic_modal/ic_modal";
 import { IcPager } from "../ic_pager/ic_pager";
 
+/**
+ * Code of the alert a server left at the provider raises after a failed
+ * VPS order. Closing it says the server is gone, so the panel asks first.
+ */
+export const ORPHAN_VM_ALERT_CODE = "vps_orphan_vm";
+
 export class AlertHistory extends Component {
     static template = "incubacloud.AlertHistory";
-    static components = { IcModal, IcPager };
+    static components = { IcConfirmDialog, IcModal, IcPager };
     static props = {
         embedded: { type: Boolean, optional: true },
         // An alert to bring into view and open, once the list is loaded.
@@ -29,6 +37,7 @@ export class AlertHistory extends Component {
             resolveModal: null,      // { alert, choices: { [pkgName]: chosen_spec } }
             addonConflictModal: null, // { alert }
             dismissAllModal: false,  // bulk-dismiss confirmation
+            confirmDialog: null,     // the SPA's confirm dialog (confirmVia)
             expanded: {},            // { [alertId]: bool } — controls payload reveal
             focusedId: null,         // the alert asked for (focusAlertId), highlighted
         });
@@ -255,8 +264,44 @@ export class AlertHistory extends Component {
         await this.loadAlerts();
     }
 
+    /**
+     * Dismiss one alert for all users, then reload.
+     *
+     * An orphan VM alert asks first: closing it releases the order's
+     * project, and nothing releases the server left at the provider.
+     * An answer ``{ok: false, error}`` (the alert is not found, or the
+     * user may not close it) or a failed call shows as an error toast.
+     *
+     * @param {Object} alert alert entry from ``get_alert_history``
+     * @returns {Promise<void>} when the alert is dismissed or the
+     *   dismissal is refused or cancelled
+     */
     async dismissAlert(alert) {
-        await rpc("/cloud/dismiss_alert", { alert_id: alert.id });
+        if (alert.code === ORPHAN_VM_ALERT_CODE) {
+            const ok = await confirmVia(this.state, {
+                title: _t("Dismiss orphan VM alert"),
+                message: _t(
+                    "First check at the provider that this server is gone: " +
+                    "once closed, the request no longer holds its project, " +
+                    "and nothing here will release that server.",
+                ),
+                confirmLabel: _t("Dismiss"),
+                isDanger: true,
+            });
+            if (!ok) {
+                return;
+            }
+        }
+        try {
+            const res = await rpc("/cloud/dismiss_alert", { alert_id: alert.id });
+            if (res && res.ok === false) {
+                this.env.toast?.error(
+                    res.error || _t("Failed to dismiss the alert"),
+                );
+            }
+        } catch (_e) {
+            this.env.toast?.error(_t("Failed to dismiss the alert"));
+        }
         await this.loadAlerts();
     }
 

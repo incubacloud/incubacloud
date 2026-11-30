@@ -468,7 +468,7 @@ class AssistantTools(models.AbstractModel):
             # Every alert the user sees: production's too, unnamed here.
             return self.env._(
                 "Dismiss every alert you see in the panel, those of production "
-                "instances included."
+                "instances included. Orphan VM alerts are kept."
             )
         if spec.name == "clear_staging_mailbox":
             instance = self._readable("cloud.instance", args.get("instance_id"))

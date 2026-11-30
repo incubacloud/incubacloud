@@ -505,10 +505,10 @@ msgstr "Desarrollador"
 #: code:addons/incubacloud_assistant/models/assistant_tools.py:0
 msgid ""
 "Dismiss every alert you see in the panel, those of production instances "
-"included."
+"included. Orphan VM alerts are kept."
 msgstr ""
 "Descartar todas las alertas que usted ve en el panel, incluidas las de las "
-"instancias de producción."
+"instancias de producción. Las alertas de VM huérfana se conservan."
 
 #. module: incubacloud_assistant
 #: model:ir.model.fields,field_description:incubacloud_assistant.field_cloud_job__display_name

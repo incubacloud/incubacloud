@@ -247,7 +247,9 @@ class TestAssistantTools(AssistantMixin, TransactionCase):
         """Every alert the user sees may be production's: a card says so."""
         Tools = self.env["incubacloud.assistant.tools"].with_user(self.consultant)
         spec = self.env["incubacloud.mcp.catalog"]._spec("dismiss_alerts")
-        self.assertIn("production", Tools._extra_confirmation(spec, {"all": True}))
+        card = Tools._extra_confirmation(spec, {"all": True})
+        self.assertIn("production", card)
+        self.assertIn("Orphan VM alerts are kept", card)
         self.assertIsNone(Tools._extra_confirmation(spec, {}))
 
     def test_a_project_or_instance_out_of_reach_is_never_described(self):
