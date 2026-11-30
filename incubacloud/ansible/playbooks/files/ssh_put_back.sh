@@ -7,9 +7,10 @@
 # own sshd drop-in under both its names, the ssh.socket drop-in directory,
 # and a ``units`` file with one "<unit> <is-enabled> <is-active>" line for
 # ssh.socket and for ssh.service. The kept files go back, the ones the run
-# added go, and each unit is enabled and started as it was: the service
-# is stopped before the socket restarts, since systemd does not start a
-# socket while its service runs.
+# added go, and each unit is enabled and started as it was: the socket
+# and then the service are stopped before the socket starts again, since
+# systemd does not start a socket while its service runs, and a login the
+# socket took in between would start the service again.
 #
 # Run by the play's rescue, and by the timer the play arms on the host,
 # which does the same when the play's own connection is lost on the way:
@@ -52,6 +53,7 @@ for unit in ssh.socket ssh.service; do
     esac
 done
 if [ "$(state ssh.socket 3)" = active ]; then
+    systemctl stop ssh.socket
     systemctl stop ssh.service
     systemctl restart ssh.socket
 else

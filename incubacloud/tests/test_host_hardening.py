@@ -339,6 +339,34 @@ class TestHardeningPreflight(TransactionCase):
                    for t in b["block"])
         )
 
+    def test_no_login_starts_sshd_before_the_socket_restarts(self):
+        """On a host already on its socket, a login the socket takes
+        starts ssh.service, and systemd then refuses to start the socket:
+        a re-run of the hardening of a Debian 13 server failed so (QA of
+        30-nov-2026). The socket stops first, then the service, and only
+        then does the socket start on the rotated port."""
+        block = self._ssh_block()["block"]
+        names = [t["name"] for t in block]
+        socket_stop = block[names.index(
+            "Stop the ssh socket so that no login starts sshd meanwhile")]
+        service_stop = block[names.index(
+            "Stop the standalone sshd before the socket takes the port")]
+        restart = block[names.index(
+            "Enable and (re)start the ssh socket on the rotated port")]
+        self.assertEqual(
+            socket_stop["ansible.builtin.systemd_service"],
+            {"name": "ssh.socket", "state": "stopped"},
+        )
+        self.assertEqual(
+            service_stop["ansible.builtin.systemd_service"],
+            {"name": "ssh.service", "state": "stopped"},
+        )
+        self.assertEqual(restart["ansible.builtin.systemd_service"]["name"], "ssh.socket")
+        self.assertLess(names.index(socket_stop["name"]), names.index(service_stop["name"]))
+        self.assertLess(names.index(service_stop["name"]), names.index(restart["name"]))
+        # Only where the distro ships the socket, as the restart.
+        self.assertEqual(socket_stop["when"], restart["when"])
+
     def test_the_rescue_waits_on_the_port_sshd_had(self):
         """A host of the customer's may be reached through a port forward:
         the rescue waits on the port ``sshd -T`` gave when the
