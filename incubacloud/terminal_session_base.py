@@ -44,6 +44,14 @@ SESSION_TIMEOUT = 120
 # host in the same region, not a long poll.
 MAX_OUTPUT_WAIT = 0.5
 
+# How long a connection refused by the server is retried, in seconds, and
+# the pause between tries. Right after a restore, rebuild or start the
+# panel shows the server ready while its sshd is not listening yet; the
+# first connect is refused for a short while. Only a refusal is retried:
+# a failed login, an unverifiable host key or any other error is final.
+CONNECT_RETRY_WINDOW = 75
+CONNECT_RETRY_INTERVAL = 3
+
 # How many pages' numbering of the input a session remembers to tell a
 # resent batch from a new one: the most recent ones.
 MAX_INPUT_STREAMS = 8
@@ -111,6 +119,7 @@ class BaseTerminalSession:
         self._process = None
         self._closed = False
         self._connected = False
+        self._waiting = False  # connect refused, being retried
         self._error = None
         self._close_reason = None  # 'timeout' | None (user/eof)
         # Inactivity is tracked only by user input, not server output,
@@ -138,6 +147,11 @@ class BaseTerminalSession:
     def connected(self):
         """True once the PTY process is open."""
         return self._connected
+
+    @property
+    def waiting(self):
+        """True while the server refuses the connection and it is retried."""
+        return self._waiting
 
     @property
     def closed(self):
@@ -253,12 +267,45 @@ class BaseTerminalSession:
             with suppress(Exception):
                 self._loop.close()
 
+    async def _connect(self, connect_kw):
+        """Connect over SSH, retrying while the server refuses.
+
+        A refusal (``ConnectionRefusedError``) means nothing listens on
+        the port yet, as in the seconds after a server is restored or
+        started: it is retried every ``CONNECT_RETRY_INTERVAL`` seconds
+        for up to ``CONNECT_RETRY_WINDOW``, with ``waiting`` true so the
+        page can say so. Any other error, and a refusal past the window,
+        is raised as it came; so is a close by the user (it stops the
+        retries and the connection is not attempted again).
+
+        :param dict connect_kw: the arguments of ``asyncssh.connect``.
+        :return: the open ``SSHClientConnection``.
+        """
+        deadline = time.monotonic() + CONNECT_RETRY_WINDOW
+        try:
+            while True:
+                try:
+                    return await asyncssh.connect(**connect_kw)
+                except ConnectionRefusedError:
+                    if self._closed or time.monotonic() >= deadline:
+                        raise
+                    self._waiting = True
+                    await asyncio.sleep(CONNECT_RETRY_INTERVAL)
+        finally:
+            self._waiting = False
+
     async def _async_run(self):
         """Connect over SSH, open the PTY via the hook, then pump I/O."""
         connect_kw = dict(self._ssh_connect_kwargs)
         connect_kw['keepalive_interval'] = 30
 
-        async with asyncssh.connect(**connect_kw) as conn:
+        try:
+            conn = await self._connect(connect_kw)
+        except ConnectionRefusedError:
+            if self._closed:
+                return  # the user gave up while it waited
+            raise
+        async with conn:
             process = await self._open_process(conn)
             self._process = process
             self._connected = True

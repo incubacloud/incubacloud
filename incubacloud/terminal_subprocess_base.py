@@ -191,13 +191,14 @@ class _Handler(BaseHTTPRequestHandler):
         s = _SESSION
         if s is None:
             self._write_json(200, {
-                "ok": True, "connected": False, "closed": True,
+                "ok": True, "connected": False, "waiting": False, "closed": True,
                 "close_reason": "gone", "error": None, "idle_seconds": 0,
             })
             return
         self._write_json(200, {
             "ok": True,
             "connected": s.connected,
+            "waiting": s.waiting,
             "closed": s.closed,
             "close_reason": s.close_reason,
             "error": s.error,
@@ -231,6 +232,7 @@ class _Handler(BaseHTTPRequestHandler):
                 for seq, data in chunks
             ],
             "connected": s.connected,
+            "waiting": s.waiting,
             "closed": s.closed,
             "close_reason": s.close_reason,
             "error": s.error,

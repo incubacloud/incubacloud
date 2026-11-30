@@ -35,6 +35,7 @@ import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
 from types import SimpleNamespace
+from unittest import mock
 from unittest.mock import AsyncMock, MagicMock
 
 import asyncssh
@@ -185,6 +186,138 @@ class TestPumpEndsWithTheShell(BaseCase):
         self.assertEqual(s._output_buffer, [(1, b'exit\r\n')])
 
 
+class TestConnectRetryOnRefusal(BaseCase):
+    """A server whose SSH still refuses is waited for, for a while.
+
+    Right after a restore, rebuild or start the panel shows the server
+    ready while sshd is not listening yet: the first connect is refused.
+    Only that is retried (and bounded); a failed login or an unverifiable
+    host key fails at once, as before.
+    """
+
+    def _session(self, window=5.0):
+        """A base session whose ``_open_process``/``_pump`` do nothing."""
+        s = session_base.BaseTerminalSession('retry', {'host': '192.0.2.1'})
+        s._open_process = AsyncMock(return_value=object())
+        s._pump = AsyncMock()
+        self._patches = [
+            mock.patch.object(session_base, 'CONNECT_RETRY_WINDOW', window),
+            mock.patch.object(session_base, 'CONNECT_RETRY_INTERVAL', 0.01),
+        ]
+        for p in self._patches:
+            p.start()
+            self.addCleanup(p.stop)
+        return s
+
+    def _connect(self, side_effect):
+        """Patch ``asyncssh.connect`` with *side_effect*; return the mock."""
+        connect = AsyncMock(side_effect=side_effect)
+        p = mock.patch.object(session_base.asyncssh, 'connect', connect)
+        p.start()
+        self.addCleanup(p.stop)
+        return connect
+
+    @staticmethod
+    def _conn():
+        """A connection the session can open and close."""
+        return MagicMock(spec=asyncssh.SSHClientConnection)
+
+    @staticmethod
+    def _refused():
+        """What the socket raises while nothing listens on the port."""
+        return ConnectionRefusedError(
+            111, "Connect call failed ('192.0.2.1', 22)")
+
+    def test_refused_twice_then_accepted_connects(self):
+        s = self._session()
+        connect = self._connect([self._refused(), self._refused(), self._conn()])
+        asyncio.run(s._async_run())
+        self.assertEqual(connect.await_count, 3)
+        self.assertTrue(s.connected)
+        self.assertIsNone(s.error)
+        self.assertFalse(s.waiting)
+
+    def test_waiting_is_reported_while_it_is_refused(self):
+        s = self._session()
+        seen = []
+
+        async def refuse_once_then_accept(**_kw):
+            seen.append(s.waiting)
+            if len(seen) == 1:
+                raise self._refused()
+            return self._conn()
+
+        self._connect(refuse_once_then_accept)
+        asyncio.run(s._async_run())
+        self.assertEqual(seen, [False, True])
+
+    def test_refused_beyond_the_window_is_an_error(self):
+        s = self._session(window=0.05)
+        connect = self._connect(self._refused())
+        with self.assertRaises(ConnectionRefusedError):
+            asyncio.run(s._async_run())
+        self.assertGreater(connect.await_count, 1)
+        self.assertFalse(s.connected)
+        self.assertFalse(s.waiting)
+
+    def test_a_failed_login_fails_at_once(self):
+        s = self._session()
+        connect = self._connect(asyncssh.PermissionDenied('denied'))
+        with self.assertRaises(asyncssh.PermissionDenied):
+            asyncio.run(s._async_run())
+        self.assertEqual(connect.await_count, 1)
+
+    def test_an_unverifiable_host_key_fails_at_once(self):
+        s = self._session()
+        connect = self._connect(asyncssh.HostKeyNotVerifiable('bad key'))
+        with self.assertRaises(asyncssh.HostKeyNotVerifiable):
+            asyncio.run(s._async_run())
+        self.assertEqual(connect.await_count, 1)
+
+    def test_another_unreachable_error_fails_at_once(self):
+        s = self._session()
+        connect = self._connect(OSError(113, 'No route to host'))
+        with self.assertRaises(OSError):
+            asyncio.run(s._async_run())
+        self.assertEqual(connect.await_count, 1)
+
+    def test_closing_while_waiting_stops_the_retries(self):
+        s = self._session(window=60)
+        s.close()
+        connect = self._connect(self._refused())
+        asyncio.run(s._async_run())
+        self.assertEqual(connect.await_count, 1)
+        self.assertFalse(s.connected)
+
+    def test_the_state_and_output_answers_carry_waiting(self):
+        fake = MagicMock(spec=session_base.BaseTerminalSession)
+        fake.connected = False
+        fake.waiting = True
+        fake.closed = False
+        fake.error = None
+        fake.close_reason = None
+        fake.idle_seconds.return_value = 0
+        fake.read_output.return_value = []
+        subprocess_base._SESSION = fake
+        self.addCleanup(setattr, subprocess_base, '_SESSION', None)
+        handler = subprocess_base._Handler.__new__(subprocess_base._Handler)
+        handler.path = '/output'
+        with mock.patch.object(
+            subprocess_base._Handler, '_write_json', autospec=True,
+        ) as write:
+            handler._handle_state()
+            handler._handle_output()
+        bodies = [c.args[2] for c in write.call_args_list]
+        self.assertEqual(len(bodies), 2)
+        self.assertTrue(all(b['waiting'] for b in bodies))
+
+
+    def test_the_page_says_it_is_waiting_for_the_server(self):
+        text = (Path(_CORE_DIR) / 'views' / 'terminal_client_script.xml').read_text()
+        self.assertIn('result.waiting', text)
+        self.assertIn('Waiting for the server SSH to start', text)
+
+
 class TestSessionBuffers(BaseCase):
     """What the page reads and writes, without a thread or SSH.
 
@@ -287,6 +420,7 @@ class TestSubprocessHandler(BaseCase):
         super().setUp()
         fake = MagicMock(spec=session_base.BaseTerminalSession)
         fake.connected = True
+        fake.waiting = False
         fake.closed = False
         fake.error = None
         fake.close_reason = None
