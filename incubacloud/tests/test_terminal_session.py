@@ -312,6 +312,12 @@ class TestConnectRetryOnRefusal(BaseCase):
         self.assertTrue(all(b['waiting'] for b in bodies))
 
 
+    def test_the_page_says_it_is_waiting_for_the_server(self):
+        text = (Path(_CORE_DIR) / 'views' / 'terminal_client_script.xml').read_text()
+        self.assertIn('result.waiting', text)
+        self.assertIn('Waiting for the server SSH to start', text)
+
+
 class TestSessionBuffers(BaseCase):
     """What the page reads and writes, without a thread or SSH.
 
@@ -414,6 +420,7 @@ class TestSubprocessHandler(BaseCase):
         super().setUp()
         fake = MagicMock(spec=session_base.BaseTerminalSession)
         fake.connected = True
+        fake.waiting = False
         fake.closed = False
         fake.error = None
         fake.close_reason = None

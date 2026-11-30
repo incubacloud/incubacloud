@@ -259,6 +259,15 @@
                     if (!connError) statusText.textContent = 'Connected';
                 }
 
+                // The server refuses the connection (its SSH is still
+                // starting, as just after a restore): the session retries
+                // for a while, and the bar says it is waiting.
+                if (!result.connected &amp;&amp; !result.error &amp;&amp; !result.closed &amp;&amp; !connError) {
+                    statusText.textContent = result.waiting
+                        ? 'Waiting for the server SSH to start…'
+                        : 'Establishing SSH connection…';
+                }
+
                 var wrote = false;
                 (result.chunks || []).forEach(function (chunk) {
                     if (chunk.seq &lt;= afterSeq) return;
