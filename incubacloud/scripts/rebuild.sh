@@ -569,10 +569,26 @@ case "$op" in
             pg_network="$boot_net"
             docker network create "$boot_net"
         fi
+        # ``archive_mode=off`` and ``autovacuum=off`` on the command line
+        # (2026-11-30, spike #91): the copy carries the production
+        # ``postgresql.auto.conf``, so the throwaway would start with
+        # ``archive_mode=on`` and, with PITR, ``archive_command='/opt/walg/
+        # archive %f'`` — a path this container does not mount. Every
+        # segment would fail to archive and stay in the copy's pg_wal for
+        # the whole test (up to BOOT_TEST_CAP_S, 6 h): a full disk on the
+        # server. The spike measured 132 failed archives in 50 s. A
+        # setting given to ``postgres -c`` overrides ``postgresql.conf``
+        # and ``postgresql.auto.conf`` (PostgreSQL docs, "Setting
+        # Parameters", 9.6 to 18), and ``archive_mode`` is read only at
+        # server start, which is exactly how this container starts, so no
+        # ``archive_command`` is needed (off ignores it; 9.6 to 18 all
+        # accept the value). ``autovacuum=off`` keeps the copy from
+        # growing under the test: +23 MiB instead of +538 MiB in 60 s.
         docker run -d --name "$pg_container" --network "$pg_network" \
             -v "$boot_volume:/var/lib/postgresql/data" \
             --user postgres --entrypoint postgres "$pg_image" \
-            -D /var/lib/postgresql/data
+            -D /var/lib/postgresql/data \
+            -c archive_mode=off -c autovacuum=off
 
         # The boot test itself: click-odoo-update against the throwaway PG
         # verifies the new image opens the DB. ``set +e`` so a boot

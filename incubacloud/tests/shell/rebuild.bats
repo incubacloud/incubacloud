@@ -179,6 +179,19 @@ YAML
     [[ "$calls" == *"rm -f ic_boot_pg_42"* ]]
 }
 
+@test "boot-test starts the throwaway PG with archiving and autovacuum off, whatever the copy carries" {
+    # The copy brings the production postgresql.auto.conf: archive_mode on
+    # and, with PITR, an archive_command the throwaway has no path for. The
+    # command line overrides that file; autovacuum off keeps the copy small.
+    for v in 9.6 13 18; do
+        : > "$CALLS"
+        run bash "$SCRIPT" boot-test "$DIR" 42 myproj odoo "$v" prod
+        [ "$status" -eq 0 ]
+        calls="$(cat "$CALLS")"
+        [[ "$calls" == *"--name ic_boot_pg_42 "*"--entrypoint postgres ghcr.io/tecnativa/postgres-autoconf:${v}-alpine -D /var/lib/postgresql/data -c archive_mode=off -c autovacuum=off"* ]]
+    done
+}
+
 @test "boot-test keeps the throwaway PG off the project network" {
     # The regression that took every instance on a host down, twice: a
     # container holding an endpoint on the project network stops docker
