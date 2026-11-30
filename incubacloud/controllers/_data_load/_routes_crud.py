@@ -12,6 +12,7 @@ import asyncssh
 from odoo import _, fields, http
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.http import request
+from odoo.tools.misc import formatLang
 
 from ...models._repo_requirements import (
     CONFLICT_RE,
@@ -2573,6 +2574,11 @@ class CrudMixin:
             has_instances=bool(host.instance_ids),
             full_setup=bool(host.traefik_deployed),
         )
+
+        def gb(value):
+            """Write *value* with one decimal, in the reader's language."""
+            return formatLang(request.env, value or 0.0, digits=1)
+
         words = {
             'no_full_setup': lambda v: _(
                 "Full Setup has not been run on this server: the deployment "
@@ -2589,16 +2595,16 @@ class CrudMixin:
             ),
             'disk': lambda v: _(
                 "Free disk %(free)s GB, about %(needed)s GB needed.",
-                free=v['free'], needed=v['needed'],
+                free=gb(v['free']), needed=gb(v['needed']),
             ),
             'ram': lambda v: _(
                 "Memory %(total)s GB, %(needed)s GB recommended.",
-                total=v['total'], needed=v['needed'],
+                total=gb(v['total']), needed=gb(v['needed']),
             ),
             'ram_free': lambda v: _(
                 "Its instances leave %(free)s GB of memory unassigned; the "
                 "central needs about %(needed)s GB.",
-                free=v['free'], needed=v['needed'],
+                free=gb(v['free']), needed=gb(v['needed']),
             ),
             'cpu': lambda v: _(
                 "%(cores)s CPU core(s), %(needed)s recommended.",
@@ -2615,7 +2621,7 @@ class CrudMixin:
             'ok': True,
             'servers': len(senders),
             'measured': sizing['measured'],
-            'disk_free_gb': host.disk_free_gb or 0.0,
+            'disk_free_gb': round(host.disk_free_gb or 0.0, 1),
             'disk_needed_gb': sizing['disk_needed_gb'],
             'ram_total_gb': host.ram_total_gb or 0.0,
             'ram_needed_gb': sizing['ram_needed_gb'],

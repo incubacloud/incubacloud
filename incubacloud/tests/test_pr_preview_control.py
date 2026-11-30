@@ -445,6 +445,13 @@ class TestPreviewOnAFullServer(_PreviewBase):
             self._clone(MIN_DISK_GB - 7)
         self.assertFalse(self.env['cloud.instance'].search([('pr_number', '=', 7)]))
 
+    def test_the_refusal_writes_the_free_disk_in_the_readers_language(self):
+        self.env['res.lang']._activate_lang('es_ES')
+        for lang, expected in (('es_ES', '1,5 GB'), ('en_US', '1.5 GB')):
+            self.prod = self.prod.with_context(lang=lang)
+            with self.assertRaisesRegex(UserError, expected):
+                self._clone(1.5)
+
     def test_a_server_with_room_gets_it(self):
         self.assertTrue(
             self._clone(MIN_DISK_GB, 8)['staging_id'],

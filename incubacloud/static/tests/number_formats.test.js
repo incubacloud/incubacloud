@@ -23,6 +23,40 @@ describe("number formats — the user's decimal separator", () => {
         expect(formatNumber(1.5, 2, 2)).toBe("1,50");
     });
 
+    test("a minimum of decimals above the maximum is held to the maximum", () => {
+        expect(formatNumber(3, 1, 3)).toBe("3.0");
+        expect(formatNumber(1.234, 2, 5)).toBe("1.23");
+        spanish();
+        expect(formatNumber(3, 1, 3)).toBe("3,0");
+    });
+
+    test("a negative zero or a value that rounds to it has no minus sign", () => {
+        expect(formatNumber(-0)).toBe("0");
+        expect(formatNumber(-0.04, 1)).toBe("0");
+        expect(formatNumber(-0, 1, 1)).toBe("0.0");
+        expect(formatNumber(-1.5, 1)).toBe("-1.5");
+        spanish();
+        expect(formatNumber(-0)).toBe("0");
+        expect(formatNumber(-0.04, 1)).toBe("0");
+        expect(formatNumber(-1.5, 1)).toBe("-1,5");
+    });
+
+    test("a missing or non-finite figure is a dash", () => {
+        for (const value of [null, undefined, "", NaN, Infinity, -Infinity, "abc"]) {
+            expect(formatNumber(value, 1)).toBe("—");
+        }
+        expect(formatNumber(0, 1)).toBe("0");
+        expect(formatNumber("2.5", 1)).toBe("2.5");
+    });
+
+    test("digits are grouped as the language does: English from four digits, Spanish from five", () => {
+        expect(formatNumber(1024)).toBe("1,024");
+        expect(formatNumber(10240)).toBe("10,240");
+        spanish();
+        expect(formatNumber(1024)).toBe("1024");
+        expect(formatNumber(10240)).toBe("10.240");
+    });
+
     test("the restore door's limit is written in GiB with the user's separator", () => {
         const comp = Object.create(InstanceDetail.prototype);
         comp.state = { restoreDialog: { limitBytes: 13.5 * 1024 ** 3 } };
