@@ -36,8 +36,10 @@ import re
 import bcrypt as _bcrypt
 
 from odoo import _, fields
+from odoo.tools import config
 
 from . import acme_store
+from ._job_server_limits import attached_step_limit_seconds
 from .abstract_executor import AbstractSSHExecutor, JobRefused
 from .cloud_host_direct import (
     DIRECT_DYNAMIC_FILE,
@@ -108,6 +110,35 @@ _DOCKER_CHECK = (
     "docker --version >/dev/null 2>&1 && docker compose version >/dev/null 2>&1",
     {"stop_on_failure": True},
 )
+
+
+#: What «Install host tools» may wait for apt in all, when it runs attached
+#: to the request (``detached_step.sh`` answered 78 or 79), as a share of
+#: what a step in the request may take (``attached_step_limit_seconds``,
+#: 0.4 × ``limit_time_real``), 30-nov-2026: one budget
+#: (``IC_APT_WAIT_BUDGET``) for the wait for a running unattended upgrade,
+#: the retries on the lists' lock and every apt run's wait for dpkg's lock,
+#: each taking only what is left of it. Half: 240 s with our production's
+#: 1200 s, 180 s with Odoo.sh's 900, so the installs (a few minutes) keep
+#: the other half of the step. An upgrade that holds the lock past it fails
+#: the install with apt's own message, not cut by the request with nothing
+#: said. The script caps each wait at its own all the same (2400 s for the
+#: upgrade, 1800 s for a lock), whatever the limit. Run apart, those hold
+#: and nothing cuts it before the step's 3600 s.
+ATTACHED_APT_WAIT_SHARE = 0.5
+
+
+def attached_apt_wait_seconds(options):
+    """Return what the install may wait for apt in all, run in the request.
+
+    :param options: Odoo's configuration, or a mapping with
+        ``limit_time_real``
+    :return: seconds, ``ATTACHED_APT_WAIT_SHARE`` of
+        ``attached_step_limit_seconds``; 0 when the server has no limit,
+        and the script's own waits then hold
+    :rtype: int
+    """
+    return int(attached_step_limit_seconds(options) * ATTACHED_APT_WAIT_SHARE)
 
 
 # ── Traefik template helpers (Phase 3) ────────────────────────────────
@@ -450,6 +481,15 @@ class FullSetupExecutor(
                 ))
         else:
             direct_steps = []
+        install_opts = {"detached": True}
+        wait = attached_apt_wait_seconds(config)
+        if wait:
+            # Run in the request, should the server refuse to run it apart:
+            # waits for apt that end, all together, before the request does.
+            install_opts["attached_command"] = self.run_script(
+                "full_setup_install.sh", [GIT_HELPER_IMAGE],
+                env={"IC_APT_WAIT_BUDGET": wait},
+            )
         if host._edge_guard_leaves_alone():
             guard_steps = []
         else:
@@ -478,10 +518,11 @@ class FullSetupExecutor(
                 # not cut it (phase 3, 12-nov-2026). Its ``sudo`` asks for
                 # no terminal either way, and what it creates has the
                 # session's umask, as attached. The "Verify *" after it
-                # read what it installed, and stay attached.
+                # read what it installed, and stay attached. Attached all
+                # the same, it waits for apt less (ATTACHED_APT_WAIT_SHARE).
                 "Install host tools",
                 self.run_script("full_setup_install.sh", [GIT_HELPER_IMAGE]),
-                {"detached": True},
+                install_opts,
             ),
         ] + VERIFY_COMMANDS + [
             _DOCKER_CHECK,
