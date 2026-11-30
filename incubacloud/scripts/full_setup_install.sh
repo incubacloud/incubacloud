@@ -70,6 +70,11 @@ trap 'sudo rm -f "$APT_LOCK_CONF"; [ -z "$DOCKER_OUT" ] || rm -f "$DOCKER_OUT"' 
 # fails with apt's own message, not cut by the request with nothing said.
 # Apt waits that long for each lock it takes in a run, but its frontend
 # lock comes first, and only a tool that skips it holds dpkg's own after.
+# One run of Docker's installer can still pass the deadline: it makes
+# several apt calls, and each waits what was left when the run began (the
+# drop-in is written once before it). Accepted: the installer is not cut
+# midway, as an apt run killed in the middle leaves dpkg half configured,
+# and the half of the step that the budget leaves free absorbs the overrun.
 # Without a budget (run apart,
 # or a value that is not a number of seconds), each wait keeps its own
 # limit, APT_UPGRADE_WAIT or APT_LOCK_TIMEOUT, which also caps it under a
