@@ -4652,7 +4652,7 @@ msgid ""
 "doodba template."
 msgstr ""
 "Origen de copier para las instancias nuevas. Cámbielo para desplegar desde "
-"un fork de la plantilla doodba."
+"un fork de la plantilla Doodba."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -6162,7 +6162,7 @@ msgstr "Plantilla doodba"
 #. module: incubacloud
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_settings__copier_template_ref
 msgid "Doodba template version"
-msgstr "Versión de la plantilla doodba"
+msgstr "Versión de la plantilla Doodba"
 
 #. module: incubacloud
 #. odoo-javascript
@@ -17075,7 +17075,7 @@ msgid ""
 "(copier's --vcs-ref). Empty for a stack rendered before the panel recorded "
 "it: those predate the egress gatekeeper of template v10."
 msgstr ""
-"La versión de la plantilla doodba con la que se renderizó por última vez la "
+"La versión de la plantilla Doodba con la que se renderizó por última vez la "
 "pila de esta instancia (el --vcs-ref de copier). Vacío para una pila "
 "renderizada antes de que el panel lo registrara: esas son anteriores al "
 "guardián de salida de la plantilla v10."
