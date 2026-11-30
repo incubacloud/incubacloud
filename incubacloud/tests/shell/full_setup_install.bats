@@ -41,7 +41,14 @@ setup() {
     _stub psql 'exit 0'
     _stub crontab 'exit 0'
     _stub rsync 'exit 0'
-    _stub systemctl 'echo "systemctl $*" >> "$TMP/systemctl_calls"'
+    # apt's daily units read inactive unless a test says otherwise; only
+    # the calls that change something are recorded.
+    _stub systemctl 'case "$1" in is-active) echo inactive; exit 3;; esac
+echo "systemctl $*" >> "$TMP/systemctl_calls"'
+    # No unattended upgrade runs and nobody holds dpkg's lock unless a test
+    # says otherwise (the runner may well run one of its own).
+    _stub pgrep 'exit 1'
+    _stub fuser 'exit 1'
     _stub groups 'echo "cloud docker"'
     _stub sleep 'echo "sleep $*" >> "$TMP/sleep_calls"'
     _stub docker 'case "$*" in "--version") echo "Docker version 27";; "compose version") exit 0;; *) exit 0;; esac'
@@ -249,7 +256,7 @@ _path_without() {
 # Right after hardening, unattended-upgrades holds dpkg's lock while it
 # installs the day's patches, and apt-get gives up at once: Docker's
 # installer failed there, and everything after it (QA, OVH, 28-nov-2026).
-@test "every apt run, Docker's installer's included, waits up to 600 s for dpkg's lock" {
+@test "every apt run, Docker's installer's included, waits up to 1800 s for dpkg's lock" {
     rm "$TMP/bin/psql" "$TMP/bin/crontab" "$TMP/bin/zip" "$TMP/bin/docker"
     _stub apt-get 'cat "$IC_APT_CONF_DIR"/* 2>/dev/null | tr -d "\n" >> "$APT_CALLS"; echo " | $*" >> "$APT_CALLS"'
     _stub dpkg 'exit 1'
@@ -258,7 +265,7 @@ _path_without() {
     PATH="$(_path_without docker)" run bash "$SCRIPT"
     grep -q " | docker-installer$" "$APT_CALLS"
     grep -q " | install -y -qq python3-pip python3-venv$" "$APT_CALLS"
-    ! grep -v '^DPkg::Lock::Timeout "600";' "$APT_CALLS"
+    ! grep -v '^DPkg::Lock::Timeout "1800";' "$APT_CALLS"
 }
 
 @test "the lock's drop-in goes when the script ends" {
@@ -326,13 +333,13 @@ exit 0'
     [ ! -e "$TMP/sleep_calls" ]
 }
 
-@test "an update that finds the lists locked for good gives up after 600 s" {
+@test "an update that finds the lists locked for good gives up after 1800 s" {
     _stub apt-get 'case "$*" in update*) echo "E: Could not get lock /var/lib/apt/lists/lock." >&2; exit 100;; esac
 exit 0'
     run bash "$SCRIPT"
     [ "$status" -ne 0 ]
     [[ "$output" == *"apt-get update failed"* ]]
-    [ "$(wc -l < "$TMP/sleep_calls")" -eq 60 ]
+    [ "$(wc -l < "$TMP/sleep_calls")" -eq 180 ]
 }
 
 @test "an update's warnings still reach the job log" {
@@ -341,4 +348,127 @@ exit 0'
     run bash "$SCRIPT"
     [ "$status" -eq 0 ]
     [[ "$output" == *"W: An unsigned source."* ]]
+}
+
+# A new server's first boot runs its image's months of updates, kernel
+# included, and holds dpkg's lock longer than any apt run waits: Docker's
+# installer gave up 10 min after hardening (QA, an OVH server with an
+# image three months old, 29-nov-2026).
+
+# _upgrade_runs_for N: apt-daily-upgrade.service reads "activating" (what a
+# oneshot unit reads while it runs) for its first N checks, then inactive.
+# apt-daily.service stays inactive. Each check is counted in $TMP/checks.
+_upgrade_runs_for() {
+    _stub systemctl 'case "$1" in
+is-active)
+    if [ "$2" = apt-daily-upgrade.service ]; then
+        n=$(( $(cat "$TMP/checks" 2>/dev/null || echo 0) + 1 ))
+        echo "$n" > "$TMP/checks"
+        if [ "$n" -le '"$1"' ]; then echo activating; exit 3; fi
+    fi
+    echo inactive; exit 3;;
+esac
+echo "systemctl $*" >> "$TMP/systemctl_calls"'
+}
+
+@test "waits for a running unattended upgrade before the first apt run" {
+    _upgrade_runs_for 4
+    _stub apt-get 'echo "apt-get after $(cat "$TMP/checks") checks: $*" >> "$APT_CALLS"'
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ "$(wc -l < "$TMP/sleep_calls")" -eq 4 ]
+    grep -qx "sleep 10" "$TMP/sleep_calls"
+    head -n 1 "$APT_CALLS" | grep -q "^apt-get after 5 checks: update"
+    [[ "$output" == *"Waiting for the unattended upgrade to finish"* ]]
+}
+
+@test "does not wait when no unattended upgrade runs" {
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ ! -e "$TMP/sleep_calls" ]
+    [[ "$output" != *"Waiting for the unattended upgrade"* ]]
+}
+
+@test "apt's daily update running counts too" {
+    _stub systemctl 'case "$1" in
+is-active)
+    if [ "$2" = apt-daily.service ] && [ ! -e "$TMP/sleep_calls" ]; then echo active; exit 0; fi
+    echo inactive; exit 3;;
+esac'
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ "$(wc -l < "$TMP/sleep_calls")" -eq 1 ]
+    [[ "$output" == *"apt-daily.service active"* ]]
+}
+
+# _processes LINE...: the server's processes, one command line each, that
+# the pgrep stub matches its -f pattern against as pgrep does.
+_processes() {
+    printf '%s\n' "$@" > "$TMP/processes"
+    _stub pgrep 'pattern="${!#}"
+[ ! -e "$TMP/sleep_calls" ] || exit 1
+grep -Eq -- "$pattern" "$TMP/processes"'
+}
+
+@test "waits while an unattended-upgrade process runs outside apt's units" {
+    _processes "/usr/bin/python3 /usr/bin/unattended-upgrade"
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ "$(wc -l < "$TMP/sleep_calls")" -eq 1 ]
+}
+
+# unattended-upgrades.service keeps that process running for good, to
+# finish an upgrade cut by a shutdown: waiting on it would wait every time.
+@test "the process that only waits for a shutdown does not count" {
+    _processes "/usr/bin/python3 /usr/share/unattended-upgrades/unattended-upgrade-shutdown --wait-for-signal"
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ ! -e "$TMP/sleep_calls" ]
+}
+
+@test "every minute of the wait names what holds dpkg's lock" {
+    # 13 checks 10 s apart: the lines at 0, 60 and 120 s.
+    _upgrade_runs_for 13
+    _stub fuser 'echo " 4242 4242"'
+    _stub ps 'case "$*" in *4242*) echo "unattended-upgr /usr/bin/python3 /usr/bin/unattended-upgrade";; *) exit 1;; esac'
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ "$(grep -c "Waiting for the unattended upgrade to finish" <<<"$output")" -eq 3 ]
+    [[ "$output" == *"(0 s of 2400 s)"* ]]
+    [[ "$output" == *"(120 s of 2400 s)"* ]]
+    [[ "$output" == *"apt-daily-upgrade.service activating"* ]]
+    [[ "$output" == *"dpkg's lock held by 4242 (unattended-upgr: /usr/bin/python3 /usr/bin/unattended-upgrade)"* ]]
+    [ "$(grep -c "held by 4242 " <<<"$output")" -eq 3 ]
+}
+
+@test "says so when nobody holds dpkg's lock while it waits" {
+    _upgrade_runs_for 1
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"dpkg's lock held by nobody"* ]]
+}
+
+@test "says so when fuser is not there to name the holder" {
+    _upgrade_runs_for 1
+    rm "$TMP/bin/fuser"
+    PATH="$(_path_without fuser)" run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"dpkg's lock held by unknown (fuser is not installed)"* ]]
+}
+
+@test "an upgrade still running after 2400 s is left to apt's own wait, with a warning" {
+    _upgrade_runs_for 100000
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ "$(wc -l < "$TMP/sleep_calls")" -eq 240 ]
+    [[ "$output" == *"still running after 2400 s"* ]]
+    grep -q "apt-get update" "$APT_CALLS"
+}
+
+@test "the unattended upgrade is waited for, never stopped" {
+    _upgrade_runs_for 2
+    _stub pkill 'echo "pkill $*" >> "$TMP/systemctl_calls"'
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    ! grep -Eq "stop|disable|mask|kill" "$TMP/systemctl_calls" 2>/dev/null
 }
