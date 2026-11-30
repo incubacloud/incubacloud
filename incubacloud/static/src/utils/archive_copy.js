@@ -15,6 +15,7 @@
  * mounting a project view.
  */
 import { _t } from "@web/core/l10n/translation";
+import { formatNumber } from "../components/metrics/formatters";
 
 /** Human-readable byte count. ``—`` when there is nothing to show. */
 export function formatBytes(bytes) {
@@ -26,7 +27,7 @@ export function formatBytes(bytes) {
         size /= 1024;
         i++;
     }
-    return `${size.toFixed(i ? 1 : 0)} ${units[i]}`;
+    return `${formatNumber(size, i ? 1 : 0, i ? 1 : 0)} ${units[i]}`;
 }
 
 /**

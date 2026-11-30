@@ -13,18 +13,26 @@ const NBSP = "\u00a0";
  * A number in the reader's language: its decimal separator and digit
  * grouping, not the browser's.
  *
+ * Missing or non-finite input (null, undefined, empty, NaN, Infinity)
+ * writes a dash.
+ *
  * @param {number} value
  * @param {number} digits fraction digits, at most
+ * @param {number} minDigits fraction digits, at least: ``2`` writes
+ *   ``3,00`` where the default writes ``3``
  * @returns {string}
  */
-export function formatNumber(value, digits = 0) {
-  if (value === null || value === undefined || Number.isNaN(value)) {
+export function formatNumber(value, digits = 0, minDigits = 0) {
+  const n = Number(value);
+  if (value === null || value === undefined || value === "" || !Number.isFinite(n)) {
     return "—";
   }
   return new Intl.NumberFormat(userLocale(), {
     maximumFractionDigits: digits,
-    minimumFractionDigits: 0,
-  }).format(value);
+    minimumFractionDigits: Math.min(minDigits, digits),
+    // No «-0» for -0 or for a value that rounds to it.
+    signDisplay: "negative",
+  }).format(n);
 }
 
 /**

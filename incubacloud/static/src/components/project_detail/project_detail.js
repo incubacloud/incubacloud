@@ -16,6 +16,7 @@ import { confirmVia } from "../../utils/use_confirm";
 import { pipFocusHint, usePipFocus } from "../../utils/pip_focus";
 import { bareNameRelation, replaceReqLine } from "../../utils/pip_specs";
 import { parseUTC } from "../../utils/dates";
+import { formatNumber } from "../metrics/formatters";
 import {
     copyStateBadgeClass,
     copyStateLabel,
@@ -873,7 +874,7 @@ export class ProjectDetail extends Component {
         const hosts = this.state.reviveModal?.hosts || [];
         return hosts.map(h => ({
             value: h.id,
-            label: `${h.name} (${h.available_cpus} CPU / ${h.available_ram_gb} GB free)`,
+            label: `${h.name} (${formatNumber(h.available_cpus, 2)} CPU / ${formatNumber(h.available_ram_gb, 2)} GB free)`,
         }));
     }
 

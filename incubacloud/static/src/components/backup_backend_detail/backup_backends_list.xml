@@ -73,14 +73,14 @@
                                              t-att-style="'width:' + usagePctOf(b) + '%'"/>
                                     </div>
                                     <div class="ic-mbar-extra">
-                                        <t t-out="usagePctOf(b).toFixed(0)"/>%
+                                        <t t-out="formatNumber(usagePctOf(b), 0)"/>%
                                     </div>
                                 </div>
                             </t>
                             <t t-else="">
                                 <div class="ic-metrics-placeholder">
                                     <t t-if="b.last_measured_gb &gt; 0">
-                                        <t t-out="b.last_measured_gb.toFixed(2)"/> GB used — set a quota to track %
+                                        <t t-out="formatNumber(b.last_measured_gb, 2, 2)"/> GB used — set a quota to track %
                                     </t>
                                     <t t-else="">
                                         No usage measured yet

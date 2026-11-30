@@ -1,5 +1,8 @@
-import {Deferred, describe, expect, test} from "@odoo/hoot";
-import {patchWithCleanup} from "@web/../tests/web_test_helpers";
+import {beforeEach, Deferred, describe, expect, test} from "@odoo/hoot";
+import {allowTranslations, mountWithCleanup, patchWithCleanup} from "@web/../tests/web_test_helpers";
+import {animationFrame} from "@odoo/hoot-mock";
+import {user} from "@web/core/user";
+import {relayIcon} from "@incubacloud/utils/icons";
 import {rpc} from "@web/core/network/rpc";
 import {BackupBackendDetail} from "@incubacloud/components/backup_backend_detail/backup_backend_detail";
 import {SettingAdvanced} from "@incubacloud/components/settings_form/settings_form";
@@ -434,5 +437,70 @@ describe("BackupBackendDetail — SFTP", () => {
     const fresh = sftp({form: {backend_type: "sftp", sftp_auth_method: "key"}}, true);
     fresh.state.form.sftp_auth_method = "password";
     expect(fresh._switchesLogin).toBe(false);
+  });
+});
+
+describe("BackupBackendDetail — GB figures", () => {
+  beforeEach(() => allowTranslations());
+
+  /**
+   * A saved destination mounted with its usage loaded.
+   *
+   * @param {number} measured the GB the bucket holds
+   * @param {number} quota the GB it may hold
+   * @returns {Promise<BackupBackendDetail>}
+   */
+  async function mountDetail(measured, quota) {
+    patchWithCleanup(BackupBackendDetail.prototype, {loadBackend() {}});
+    const comp = await mountWithCleanup(BackupBackendDetail, {
+      env: {icon: relayIcon, navigate() {}},
+      noMainContainer: true,
+      props: {backend_id: 7},
+    });
+    Object.assign(comp.state, {
+      loading: false,
+      backend: {name: "Backups", backup_dst: "s3://bucket/backups"},
+      form: {...comp.state.form, backend_type: "s3", quota_gb: quota, retention_owner: "cron"},
+      last_measured_gb: measured,
+    });
+    await animationFrame();
+    return comp;
+  }
+
+  test("the usage line writes its GB and share with a dot in English", async () => {
+    await mountDetail(1.5, 10);
+    expect('[aria-labelledby="bbd-g-usage"]').toHaveText(/1\.50 GB \/ 10 GB\s*\(15\.0%\)/);
+  });
+
+  test("the usage line writes its GB and share with a comma in Spanish", async () => {
+    patchWithCleanup(user, {get lang() { return "es-ES"; }});
+    await mountDetail(1.5, 10);
+    expect('[aria-labelledby="bbd-g-usage"]').toHaveText(/1,50 GB \/ 10 GB\s*\(15,0%\)/);
+  });
+
+  test("a destination without a quota writes the GB it holds with the user's separator", async () => {
+    patchWithCleanup(user, {get lang() { return "es-ES"; }});
+    await mountDetail(1.5, 0);
+    expect('[aria-labelledby="bbd-g-usage"]').toHaveText(/Usage:\s*1,50 GB/);
+  });
+
+  test("a destination without a quota writes the GB it holds with a dot in English", async () => {
+    await mountDetail(1.5, 0);
+    expect('[aria-labelledby="bbd-g-usage"]').toHaveText(/Usage:\s*1\.50 GB/);
+  });
+
+  test("the connection test gives the free GB with the user's separator", async () => {
+    for (const [lang, expected] of [["en-US", "2.5 GB free"], ["es-ES", "2,5 GB free"]]) {
+      patchWithCleanup(user, {get lang() { return lang; }});
+      patchWithCleanup(rpc, {
+        _rpc: async () => ({ok: true, free_bytes: 2.5 * 1024 ** 3}),
+      });
+      const comp = Object.create(BackupBackendDetail.prototype);
+      comp.props = {backend_id: 7};
+      comp.state = {testing: false, form: {backend_type: "sftp"}};
+      comp.env = {toast: {success: (msg) => expect.step(String(msg)), error: () => {}}};
+      await comp.testConnection();
+      expect.verifySteps([`Connection successful — the folder is writable, ${expected}.`]);
+    }
   });
 });

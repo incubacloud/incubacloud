@@ -24,6 +24,7 @@ import { HostBoard } from "../metrics/host_board";
 import { HostSecurityBoard } from "../metrics/host_security_board";
 import { HostAccess } from "../host_access/host_access";
 import { HostDegradedBand } from "../host_degraded_band/host_degraded_band";
+import { formatNumber } from "../metrics/formatters";
 
 /** Tabs a link may open the page on (``?tab=``). */
 const LINKABLE_TABS = new Set(["overview", "metrics"]);
@@ -1263,7 +1264,7 @@ export class HostDetail extends Component {
 
     formatRam(gb) {
         if (!gb) return '—';
-        return gb % 1 === 0 ? `${gb} GB` : `${gb.toFixed(1)} GB`;
+        return `${formatNumber(gb, 1)} GB`;
     }
 
     /**
@@ -1281,9 +1282,12 @@ export class HostDetail extends Component {
         const free = h.disk_free_gb;
         const pct = h.disk;
         if (!free && !pct) return '';
-        if (!pct || pct <= 0 || pct >= 100) return _t("%s GB free", free);
+        if (!pct || pct <= 0 || pct >= 100) return _t("%s GB free", formatNumber(free, 1));
         const total = Math.round(free * 100 / (100 - pct));
-        return _t("%(free)s GB free / %(total)s GB", { free, total });
+        return _t("%(free)s GB free / %(total)s GB", {
+            free: formatNumber(free, 1),
+            total: formatNumber(total),
+        });
     }
 
     formatDate(dateStr) {

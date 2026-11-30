@@ -6,6 +6,7 @@ import {
     mountWithCleanup,
     patchWithCleanup,
 } from "@web/../tests/web_test_helpers";
+import { user } from "@web/core/user";
 import { relayIcon } from "@incubacloud/utils/icons";
 import { BackupBackendsList } from "@incubacloud/components/backup_backend_detail/backup_backends_list";
 
@@ -126,5 +127,51 @@ describe("BackupBackendsList — a card with a long name", () => {
         // The whole name stays: it wraps onto more lines, it is not cut.
         expect(name.getBoundingClientRect().height).toBeGreaterThan(badge.height * 1.5);
         expect(name).toHaveText(backends[0].name);
+    });
+});
+
+describe("BackupBackendsList — usage figures", () => {
+    beforeEach(() => allowTranslations());
+
+    const BACKENDS = [
+        { id: 1, name: "With quota", backend_type: "s3", backup_dst: "", instance_count: 1,
+          quota_gb: 10, last_measured_gb: 1.55 },
+        { id: 2, name: "No quota", backend_type: "s3", backup_dst: "", instance_count: 0,
+          quota_gb: 0, last_measured_gb: 1.5 },
+    ];
+
+    /** Mount the list with these backends already loaded. */
+    async function mountList() {
+        patchWithCleanup(BackupBackendsList.prototype, {
+            setup() {
+                this.env = useEnv();
+                this.state = useState({
+                    loading: false, backends: BACKENDS, visible_backends: BACKENDS,
+                    error: null, truncated: false, total: 2, limit: 200,
+                });
+            },
+        });
+        await mountWithCleanup(BackupBackendsList, {
+            env: { icon: relayIcon, navigate() {} },
+            noMainContainer: true,
+        });
+    }
+
+    test("a card writes the GB used, the quota and the share with a dot in English", async () => {
+        await mountList();
+        const [withQuota, noQuota] = [...document.querySelectorAll(".ic-backend-card")];
+        expect(withQuota.querySelector(".rl-mbar-top")).toHaveText(/Usage\s*1\.55 \/ 10 GB/);
+        expect(withQuota.querySelector(".ic-mbar-extra")).toHaveText("16%");
+        expect(noQuota.querySelector(".ic-metrics-placeholder"))
+            .toHaveText("1.50 GB used — set a quota to track %");
+    });
+
+    test("a card writes the GB used and the quota with a comma in Spanish", async () => {
+        patchWithCleanup(user, { get lang() { return "es-ES"; } });
+        await mountList();
+        const [withQuota, noQuota] = [...document.querySelectorAll(".ic-backend-card")];
+        expect(withQuota.querySelector(".rl-mbar-top")).toHaveText(/Usage\s*1,55 \/ 10 GB/);
+        expect(noQuota.querySelector(".ic-metrics-placeholder"))
+            .toHaveText("1,50 GB used — set a quota to track %");
     });
 });

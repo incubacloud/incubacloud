@@ -6,6 +6,7 @@ import {
     mountWithCleanup,
     patchWithCleanup,
 } from "@web/../tests/web_test_helpers";
+import { user } from "@web/core/user";
 import { relayIcon } from "@incubacloud/utils/icons";
 import { HostsDashboard } from "@incubacloud/components/hosts_dashboard/hosts_dashboard";
 
@@ -72,54 +73,54 @@ describe("HostsDashboard — hasMetrics helper", () => {
     });
 });
 
-describe("HostsDashboard — formatRam helper", () => {
-    function formatRam(gb) {
-        if (!gb) return "\u2014";
-        return gb % 1 === 0 ? `${gb} GB` : `${gb.toFixed(1)} GB`;
-    }
+describe("HostsDashboard — formatRam, diskExtra and formatNum", () => {
+    beforeEach(() => allowTranslations());
+    const card = Object.create(HostsDashboard.prototype);
+    const spanish = () => patchWithCleanup(user, { get lang() { return "es-ES"; } });
 
-    test("returns dash for 0", () => {
-        expect(formatRam(0)).toBe("\u2014");
+    test("formatRam gives a dash for no value", () => {
+        expect(card.formatRam(0)).toBe("\u2014");
+        expect(card.formatRam(null)).toBe("\u2014");
     });
 
-    test("returns dash for null", () => {
-        expect(formatRam(null)).toBe("\u2014");
+    test("formatRam writes a whole number without decimals and a fraction with one", () => {
+        expect(card.formatRam(16)).toBe("16 GB");
+        expect(card.formatRam(15.5)).toBe("15.5 GB");
     });
 
-    test("integer GB shows no decimal", () => {
-        expect(formatRam(16)).toBe("16 GB");
+    test("formatRam writes the fraction with the Spanish decimal separator", () => {
+        spanish();
+        expect(card.formatRam(15.5)).toBe("15,5 GB");
+        expect(card.formatRam(16)).toBe("16 GB");
     });
 
-    test("fractional GB shows one decimal", () => {
-        expect(formatRam(15.5)).toBe("15.5 GB");
-    });
-});
-
-describe("HostsDashboard — diskExtra helper", () => {
-    function diskExtra(host) {
-        const free = host.disk_free_gb;
-        const pct = host.disk;
-        if (!free && !pct) return "";
-        if (!pct || pct <= 0 || pct >= 100) return `${free} GB free`;
-        const total = Math.round((free * 100) / (100 - pct));
-        return `${free} GB free / ${total} GB`;
-    }
-
-    test("returns empty when no data", () => {
-        expect(diskExtra({ disk_free_gb: 0, disk: 0 })).toBe("");
+    test("diskExtra is empty without data", () => {
+        expect(card.diskExtra({ disk_free_gb: 0, disk: 0 })).toBe("");
     });
 
-    test("returns free only when pct is 0", () => {
-        expect(diskExtra({ disk_free_gb: 50, disk: 0 })).toBe("50 GB free");
+    test("diskExtra gives the free GB alone when the percentage is unknown", () => {
+        expect(String(card.diskExtra({ disk_free_gb: 50, disk: 0 }))).toBe("50 GB free");
     });
 
-    test("returns free / total when both values present", () => {
-        expect(diskExtra({ disk_free_gb: 50, disk: 50 })).toBe("50 GB free / 100 GB");
+    test("diskExtra gives the free and the total GB", () => {
+        expect(String(card.diskExtra({ disk_free_gb: 20, disk: 80 }))).toBe("20 GB free / 100 GB");
+        expect(String(card.diskExtra({ disk_free_gb: 3.1, disk: 90 })))
+            .toBe("3.1 GB free / 31 GB");
     });
 
-    test("computes total correctly", () => {
-        // 20 GB free, 80% used => total = 20*100/20 = 100 GB
-        expect(diskExtra({ disk_free_gb: 20, disk: 80 })).toBe("20 GB free / 100 GB");
+    test("diskExtra writes the free GB with the Spanish decimal separator", () => {
+        spanish();
+        expect(String(card.diskExtra({ disk_free_gb: 3.1, disk: 90 })))
+            .toBe("3,1 GB free / 31 GB");
+        expect(String(card.diskExtra({ disk_free_gb: 3.1, disk: 0 }))).toBe("3,1 GB free");
+    });
+
+    test("the card's figures keep one decimal, with the Spanish separator in Spanish", () => {
+        expect(card.formatNum(0.936)).toBe("0.9");
+        expect(card.formatNum(6)).toBe("6");
+        spanish();
+        expect(card.formatNum(0.936)).toBe("0,9");
+        expect(card.formatNum(6)).toBe("6");
     });
 });
 
@@ -292,6 +293,16 @@ describe("HostsDashboard — live usage", () => {
 
     test("the CPU line gives cores in use and the allocation beside", () => {
         expect(String(card.cpuExtra(live))).toBe("0.9 of 4 cores · allocated: 6 vCPU");
+    });
+
+    test("the CPU and RAM lines write their figures with the Spanish decimal separator", () => {
+        patchWithCleanup(user, { get lang() { return "es-ES"; } });
+        expect(String(card.cpuExtra({ ...live, allocated_cpus: 11.25 })))
+            .toBe("0,9 of 4 cores · allocated: 11,3 vCPU");
+        expect(String(card.ramExtra({ ...live, ram_total_gb: 15.5, allocated_ram_gb: 12.5 })))
+            .toBe("9,7 of 15,5 GB · allocated: 12,5 GB");
+        expect(String(card.allocatedText({ ...live, allocated_ram_gb: 12.5 })))
+            .toBe("Allocated: 6 vCPU · 12,5 GB");
     });
 
     test("an allocation over the host's cores reads as it is", () => {

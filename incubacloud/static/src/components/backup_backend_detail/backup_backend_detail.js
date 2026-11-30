@@ -10,6 +10,7 @@ import {useNavGuard} from "../../utils/use_nav_guard";
 import {useFormValidation} from "../../utils/use_form_validation";
 import {required, email, retention, hostname, portRange, when} from "../../utils/validators";
 import {confirmVia} from "../../utils/use_confirm";
+import {formatNumber} from "../metrics/formatters";
 
 const EMPTY_FORM = () => ({
   name: "",
@@ -54,6 +55,9 @@ const isSftpPassword = (form) => isSftp(form) && form.sftp_auth_method === "pass
 export class BackupBackendDetail extends Component {
   static props = {backend_id: {type: Number, optional: true}};
   static template = "incubacloud.BackupBackendDetail";
+
+  /** The templates write their GB and percentages with the user's decimal separator. */
+  formatNumber = formatNumber;
   static components = {PasswordInput, IcConfirmDialog, RlSelect, SaveBar, SettingAdvanced};
 
   setup() {
@@ -587,7 +591,7 @@ export class BackupBackendDetail extends Component {
           free === null || free === undefined
             ? _t("Connection successful — the folder is writable.")
             : _t("Connection successful — the folder is writable, %(free)s GB free.", {
-                free: (free / 1024 ** 3).toFixed(1),
+                free: formatNumber(free / 1024 ** 3, 1, 1),
               })
         );
       } else if (result.ok) {

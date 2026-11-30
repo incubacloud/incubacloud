@@ -3,6 +3,7 @@
 import {rpc} from "@web/core/network/rpc";
 import {_t} from "@web/core/l10n/translation";
 import {parseUTC} from "../../utils/dates";
+import {formatNumber} from "../metrics/formatters";
 
 /**
  * The mail a staging captured instead of sending.
@@ -210,7 +211,7 @@ export const MailsMixin = (Base) =>
       const n = Number(size || 0);
       if (n < 1024) return `${n} B`;
       if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
-      return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+      return `${formatNumber(n / (1024 * 1024), 1, 1)} MB`;
     }
 
     /**

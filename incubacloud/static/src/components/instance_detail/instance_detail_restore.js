@@ -3,6 +3,7 @@
 import {_t} from "@web/core/l10n/translation";
 import {rpc} from "@web/core/network/rpc";
 import {announceJob} from "../../utils/job_queue";
+import {formatNumber} from "../metrics/formatters";
 
 /**
  * Restore from an uploaded dump (upload or rsync).
@@ -158,7 +159,7 @@ export const RestoreUploadMixin = (Base) =>
       if (!bytes) return "";
       return _t(
         "This door takes one file, restore.zip, of at most %(size)s GiB: its share of the server's free disk now, what it can restore less what the server's other open doors may still receive. A larger file stops at that size, and a second file is refused.",
-        { size: (bytes / 1024 ** 3).toFixed(1) }
+        { size: formatNumber(bytes / 1024 ** 3, 1, 1) }
       );
     }
 
