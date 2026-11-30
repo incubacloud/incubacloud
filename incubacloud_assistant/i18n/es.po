@@ -645,7 +645,7 @@ msgstr "En el contexto"
 #. module: incubacloud_assistant
 #: model:ir.model,name:incubacloud_assistant.model_cloud_settings
 msgid "IncubaCloud Settings"
-msgstr "Ajustes de IncubaCloud"
+msgstr "Configuración de IncubaCloud"
 
 #. module: incubacloud_assistant
 #: model:ir.model.fields,field_description:incubacloud_assistant.field_incubacloud_assistant_conversation__input_tokens

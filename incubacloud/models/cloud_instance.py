@@ -2039,9 +2039,9 @@ class CloudInstance(models.Model):
         if _odoo_versions.template_ref_allows(self.odoo_version, ref):
             return
         raise UserError(_(
-            "Odoo %(version)s needs doodba template %(needed)s or newer; "
-            "the panel is pinned to %(pinned)s (Settings → Doodba template "
-            "version, runbook RB-15).",
+            "Odoo %(version)s needs Doodba template %(needed)s or newer; "
+            "the panel is pinned to %(pinned)s. Contact IncubaCloud support "
+            "to raise it (runbook RB-15).",
             version=self.odoo_version,
             needed=_odoo_versions.card(self.odoo_version)["template_min"],
             pinned=ref,
