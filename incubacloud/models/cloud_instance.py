@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tools import SQL
+from odoo.tools.misc import formatLang
 
 from odoo.addons.queue_job.exception import RetryableJobError
 
@@ -3035,10 +3036,11 @@ class CloudInstance(models.Model):
             # yet: the production's built there already, and the build's
             # own room check refuses one that does not fit (17-nov-2026).
             raise UserError(_(
-                "The server has %(free).1f GB of disk free, under the"
+                "The server has %(free)s GB of disk free, under the"
                 " %(min)s GB a new instance needs: no preview is created"
                 " on it. Free space on the server or enlarge its disk.",
-                free=host.disk_free_gb, min=MIN_DISK_GB,
+                free=formatLang(self.env, host.disk_free_gb, digits=1),
+                min=MIN_DISK_GB,
             ))
 
         vals = {

@@ -484,6 +484,11 @@ describe("BackupBackendDetail — GB figures", () => {
     expect('[aria-labelledby="bbd-g-usage"]').toHaveText(/Usage:\s*1,50 GB/);
   });
 
+  test("a destination without a quota writes the GB it holds with a dot in English", async () => {
+    await mountDetail(1.5, 0);
+    expect('[aria-labelledby="bbd-g-usage"]').toHaveText(/Usage:\s*1\.50 GB/);
+  });
+
   test("the connection test gives the free GB with the user's separator", async () => {
     for (const [lang, expected] of [["en-US", "2.5 GB free"], ["es-ES", "2,5 GB free"]]) {
       patchWithCleanup(user, {get lang() { return lang; }});

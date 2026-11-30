@@ -481,6 +481,34 @@ class TestTheSizingNote(CentralGuardCase):
         self.assertEqual(len(answer["notes"]), 1)
         self.assertIn("Free disk 1.0 GB", answer["notes"][0])
 
+    def _sizing_answer(self, lang):
+        """Return the route's answer for a host short of disk, read in *lang*."""
+        self.env["res.lang"]._activate_lang("es_ES")
+        self.other.write({
+            "traefik_deployed": True, "disk_free_gb": 1.5,
+            "ram_total_gb": 4.0, "cpu_cores": 2,
+        })
+        fake = MagicMock(spec=Request)
+        fake.env = self.env(context=dict(self.env.context, lang=lang))
+        with patch.object(_routes_crud, "request", fake):
+            return self.controller.cloud_monitoring_central_sizing(
+                host_id=self.other.id,
+            )
+
+    def test_the_route_writes_its_figures_in_the_readers_language(self):
+        answer = self._sizing_answer("es_ES")
+        self.assertIn("Free disk 1,5 GB", answer["notes"][0])
+        self.assertNotRegex(answer["notes"][0], r"\d\.\d")
+        answer = self._sizing_answer("en_US")
+        self.assertIn("Free disk 1.5 GB", answer["notes"][0])
+
+    def test_the_route_rounds_the_free_disk_it_sends(self):
+        self.other.write({"disk_free_gb": 20.4567})
+        self.assertEqual(
+            self._call("cloud_monitoring_central_sizing", host_id=self.other.id)["disk_free_gb"],
+            20.5,
+        )
+
     def test_the_settings_say_where_the_central_runs(self):
         data = self._call("cloud_get_general_settings")
         self.assertEqual(data["metrics_central_host"], {"id": self.host.id, "name": "HX"})
