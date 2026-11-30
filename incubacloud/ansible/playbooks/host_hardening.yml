@@ -206,8 +206,12 @@
         state: present
         # An image's own unattended-upgrades (Ubuntu's) can hold dpkg's
         # lock for minutes on a new server, and on a server hardened
-        # before, ours: the 60 s apt waits by default ran out. 600 s as
-        # full_setup_install.sh (28-nov-2026).
+        # before, ours: the 60 s apt waits by default ran out. 600 s
+        # (28-nov-2026), not the 1800 s of full_setup_install.sh
+        # (30-nov-2026): the playbook runs inside the panel's request,
+        # cut at limit_time_real (900 s on Odoo.sh, 1200 s in our
+        # production), with its other tasks, where Full Setup's install
+        # runs apart on the server.
         lock_timeout: 600
 
     - name: Enable Docker on boot when it is installed
