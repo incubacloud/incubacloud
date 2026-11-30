@@ -112,6 +112,8 @@ def _make_rebuild_executor(smtp_relay_host='', environment='production',
     ex._copier_template = lambda: ("gh:Tecnativa/doodba-copier-template", "")
     # Same reason: the log archive retention lives in cloud.settings.
     ex._log_archive_days = lambda: 60
+    # And the boot test's copy lives in a system parameter.
+    ex._boot_test_copy = lambda: "auto"
     ex.job = SimpleNamespace(id=42)
     ex._scripts_requested = False
     ex._scripts_uploaded = False
@@ -224,6 +226,52 @@ class TestProdServices(TransactionCase):
 # Class 3: TestRebuildCommandsBootTest
 # ---------------------------------------------------------------------------
 
+class TestRebuildBootTestCopyParam(TransactionCase):
+    """How the boot test copies the database comes from the system parameter
+    ``incubacloud.boot_test_copy`` (#91 phase 1): ``auto`` unless it says
+    ``full``, and ``full`` for anything it does not know."""
+
+    def _copy(self, value):
+        """Return the executor's copy with the parameter at *value*, and its log.
+
+        :param value: the parameter's value, or None to leave it unset
+        :return: ``(copy, lines)``, what ``_boot_test_copy`` answers and the
+            lines it wrote to the job's log
+        """
+        from odoo.addons.incubacloud.models.rebuild_instance_executor import (
+            BOOT_TEST_COPY_PARAM, RebuildInstanceExecutor,
+        )
+        self.env["ir.config_parameter"].sudo().set_param(
+            BOOT_TEST_COPY_PARAM, value or False,
+        )
+        ex = object.__new__(RebuildInstanceExecutor)
+        ex.env = self.env
+        lines = []
+        with mock.patch.object(
+            RebuildInstanceExecutor, "_sys", autospec=True,
+            side_effect=lambda _self, line: lines.append(line),
+        ):
+            return ex._boot_test_copy(), lines
+
+    def test_unset_is_auto(self):
+        self.assertEqual(self._copy(None), ("auto", []))
+
+    def test_auto_and_full_are_taken_as_written(self):
+        for value, expected in (
+            ("auto", "auto"), ("full", "full"), (" Full ", "full"),
+        ):
+            with self.subTest(value=value):
+                self.assertEqual(self._copy(value), (expected, []))
+
+    def test_an_unknown_value_takes_the_full_copy_and_says_so(self):
+        """Whoever set it meant to change the default: the safe side."""
+        copy, lines = self._copy("off")
+        self.assertEqual(copy, "full")
+        self.assertEqual(len(lines), 1)
+        self.assertIn("incubacloud.boot_test_copy", lines[0])
+        self.assertIn("'off'", lines[0])
+
+
 class TestRebuildCommandsBootTest(BaseCase):
     """The safe-boot step runs ``rebuild.sh boot-test``. Its pipeline —
     containerised chown, in-container backup_label removal, pre-cleanup on
@@ -249,8 +297,8 @@ class TestRebuildCommandsBootTest(BaseCase):
         self.assertEqual(self.argv[2], "boot-test")
 
     def test_boot_test_passes_the_instance_and_pg_parameters(self):
-        # argv: bash <path> boot-test <dir> <inst_id> <project> <user> <pgver> <db> <cap_s>
-        _, _, _op, _dir, inst_id, project, pg_user, pg_ver, dbname, cap = self.argv
+        # argv: bash <path> boot-test <dir> <inst_id> <project> <user> <pgver> <db> <cap_s> <copy>
+        _, _, _op, _dir, inst_id, project, pg_user, pg_ver, dbname, cap, copy = self.argv
         self.assertEqual(inst_id, "42")
         self.assertEqual(project, "test_proj")
         self.assertEqual(pg_user, "odoo")
@@ -258,6 +306,18 @@ class TestRebuildCommandsBootTest(BaseCase):
         self.assertEqual(dbname, "prod")
         # The step's cap, which the script's budget must end inside (#91).
         self.assertEqual(cap, "21600")
+        # How it copies the database (#91 phase 1): the system parameter.
+        self.assertEqual(copy, "auto")
+
+    def test_boot_test_passes_the_copy_the_system_parameter_says(self):
+        """``full`` is the kill switch of the instant copy: it reaches the
+        script as its last argument."""
+        ex = _make_rebuild_executor()
+        ex._boot_test_copy = lambda: "full"
+        argv = shlex.split(
+            _find_cmd(ex.get_commands(), "Test new image (safe boot check)")[1]
+        )
+        self.assertEqual(argv[-1], "full")
 
     def test_boot_test_has_stop_on_failure(self):
         # A failed boot must abort before ``up -d`` so the instance keeps

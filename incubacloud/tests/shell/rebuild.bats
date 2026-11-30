@@ -30,10 +30,56 @@ STUB
     # file as it was when reloaded in $TMP/hba.loaded (what the database
     # holds in memory). STUB_COPY_BLOCKS makes the copy say it started, in $TMP/copying, and
     # last until it is killed.
+    #
+    # The instant copy (#91 phase 1): Docker's disk clones nothing unless
+    # STUB_REFLINK says it does, so every test above the instant copy's own
+    # takes the full copy, as on ext4. With it, the probe answers
+    # STUB_PROBE_RC (0) and STUB_PROBE_OUT; the clone STUB_CLONE_RC (0),
+    # or with STUB_CLONE_BLOCKS says it started, in $TMP/cloning, and lasts
+    # until it is killed; its finish STUB_FINISH_RC (0). The base backup's
+    # session answers each end as PostgreSQL would and writes what it was
+    # asked in $CALLS as "session <sql>"; STUB_NO_START makes it end on the
+    # start. The throwaway PG answers pg_isready with STUB_PG_READY_RC (0)
+    # and Docker's free space under it with STUB_BOOT_FREE_KB (100 GiB);
+    # STUB_LOGS_BLOCK makes the boot's log last until it is killed.
     export TMP
     export BOOT_ANSWERS="$TMP/boot-answers"
     cat > "$BOOT_ANSWERS" <<'STUB'
 case "$*" in
+    *"--volumes-from db123:ro "*" probe")
+        if [ -z "${STUB_REFLINK:-}" ]; then
+            echo "cp: failed to clone '/dst/.ic_probe' from '/var/lib/postgresql/data/PG_VERSION': Not supported"
+            exit 1
+        fi
+        [ -z "${STUB_PROBE_OUT:-}" ] || echo "$STUB_PROBE_OUT"
+        exit "${STUB_PROBE_RC:-0}" ;;
+    *"--volumes-from db123:ro "*" copy")
+        if [ -n "${STUB_CLONE_BLOCKS:-}" ]; then
+            : > "$TMP/cloning"
+            exec /bin/sleep 30
+        fi
+        exit "${STUB_CLONE_RC:-0}" ;;
+    *"--volumes-from db123:ro "*" finish "*)
+        exit "${STUB_FINISH_RC:-0}" ;;
+    "exec -i -e PGAPPNAME=ic_boot_copy_42 db123 psql "*)
+        while IFS= read -r sql; do
+            echo "session $sql" >> "$CALLS"
+            case "$sql" in
+                *backup_start*|*start_backup*)
+                    [ -z "${STUB_NO_START:-}" ] || exit 1
+                    echo 0/3000028 ;;
+                *backup_stop*|*stop_backup*)
+                    printf '0/3000100|%s\n' "$(printf 'START WAL LOCATION: 0/3000028\n' | base64 -w0)" ;;
+            esac
+        done
+        exit 0 ;;
+    "exec ic_boot_pg_42 pg_isready "*)    exit "${STUB_PG_READY_RC:-0}" ;;
+    "exec ic_boot_pg_42 df -Pk "*)
+        printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n'
+        printf '/dev/sda1 1 1 %s 1%% /var/lib/postgresql/data\n' "${STUB_BOOT_FREE_KB:-104857600}"
+        exit 0 ;;
+    "logs -f ic_boot_odoo_42")
+        [ -z "${STUB_LOGS_BLOCK:-}" ] || exec /bin/sleep 30 ;;
     "compose ps -q db")          echo db123; exit 0 ;;
     *"SHOW data_directory"*)     echo /var/lib/postgresql/data; exit 0 ;;
     *"SHOW hba_file"*)           echo "${STUB_HBA_FILE:-/etc/postgres/pg_hba.conf}"; exit 0 ;;
@@ -192,6 +238,216 @@ YAML
     done
 }
 
+# ── The instant copy (#91 phase 1, Fable's review of 30-nov-2026) ────────
+
+# line_of PATTERN: the number of the first line of $CALLS holding PATTERN
+# (fixed string), empty when none does.
+line_of() {
+    grep -nF -- "$1" "$CALLS" | head -1 | cut -d: -f1
+}
+
+# line_after N PATTERN: the number of the first line of $CALLS after line N
+# holding PATTERN (fixed string), empty when none does.
+line_after() {
+    awk -v n="$1" -v p="$2" 'NR > n && index($0, p) { print NR; exit }' "$CALLS"
+}
+
+@test "boot-test takes the instant copy where Docker's disk clones, inside a base backup" {
+    STUB_REFLINK=1 run bash "$SCRIPT" boot-test "$DIR" 42 myproj odoo 17 prod
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"boot test: copy mode reflink: Docker's disk cloned the database's PG_VERSION into the copy's volume"* ]]
+    # A fifth of the database and the reserve: 0.2 + 5 GiB.
+    # An hour, and the clone's ten minutes and 1 GiB at 250 MB/s.
+    [[ "$output" == *"the test needs 5.2 GiB; the instant copy should take seconds, and the test has 71 min"* ]]
+    [[ "$output" == *"boot test: the clone opened, consistent, in 0 s"* ]]
+    calls="$(cat "$CALLS")"
+    # The helper: the database's image, as postgres, its volumes read-only.
+    [[ "$calls" == *"run --rm --name ic_boot_copy_42 --volumes-from db123:ro -v ic_boot_42:/dst --user postgres --entrypoint sh ghcr.io/tecnativa/postgres-autoconf:17-alpine -c "* ]]
+    [[ "$calls" != *"/var/lib/docker"* ]]
+    # The session goes by the copy's name, and the backup is not exclusive
+    # and does not wait for the archive.
+    [[ "$calls" == *"exec -i -e PGAPPNAME=ic_boot_copy_42 db123 psql -XAtq -v ON_ERROR_STOP=1 -U odoo -d prod"* ]]
+    start="$(line_of "session SELECT pg_backup_start('incubacloud boot test', true);")"
+    clone="$(line_of "/var/lib/postgresql/data copy")"
+    stop="$(line_of "session SELECT lsn, translate(encode(convert_to(labelfile, 'UTF8'), 'base64'), E'\n', '') FROM pg_backup_stop(false);")"
+    label="$(printf 'START WAL LOCATION: 0/3000028\n' | base64 -w0)"
+    finish="$(line_of "/var/lib/postgresql/data finish $label")"
+    check="$(line_of "run -d --name ic_boot_pg_42 --network none -v ic_boot_42:/var/lib/postgresql/data --user postgres --entrypoint postgres ghcr.io/tecnativa/postgres-autoconf:17-alpine -D /var/lib/postgresql/data -c archive_mode=off -c autovacuum=off")"
+    stopped="$(line_of "docker stop -t 60 ic_boot_pg_42")"
+    boot_pg="$(line_of "run -d --name ic_boot_pg_42 --network ic_boot_42")"
+    [ -n "$start" ] && [ -n "$clone" ] && [ -n "$stop" ] && [ -n "$finish" ]
+    [ -n "$check" ] && [ -n "$stopped" ] && [ -n "$boot_pg" ]
+    [ "$start" -lt "$clone" ] && [ "$clone" -lt "$stop" ] && [ "$stop" -lt "$finish" ]
+    [ "$finish" -lt "$check" ] && [ "$check" -lt "$stopped" ] && [ "$stopped" -lt "$boot_pg" ]
+    # No pg_basebackup and no replication rule: nothing goes over the network.
+    [[ "$calls" != *"pg_basebackup"* ]]
+    [[ "$calls" != *"SHOW hba_file"* ]]
+    [[ "$calls" == *"click-odoo-update"* ]]
+    [[ "$calls" == *"volume rm ic_boot_42"* ]]
+}
+
+@test "boot-test asks each series for a non-exclusive base backup that does not wait for the archive" {
+    for v in 10 14; do
+        : > "$CALLS"
+        STUB_REFLINK=1 run bash "$SCRIPT" boot-test "$DIR" 42 myproj odoo "$v" prod
+        [ "$status" -eq 0 ]
+        grep -qxF "session SELECT pg_start_backup('incubacloud boot test', true, false);" "$CALLS"
+        grep -qxF "session SELECT lsn, translate(encode(convert_to(labelfile, 'UTF8'), 'base64'), E'\n', '') FROM pg_stop_backup(false, false);" "$CALLS"
+        [ "$(grep -cE 'pg_backup_(start|stop)' "$CALLS")" -eq 0 ]
+    done
+    for v in 15 18; do
+        : > "$CALLS"
+        STUB_REFLINK=1 run bash "$SCRIPT" boot-test "$DIR" 42 myproj odoo "$v" prod
+        [ "$status" -eq 0 ]
+        grep -qxF "session SELECT pg_backup_start('incubacloud boot test', true);" "$CALLS"
+        grep -qxF "session SELECT lsn, translate(encode(convert_to(labelfile, 'UTF8'), 'base64'), E'\n', '') FROM pg_backup_stop(false);" "$CALLS"
+        [ "$(grep -cE 'pg_(start|stop)_backup' "$CALLS")" -eq 0 ]
+    done
+}
+
+@test "boot-test takes the full copy on PostgreSQL 9.6, without a probe" {
+    STUB_REFLINK=1 run bash "$SCRIPT" boot-test "$DIR" 42 myproj odoo 9.6 prod
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"boot test: copy mode full: PostgreSQL 9.6 has no base backup that stops without waiting for its WAL archive"* ]]
+    calls="$(cat "$CALLS")"
+    [[ "$calls" != *" probe"* ]]
+    [[ "$calls" != *"PGAPPNAME"* ]]
+    [[ "$calls" == *"--entrypoint pg_basebackup"* ]]
+}
+
+@test "boot-test takes the full copy when the system parameter says full" {
+    STUB_REFLINK=1 run bash "$SCRIPT" boot-test "$DIR" 42 myproj odoo 17 prod 21600 full
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"boot test: copy mode full: the system parameter incubacloud.boot_test_copy asks for the full copy"* ]]
+    # The full copy's measures, as on ext4.
+    [[ "$output" == *"the test needs 6.1 GiB; the copy should take about 1 min"* ]]
+    calls="$(cat "$CALLS")"
+    [[ "$calls" != *" probe"* ]]
+    [[ "$calls" != *"PGAPPNAME"* ]]
+    [[ "$calls" == *"--entrypoint pg_basebackup"* ]]
+}
+
+@test "boot-test refuses a copy it does not know" {
+    run bash "$SCRIPT" boot-test "$DIR" 42 myproj odoo 17 prod 21600 reflink
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"boot-test: unknown copy: reflink (expected auto or full)"* ]]
+    [[ "$(cat "$CALLS")" != *"volume create"* ]]
+}
+
+@test "boot-test takes the full copy where the probe does not clone, and says why" {
+    run bash "$SCRIPT" boot-test "$DIR" 42 myproj odoo 17 prod
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"boot test: copy mode full: Docker's disk did not clone a file into the copy's volume: cp: failed to clone '/dst/.ic_probe' from '/var/lib/postgresql/data/PG_VERSION': Not supported"* ]]
+    calls="$(cat "$CALLS")"
+    [[ "$calls" == *"/var/lib/postgresql/data probe"* ]]
+    [[ "$calls" != *"PGAPPNAME"* ]]
+    [[ "$calls" == *"--entrypoint pg_basebackup"* ]]
+    [[ "$output" != *"WARNING"* ]]
+}
+
+@test "boot-test takes the full copy of a database with tablespaces" {
+    STUB_REFLINK=1 STUB_PROBE_RC=3 STUB_PROBE_OUT="it has tablespaces" \
+        run bash "$SCRIPT" boot-test "$DIR" 42 myproj odoo 17 prod
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"boot test: copy mode full: the database cannot be cloned whole: it has tablespaces"* ]]
+    [[ "$(cat "$CALLS")" == *"--entrypoint pg_basebackup"* ]]
+}
+
+# instant_copy_fell_back: the run took the full copy into an emptied volume
+# after its instant copy failed: the backup's session ended in the database
+# by name, the volume removed and made again after the clone, and
+# pg_basebackup after both; the test passed.
+instant_copy_fell_back() {
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"WARNING: the instant copy failed: $1; taking the full copy instead"* ]]
+    clone="$(line_of "/var/lib/postgresql/data copy")"
+    [ -n "$clone" ] || clone="$(line_of "session SELECT pg_backup_start")"
+    ended="$(line_after "$clone" "application_name = 'ic_boot_copy_42'")"
+    emptied="$(line_after "$clone" "docker volume rm ic_boot_42")"
+    made="$(line_after "$clone" "docker volume create ic_boot_42")"
+    basebackup="$(line_of "--entrypoint pg_basebackup")"
+    [ -n "$ended" ] && [ -n "$emptied" ] && [ -n "$made" ] && [ -n "$basebackup" ]
+    [ "$ended" -lt "$emptied" ]
+    [ "$emptied" -lt "$made" ] && [ "$made" -lt "$basebackup" ]
+    # Measured again, for the full copy.
+    [[ "$output" == *"the test needs 6.1 GiB; the copy should take about 1 min"* ]]
+    [[ "$(cat "$CALLS")" == *"click-odoo-update"* ]]
+}
+
+@test "boot-test empties the volume and takes the full copy when the clone fails" {
+    STUB_REFLINK=1 STUB_CLONE_RC=1 run bash "$SCRIPT" boot-test "$DIR" 42 myproj odoo 17 prod
+    instant_copy_fell_back "the clone failed (exit 1)"
+    # Never stopped: the backup ended with its session.
+    [ "$(grep -c 'session .*backup_stop' "$CALLS")" -eq 0 ]
+}
+
+@test "boot-test takes the full copy when the database does not start the base backup" {
+    STUB_REFLINK=1 STUB_NO_START=1 run bash "$SCRIPT" boot-test "$DIR" 42 myproj odoo 17 prod
+    instant_copy_fell_back "the database did not start a base backup"
+    [[ "$(cat "$CALLS")" != *"/var/lib/postgresql/data copy"* ]]
+}
+
+@test "boot-test takes the full copy when the clone's WAL and label cannot be written" {
+    STUB_REFLINK=1 STUB_FINISH_RC=1 run bash "$SCRIPT" boot-test "$DIR" 42 myproj odoo 17 prod
+    instant_copy_fell_back "the clone's WAL and backup_label could not be written"
+}
+
+@test "boot-test takes the full copy when the throwaway PG does not open the clone" {
+    # A backup_label written wrong: PostgreSQL stops at once (spike #91, §4).
+    STUB_REFLINK=1 STUB_PG_READY_RC=2 run bash "$SCRIPT" boot-test "$DIR" 42 myproj odoo 17 prod
+    instant_copy_fell_back "the throwaway PostgreSQL did not open the clone in 0 s"
+    calls="$(cat "$CALLS")"
+    # Its container gone before the test's own starts on the full copy.
+    check="$(line_of "run -d --name ic_boot_pg_42 --network none")"
+    gone="$(grep -n 'rm -f ic_boot_copy_42 ic_boot_pg_42' "$CALLS" | tail -1 | cut -d: -f1)"
+    boot_pg="$(line_of "run -d --name ic_boot_pg_42 --network ic_boot_42")"
+    [ "$check" -lt "$gone" ] && [ "$gone" -lt "$boot_pg" ]
+}
+
+@test "boot-test stops the boot on an instant copy that leaves Docker's disk under the reserve" {
+    STUB_REFLINK=1 STUB_LOGS_BLOCK=1 STUB_BOOT_FREE_KB=$((4 * 1024 * 1024)) \
+        run bash "$SCRIPT" boot-test "$DIR" 42 myproj odoo 17 prod
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"boot test stopped: The instant copy of the database grew while the new image booted, until Docker's disk had 4.0 GiB free, less than the 5.0 GiB the server's other instances keep. Nothing was changed."* ]]
+    calls="$(cat "$CALLS")"
+    [[ "$calls" == *"exec ic_boot_pg_42 df -Pk /var/lib/postgresql/data"* ]]
+    [[ "$calls" == *"rm -f ic_boot_odoo_42"* ]]
+    [[ "$calls" == *"volume rm ic_boot_42"* ]]
+    [[ "$calls" == *"compose start db odoo smtp"* ]]
+}
+
+@test "boot-test watches Docker's disk only on an instant copy" {
+    STUB_BOOT_FREE_KB=1 run bash "$SCRIPT" boot-test "$DIR" 42 myproj odoo 17 prod
+    [ "$status" -eq 0 ]
+    [[ "$(cat "$CALLS")" != *"df -Pk /var/lib/postgresql/data"* ]]
+}
+
+@test "boot-test stopped during the instant copy ends its base backup" {
+    STUB_REFLINK=1 STUB_CLONE_BLOCKS=1 \
+        setsid bash "$SCRIPT" boot-test "$DIR" 42 myproj odoo 17 prod \
+        >"$TMP/out" 2>&1 </dev/null &
+    pid=$!
+    for _ in $(seq 100); do
+        [ -e "$TMP/cloning" ] && break
+        /bin/sleep 0.1
+    done
+    [ -e "$TMP/cloning" ]
+    pkill -TERM -s "$pid"
+    status=0
+    wait "$pid" || status=$?
+    [ "$status" -eq 143 ]
+    calls="$(cat "$CALLS")"
+    clone="$(line_of "/var/lib/postgresql/data copy")"
+    ended="$(grep -nF "application_name = 'ic_boot_copy_42'" "$CALLS" | tail -1 | cut -d: -f1)"
+    copy_rm="$(grep -n 'rm -f ic_boot_copy_42$' "$CALLS" | tail -1 | cut -d: -f1)"
+    [ -n "$ended" ] && [ "$ended" -gt "$clone" ] && [ "$ended" -lt "$copy_rm" ]
+    [[ "$calls" != *"pg_basebackup"* ]]
+    [[ "$calls" != *"click-odoo-update"* ]]
+    [[ "$calls" == *"compose start db odoo smtp"* ]]
+    # Nothing of the session outlives the script.
+    [ -z "$(pgrep -s "$pid" || true)" ]
+}
+
 @test "boot-test keeps the throwaway PG off the project network" {
     # The regression that took every instance on a host down, twice: a
     # container holding an endpoint on the project network stops docker
@@ -306,9 +562,12 @@ STUB
 @test "boot-test keeps the copy's backup_label" {
     # Without it the copy starts as after a crash, from a checkpoint the
     # files copied before it may not reach; with it, from the backup.
+    # pg_basebackup writes it: nothing removes or rewrites it on the full
+    # copy (the instant copy's helper writes its own, from the backup's stop).
     run bash "$SCRIPT" boot-test "$DIR" 42 myproj odoo 17 prod
     [ "$status" -eq 0 ]
-    [[ "$(cat "$CALLS")" != *"backup_label"* ]]
+    [ "$(grep -c 'rm .*backup_label' "$CALLS")" -eq 0 ]
+    [[ "$(cat "$CALLS")" != *"/var/lib/postgresql/data finish "* ]]
 }
 
 @test "boot-test removes what a killed run left before it copies" {
