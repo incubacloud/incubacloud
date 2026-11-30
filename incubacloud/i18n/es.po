@@ -10113,11 +10113,11 @@ msgstr "La instancia debe estar desplegada antes de poder trasladarla."
 #. odoo-python
 #: code:addons/incubacloud/models/cloud_instance.py:0
 msgid ""
-"The server has %(free).1f GB of disk free, under the %(min)s GB a new "
+"The server has %(free)s GB of disk free, under the %(min)s GB a new "
 "instance needs: no preview is created on it. Free space on the server or "
 "enlarge its disk."
 msgstr ""
-"El servidor tiene %(free).1f GB de disco libres, por debajo de los %(min)s GB"
+"El servidor tiene %(free)s GB de disco libres, por debajo de los %(min)s GB"
 " que necesita una instancia nueva: no se crea en él ninguna vista previa. "
 "Libere espacio en el servidor o amplíe su disco."
 
