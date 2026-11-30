@@ -1583,7 +1583,7 @@ msgstr ""
 ", no solo para usted.\n"
 "            Las alertas de conflicto que bloquean los despliegues se conservan.\n"
 "            Las alertas de VM huérfana (un servidor que quedó en el proveedor) "
-"también se conservan: un gerente cierra cada una a mano."
+"también se conservan: un administrador cierra cada una a mano."
 
 #. module: incubacloud
 #. odoo-javascript
