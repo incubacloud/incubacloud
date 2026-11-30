@@ -664,11 +664,10 @@ class TestTheTokenEachLineGets(BaseCase):
 
 
 class TestThePatWhereTheAppGivesNoToken(TransactionCase):
-    """Where the App gives no token, the PAT stands in only on a series that
+    """Where the App gives no token, the PAT stands in: every series
     downloads on the server, where it does not stay in the image
-    (10-nov-2026). 18.0 downloads on the server; 19.0, which downloads
-    there too from core 1.0.224, clones into the image here, sent back by
-    ``incubacloud.repos_in_image_series``.
+    (10-nov-2026; with no way back to the image's own clone from core
+    1.0.241, #92).
     """
 
     _GENERAL = "ghs_installationToken"
@@ -681,8 +680,7 @@ class TestThePatWhereTheAppGivesNoToken(TransactionCase):
     def _render(self, version, access, *, app=None, scoped=None, pat_access=None):
         """Render repos.yaml of a *version* instance with GitHub answering *access*.
 
-        :param str version: the instance's series; 19.0 is sent back to
-            cloning in the image
+        :param str version: the instance's series
         :param dict access: ``{url: (repo_id, private, by)}``, GitHub's
             answer when the App's token is at hand
         :param app: what the App's token request raises, or None when GitHub
@@ -707,8 +705,6 @@ class TestThePatWhereTheAppGivesNoToken(TransactionCase):
                       for u in access],
         )
         ex.env = self.env
-        if version == "19.0":
-            ex._repos_in_image_series = lambda: frozenset({"19.0"})
         client = MagicMock(spec=GitHubAppClient)
         client.get_installation_token.side_effect = [app, app] if app else [self._GENERAL]
         client.get_scoped_installation_token.side_effect = [scoped or self._SCOPED]
@@ -746,7 +742,7 @@ class TestThePatWhereTheAppGivesNoToken(TransactionCase):
 
     def test_public_repositories_deploy_without_the_app_and_the_log_warns(self):
         """The App's token refused: every repository is public, the job goes
-        on in both kinds of series, and the log says GitHub refused it."""
+        on in every series, and the log says GitHub refused it."""
         from odoo.addons.incubacloud.github.client import GitHubAPIError
 
         access = {
@@ -770,44 +766,27 @@ class TestThePatWhereTheAppGivesNoToken(TransactionCase):
                 self.assertIn("401", warning[0])
                 self._no_secret_in("\n".join(logged))
 
-    def test_a_private_one_the_pat_reads_gets_it_where_it_is_downloaded_on_the_server(self):
-        """The App failed and the PAT reads a private repository: on a series
-        that downloads on the server it gets the PAT, and the log says why."""
+    def test_a_private_one_the_pat_reads_gets_it_on_every_series(self):
+        """The App failed and the PAT reads a private repository: it gets
+        the PAT, and the log says why; 19.0 and 8.0 alike, as nothing
+        clones into the image any more."""
         access = {"https://github.com/acme/secret": (14, True, "pat")}
-        text, logged, _client, _access = self._render(
-            "18.0", access, app=TimeoutError("timed out"),
-        )
-        self.assertIn("x-access-token:pat_tok@", self._remote(text, "secret"))
-        used = [line for line in logged if "acme/secret" in line]
-        self.assertEqual(len(used), 1)
-        self.assertIn("with the PAT", used[0])
-        self.assertIn("did not issue its token", used[0])
-        self._no_secret_in("\n".join(logged))
-
-    def test_a_private_one_the_pat_reads_refuses_the_job_where_it_goes_into_the_image(self):
-        """The same on a series that clones into the image: the PAT would
-        stay there, so the job is refused, naming the repository."""
-        from odoo.addons.incubacloud.github.client import GitHubAPIError
-        from odoo.addons.incubacloud.models.abstract_executor import JobRefused
-
-        access = {
-            "https://github.com/acme/pub": (13, False, "pat"),
-            "https://github.com/acme/secret": (14, True, "pat"),
-        }
-        outcome, _logged, _client, _access = self._render(
-            "19.0", access, app=GitHubAPIError(404, "Not Found"),
-        )
-        self.assertIsInstance(outcome, JobRefused)
-        self.assertIn("did not issue its token", str(outcome))
-        self.assertIn("image", str(outcome))
-        self.assertIn("https://github.com/acme/secret", str(outcome))
-        self.assertNotIn("acme/pub", str(outcome))
-        self._no_secret_in(str(outcome))
+        for version in ("8.0", "18.0", "19.0"):
+            with self.subTest(version=version):
+                text, logged, _client, _access = self._render(
+                    version, access, app=TimeoutError("timed out"),
+                )
+                self.assertIn("x-access-token:pat_tok@", self._remote(text, "secret"))
+                used = [line for line in logged if "acme/secret" in line]
+                self.assertEqual(len(used), 1)
+                self.assertIn("with the PAT", used[0])
+                self.assertIn("did not issue its token", used[0])
+                self._no_secret_in("\n".join(logged))
 
     def test_a_refused_scoped_token_hands_the_pat_that_reads_them_on_the_server(self):
         """The App reads the private repositories but its scoped token is
-        refused: on a series that downloads on the server, the PAT, which
-        reads them too, goes instead, and the log says so."""
+        refused: the PAT, which reads them too, goes instead, and the log
+        says so, on every series."""
         from odoo.addons.incubacloud.github.client import GitHubAPIError
 
         access = {
@@ -818,37 +797,24 @@ class TestThePatWhereTheAppGivesNoToken(TransactionCase):
             "https://github.com/acme/a": (11, True, "pat"),
             "https://github.com/acme/b": (12, True, "pat"),
         }
-        text, logged, client, repo_access = self._render(
-            "18.0", access, scoped=GitHubAPIError(422, "Unprocessable"),
-            pat_access=pat_access,
-        )
-        client.get_scoped_installation_token.assert_called_once_with([11, 12])
-        for alias in ("a", "b"):
-            self.assertIn("x-access-token:pat_tok@", self._remote(text, alias))
-        asked_with_pat = [
-            call.args[1] for call in repo_access.call_args_list
-            if call.args[2] is None
-        ]
-        self.assertEqual(sorted(asked_with_pat), sorted(access))
-        used = [line for line in logged if "with the PAT" in line]
-        self.assertEqual(len(used), 2)
-        self.assertIn("422", used[0])
-        self._no_secret_in("\n".join(logged))
-
-    def test_a_refused_scoped_token_still_refuses_where_they_go_into_the_image(self):
-        """On a series that clones into the image the job is refused, as
-        before: the PAT would stay in the image."""
-        from odoo.addons.incubacloud.github.client import GitHubAPIError
-        from odoo.addons.incubacloud.models.abstract_executor import JobRefused
-
-        access = {"https://github.com/acme/a": (11, True, "app")}
-        outcome, _logged, _client, repo_access = self._render(
-            "19.0", access, scoped=GitHubAPIError(422, "Unprocessable"),
-        )
-        self.assertIsInstance(outcome, JobRefused)
-        self.assertIn("installation's own token is not used", str(outcome))
-        self.assertTrue(all(call.args[2] for call in repo_access.call_args_list))
-        self._no_secret_in(str(outcome))
+        for version in ("18.0", "19.0"):
+            with self.subTest(version=version):
+                text, logged, client, repo_access = self._render(
+                    version, access, scoped=GitHubAPIError(422, "Unprocessable"),
+                    pat_access=pat_access,
+                )
+                client.get_scoped_installation_token.assert_called_once_with([11, 12])
+                for alias in ("a", "b"):
+                    self.assertIn("x-access-token:pat_tok@", self._remote(text, alias))
+                asked_with_pat = [
+                    call.args[1] for call in repo_access.call_args_list
+                    if call.args[2] is None
+                ]
+                self.assertEqual(sorted(asked_with_pat), sorted(access))
+                used = [line for line in logged if "with the PAT" in line]
+                self.assertEqual(len(used), 2)
+                self.assertIn("422", used[0])
+                self._no_secret_in("\n".join(logged))
 
     def test_a_refused_scoped_token_refuses_naming_one_the_pat_does_not_read(self):
         """On the server too, when the PAT does not read one of them: the job
@@ -876,7 +842,7 @@ class TestThePatWhereTheAppGivesNoToken(TransactionCase):
 
     def test_one_only_the_pat_reads_with_the_app_working_is_unchanged(self):
         """The App issues its token and only the PAT reads a private
-        repository, as with Enterprise: it gets the PAT in both kinds of
+        repository, as with Enterprise: it gets the PAT in every
         series, with no warning."""
         access = {
             "https://github.com/acme/app-repo": (11, True, "app"),

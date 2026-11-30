@@ -2,16 +2,14 @@
 
 - ``repos.yaml`` carries each server's own credential and never another's;
 - the heads spec has seven columns for a GitLab line (``cred_authority``
-  always filled, so ``git-trust`` tells it from GitHub);
+  always filled, so ``fetch-repos`` tells it from GitHub);
 - every series fetches every repository before the build (``fetch-repos``,
   with a fixed step timeout), writes ``repos.yaml`` without credentials
-  and builds with ``AGGREGATE=false``: 19.0 too from core 1.0.224;
-- a series ``incubacloud.repos_in_image_series`` sends back to cloning in
-  the image (19.0 here) trusts the server in the build (``git-trust``)
-  and, under the ``public`` policy, pins its address with
-  ``build.extra_hosts``;
-- the pinned address is resolved once per job and never makes the
-  instance look changed;
+  and builds with ``AGGREGATE=false``: 19.0 too from core 1.0.224, with
+  no way back to the image's clone from 1.0.241 (#92);
+- under the ``public`` policy the server's address is pinned in the spec,
+  for the helper container, never in the build; it is resolved once per
+  job and never makes the instance look changed;
 - J5: a GitLab the panel cannot reach is tolerated only when its
   requirements were read before.
 """
@@ -43,16 +41,6 @@ _GH_TOKEN = "ghs_githubtoken123"
 _GL_USER = "gitlab+deploy-token-7"
 _GL_TOKEN = "gldt-abcdefgh12"
 _PIN = "203.0.113.7"
-
-
-def _in_image(ex):
-    """Send *ex*'s series, 19.0, back to cloning in the image, as the
-    parameter ``incubacloud.repos_in_image_series`` does.
-
-    :return: *ex*
-    """
-    ex._repos_in_image_series = lambda: frozenset({"19.0"})
-    return ex
 
 
 class _GitLabExecutorCase(TransactionCase):
@@ -161,23 +149,25 @@ class TestReposYamlAndSpec(_GitLabExecutorCase):
         self.assertEqual(ca_file, ex._tmp(f"git-ca-{self.provider.id}.pem"))
         self.assertEqual(ex._git_private_files(), {ca_file: self.provider.ca_bundle})
 
-    def test_the_public_policy_pins_once_in_the_spec_and_the_build(self):
+    def test_the_public_policy_pins_once_in_the_spec_and_never_in_the_build(self):
+        """The helper container pins the address (``--add-host``); the
+        build clones nothing, so its override has no ``extra_hosts``."""
         resolved = self._public()
-        ex = _in_image(_make_deploy_executor())
+        ex = _make_deploy_executor()
         text, pinned = self._ready(ex)
         spec = ex._repo_heads_spec(text, pinned).splitlines()
         self.assertEqual(spec[2].split("\t")[6], _PIN)
         self.assertEqual(
             ex._odoo_build_override(),
-            {"build": {"extra_hosts": [f"gitlab.com:{_PIN}"]}},
+            {"build": {"args": {"AGGREGATE": "false"}}},
         )
         self.assertEqual(resolved.call_count, 1)
-        heads = _find_cmd(ex.get_commands(), "Record repository heads")[1]
-        self.assertIn(deploy_mod.GIT_HELPER_IMAGE, shlex.split(heads))
+        fetch = _find_cmd(ex.get_commands(), "Fetch the repositories")[1]
+        self.assertIn(deploy_mod.GIT_HELPER_IMAGE, shlex.split(fetch))
 
-    def test_without_gitlab_nothing_is_pinned_and_the_override_has_no_build(self):
+    def test_without_gitlab_nothing_is_pinned(self):
         self._public()
-        ex = _in_image(_make_deploy_executor())
+        ex = _make_deploy_executor()
         inst = ex._inst()
         inst.odoo_commit_sha = False
         inst.repo_ids = self._repos()[:1]
@@ -187,8 +177,13 @@ class TestReposYamlAndSpec(_GitLabExecutorCase):
         ), patch.object(
             ex, "_github_repo_access", return_value=(None, None, None),
         ):
-            ex._repos_yaml_content(set())
-        self.assertEqual(ex._odoo_build_override(), {})
+            text = ex._repos_yaml_content(set())
+        self.assertEqual(ex._git_servers, {})
+        self.assertEqual(
+            [len(line.split("\t")) for line in
+             ex._repo_heads_spec(text, set()).splitlines()],
+            [4, 4],
+        )
 
 
 class TestTheSeriesThatFetchFirst(_GitLabExecutorCase):
@@ -228,16 +223,6 @@ class TestTheSeriesThatFetchFirst(_GitLabExecutorCase):
         spec = ex._repo_heads_spec(text, {"addons"}).splitlines()
         self.assertEqual(spec[2].split("\t")[1], "pin")
         self.assertTrue(spec[2].split("\t")[3].endswith("gitlab.com/acme/addons.git"))
-
-    def test_a_series_back_in_the_image_trusts_the_servers_and_records_the_heads(self):
-        ex = _in_image(_make_deploy_executor())
-        self._ready(ex)
-        cmds = ex.get_commands()
-        labels = [c[0] for c in cmds]
-        self.assertIn("Record repository heads", labels)
-        trust = _find_cmd(cmds, "Trust the Git servers")[1]
-        self.assertEqual(shlex.split(trust)[2], "git-trust")
-        self.assertNotIn("Fetch the repositories", labels)
 
     def test_the_fetch_step_has_a_fixed_budget_whatever_the_repositories(self):
         """Three repositories at N × 1 260 s already passed the 3 600 s at
@@ -283,15 +268,6 @@ class TestTheSeriesThatFetchFirst(_GitLabExecutorCase):
         self.assertNotIn("record-heads", build[1])
         self.assertEqual(build[2], {"stop_on_failure": True, "detached": True})
 
-    def test_a_rebuild_back_in_the_image_records_the_heads_in_its_build_step(self):
-        ex = _in_image(_make_rebuild_executor())
-        self._ready(ex)
-        cmds = ex.get_commands()
-        self.assertNotIn("Fetch the repositories", [c[0] for c in cmds])
-        build = _find_cmd(cmds, "Rebuild Odoo image")
-        self.assertIn("record-heads", build[1])
-        self.assertEqual(build[2], {"stop_on_failure": True, "detached": True})
-
 
 class TestStepTimeout(TransactionCase):
 
@@ -310,7 +286,8 @@ class TestStepTimeout(TransactionCase):
 
 
 class TestThePinNeverChangesTheInstance(_GitLabExecutorCase):
-    """The override carries the build's pin; the instance never sees it."""
+    """The pin is the spec's, for the helper container: neither the
+    override nor the instance ever sees it."""
 
     def setUp(self):
         super().setUp()
@@ -330,12 +307,6 @@ class TestThePinNeverChangesTheInstance(_GitLabExecutorCase):
             "instance_id": self.instance.id,
             "url": "https://gitlab.com/acme/addons", "branch": "19.0",
         })
-        # The build pins the address only when the image clones (here
-        # 19.0, sent back by the parameter); a download on the host pins
-        # it in the helper container.
-        self.env["ir.config_parameter"].sudo().set_param(
-            "incubacloud.repos_in_image_series", "19.0",
-        )
 
     def _override(self):
         """Render the instance's repos.yaml and override; return the odoo service.
@@ -363,7 +334,7 @@ class TestThePinNeverChangesTheInstance(_GitLabExecutorCase):
         for address in ("203.0.113.7", "198.51.100.9"):
             resolved.return_value = address
             odoo = self._override()
-            self.assertEqual(odoo["build"], {"extra_hosts": [f"gitlab.com:{address}"]})
+            self.assertEqual(odoo["build"], {"args": {"AGGREGATE": "false"}})
             self.instance.invalidate_recordset()
             self.assertEqual(
                 (self.instance.rebuild_fingerprint,

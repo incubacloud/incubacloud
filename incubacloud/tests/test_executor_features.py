@@ -58,8 +58,6 @@ def _make_deploy_executor(smtp_relay_host='', environment='production',
     ex._copier_template = lambda: ("gh:Tecnativa/doodba-copier-template", "")
     # Same reason: the log archive retention lives in cloud.settings.
     ex._log_archive_days = lambda: 60
-    # And the series sent back to cloning in the image, a system parameter.
-    ex._repos_in_image_series = frozenset
     ex.job = SimpleNamespace(id=42)
     ex._scripts_requested = False
     ex._scripts_uploaded = False
@@ -114,8 +112,6 @@ def _make_rebuild_executor(smtp_relay_host='', environment='production',
     ex._copier_template = lambda: ("gh:Tecnativa/doodba-copier-template", "")
     # Same reason: the log archive retention lives in cloud.settings.
     ex._log_archive_days = lambda: 60
-    # And the series sent back to cloning in the image, a system parameter.
-    ex._repos_in_image_series = frozenset
     ex.job = SimpleNamespace(id=42)
     ex._scripts_requested = False
     ex._scripts_uploaded = False
@@ -932,16 +928,15 @@ class TestEveryHostnameIsCapped(BaseCase):
 class TestTheBuildFollowsTheBranchHeads(BaseCase):
     """A push reaches the image even when Docker could reuse its cache.
 
-    The image clones the repositories inside its build, so with nothing
+    When the image cloned the repositories inside its build, with nothing
     in the build context changed the clone came from the cache: on
     5-nov-2026 a second push within the hour of the GitHub token (the
     one thing in ``repos.yaml`` that changed) was rebuilt "done" in a
-    minute, every layer CACHED, the old code still running. The heads
-    file ``deploy.sh record-heads`` writes into the context is what
-    changes now; its own behaviour is covered by ``tests/shell/deploy.bats``.
-    Every series downloads its repositories on the host from core 1.0.224:
-    the image clones them only for a series the parameter
-    ``incubacloud.repos_in_image_series`` sends back, 19.0 here.
+    minute, every layer CACHED, the old code still running. Every series
+    now downloads its repositories on the host (``deploy.sh fetch-repos``,
+    from the spec tested here; its own behaviour is covered by
+    ``tests/shell/deploy.bats``): a branch that moved changes its tree in
+    the build context.
     """
 
     _TOKEN = "ghs_secretTokenOfTheHour"
@@ -965,59 +960,11 @@ class TestTheBuildFollowsTheBranchHeads(BaseCase):
             "  target: pinned main\n"
         )
 
-    @staticmethod
-    def _in_image(ex):
-        """Send *ex*'s series, 19.0, back to cloning in the image, as the
-        parameter ``incubacloud.repos_in_image_series`` does.
-
-        :return: *ex*
-        """
-        ex._repos_in_image_series = lambda: frozenset({"19.0"})
-        return ex
-
-    def _argv(self, command):
-        """The words of the ``record-heads`` call at the start of *command*."""
-        words = shlex.split(command.split(" && ", 1)[0])
-        self.assertTrue(words[1].endswith("/deploy.sh"), words)
-        return words[2:]
-
-    def test_a_rebuild_records_the_heads_before_it_builds(self):
-        """Cached or not, the lookup runs in the build's own step."""
-        for last in ("fp1", "fp0"):
-            ex = self._in_image(
-                _make_rebuild_executor(last_rebuild_fingerprint=last),
-            )
-            build = _find_cmd(ex.get_commands(), "Rebuild Odoo image")[1]
-            self.assertEqual(
-                self._argv(build),
-                ["record-heads", "~/projects/test-inst",
-                 ex._tmp("repo-heads.tsv")],
-            )
-            self.assertLess(
-                build.index("record-heads"), build.index("docker compose build"),
-            )
-
-    def test_a_deploy_records_them_before_the_image_is_built(self):
-        """The first ``docker compose run`` builds it; a move's ``up``."""
-        for moving in (False, True):
-            cmds = self._in_image(
-                _make_deploy_executor(move_origin_host_id=moving),
-            ).get_commands()
-            labels = [c[0] for c in cmds]
-            self.assertIn("Record repository heads", labels, moving)
-            heads = labels.index("Record repository heads")
-            self.assertLess(labels.index("Write repos.yaml"), heads)
-            self.assertLess(heads, labels.index("Start instance"))
-            if not moving:
-                self.assertLess(heads, labels.index("Initialize database"))
-            self.assertEqual(
-                self._argv(cmds[heads][1])[0], "record-heads",
-            )
-
     def test_the_spec_asks_branches_and_takes_pins_as_they_are(self):
-        """A branch travels with its URL; a pin, the build's own
-        expansion of ``$ODOO_VERSION`` aside, carries none."""
-        spec = self._in_image(_make_deploy_executor())._repo_heads_spec(
+        """A branch travels with its URL, ``$ODOO_VERSION`` expanded as the
+        build expands it; a pin is its own head, and carries its URL too,
+        since ``fetch-repos`` downloads it."""
+        spec = _make_deploy_executor()._repo_heads_spec(
             self._repos_yaml(), {"pinned"},
         )
         auth = f"https://x-access-token:{self._TOKEN}@github.com/acme"
@@ -1026,7 +973,7 @@ class TestTheBuildFollowsTheBranchHeads(BaseCase):
             [
                 "odoo\tref\t19.0\thttps://github.com/odoo/odoo.git",
                 f"addons\tref\tmain\t{auth}/addons.git",
-                f"pinned\tpin\t{self._PINNED}\t",
+                f"pinned\tpin\t{self._PINNED}\t{auth}/pinned.git",
             ],
         )
 
@@ -1034,10 +981,13 @@ class TestTheBuildFollowsTheBranchHeads(BaseCase):
         yaml_text = self._repos_yaml().replace(
             "  - odoo $ODOO_VERSION", f"  - odoo {self._PINNED}",
         )
-        spec = self._in_image(_make_deploy_executor())._repo_heads_spec(
+        spec = _make_deploy_executor()._repo_heads_spec(
             yaml_text, {"odoo", "pinned"},
         )
-        self.assertEqual(spec.splitlines()[0], f"odoo\tpin\t{self._PINNED}\t")
+        self.assertEqual(
+            spec.splitlines()[0],
+            f"odoo\tpin\t{self._PINNED}\thttps://github.com/odoo/odoo.git",
+        )
 
     def test_a_branch_named_like_a_commit_is_asked(self):
         """``cafebabe`` or ``20261105`` is a branch unless it was pinned."""
@@ -1100,15 +1050,17 @@ class TestTheBuildFollowsTheBranchHeads(BaseCase):
             url="https://github.com/acme/core.git",
             branch="19.0", commit_sha=False,
         )
-        ex = self._in_image(_make_deploy_executor())
+        ex = _make_deploy_executor()
         with mock.patch.object(
             ex, "_repo_merge_ref", return_value=self._PINNED,
         ):
             text, pinned = self._render(ex, [repo])
         self.assertEqual(pinned, {"core"})
-        self.assertIn(
-            f"core\tpin\t{self._PINNED}\t",
-            ex._repo_heads_spec(text, pinned).splitlines(),
+        lines = ex._repo_heads_spec(text, pinned).splitlines()
+        self.assertTrue(
+            any(line.startswith(f"core\tpin\t{self._PINNED}\thttps://")
+                for line in lines),
+            lines,
         )
 
     def test_a_row_of_another_host_takes_no_token_to_the_build(self):
@@ -1116,8 +1068,8 @@ class TestTheBuildFollowsTheBranchHeads(BaseCase):
 
         A row stored before its URL was checked, naming ``github.com``
         only in its path, was rendered with the panel's token, which
-        the build's clone and ``record-heads`` then sent to that host
-        (5-nov-2026). An old spelling of a github.com repository still
+        the build's clone then sent to that host (5-nov-2026). An old
+        spelling of a github.com repository still
         gets it, on the canonical URL.
         """
         repos = [

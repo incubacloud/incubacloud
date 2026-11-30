@@ -5,20 +5,21 @@ in a helper container, before the image is built with ``AGGREGATE=false``
 (``deploy.sh fetch-repos``): all but 19.0 from core 1.0.222, 19.0 too
 from 1.0.224. The token of a private repository then enters neither the
 image nor its build nor the instance's container, and the ``repos.yaml``
-written on the server has no credential. The system parameter
-``incubacloud.repos_in_image_series`` sends a series back to cloning in
-the image, except 8.0 to 10.0, whose image git is not safe.
+written on the server has no credential. From 1.0.241 there is no way
+back to cloning in the image (#92): the steps «Record repository heads»
+and «Trust the Git servers», the address pinned for the build and the
+system parameter ``incubacloud.repos_in_image_series`` are gone.
 
 What ``deploy.sh`` does with the spec is covered by
 ``tests/shell/deploy.bats``.
 """
 import asyncio
+import importlib.util
 import shlex
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import yaml
-from odoo.addons.incubacloud.models import _odoo_versions as versions
 from odoo.addons.incubacloud.models import deploy_instance_executor as deploy_mod
 from odoo.addons.incubacloud.models.abstract_executor import JobRefused
 from odoo.addons.incubacloud.models.transport import SSHTransport
@@ -27,7 +28,8 @@ from odoo.addons.incubacloud.tests.test_executor_features import (
     _make_deploy_executor,
     _make_rebuild_executor,
 )
-from odoo.tests.common import BaseCase
+from odoo.tests.common import BaseCase, TransactionCase
+from odoo.tools.misc import file_path
 
 _TOKEN = "ghs_scopedTokenOfTheJob"
 _PINNED = "0123456789abcdef0123456789abcdef01234567"
@@ -66,23 +68,9 @@ def _render(ex):
 
 class TestEverySeriesFetchesOnTheHost(BaseCase):
 
-    def test_every_card_fetches(self):
-        """No series clones in the image by default, 19.0 included."""
-        self.assertEqual(
-            [v for v in versions.VERSIONS if not versions.prefetch_repos(v)],
-            [],
-        )
-
-    def test_only_8_0_to_10_0_may_not_go_back_to_the_image(self):
-        """Their git 2.1.4 sends a token in clear after a redirect."""
-        self.assertEqual(
-            [v for v in versions.VERSIONS if not versions.image_git_safe(v)],
-            ["8.0", "9.0", "10.0"],
-        )
-
     def test_a_deploy_fetches_and_neither_records_heads_nor_trusts_servers(self):
         """The deploy's steps, with a fixed timeout and the build after."""
-        for version in ("11.0", "18.0", "19.0", "20.0"):
+        for version in ("8.0", "11.0", "18.0", "19.0", "20.0"):
             with self.subTest(version=version):
                 ex = _make_deploy_executor(odoo_version=version)
                 cmds = ex.get_commands()
@@ -115,7 +103,8 @@ class TestEverySeriesFetchesOnTheHost(BaseCase):
     def test_a_rebuild_fetches_in_its_own_step_and_its_build_records_nothing(self):
         """Cached or not, the download is a step of its own before the build."""
         for version, last in (
-            ("18.0", "fp1"), ("18.0", "fp0"), ("19.0", "fp1"), ("19.0", "fp0"),
+            ("8.0", "fp1"), ("18.0", "fp1"), ("18.0", "fp0"), ("19.0", "fp1"),
+            ("19.0", "fp0"),
         ):
             with self.subTest(version=version, last=last):
                 ex = _make_rebuild_executor(
@@ -123,6 +112,7 @@ class TestEverySeriesFetchesOnTheHost(BaseCase):
                 )
                 cmds = ex.get_commands()
                 labels = [c[0] for c in cmds]
+                self.assertNotIn("Record repository heads", labels)
                 self.assertNotIn("Trust the Git servers", labels)
                 self.assertEqual(
                     labels.index(_FETCH) + 1, labels.index("Rebuild Odoo image"),
@@ -132,52 +122,49 @@ class TestEverySeriesFetchesOnTheHost(BaseCase):
                 self.assertNotIn("record-heads", build)
                 self.assertIn(deploy_mod._FETCH_SECONDS_FILE, build)
 
-    def test_19_0_goes_back_to_the_image_with_the_parameter(self):
-        """19.0 named in the parameter keeps the steps it had before 1.0.224."""
+    def test_no_way_back_to_the_image_is_left(self):
+        """Neither the parameter nor the series' switch is read: an
+        executor has no way to clone in the image (#92, phase 3)."""
         for ex in (_make_deploy_executor(), _make_rebuild_executor()):
             with self.subTest(ex=type(ex).__name__):
-                self.assertIn(_FETCH, [c[0] for c in ex.get_commands()])
-                ex._repos_in_image_series = lambda: frozenset({"19.0"})
-                cmds = ex.get_commands()
-                self.assertNotIn(_FETCH, [c[0] for c in cmds])
-                self.assertEqual(ex._odoo_build_override(), {})
+                for name in (
+                    "_prefetches", "_repos_in_image_series",
+                    "_record_heads_command", "_git_trust_steps",
+                    "_heads_steps",
+                ):
+                    self.assertFalse(hasattr(ex, name), name)
+                self.assertFalse(hasattr(deploy_mod, "_ICP_REPOS_IN_IMAGE"))
 
-    def test_the_parameter_sends_a_series_back_to_the_image_but_not_8_0(self):
-        """``incubacloud.repos_in_image_series`` is the way back, not for 8.0."""
-        ex = _make_deploy_executor(odoo_version="18.0")
-        ex._repos_in_image_series = lambda: frozenset({"18.0", "8.0"})
-        labels = [c[0] for c in ex.get_commands()]
-        self.assertNotIn(_FETCH, labels)
-        self.assertIn("Record repository heads", labels)
-        self.assertIn("Trust the Git servers", labels)
-        old = _make_deploy_executor(odoo_version="8.0")
-        old._repos_in_image_series = lambda: frozenset({"18.0", "8.0"})
-        self.assertIn(_FETCH, [c[0] for c in old.get_commands()])
-
-    def test_the_parameter_is_read_as_a_list_of_series(self):
-        """Comma separated, spaces and empty items ignored."""
-        ex = _make_deploy_executor(odoo_version="18.0")
-        del ex._repos_in_image_series
-        params = MagicMock()
-        params.sudo.return_value.get_param.return_value = " 17.0, 18.0 ,,"
-        ex.env = {"ir.config_parameter": params}
-        self.assertEqual(ex._repos_in_image_series(), frozenset({"17.0", "18.0"}))
-        self.assertFalse(ex._prefetches())
+    def test_a_gitlab_server_s_address_is_pinned_in_the_helper_alone(self):
+        """The build no longer gets ``extra_hosts``: only ``AGGREGATE``,
+        whatever the GitLab servers rendered; the address is in the spec,
+        for the helper container's ``--add-host``."""
+        ex = _make_deploy_executor()
+        ex._git_servers = {
+            "git.acme.tld:8443": {
+                "provider_id": 7, "ca_pem": "", "pin_ip": "203.0.113.7",
+            },
+        }
+        self.assertEqual(
+            ex._odoo_build_override(),
+            {"build": {"args": {"AGGREGATE": "false"}}},
+        )
+        self.assertEqual(
+            ex._git_server_columns("https://git.acme.tld:8443/team/a.git"),
+            ("git.acme.tld:8443", "", "203.0.113.7"),
+        )
 
 
 class TestTheFilesAServerGets(BaseCase):
 
-    def _uploaded(self, version, in_image=()):
+    def _uploaded(self, version):
         """Run ``_upload_copier_files`` for *version*; return what it uploads.
 
-        :param tuple in_image: the series ``incubacloud.repos_in_image_series``
-            names
         :return: ``(executor, private files, plain files)``, each
             ``{path: text}``
         :rtype: tuple
         """
         ex = _make_deploy_executor(odoo_version=version)
-        ex._repos_in_image_series = lambda: frozenset(in_image)
         inst = ex._inst()
         inst.odoo_commit_sha = False
         inst.repo_ids = _repos()
@@ -208,7 +195,7 @@ class TestTheFilesAServerGets(BaseCase):
 
     def test_the_repos_yaml_has_no_credential_and_the_spec_carries_them(self):
         """What the host gets: credentials in the owner-only spec alone."""
-        for version in ("18.0", "19.0"):
+        for version in ("8.0", "18.0", "19.0"):
             with self.subTest(version=version):
                 ex, private, _plain = self._uploaded(version)
                 repos_yaml = private[ex._tmp("repos.yaml")]
@@ -226,11 +213,6 @@ class TestTheFilesAServerGets(BaseCase):
                     f"addons\tref\tmain\thttps://x-access-token:{_TOKEN}@github.com/acme/addons",
                     spec,
                 )
-
-    def test_19_0_sent_back_to_the_image_writes_the_scoped_token_in_repos_yaml(self):
-        """The way back clones in the image, with the scoped token in its URL."""
-        ex, private, _plain = self._uploaded("19.0", in_image=("19.0",))
-        self.assertIn(_TOKEN, private[ex._tmp("repos.yaml")])
 
     def test_a_repos_yaml_entry_with_a_command_refuses_the_job(self):
         """git-aggregator runs a ``shell_command_after`` in the container that
@@ -253,3 +235,51 @@ class TestTheFilesAServerGets(BaseCase):
             with self.subTest(text=text), self.assertRaises(JobRefused) as caught:
                 ex._strip_repo_credentials(text)
             self.assertIn("addons", str(caught.exception))
+
+
+class TestTheWayBackLeavesTheDatabase(TransactionCase):
+    """1.0.241's post-migrate deletes ``incubacloud.repos_in_image_series``."""
+
+    @classmethod
+    def setUpClass(cls):
+        """Load the migration script as a module."""
+        super().setUpClass()
+        spec = importlib.util.spec_from_file_location(
+            "incubacloud_post_migrate_1_0_241",
+            file_path("incubacloud/migrations/1.0.241/post-migrate.py"),
+        )
+        cls.migration = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.migration)
+
+    def _value(self):
+        """The parameter's row, or None.
+
+        :rtype: str or None
+        """
+        self.env.cr.execute(
+            "SELECT value FROM ir_config_parameter WHERE key = %s",
+            ("incubacloud.repos_in_image_series",),
+        )
+        row = self.env.cr.fetchone()
+        return row and row[0]
+
+    def test_the_parameter_goes_and_its_series_are_named(self):
+        self.env["ir.config_parameter"].sudo().set_param(
+            "incubacloud.repos_in_image_series", "18.0,19.0",
+        )
+        with self.assertLogs(self.migration.__name__, "WARNING") as logs:
+            self.migration.migrate(self.env.cr, "19.0.1.0.240")
+        self.assertIsNone(self._value())
+        self.assertIn("18.0,19.0", logs.output[0])
+
+    def test_a_database_without_it_is_left_as_it_is(self):
+        self.assertIsNone(self._value())
+        self.migration.migrate(self.env.cr, "19.0.1.0.240")
+        self.assertIsNone(self._value())
+
+    def test_a_new_install_runs_nothing(self):
+        self.env["ir.config_parameter"].sudo().set_param(
+            "incubacloud.repos_in_image_series", "19.0",
+        )
+        self.migration.migrate(self.env.cr, None)
+        self.assertEqual(self._value(), "19.0")

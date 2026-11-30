@@ -38,8 +38,6 @@ from ._odoo_versions import (
     VERSIONS,
     copier_defaults,
     debian_archive,
-    image_git_safe,
-    prefetch_repos,
 )
 from . import _relay_oauth, sftp_dst
 from ._pip_apt_map import resolve_apt_dependencies
@@ -216,10 +214,9 @@ def _ic_connect_for_instances():
 # behaviour sets the parameter to '0' explicitly.
 #: The git helper container: doodba's own image of 19.0, pinned by digest
 #: (the tag's on 10-nov-2026: git 2.39.5, git-aggregator 4.0), for every
-#: series. ``deploy.sh fetch-repos`` downloads each repository with it,
-#: with the same ``gitaggregate`` command doodba's build runs, and
-#: ``record-heads`` asks a server whose address is pinned from it. One
-#: image for every series: the git that handles a credential has to be a
+#: series. ``deploy.sh fetch-repos`` reads each repository's head and
+#: downloads it with it, with the same ``gitaggregate`` command doodba's
+#: build runs. One image for every series: the git that handles a credential has to be a
 #: maintained one, and 8.0 to 15.0's images carry old ones. The host keeps
 #: it under a local tag with the ``PROTECT_LABEL`` the daily prune spares
 #: (``deploy.sh``); ``full_setup_install.sh`` prepares it with the host.
@@ -281,11 +278,6 @@ def _strip_userinfo(url):
 
 _ICP_RESYNC = "incubacloud.requirements_resync_enabled"
 
-#: The series that clone their repositories in the image again, comma
-#: separated: the way back from fetching them on the host, without a new
-#: version of core (10-nov-2026). Empty by default.
-_ICP_REPOS_IN_IMAGE = "incubacloud.repos_in_image_series"
-
 #: The most of GitHub's answer about one repository read, in bytes: the
 #: ``GET /repos/{owner}/{repo}`` of a repository is a few kB.
 _REPO_ANSWER_BYTES = 256 * 1024
@@ -312,7 +304,7 @@ _LABEL_BUILD_DEPLOY = "Build Odoo image"
 _BUILD_RETRY_WAIT_S = 60
 #: The longest a failed first build may have run and still be repeated,
 #: in seconds (8-nov-2026), with the download of the repositories before
-#: it when the series fetches them (``_FETCH_SECONDS_FILE``, 10-nov-2026).
+#: it (``_FETCH_SECONDS_FILE``, 10-nov-2026).
 #: The passing failure the
 #: repetition is for came in the image's first layer
 #: (``100-repos-aggregate``, cloning from GitHub). The job runner kills a
@@ -322,34 +314,32 @@ _BUILD_RETRY_WAIT_S = 60
 _BUILD_RETRY_MAX_FIRST_S = 900
 
 
-def _build_retried_once(build, fetched=False):
+def _build_retried_once(build):
     """Return a shell command that repeats a failed image build once.
 
-    The build cloned every repository of the image, so a passing failure
-    at GitHub would otherwise fail the whole rebuild (QA, 31-oct-2026) or
-    deploy (QA, 8-nov-2026). The repetition also runs for a build that
-    fails for good: it only costs that build's time, and the job then
-    fails with the same error. A first attempt that ran
-    ``_BUILD_RETRY_MAX_FIRST_S`` or more is not repeated; with *fetched*,
-    the seconds ``fetch-repos`` took before it count as well, so the
-    worst case of the job does not grow with the download. It is timed
+    Before 1.0.241 the build cloned the repositories inside the image, so a
+    passing failure at GitHub would otherwise fail the whole rebuild (QA, 31-oct-2026) or
+    deploy (QA, 8-nov-2026); since every series fetches them first, a
+    passing failure of the registry or of apt still does. The repetition
+    also runs for a build that fails for good: it only costs that build's
+    time, and the job then fails with the same error. A first attempt that
+    ran ``_BUILD_RETRY_MAX_FIRST_S`` or more is not repeated, counting the
+    seconds ``fetch-repos`` took before it (``_FETCH_SECONDS_FILE``; none
+    when it wrote none), so the worst case of the job does not grow with
+    the download. It is timed
     with ``date +%s`` (coreutils and busybox), as the step runs in the
     login shell of the host's user: dash, with no ``SECONDS``, when a
     self-hosted user was made with ``useradd`` and no ``-s``.
 
     :param str build: the ``docker compose build`` command to run, from
         the instance's directory.
-    :param bool fetched: whether ``fetch-repos`` ran before it and wrote
-        ``_FETCH_SECONDS_FILE``.
     :return: the command, exiting with the status of its last attempt.
     :rtype: str
     """
-    before = "ic_fetch_s=0;"
-    if fetched:
-        before = (
-            f"ic_fetch_s=$(cat {_FETCH_SECONDS_FILE} 2>/dev/null);"
-            ' case "$ic_fetch_s" in ""|*[!0-9]*) ic_fetch_s=0;; esac;'
-        )
+    before = (
+        f"ic_fetch_s=$(cat {_FETCH_SECONDS_FILE} 2>/dev/null);"
+        ' case "$ic_fetch_s" in ""|*[!0-9]*) ic_fetch_s=0;; esac;'
+    )
     return (
         f"{{ {before} ic_build_t0=$(date +%s); {build} || {{ ic_build_s=$?;"
         f" if [ $(( $(date +%s) - ic_build_t0 + ic_fetch_s ))"
@@ -367,9 +357,9 @@ def _build_retried_once(build, fetched=False):
 def _then_context_prune(build):
     """Return *build* followed by ``build_context_prune``, with its status.
 
-    For a series that fetches its repositories on the host: the context
-    of its build holds their trees, and Docker would keep it until the
-    daily prune (10-nov-2026). Run whether the build failed or not.
+    The context of the build holds the repositories' trees, fetched on
+    the host, and Docker would keep it until the daily prune
+    (10-nov-2026). Run whether the build failed or not.
 
     :param str build: the build's whole command, from ``cd``.
     :return: the command, exiting with *build*'s status.
@@ -1163,23 +1153,12 @@ class DeployInstanceExecutor(
     def _check_the_pat_without_the_app(self, urls):
         """Let the PAT read *urls* although the installed App gave no token.
 
-        The App might read them too, so the PAT stands in for it: on a
-        series that downloads on the server (:meth:`_prefetches`), where
-        it does not stay in the image, and the job's log names each one.
-        On a series that clones into the image the PAT would stay there.
+        The App might read them too, so the PAT stands in for it: it is
+        used on the server to download them and does not stay in the
+        image, and the job's log names each one.
 
         :param list urls: the private lines only the PAT was asked about
-        :raises JobRefused: on a series that clones into the image
         """
-        names = ", ".join(_strip_userinfo(u) for u in urls)
-        if not self._prefetches():
-            raise JobRefused(
-                "Refused: the GitHub App did not issue its token (the log "
-                f"says why), and {names} is private: this series clones its "
-                "repositories into the image, where the personal access "
-                "token would stay. Run the job again once the App issues "
-                "its token."
-            )
         for url in urls:
             self._sys(
                 f"{_strip_userinfo(url)}: fetched with the PAT, because the "
@@ -1190,25 +1169,21 @@ class DeployInstanceExecutor(
         """Return ``{line URL: token}`` for the private lines the App reads.
 
         The token scoped to *repository_ids* (:meth:`_scoped_github_token`).
-        When GitHub does not issue it, a series that downloads on the
-        server (:meth:`_prefetches`) hands the PAT instead, if it reads
-        every one of them (asked with the PAT alone), and the job's log
-        names each; a series that clones into the image is refused, as
-        the PAT would stay there.
+        When GitHub does not issue it, the PAT instead, if it reads every
+        one of them (asked with the PAT alone), and the job's log names
+        each: it is used on the server to download them and does not stay
+        in the image.
 
         :param list urls: the private lines the App reads
         :param list repository_ids: GitHub's ids of those repositories
         :param pat: the PAT, or None
         :rtype: dict
         :raises JobRefused: when the scoped token is not issued and the
-            series clones into the image, or the PAT does not read one
-            of *urls* (named)
+            PAT does not read one of *urls* (named)
         """
         try:
             return dict.fromkeys(urls, self._scoped_github_token(repository_ids))
         except JobRefused as refusal:
-            if not self._prefetches():
-                raise
             cause = refusal.__cause__
         cache = {}
         unread = [
@@ -1237,7 +1212,9 @@ class DeployInstanceExecutor(
         Each GitHub line gets the credential :meth:`_github_line_tokens`
         decides for it, and a GitLab line its provider's. GitHub's tokens
         are asked only when the instance has a GitHub line
-        (:meth:`_is_github_line`): Odoo's own needs none.
+        (:meth:`_is_github_line`): Odoo's own needs none. The credentials
+        in this text are for the spec (:meth:`_repo_heads_spec`) alone:
+        the file the host gets is :meth:`_strip_repo_credentials`'s.
 
         :param set pinned: when given, receives the alias of every
             repository whose merge is a commit the panel pinned
@@ -1304,8 +1281,8 @@ class DeployInstanceExecutor(
     # ── Git providers other than GitHub ──────────────
 
     #: ``{authority: {"provider_id", "ca_pem", "pin_ip"}}`` of the GitLab
-    #: servers ``_repos_yaml_content`` rendered, for the spec, the CA
-    #: files and the override.
+    #: servers ``_repos_yaml_content`` rendered, for the spec and the CA
+    #: files.
     _git_servers = None
 
     def _git_pin(self, provider):
@@ -1331,14 +1308,14 @@ class DeployInstanceExecutor(
         return cache[provider.id]
 
     def _gitlab_clone_url(self, raw_url, provider):
-        """Return the URL the build clones a GitLab line from, with its token.
+        """Return the URL a GitLab line is fetched from, with its token.
 
         The credential git reads the path with
         (``cloud.git.provider._git_credential``): one that cannot write
-        first, as a series that clones in the image carries it there, then the longest
-        namespace; none for a public repository. The URL is rebuilt from
-        the provider's base, with ``.git``. The server is noted for the
-        spec and the override.
+        first, then the longest namespace; none for a public repository.
+        The URL is rebuilt from the provider's base, with ``.git``. The
+        server is noted for the spec: its CA and the address pinned for
+        the helper container.
 
         :param str raw_url: the line's URL
         :param provider: the line's ``cloud.git.provider``
@@ -1363,7 +1340,7 @@ class DeployInstanceExecutor(
 
         ``(cred_authority, ca_file, pin_ip)``: ``cred_authority`` is
         filled for every GitLab line, with a credential or not, since
-        ``git-trust`` tells them from GitHub by it.
+        ``fetch-repos`` tells them from GitHub by it.
 
         :param str url: a remote of ``repos.yaml``
         :rtype: tuple or None
@@ -1395,56 +1372,24 @@ class DeployInstanceExecutor(
         """Return the deploy's «Build Odoo image» command, run in *d*.
 
         Cached and without a pull, repeated once if it fails
-        (``_build_retried_once``); on a series that fetches its
-        repositories, followed by the removal of the build contexts
-        (``_then_context_prune``).
+        (``_build_retried_once``), and followed by the removal of the
+        build contexts (``_then_context_prune``).
 
         :param str d: the instance's directory on the host.
         :rtype: str
         """
-        prefetch = self._prefetches()
-        build = f"cd {d} && " + _build_retried_once(
-            "docker compose build odoo", fetched=prefetch,
+        return _then_context_prune(
+            f"cd {d} && " + _build_retried_once("docker compose build odoo"),
         )
-        return _then_context_prune(build) if prefetch else build
-
-    def _prefetches(self):
-        """Whether this series fetches its repositories before the build.
-
-        The series' card says so (``prefetch_repos``); the system
-        parameter ``incubacloud.repos_in_image_series``, a comma-separated
-        list of series, sends one back to cloning in the image without a
-        new version of core, except a series whose image git is not safe
-        (``image_git_safe``). Its next deploy or rebuild then removes the
-        fetched trees (``deploy.sh record-heads``).
-
-        :rtype: bool
-        """
-        version = self._inst().odoo_version or ""
-        if version not in VERSIONS or not prefetch_repos(version):
-            return False
-        if not image_git_safe(version):
-            return True
-        return version not in self._repos_in_image_series()
-
-    def _repos_in_image_series(self):
-        """Return the series ``incubacloud.repos_in_image_series`` names.
-
-        :rtype: frozenset
-        """
-        value = self.env["ir.config_parameter"].sudo().get_param(
-            _ICP_REPOS_IN_IMAGE, "",
-        ) or ""
-        return frozenset(filter(None, (v.strip() for v in str(value).split(","))))
 
     @staticmethod
     def _strip_repo_credentials(repos_yaml):
         """Return *repos_yaml* with no user or token in any remote.
 
-        What a series that fetches its repositories on the host writes
-        there: with ``AGGREGATE=false`` nobody clones from it in the
-        build, the helper container reads it without credentials (they
-        travel in the spec), and it enters the image.
+        What every series writes on the host: with ``AGGREGATE=false``
+        nobody clones from it in the build, the helper container reads it
+        without credentials (they travel in the spec), and it enters the
+        image.
 
         :param str repos_yaml: the rendered file, with tokens
         :rtype: str
@@ -1517,80 +1462,31 @@ class DeployInstanceExecutor(
             },
         )
 
-    def _git_trust_steps(self, d):
-        """Return the step that writes the image's git settings.
-
-        For a series that clones in the image: ``deploy.sh git-trust``
-        writes ``build.d/060-incubacloud-git`` and the servers' CAs for
-        the image's git, and removes them when no line is of GitLab. Not
-        for one that fetches on the host, whose image clones nothing.
-
-        :param str d: the instance's directory on the host
-        :rtype: list
-        """
-        if self._prefetches():
-            return []
-        return [(
-            "Trust the Git servers",
-            self.run_script(
-                "deploy.sh", ["git-trust", d, self._tmp(self._HEADS_SPEC)],
-            ),
-        )]
-
-    def _heads_steps(self, d):
-        """Return the steps that name, or fetch, each repository's head.
-
-        A series that fetches its repositories does it on the host
-        (:meth:`_fetch_step`; the build is a step of its own); the others
-        record the heads and trust their Git servers.
-
-        :param str d: the instance's directory on the host
-        :rtype: list
-        """
-        if self._prefetches():
-            return [self._fetch_step(d)]
-        return [
-            ("Record repository heads", self._record_heads_command(d)),
-            *self._git_trust_steps(d),
-        ]
-
     def _odoo_build_override(self):
-        """Return ``{"build": …}`` for the odoo service in the override, or {}.
+        """Return ``{"build": …}`` for the odoo service in the override.
 
-        A series that fetches its repositories on the host builds with
-        ``AGGREGATE=false``; the others, under the ``public`` policy, pin
-        each GitLab server with ``extra_hosts``.
-        Neither enters ``rebuild_fingerprint`` nor the configuration
-        snapshot: an address that rotates must not mark the instance as
-        changed.
+        The image builds with ``AGGREGATE=false``: every repository was
+        fetched on the host before (:meth:`_fetch_step`). Not part of
+        ``rebuild_fingerprint`` nor of the configuration snapshot.
 
         :rtype: dict
         """
-        if self._prefetches():
-            return {"build": {"args": {"AGGREGATE": "false"}}}
-        hosts = [
-            f"{re.sub(r':[0-9]+$', '', authority)}:{server['pin_ip']}"
-            for authority, server in sorted((self._git_servers or {}).items())
-            if server["pin_ip"]
-        ]
-        return {"build": {"extra_hosts": hosts}} if hosts else {}
+        return {"build": {"args": {"AGGREGATE": "false"}}}
 
-    #: The staged list of what ``deploy.sh record-heads`` resolves.
+    #: The staged list of what ``deploy.sh fetch-repos`` reads and fetches.
     _HEADS_SPEC = "repo-heads.tsv"
 
     def _repo_heads_spec(self, repos_yaml, pinned):
-        """Return what ``deploy.sh record-heads`` resolves, from *repos_yaml*.
+        """Return what ``deploy.sh fetch-repos`` reads, from *repos_yaml*.
 
         One ``<alias>TAB<kind>TAB<ref>TAB<url>`` line per merge of the
-        file the build clones from, read back from its rendered text so
-        whatever a layer renders into it is what gets resolved.
-        ``$ODOO_VERSION`` is expanded as the build expands it. *kind* is
-        ``pin`` for a repository in *pinned*, whose ref is its own head
-        and carries no URL when the image clones it (its token need not
-        travel twice), and ``ref`` for a branch or tag, asked to the
-        remote. A series that fetches on the host (``fetch-repos``) reads
-        every URL, with its credential, from here alone. Whether a ref
-        is a pin comes from where it came from, never from its shape
+        rendered file, read back from its text so whatever a layer
+        renders into it is what gets fetched. ``$ODOO_VERSION`` is
+        expanded as the build expands it. *kind* is ``pin`` for a
+        repository in *pinned*, whose ref is its own head, and ``ref``
+        for a branch or tag, asked to the remote. ``fetch-repos`` reads
+        every URL, with its credential, from here alone. Whether a ref is
+        a pin comes from where it came from, never from its shape
         (5-nov-2026).
 
         :param str repos_yaml: the rendered ``repos.yaml``
@@ -1600,7 +1496,6 @@ class DeployInstanceExecutor(
         :rtype: str
         """
         version = self._inst().odoo_version or ""
-        prefetch = self._prefetches()
         lines = []
         for alias, repo in (yaml.safe_load(repos_yaml) or {}).items():
             remotes = repo.get("remotes") or {}
@@ -1611,30 +1506,12 @@ class DeployInstanceExecutor(
                 )
                 url = remotes.get(remote, "")
                 columns = self._git_server_columns(url)
-                if alias in pinned:
-                    line = f"{alias}\tpin\t{ref}\t{url if prefetch else ''}"
-                else:
-                    line = f"{alias}\tref\t{ref}\t{url}"
+                kind = "pin" if alias in pinned else "ref"
+                line = f"{alias}\t{kind}\t{ref}\t{url}"
                 if columns:
                     line += "\t" + "\t".join(columns)
                 lines.append(line)
         return "".join(f"{line}\n" for line in lines)
-
-    def _record_heads_command(self, d):
-        """Return the command that writes the build context's heads file.
-
-        ``deploy.sh record-heads`` names, under ``odoo/custom/``, the
-        commit each repository of the image is at, so a branch that moved
-        invalidates Docker's cache of the clone (5-nov-2026). The URLs it
-        asks stay in the staged spec: the command names only paths.
-
-        :param str d: the instance's directory on the host
-        :rtype: str
-        """
-        args = ["record-heads", d, self._tmp(self._HEADS_SPEC)]
-        if any(s["pin_ip"] for s in (self._git_servers or {}).values()):
-            args.append(GIT_HELPER_IMAGE)
-        return self.run_script("deploy.sh", args)
 
     async def _addons_yaml_content(self):
         """Build addons.yaml from the instance's repo addons config.
@@ -2789,20 +2666,17 @@ class DeployInstanceExecutor(
             default_flow_style=False,
             allow_unicode=True,
         )
-        # The answers hold the database, admin and SMTP passwords,
-        # repos.yaml and the heads spec the repositories' tokens in their
-        # URLs, and backup.env the bucket's keys: owner-only, and removed
-        # when the job ends whether or not a step got to move them.
+        # The answers hold the database, admin and SMTP passwords, the
+        # heads spec the repositories' tokens in their URLs, and
+        # backup.env the bucket's keys: owner-only, and removed when the
+        # job ends whether or not a step got to move them.
         pinned = set()
         repos_yaml = self._repos_yaml_content(pinned)
         private = {
             self._tmp("answers.yml"): answers_yml,
-            # A series that fetches on the host: the file the host and
-            # the image get has no credential, which the spec carries.
-            self._tmp("repos.yaml"): (
-                self._strip_repo_credentials(repos_yaml)
-                if self._prefetches() else repos_yaml
-            ),
+            # The file the host and the image get has no credential,
+            # which the spec carries.
+            self._tmp("repos.yaml"): self._strip_repo_credentials(repos_yaml),
             self._tmp(self._HEADS_SPEC): self._repo_heads_spec(
                 repos_yaml, pinned,
             ),
@@ -3339,12 +3213,9 @@ class DeployInstanceExecutor(
                 "Write repos.yaml",
                 f"mv {tmp_repos} {src}/repos.yaml",
             ),
-            # 4b. Fetch every repository on the host (every series but
-            #     19.0), or name each one's head in the build context: the
-            #     image is built by «Build Odoo image» below, and Docker's
-            #     cache of the clone has to follow the branches, not the
-            #     token in repos.yaml.
-            *self._heads_steps(d),
+            # 4b. Fetch every repository on the host: the image is built
+            #     by «Build Odoo image» below, with AGGREGATE=false.
+            self._fetch_step(d),
             # 5. Copy incubacloud_connect into the private src tree so Odoo
             #    can find and install it at init time, over no copy of an
             #    older one: ``cp -r`` would leave behind what this one no
