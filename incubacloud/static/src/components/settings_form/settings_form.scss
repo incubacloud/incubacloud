@@ -347,8 +347,14 @@
         }
 
         // A switch stays on the label's line.
+        // The control column lends its grid cells to the row, so the switch
+        // takes the auto column and a warning, an error or a slot under it
+        // spans the row instead of widening that column.
         .ic-set-row:has(> .ic-set-row__ctl > .ic-set-row__line > .rl-sw:only-child) {
             grid-template-columns: minmax(0, 1fr) auto;
+
+            > .ic-set-row__ctl { display: contents; }
+            > .ic-set-row__ctl > :not(.ic-set-row__line) { grid-column: 1 / -1; }
         }
 
         .ic-set-w-m, .ic-set-w-l, .ic-set-secret, .ic-set-secret-edit { inline-size: 100%; }
