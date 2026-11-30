@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test } from "@odoo/hoot";
-import { allowTranslations } from "@web/../tests/web_test_helpers";
+import { allowTranslations, patchWithCleanup } from "@web/../tests/web_test_helpers";
+import { user } from "@web/core/user";
 import {
     copyStateBadgeClass,
     copyStateLabel,
@@ -21,7 +22,14 @@ describe("archive_copy — formatBytes", () => {
     });
 
     test("stops at TB instead of running off the unit table", () => {
-        expect(formatBytes(1024 ** 5)).toBe("1024.0 TB");
+        expect(formatBytes(1024 ** 5)).toBe("1,024.0 TB");
+    });
+
+    test("the decimal is the one of the user's language", () => {
+        patchWithCleanup(user, { get lang() { return "es-ES"; } });
+        expect(formatBytes(512)).toBe("512 B");
+        expect(formatBytes(1536)).toBe("1,5 KB");
+        expect(formatBytes(1024 * 1024 * 3)).toBe("3,0 MB");
     });
 });
 

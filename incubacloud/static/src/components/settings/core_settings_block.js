@@ -4,6 +4,7 @@ import { Component, onWillStart, useState } from "@odoo/owl";
 import { rpc } from "@web/core/network/rpc";
 import { _t } from "@web/core/l10n/translation";
 import { announceJob } from "../../utils/job_queue";
+import { formatNumber } from "../metrics/formatters";
 import { GitProvidersTab } from "../git_providers_tab/git_providers_tab";
 import { IcConfirmDialog } from "../ic_confirm_dialog/ic_confirm_dialog";
 import { confirmVia } from "../../utils/use_confirm";
@@ -408,7 +409,11 @@ export class CoreSettingsBlock extends Component {
         if (sizing.fits) {
             return _t(
                 "It fits: %(disk)s GB of disk free, %(ram)s GB of memory, %(cpu)s cores.",
-                { disk: sizing.disk_free_gb, ram: sizing.ram_total_gb, cpu: sizing.cpu_cores },
+                {
+                    disk: formatNumber(sizing.disk_free_gb, 1),
+                    ram: formatNumber(sizing.ram_total_gb, 1),
+                    cpu: formatNumber(sizing.cpu_cores, 2),
+                },
             );
         }
         return "";

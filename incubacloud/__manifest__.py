@@ -168,6 +168,7 @@ single-page application.
             "incubacloud/static/src/components/metrics/on_demand_panel.xml",
             "incubacloud/static/src/components/hosts_dashboard/hosts_dashboard.xml",
             "incubacloud/static/src/components/backup_backend_detail/backup_backends_list.xml",
+            "incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.xml",
             "incubacloud/static/src/components/truncation_banner/truncation_banner.xml",
             "incubacloud/static/src/components/metrics/metrics_board.xml",
             "incubacloud/static/src/components/metrics/time_series_chart.xml",
