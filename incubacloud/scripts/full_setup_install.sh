@@ -143,9 +143,11 @@ dpkg_lock_holders() {
     # fuser prints the PIDs on stdout, the files and access letters on stderr.
     for pid in $(sudo fuser /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock \
             /var/lib/apt/lists/lock 2>/dev/null | tr -cs '0-9' '\n' | sort -un); do
-        desc="$(ps -o comm= -o args= -p "$pid" 2>/dev/null)"
+        # Only the command line: ps pads comm to 15 columns. Through sudo,
+        # as /proc may be mounted hidepid.
+        desc="$(sudo ps -o args= -p "$pid" 2>/dev/null)"
         if [ -n "$desc" ]; then
-            desc="$pid (${desc%% *}: ${desc#* })"
+            desc="$pid ($desc)"
         else
             desc="$pid (gone)"
         fi
