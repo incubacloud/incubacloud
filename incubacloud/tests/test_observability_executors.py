@@ -1007,6 +1007,8 @@ class TestTheAgentsFollowANewGateway(ObservabilityExecutorCase):
         self.assertEqual(extra["ic_vmauth_generation"], self._GENERATION)
 
     def test_before_any_is_read_the_agents_install_carries_none(self):
+        # A copy of a live panel has read one already.
+        self.env["ir.config_parameter"].sudo().set_param(VMAUTH_GENERATION_PARAM, False)
         extra = self._make(ObservabilityAgentsExecutor).get_extra_vars()
         self.assertEqual(extra["ic_vmauth_generation"], "")
 
