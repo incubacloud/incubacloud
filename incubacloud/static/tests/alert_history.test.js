@@ -1,5 +1,11 @@
-import { describe, expect, test } from "@odoo/hoot";
-import { AlertHistory } from "@incubacloud/components/alert_history/alert_history";
+import { beforeEach, describe, expect, test } from "@odoo/hoot";
+import { allowTranslations, patchWithCleanup } from "@web/../tests/web_test_helpers";
+import { rpc } from "@web/core/network/rpc";
+import { getTemplate } from "@web/core/templates";
+import {
+    AlertHistory,
+    ORPHAN_VM_ALERT_CODE,
+} from "@incubacloud/components/alert_history/alert_history";
 
 /**
  * AlertHistory pure-logic tests.
@@ -221,5 +227,109 @@ describe("AlertHistory — method existence", () => {
 
     test("has goBack method", () => {
         expect(typeof proto.goBack).toBe("function");
+    });
+});
+
+/**
+ * A stand-in of the list holding what ``dismissAlert`` reads: the shipped
+ * method runs on it, with the toasts recorded and the reload counted.
+ *
+ * @returns {object} the stand-in
+ */
+function list() {
+    const comp = Object.create(AlertHistory.prototype);
+    comp.state = { confirmDialog: null };
+    comp.errors = [];
+    comp.reloads = 0;
+    comp.env = { toast: { error: (msg) => comp.errors.push(String(msg)) } };
+    comp.loadAlerts = async () => { comp.reloads += 1; };
+    return comp;
+}
+
+describe("AlertHistory — dismissAlert", () => {
+    beforeEach(() => allowTranslations());
+
+    test("the orphan VM alert asks first, and the dialog says to check the provider", async () => {
+        const urls = [];
+        patchWithCleanup(rpc, {
+            _rpc(url) {
+                urls.push(url);
+                return Promise.resolve({ ok: true });
+            },
+        });
+        const comp = list();
+        const done = comp.dismissAlert({ id: 5, code: ORPHAN_VM_ALERT_CODE });
+        expect(comp.state.confirmDialog.message).toMatch(
+            /^First check at the provider that this server is gone/,
+        );
+        expect(comp.state.confirmDialog.isDanger).toBe(true);
+        expect(urls).toEqual([]);
+        comp.state.confirmDialog.onConfirm();
+        await done;
+        expect(urls).toEqual(["/cloud/dismiss_alert"]);
+        expect(comp.reloads).toBe(1);
+    });
+
+    test("cancelling the dialog dismisses nothing", async () => {
+        const urls = [];
+        patchWithCleanup(rpc, {
+            _rpc(url) {
+                urls.push(url);
+                return Promise.resolve({ ok: true });
+            },
+        });
+        const comp = list();
+        const done = comp.dismissAlert({ id: 5, code: ORPHAN_VM_ALERT_CODE });
+        comp.state.confirmDialog.onCancel();
+        await done;
+        expect(urls).toEqual([]);
+        expect(comp.reloads).toBe(0);
+    });
+
+    test("another code is dismissed at once, without a dialog", async () => {
+        const calls = [];
+        patchWithCleanup(rpc, {
+            _rpc(url, params) {
+                calls.push([url, params]);
+                return Promise.resolve({ ok: true });
+            },
+        });
+        const comp = list();
+        await comp.dismissAlert({ id: 6, code: "instance_error_logs" });
+        expect(comp.state.confirmDialog).toBe(null);
+        expect(calls).toEqual([["/cloud/dismiss_alert", { alert_id: 6 }]]);
+        expect(comp.errors).toEqual([]);
+        expect(comp.reloads).toBe(1);
+    });
+
+    test("an {ok: false} answer shows its error as a toast, not a crash", async () => {
+        patchWithCleanup(rpc, {
+            _rpc: () => Promise.resolve({ ok: false, error: "Only a manager closes this alert" }),
+        });
+        const comp = list();
+        await comp.dismissAlert({ id: 6, code: "instance_error_logs" });
+        expect(comp.errors).toEqual(["Only a manager closes this alert"]);
+        expect(comp.reloads).toBe(1);
+    });
+
+    test("a call that fails shows an error toast too", async () => {
+        patchWithCleanup(rpc, { _rpc: () => Promise.reject(new Error("offline")) });
+        const comp = list();
+        await comp.dismissAlert({ id: 6, code: "instance_error_logs" });
+        expect(comp.errors).toEqual(["Failed to dismiss the alert"]);
+    });
+});
+
+describe("AlertHistory — texts about orphan VM alerts", () => {
+    test("the Dismiss all modal and the button say they are kept", () => {
+        const tpl = getTemplate("incubacloud.AlertHistory");
+        const text = tpl.textContent.replace(/\s+/g, " ");
+        expect(text.includes(
+            "Orphan VM alerts (a server left at the provider) are kept too: a manager closes each one by hand.",
+        )).toBe(true);
+        const titles = [...tpl.querySelectorAll("button[title]")].map((b) => b.getAttribute("title"));
+        expect(titles.includes(
+            "Dismisses the listed non-conflict alerts for all users, except orphan VM alerts",
+        )).toBe(true);
     });
 });

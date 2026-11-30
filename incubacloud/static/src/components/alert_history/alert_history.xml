@@ -38,7 +38,7 @@
         </div>
         <t t-if="canDismissAll">
             <button class="rl-tl-abtn"
-                    title="Dismisses the listed non-conflict alerts for all users"
+                    title="Dismisses the listed non-conflict alerts for all users, except orphan VM alerts"
                     t-on-click="openDismissAll">
                 <t t-out="env.icon('check', 14)"/> Dismiss all
             </button>
@@ -271,12 +271,21 @@
             This dismisses every listed non-conflict alert
             <strong>for all users</strong>, not just for you.
             Conflict alerts that block deploys are kept.
+            Orphan VM alerts (a server left at the provider) are kept too: a manager closes each one by hand.
         </p>
         <div class="ic-confirm-actions">
             <button class="ic-confirm-btn-cancel" t-on-click="closeDismissAll">Cancel</button>
             <button class="ic-confirm-btn-ok" t-on-click="confirmDismissAll">Dismiss all</button>
         </div>
     </IcModal>
+
+    <IcConfirmDialog t-if="state.confirmDialog"
+                     title="state.confirmDialog.title"
+                     message="state.confirmDialog.message"
+                     confirmLabel="state.confirmDialog.confirmLabel"
+                     isDanger="state.confirmDialog.isDanger"
+                     onConfirm="state.confirmDialog.onConfirm"
+                     onCancel="state.confirmDialog.onCancel"/>
 
 </div>
 </t>

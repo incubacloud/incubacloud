@@ -1576,10 +1576,14 @@ msgstr "+ Crear nuevo proyecto"
 #: code:addons/incubacloud/static/src/components/alert_history/alert_history.xml:0
 msgid ""
 ", not just for you.\n"
-"            Conflict alerts that block deploys are kept."
+"            Conflict alerts that block deploys are kept.\n"
+"            Orphan VM alerts (a server left at the provider) are kept too: a "
+"manager closes each one by hand."
 msgstr ""
 ", no solo para usted.\n"
-"            Las alertas de conflicto que bloquean los despliegues se conservan."
+"            Las alertas de conflicto que bloquean los despliegues se conservan.\n"
+"            Las alertas de VM huérfana (un servidor que quedó en el proveedor) "
+"también se conservan: un gerente cierra cada una a mano."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -5968,6 +5972,12 @@ msgstr "Descartar notificación"
 
 #. module: incubacloud
 #. odoo-javascript
+#: code:addons/incubacloud/static/src/components/alert_history/alert_history.js:0
+msgid "Dismiss orphan VM alert"
+msgstr "Descartar alerta de VM huérfana"
+
+#. module: incubacloud
+#. odoo-javascript
 #: code:addons/incubacloud/static/src/components/alert_history/alert_history.xml:0
 #: model:ir.model.fields.selection,name:incubacloud.selection__cloud_alert__state__dismissed
 msgid "Dismissed"
@@ -5976,10 +5986,12 @@ msgstr "Descartada"
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/alert_history/alert_history.xml:0
-msgid "Dismisses the listed non-conflict alerts for all users"
+msgid ""
+"Dismisses the listed non-conflict alerts for all users, except orphan VM "
+"alerts"
 msgstr ""
 "Descarta las alertas listadas que no son de conflicto para todos los "
-"usuarios"
+"usuarios, salvo las de VM huérfana"
 
 #. module: incubacloud
 #. odoo-javascript
@@ -6796,6 +6808,12 @@ msgstr "No se pudieron descartar las alertas"
 
 #. module: incubacloud
 #. odoo-javascript
+#: code:addons/incubacloud/static/src/components/alert_history/alert_history.js:0
+msgid "Failed to dismiss the alert"
+msgstr "No se pudo descartar la alerta"
+
+#. module: incubacloud
+#. odoo-javascript
 #: code:addons/incubacloud/static/src/components/host_detail/host_detail.js:0
 msgid "Failed to enqueue host action."
 msgstr "Falló al encolar la acción del host."
@@ -7203,6 +7221,18 @@ msgstr "El cortafuegos solo admite los proxies de confianza"
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_session_seen__first_seen
 msgid "First Seen"
 msgstr "Visto por primera vez"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/alert_history/alert_history.js:0
+msgid ""
+"First check at the provider that this server is gone: once closed, the "
+"request no longer holds its project, and nothing here will release that "
+"server."
+msgstr ""
+"Compruebe primero en el proveedor que este servidor ya no existe: una vez "
+"cerrada, la solicitud ya no retiene su proyecto y nada aquí liberará ese "
+"servidor."
 
 #. module: incubacloud
 #. odoo-javascript

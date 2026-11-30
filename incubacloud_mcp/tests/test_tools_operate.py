@@ -353,6 +353,12 @@ class TestOperateTools(
         """dismiss_alerts without alert_id or all=true is refused."""
         self.assertTrue(self._call_tool(self.key, "dismiss_alerts", {})["isError"])
 
+    def test_dismiss_alerts_says_orphan_vm_alerts_are_kept(self):
+        """The tool's description tells an agent that all=true keeps them."""
+        spec = self.env["incubacloud.mcp.catalog"]._spec("dismiss_alerts")
+        self.assertIn("vps_orphan_vm", spec.description)
+        self.assertIn("by alert_id", spec.description)
+
     def test_a_project_manager_tool_is_not_a_consultant_s(self):
         """create_project is refused to a consultant, naming the role it needs."""
         result = self._assert_refused_by_role(
