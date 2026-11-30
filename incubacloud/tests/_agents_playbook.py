@@ -128,7 +128,7 @@ def defaults(**overrides):
         "ic_write_url": "https://m.example.com/w/api/v1/write",
         "ic_panel_key_fingerprints": [PANEL_FINGERPRINT],
         "ic_panel_ssh_user": "incubacloud",
-        "ansible_user_uid": 1000,
+        "ansible_facts": {"user_uid": 1000},
         "ic_fluent_bit": True,
         "ic_fluent_bit_buffer": "64M",
         "ic_fluent_bit_mem_limit": "128m",

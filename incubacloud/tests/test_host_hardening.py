@@ -122,7 +122,7 @@ class TestHardeningPreflight(TransactionCase):
             if "ansible.builtin.assert" in t
         ]
         blob = str(asserts)
-        self.assertIn("ansible_distribution", blob)
+        self.assertIn("ansible_facts['distribution']", blob)
         self.assertIn("Ubuntu", blob)
         self.assertIn("Debian", blob)
         self.assertEqual(

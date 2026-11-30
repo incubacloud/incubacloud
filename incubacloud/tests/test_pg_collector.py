@@ -283,7 +283,7 @@ class TestTheCollectorComesOff(BaseCase):
         for var in ("ic_lib_dir", "ic_pg_cron_file"):
             self.assertEqual(teardown["vars"][var], install[var], var)
         task = _task(teardown, "Remove the database collector, its schedule first")
-        self.assertEqual(task["become"], "{{ ansible_user_id != 'root' }}")
+        self.assertEqual(task["become"], "{{ ansible_facts['user_id'] != 'root' }}")
         self.assertEqual(task["loop"], ["{{ ic_pg_cron_file }}", "{{ ic_lib_dir }}"])
         self.assertEqual(task["ansible.builtin.file"]["state"], "absent")
         names = [t["name"] for t in teardown["tasks"]]
@@ -360,8 +360,7 @@ class TestTheDiskCollectorMeasuresDatabaseAndFilestore(BaseCase):
         self.script.write_text(_render(
             task["ansible.builtin.copy"]["content"],
             ic_obs_dir=str(self.tmp / "obs"),
-            ansible_env={"HOME": str(self.tmp)},
-            ansible_memtotal_mb=memory_mb,
+            ansible_facts={"env": {"HOME": str(self.tmp)}, "memtotal_mb": memory_mb},
             ic_filestore_hourly_below_mb=play["vars"]["ic_filestore_hourly_below_mb"],
             ic_instances=[{
                 "instance_id": "7", "instance": "acme", "compose_project": "f-acme",

@@ -15,10 +15,10 @@
   gather_facts: true
 
   vars:
-    traefik_dir: "{{ ansible_env.HOME }}/traefik"
+    traefik_dir: "{{ ansible_facts['env']['HOME'] }}/traefik"
     # Where host_observability.yml installs the metrics agents, and root's
     # database collector with its schedule.
-    ic_obs_dir: "{{ ansible_env.HOME }}/observability"
+    ic_obs_dir: "{{ ansible_facts['env']['HOME'] }}/observability"
     ic_lib_dir: /usr/local/lib/incubacloud
     ic_pg_cron_file: /etc/cron.d/incubacloud-collect-pg
     # Where Full Setup installs the guard on the proxy network.
@@ -79,7 +79,7 @@
       when: ic_pg_collector_files.results | selectattr('stat.exists') | list | length > 0
       block:
         - name: Remove the database collector, its schedule first
-          become: "{{ ansible_user_id != 'root' }}"
+          become: "{{ ansible_facts['user_id'] != 'root' }}"
           ansible.builtin.file:
             path: "{{ item }}"
             state: absent
@@ -113,7 +113,7 @@
       when: ic_shared_guard.stat.exists
       block:
         - name: Remove the guard's timer, rules and files
-          become: "{{ ansible_user_id != 'root' }}"
+          become: "{{ ansible_facts['user_id'] != 'root' }}"
           ansible.builtin.command:
             cmd: bash {{ ic_shared_guard_dir }}/shared_guard.sh uninstall
           changed_when: true
@@ -148,7 +148,7 @@
     - name: Take the panel's access off the server
       block:
         - name: Remove the panel's key, operator account and sudo grant
-          become: "{{ ansible_user_id != 'root' }}"
+          become: "{{ ansible_facts['user_id'] != 'root' }}"
           vars:
             # One SSH session runs the whole step, and nothing is left to
             # clean up afterwards through a login that no longer works.
@@ -158,7 +158,7 @@
             executable: /bin/bash
           environment:
             IC_PANEL_KEY: "{{ ic_panel_key | default('') }}"
-            IC_CONNECT_USER: "{{ ansible_user_id }}"
+            IC_CONNECT_USER: "{{ ansible_facts['user_id'] }}"
             IC_OPERATOR_USER: "{{ ic_operator_user | default('') }}"
           register: ic_panel_access
           changed_when: "'Removed' in ic_panel_access.stdout"
@@ -173,5 +173,5 @@
               The panel's access could not be taken off the server
               ({{ (ansible_failed_result.msg | default('') | string)[:300] }}).
               As root on this server, remove the panel's key from the
-              authorized_keys of {{ ansible_user_id }} and of root, and
+              authorized_keys of {{ ansible_facts['user_id'] }} and of root, and
               /etc/sudoers.d/incubacloud-system.
