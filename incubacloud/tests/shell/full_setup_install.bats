@@ -430,14 +430,14 @@ grep -Eq -- "$pattern" "$TMP/processes"'
     # 13 checks 10 s apart: the lines at 0, 60 and 120 s.
     _upgrade_runs_for 13
     _stub fuser 'echo " 4242 4242"'
-    _stub ps 'case "$*" in *4242*) echo "unattended-upgr /usr/bin/python3 /usr/bin/unattended-upgrade";; *) exit 1;; esac'
+    _stub ps 'case "$*" in *args=*4242*) echo "/usr/bin/python3 /usr/bin/unattended-upgrade";; *) exit 1;; esac'
     run bash "$SCRIPT"
     [ "$status" -eq 0 ]
     [ "$(grep -c "Waiting for the unattended upgrade to finish" <<<"$output")" -eq 3 ]
     [[ "$output" == *"(0 s of 2400 s)"* ]]
     [[ "$output" == *"(120 s of 2400 s)"* ]]
     [[ "$output" == *"apt-daily-upgrade.service activating"* ]]
-    [[ "$output" == *"dpkg's lock held by 4242 (unattended-upgr: /usr/bin/python3 /usr/bin/unattended-upgrade)"* ]]
+    [[ "$output" == *"dpkg's lock held by 4242 (/usr/bin/python3 /usr/bin/unattended-upgrade)"* ]]
     [ "$(grep -c "held by 4242 " <<<"$output")" -eq 3 ]
 }
 
