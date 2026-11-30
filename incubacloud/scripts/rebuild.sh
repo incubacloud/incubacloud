@@ -58,6 +58,13 @@ IC_BOOT_BACKUP_SQL_S=600
 IC_BOOT_READY_S=300
 #: How often the boot on an instant copy reads Docker's free space, in s.
 IC_BOOT_WATCH_S=5
+#: How long the clone's finish may take, in seconds: it clones pg_wal again
+#: and writes two small files, while the base backup's slot keeps the live
+#: database from recycling any WAL, so a finish that hung would fill
+#: production's pg_wal, unwatched (a full pg_wal is a PANIC of the live
+#: database). The whole data directory, 4.2 GB, cloned in 1.2-9.2 s in the
+#: spike of 30-nov-2026; pg_wal is a part of it. Past this, the full copy.
+IC_BOOT_FINISH_S=120
 #: How long a failed instant copy waits for its volume to be released, in
 #: seconds, before the rebuild fails: the helper's ``--rm`` may still be
 #: removing its container when ``docker rm -f`` returns.
@@ -604,7 +611,14 @@ case "$op" in
         # consistent state is a failed copy here, not a failed boot later.
         # Returns 0 with the copy in the volume; 1 with ``reflink_why``.
         ic_boot_reflink() {
-            local lsn label rc started=$SECONDS waited=0 logs
+            local lsn label rc slot_sql started=$SECONDS waited=0 logs
+            # A slot name PostgreSQL would not take is refused here, before
+            # the session starts: inside ``$(...)`` below, its refusal would
+            # be lost and an empty statement sent instead.
+            if ! slot_sql="$(ic_pg_backup_sql "$pg_version" slot "$boot_slot")"; then
+                ic_boot_reflink_fail "the replication slot's name $boot_slot is not one PostgreSQL takes"
+                return 1
+            fi
             coproc IC_BOOT_BACKUP {
                 exec docker exec -i -e "PGAPPNAME=$copy_container" "$db_id" \
                     psql -XAtq -v ON_ERROR_STOP=1 -U "$pg_user" -d "$dbname"
@@ -623,7 +637,7 @@ case "$op" in
             # The WAL from here on stays in the database's pg_wal until the
             # session ends, after the clone's second copy of it: nothing
             # else holds it (``ic_pg_backup_sql``).
-            if ! ic_boot_backup_ask "$(ic_pg_backup_sql "$pg_version" slot "$boot_slot")"; then
+            if ! ic_boot_backup_ask "$slot_sql"; then
                 ic_boot_reflink_fail "the database did not reserve the base backup's WAL in the replication slot $boot_slot"
                 return 1
             fi
@@ -649,8 +663,16 @@ case "$op" in
             fi
             lsn="${backup_answer%%|*}"
             label="${backup_answer#*|}"
-            if ! "${boot_helper[@]}" finish "$label"; then
-                ic_boot_reflink_fail "the clone's WAL and backup_label could not be written"
+            # Bounded as the clone is: the slot holds the live database's WAL
+            # while it runs (IC_BOOT_FINISH_S).
+            rc=0
+            timeout --kill-after=10 "$IC_BOOT_FINISH_S" "${boot_helper[@]}" finish "$label" || rc=$?
+            if [ "$rc" -ne 0 ]; then
+                if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
+                    ic_boot_reflink_fail "the clone's WAL and backup_label took more than ${IC_BOOT_FINISH_S} s"
+                else
+                    ic_boot_reflink_fail "the clone's WAL and backup_label could not be written"
+                fi
                 return 1
             fi
             # Only now: the session's slot held the WAL until pg_wal was
@@ -767,11 +789,15 @@ esac'
         if [ "$copy" = reflink ] && ! ic_boot_reflink; then
             ic_warn "the instant copy failed: $reflink_why; taking the full copy instead"
             # Its helper's container may still be on its way out (``--rm``),
-            # holding the volume for a moment.
+            # holding the volume for a moment: quiet tries, then a last one
+            # that says Docker's reason.
             rm_waited=0
-            until docker volume rm "$boot_volume" >/dev/null; do
-                [ "$rm_waited" -lt "$IC_BOOT_VOLUME_RM_S" ] \
-                    || ic_die "could not empty the volume $boot_volume after the instant copy failed"
+            until docker volume rm "$boot_volume" >/dev/null 2>&1; do
+                if [ "$rm_waited" -ge "$IC_BOOT_VOLUME_RM_S" ]; then
+                    docker volume rm "$boot_volume" >/dev/null \
+                        || ic_die "could not empty the volume $boot_volume after the instant copy failed"
+                    break
+                fi
                 sleep 1
                 rm_waited=$(( rm_waited + 1 ))
             done
