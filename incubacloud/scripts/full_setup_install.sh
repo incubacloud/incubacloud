@@ -36,13 +36,20 @@ APT="sudo DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get"
 # holds dpkg's lock for minutes, and apt-get gives up at once: Docker's
 # installer failed there, and with it everything after (QA, a server bought
 # at OVH, 28-nov-2026). For this run every apt run on the host, Docker's
-# installer's included, waits for that lock instead, up to 600 s: room for
-# the unattended upgrade of a new server, well inside the step's 3600 s.
+# installer's included, waits for that lock instead.
+# Up to 1800 s (30-nov-2026, was 600): the boot's own upgrade is waited for
+# apart (wait_for_unattended_upgrade, below), and this covers one that
+# starts in the middle of the setup, apt-daily's timers being free to fire
+# at any time; 600 s ran out on a server whose image was three months old
+# (QA, OVH, 29-nov-2026). Half the step's 3600 s (DEFAULT_SSH_COMMAND_TIMEOUT
+# in models/transport.py), so a wait that long still leaves the installs
+# their time. A boot upgrade that outlasts its own wait (APT_UPGRADE_WAIT)
+# meets the step's cap before this one.
 # The drop-in goes when the script ends, however it ends, so the host's apt
 # behaves afterwards as it did before. One left by a run killed outright
 # only makes an apt run wait for the lock instead of failing at once, and
 # the next Full Setup removes it.
-APT_LOCK_TIMEOUT=600
+APT_LOCK_TIMEOUT=1800
 APT_LOCK_CONF="${IC_APT_CONF_DIR:-/etc/apt/apt.conf.d}/90incubacloud-lock-timeout"
 trap 'sudo rm -f "$APT_LOCK_CONF"' EXIT
 
@@ -74,6 +81,101 @@ apt_update() {
     done
 }
 
+# A new server's first boot runs the upgrade of everything its image is
+# behind on, kernel included: on an OVH Ubuntu 22.04 image three months old
+# it held dpkg's lock more than 10 min after hardening ended, on a small
+# server, and Docker's installer gave up (QA, 29-nov-2026). The setup waits
+# for that upgrade to end before its first apt run, up to 2400 s
+# (30-nov-2026): that boot's upgrade plus room to spare, leaving 1200 s of
+# the step's 3600 s for the installs, which take a few minutes. Past it the
+# setup goes on with a warning and apt's own wait for the lock
+# (APT_LOCK_TIMEOUT) takes over. Checked every 10 s; every 60 s, and at
+# the start, the log names what runs and what holds the lock, so a setup
+# that fails there says who held it. The upgrade is only waited for: never
+# stopped, killed or disabled, as it installs the server's security fixes.
+APT_UPGRADE_WAIT=2400
+APT_UPGRADE_POLL=10
+APT_UPGRADE_LOG_EVERY=60
+
+# apt_upgrade_running: say what of apt's own upgrade runs now, if anything.
+# Checks apt-daily-upgrade.service (unattended-upgrade's install) and
+# apt-daily.service (the index update and downloads) — a oneshot unit
+# reads "activating" all the while it runs, never "active" — and any
+# unattended-upgrade process started some other way. The process that
+# unattended-upgrades.service keeps for good, unattended-upgrade-shutdown,
+# only waits for a shutdown and does not count.
+# Prints one line per unit or process that runs ("<unit> <state>", or
+# "unattended-upgrade process").
+# Returns 0 when something runs, 1 when nothing does.
+apt_upgrade_running() {
+    local unit state found=1
+    for unit in apt-daily-upgrade.service apt-daily.service; do
+        state="$(systemctl is-active "$unit" 2>/dev/null)"
+        case "$state" in
+            active|activating|deactivating|reloading)
+                echo "$unit $state"
+                found=0
+                ;;
+        esac
+    done
+    # Through sudo, so a /proc mounted hidepid still shows root's
+    # processes. sudo's own command line holds the pattern, followed by
+    # "(", which the pattern does not match.
+    if sudo pgrep -f 'unattended-upgrade( |$)' >/dev/null 2>&1; then
+        echo "unattended-upgrade process"
+        found=0
+    fi
+    return "$found"
+}
+
+# dpkg_lock_holders: name the processes that hold dpkg's and apt's locks.
+# Reads them with fuser, through sudo (the holder is root's), on dpkg's
+# frontend lock, dpkg's own and the lists' lock.
+# Prints one line: "<pid> (<name>: <command line>)" for each holder, comma
+# separated; "nobody" when none holds them; "unknown (fuser is not
+# installed)" without psmisc. Always returns 0.
+dpkg_lock_holders() {
+    local pid desc out=""
+    if ! command -v fuser >/dev/null 2>&1; then
+        echo "unknown (fuser is not installed)"
+        return 0
+    fi
+    # fuser prints the PIDs on stdout, the files and access letters on stderr.
+    for pid in $(sudo fuser /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock \
+            /var/lib/apt/lists/lock 2>/dev/null | tr -cs '0-9' '\n' | sort -un); do
+        desc="$(ps -o comm= -o args= -p "$pid" 2>/dev/null)"
+        if [ -n "$desc" ]; then
+            desc="$pid (${desc%% *}: ${desc#* })"
+        else
+            desc="$pid (gone)"
+        fi
+        out="${out:+$out, }$desc"
+    done
+    echo "${out:-nobody}"
+}
+
+# wait_for_unattended_upgrade: wait for apt's running upgrade to end.
+# Checks every APT_UPGRADE_POLL seconds, up to APT_UPGRADE_WAIT, and logs
+# what runs and what holds dpkg's lock (apt_upgrade_running,
+# dpkg_lock_holders) at the start and every APT_UPGRADE_LOG_EVERY seconds.
+# Past APT_UPGRADE_WAIT it warns and returns, leaving the rest to apt's own
+# wait for the lock. Stops nothing. Always returns 0.
+wait_for_unattended_upgrade() {
+    local waited=0 running
+    while running="$(apt_upgrade_running)"; do
+        if [ "$waited" -ge "$APT_UPGRADE_WAIT" ]; then
+            ic_warn "the unattended upgrade is still running after $APT_UPGRADE_WAIT s: going on, each apt run waits up to $APT_LOCK_TIMEOUT s for dpkg's lock"
+            return 0
+        fi
+        if [ $((waited % APT_UPGRADE_LOG_EVERY)) -eq 0 ]; then
+            ic_log "Waiting for the unattended upgrade to finish ($waited s of $APT_UPGRADE_WAIT s): ${running//$'\n'/, }; dpkg's lock held by $(dpkg_lock_holders)"
+        fi
+        sleep "$APT_UPGRADE_POLL"
+        waited=$((waited + APT_UPGRADE_POLL))
+    done
+    return 0
+}
+
 ic_log "Making apt wait for dpkg's lock during the setup..."
 printf 'DPkg::Lock::Timeout "%s";\n' "$APT_LOCK_TIMEOUT" \
     | sudo tee "$APT_LOCK_CONF" >/dev/null \
@@ -81,6 +183,8 @@ printf 'DPkg::Lock::Timeout "%s";\n' "$APT_LOCK_TIMEOUT" \
 
 ic_log "Keeping needrestart off cloud-init's hotplug hook..."
 ic_needrestart_keep_hotplug || :
+
+wait_for_unattended_upgrade
 
 ic_log "Updating package index..."
 apt_update || ic_die "apt-get update failed"
