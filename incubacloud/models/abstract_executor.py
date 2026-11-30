@@ -1478,6 +1478,9 @@ class AbstractExecutor(ABC):
         The option ``detached`` runs the step on the server apart from the
         connection (``_run_detached``), within the same ``timeout``: it
         outlives the request, and answers as ``transport.execute`` would.
+        With ``attached_command``, a server that runs it attached instead
+        (``DETACHED_EXIT_ATTACHED``) runs that command: one that fits in
+        the request, which then cuts it.
         A plan with such a step keeps its place in ``cloud.job.checkpoint``
         from before its first step to its end. Its attempt parks
         (``JobParked``) once its budget is spent: before a step, or while
@@ -3299,7 +3302,8 @@ class AbstractExecutor(ABC):
         stdout's lines (the last ``DETACHED_STDOUT_TAIL`` bytes of it).
 
         A server that kills processes at logout runs the step attached
-        instead. A step of another job still running for the same target
+        instead, as its ``attached_command`` when it has one. A step of
+        another job still running for the same target
         parks the job for ``DETACHED_BUSY_RETRY_S``. A step the cap cut
         raises ``asyncio.TimeoutError``, as an attached one does; one whose
         process died, or whose server lost it, fails the job. Ended by
@@ -3337,7 +3341,8 @@ class AbstractExecutor(ABC):
                 if started_at is None:
                     extra = {"timeout": opts["timeout"]} if opts.get("timeout") else {}
                     return await transport.execute(
-                        command, self.on_stdout, self.on_stderr, **extra,
+                        opts.get("attached_command") or command,
+                        self.on_stdout, self.on_stderr, **extra,
                     )
             # The cap counts from the step's start, whichever attempt saw it.
             overdue = started_at + timedelta(seconds=cap + DETACHED_OVERDUE_GRACE_S)

@@ -8,17 +8,21 @@ around it, as the rebuild's build does (phase 3, cut 6, 12-nov-2026). The
 other steps are short and stay attached, with the options they had.
 
 A server that lacks a tool the script needs (79) runs the step attached,
-as before, and the job log says why. What the closing hooks read that
+as before, and the job log says why. Attached, the request cuts it at
+``limit_time_real``: the install then waits for apt no longer than
+``ATTACHED_APT_WAIT_SHARE`` of what a step in the request may take
+(30-nov-2026). What the closing hooks read that
 ``before_execute`` set (the certificates retired from the store) is kept
 for an attempt that takes the job up after a park.
 """
 import asyncio
 import json
 
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from odoo.tests.common import TransactionCase
 
+from ..models import full_setup_executor as full_setup_module
 from ..models.abstract_executor import DETACHED_EXIT_MISSING_TOOLS
 from ..models.full_setup_executor import FullSetupExecutor
 from ..models.transport import CommandResult, SSHTransport
@@ -65,6 +69,17 @@ class _FullSetupCase(TransactionCase):
         """Return core's Full Setup executor of the job."""
         return FullSetupExecutor(self.job, self.host, sleep_interval=0.05)
 
+    def _limit(self, seconds):
+        """Patch the server's ``limit_time_real`` for the rest of the test.
+
+        :param int seconds: the limit; 0 for none
+        """
+        patcher = patch.object(
+            full_setup_module, "config", {"limit_time_real": seconds},
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def _log(self):
         """The job's log, as one text."""
         return "\n".join(self.env["cloud.job.log.chunk"].search(
@@ -78,6 +93,7 @@ class TestFullSetupInstallsItsToolsApart(_FullSetupCase):
     def test_only_the_install_runs_apart(self):
         """«Install host tools» marked, with no cap of its own (3600 s as
         attached); every other step keeps the options it had."""
+        self._limit(0)
         options = {
             item[0]: (item[2] if len(item) == 3 else {})
             for item in self._executor().get_commands()
@@ -87,12 +103,35 @@ class TestFullSetupInstallsItsToolsApart(_FullSetupCase):
             label for label, opts in options.items() if opts.get("detached")
         ])
 
+    def test_attached_its_waits_for_apt_end_before_the_request(self):
+        """Run in the request, the install's waits for the upgrade and for
+        apt's locks are half of what a step there may take each (0.4 ×
+        ``limit_time_real``), not the 2400 s and 1800 s it has apart: 180 s
+        on Odoo.sh's 900, 240 s with our production's 1200."""
+        for limit, wait in ((900, 180), (1200, 240)):
+            with self.subTest(limit=limit):
+                self._limit(limit)
+                plan = self._executor().get_commands()
+                command, opts = next(
+                    (item[1], item[2]) for item in plan if item[0] == _INSTALL
+                )
+                attached = opts["attached_command"]
+                self.assertTrue(opts["detached"])
+                self.assertIn(f"IC_APT_UPGRADE_WAIT={wait} ", attached)
+                self.assertIn(f"IC_APT_LOCK_TIMEOUT={wait} ", attached)
+                self.assertTrue(attached.endswith(command), attached)
+                self.assertNotIn("IC_APT_", command)
+
     def test_a_server_without_a_tool_runs_it_attached_and_says_why(self):
-        """79: the install runs in the request, as before, and the log
-        names the tools the server lacks."""
+        """79: the install runs in the request, with the waits for apt
+        that fit in it, and the log names the tools the server lacks."""
+        self._limit(900)
         executor = self._executor()
         plan = executor.get_commands()
-        install = dict(item[:2] for item in plan)[_INSTALL]
+        install = next(item[2] for item in plan if item[0] == _INSTALL)[
+            "attached_command"
+        ]
+        self.assertIn("IC_APT_UPGRADE_WAIT=180 ", install)
 
         async def _run(command, timeout=3600):
             """The server's answers: 79 to the start, nothing else."""

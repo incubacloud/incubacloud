@@ -45,11 +45,17 @@ APT="sudo DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get"
 # in models/transport.py), so a wait that long still leaves the installs
 # their time. A boot upgrade that outlasts its own wait (APT_UPGRADE_WAIT)
 # meets the step's cap before this one.
+# Run attached to the panel's request (detached_step.sh answered 78 or 79),
+# the step ends with the request, at its limit_time_real (1200 s in our
+# production, 900 s on Odoo.sh): the panel then passes a shorter wait in
+# IC_APT_LOCK_TIMEOUT (full_setup_executor.attached_apt_wait_seconds), so
+# the script fails with apt's own message before the request is cut.
 # The drop-in goes when the script ends, however it ends, so the host's apt
 # behaves afterwards as it did before. One left by a run killed outright
 # only makes an apt run wait for the lock instead of failing at once, and
 # the next Full Setup removes it.
-APT_LOCK_TIMEOUT=1800
+APT_LOCK_TIMEOUT="${IC_APT_LOCK_TIMEOUT:-1800}"
+[[ "$APT_LOCK_TIMEOUT" =~ ^[0-9]+$ ]] || APT_LOCK_TIMEOUT=1800
 APT_LOCK_CONF="${IC_APT_CONF_DIR:-/etc/apt/apt.conf.d}/90incubacloud-lock-timeout"
 trap 'sudo rm -f "$APT_LOCK_CONF"' EXIT
 
@@ -57,13 +63,15 @@ trap 'sudo rm -f "$APT_LOCK_CONF"' EXIT
 # ``apt-get update`` takes that lock, which DPkg::Lock::Timeout does not
 # wait for (apt 2.4, tried on 28-nov-2026), and apt-daily's own update may
 # hold it on a new server: a run that finds it held is tried again every
-# 10 s, up to APT_LOCK_TIMEOUT. Any other error ends it at once.
+# 10 s, up to APT_LOCK_TIMEOUT after the first, measured on the clock
+# ($SECONDS), so the time each run takes counts too. Any other error ends
+# it at once.
 # It runs under LC_ALL=C so the lock's message reads in English whatever
 # the host's language: a customer's server in Spanish would otherwise
 # never be tried again.
 # Returns apt-get's status; its errors and warnings go to stderr.
 apt_update() {
-    local waited=0 err
+    local start=$SECONDS err
     while :; do
         if err="$(sudo LC_ALL=C DEBIAN_FRONTEND=noninteractive \
                 NEEDRESTART_MODE=l apt-get update -qq 2>&1 >/dev/null)"; then
@@ -72,12 +80,42 @@ apt_update() {
             return 0
         fi
         if [[ "$err" != *"Could not get lock"* ]] \
-                || [ "$waited" -ge "$APT_LOCK_TIMEOUT" ]; then
+                || [ $((SECONDS - start)) -ge "$APT_LOCK_TIMEOUT" ]; then
             printf '%s\n' "$err" >&2
             return 1
         fi
         sleep 10
-        waited=$((waited + 10))
+    done
+}
+
+# install_docker: install Docker CE with its own installer (get.docker.com),
+# waiting for apt's lists lock as apt_update does.
+# The installer runs its own ``apt-get update``, which an apt-daily run
+# that starts in the middle of the setup makes fail at once: the lists'
+# lock is one DPkg::Lock::Timeout does not wait for. An installer that
+# fails on a lock (its message read in English under LC_ALL=C) is run
+# again every 10 s, up to APT_LOCK_TIMEOUT after the first run; one that
+# fails for any other reason is not. The installer is fetched once; its
+# output, stdout and stderr together, reaches the job log as it runs,
+# through a temporary file it is also read back from, removed at the end.
+# Returns 0 once the installer succeeded, 1 when it could not be fetched
+# or failed for good.
+install_docker() {
+    local start=$SECONDS installer out
+    installer="$(curl -fsSL https://get.docker.com)" || return 1
+    out="$(mktemp)" || return 1
+    while :; do
+        if printf '%s\n' "$installer" \
+                | sudo LC_ALL=C NEEDRESTART_MODE=l sh 2>&1 | tee "$out"; then
+            rm -f "$out"
+            return 0
+        fi
+        if ! grep -q "Could not get lock" "$out" \
+                || [ $((SECONDS - start)) -ge "$APT_LOCK_TIMEOUT" ]; then
+            rm -f "$out"
+            return 1
+        fi
+        sleep 10
     done
 }
 
@@ -89,11 +127,16 @@ apt_update() {
 # (30-nov-2026): that boot's upgrade plus room to spare, leaving 1200 s of
 # the step's 3600 s for the installs, which take a few minutes. Past it the
 # setup goes on with a warning and apt's own wait for the lock
-# (APT_LOCK_TIMEOUT) takes over. Checked every 10 s; every 60 s, and at
+# (APT_LOCK_TIMEOUT) takes over. Measured on the clock ($SECONDS), as each
+# check takes time of its own. Checked every 10 s; every 60 s, and at
 # the start, the log names what runs and what holds the lock, so a setup
 # that fails there says who held it. The upgrade is only waited for: never
 # stopped, killed or disabled, as it installs the server's security fixes.
-APT_UPGRADE_WAIT=2400
+# Run attached to the panel's request (78 or 79), the panel passes a wait
+# that ends before the request's limit in IC_APT_UPGRADE_WAIT, as it does
+# IC_APT_LOCK_TIMEOUT (above).
+APT_UPGRADE_WAIT="${IC_APT_UPGRADE_WAIT:-2400}"
+[[ "$APT_UPGRADE_WAIT" =~ ^[0-9]+$ ]] || APT_UPGRADE_WAIT=2400
 APT_UPGRADE_POLL=10
 APT_UPGRADE_LOG_EVERY=60
 
@@ -103,7 +146,10 @@ APT_UPGRADE_LOG_EVERY=60
 # reads "activating" all the while it runs, never "active" — and any
 # unattended-upgrade process started some other way. The process that
 # unattended-upgrades.service keeps for good, unattended-upgrade-shutdown,
-# only waits for a shutdown and does not count.
+# only waits for a shutdown and does not count. The process is matched as
+# its interpreter runs it, "<python3> <path>/unattended-upgrade [args]",
+# from the start of its command line: not that one, not a command that
+# only names it (a grep of the logs, a man page), and not sudo's own.
 # Prints one line per unit or process that runs ("<unit> <state>", or
 # "unattended-upgrade process").
 # Returns 0 when something runs, 1 when nothing does.
@@ -119,9 +165,9 @@ apt_upgrade_running() {
         esac
     done
     # Through sudo, so a /proc mounted hidepid still shows root's
-    # processes. sudo's own command line holds the pattern, followed by
-    # "(", which the pattern does not match.
-    if sudo pgrep -f 'unattended-upgrade( |$)' >/dev/null 2>&1; then
+    # processes.
+    if sudo pgrep -f '^([^ ]*/)?python3(\.[0-9]+)? ([^ ]*/)?unattended-upgrade( |$)' \
+            >/dev/null 2>&1; then
         echo "unattended-upgrade process"
         found=0
     fi
@@ -157,23 +203,25 @@ dpkg_lock_holders() {
 }
 
 # wait_for_unattended_upgrade: wait for apt's running upgrade to end.
-# Checks every APT_UPGRADE_POLL seconds, up to APT_UPGRADE_WAIT, and logs
-# what runs and what holds dpkg's lock (apt_upgrade_running,
-# dpkg_lock_holders) at the start and every APT_UPGRADE_LOG_EVERY seconds.
+# Checks every APT_UPGRADE_POLL seconds, up to APT_UPGRADE_WAIT on the
+# clock ($SECONDS), and logs what runs and what holds dpkg's lock
+# (apt_upgrade_running, dpkg_lock_holders) at the first check and then
+# once APT_UPGRADE_LOG_EVERY seconds have passed since the last line.
 # Past APT_UPGRADE_WAIT it warns and returns, leaving the rest to apt's own
 # wait for the lock. Stops nothing. Always returns 0.
 wait_for_unattended_upgrade() {
-    local waited=0 running
+    local start=$SECONDS waited next_log=0 running
     while running="$(apt_upgrade_running)"; do
+        waited=$((SECONDS - start))
         if [ "$waited" -ge "$APT_UPGRADE_WAIT" ]; then
             ic_warn "the unattended upgrade is still running after $APT_UPGRADE_WAIT s: going on, each apt run waits up to $APT_LOCK_TIMEOUT s for dpkg's lock"
             return 0
         fi
-        if [ $((waited % APT_UPGRADE_LOG_EVERY)) -eq 0 ]; then
+        if [ "$waited" -ge "$next_log" ]; then
             ic_log "Waiting for the unattended upgrade to finish ($waited s of $APT_UPGRADE_WAIT s): ${running//$'\n'/, }; dpkg's lock held by $(dpkg_lock_holders)"
+            next_log=$((waited + APT_UPGRADE_LOG_EVERY))
         fi
         sleep "$APT_UPGRADE_POLL"
-        waited=$((waited + APT_UPGRADE_POLL))
     done
     return 0
 }
@@ -200,7 +248,7 @@ git config --global --get init.defaultBranch >/dev/null 2>&1 \
 
 ic_log "Installing Docker CE..."
 command -v docker >/dev/null 2>&1 \
-    || (curl -fsSL https://get.docker.com | sudo NEEDRESTART_MODE=l sh) \
+    || install_docker \
     || ic_die "Docker install failed"
 
 # Docker's own address pools hold about 30 networks and each instance takes one,
