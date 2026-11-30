@@ -13,6 +13,7 @@ import {useService} from "@web/core/utils/hooks";
 import {_t} from "@web/core/l10n/translation";
 import {RepoEditor, gitlabReposWithoutHook} from "../repo_editor/repo_editor";
 import {agoText, parseUTC} from "../../utils/dates";
+import {formatNumber} from "../metrics/formatters";
 import {useSafePoll} from "../../utils/use_safe_poll";
 import {useVisibilityRefresh} from "../../utils/use_visibility_refresh";
 import {useDebouncedBus, refreshesOn} from "../../utils/use_debounced_bus";
@@ -422,7 +423,7 @@ export class InstanceDetail extends JobsMixin(
   get hostOptions() {
     return this.state.hosts.map((h) => ({
       value: h.id,
-      label: `${h.name} (${h.available_cpus} CPU / ${h.available_ram_gb} GB free)`,
+      label: `${h.name} (${formatNumber(h.available_cpus, 2)} CPU / ${formatNumber(h.available_ram_gb, 2)} GB free)`,
     }));
   }
 

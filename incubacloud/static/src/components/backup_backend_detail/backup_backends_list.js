@@ -2,10 +2,14 @@ import { Component, useState, onWillStart, useEnv } from "@odoo/owl";
 import { rpc } from "@web/core/network/rpc";
 import { _t } from "@web/core/l10n/translation";
 import { TruncationBanner } from "../truncation_banner/truncation_banner";
+import { formatNumber } from "../metrics/formatters";
 
 export class BackupBackendsList extends Component {
     static props = {};
     static template = "incubacloud.BackupBackendsList";
+
+    /** The templates write their GB and percentages with the user's decimal separator. */
+    formatNumber = formatNumber;
     static components = { TruncationBanner };
 
     setup() {
@@ -92,6 +96,6 @@ export class BackupBackendsList extends Component {
     usageExtraOf(b) {
         const used = Number(b.last_measured_gb || 0);
         const quota = Number(b.quota_gb || 0);
-        return `${used.toFixed(2)} / ${quota} GB`;
+        return `${formatNumber(used, 2, 2)} / ${formatNumber(quota, 2)} GB`;
     }
 }

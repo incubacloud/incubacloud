@@ -15,15 +15,17 @@ const NBSP = "\u00a0";
  *
  * @param {number} value
  * @param {number} digits fraction digits, at most
+ * @param {number} minDigits fraction digits, at least: ``2`` writes
+ *   ``3,00`` where the default writes ``3``
  * @returns {string}
  */
-export function formatNumber(value, digits = 0) {
+export function formatNumber(value, digits = 0, minDigits = 0) {
   if (value === null || value === undefined || Number.isNaN(value)) {
     return "—";
   }
   return new Intl.NumberFormat(userLocale(), {
     maximumFractionDigits: digits,
-    minimumFractionDigits: 0,
+    minimumFractionDigits: Math.min(minDigits, digits),
   }).format(value);
 }
 

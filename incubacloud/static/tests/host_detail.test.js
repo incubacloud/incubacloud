@@ -1,6 +1,7 @@
 import { beforeEach, Deferred, describe, expect, test } from "@odoo/hoot";
 import { patchTranslations, patchWithCleanup } from "@web/../tests/web_test_helpers";
 import { rpc } from "@web/core/network/rpc";
+import { user } from "@web/core/user";
 import { getTemplate } from "@web/core/templates";
 import { HostDetail } from "@incubacloud/components/host_detail/host_detail";
 
@@ -354,65 +355,51 @@ describe("HostDetail — hasMetrics helper", () => {
     });
 });
 
-describe("HostDetail — formatRam helper", () => {
-    function formatRam(gb) {
-        if (!gb) return "\u2014";
-        return gb % 1 === 0 ? `${gb} GB` : `${gb.toFixed(1)} GB`;
-    }
+describe("HostDetail — formatRam and diskExtra", () => {
+    beforeEach(() => allowTranslations());
+    const comp = Object.create(HostDetail.prototype);
+    const withHost = (host) => {
+        comp.state = { host };
+        return comp;
+    };
+    const spanish = () => patchWithCleanup(user, { get lang() { return "es-ES"; } });
 
-    test("returns dash for 0", () => {
-        expect(formatRam(0)).toBe("\u2014");
+    test("formatRam gives a dash for no value", () => {
+        expect(comp.formatRam(0)).toBe("\u2014");
+        expect(comp.formatRam(null)).toBe("\u2014");
     });
 
-    test("returns dash for null", () => {
-        expect(formatRam(null)).toBe("\u2014");
+    test("formatRam writes a whole number without decimals and a fraction with one", () => {
+        expect(comp.formatRam(8)).toBe("8 GB");
+        expect(comp.formatRam(15.7)).toBe("15.7 GB");
     });
 
-    test("integer GB shows no decimal", () => {
-        expect(formatRam(8)).toBe("8 GB");
+    test("formatRam writes the fraction with the Spanish decimal separator", () => {
+        spanish();
+        expect(comp.formatRam(15.7)).toBe("15,7 GB");
+        expect(comp.formatRam(8)).toBe("8 GB");
     });
 
-    test("fractional GB shows one decimal", () => {
-        expect(formatRam(15.7)).toBe("15.7 GB");
+    test("diskExtra is empty without data", () => {
+        expect(withHost({ disk_free_gb: 0, disk: 0 }).diskExtra()).toBe("");
     });
 
-    test("handles large values", () => {
-        expect(formatRam(128)).toBe("128 GB");
-    });
-});
-
-describe("HostDetail — diskExtra helper", () => {
-    function diskExtra(host) {
-        const free = host.disk_free_gb;
-        const pct = host.disk;
-        if (!free && !pct) return "";
-        if (!pct || pct <= 0 || pct >= 100) return `${free} GB free`;
-        const total = Math.round((free * 100) / (100 - pct));
-        return `${free} GB free / ${total} GB`;
-    }
-
-    test("returns empty when no data", () => {
-        expect(diskExtra({ disk_free_gb: 0, disk: 0 })).toBe("");
+    test("diskExtra gives the free GB alone when the percentage is unknown", () => {
+        expect(String(withHost({ disk_free_gb: 50, disk: 0 }).diskExtra())).toBe("50 GB free");
     });
 
-    test("returns free only when pct is 0", () => {
-        expect(diskExtra({ disk_free_gb: 50, disk: 0 })).toBe("50 GB free");
+    test("diskExtra gives the free and the total GB", () => {
+        expect(String(withHost({ disk_free_gb: 20, disk: 80 }).diskExtra()))
+            .toBe("20 GB free / 100 GB");
+        expect(String(withHost({ disk_free_gb: 3.1, disk: 90 }).diskExtra()))
+            .toBe("3.1 GB free / 31 GB");
     });
 
-    test("returns free only when pct is 100", () => {
-        expect(diskExtra({ disk_free_gb: 0, disk: 100 })).toBe("0 GB free");
-    });
-
-    test("computes total correctly (50% used)", () => {
-        expect(diskExtra({ disk_free_gb: 50, disk: 50 })).toBe("50 GB free / 100 GB");
-    });
-
-    test("computes total correctly (80% used)", () => {
-        expect(diskExtra({ disk_free_gb: 20, disk: 80 })).toBe("20 GB free / 100 GB");
-    });
-
-    test("computes total correctly (25% used)", () => {
-        expect(diskExtra({ disk_free_gb: 75, disk: 25 })).toBe("75 GB free / 100 GB");
+    test("diskExtra writes the free GB with the Spanish decimal separator", () => {
+        spanish();
+        expect(String(withHost({ disk_free_gb: 3.1, disk: 90 }).diskExtra()))
+            .toBe("3,1 GB free / 31 GB");
+        expect(String(withHost({ disk_free_gb: 3.1, disk: 0 }).diskExtra())).toBe("3,1 GB free");
     });
 });
 

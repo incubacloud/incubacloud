@@ -218,16 +218,16 @@
                                             <!-- The share in a span of its own: each «GB» is then
                                                  a term alone, whatever the line breaks around it. -->
                                             <div class="rl-rmeta">
-                                                <t t-out="state.last_measured_gb.toFixed(2)" /> GB /
-                                                <t t-out="state.form.quota_gb" /> GB
-                                                <span>(<t t-out="usagePct.toFixed(1)" />%)</span>
+                                                <t t-out="formatNumber(state.last_measured_gb, 2, 2)" /> GB /
+                                                <t t-out="formatNumber(state.form.quota_gb, 2)" /> GB
+                                                <span>(<t t-out="formatNumber(usagePct, 1, 1)" />%)</span>
                                             </div>
                                         </t>
                                         <t t-else="">
                                             <div class="rl-rmeta">
                                                 Usage:
                                                 <t
-                          t-out="state.last_measured_gb.toFixed(2)"
+                          t-out="formatNumber(state.last_measured_gb, 2, 2)"
                         /> GB
                                                 <t t-if="!state.form.quota_gb">
                                                     — set a quota below to see a % bar and enable alerts.

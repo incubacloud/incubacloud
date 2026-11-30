@@ -4,6 +4,7 @@ import {rpc} from "@web/core/network/rpc";
 import {_t} from "@web/core/l10n/translation";
 import {announceJob} from "../../utils/job_queue";
 import {parseUTC} from "../../utils/dates";
+import {formatNumber} from "../metrics/formatters";
 
 /**
  * Backup list, create, download and restore-from-backup.
@@ -64,7 +65,7 @@ export const BackupsMixin = (Base) =>
         size /= 1024;
         i++;
       }
-      return `${size.toFixed(i ? 1 : 0)} ${units[i]}`;
+      return `${formatNumber(size, i ? 1 : 0, i ? 1 : 0)} ${units[i]}`;
     }
 
     async _loadBackups() {

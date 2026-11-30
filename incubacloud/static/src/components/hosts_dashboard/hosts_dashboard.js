@@ -9,6 +9,7 @@ import { TruncationBanner } from "../truncation_banner/truncation_banner";
 import { useVisibilityRefresh } from "../../utils/use_visibility_refresh";
 import { useDebouncedBus, refreshesOn } from "../../utils/use_debounced_bus";
 import { mergeById } from "../../utils/merge_by_id";
+import { formatNumber } from "../metrics/formatters";
 
 export class HostsDashboard extends Component {
     static components = { TruncationBanner };
@@ -176,16 +177,19 @@ export class HostsDashboard extends Component {
 
     formatRam(gb) {
         if (!gb) return '—';
-        return gb % 1 === 0 ? `${gb} GB` : `${gb.toFixed(1)} GB`;
+        return `${formatNumber(gb, 1)} GB`;
     }
 
     diskExtra(host) {
         const free = host.disk_free_gb;
         const pct  = host.disk;
         if (!free && !pct) return '';
-        if (!pct || pct <= 0 || pct >= 100) return _t("%s GB free", free);
+        if (!pct || pct <= 0 || pct >= 100) return _t("%s GB free", formatNumber(free, 1));
         const total = Math.round(free * 100 / (100 - pct));
-        return _t("%(free)s GB free / %(total)s GB", { free, total });
+        return _t("%(free)s GB free / %(total)s GB", {
+            free: formatNumber(free, 1),
+            total: formatNumber(total),
+        });
     }
 
     /**
@@ -199,13 +203,14 @@ export class HostsDashboard extends Component {
     }
 
     /**
-     * A figure as a card writes it: one decimal at most, none when whole.
+     * A figure as a card writes it: one decimal at most, none when whole,
+     * with the decimal separator of the user's language.
      *
      * @param {number} value
-     * @returns {string} "0.9", "6"
+     * @returns {string} "0.9", "6" (Spanish "0,9")
      */
     formatNum(value) {
-        return String(Math.round(Number(value || 0) * 10) / 10);
+        return formatNumber(Number(value || 0), 1);
     }
 
     /**
