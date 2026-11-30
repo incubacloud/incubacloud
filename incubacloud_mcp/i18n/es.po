@@ -940,7 +940,7 @@ msgstr "IncubaCloud"
 #. module: incubacloud_mcp
 #: model:ir.model,name:incubacloud_mcp.model_cloud_settings
 msgid "IncubaCloud Settings"
-msgstr "Ajustes de IncubaCloud"
+msgstr "Configuración de IncubaCloud"
 
 #. module: incubacloud_mcp
 #. odoo-python
