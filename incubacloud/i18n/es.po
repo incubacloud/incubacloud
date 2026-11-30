@@ -9886,7 +9886,7 @@ msgstr "IncubaCloud"
 #. module: incubacloud
 #: model:ir.model,name:incubacloud.model_cloud_settings
 msgid "IncubaCloud Settings"
-msgstr "Ajustes de IncubaCloud"
+msgstr "Configuración de IncubaCloud"
 
 #. module: incubacloud
 #: model:mail.template,name:incubacloud.mail_template_backup_usage_alert
@@ -12774,12 +12774,16 @@ msgstr "Odoo %(version)s todavía no se ofrece."
 #. odoo-python
 #: code:addons/incubacloud/models/cloud_instance.py:0
 msgid ""
-"Odoo %(version)s needs doodba template %(needed)s or newer; the panel is "
-"pinned to %(pinned)s (Settings → Doodba template version, runbook RB-15)."
+"Odoo %(version)s needs Doodba template %(needed)s or newer; the panel is "
+"pinned to %(pinned)s. Contact IncubaCloud support to raise it (runbook "
+"RB-15)."
 msgstr ""
 "Odoo %(version)s necesita la plantilla doodba %(needed)s o posterior; el "
 "panel está fijado a %(pinned)s (Configuración → Versión de la plantilla "
 "doodba, runbook RB-15)."
+"Odoo %(version)s necesita la plantilla Doodba %(needed)s o posterior; el "
+"panel está fijado a %(pinned)s. Contacte con el soporte de IncubaCloud para "
+"subirla (runbook RB-15)."
 
 #. module: incubacloud
 #. odoo-python
