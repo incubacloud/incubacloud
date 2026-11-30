@@ -87,13 +87,15 @@ case "$op" in
 
         if ! command -v logrotate >/dev/null 2>&1; then
             ic_log "Installing logrotate..."
-            # Waiting up to 600 s for dpkg's lock, which an unattended
+            # Waiting up to 300 s for dpkg's lock, which an unattended
             # upgrade holds for minutes (full_setup_install.sh, 28-nov-2026).
-            # Not that script's 1800 s (30-nov-2026): a deploy runs this
-            # attached to the panel's request, cut at limit_time_real
-            # (900 s on Odoo.sh), and only a server whose Full Setup did
-            # not install logrotate gets here.
-            ic_root env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get install -y -qq logrotate -o DPkg::Lock::Timeout=600 \
+            # Not that script's 1800 s, nor the 600 s it was (30-nov-2026):
+            # a deploy runs this attached to the panel's request,
+            # where a step may take 0.4 of limit_time_real
+            # (ATTACHED_STEP_FACTOR: 360 s on Odoo.sh's 900), and 300 s
+            # leaves the install and the rest of the step their time. Only
+            # a server whose Full Setup did not install logrotate gets here.
+            ic_root env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get install -y -qq logrotate -o DPkg::Lock::Timeout=300 \
                 || ic_warn "could not install logrotate: the log will not be archived"
         fi
 

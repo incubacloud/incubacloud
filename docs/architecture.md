@@ -367,6 +367,13 @@ each with its own review and QA.
   an instance never run at once. A server whose logind kills an account's processes at
   logout (exit 78), or that lacks `flock`, `setsid`, `timeout`, `pgrep` or
   `pkill` (exit 79), runs the step attached, and that job never parks.
+  Attached, it runs the step's `attached_command` when it has one: a
+  version that fits in the request, which cuts it at `limit_time_real`.
+  Full Setup's «Install host tools» has one: its waits for apt (for a
+  running unattended upgrade, the lists' lock and dpkg's lock) then share
+  one budget, `IC_APT_WAIT_BUDGET`, half of what a step in the request may
+  take (180 s with 900, 240 s with 1200), where apart they wait up to
+  2400 s and 1800 s each.
 - **The checkpoint** (`cloud.job.checkpoint`, one row per job, no access
   for any role: `sudo` and SQL only). The step that comes next, the
   running step's start and log offset, the park and when it ends, the

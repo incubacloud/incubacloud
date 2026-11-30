@@ -112,22 +112,24 @@ _DOCKER_CHECK = (
 )
 
 
-#: What «Install host tools» waits, when it runs attached to the request
-#: (``detached_step.sh`` answered 78 or 79), for a running unattended
-#: upgrade and, after it, for dpkg's and the lists' lock, as a share of
+#: What «Install host tools» may wait for apt in all, when it runs attached
+#: to the request (``detached_step.sh`` answered 78 or 79), as a share of
 #: what a step in the request may take (``attached_step_limit_seconds``,
-#: 0.4 × ``limit_time_real``), 30-nov-2026. Half of it each: 240 s with our
-#: production's 1200 s, 180 s with Odoo.sh's 900. An upgrade that holds the
-#: lock past both fails the install with apt's own message at 0.4 × the
-#: limit (480 s, 360 s), not cut by the request with nothing said; one
-#: that lets go in time leaves the installs (a few minutes) the rest of
-#: it. Run apart, the script's own 2400 s and 1800 s hold: nothing cuts it
-#: before the step's 3600 s.
+#: 0.4 × ``limit_time_real``), 30-nov-2026: one budget
+#: (``IC_APT_WAIT_BUDGET``) for the wait for a running unattended upgrade,
+#: the retries on the lists' lock and every apt run's wait for dpkg's lock,
+#: each taking only what is left of it. Half: 240 s with our production's
+#: 1200 s, 180 s with Odoo.sh's 900, so the installs (a few minutes) keep
+#: the other half of the step. An upgrade that holds the lock past it fails
+#: the install with apt's own message, not cut by the request with nothing
+#: said. The script caps each wait at its own all the same (2400 s for the
+#: upgrade, 1800 s for a lock), whatever the limit. Run apart, those hold
+#: and nothing cuts it before the step's 3600 s.
 ATTACHED_APT_WAIT_SHARE = 0.5
 
 
 def attached_apt_wait_seconds(options):
-    """Return what the install waits for apt when it runs in the request.
+    """Return what the install may wait for apt in all, run in the request.
 
     :param options: Odoo's configuration, or a mapping with
         ``limit_time_real``
@@ -483,10 +485,10 @@ class FullSetupExecutor(
         wait = attached_apt_wait_seconds(config)
         if wait:
             # Run in the request, should the server refuse to run it apart:
-            # waits for apt that end before the request does.
+            # waits for apt that end, all together, before the request does.
             install_opts["attached_command"] = self.run_script(
                 "full_setup_install.sh", [GIT_HELPER_IMAGE],
-                env={"IC_APT_UPGRADE_WAIT": wait, "IC_APT_LOCK_TIMEOUT": wait},
+                env={"IC_APT_WAIT_BUDGET": wait},
             )
         if host._edge_guard_leaves_alone():
             guard_steps = []
