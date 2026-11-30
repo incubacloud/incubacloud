@@ -131,8 +131,15 @@ _EQUIVALENT_RECIPES = {
     # (``ansible_distribution`` and so on), which ansible-core 2.21 already
     # deprecates and 2.24 removes. The same values are read: nothing a host
     # got changes.
-    "3cd478950f3c": frozenset({
+    # 30-nov-2026: the ssh socket stops before sshd, so that no login
+    # starts sshd again before the socket restarts. The units end as they
+    # did; only a re-run no longer fails on such a login.
+    # Each of those two changes was shipped on its own as well, with its
+    # own fingerprint, so a host hardened by either is as one hardened by
+    # the recipe with both.
+    "69b9d96e10cf": frozenset({
         "261515794a0b", "0b5a14aa18f2", "3ab1139825de", "8adacaf2c002",
+        "3cd478950f3c", "40c2a81e770d",
     }),
 }
 
