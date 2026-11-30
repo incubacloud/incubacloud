@@ -12339,7 +12339,7 @@ msgid ""
 " Set it in Settings first."
 msgstr ""
 "No hay ninguna URL de remote-write configurada, así que los agentes no "
-"tendrían dónde enviar. Configúrela antes en Configuración."
+"tendrían dónde enviar. Indíquela antes en Configuración → Monitorización."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -12724,8 +12724,9 @@ msgid ""
 "Observability is disabled. Enable it in Settings and set the remote-write "
 "URL before installing agents."
 msgstr ""
-"La observabilidad está desactivada. Actívela en Configuración y configure la"
-" URL de remote-write antes de instalar los agentes."
+"La observabilidad está desactivada. Actívela en Configuración → "
+"Monitorización e indique la URL de remote-write antes de instalar los "
+"agentes."
 
 #. module: incubacloud
 #. odoo-javascript

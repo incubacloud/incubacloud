@@ -128,8 +128,9 @@ _EQUIVALENT_RECIPES = {
     # hardened is as one hardened by the new recipe.
     # 30-nov-2026: the playbook reads the host's facts as
     # ``ansible_facts['...']`` instead of the injected top-level variables
-    # (``ansible_distribution`` and so on), which ansible-core 2.24 warns
-    # about. The same values are read: nothing a host got changes.
+    # (``ansible_distribution`` and so on), which ansible-core 2.21 already
+    # deprecates and 2.24 removes. The same values are read: nothing a host
+    # got changes.
     "3cd478950f3c": frozenset({
         "261515794a0b", "0b5a14aa18f2", "3ab1139825de", "8adacaf2c002",
     }),
