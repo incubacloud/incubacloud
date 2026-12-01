@@ -412,7 +412,7 @@ class CloudHost(models.Model):
         low-disk alert that keeps the host degraded
         (:meth:`_check_degraded_alerts`), or an active alert of the disk
         readings (``_DISK_USAGE_ALERTS``); short of tools, the Check's
-        missing-tools alert that keeps it degraded, whose message names
+        missing-tools alert that keeps it degraded, whose payload names
         them. Nothing is stored for it: the causes go when the alerts do.
 
         :return: the causes, short of disk first, each a dict:
