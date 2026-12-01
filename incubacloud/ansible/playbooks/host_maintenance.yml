@@ -119,7 +119,7 @@
       continue ;; esac; c=$(printf '%s\n' "$j" | sed -n
       's/^[[:space:]]*"Created": *"\([^"]*\)".*/\1/p' | head -n 1); t=$(date
       -d "$c" +%s 2>/dev/null) || continue; [ $((now - t)) -ge 86400 ] ||
-      continue; docker rm -f "$id" >/dev/null 2>&1 && echo "removed container
+      continue; docker rm -fv "$id" >/dev/null 2>&1 && echo "removed container
       $n"; done; for v in $(docker volume ls -q --filter dangling=true
       --filter name=ic_boot_ 2>/dev/null); do case "$v" in
       ic_boot_*[!0-9]*|ic_boot_) continue ;; ic_boot_*) ;; *) continue ;;
