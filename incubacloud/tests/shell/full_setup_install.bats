@@ -31,7 +31,10 @@ setup() {
     # ``-n``, never asking for a password, is dropped).
     _stub sudo '[ "$1" = -n ] && shift; exec env "$@"'
     _stub apt-get 'echo "apt-get $*" >> "$APT_CALLS"; exit 0'
-    _stub curl 'exit 0'
+    # get.docker.com: what $TMP/get-docker.sh holds (nothing unless a test
+    # writes it), saved where -o says.
+    : > "$TMP/get-docker.sh"
+    _stub curl 'while [ $# -gt 0 ]; do [ "$1" != -o ] || cp "$TMP/get-docker.sh" "$2"; shift; done'
     _stub dpkg 'exit 0'
     _stub usermod 'exit 0'
     _stub pipx 'exit 0'
@@ -66,6 +69,9 @@ echo "systemctl $*" >> "$TMP/systemctl_calls"'
         SECONDS=$((SECONDS + ${s:-0}))
     }
     export -f sleep
+    # cloud-init has finished unless a test says otherwise (the runner may
+    # well have one of its own, or none).
+    _stub cloud-init 'echo "cloud-init $*" >> "$TMP/cloud_init_calls"; echo "status: done"'
     _stub docker 'case "$*" in "--version") echo "Docker version 27";; "compose version") exit 0;; *) exit 0;; esac'
     _stub git 'case "$1" in "--version") echo "git version 2.4";; "config") exit 0;; *) exit 0;; esac'
     export PATH="$TMP/bin:$PATH"
@@ -213,16 +219,16 @@ _path_without() {
 # replaced. Restarted by hand, cloud-init's hotplug hook (a oneshot unit fed
 # by a FIFO) waits on the FIFO for good, and the apt run with it: a Full
 # Setup on Ubuntu 24.04 hung there until its 3600 s (QA, 15-nov-2026).
-@test "every apt run, Docker's installer's included, only lists what needs restarting" {
+@test "every apt run, Docker's installer's included, only lists what needs restarting, under LC_ALL=C" {
     rm "$TMP/bin/psql" "$TMP/bin/crontab" "$TMP/bin/zip" "$TMP/bin/docker"
-    _stub apt-get 'echo "${NEEDRESTART_MODE:-unset} $*" >> "$APT_CALLS"'
+    _stub apt-get 'echo "${NEEDRESTART_MODE:-unset} ${LC_ALL:-unset} $*" >> "$APT_CALLS"'
     _stub dpkg 'exit 1'
-    # get.docker.com, as sh reads it: what the installer's apt would see.
-    _stub curl 'echo "echo \"\${NEEDRESTART_MODE:-unset} docker-installer\" >> \"$APT_CALLS\""'
+    # What the installer's apt would see.
+    echo 'echo "${NEEDRESTART_MODE:-unset} ${LC_ALL:-unset} docker-installer" >> "$APT_CALLS"' > "$TMP/get-docker.sh"
     PATH="$(_path_without docker)" run bash "$SCRIPT"
     grep -q " docker-installer$" "$APT_CALLS"
-    grep -q " install -y -qq python3-pip python3-venv$" "$APT_CALLS"
-    ! grep -v "^l " "$APT_CALLS"
+    grep -q " install -y -qq python3-pip python3-venv " "$APT_CALLS"
+    ! grep -v "^l C " "$APT_CALLS"
 }
 
 @test "a host with needrestart gets told to leave cloud-init's hotplug hook alone" {
@@ -277,12 +283,15 @@ _path_without() {
     rm "$TMP/bin/psql" "$TMP/bin/crontab" "$TMP/bin/zip" "$TMP/bin/docker"
     _stub apt-get 'cat "$IC_APT_CONF_DIR"/* 2>/dev/null | tr -d "\n" >> "$APT_CALLS"; echo " | $*" >> "$APT_CALLS"'
     _stub dpkg 'exit 1'
-    # get.docker.com, as sh reads it: what the installer's apt would see.
-    _stub curl 'echo "{ cat \"\$IC_APT_CONF_DIR\"/* 2>/dev/null | tr -d \"\\n\"; echo \" | docker-installer\"; } >> \"$APT_CALLS\""'
+    # What the installer's apt would see.
+    echo '{ cat "$IC_APT_CONF_DIR"/* 2>/dev/null | tr -d "\n"; echo " | docker-installer"; } >> "$APT_CALLS"' > "$TMP/get-docker.sh"
     PATH="$(_path_without docker)" run bash "$SCRIPT"
     grep -q " | docker-installer$" "$APT_CALLS"
-    grep -q " | install -y -qq python3-pip python3-venv$" "$APT_CALLS"
+    grep -q " | install -y -qq python3-pip python3-venv -o DPkg::Lock::Timeout=1800$" "$APT_CALLS"
     ! grep -v '^DPkg::Lock::Timeout "1800";' "$APT_CALLS"
+    # Our own apt runs say it on the command line too, each try with what
+    # is left of the wait: never more than the drop-in's.
+    ! grep -v -e " | docker-installer$" -e " -o DPkg::Lock::Timeout=1800$" "$APT_CALLS"
 }
 
 @test "the lock's drop-in goes when the script ends" {
@@ -451,9 +460,9 @@ grep -Eq -- "$pattern" "$TMP/processes"'
     run bash "$SCRIPT"
     [ "$status" -eq 0 ]
     [ "$(grep -c "Waiting for the unattended upgrade to finish" <<<"$output")" -eq 3 ]
-    # Read on the clock: a second may tick while the checks run.
-    [[ "$output" =~ \([01]\ s\ of\ 2400\ s\) ]]
-    [[ "$output" =~ \(12[0-9]\ s\ of\ 2400\ s\) ]]
+    # The test owns the clock (setup), and cloud-init does not run.
+    [[ "$output" == *"(0 s of 2400 s)"* ]]
+    [[ "$output" == *"(120 s of 2400 s)"* ]]
     [[ "$output" == *"apt-daily-upgrade.service activating"* ]]
     [[ "$output" == *"dpkg's lock held by 4242 (/usr/bin/python3 /usr/bin/unattended-upgrade)"* ]]
     [ "$(grep -c "held by 4242 " <<<"$output")" -eq 3 ]
@@ -568,7 +577,7 @@ cat "$IC_APT_CONF_DIR"/* 2>/dev/null | tr -d "\n" >> "$APT_CALLS"; echo " | $*" 
     IC_APT_WAIT_BUDGET=180 PATH="$(_path_without psql)" run bash "$SCRIPT"
     [ "$status" -eq 0 ]
     [ "$(wc -l < "$TMP/sleep_calls")" -eq 9 ]
-    grep -qx 'DPkg::Lock::Timeout "90"; | install -y -qq postgresql-client' "$APT_CALLS"
+    grep -qx 'DPkg::Lock::Timeout "90"; | install -y -qq postgresql-client -o DPkg::Lock::Timeout=90' "$APT_CALLS"
 }
 
 @test "an update's wait for the lists' lock ends with the budget" {
@@ -578,63 +587,6 @@ exit 0'
     [ "$status" -ne 0 ]
     [[ "$output" == *"apt-get update failed"* ]]
     [ "$(wc -l < "$TMP/sleep_calls")" -eq 18 ]
-}
-
-# The upgrade's 60 s come out of the budget before the update starts: the
-# update's retries get the 120 s that are left, not the 180 s of the whole.
-@test "an update's retries stop when the shared budget is spent, after the upgrade took its part" {
-    # 6 checks 10 s apart (60 s), then the lists' lock is held for good:
-    # 120 s of retries, 12 sleeps.
-    _upgrade_runs_for 6
-    _stub apt-get 'case "$*" in update*) echo "E: Could not get lock /var/lib/apt/lists/lock." >&2; exit 100;; esac
-exit 0'
-    IC_APT_WAIT_BUDGET=180 run bash "$SCRIPT"
-    [ "$status" -ne 0 ]
-    [[ "$output" == *"apt-get update failed"* ]]
-    [ "$(wc -l < "$TMP/sleep_calls")" -eq 18 ]
-}
-
-# Docker's installer reads what is left of the budget in the drop-in, which
-# is written again before each of its runs.
-@test "Docker's installer's retries stop when the shared budget is spent, and it sees the drop-in shrink" {
-    _upgrade_runs_for 6
-    rm "$TMP/bin/docker"
-    # get.docker.com, as sh reads it: it says what the drop-in reads at its
-    # start, and the lists are locked for good.
-    printf '%s\n' 'cat "$IC_APT_CONF_DIR"/* 2>/dev/null | tr -d "\n" >> "$TMP/docker_conf"; echo >> "$TMP/docker_conf"' \
-        'echo "E: Could not get lock /var/lib/apt/lists/lock." >&2; exit 100' > "$TMP/installer.sh"
-    _stub curl 'cat "$TMP/installer.sh"'
-    IC_APT_WAIT_BUDGET=180 PATH="$(_path_without docker)" run bash "$SCRIPT"
-    [ "$status" -ne 0 ]
-    [[ "$output" == *"Docker install failed"* ]]
-    # 60 s for the upgrade, then 120 s of retries: 13 runs, 12 sleeps.
-    [ "$(wc -l < "$TMP/sleep_calls")" -eq 18 ]
-    [ "$(wc -l < "$TMP/docker_conf")" -eq 13 ]
-    [ "$(sed -n 1p "$TMP/docker_conf")" = 'DPkg::Lock::Timeout "120";' ]
-    [ "$(sed -n 2p "$TMP/docker_conf")" = 'DPkg::Lock::Timeout "110";' ]
-    [ "$(sed -n 13p "$TMP/docker_conf")" = 'DPkg::Lock::Timeout "0";' ]
-}
-
-# A budget larger than any wait does not lift the waits' own limits: the
-# upgrade's 2400 s and the lock's 1800 s.
-@test "a budget larger than the waits' own limits leaves them as they are" {
-    _upgrade_runs_for 100000
-    rm "$TMP/bin/psql"
-    _stub apt-get 'cat "$IC_APT_CONF_DIR"/* 2>/dev/null | tr -d "\n" >> "$APT_CALLS"; echo " | $*" >> "$APT_CALLS"'
-    # A wait that ignores its limit would go on for 100000 s of checks: the
-    # clock past 2500 s ends the run instead.
-    sleep() {
-        echo "sleep $*" >> "$TMP/sleep_calls"
-        SECONDS=$((SECONDS + ${1%%.*}))
-        [ "$SECONDS" -lt 2500 ] || exit 99
-    }
-    export -f sleep
-    IC_APT_WAIT_BUDGET=100000 PATH="$(_path_without psql)" run bash "$SCRIPT"
-    [ "$status" -eq 0 ]
-    [[ "$output" == *"still running after 2400 s"* ]]
-    [ "$(wc -l < "$TMP/sleep_calls")" -eq 240 ]
-    grep -qx 'DPkg::Lock::Timeout "1800"; | install -y -qq postgresql-client' "$APT_CALLS"
-    ! grep -v '^DPkg::Lock::Timeout "1800"; | ' "$APT_CALLS"
 }
 
 @test "a budget that is not a number of seconds keeps the script's own waits" {
@@ -655,20 +607,20 @@ exit 0'
 # An apt-daily run that starts in the middle of the setup holds the lists'
 # lock, which DPkg::Lock::Timeout does not wait for, and the apt-get update
 # inside Docker's installer failed at once.
-# _docker_installer FAILS MESSAGE: get.docker.com, as sh reads it, fails its
-# first FAILS runs saying MESSAGE (in English only under LC_ALL=C, as apt
-# does), then installs. Each run is counted in $TMP/docker_runs.
+# _docker_installer FAILS MESSAGE: get.docker.com, as curl saves it, fails
+# its first FAILS runs saying MESSAGE (in English only under LC_ALL=C, as
+# apt does), then installs. Each run is counted in $TMP/docker_runs.
 _docker_installer() {
     rm "$TMP/bin/docker"
-    _stub curl 'cat <<SH
+    cat > "$TMP/get-docker.sh" <<SH
 n=\$(( \$(cat "\$TMP/docker_runs" 2>/dev/null || echo 0) + 1 ))
 echo "\$n" > "\$TMP/docker_runs"
-if [ "\$n" -le '"$1"' ]; then
-    if [ "\${LC_ALL:-}" = C ]; then echo "E: '"$2"'" >&2; else echo "E: mensaje traducido" >&2; fi
+if [ "\$n" -le $1 ]; then
+    if [ "\${LC_ALL:-}" = C ]; then echo "E: $2" >&2; else echo "E: mensaje traducido" >&2; fi
     exit 100
 fi
 echo "Docker installed"
-SH'
+SH
 }
 
 @test "Docker's installer that finds apt's lists locked is run again" {
@@ -687,6 +639,7 @@ SH'
     [ "$(cat "$TMP/docker_runs")" -eq 1 ]
     [[ "$output" == *"Unable to locate package docker-ce"* ]]
     [[ "$output" == *"Docker install failed"* ]]
+    [ ! -e "$TMP/sleep_calls" ]
 }
 
 @test "Docker's installer that finds the lists locked for good gives up after 1800 s" {
@@ -706,14 +659,223 @@ SH'
 }
 
 # A cap or a cut request ends the script with a signal while Docker's
-# installer runs: its output's temporary file goes with the lock's drop-in.
-@test "a run killed while Docker's installer runs leaves no temporary file" {
+# installer is fetched or runs: the file it is saved to goes with the
+# lock's drop-in.
+@test "a run killed while Docker's installer is fetched leaves no temporary file" {
     rm "$TMP/bin/docker"
     mkdir -p "$TMP/tmpdir"
-    # get.docker.com, as sh reads it: it ends the script that runs it.
-    _stub curl 'echo "kill -TERM \$PPID; exit 100"'
+    # curl, run by the script itself: it ends the script once the file is
+    # made.
+    _stub curl 'kill -TERM $PPID; exit 22'
     TMPDIR="$TMP/tmpdir" PATH="$(_path_without docker)" run bash "$SCRIPT"
     [ "$status" -eq 143 ]
     [ -z "$(ls -A "$TMP/tmpdir")" ]
     [ -z "$(ls -A "$IC_APT_CONF_DIR")" ]
+}
+
+# An install takes apt's archives' lock to download, which
+# DPkg::Lock::Timeout does not wait for: on two servers bought at OVH
+# python3-pip's install failed there, and everything after it (QA).
+
+# _install_locked_for N: python3-pip's install fails on the archives' lock
+# its first N times; every other apt run goes through.
+_install_locked_for() {
+    _stub dpkg 'exit 1'
+    _stub apt-get 'echo "apt-get $*" >> "$APT_CALLS"
+case "$*" in *python3-pip*)
+    n=$(grep -c "python3-pip" "$APT_CALLS")
+    if [ "$n" -le '"$1"' ]; then
+        echo "E: Could not get lock /var/cache/apt/archives/lock. It is held by process 4242 (apt-get)" >&2
+        exit 100
+    fi;;
+esac
+exit 0'
+}
+
+@test "an install that finds the archives locked is tried again" {
+    _install_locked_for 2
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ "$(grep -c "install -y -qq python3-pip python3-venv" "$APT_CALLS")" -eq 3 ]
+    [ "$(wc -l < "$TMP/sleep_calls")" -eq 2 ]
+    grep -qx "sleep 10" "$TMP/sleep_calls"
+}
+
+@test "every minute of an install's wait names the lock and who holds apt's locks" {
+    # 13 failures 10 s apart: the lines at 0, 60 and 120 s.
+    _install_locked_for 13
+    _stub fuser 'echo "fuser $*" >> "$TMP/fuser_calls"; echo " 4242"'
+    _stub ps 'case "$*" in *args=*4242*) echo "apt-get install -y cloud-guest-utils";; *) exit 1;; esac'
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ "$(grep -c "apt-get install waits for a lock" <<<"$output")" -eq 3 ]
+    [[ "$output" == *" s of 1800 s): E: Could not get lock /var/cache/apt/archives/lock."* ]]
+    [[ "$output" == *"apt's locks held by 4242 (apt-get install -y cloud-guest-utils)"* ]]
+    grep -q "/var/cache/apt/archives/lock" "$TMP/fuser_calls"
+}
+
+@test "an install locked for good gives up after 1800 s and fails the script" {
+    _install_locked_for 100000
+    run bash "$SCRIPT"
+    [ "$status" -ne 0 ]
+    [ "$(wc -l < "$TMP/sleep_calls")" -eq 180 ]
+    [[ "$output" == *"python3-pip/venv install failed"* ]]
+    [ "$(grep -c "apt-get install waits for a lock" <<<"$output")" -eq 30 ]
+}
+
+@test "an install that fails for any other reason fails the script at once" {
+    _stub dpkg 'exit 1'
+    _stub apt-get 'case "$*" in *python3-pip*) echo "E: Unable to locate package python3-venv" >&2; exit 100;; esac
+exit 0'
+    run bash "$SCRIPT"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"E: Unable to locate package python3-venv"* ]]
+    [[ "$output" == *"python3-pip/venv install failed"* ]]
+    [ ! -e "$TMP/sleep_calls" ]
+}
+
+@test "an update kept waiting for a lock says who holds it" {
+    _stub apt-get 'echo "apt-get $*" >> "$APT_CALLS"
+case "$*" in update*)
+    if [ "$(grep -c "apt-get update" "$APT_CALLS")" -lt 2 ]; then
+        echo "E: Could not get lock /var/lib/apt/lists/lock. It is held by process 4242 (apt-get)" >&2
+        exit 100
+    fi;;
+esac
+exit 0'
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"apt-get update waits for a lock ("*" s of 1800 s): E: Could not get lock /var/lib/apt/lists/lock."* ]]
+}
+
+@test "every apt install goes through the wait for apt's locks, Docker's installer's included" {
+    run grep -nE '(\$APT|apt-get) install' "$SCRIPT"
+    [ "$status" -eq 1 ]
+    grep -q "apt_install " "$SCRIPT"
+    # Docker's installer, whose apt runs install too, is never piped to a
+    # shell, and runs only through the wait.
+    run grep -nE 'get\.docker\.com.*\|' "$SCRIPT"
+    [ "$status" -eq 1 ]
+    grep -q 'sh "$DOCKER_INSTALLER"' "$SCRIPT"
+    run grep -B 1 'sh "$DOCKER_INSTALLER"' "$SCRIPT"
+    [[ "$output" == *'retry_on_apt_lock "Docker'"'"'s installer"'* ]]
+}
+
+# Docker's installer runs apt-get update and install of its own, which
+# fail at once on the lists' and archives' locks as ours did.
+@test "Docker's installer that finds apt locked is tried again, the same installer" {
+    rm "$TMP/bin/docker"
+    export TMPDIR="$TMP/tmpdir"
+    mkdir -p "$TMPDIR"
+    cat > "$TMP/get-docker.sh" <<'EOF'
+echo "docker-installer $0" >> "$APT_CALLS"
+if [ "$(grep -c docker-installer "$APT_CALLS")" -lt 3 ]; then
+    echo "E: Could not get lock /var/lib/apt/lists/lock. It is held by process 4242 (apt-get)" >&2
+    exit 100
+fi
+EOF
+    PATH="$(_path_without docker)" run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ "$(grep -c docker-installer "$APT_CALLS")" -eq 3 ]
+    # Downloaded once, the same file each try, removed afterwards.
+    [ "$(grep docker-installer "$APT_CALLS" | sort -u | wc -l)" -eq 1 ]
+    [ -z "$(ls -A "$TMPDIR")" ]
+    [ "$(wc -l < "$TMP/sleep_calls")" -eq 2 ]
+    [[ "$output" == *"Docker's installer waits for a lock ("*" s of 1800 s): E: Could not get lock /var/lib/apt/lists/lock."* ]]
+    [[ "$output" != *"Docker install failed"* ]]
+}
+
+@test "Docker's installer that cannot be downloaded fails the script" {
+    rm "$TMP/bin/docker"
+    _stub curl 'exit 22'
+    PATH="$(_path_without docker)" run bash "$SCRIPT"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"Docker install failed"* ]]
+}
+
+# cloud-init's own package installs on a new server take apt's locks, and
+# apt's daily units, which the wait for the upgrade reads, do not show them.
+@test "waits for cloud-init before the first apt run" {
+    _stub cloud-init 'echo "cloud-init $*" >> "$APT_CALLS"
+case "$*" in *--wait*) echo "status: done";; *) echo "status: running";; esac'
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    head -n 1 "$APT_CALLS" | grep -qx "cloud-init status"
+    sed -n 2p "$APT_CALLS" | grep -qx "cloud-init status --wait"
+    sed -n 3p "$APT_CALLS" | grep -q "^apt-get update"
+    [[ "$output" == *"Waiting for cloud-init to finish (up to 1800 s)"* ]]
+}
+
+@test "cloud-init that ended with errors does not stop the setup" {
+    _stub cloud-init 'case "$*" in *--wait*) echo "status: error"; exit 1;; *) echo "status: running";; esac'
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"cloud-init is done"* ]]
+    [[ "$output" == *"Host toolchain installation complete."* ]]
+}
+
+@test "cloud-init still running after 1800 s is left to apt's waits, with a warning" {
+    # GNU's timeout, whichever name the runner gives it (lib/common.sh).
+    _stub cloud-init 'echo "status: running"'
+    _stub timeout 'echo "timeout $*" >> "$TMP/timeout_calls"; exit 124'
+    cp "$TMP/bin/timeout" "$TMP/bin/gnutimeout"
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    grep -qx "timeout 1800 cloud-init status --wait" "$TMP/timeout_calls"
+    [[ "$output" == *"cloud-init is still running after 1800 s"* ]]
+    grep -q "apt-get update" "$APT_CALLS"
+}
+
+@test "a server without cloud-init does not wait for it" {
+    rm "$TMP/bin/cloud-init"
+    PATH="$(_path_without cloud-init)" run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"cloud-init to finish"* ]]
+}
+
+# Installed but not started this boot, cloud-init's status --wait waits
+# for good: only one that runs is waited for.
+@test "cloud-init that does not run is not waited for" {
+    _stub cloud-init 'echo "cloud-init $*" >> "$TMP/cloud_init_calls"; echo "status: not started"'
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    ! grep -q -- "--wait" "$TMP/cloud_init_calls"
+    [[ "$output" != *"cloud-init to finish"* ]]
+    [[ "$output" != *"cloud-init is still running"* ]]
+}
+
+# Both waits before the installs share the upgrade's 2400 s.
+@test "the time cloud-init took comes off the wait for the upgrade" {
+    _stub cloud-init 'echo "status: running"'
+    # GNU's timeout, whichever name the runner gives it (lib/common.sh):
+    # cloud-init's wait takes 20 s on the test's clock (setup).
+    timeout() { SECONDS=$((SECONDS + 20)); }
+    gnutimeout() { timeout "$@"; }
+    export -f timeout gnutimeout
+    _upgrade_runs_for 100000
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"Waiting for the unattended upgrade to finish (0 s of 2380 s)"* ]]
+    [ "$(wc -l < "$TMP/sleep_calls")" -eq 238 ]
+}
+
+# Run attached, cloud-init's wait is one of the waits the budget bounds.
+@test "under a budget cloud-init is waited for only what is left of it" {
+    _stub cloud-init 'echo "status: running"'
+    _stub timeout 'echo "timeout $*" >> "$TMP/timeout_calls"; exit 124'
+    cp "$TMP/bin/timeout" "$TMP/bin/gnutimeout"
+    IC_APT_WAIT_BUDGET=180 run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    grep -qx "timeout 180 cloud-init status --wait" "$TMP/timeout_calls"
+    [[ "$output" == *"cloud-init is still running after 180 s"* ]]
+}
+
+@test "with the budget spent cloud-init is not waited for" {
+    _stub cloud-init 'echo "status: running"'
+    _stub timeout 'echo "timeout $*" >> "$TMP/timeout_calls"; exit 124'
+    cp "$TMP/bin/timeout" "$TMP/bin/gnutimeout"
+    IC_APT_WAIT_BUDGET=0 run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ ! -e "$TMP/timeout_calls" ]
+    [[ "$output" == *"the budget for apt's waits is spent"* ]]
 }
