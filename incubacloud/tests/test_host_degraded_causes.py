@@ -4,8 +4,8 @@ The host page and the hosts' cards showed only "Degraded"; the reasons
 were alerts seen in the notification bell alone. ``cloud.host.
 _degraded_causes`` reads them for the page's band and the card's pill:
 short of disk (the Check's low-disk alert, or the disk readings' usage
-alerts) and short of tools (the Check's missing-tools alert, which names
-them). Nothing is stored: the causes go when the alerts do.
+alerts) and short of tools (the Check's missing-tools alert, whose payload
+names them). Nothing is stored: the causes go when the alerts do.
 """
 from odoo.addons.incubacloud.models.host_probe_executor import (
     LOW_DISK_ALERT,
