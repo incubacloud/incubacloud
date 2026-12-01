@@ -22,16 +22,6 @@ source "$(dirname "$0")/lib/common.sh"
 # on PATH in this non-login shell; prepend it for the pipx calls.
 export PATH="$HOME/.local/bin:$PATH"
 
-# needrestart (Ubuntu) restarts, at the end of every apt run, the services
-# still on files that run replaced, and a restart of cloud-init's hotplug
-# hook waits for good, and the apt run with it: a Full Setup on Ubuntu 24.04
-# hung at the pip/venv install until its 3600 s (QA, 15-nov-2026; see
-# ic_needrestart_keep_hotplug in lib/common.sh). Our apt runs only list what
-# needs restarting, and the drop-in written below, before the first of them,
-# keeps any other apt run on the host (unattended upgrades among them) off
-# that unit.
-APT="sudo DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get"
-
 # Right after hardening, unattended-upgrades installs the day's patches and
 # holds dpkg's lock for minutes, and apt-get gives up at once: Docker's
 # installer failed there, and with it everything after (QA, a server bought
@@ -53,32 +43,70 @@ APT_LOCK_TIMEOUT=1800
 APT_LOCK_CONF="${IC_APT_CONF_DIR:-/etc/apt/apt.conf.d}/90incubacloud-lock-timeout"
 trap 'sudo rm -f "$APT_LOCK_CONF"' EXIT
 
-# apt_update: refresh the package index, waiting for the lists' lock.
-# ``apt-get update`` takes that lock, which DPkg::Lock::Timeout does not
-# wait for (apt 2.4, tried on 28-nov-2026), and apt-daily's own update may
-# hold it on a new server: a run that finds it held is tried again every
-# 10 s, up to APT_LOCK_TIMEOUT. Any other error ends it at once.
+# Every APT_LOCK_LOG_EVERY seconds an apt run kept waiting for a lock says
+# in the log who holds apt's locks, so a setup that waits long, or fails
+# there, says why.
+APT_LOCK_LOG_EVERY=60
+
+# apt_run_waiting: run ``apt-get`` as root with *args* (apt-get's own),
+# waiting for apt's locks. DPkg::Lock::Timeout (the drop-in) only makes apt
+# wait for dpkg's lock: the lists' lock, which ``apt-get update`` takes
+# (apt 2.4, tried on 28-nov-2026), and the archives' lock, which an install
+# takes to download, fail an apt run at once while another one holds them,
+# apt-daily's or cloud-init's: two servers bought at OVH failed
+# python3-pip's install on the archives' lock (QA). A run that fails on any lock is
+# tried again every 10 s, while less than APT_LOCK_TIMEOUT has gone, in
+# these waits or in apt's own for dpkg's lock; the first time and every
+# APT_LOCK_LOG_EVERY seconds the log names the lock and its holders. Any
+# other error ends it at once.
 # It runs under LC_ALL=C so the lock's message reads in English whatever
 # the host's language: a customer's server in Spanish would otherwise
 # never be tried again.
-# Returns apt-get's status; its errors and warnings go to stderr.
-apt_update() {
-    local waited=0 err
+# needrestart (Ubuntu) restarts, at the end of every apt run, the services
+# still on files that run replaced, and a restart of cloud-init's hotplug
+# hook waits for good, and the apt run with it: a Full Setup on Ubuntu 24.04
+# hung at the pip/venv install until its 3600 s (QA, 15-nov-2026; see
+# ic_needrestart_keep_hotplug in lib/common.sh). Our apt runs only list what
+# needs restarting, and the drop-in written below, before the first of them,
+# keeps any other apt run on the host (unattended upgrades among them) off
+# that unit.
+# apt-get's output goes to stdout; its errors and warnings to stderr.
+# Returns apt-get's status.
+apt_run_waiting() {
+    local waited=0 start=$SECONDS err status
     while :; do
-        if err="$(sudo LC_ALL=C DEBIAN_FRONTEND=noninteractive \
-                NEEDRESTART_MODE=l apt-get update -qq 2>&1 >/dev/null)"; then
+        { err="$(sudo LC_ALL=C DEBIAN_FRONTEND=noninteractive \
+                NEEDRESTART_MODE=l apt-get "$@" 2>&1 >&3)"; } 3>&1
+        status=$?
+        if [ "$status" -eq 0 ]; then
             # Its warnings, if any, still reach the job log.
             [ -z "$err" ] || printf '%s\n' "$err" >&2
             return 0
         fi
         if [[ "$err" != *"Could not get lock"* ]] \
-                || [ "$waited" -ge "$APT_LOCK_TIMEOUT" ]; then
+                || [ "$waited" -ge "$APT_LOCK_TIMEOUT" ] \
+                || [ $((SECONDS - start)) -ge "$APT_LOCK_TIMEOUT" ]; then
             printf '%s\n' "$err" >&2
-            return 1
+            return "$status"
+        fi
+        if [ $((waited % APT_LOCK_LOG_EVERY)) -eq 0 ]; then
+            ic_log "apt-get $1 waits for a lock ($waited s of $APT_LOCK_TIMEOUT s): $(grep -m 1 'Could not get lock' <<<"$err"); apt's locks held by $(dpkg_lock_holders)"
         fi
         sleep 10
         waited=$((waited + 10))
     done
+}
+
+# apt_update: refresh the package index, waiting for apt's locks
+# (apt_run_waiting). Returns apt-get's status.
+apt_update() {
+    apt_run_waiting update -qq
+}
+
+# apt_install: install the packages named, waiting for apt's locks
+# (apt_run_waiting). Returns apt-get's status.
+apt_install() {
+    apt_run_waiting install -y -qq "$@"
 }
 
 # A new server's first boot runs the upgrade of everything its image is
@@ -130,7 +158,7 @@ apt_upgrade_running() {
 
 # dpkg_lock_holders: name the processes that hold dpkg's and apt's locks.
 # Reads them with fuser, through sudo (the holder is root's), on dpkg's
-# frontend lock, dpkg's own and the lists' lock.
+# frontend lock, dpkg's own, the lists' lock and the archives' lock.
 # Prints one line: "<pid> (<name>: <command line>)" for each holder, comma
 # separated; "nobody" when none holds them; "unknown (fuser is not
 # installed)" without psmisc. Always returns 0.
@@ -142,7 +170,7 @@ dpkg_lock_holders() {
     fi
     # fuser prints the PIDs on stdout, the files and access letters on stderr.
     for pid in $(sudo fuser /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock \
-            /var/lib/apt/lists/lock 2>/dev/null | tr -cs '0-9' '\n' | sort -un); do
+            /var/lib/apt/lists/lock /var/cache/apt/archives/lock 2>/dev/null | tr -cs '0-9' '\n' | sort -un); do
         # Only the command line: ps pads comm to 15 columns. Through sudo,
         # as /proc may be mounted hidepid.
         desc="$(sudo ps -o args= -p "$pid" 2>/dev/null)"
@@ -178,6 +206,28 @@ wait_for_unattended_upgrade() {
     return 0
 }
 
+# wait_for_cloud_init: wait for cloud-init's first boot to end, if the
+# server has cloud-init. Its own package installs and upgrades take apt's
+# locks, which apt_upgrade_running does not see. Waits up to
+# APT_LOCK_TIMEOUT; how cloud-init ended (done, or with errors) does not
+# matter here, only that it no longer runs. Past the wait it warns and
+# returns, leaving the rest to each apt run's wait for the locks. Stops
+# nothing. Always returns 0.
+wait_for_cloud_init() {
+    local start=$SECONDS status=0
+    command -v cloud-init >/dev/null 2>&1 || return 0
+    ic_log "Waiting for cloud-init to finish (up to $APT_LOCK_TIMEOUT s)..."
+    "$IC_TIMEOUT" "$APT_LOCK_TIMEOUT" cloud-init status --wait >/dev/null 2>&1 \
+        || status=$?
+    # timeout's own status when the time ran out.
+    if [ "$status" -eq 124 ]; then
+        ic_warn "cloud-init is still running after $APT_LOCK_TIMEOUT s: going on, each apt run waits up to $APT_LOCK_TIMEOUT s for apt's locks"
+    else
+        ic_log "cloud-init is done ($((SECONDS - start)) s)"
+    fi
+    return 0
+}
+
 ic_log "Making apt wait for dpkg's lock during the setup..."
 printf 'DPkg::Lock::Timeout "%s";\n' "$APT_LOCK_TIMEOUT" \
     | sudo tee "$APT_LOCK_CONF" >/dev/null \
@@ -186,13 +236,14 @@ printf 'DPkg::Lock::Timeout "%s";\n' "$APT_LOCK_TIMEOUT" \
 ic_log "Keeping needrestart off cloud-init's hotplug hook..."
 ic_needrestart_keep_hotplug || :
 
+wait_for_cloud_init
 wait_for_unattended_upgrade
 
 ic_log "Updating package index..."
 apt_update || ic_die "apt-get update failed"
 
 ic_log "Installing git..."
-command -v git >/dev/null 2>&1 || $APT install -y -qq git || ic_die "git install failed"
+command -v git >/dev/null 2>&1 || apt_install git || ic_die "git install failed"
 
 ic_log "Seeding git default branch (master)..."
 git config --global --get init.defaultBranch >/dev/null 2>&1 \
@@ -238,12 +289,12 @@ groups | grep -q docker \
 
 ic_log "Installing the Docker Compose plugin..."
 docker compose version >/dev/null 2>&1 \
-    || $APT install -y -qq docker-compose-plugin \
+    || apt_install docker-compose-plugin \
     || ic_die "docker-compose-plugin install failed"
 
 ic_log "Installing python3-pip and python3-venv..."
 dpkg -s python3-pip python3-venv >/dev/null 2>&1 \
-    || $APT install -y -qq python3-pip python3-venv \
+    || apt_install python3-pip python3-venv \
     || ic_die "python3-pip/venv install failed"
 
 ic_log "Installing pipx..."
@@ -268,7 +319,7 @@ for tool in copier==9.19.1 invoke pre-commit; do
 done
 
 ic_log "Installing zip..."
-command -v zip >/dev/null 2>&1 || $APT install -y -qq zip \
+command -v zip >/dev/null 2>&1 || apt_install zip \
     || ic_die "zip install failed"
 
 # Rotates each instance's Odoo log into the dated archive the panel
@@ -276,19 +327,19 @@ command -v zip >/dev/null 2>&1 || $APT install -y -qq zip \
 # host is ready before the first deploy instead of pulling a package in
 # the middle of one.
 ic_log "Installing logrotate..."
-command -v logrotate >/dev/null 2>&1 || $APT install -y -qq logrotate \
+command -v logrotate >/dev/null 2>&1 || apt_install logrotate \
     || ic_warn "logrotate install failed: instance logs will not be archived"
 
 # cron runs the observability agents' collectors, and Debian 13 no
 # longer installs it.
 ic_log "Installing cron..."
-command -v crontab >/dev/null 2>&1 || $APT install -y -qq cron \
+command -v crontab >/dev/null 2>&1 || apt_install cron \
     || ic_warn "cron install failed: the metrics agents' install fails until it is installed (apt install cron)"
 
 # The development export (export_sanitize.sh) copies the instance with
 # rsync, which a minimal Debian 13 image does not ship.
 ic_log "Installing rsync..."
-command -v rsync >/dev/null 2>&1 || $APT install -y -qq rsync \
+command -v rsync >/dev/null 2>&1 || apt_install rsync \
     || ic_warn "rsync install failed: Export for Development fails until it is installed (apt install rsync)"
 
 # The client the observability agents' database collector (collect_pg.sh)
@@ -298,7 +349,7 @@ command -v rsync >/dev/null 2>&1 || $APT install -y -qq rsync \
 # server set up before this. Asked to run, not looked up: Debian's
 # wrapper stays at /usr/bin/psql when the client itself is removed.
 ic_log "Installing the PostgreSQL client..."
-psql --version >/dev/null 2>&1 || $APT install -y -qq postgresql-client \
+psql --version >/dev/null 2>&1 || apt_install postgresql-client \
     || ic_warn "postgresql-client install failed: the agents' install tries again"
 
 if [ -n "${1:-}" ]; then

@@ -51,6 +51,9 @@ echo "systemctl $*" >> "$TMP/systemctl_calls"'
     _stub fuser 'exit 1'
     _stub groups 'echo "cloud docker"'
     _stub sleep 'echo "sleep $*" >> "$TMP/sleep_calls"'
+    # cloud-init has finished unless a test says otherwise (the runner may
+    # well have one of its own, or none).
+    _stub cloud-init 'echo "cloud-init $*" >> "$TMP/cloud_init_calls"; echo "status: done"'
     _stub docker 'case "$*" in "--version") echo "Docker version 27";; "compose version") exit 0;; *) exit 0;; esac'
     _stub git 'case "$1" in "--version") echo "git version 2.4";; "config") exit 0;; *) exit 0;; esac'
     export PATH="$TMP/bin:$PATH"
@@ -471,4 +474,123 @@ grep -Eq -- "$pattern" "$TMP/processes"'
     run bash "$SCRIPT"
     [ "$status" -eq 0 ]
     ! grep -Eq "stop|disable|mask|kill" "$TMP/systemctl_calls" 2>/dev/null
+}
+
+# An install takes apt's archives' lock to download, which
+# DPkg::Lock::Timeout does not wait for: on two servers bought at OVH
+# python3-pip's install failed there, and everything after it (QA).
+
+# _install_locked_for N: python3-pip's install fails on the archives' lock
+# its first N times; every other apt run goes through.
+_install_locked_for() {
+    _stub dpkg 'exit 1'
+    _stub apt-get 'echo "apt-get $*" >> "$APT_CALLS"
+case "$*" in *python3-pip*)
+    n=$(grep -c "python3-pip" "$APT_CALLS")
+    if [ "$n" -le '"$1"' ]; then
+        echo "E: Could not get lock /var/cache/apt/archives/lock. It is held by process 4242 (apt-get)" >&2
+        exit 100
+    fi;;
+esac
+exit 0'
+}
+
+@test "an install that finds the archives locked is tried again" {
+    _install_locked_for 2
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ "$(grep -c "install -y -qq python3-pip python3-venv" "$APT_CALLS")" -eq 3 ]
+    [ "$(wc -l < "$TMP/sleep_calls")" -eq 2 ]
+    grep -qx "sleep 10" "$TMP/sleep_calls"
+}
+
+@test "every minute of an install's wait names the lock and who holds apt's locks" {
+    # 13 failures 10 s apart: the lines at 0, 60 and 120 s.
+    _install_locked_for 13
+    _stub fuser 'echo "fuser $*" >> "$TMP/fuser_calls"; echo " 4242"'
+    _stub ps 'case "$*" in *args=*4242*) echo "apt-get install -y cloud-guest-utils";; *) exit 1;; esac'
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ "$(grep -c "apt-get install waits for a lock" <<<"$output")" -eq 3 ]
+    [[ "$output" == *"(0 s of 1800 s): E: Could not get lock /var/cache/apt/archives/lock."* ]]
+    [[ "$output" == *"(120 s of 1800 s)"* ]]
+    [[ "$output" == *"apt's locks held by 4242 (apt-get install -y cloud-guest-utils)"* ]]
+    grep -q "/var/cache/apt/archives/lock" "$TMP/fuser_calls"
+}
+
+@test "an install locked for good gives up after 1800 s and fails the script" {
+    _install_locked_for 100000
+    run bash "$SCRIPT"
+    [ "$status" -ne 0 ]
+    [ "$(wc -l < "$TMP/sleep_calls")" -eq 180 ]
+    [[ "$output" == *"python3-pip/venv install failed"* ]]
+    [ "$(grep -c "apt-get install waits for a lock" <<<"$output")" -eq 30 ]
+}
+
+@test "an install that fails for any other reason fails the script at once" {
+    _stub dpkg 'exit 1'
+    _stub apt-get 'case "$*" in *python3-pip*) echo "E: Unable to locate package python3-venv" >&2; exit 100;; esac
+exit 0'
+    run bash "$SCRIPT"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"E: Unable to locate package python3-venv"* ]]
+    [[ "$output" == *"python3-pip/venv install failed"* ]]
+    [ ! -e "$TMP/sleep_calls" ]
+}
+
+@test "an update kept waiting for a lock says who holds it" {
+    _stub apt-get 'echo "apt-get $*" >> "$APT_CALLS"
+case "$*" in update*)
+    if [ "$(grep -c "apt-get update" "$APT_CALLS")" -lt 2 ]; then
+        echo "E: Could not get lock /var/lib/apt/lists/lock. It is held by process 4242 (apt-get)" >&2
+        exit 100
+    fi;;
+esac
+exit 0'
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"apt-get update waits for a lock (0 s of 1800 s): E: Could not get lock /var/lib/apt/lists/lock."* ]]
+}
+
+@test "every apt install goes through the wait for apt's locks" {
+    run grep -nE '(\$APT|apt-get) install' "$SCRIPT"
+    [ "$status" -eq 1 ]
+    grep -q "apt_install " "$SCRIPT"
+}
+
+# cloud-init's own package installs on a new server take apt's locks, and
+# apt's daily units, which the wait for the upgrade reads, do not show them.
+@test "waits for cloud-init before the first apt run" {
+    _stub cloud-init 'echo "cloud-init $*" >> "$APT_CALLS"; echo "status: done"'
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    head -n 1 "$APT_CALLS" | grep -qx "cloud-init status --wait"
+    sed -n 2p "$APT_CALLS" | grep -q "^apt-get update"
+    [[ "$output" == *"Waiting for cloud-init to finish (up to 1800 s)"* ]]
+}
+
+@test "cloud-init that ended with errors does not stop the setup" {
+    _stub cloud-init 'echo "status: error"; exit 1'
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"cloud-init is done"* ]]
+    [[ "$output" == *"Host toolchain installation complete."* ]]
+}
+
+@test "cloud-init still running after 1800 s is left to apt's waits, with a warning" {
+    # GNU's timeout, whichever name the runner gives it (lib/common.sh).
+    _stub timeout 'echo "timeout $*" >> "$TMP/timeout_calls"; exit 124'
+    cp "$TMP/bin/timeout" "$TMP/bin/gnutimeout"
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    grep -qx "timeout 1800 cloud-init status --wait" "$TMP/timeout_calls"
+    [[ "$output" == *"cloud-init is still running after 1800 s"* ]]
+    grep -q "apt-get update" "$APT_CALLS"
+}
+
+@test "a server without cloud-init does not wait for it" {
+    rm "$TMP/bin/cloud-init"
+    PATH="$(_path_without cloud-init)" run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"cloud-init to finish"* ]]
 }
