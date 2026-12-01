@@ -24,6 +24,12 @@ class ApplyBackupCredentialsExecutor(AbstractSSHExecutor):
 
     _job_type = "apply_backup_credentials"
 
+    # A lost connection is tried again: the panel queues the job as soon
+    # as a restored server is taken up, when the provider answers it runs
+    # with its address, before its SSH answers. The step writes the same
+    # files and recreates only what reads other ones: a run again is safe.
+    _retry_on_connection_loss = True
+
     #: The copier answers the files were written from (``get_commands``).
     _applied_answers = None
 

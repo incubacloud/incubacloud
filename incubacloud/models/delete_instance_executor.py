@@ -522,6 +522,13 @@ class DeleteInstanceExecutor(HostBuildLockMixin, AbstractSSHExecutor):
         rebuild, and never at the cost of the hook: a job that cannot be
         queued is written to the log.
 
+        When the panel recorded its own keys as the server's
+        (``cloud.instance._backup_keys_applied``), they are the ones
+        refused: a non-payment not yet settled, or a storage that
+        dropped them. The job still goes, as the server may hold older
+        files than recorded, but the log does not send the user to delete
+        again: asking again would fail the same way.
+
         Called from :meth:`on_failure` only, on its durable cursor.
 
         :param inst: the ``cloud.instance`` the delete failed on
@@ -529,6 +536,14 @@ class DeleteInstanceExecutor(HostBuildLockMixin, AbstractSSHExecutor):
         backend = inst.effective_backup_backend
         if not backend or backend.sudo().backend_type == "sftp":
             return
+        try:
+            panel_keys_refused = inst._backup_keys_applied()
+        except Exception:  # noqa: BLE001 — only the wording depends on it
+            _logger.warning(
+                "delete of %s: could not compare the backup keys",
+                inst.name, exc_info=True,
+            )
+            panel_keys_refused = False
         try:
             with self.env.cr.savepoint():
                 self.env["cloud.job"].sudo().enqueue(
@@ -541,6 +556,13 @@ class DeleteInstanceExecutor(HostBuildLockMixin, AbstractSSHExecutor):
                 inst.name, exc_info=True,
             )
             self._sys(f"⚠ The panel's backup keys were not sent again: {exc}")
+            return
+        if panel_keys_refused:
+            self._sys(
+                "The storage refused the backup keys, the same the panel "
+                "holds: settle any pending payment of the backup storage, "
+                "or check its keys, before deleting the instance."
+            )
             return
         self._sys(
             "The storage refused the keys this server holds: the panel's "

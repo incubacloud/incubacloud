@@ -2144,6 +2144,33 @@ class CloudInstance(models.Model):
         })
         return True
 
+    def _backup_keys_applied(self, answers=None):
+        """Whether the last build or apply wrote the backup keys the panel holds.
+
+        Read from the configuration snapshot of the last build, which
+        ``apply_backup_credentials`` stamps too
+        (:meth:`_stamp_applied_backup_secrets`): what the panel recorded,
+        not the server's files, which a restore from a snapshot can take
+        back to older keys. An instance without a snapshot reads as not
+        applied.
+
+        :param dict answers: the copier answers to compare with; the
+            instance's answers now when None
+        :rtype: bool
+        """
+        from .deploy_instance_executor import DeployInstanceExecutor
+
+        self.ensure_one()
+        applied = (self.applied_config_snapshot or {}).get("answers")
+        if not isinstance(applied, dict):
+            return False
+        if answers is None:
+            answers = self._render_copier_answers()
+        return all(
+            applied.get(name) == answers.get(name)
+            for name in DeployInstanceExecutor._BACKUP_ENV_ANSWERS
+        )
+
     def _egress_whitelist(self, template_ref=None):
         """Hostnames this instance's own egress gateway may reach.
 

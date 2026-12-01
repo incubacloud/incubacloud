@@ -2071,15 +2071,17 @@ class CloudJob(models.Model):
         job stays ``failed`` meanwhile (a failed job cannot be cancelled),
         so nothing but the alert releases the queue.
 
-        Five kinds of job pass a held queue (``_passes_hold``): the
+        Six kinds of job pass a held queue (``_passes_hold``): the
         retry of a failure that holds it, which is what releases it; a
         delete of the instance (``_get_queue_clearing_job_types``); the
         rollback of a move, which is the recovery — a move step that
         fails after the source was stopped leaves the customer's
         production down until it runs; a new attempt at what failed
         (``_supersedes_hold``: the rebuild of a push with a commit the
-        failed rebuilds were not asked for); and the types that only
-        look into a running instance (``_get_hold_passing_job_types``). The rollback's jobs say so
+        failed rebuilds were not asked for); the types that only
+        look into a running instance (``_get_hold_passing_job_types``);
+        and ``apply_backup_credentials`` while only failed deletes hold
+        it, the keys their purge was refused. The rollback's jobs say so
         as a retry does, on the record: ``move_rollback`` in their
         payload (``cloud.instance._enqueue_rollback_jobs``; only the
         platform may ask for it, ``_check_internal_queue_flags``),
@@ -2113,25 +2115,35 @@ class CloudJob(models.Model):
     def _passes_hold(self, first, holding_jobs):
         """Whether the entry led by *first* is dispatched past a held queue.
 
-        The five kinds of job ``_queue_held_by`` lists: the retry of a
+        The six kinds of job ``_queue_held_by`` lists: the retry of a
         failure that holds the queue, a delete of the instance
         (``_get_queue_clearing_job_types``), the rollback of a move
         while it is in progress, a new attempt at what failed
-        (``_supersedes_hold``) and a type of
-        ``_get_hold_passing_job_types``.
+        (``_supersedes_hold``), a type of ``_get_hold_passing_job_types``
+        and ``apply_backup_credentials`` while only failed deletes hold
+        the queue.
 
         :param first: the first step of the entry, a ``cloud.job`` record
         :param holding_jobs: the failed jobs whose alerts hold the queue
             (``_queue_holding_alerts(...).mapped("job_id")``)
         :rtype: bool
         """
+        clearing = self._get_queue_clearing_job_types()
         return bool(
             (first.retry_of_id and first.retry_of_id in holding_jobs)
-            or first.job_type_id.code in self._get_queue_clearing_job_types()
+            or first.job_type_id.code in clearing
             or ((first.payload or {}).get("move_rollback")
                 and first.instance_id.move_rollback_in_progress)
             or self._supersedes_hold(first, holding_jobs)
             or first.job_type_id.code in self._get_hold_passing_job_types()
+            # The keys a delete's purge was refused (exit 21) are sent
+            # before that delete is asked again
+            # (``DeleteInstanceExecutor._resend_backup_credentials``); a
+            # build that failed is not about them.
+            or (first.job_type_id.code == "apply_backup_credentials"
+                and holding_jobs
+                and all(job.job_type_id.code in clearing
+                        for job in holding_jobs))
         )
 
     @api.model
@@ -2145,15 +2157,13 @@ class CloudJob(models.Model):
         default password (17-nov-2026): a failure that holds the queue
         for days must not keep that password in service meanwhile. Its
         executor skips an instance that does not run.
-        ``apply_backup_credentials`` writes the backup destination's keys
-        and recreates the backup services, nothing a build or a delete
-        is about: a delete held by the purge the revoked keys failed
-        (exit 21) would otherwise wait for it, and fail again (1-dec-2026).
+        ``apply_backup_credentials`` is not one: it passes only a queue
+        held by failed deletes (``_passes_hold``).
 
         :return: job type codes
         :rtype: set
         """
-        return {"check_admin_password", "apply_backup_credentials"}
+        return {"check_admin_password"}
 
     @api.model
     def _supersedes_hold(self, first, holding_jobs):
@@ -2503,8 +2513,9 @@ class CloudJob(models.Model):
         only the retry of a failure that holds it, a delete of the
         instance (``_get_queue_clearing_job_types``: it waits for the
         running job alone), the rollback of a move, a push's rebuild
-        after failed rebuilds or a type of ``_get_hold_passing_job_types``
-        passes (see ``_queue_held_by``).
+        after failed rebuilds, a type of ``_get_hold_passing_job_types``
+        or the keys a failed delete's purge was refused passes (see
+        ``_queue_held_by``).
 
         An entry whose instance is gone, or archived when its type is not
         meant for archived instances (``_runs_on_archived``), is cancelled

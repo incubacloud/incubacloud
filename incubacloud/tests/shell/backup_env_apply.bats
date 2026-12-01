@@ -3,7 +3,9 @@
 #
 # ``docker`` is stubbed on PATH: it answers the running services from
 # ``STUB_RUNNING`` (one id per service; ``inspect`` gives the id back as
-# the service), fails that listing with ``STUB_PS_FAILS`` set, and records
+# the service), fails that listing with ``STUB_PS_FAILS`` set, answers the
+# container of a service that does not run from ``STUB_STOPPED``
+# (``service=state`` pairs; none for a service left out), and records
 # every other call in ``DOCKER_CALLS``.
 
 setup() {
@@ -24,9 +26,19 @@ case "$*" in
             exit 1
         fi
         printf '%b' "${STUB_RUNNING:-}"; exit 0 ;;
+    "compose ps -a -q "*)
+        for pair in ${STUB_STOPPED:-}; do
+            [ "${pair%%=*}" = "$5" ] && echo "state-${pair#*=}"
+        done
+        exit 0 ;;
     "inspect -f "*)
+        format="$3"
         shift 3
-        printf '%s\n' "$@"
+        if [[ "$format" == *State.Status* ]]; then
+            for id in "$@"; do echo "${id#state-}"; done
+        else
+            printf '%s\n' "$@"
+        fi
         exit 0 ;;
 esac
 echo "docker $*" >> "$DOCKER_CALLS"
@@ -59,20 +71,42 @@ teardown() {
     [ "$(cat "$DOCKER_CALLS")" = "docker compose up -d --no-deps backup pitr" ]
 }
 
-@test "a service that is not running is not started" {
+@test "a service without a container is not created" {
     export STUB_RUNNING="odoo\ndb\nbackup\n"
     run bash "$SCRIPT" "$INST" "$TMP/job/backup.env" .docker/backup.env -- backup pitr
     [ "$status" -eq 0 ]
-    [[ "$output" == *"pitr is not running"* ]]
+    [[ "$output" == *"pitr has no container"* ]]
     [ "$(cat "$DOCKER_CALLS")" = "docker compose up -d --no-deps backup" ]
 }
 
-@test "a stopped stack only gets the files" {
+@test "a stack without containers only gets the files" {
     export STUB_RUNNING=""
     run bash "$SCRIPT" "$INST" "$TMP/job/backup.env" .docker/backup.env -- backup
     [ "$status" -eq 0 ]
     [ "$(cat "$INST/.docker/backup.env")" = "AWS_ACCESS_KEY_ID=new" ]
     [ ! -s "$DOCKER_CALLS" ]
+}
+
+@test "a stopped stack's containers are recreated with the new files, not started" {
+    export STUB_RUNNING=""
+    export STUB_STOPPED="backup=exited pitr=exited"
+    run bash "$SCRIPT" "$INST" \
+        "$TMP/job/backup.env" .docker/backup.env \
+        "$TMP/job/pitr.env" .docker/pitr.env -- backup pitr
+    [ "$status" -eq 0 ]
+    [ "$(cat "$INST/.docker/backup.env")" = "AWS_ACCESS_KEY_ID=new" ]
+    [ "$(cat "$DOCKER_CALLS")" = "docker compose up --no-start --no-deps backup pitr" ]
+}
+
+@test "a restarting container is recreated, not started, beside a running one" {
+    export STUB_RUNNING="odoo\nbackup\n"
+    export STUB_STOPPED="pitr=restarting"
+    run bash "$SCRIPT" "$INST" \
+        "$TMP/job/backup.env" .docker/backup.env \
+        "$TMP/job/pitr.env" .docker/pitr.env -- backup pitr
+    [ "$status" -eq 0 ]
+    [ "$(cat "$DOCKER_CALLS")" = "docker compose up --no-start --no-deps pitr
+docker compose up -d --no-deps backup" ]
 }
 
 @test "a build mark refuses with 26 and moves nothing" {
