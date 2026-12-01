@@ -15,7 +15,6 @@ observability v2 (a later batch of the metrics work, not the
 roadmap's phase 2). That job therefore stays.
 """
 import logging
-import re
 
 from odoo import api, fields, models
 
@@ -70,11 +69,6 @@ USAGE_FRESH_SECONDS = 900
 #: seeded metric rule's. Beside the Check's low-disk alert, the causes of
 #: a degraded host the host page names (``_degraded_causes``).
 _DISK_USAGE_ALERTS = ("disk_critical", "metrics_disk_critical")
-
-#: The tools the Check's missing-tools alert names, as its message lists
-#: them (``HostProbeExecutor.on_success``): "Missing deployment tools:
-#: docker, copier. Run ...".
-_MISSING_TOOLS_LISTED = re.compile(r"Missing deployment tools: (.+?)\.(?:\s|$)")
 
 
 def _percent(value):
@@ -425,8 +419,9 @@ class CloudHost(models.Model):
             ``{"cause": "low_disk", "free_gb", "needed_gb", "used_pct",
             "by_usage"}``, ``by_usage`` true when only the readings' usage
             alerts say so (the disk is that full, whatever its free GB);
-            ``{"cause": "missing_tools", "tools": [names]}``, empty names
-            when the message does not list them
+            ``{"cause": "missing_tools", "tools": [names]}``, read from the
+            alert's payload, empty when the alert has none (one raised
+            before the payload carried them)
         :rtype: list
         """
         self.ensure_one()
@@ -447,13 +442,9 @@ class CloudHost(models.Model):
                 "by_usage": not low_disk,
             })
         if tools:
-            listed = _MISSING_TOOLS_LISTED.match(tools.message or "")
             causes.append({
                 "cause": "missing_tools",
-                "tools": [
-                    name.strip() for name in listed.group(1).split(",")
-                    if name.strip()
-                ] if listed else [],
+                "tools": list((tools.payload or {}).get("tools") or []),
             })
         return causes
 

@@ -30087,3 +30087,36 @@ msgstr ""
 #: code:addons/incubacloud/static/src/components/host_degraded_band/host_degraded_band.js:0
 msgid "The server is being prepared: prune it once that finishes."
 msgstr "El servidor se está preparando: límpielo cuando termine."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/host_probe_executor.py:0
+msgid ""
+"Low disk: %(free)s GB free, under the %(needed)s GB a new instance or a build"
+" needs. The instances on this host keep running, but no new one is placed "
+"here and a rebuild may run out of space. Free space (Docker's build cache, "
+"unused images) or grow the disk, then run Check again."
+msgstr ""
+"Poco espacio en disco: %(free)s GB libres, por debajo de los %(needed)s GB "
+"que necesita una instancia nueva o una compilación. Las instancias de este "
+"servidor siguen en marcha, pero no se coloca ninguna nueva aquí y una "
+"reconstrucción puede quedarse sin espacio. Libere espacio (la caché de "
+"compilación de Docker, las imágenes sin usar) o amplíe el disco, y vuelva a "
+"ejecutar Verificar."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/host_probe_executor.py:0
+msgid ""
+"Missing deployment tools: %(tools)s. Run Prepare server on the host page to "
+"install all missing tools."
+msgstr ""
+"Faltan herramientas de despliegue: %(tools)s. Ejecute «Preparar servidor» en "
+"la ficha del host para instalarlas todas."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/host_probe_executor.py:0
+msgid "Unsupported OS: '%(os)s'. The panel deploys only on Linux."
+msgstr ""
+"Sistema operativo no compatible: «%(os)s». El panel solo despliega en Linux."

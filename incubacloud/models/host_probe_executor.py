@@ -33,20 +33,23 @@ LOW_DISK_ALERT = "host_low_disk"
 UNSUPPORTED_ALERT = "host_unsupported"
 
 
-def low_disk_message(free_gb):
+def low_disk_message(env, free_gb):
     """Return the text of the low-disk alert for *free_gb* free.
 
-    Shared by the Check and Full Setup, which raise the same alert.
+    Shared by the Check and Full Setup, which raise the same alert. It
+    is stored as written, in the language of *env*'s user.
 
+    :param env: the environment whose language the text is written in.
     :param float free_gb: the free disk measured, in GB.
     :rtype: str
     """
-    return (
-        f"Low disk: {free_gb:.1f} GB free, under the {MIN_DISK_GB} GB a "
+    return env._(
+        "Low disk: %(free)s GB free, under the %(needed)s GB a "
         "new instance or a build needs. The instances on this host keep "
         "running, but no new one is placed here and a rebuild may run out "
         "of space. Free space (Docker's build cache, unused images) or "
-        "grow the disk, then run Check again."
+        "grow the disk, then run Check again.",
+        free=f"{free_gb:.1f}", needed=MIN_DISK_GB,
     )
 
 
@@ -201,15 +204,18 @@ class HostProbeExecutor(AnsibleExecutor):
         if self._unsupported_os:
             self._alert(
                 UNSUPPORTED_ALERT,
-                f"Unsupported OS: '{self._unsupported_os}'. The panel "
-                "deploys only on Linux.",
+                self.env._(
+                    "Unsupported OS: '%(os)s'. The panel deploys only on "
+                    "Linux.",
+                    os=self._unsupported_os,
+                ),
                 level="critical",
             )
         else:
             self._resolve_alert(UNSUPPORTED_ALERT)
         if self._low_disk_gb is not None:
             self._alert(
-                LOW_DISK_ALERT, low_disk_message(self._low_disk_gb),
+                LOW_DISK_ALERT, low_disk_message(self.env, self._low_disk_gb),
                 level="warning",
             )
         else:
@@ -219,10 +225,14 @@ class HostProbeExecutor(AnsibleExecutor):
             self._sys(f"⚠ Missing tools: {missing_str}")
             self._alert(
                 MISSING_TOOLS_ALERT,
-                f"Missing deployment tools: {missing_str}. "
-                "Run Prepare server on the host page to install all "
-                "missing tools.",
+                self.env._(
+                    "Missing deployment tools: %(tools)s. "
+                    "Run Prepare server on the host page to install all "
+                    "missing tools.",
+                    tools=missing_str,
+                ),
                 level="warning",
+                payload={"tools": list(self._missing_tools)},
             )
         else:
             self._resolve_alert(MISSING_TOOLS_ALERT)

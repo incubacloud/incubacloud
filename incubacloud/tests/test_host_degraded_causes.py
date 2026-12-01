@@ -68,6 +68,49 @@ class TestTheHostSaysWhyItIsDegraded(HostStateCase):
             "cause": "missing_tools", "tools": ["docker", "copier"],
         }])
 
+    def test_the_tools_are_read_from_the_payload_not_the_text(self):
+        """The message is translated: the causes do not parse it."""
+        self._check(tools=ALL_TOOLS_OK | {"docker": "MISSING", "copier": "MISSING"})
+        alert = self._alert(MISSING_TOOLS_ALERT)
+        self.assertEqual(alert.payload, {"tools": ["docker", "copier"]})
+        alert.message = "Faltan herramientas de despliegue: otras."
+        self.assertEqual(self.host._degraded_causes(), [{
+            "cause": "missing_tools", "tools": ["docker", "copier"],
+        }])
+
+    def test_an_alert_without_a_payload_names_no_tool(self):
+        self.env["cloud.alert"].raise_alert(
+            MISSING_TOOLS_ALERT, "Missing deployment tools: copier.",
+            host=self.host,
+        )
+        self.host.write({"status": "degraded"})
+        self.assertEqual(self.host._degraded_causes(), [{
+            "cause": "missing_tools", "tools": [],
+        }])
+
+    def test_the_alerts_are_written_in_the_language_of_the_job(self):
+        """A Spanish user's Check files its operator alerts in Spanish."""
+        self.env["res.lang"]._activate_lang("es_ES")
+        ex = self._executor(
+            HostProbeExecutor, host=self.host,
+            facts=_probe_facts(
+                os="Darwin", disk=str(int(3.1 * _GIB)),
+                tools=ALL_TOOLS_OK | {"docker": "MISSING"},
+            ),
+        )
+        ex._missing_tools = []
+        ex.job.env = self.env
+        ex.job.id = False
+        ex.env = self.env(context=dict(self.env.context, lang="es_ES"))
+        ex.parse_results({})
+        _run(ex.on_success({}))
+        self.env.invalidate_all()
+        self.assertIn("Faltan herramientas de despliegue: docker.",
+                      self._alert(MISSING_TOOLS_ALERT).message)
+        self.assertIn("3.1 GB libres", self._alert(LOW_DISK_ALERT).message)
+        self.assertIn("Sistema operativo no compatible: «Darwin»",
+                      self._alert("host_unsupported").message)
+
     def test_both_causes_disk_first(self):
         self._check(
             disk=str(int(3.1 * _GIB)),
