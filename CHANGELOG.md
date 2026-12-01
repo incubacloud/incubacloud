@@ -69,6 +69,11 @@ rebuild, as before.
   PostgreSQL 18's image declares and never a named one. The disk watch of an
   instant copy says that Docker's free space fell under the reserve during
   the test, not what made it fall.
+- The Check's alerts for a host that is not Linux, short of disk or short of
+  deployment tools are written in the language of the user who ran it, not
+  in English for everyone. The host's causes read the missing tools from
+  the alert's payload, not from its text; an alert raised before this
+  update names none until the next Check.
 - Dismiss all leaves the orphan VM alerts (`vps_orphan_vm`), which only a
   manager closes, one by one. The Dismiss all dialog and button, the
   assistant's card and the MCP tool's description say so, and closing one

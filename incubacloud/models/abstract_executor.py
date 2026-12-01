@@ -3804,7 +3804,7 @@ class AbstractExecutor(ABC):
     # ALERT HELPERS
     # ===============================
 
-    def _alert(self, code, message, level='warning'):
+    def _alert(self, code, message, level='warning', payload=None):
         """Create or refresh an active alert for this job's host.
 
         The dedup rule itself lives in ``cloud.alert.raise_alert`` (one
@@ -3812,10 +3812,12 @@ class AbstractExecutor(ABC):
         metric-rule cron). What stays here is the private cursor: an
         alert about a failure must survive the rollback of the very
         transaction that failed.
+
+        :param dict payload: structured detail stored on the alert, if any
         """
         with self._durable_env() as env:
             env['cloud.alert'].raise_alert(
-                code, message, level=level,
+                code, message, level=level, payload=payload,
                 host=env['cloud.host'].browse(self.job.host_id.id),
                 job=env['cloud.job'].browse(self.job.id),
             )

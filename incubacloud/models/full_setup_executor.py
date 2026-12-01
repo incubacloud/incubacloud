@@ -934,7 +934,7 @@ class FullSetupExecutor(
         )
         if self._low_disk_gb is not None:
             self._alert(
-                LOW_DISK_ALERT, low_disk_message(self._low_disk_gb),
+                LOW_DISK_ALERT, low_disk_message(self.env, self._low_disk_gb),
                 level='warning',
             )
             self._host().write({'status': 'degraded'})
