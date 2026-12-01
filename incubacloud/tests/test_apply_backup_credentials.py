@@ -184,15 +184,21 @@ class TestApplyBackupCredentialsSteps(_CredentialsCase):
         apply = self._job("apply_backup_credentials")
         self.assertTrue(Job._passes_hold(apply, held_by))
 
-    def test_it_waits_behind_any_other_failure(self):
-        """A failed build holds it, alone or beside a failed delete."""
+    def test_it_passes_beside_a_failed_build_when_a_delete_failed_too(self):
+        """The keys of a failed delete do not wait for a failed build."""
+        Job = self.env["cloud.job"]
+        apply = self._job("apply_backup_credentials")
+        deploy = self._job("deploy_instance")
+        self.assertTrue(
+            Job._passes_hold(apply, deploy | self._job("delete_instance")),
+        )
+
+    def test_it_waits_behind_a_failure_that_is_not_a_delete(self):
+        """A failed build alone holds it."""
         Job = self.env["cloud.job"]
         apply = self._job("apply_backup_credentials")
         deploy = self._job("deploy_instance")
         self.assertFalse(Job._passes_hold(apply, deploy))
-        self.assertFalse(
-            Job._passes_hold(apply, deploy | self._job("delete_instance")),
-        )
 
     def test_a_lost_connection_is_tried_again(self):
         """A restored server is taken up before its SSH answers."""
@@ -412,6 +418,7 @@ class TestDeleteResendsCredentialsOnUnauthorized(_CredentialsCase):
         self.assertTrue(self._fail(21))
         self.assertNotIn("Delete the instance again", self.log)
         self.assertIn("settle any pending payment", self.log)
+        self.assertIn("delete again once the keys job finishes", self.log)
 
 
 class TestApplyPassesTheHoldOfAFailedDelete(_QueueCase):

@@ -85,15 +85,30 @@ if ! running="$(ic_running_services)"; then
 fi
 recreate=()
 stopped=()
+declared=""
 for svc in "$@"; do
     if grep -qx -- "$svc" <<<"$running"; then
         recreate+=("$svc")
         continue
     fi
+    # A service this host's compose does not declare makes ``compose ps``
+    # fail ("no such service"): it has no container, only the files.
+    if [ -z "$declared" ] && ! declared="$(ic_compose_services)"; then
+        ic_die "could not read the compose: the files are in place, and the services read them once recreated"
+    fi
+    if ! grep -qx -- "$svc" <<<"$declared"; then
+        ic_log "$svc is not a service of this compose: only its files are written"
+        continue
+    fi
     if ! state="$(service_state "$svc")"; then
         ic_die "could not read the container of $svc: the files are in place, and it reads them once recreated"
     fi
-    if [ -n "$state" ]; then
+    if [ "$state" = "restarting" ]; then
+        # Not --no-start: that leaves it ``created`` and Docker stops
+        # restarting it (the PITR agent exits 1 on purpose, to be
+        # restarted); started again, it reads the new files.
+        recreate+=("$svc")
+    elif [ -n "$state" ]; then
         stopped+=("$svc")
     else
         ic_log "$svc has no container: it reads the new files when it is created"
