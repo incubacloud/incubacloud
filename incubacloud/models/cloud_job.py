@@ -2080,8 +2080,8 @@ class CloudJob(models.Model):
         (``_supersedes_hold``: the rebuild of a push with a commit the
         failed rebuilds were not asked for); the types that only
         look into a running instance (``_get_hold_passing_job_types``);
-        and ``apply_backup_credentials`` while only failed deletes hold
-        it, the keys their purge was refused. The rollback's jobs say so
+        and ``apply_backup_credentials`` while a failed delete holds
+        it, the keys its purge was refused. The rollback's jobs say so
         as a retry does, on the record: ``move_rollback`` in their
         payload (``cloud.instance._enqueue_rollback_jobs``; only the
         platform may ask for it, ``_check_internal_queue_flags``),
@@ -2120,7 +2120,7 @@ class CloudJob(models.Model):
         (``_get_queue_clearing_job_types``), the rollback of a move
         while it is in progress, a new attempt at what failed
         (``_supersedes_hold``), a type of ``_get_hold_passing_job_types``
-        and ``apply_backup_credentials`` while only failed deletes hold
+        and ``apply_backup_credentials`` while a failed delete holds
         the queue.
 
         :param first: the first step of the entry, a ``cloud.job`` record
@@ -2138,11 +2138,13 @@ class CloudJob(models.Model):
             or first.job_type_id.code in self._get_hold_passing_job_types()
             # The keys a delete's purge was refused (exit 21) are sent
             # before that delete is asked again
-            # (``DeleteInstanceExecutor._resend_backup_credentials``); a
-            # build that failed is not about them.
+            # (``DeleteInstanceExecutor._resend_backup_credentials``),
+            # beside a build that failed too: the build is not about
+            # them, and the script refuses an instance whose build is
+            # unapplied (exit 26).
             or (first.job_type_id.code == "apply_backup_credentials"
                 and holding_jobs
-                and all(job.job_type_id.code in clearing
+                and any(job.job_type_id.code in clearing
                         for job in holding_jobs))
         )
 
@@ -2157,8 +2159,8 @@ class CloudJob(models.Model):
         default password (17-nov-2026): a failure that holds the queue
         for days must not keep that password in service meanwhile. Its
         executor skips an instance that does not run.
-        ``apply_backup_credentials`` is not one: it passes only a queue
-        held by failed deletes (``_passes_hold``).
+        ``apply_backup_credentials`` is not one: it passes a queue only
+        while a failed delete holds it (``_passes_hold``).
 
         :return: job type codes
         :rtype: set

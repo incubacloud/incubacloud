@@ -561,7 +561,9 @@ class DeleteInstanceExecutor(HostBuildLockMixin, AbstractSSHExecutor):
             self._sys(
                 "The storage refused the backup keys, the same the panel "
                 "holds: settle any pending payment of the backup storage, "
-                "or check its keys, before deleting the instance."
+                "or check its keys, before deleting the instance. If no "
+                "payment is pending, delete again once the keys job "
+                "finishes."
             )
             return
         self._sys(
