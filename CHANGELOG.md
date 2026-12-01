@@ -69,9 +69,15 @@ rebuild, as before.
   PostgreSQL 18's image declares and never a named one. The disk watch of an
   instant copy says that Docker's free space fell under the reserve during
   the test, not what made it fall.
+- Dismiss all leaves the orphan VM alerts (`vps_orphan_vm`), which only a
+  manager closes, one by one. The Dismiss all dialog and button, the
+  assistant's card and the MCP tool's description say so, and closing one
+  from the bell asks first to check the provider.
 
 ### Documentation
 
+- `docs/api-endpoints.md` and `docs/mcp.md` say that Dismiss all leaves the
+  `vps_orphan_vm` alerts.
 - `docs/architecture.md` and RB-32 say there is no way back to the
   image's clone, what the update does with the parameter, and how to roll
   core back.
