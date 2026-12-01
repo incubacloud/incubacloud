@@ -48,35 +48,32 @@ trap 'sudo rm -f "$APT_LOCK_CONF"' EXIT
 # there, says why.
 APT_LOCK_LOG_EVERY=60
 
-# apt_run_waiting: run ``apt-get`` as root with *args* (apt-get's own),
-# waiting for apt's locks. DPkg::Lock::Timeout (the drop-in) only makes apt
-# wait for dpkg's lock: the lists' lock, which ``apt-get update`` takes
-# (apt 2.4, tried on 28-nov-2026), and the archives' lock, which an install
-# takes to download, fail an apt run at once while another one holds them,
-# apt-daily's or cloud-init's: two servers bought at OVH failed
-# python3-pip's install on the archives' lock (QA). A run that fails on any lock is
-# tried again every 10 s, while less than APT_LOCK_TIMEOUT has gone, in
-# these waits or in apt's own for dpkg's lock; the first time and every
-# APT_LOCK_LOG_EVERY seconds the log names the lock and its holders. Any
-# other error ends it at once.
-# It runs under LC_ALL=C so the lock's message reads in English whatever
-# the host's language: a customer's server in Spanish would otherwise
-# never be tried again.
-# needrestart (Ubuntu) restarts, at the end of every apt run, the services
-# still on files that run replaced, and a restart of cloud-init's hotplug
-# hook waits for good, and the apt run with it: a Full Setup on Ubuntu 24.04
-# hung at the pip/venv install until its 3600 s (QA, 15-nov-2026; see
-# ic_needrestart_keep_hotplug in lib/common.sh). Our apt runs only list what
-# needs restarting, and the drop-in written below, before the first of them,
-# keeps any other apt run on the host (unattended upgrades among them) off
-# that unit.
-# apt-get's output goes to stdout; its errors and warnings to stderr.
-# Returns apt-get's status.
-apt_run_waiting() {
-    local waited=0 start=$SECONDS err status
+# retry_on_apt_lock LABEL COMMAND...: run COMMAND, trying it again while
+# it fails on one of apt's locks. DPkg::Lock::Timeout (the drop-in) only
+# makes apt wait for dpkg's lock: the lists' lock, which ``apt-get update``
+# takes (apt 2.4, tried on 28-nov-2026), and the archives' lock, which an
+# install takes to download, fail an apt run at once while another one
+# holds them, apt-daily's or cloud-init's: two servers bought at OVH failed
+# python3-pip's install on the archives' lock (QA). A run that fails on any
+# lock is tried again every 10 s while less than APT_LOCK_TIMEOUT has gone
+# since the first try, in these waits or in apt's own for dpkg's lock;
+# before each try APT_LOCK_LEFT holds what is left of it (0 at the least),
+# for a COMMAND that can cap apt's own wait with it (apt_get_once). The
+# first time and every APT_LOCK_LOG_EVERY seconds of these waits the log
+# names LABEL, the time gone, the lock and its holders. Any other error
+# ends it at once.
+# COMMAND must run apt under LC_ALL=C, so the lock's message reads in
+# English whatever the host's language: a customer's server in Spanish
+# would otherwise never be tried again.
+# COMMAND's output goes to stdout; its errors and warnings, held until it
+# ends, to stderr. Returns COMMAND's status.
+retry_on_apt_lock() {
+    local what="$1" waited=0 start=$SECONDS err status
+    shift
     while :; do
-        { err="$(sudo LC_ALL=C DEBIAN_FRONTEND=noninteractive \
-                NEEDRESTART_MODE=l apt-get "$@" 2>&1 >&3)"; } 3>&1
+        APT_LOCK_LEFT=$((APT_LOCK_TIMEOUT - (SECONDS - start)))
+        [ "$APT_LOCK_LEFT" -ge 0 ] || APT_LOCK_LEFT=0
+        { err="$("$@" 2>&1 >&3)"; } 3>&1
         status=$?
         if [ "$status" -eq 0 ]; then
             # Its warnings, if any, still reach the job log.
@@ -90,11 +87,36 @@ apt_run_waiting() {
             return "$status"
         fi
         if [ $((waited % APT_LOCK_LOG_EVERY)) -eq 0 ]; then
-            ic_log "apt-get $1 waits for a lock ($waited s of $APT_LOCK_TIMEOUT s): $(grep -m 1 'Could not get lock' <<<"$err"); apt's locks held by $(dpkg_lock_holders)"
+            ic_log "$what waits for a lock ($((SECONDS - start)) s of $APT_LOCK_TIMEOUT s): $(grep -m 1 'Could not get lock' <<<"$err"); apt's locks held by $(dpkg_lock_holders)"
         fi
         sleep 10
         waited=$((waited + 10))
     done
+}
+
+# apt_get_once: run ``apt-get`` once as root with *args* (apt-get's own),
+# under LC_ALL=C, waiting for dpkg's lock no longer than what
+# retry_on_apt_lock has left (APT_LOCK_LEFT; APT_LOCK_TIMEOUT outside it),
+# so a try that starts late does not wait the drop-in's full time again.
+# needrestart (Ubuntu) restarts, at the end of every apt run, the services
+# still on files that run replaced, and a restart of cloud-init's hotplug
+# hook waits for good, and the apt run with it: a Full Setup on Ubuntu 24.04
+# hung at the pip/venv install until its 3600 s (QA, 15-nov-2026; see
+# ic_needrestart_keep_hotplug in lib/common.sh). Our apt runs only list what
+# needs restarting, and the drop-in written below, before the first of them,
+# keeps any other apt run on the host (unattended upgrades among them) off
+# that unit.
+# Returns apt-get's status.
+apt_get_once() {
+    sudo LC_ALL=C DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l \
+        apt-get "$@" -o "DPkg::Lock::Timeout=${APT_LOCK_LEFT:-$APT_LOCK_TIMEOUT}"
+}
+
+# apt_run_waiting: run ``apt-get`` as root with *args* (apt-get's own),
+# waiting for apt's locks (retry_on_apt_lock, apt_get_once).
+# Returns apt-get's status.
+apt_run_waiting() {
+    retry_on_apt_lock "apt-get $1" apt_get_once "$@"
 }
 
 # apt_update: refresh the package index, waiting for apt's locks
@@ -114,9 +136,10 @@ apt_install() {
 # it held dpkg's lock more than 10 min after hardening ended, on a small
 # server, and Docker's installer gave up (QA, 29-nov-2026). The setup waits
 # for that upgrade to end before its first apt run, up to 2400 s
-# (30-nov-2026): that boot's upgrade plus room to spare, leaving 1200 s of
-# the step's 3600 s for the installs, which take a few minutes. Past it the
-# setup goes on with a warning and apt's own wait for the lock
+# (30-nov-2026), cloud-init's wait (wait_for_cloud_init) included, so both
+# together never take more: that boot's upgrade plus room to spare, leaving
+# 1200 s of the step's 3600 s for the installs, which take a few minutes.
+# Past it the setup goes on with a warning and apt's own wait for the lock
 # (APT_LOCK_TIMEOUT) takes over. Checked every 10 s; every 60 s, and at
 # the start, the log names what runs and what holds the lock, so a setup
 # that fails there says who held it. The upgrade is only waited for: never
@@ -184,21 +207,22 @@ dpkg_lock_holders() {
     echo "${out:-nobody}"
 }
 
-# wait_for_unattended_upgrade: wait for apt's running upgrade to end.
-# Checks every APT_UPGRADE_POLL seconds, up to APT_UPGRADE_WAIT, and logs
+# wait_for_unattended_upgrade [LIMIT]: wait for apt's running upgrade to
+# end. Checks every APT_UPGRADE_POLL seconds, up to LIMIT seconds
+# (APT_UPGRADE_WAIT by default; less what cloud-init's wait took), and logs
 # what runs and what holds dpkg's lock (apt_upgrade_running,
 # dpkg_lock_holders) at the start and every APT_UPGRADE_LOG_EVERY seconds.
-# Past APT_UPGRADE_WAIT it warns and returns, leaving the rest to apt's own
-# wait for the lock. Stops nothing. Always returns 0.
+# Past LIMIT it warns and returns, leaving the rest to apt's own wait for
+# the lock. Stops nothing. Always returns 0.
 wait_for_unattended_upgrade() {
-    local waited=0 running
+    local limit="${1:-$APT_UPGRADE_WAIT}" waited=0 running
     while running="$(apt_upgrade_running)"; do
-        if [ "$waited" -ge "$APT_UPGRADE_WAIT" ]; then
-            ic_warn "the unattended upgrade is still running after $APT_UPGRADE_WAIT s: going on, each apt run waits up to $APT_LOCK_TIMEOUT s for dpkg's lock"
+        if [ "$waited" -ge "$limit" ]; then
+            ic_warn "the unattended upgrade is still running after $waited s: going on, each apt run waits up to $APT_LOCK_TIMEOUT s for dpkg's lock"
             return 0
         fi
         if [ $((waited % APT_UPGRADE_LOG_EVERY)) -eq 0 ]; then
-            ic_log "Waiting for the unattended upgrade to finish ($waited s of $APT_UPGRADE_WAIT s): ${running//$'\n'/, }; dpkg's lock held by $(dpkg_lock_holders)"
+            ic_log "Waiting for the unattended upgrade to finish ($waited s of $limit s): ${running//$'\n'/, }; dpkg's lock held by $(dpkg_lock_holders)"
         fi
         sleep "$APT_UPGRADE_POLL"
         waited=$((waited + APT_UPGRADE_POLL))
@@ -207,8 +231,10 @@ wait_for_unattended_upgrade() {
 }
 
 # wait_for_cloud_init: wait for cloud-init's first boot to end, if the
-# server has cloud-init. Its own package installs and upgrades take apt's
-# locks, which apt_upgrade_running does not see. Waits up to
+# server has cloud-init and it runs now. Its own package installs and
+# upgrades take apt's locks, which apt_upgrade_running does not see. Only a
+# cloud-init that reads "running" is waited for: ``status --wait`` on one
+# installed but not started this boot waits for good. Waits up to
 # APT_LOCK_TIMEOUT; how cloud-init ended (done, or with errors) does not
 # matter here, only that it no longer runs. Past the wait it warns and
 # returns, leaving the rest to each apt run's wait for the locks. Stops
@@ -216,6 +242,8 @@ wait_for_unattended_upgrade() {
 wait_for_cloud_init() {
     local start=$SECONDS status=0
     command -v cloud-init >/dev/null 2>&1 || return 0
+    # Read whole: its status is not 0 for one running with errors.
+    [[ "$(cloud-init status 2>/dev/null)" == *"status: running"* ]] || return 0
     ic_log "Waiting for cloud-init to finish (up to $APT_LOCK_TIMEOUT s)..."
     "$IC_TIMEOUT" "$APT_LOCK_TIMEOUT" cloud-init status --wait >/dev/null 2>&1 \
         || status=$?
@@ -228,6 +256,31 @@ wait_for_cloud_init() {
     return 0
 }
 
+# install_docker: install Docker CE with Docker's installer
+# (get.docker.com), run as root, trying it again while it fails on one of
+# apt's locks (retry_on_apt_lock): its apt-get runs wait for dpkg's lock
+# through the drop-in, but fail at once on the lists' and archives' locks,
+# as ours did. The installer sends only its apt runs' output to /dev/null,
+# so their lock message reaches retry_on_apt_lock, and it stops at its
+# first error (set -e). Trying it again then is harmless: the lock is met
+# before anything is installed, and the installer only writes its
+# repository's key and list again before its apt runs. Downloaded to a file
+# first, so a try again runs the same installer, and removed afterwards.
+# Returns 1 when the download fails, else the installer's status.
+install_docker() {
+    local tmp status
+    tmp="$(mktemp)" || return 1
+    if curl -fsSL https://get.docker.com -o "$tmp"; then
+        retry_on_apt_lock "Docker's installer" \
+            sudo LC_ALL=C NEEDRESTART_MODE=l sh "$tmp"
+        status=$?
+    else
+        status=1
+    fi
+    rm -f "$tmp"
+    return "$status"
+}
+
 ic_log "Making apt wait for dpkg's lock during the setup..."
 printf 'DPkg::Lock::Timeout "%s";\n' "$APT_LOCK_TIMEOUT" \
     | sudo tee "$APT_LOCK_CONF" >/dev/null \
@@ -236,8 +289,10 @@ printf 'DPkg::Lock::Timeout "%s";\n' "$APT_LOCK_TIMEOUT" \
 ic_log "Keeping needrestart off cloud-init's hotplug hook..."
 ic_needrestart_keep_hotplug || :
 
+# One budget for both waits (APT_UPGRADE_WAIT).
+waits_start=$SECONDS
 wait_for_cloud_init
-wait_for_unattended_upgrade
+wait_for_unattended_upgrade $((APT_UPGRADE_WAIT - (SECONDS - waits_start)))
 
 ic_log "Updating package index..."
 apt_update || ic_die "apt-get update failed"
@@ -250,9 +305,7 @@ git config --global --get init.defaultBranch >/dev/null 2>&1 \
     || git config --global init.defaultBranch master
 
 ic_log "Installing Docker CE..."
-command -v docker >/dev/null 2>&1 \
-    || (curl -fsSL https://get.docker.com | sudo NEEDRESTART_MODE=l sh) \
-    || ic_die "Docker install failed"
+command -v docker >/dev/null 2>&1 || install_docker || ic_die "Docker install failed"
 
 # Docker's own address pools hold about 30 networks and each instance takes one,
 # so a host would stop deploying long before running out of memory or disk. Same
