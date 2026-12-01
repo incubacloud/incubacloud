@@ -109,13 +109,13 @@ class TestRebuildBootTestIsolation(BaseCase):
             self.block.index("ic_boot_restore() {"):
             self.block.index("trap ic_boot_restore EXIT")
         ]
-        self.assertIn('docker rm -f "$odoo_container"', restore)
-        self.assertIn('docker rm -f "$pg_container"', restore)
+        self.assertIn('docker rm -fv "$odoo_container"', restore)
+        self.assertIn('docker rm -fv "$pg_container"', restore)
         self.assertIn('docker network rm "$boot_net"', restore)
         # The copy and its volume (#91), the volume after what mounts it.
-        self.assertIn('docker rm -f "$copy_container"', restore)
+        self.assertIn('docker rm -fv "$copy_container"', restore)
         self.assertLess(
-            restore.index('docker rm -f "$pg_container"'),
+            restore.index('docker rm -fv "$pg_container"'),
             restore.index('docker volume rm "$boot_volume"'),
         )
 
@@ -180,4 +180,29 @@ class TestRebuildBootTestIsolation(BaseCase):
         self.assertNotIn("docker compose cp", self.block)
         self.assertNotIn("chown -R", self.block)
         # The copy keeps its backup_label: it recovers from the backup.
-        self.assertNotIn("/backup_label", self.block)
+        self.assertNotRegex(self.block, r"rm [^\n]*backup_label")
+
+    def test_the_instant_copy_falls_back_to_the_full_copy(self):
+        """#91 phase 1, Fable's review of 30-nov-2026: the instant copy runs
+        in the database's own image as ``postgres``, the database's volumes
+        read-only, never as root nor through Docker's volume directory; it
+        never fails a rebuild the full copy would pass: whatever goes wrong
+        with it empties the volume and takes the full copy; and the base
+        backup it holds open ends with the script."""
+        self.assertIn('--volumes-from "$db_id:ro"', self.block)
+        self.assertIn('-v "$boot_volume:/dst" --user postgres', self.block)
+        self.assertNotIn("/var/lib/docker", self.block)
+        self.assertIn('if [ "$copy" = reflink ] && ! ic_boot_reflink; then', self.block)
+        fallback = self.block[
+            self.block.index('if [ "$copy" = reflink ] && ! ic_boot_reflink; then'):
+            self.block.index('if [ "$copy" = full ]; then')
+        ]
+        self.assertIn('docker volume rm "$boot_volume"', fallback)
+        self.assertIn("copy=full", fallback)
+        self.assertIn('-e "PGAPPNAME=$copy_container"', self.block)
+        restore = self.block[
+            self.block.index("ic_boot_restore() {"):
+            self.block.index("trap ic_boot_restore EXIT")
+        ]
+        self.assertIn("ic_boot_backup_end", restore)
+        self.assertIn("application_name = '$copy_container'", self.block)

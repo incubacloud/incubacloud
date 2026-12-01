@@ -352,6 +352,68 @@ ic_running_services() {
         | awk 'NF' | sort -u
 }
 
+# ── A base backup taken by other means than pg_basebackup ───────────────
+#
+# The boot test's instant copy (``rebuild.sh boot-test``, #91 phase 1)
+# clones the data directory with ``cp --reflink`` between the two ends of
+# a base backup, which PostgreSQL names differently by series. Only the
+# non-exclusive backup (Fable's review of 30-nov-2026): an exclusive one
+# leaves a backup_label in the live data directory, which a crash in the
+# middle turns into a database that will not start. And a stop that does
+# not wait for the WAL archive: with PITR the archive may be failing, and
+# a stop that waits for it never returns (spike #91, 30-nov-2026).
+
+# Print the SQL of one end of a non-exclusive base backup on PostgreSQL
+# <major>, for a psql session that stays open from the start to the stop:
+# the backup ends with the session that started it.
+#   ic_pg_backup_sql <major> slot <name>|start|stop
+# ``slot`` reserves the WAL from now on in a temporary physical
+# replication slot <name>, and answers the LSN it holds from; sent before
+# the start, it keeps every segment from the backup's start on until the
+# session ends. Without it nothing does: a non-exclusive backup that does
+# not wait for the archive holds no WAL, and a checkpoint between the
+# clone's walk of pg_wal and its second one recycles segments the copy
+# needs (the review of phase 1's code, 1-dec-2026). The same call from 10 to
+# 18: ``(slot_name, immediately_reserve, temporary)``. A name is lower
+# case letters, digits and ``_``, at most 63, as PostgreSQL takes it;
+# another returns 1.
+# ``start`` answers the backup's starting LSN, after a fast checkpoint.
+# ``stop`` answers ``<lsn>|<backup_label in base64, on one line>``: the
+# label is what the copy needs as its backup_label, and ``encode`` breaks
+# its output every 76 characters, which psql would print as more lines.
+# Returns 1, printing nothing, for a major without both ends as wanted:
+# 9.6 has the non-exclusive backup but its stop always waits for the
+# archive, and an unknown major is not guessed at.
+ic_pg_backup_sql() {
+    local major="$1" end="$2" slot="${3:-}" label="'incubacloud boot test'"
+    local fields="lsn, translate(encode(convert_to(labelfile, 'UTF8'), 'base64'), E'\\n', '')"
+    local reserve="SELECT lsn FROM pg_create_physical_replication_slot('$slot', true, true)"
+    if [ "$end" = slot ] && ! [[ "$slot" =~ ^[a-z0-9_]{1,63}$ ]]; then
+        return 1
+    fi
+    case "$major" in
+        10|11|12|13|14)
+            case "$end" in
+                slot) printf '%s\n' "$reserve" ;;
+                start) printf "SELECT pg_start_backup(%s, true, false)\n" "$label" ;;
+                stop) printf 'SELECT %s FROM pg_stop_backup(false, false)\n' "$fields" ;;
+                *) return 1 ;;
+            esac
+            ;;
+        *)
+            # 15 and later: the functions were renamed, and the exclusive
+            # backup is gone.
+            [[ "$major" =~ ^[0-9]+$ ]] && [ "$major" -ge 15 ] || return 1
+            case "$end" in
+                slot) printf '%s\n' "$reserve" ;;
+                start) printf "SELECT pg_backup_start(%s, true)\n" "$label" ;;
+                stop) printf 'SELECT %s FROM pg_backup_stop(false)\n' "$fields" ;;
+                *) return 1 ;;
+            esac
+            ;;
+    esac
+}
+
 # ── The instance's database tool ─────────────────────────────────────────
 #
 # What dumps and loads an instance's database inside its ``odoo``
