@@ -9,9 +9,13 @@
 # recovery). Then the services named after ``--`` that are running now
 # are recreated with ``docker compose up -d --no-deps``: compose recreates
 # a service whose ``env_file`` changed, and leaves alone one whose file
-# reads the same (Compose 5.7, checked on 1-dec-2026). A service that is
-# not running is not started, and a stopped stack only gets the files:
-# its next start reads them.
+# reads the same (Compose 5.7, checked on 1-dec-2026). A service whose
+# container is there and does not run (stopped, or restarting) is
+# recreated with ``docker compose up --no-start --no-deps`` and not
+# started: the panel's restart stops and starts the containers it finds
+# (``compose_op.sh restart``), which would bring it back with the old
+# keys. A service without a container gets only the files: what creates
+# it reads them.
 #
 # Why (1-dec-2026): the credentials of a managed destination are revoked
 # when the tenant does not pay and minted again when it does, and until
@@ -57,6 +61,20 @@ done
 [ "$moved" -gt 0 ] || ic_die "no file to write"
 [ "${1:-}" = "--" ] && shift
 
+# Print the state of <service>'s container in the compose here (exited,
+# restarting, created...), one-off containers left out as
+# ic_running_services leaves them; nothing when it has none. Returns 1
+# when docker cannot list them.
+service_state() {
+    local ids
+    ids="$(docker compose ps -a -q "$1")" || return 1
+    [ -n "$ids" ] || return 0
+    # Word splitting is the point: one container id per word.
+    # shellcheck disable=SC2086
+    { docker inspect -f '{{if ne (index .Config.Labels "com.docker.compose.oneoff") "True"}}{{.State.Status}}{{end}}' $ids 2>/dev/null || true; } \
+        | awk 'NF' | head -n 1
+}
+
 cd "$dir"
 if [ "$#" -eq 0 ]; then
     ic_log "no service reads these files: nothing to recreate"
@@ -66,15 +84,26 @@ if ! running="$(ic_running_services)"; then
     ic_die "could not tell which services run: the files are in place, and the services read them once recreated"
 fi
 recreate=()
+stopped=()
 for svc in "$@"; do
     if grep -qx -- "$svc" <<<"$running"; then
         recreate+=("$svc")
+        continue
+    fi
+    if ! state="$(service_state "$svc")"; then
+        ic_die "could not read the container of $svc: the files are in place, and it reads them once recreated"
+    fi
+    if [ -n "$state" ]; then
+        stopped+=("$svc")
     else
-        ic_log "$svc is not running: it reads the new files when it starts"
+        ic_log "$svc has no container: it reads the new files when it is created"
     fi
 done
-if [ "${#recreate[@]}" -eq 0 ]; then
-    exit 0
+if [ "${#stopped[@]}" -gt 0 ]; then
+    ic_log "recreating ${stopped[*]} with the new files, not started"
+    docker compose up --no-start --no-deps "${stopped[@]}"
 fi
-ic_log "recreating ${recreate[*]} with the new files"
-docker compose up -d --no-deps "${recreate[@]}"
+if [ "${#recreate[@]}" -gt 0 ]; then
+    ic_log "recreating ${recreate[*]} with the new files"
+    docker compose up -d --no-deps "${recreate[@]}"
+fi

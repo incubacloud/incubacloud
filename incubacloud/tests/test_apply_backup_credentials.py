@@ -20,6 +20,7 @@ from ..models.apply_backup_credentials_executor import (
     ApplyBackupCredentialsExecutor,
 )
 from ..models.delete_instance_executor import PURGE_LABEL, DeleteInstanceExecutor
+from .test_job_queue import _QueueCase
 
 
 class _CredentialsCase(TransactionCase):
@@ -183,6 +184,23 @@ class TestApplyBackupCredentialsSteps(_CredentialsCase):
         apply = self._job("apply_backup_credentials")
         self.assertTrue(Job._passes_hold(apply, held_by))
 
+    def test_it_waits_behind_any_other_failure(self):
+        """A failed build holds it, alone or beside a failed delete."""
+        Job = self.env["cloud.job"]
+        apply = self._job("apply_backup_credentials")
+        deploy = self._job("deploy_instance")
+        self.assertFalse(Job._passes_hold(apply, deploy))
+        self.assertFalse(
+            Job._passes_hold(apply, deploy | self._job("delete_instance")),
+        )
+
+    def test_a_lost_connection_is_tried_again(self):
+        """A restored server is taken up before its SSH answers."""
+        ex = self._executor()
+        self.assertTrue(ex._will_be_retried(ConnectionRefusedError(111, "refused")))
+        self.assertTrue(ex._will_be_retried(TimeoutError()))
+        self.assertFalse(ex._will_be_retried(ValueError("not a connection")))
+
 
 class TestApplyBackupCredentialsStamp(_CredentialsCase):
 
@@ -237,12 +255,13 @@ class TestApplyBackupCredentialsStamp(_CredentialsCase):
 
 class TestBackendAppliesCredentialsToInstances(_CredentialsCase):
 
-    def _queued(self, instances=None, fail_for=None, backend=None):
+    def _queued(self, instances=None, fail_for=None, backend=None, **kw):
         """Run ``_apply_credentials_to_instances`` with ``enqueue`` patched.
 
         :param instances: what to pass it, None for its own search
         :param fail_for: an instance whose ``enqueue`` raises
         :param backend: the destination asked, this case's by default
+        :param kw: the method's other arguments (``skip_applied``)
         :return: ``(failed, [instance ids queued])``
         """
         queued = []
@@ -260,7 +279,7 @@ class TestBackendAppliesCredentialsToInstances(_CredentialsCase):
             side_effect=enqueue,
         ):
             failed = (backend or self.backend)._apply_credentials_to_instances(
-                instances,
+                instances, **kw,
             )
         return failed, queued
 
@@ -296,6 +315,52 @@ class TestBackendAppliesCredentialsToInstances(_CredentialsCase):
         self.assertFalse(failed)
         self.assertEqual(queued, [])
 
+    def test_files_that_cannot_be_read_fail_that_instance_alone(self):
+        """A key that does not decrypt (``ValueError``) on one instance."""
+        second = self._instance("keysinst2")
+        Instance = type(self.env["cloud.instance"])
+        services = Instance._backup_credential_services
+
+        def broken_for_first(inst):
+            """Raise for this case's instance, answer for the others."""
+            if inst == self.instance:
+                raise ValueError("cannot decrypt")
+            return services(inst)
+
+        with patch.object(
+            Instance, "_backup_credential_services", autospec=True,
+            side_effect=broken_for_first,
+        ):
+            failed, queued = self._queued(self.instance | second)
+        self.assertEqual(failed, self.instance)
+        self.assertEqual(queued, [second.id])
+
+    def test_asked_again_an_instance_holding_the_keys_is_left_out(self):
+        second = self._instance("keysinst2")
+        self._new_keys()
+        self.instance.write(self.instance._applied_config_vals())
+        second.write(second._applied_config_vals())
+        self.backend.s3_access_key_id = "AKNEWER"
+        self.instance._stamp_applied_backup_secrets()
+        failed, queued = self._queued(self.instance | second, skip_applied=True)
+        self.assertFalse(failed)
+        self.assertEqual(queued, [second.id])
+
+    def test_without_skipping_every_instance_gets_the_job(self):
+        """A server restored from its snapshot: what was recorded is not
+        what its files hold."""
+        self.instance.write(self.instance._applied_config_vals())
+        self.assertTrue(self.instance._backup_keys_applied())
+        failed, queued = self._queued(self.instance)
+        self.assertFalse(failed)
+        self.assertEqual(queued, [self.instance.id])
+
+    def test_an_instance_without_a_snapshot_reads_as_not_applied(self):
+        self.instance.applied_config_snapshot = False
+        self.assertFalse(self.instance._backup_keys_applied())
+        failed, queued = self._queued(self.instance, skip_applied=True)
+        self.assertEqual(queued, [self.instance.id])
+
 
 class TestDeleteResendsCredentialsOnUnauthorized(_CredentialsCase):
 
@@ -307,6 +372,8 @@ class TestDeleteResendsCredentialsOnUnauthorized(_CredentialsCase):
     def _fail(self, exit_status):
         """Fail a delete whose purge exited *exit_status*; return enqueue's calls.
 
+        The delete's log is kept in ``self.log``.
+
         :rtype: list
         """
         ex = self._executor(DeleteInstanceExecutor, "delete_instance")
@@ -316,6 +383,7 @@ class TestDeleteResendsCredentialsOnUnauthorized(_CredentialsCase):
                 {PURGE_LABEL: {"stdout": "", "exit_status": exit_status}},
                 ["'Purge backups' exited"],
             ))
+        self.log = "\n".join(str(entry) for entry in ex._log_buffer)
         return call.call_args_list
 
     def test_a_refused_key_sends_the_panel_s_first(self):
@@ -332,3 +400,40 @@ class TestDeleteResendsCredentialsOnUnauthorized(_CredentialsCase):
     def test_an_sftp_destination_sends_nothing(self):
         self.instance.backup_backend_id = self._sftp()
         self.assertEqual(self._fail(21), [])
+
+    def test_keys_the_server_lacks_ask_to_delete_again(self):
+        self._new_keys()
+        self.assertTrue(self._fail(21))
+        self.assertIn("Delete the instance again", self.log)
+
+    def test_the_panel_s_own_keys_refused_ask_for_the_payment_not_a_loop(self):
+        """The non-payment still runs: deleting again fails the same way."""
+        self.instance.write(self.instance._applied_config_vals())
+        self.assertTrue(self._fail(21))
+        self.assertNotIn("Delete the instance again", self.log)
+        self.assertIn("settle any pending payment", self.log)
+
+
+class TestApplyPassesTheHoldOfAFailedDelete(_QueueCase):
+    """Through the dispatcher: the keys go before the delete asked again."""
+
+    def test_the_keys_go_first_and_the_delete_retry_waits(self):
+        delete, _alert = self._failed_with_alert("delete_instance")
+        retry = self._job("delete_instance", state="queued", retry_of_id=delete.id)
+        apply = self._job("apply_backup_credentials", state="queued", queue_head=True)
+        self.assertEqual(self.Job._dispatch_next(self.inst.id, None), apply)
+        self.assertEqual(apply.state, "pending")
+        self.assertEqual(retry.state, "queued")
+
+    def test_a_failed_build_holds_it(self):
+        self._failed_with_alert("deploy_instance")
+        apply = self._job("apply_backup_credentials", state="queued", queue_head=True)
+        self.assertFalse(self.Job._dispatch_next(self.inst.id, None))
+        self.assertEqual(apply.state, "queued")
+
+    def test_a_lost_connection_gets_the_retries_of_a_probe(self):
+        apply = self._enqueue("apply_backup_credentials")
+        self.assertEqual(
+            apply.queue_job_id.max_retries,
+            ApplyBackupCredentialsExecutor._connection_retry_attempts,
+        )

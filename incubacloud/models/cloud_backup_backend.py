@@ -1609,19 +1609,28 @@ class CloudBackupBackend(models.Model):
         """
         self.ensure_one()
 
-    def _apply_credentials_to_instances(self, instances=None):
+    def _apply_credentials_to_instances(self, instances=None, skip_applied=False):
         """Queue ``apply_backup_credentials`` where this destination's keys run.
 
         For a destination whose keys changed outside a build: a managed
         one's keys issued again after a non-payment. Every deployed
         instance among *instances* that backs up here, with a server and
         credential files to write, gets the job, each in a savepoint of
-        its own, as the platform: a queue that refuses one (full) does not
-        keep the others from theirs. The job collapses onto one already
-        waiting. An SFTP destination's keys go with a rebuild: none.
+        its own, as the platform: an instance that fails, in the queue
+        (full) or while its files are read (a key that does not decrypt),
+        does not keep the others from theirs. The job collapses onto one
+        already waiting. An SFTP destination's keys go with a rebuild:
+        none.
 
         :param instances: the ``cloud.instance`` records to consider;
             every deployed one when None
+        :param bool skip_applied: leave out an instance whose last build
+            or apply already wrote these keys
+            (``cloud.instance._backup_keys_applied``): for a caller that
+            asks again until every instance got the job, so that one
+            instance that keeps failing does not queue the others again
+            on each pass. Not for a server whose files may be older than
+            what the panel recorded (one restored from a snapshot).
         :return: the instances whose job could not be queued
         :rtype: cloud.instance
         """
@@ -1638,11 +1647,14 @@ class CloudBackupBackend(models.Model):
                 inst.state != "deployed"
                 or not inst.host_id
                 or inst.effective_backup_backend != self
-                or not inst._backup_credential_services()
             ):
                 continue
             try:
                 with self.env.cr.savepoint():
+                    if not inst._backup_credential_services():
+                        continue
+                    if skip_applied and inst._backup_keys_applied():
+                        continue
                     Job.enqueue(
                         inst.host_id.id, inst.id, "apply_backup_credentials",
                     )
