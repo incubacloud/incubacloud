@@ -856,7 +856,7 @@ class TestTheSweepOfBootTestCopies(TransactionCase):
                 "HostConfig": {"RestartPolicy": {"Name": "no"}},
             })
             cases.append(f'  "inspect {cid}") {shown} ;;')
-            cases.append(f'  "rm -f {cid}") : > {state}/rm_{cid} ;;')
+            cases.append(f'  "rm -fv {cid}") : > {state}/rm_{cid} ;;')
         cases.append(
             '  "ps -aq --filter name=ic_boot_") ' + " ".join(listed) + " ;;",
         )
@@ -974,7 +974,7 @@ class TestTheSweepOfBootTestCopies(TransactionCase):
         ]
         # The young test's network is tried, a day old, and Docker refuses it.
         self.assertEqual(removals, [
-            "docker rm -f c7",
+            "docker rm -fv c7",
             "docker volume rm ic_boot_7",
             "docker network rm n7",
             "docker network rm n8",

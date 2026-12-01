@@ -534,7 +534,7 @@ STUB
     STUB_REFLINK=1 STUB_LOGS_BLOCK=1 STUB_BOOT_FREE_KB=$((4 * 1024 * 1024)) \
         run bash "$SCRIPT" boot-test "$DIR" 42 myproj odoo 17 prod
     [ "$status" -eq 1 ]
-    [[ "$output" == *"boot test stopped: The instant copy of the database grew while the new image booted, until Docker's disk had 4.0 GiB free, less than the 5.0 GiB the server's other instances keep. Nothing was changed."* ]]
+    [[ "$output" == *"boot test stopped: Docker's free space fell to 4.0 GiB during the boot test on the instant copy, under the 5.0 GiB the server's other instances keep. Nothing was changed."* ]]
     calls="$(cat "$CALLS")"
     [[ "$calls" == *"exec ic_boot_pg_42 df -Pk /var/lib/postgresql/data"* ]]
     [[ "$calls" == *"rm -fv ic_boot_odoo_42"* ]]

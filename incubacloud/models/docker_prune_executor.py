@@ -617,7 +617,9 @@ def boot_test_sweep(root="/tmp"):
     killed after the throwaway PG started still mounts the volume, which
     is then no volume ``dangling`` and would stay for good (Fable's review
     of #91, 13-nov-2026). A test has six hours at most
-    (``BOOT_TEST_CAP_S``), so none of a day is one still running. Then
+    (``BOOT_TEST_CAP_S``), so none of a day is one still running; they go
+    with ``docker rm -fv``, which takes their anonymous volumes (PostgreSQL
+    18's image declares one) and never a named one. Then
     the volumes so named that no container uses and that were created a
     day ago, and the test's networks ``ic_boot_<id>`` of a day, which
     Docker refuses to remove while a container is on them. Each date is
@@ -656,7 +658,7 @@ def boot_test_sweep(root="/tmp"):
         " *) continue ;; esac;"
         f""" c=$(printf '%s\\n' "$j" | {created});"""
         f"{day_old}"
-        ' docker rm -f "$id" >/dev/null 2>&1 && echo "removed container $n";'
+        ' docker rm -fv "$id" >/dev/null 2>&1 && echo "removed container $n";'
         " done;"
         " for v in $(docker volume ls -q --filter dangling=true"
         " --filter name=ic_boot_ 2>/dev/null); do"

@@ -993,7 +993,7 @@ esac'
                     | awk 'NR == 2 { print $4 }')" || free=""
                 if [[ "$free" =~ ^[0-9]+$ ]] && [ "$free" -lt "$IC_BOOT_RESERVE_KB" ]; then
                     kill "$follow_pid" 2>/dev/null || true
-                    ic_boot_stop "The instant copy of the database grew while the new image booted, until Docker's disk had $(ic_boot_gib "$free") free, less than the $(ic_boot_gib "$IC_BOOT_RESERVE_KB") the server's other instances keep. Nothing was changed. Free space on the server, enlarge its disk, or turn off «Test the new image before applying it» on the instance."
+                    ic_boot_stop "Docker's free space fell to $(ic_boot_gib "$free") during the boot test on the instant copy, under the $(ic_boot_gib "$IC_BOOT_RESERVE_KB") the server's other instances keep. Nothing was changed. Free space on the server, enlarge its disk, or turn off «Test the new image before applying it» on the instance."
                 fi
                 sleep "$IC_BOOT_WATCH_S"
             done
