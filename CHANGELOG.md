@@ -20,6 +20,21 @@ server from its next deploy or rebuild. Nothing changes on the servers: an insta
 series moved (1.0.222, 1.0.224 for 19.0) moves at its next deploy or
 rebuild, as before.
 
+### Added
+
+- **An instant copy for the boot test (#91).** Where the Docker volumes
+  live on a filesystem that clones files (XFS with `reflink=1`, Btrfs), the
+  boot test clones the database's data directory inside a non-exclusive base
+  backup, in seconds and with almost no room, instead of the full copy with
+  `pg_basebackup`. Anywhere else, on PostgreSQL 9.6, and whenever the clone
+  fails at any point, the full copy runs as before; the job's log says
+  which one ran and why (`boot test: copy mode ...`). The system parameter
+  `incubacloud.boot_test_copy` is `auto` (the default) or `full`, which
+  always takes the full copy. A clone needs `size × 0.2 + 5 GiB` free on
+  Docker's disk (the full copy, `size × 1.1 + 5 GiB`, as before), and the
+  boot on a clone stops the test when Docker's free space falls under the
+  5 GiB reserve, read every 5 seconds.
+
 ### Removed
 
 - **The way back to the image's own clone.** The series' cards no longer
@@ -47,11 +62,22 @@ rebuild, as before.
 - A head that cannot be read says the repository is downloaded again,
   rather than that the image is built without its cache.
 
+### Fixed
+
+- The boot test and the daily sweep of a killed run's leftovers remove the
+  test's containers with `docker rm -fv`, which takes the anonymous volumes
+  PostgreSQL 18's image declares and never a named one. The disk watch of an
+  instant copy says that Docker's free space fell under the reserve during
+  the test, not what made it fall.
+
 ### Documentation
 
 - `docs/architecture.md` and RB-32 say there is no way back to the
   image's clone, what the update does with the parameter, and how to roll
   core back.
+- `docs/architecture.md` (Safe rebuild) and the instances guide (The boot
+  test) describe the two copies, `incubacloud.boot_test_copy`, the disk
+  floor and the disk watch.
 
 ### Migration
 
