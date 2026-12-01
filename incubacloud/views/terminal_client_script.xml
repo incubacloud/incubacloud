@@ -289,7 +289,11 @@
                 }
 
                 if (result.error) {
-                    polling = false;
+                    // The shell never started (SSH refused: a server just
+                    // restored, QA) or died: its session ends on the
+                    // server too, or the next console on this host is
+                    // refused as one still open until the routes' GC.
+                    closeSession();
                     setBadge('error', 'Error');
                     statusText.textContent = 'Error: ' + result.error + lostInputNote();
                 } else if (result.closed) {
