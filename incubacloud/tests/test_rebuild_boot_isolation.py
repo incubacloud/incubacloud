@@ -109,13 +109,13 @@ class TestRebuildBootTestIsolation(BaseCase):
             self.block.index("ic_boot_restore() {"):
             self.block.index("trap ic_boot_restore EXIT")
         ]
-        self.assertIn('docker rm -f "$odoo_container"', restore)
-        self.assertIn('docker rm -f "$pg_container"', restore)
+        self.assertIn('docker rm -fv "$odoo_container"', restore)
+        self.assertIn('docker rm -fv "$pg_container"', restore)
         self.assertIn('docker network rm "$boot_net"', restore)
         # The copy and its volume (#91), the volume after what mounts it.
-        self.assertIn('docker rm -f "$copy_container"', restore)
+        self.assertIn('docker rm -fv "$copy_container"', restore)
         self.assertLess(
-            restore.index('docker rm -f "$pg_container"'),
+            restore.index('docker rm -fv "$pg_container"'),
             restore.index('docker volume rm "$boot_volume"'),
         )
 

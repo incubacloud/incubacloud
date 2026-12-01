@@ -237,7 +237,7 @@ YAML
     [[ "$calls" == *'click-odoo-update --database "$0"'* ]]
     [[ "$calls" == *"exit 1 prod"* ]]
     # cleanup removed the throwaway PG
-    [[ "$calls" == *"rm -f ic_boot_pg_42"* ]]
+    [[ "$calls" == *"rm -fv ic_boot_pg_42"* ]]
 }
 
 @test "boot-test starts the throwaway PG with archiving and autovacuum off, whatever the copy carries" {
@@ -250,6 +250,21 @@ YAML
         [ "$status" -eq 0 ]
         calls="$(cat "$CALLS")"
         [[ "$calls" == *"--name ic_boot_pg_42 "*"--entrypoint postgres ghcr.io/tecnativa/postgres-autoconf:${v}-alpine -D /var/lib/postgresql/data -c archive_mode=off -c autovacuum=off"* ]]
+    done
+}
+
+@test "boot-test removes its containers with their anonymous volumes, on both copies" {
+    # PostgreSQL 18's image declares a VOLUME at /var/lib/postgresql: each
+    # throwaway PG and each pg_basebackup got an anonymous volume, left
+    # behind by a removal without -v (phase D of #91, 1-dec-2026).
+    for reflink in "" 1; do
+        : > "$CALLS"
+        STUB_REFLINK="$reflink" run bash "$SCRIPT" boot-test "$DIR" 42 myproj odoo 18 prod
+        [ "$status" -eq 0 ]
+        run grep -c '^docker rm -fv .*ic_boot_\(copy\|pg\|odoo\)_42' "$CALLS"
+        [ "$output" -ge 3 ]
+        run grep -E '^docker rm (-f )?[^-]*ic_boot_' "$CALLS"
+        [ "$status" -eq 1 ]
     done
 }
 
@@ -481,7 +496,7 @@ STUB
     [ -n "$cut" ]
     [ -n "$(sed -n "${cut}"',$p' "$CALLS" | grep -F "/var/lib/postgresql/data finish ")" ]
     ended="$(line_after "$cut" "application_name = 'ic_boot_copy_42'")"
-    gone="$(line_after "$cut" "rm -f ic_boot_copy_42 ic_boot_pg_42")"
+    gone="$(line_after "$cut" "rm -fv ic_boot_copy_42 ic_boot_pg_42")"
     basebackup="$(line_of "--entrypoint pg_basebackup")"
     [ -n "$ended" ]
     [ -n "$gone" ]
@@ -509,7 +524,7 @@ STUB
     calls="$(cat "$CALLS")"
     # Its container gone before the test's own starts on the full copy.
     check="$(line_of "run -d --name ic_boot_pg_42 --network none")"
-    gone="$(grep -n 'rm -f ic_boot_copy_42 ic_boot_pg_42' "$CALLS" | tail -1 | cut -d: -f1)"
+    gone="$(grep -n 'rm -fv ic_boot_copy_42 ic_boot_pg_42' "$CALLS" | tail -1 | cut -d: -f1)"
     boot_pg="$(line_of "run -d --name ic_boot_pg_42 --network ic_boot_42")"
     [ "$check" -lt "$gone" ]
     [ "$gone" -lt "$boot_pg" ]
@@ -522,7 +537,7 @@ STUB
     [[ "$output" == *"boot test stopped: The instant copy of the database grew while the new image booted, until Docker's disk had 4.0 GiB free, less than the 5.0 GiB the server's other instances keep. Nothing was changed."* ]]
     calls="$(cat "$CALLS")"
     [[ "$calls" == *"exec ic_boot_pg_42 df -Pk /var/lib/postgresql/data"* ]]
-    [[ "$calls" == *"rm -f ic_boot_odoo_42"* ]]
+    [[ "$calls" == *"rm -fv ic_boot_odoo_42"* ]]
     [[ "$calls" == *"volume rm ic_boot_42"* ]]
     [[ "$calls" == *"compose start db odoo smtp"* ]]
 }
@@ -550,7 +565,7 @@ STUB
     calls="$(cat "$CALLS")"
     clone="$(line_of "/var/lib/postgresql/data copy")"
     ended="$(grep -nF "application_name = 'ic_boot_copy_42'" "$CALLS" | tail -1 | cut -d: -f1)"
-    copy_rm="$(grep -n 'rm -f ic_boot_copy_42$' "$CALLS" | tail -1 | cut -d: -f1)"
+    copy_rm="$(grep -n 'rm -fv ic_boot_copy_42$' "$CALLS" | tail -1 | cut -d: -f1)"
     [ -n "$ended" ]
     [ "$ended" -gt "$clone" ]
     [ "$ended" -lt "$copy_rm" ]
@@ -749,7 +764,7 @@ STUB
     [ "$status" -eq 0 ]
     calls="$(cat "$CALLS")"
     # The last of each: the pre-cleanup removes them too, before creating.
-    last_rm_odoo="$(printf '%s\n' "$calls" | grep -n 'rm -f ic_boot_odoo_42$' | tail -1 | cut -d: -f1)"
+    last_rm_odoo="$(printf '%s\n' "$calls" | grep -n 'rm -fv ic_boot_odoo_42$' | tail -1 | cut -d: -f1)"
     last_net_rm="$(printf '%s\n' "$calls" | grep -n 'network rm ic_boot_42' | tail -1 | cut -d: -f1)"
     wait_line="$(printf '%s\n' "$calls" | grep -n '^docker wait ic_boot_odoo_42' | head -1 | cut -d: -f1)"
     [ -n "$last_rm_odoo" ] && [ -n "$last_net_rm" ] && [ -n "$wait_line" ]
@@ -790,7 +805,7 @@ STUB
     calls="$(cat "$CALLS")"
     [[ "$calls" != *"click-odoo-update"* ]]
     [[ "$calls" == *"compose start db odoo smtp"* ]]
-    [[ "$calls" == *"rm -f ic_boot_pg_42"* ]]
+    [[ "$calls" == *"rm -fv ic_boot_pg_42"* ]]
 }
 
 @test "boot-test readies the volume for postgres from a container, never on the host" {
@@ -821,7 +836,7 @@ STUB
     run bash "$SCRIPT" boot-test "$DIR" 42 myproj odoo 17 prod
     calls="$(cat "$CALLS")"
     basebackup_line="$(printf '%s\n' "$calls" | grep -n 'pg_basebackup' | head -1 | cut -d: -f1)"
-    copy_rm_line="$(printf '%s\n' "$calls" | grep -n 'rm -f ic_boot_copy_42' | head -1 | cut -d: -f1)"
+    copy_rm_line="$(printf '%s\n' "$calls" | grep -n 'rm -fv ic_boot_copy_42' | head -1 | cut -d: -f1)"
     volume_rm_line="$(printf '%s\n' "$calls" | grep -n 'volume rm ic_boot_42' | head -1 | cut -d: -f1)"
     create_line="$(printf '%s\n' "$calls" | grep -n 'volume create ic_boot_42' | head -1 | cut -d: -f1)"
     [ "$copy_rm_line" -lt "$volume_rm_line" ]
@@ -917,7 +932,7 @@ STUB
     calls="$(cat "$CALLS")"
     drop_line="$(printf '%s\n' "$calls" | grep -nF 'grep -vxF' | head -1 | cut -d: -f1)"
     volume_rm_line="$(printf '%s\n' "$calls" | grep -n 'volume rm ic_boot_42' | tail -1 | cut -d: -f1)"
-    copy_rm_line="$(printf '%s\n' "$calls" | grep -n 'rm -f ic_boot_copy_42' | tail -1 | cut -d: -f1)"
+    copy_rm_line="$(printf '%s\n' "$calls" | grep -n 'rm -fv ic_boot_copy_42' | tail -1 | cut -d: -f1)"
     basebackup_line="$(printf '%s\n' "$calls" | grep -n 'pg_basebackup' | head -1 | cut -d: -f1)"
     [ -n "$drop_line" ] && [ -n "$volume_rm_line" ] && [ -n "$copy_rm_line" ]
     [ "$drop_line" -gt "$basebackup_line" ]
@@ -1012,7 +1027,7 @@ case "$*" in
             [ "$prev" != --name ] || : > "$TMP/state/container.$arg"
             prev="$arg"
         done ;;
-    "rm -f "*)
+    "rm -fv "*)
         shift 2
         for name; do rm -f "$TMP/state/container.$name"; done ;;
     "volume create "*)    : > "$TMP/state/volume.$3" ;;
@@ -1104,7 +1119,7 @@ STUB
     calls="$(cat "$CALLS")"
     [[ "$calls" == *"timeout --kill-after=60 3610 docker run --name ic_boot_copy_42"* ]]
     [[ "$calls" != *"click-odoo-update"* ]]
-    [[ "$calls" == *"rm -f ic_boot_copy_42"* ]]
+    [[ "$calls" == *"rm -fv ic_boot_copy_42"* ]]
     [[ "$calls" == *"volume rm ic_boot_42"* ]]
     [[ "$calls" == *"compose start db odoo smtp"* ]]
 }
@@ -1141,7 +1156,7 @@ STUB
     calls="$(cat "$CALLS")"
     # Read before the container goes, and the rule out before both.
     inspect_line="$(printf '%s\n' "$calls" | grep -n 'State.OOMKilled' | head -1 | cut -d: -f1)"
-    copy_rm_line="$(printf '%s\n' "$calls" | grep -n 'rm -f ic_boot_copy_42' | tail -1 | cut -d: -f1)"
+    copy_rm_line="$(printf '%s\n' "$calls" | grep -n 'rm -fv ic_boot_copy_42' | tail -1 | cut -d: -f1)"
     drop_line="$(printf '%s\n' "$calls" | grep -nF 'grep -vxF' | head -1 | cut -d: -f1)"
     [ -n "$inspect_line" ] && [ -n "$drop_line" ]
     [ "$drop_line" -lt "$inspect_line" ]
@@ -1192,7 +1207,7 @@ STUB
     run bash "$SCRIPT" boot-test "$DIR" 42 myproj odoo 17 prod
     [ "$status" -eq 1 ]
     # Cleanup still ran despite the failure.
-    [[ "$(cat "$CALLS")" == *"rm -f ic_boot_pg_42"* ]]
+    [[ "$(cat "$CALLS")" == *"rm -fv ic_boot_pg_42"* ]]
 }
 
 @test "boot-test reports the boot container's own exit code" {
@@ -1475,7 +1490,7 @@ STUB
     [[ "$calls" != *"network connect"* ]]
     [[ "$calls" == *'click-odoo-update --database "$0"'* ]]
     # The clean-up is the same: the containers go, the services come back.
-    [[ "$calls" == *"rm -f ic_boot_pg_42"* ]]
+    [[ "$calls" == *"rm -fv ic_boot_pg_42"* ]]
     [[ "$calls" == *"compose start db gatekeeper odoo smtp"* ]]
 }
 

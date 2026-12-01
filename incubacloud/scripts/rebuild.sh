@@ -398,9 +398,14 @@ case "$op" in
             if [ -n "$backup_pid" ]; then
                 ic_boot_backup_end
             fi
-            _apart docker rm -f "$copy_container" 2>/dev/null || true
-            _apart docker rm -f "$odoo_container" 2>/dev/null || true
-            _apart docker rm -f "$pg_container" 2>/dev/null || true
+            # ``-v`` on every container of the test: the image of
+            # PostgreSQL 18 declares a VOLUME at /var/lib/postgresql, so each
+            # throwaway PG and each pg_basebackup got an anonymous volume
+            # that ``rm -f`` left behind, two or three a test (phase D of
+            # #91, 1-dec-2026). It takes those, never a named volume.
+            _apart docker rm -fv "$copy_container" 2>/dev/null || true
+            _apart docker rm -fv "$odoo_container" 2>/dev/null || true
+            _apart docker rm -fv "$pg_container" 2>/dev/null || true
             _apart docker network rm "$boot_net" 2>/dev/null || true
             # After the containers that mount it.
             _apart docker volume rm "$boot_volume" >/dev/null 2>&1 || true
@@ -595,7 +600,7 @@ case "$op" in
         ic_boot_reflink_fail() {
             reflink_why="$1"
             ic_boot_backup_end
-            docker rm -f "$copy_container" "$pg_container" >/dev/null 2>&1 || true
+            docker rm -fv "$copy_container" "$pg_container" >/dev/null 2>&1 || true
         }
         # ic_boot_reflink: take the instant copy into the volume (plan §3,
         # phase 1, and Fable's review of 30-nov-2026). A non-exclusive base
@@ -697,7 +702,7 @@ case "$op" in
             # Stopped cleanly, so the throwaway PG of the test starts on it
             # at once and wherever the test needs it.
             docker stop -t 60 "$pg_container" >/dev/null 2>&1 || true
-            docker rm -f "$pg_container" >/dev/null 2>&1 || true
+            docker rm -fv "$pg_container" >/dev/null 2>&1 || true
             ic_log "boot test: the clone opened, consistent, in ${waited} s"
         }
 
@@ -709,7 +714,7 @@ case "$op" in
         # the same name that did not would hold the WAL for good); and the
         # copy releases before 1.0.228 made inside the database's own
         # container, the size of the database.
-        docker rm -f "$copy_container" "$odoo_container" "$pg_container" 2>/dev/null || true
+        docker rm -fv "$copy_container" "$odoo_container" "$pg_container" 2>/dev/null || true
         docker network rm "$boot_net" 2>/dev/null || true
         docker volume rm "$boot_volume" >/dev/null 2>&1 || true
         ic_boot_backup_end
@@ -860,7 +865,7 @@ esac'
             if [ "$copy_rc" -eq 137 ]; then
                 copy_oom="$(docker inspect -f '{{.State.OOMKilled}}' "$copy_container" 2>/dev/null || true)"
             fi
-            docker rm -f "$copy_container" >/dev/null 2>&1 || true
+            docker rm -fv "$copy_container" >/dev/null 2>&1 || true
             # 137 is a KILL: timeout's own once the budget and its minute more
             # ran out, the kernel's out of memory, or someone removing the
             # container. Docker says the second; the time spent, the first.
