@@ -228,10 +228,31 @@ database, boots the new image on the copy and updates the copy's modules. If
 that fails, the rebuild stops and the instance keeps its previous image and
 its database as they were.
 
-The copy is a full one, made with `pg_basebackup` into a Docker volume on the
-server's disk, so it needs room and time. Before copying, the rebuild measures
-the database and the free space of Docker's disk, and the job's log says what
-it found, for example:
+The copy goes into a Docker volume on the server's disk, and it is made in one
+of two ways. When the Docker volumes live on a filesystem that can clone files
+(XFS with `reflink=1`, or Btrfs), the copy is an instant clone inside a base
+backup: it takes seconds and no room when it is made, whatever the database's
+size. Anywhere else, for example ext4, it is a full copy made with
+`pg_basebackup`, which needs the room and the time. The job's log says which
+one ran and why:
+
+```text
+boot test: copy mode reflink: Docker's disk cloned the database's PG_VERSION
+into the copy's volume
+```
+
+If the clone fails at any point, the rebuild takes the full copy instead and the
+log says what failed: the clone never fails a rebuild the full copy would pass.
+PostgreSQL 9.6 always takes the full copy. The clone needs PostgreSQL 10 or
+later with `max_replication_slots` above 0 and `wal_level` at `replica` or
+higher, which are the defaults.
+
+The system parameter `incubacloud.boot_test_copy` (Settings → Technical →
+System Parameters, in developer mode) chooses the copy. `auto`, the default,
+clones where it can; `full` always makes the full copy.
+
+Before copying, the rebuild measures the database and the free space of Docker's
+disk, and the job's log says what it found, for example, on a full copy:
 
 ```text
 boot test: the database takes 50.0 GiB, Docker's disk has 100.0 GiB free and
@@ -239,17 +260,23 @@ the test needs 60.0 GiB; the copy should take about 6 min, and the test has
 69 min
 ```
 
-- **Disk.** The test needs the database's size, a tenth more for what the
-  update writes, and 5 GiB left free for the server's other instances. With
-  less free space the rebuild stops before copying anything, says how much is
-  missing and changes nothing.
-- **Time.** The estimate assumes 150 MB/s; a server with a local disk usually
-  copies at about twice that, and the log gives the real speed once the copy
-  ends. On ext4, count about 30 minutes for every 500 GB. The test has an hour
+- **Disk.** A full copy needs the database's size, a tenth more for what the
+  update writes (`size × 1.1`), and 5 GiB left free for the server's other
+  instances. A clone needs `size × 0.2 + 5 GiB`: it shares its blocks with
+  production, and grows by what is rewritten while the test runs, which is
+  mostly production's own writes (copy-on-write). With less free space the
+  rebuild stops before copying anything, says how much is missing and changes
+  nothing. While the new image boots on a clone, the rebuild reads Docker's
+  free space every 5 seconds and stops the test if it falls under the 5 GiB,
+  so a busy production cannot fill the disk.
+- **Time.** A clone takes seconds. For a full copy the estimate assumes
+  150 MB/s; a server with a local disk usually copies at about twice that, and
+  the log gives the real speed once the copy ends. On ext4, count about 30
+  minutes for every 500 GB. The test has an hour
   plus the copy at 100 MB/s, and at most six hours: past that the rebuild stops
   before copying and says so.
 
-For a database too large to copy in reasonable time, turn off **Test the new
+For a database too large to copy in reasonable time on a server without clones, turn off **Test the new
 image before applying it**. The rebuild then applies the new image and the
 module update straight to the instance, says so first in its result and leaves
 a warning in Alerts. Turn it back on and the next rebuild that passes the test
