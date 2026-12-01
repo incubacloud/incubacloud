@@ -349,6 +349,27 @@ class TestWhatReachesTheStack(_PitrCase):
         self.assertEqual(self.inst._teardown_pre_steps("~/pp/pitr-inst", True), [])
 
 
+class TestPitrCredentialFiles(_PitrCase):
+    """The destination's new keys reach the agent as they reach duplicity."""
+
+    def test_off_only_backup_env_and_the_backup_service(self):
+        self.assertEqual(list(self.inst._backup_credential_files()), [".docker/backup.env"])
+        self.assertEqual(self.inst._backup_credential_services(), ("backup",))
+
+    def test_on_the_agent_s_environment_and_the_agent(self):
+        self.inst.pitr_enabled = True
+        files = self.inst._backup_credential_files()
+        self.assertEqual(sorted(files), [".docker/backup.env", ".docker/pitr.env"])
+        self.assertEqual(files[".docker/pitr.env"], self.inst._pitr_env())
+        self.assertIn("AWS_SECRET_ACCESS_KEY=SK\n", files[".docker/pitr.env"])
+        self.assertEqual(self.inst._backup_credential_services(), ("backup", "pitr"))
+
+    def test_switched_off_with_an_archive_the_file_for_the_purge_not_the_agent(self):
+        self.inst.write({"pitr_enabled": False, "pitr_cluster_id": "77"})
+        self.assertIn(".docker/pitr.env", self.inst._backup_credential_files())
+        self.assertEqual(self.inst._backup_credential_services(), ("backup",))
+
+
 class TestDeletingPurgesTheArchive(_PitrCase):
     """Deleting the instance leaves nothing of its archive in the bucket.
 

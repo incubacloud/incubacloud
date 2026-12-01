@@ -57,6 +57,10 @@ PURGE_ALERT_BY_EXIT = {
 #: the host (2026-09-29: nine stacks left running).
 PURGE_EXIT_ALREADY_EMPTY = 10
 
+#: The storage rejected the credentials the server holds: ``on_failure``
+#: sends the panel's (``_resend_backup_credentials``).
+PURGE_EXIT_UNAUTHORIZED = 21
+
 #: Label of the archive step, for the same reason as ``PURGE_LABEL``.
 ARCHIVE_LABEL = "Take the archive copy"
 
@@ -503,6 +507,46 @@ class DeleteInstanceExecutor(HostBuildLockMixin, AbstractSSHExecutor):
             # back to 'deployed' rather than stuck in 'deleting'.
             if inst.state == "deleting":
                 inst._transition("deployed")
+            if self._step_exit_status(results, PURGE_LABEL) == PURGE_EXIT_UNAUTHORIZED:
+                self._resend_backup_credentials(inst)
+
+    def _resend_backup_credentials(self, inst):
+        """Queue the panel's backup keys for the server the purge was refused on.
+
+        The storage refused the keys the server holds: a managed
+        destination's, revoked by a non-payment and issued again since,
+        reach a server only with a build or ``apply_backup_credentials``.
+        That job goes to the head of the instance's queue, past the hold
+        of this failure, so the delete asked again purges with the
+        panel's keys. Never for an SFTP destination, whose keys go with a
+        rebuild, and never at the cost of the hook: a job that cannot be
+        queued is written to the log.
+
+        Called from :meth:`on_failure` only, on its durable cursor.
+
+        :param inst: the ``cloud.instance`` the delete failed on
+        """
+        backend = inst.effective_backup_backend
+        if not backend or backend.sudo().backend_type == "sftp":
+            return
+        try:
+            with self.env.cr.savepoint():
+                self.env["cloud.job"].sudo().enqueue(
+                    inst.host_id.id, inst.id, "apply_backup_credentials",
+                    bypass_running_check=True,
+                )
+        except Exception as exc:  # noqa: BLE001 — the failure is reported above
+            _logger.warning(
+                "delete of %s: apply_backup_credentials not queued",
+                inst.name, exc_info=True,
+            )
+            self._sys(f"⚠ The panel's backup keys were not sent again: {exc}")
+            return
+        self._sys(
+            "The storage refused the keys this server holds: the panel's "
+            "are sent to it first. Delete the instance again once that job "
+            "is done."
+        )
 
     async def on_abort(self, exc):
         """Close a run that ended before its steps, by the instance's state.

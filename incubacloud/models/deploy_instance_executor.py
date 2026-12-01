@@ -28,11 +28,10 @@ from ..restore_space import in_gib
 from ._backup_dst import (
     breaks_line,
     compose_env_breaks,
-    compose_env_line,
     compose_safe,
     image_tag_is_valid,
 )
-from ._backup_retention import TEMPLATE_BACKUP_RETENTION, valid_backup_retention
+from ._backup_retention import TEMPLATE_BACKUP_RETENTION
 from ._git_urls import clone_url_with_credential, parse_provider_repo_url
 from ._odoo_versions import (
     VERSIONS,
@@ -906,98 +905,24 @@ class DeployInstanceExecutor(
     def _backup_env_content(self):
         """Generate .docker/backup.env content, or None if no backup backend.
 
+        Thin delegator to :meth:`cloud.instance._backup_env_content`, which
+        ``apply_backup_credentials`` writes from too.
+
         :raises ValueError: when compose would not read a value as it is
             written (``compose_env_line``), before anything reaches the
             host
         """
-        if not self._backup_enabled():
-            return None
-        inst = self._inst()
-        # sudo: executor is trusted; secret fields are restricted to managers.
-        bb = inst.effective_backup_backend.sudo()
-        keys = bb._secrets_for_server(inst)
-        # Each line through ``compose_env_line``: the backup service reads
-        # this file as its ``env_file``, where a line break, or a value
-        # that opens with a quote, would start a variable of its own.
-        lines = []
-        if bb.backend_type == "sftp":
-            # The image without ``-s3`` has ``--metadata-sync-mode partial``
-            # only: without a weekly full the chain would grow for good
-            # when nobody deletes. No ``--file-prefix-*``: they carry the
-            # container's hostname, which follows the instance's domain,
-            # and a renamed domain would lose sight of its chain. The key
-            # files travel apart (``cloud.instance._backup_sftp_files``).
-            lines.append(
-                "OPTIONS_EXTRA=--metadata-sync-mode partial --full-if-older-than 1W"
-            )
-            if bb.sftp_auth_method == "password":
-                # What duplicity 3.0.5.1 logs in with (``Backend.get_password``,
-                # which its paramiko backend calls; ``FTP_PASSWORD`` is the
-                # deprecated name), and the purges with it
-                # (``lib/purge_prefix.sh``). The template's own
-                # ``backup_backend_password`` answer stays empty: the answers
-                # are kept in the configuration snapshot.
-                lines.append(
-                    compose_env_line("BACKEND_PASSWORD", keys.sftp_password)
-                )
-        elif keys.access_key_id:
-            lines.append(compose_env_line("AWS_ACCESS_KEY_ID", keys.access_key_id))
-        if bb.backend_type == "s3":
-            if keys.secret_access_key:
-                lines.append(
-                    compose_env_line("AWS_SECRET_ACCESS_KEY", keys.secret_access_key)
-                )
-            if keys.endpoint_url:
-                lines.append(compose_env_line("AWS_ENDPOINT_URL", keys.endpoint_url))
-            # boto3's own variable; empty, it resolves the region itself.
-            if bb.s3_region:
-                lines.append(compose_env_line("AWS_DEFAULT_REGION", bb.s3_region))
-        lines.append(compose_env_line("PASSPHRASE", keys.passphrase))
-        # What applies is the override's (``_backup_deletion_job``): the
-        # template's own ``JOB_800_WHAT`` sits in the service's
-        # ``environment:``, which wins over this file. The line stays so
-        # the file states the retention the instance runs with. Built from
-        # a retention ``valid_backup_retention`` holds, so its one ``$`` is
-        # ``$DST``'s, written ``$$`` as in the override: compose would
-        # expand it here.
-        job = self._backup_deletion_job()
-        if job and self._backup_retention() != TEMPLATE_BACKUP_RETENTION:
-            lines.append("JOB_800_WHAT=" + job.replace("$", "$$"))
-        return "\n".join(lines) + "\n"
+        return self._inst()._backup_env_content()
 
     def _backup_deletion_job(self):
         """Return the backup container's ``JOB_800_WHAT`` command, or None.
 
-        Only when the daily duplicity cron owns the retention
-        (``retention_owner == "cron"``, the template's ``backup_deletion``).
-        The template then renders ``JOB_800_WHAT`` with ``3M`` in the
-        service's ``environment:``, which wins over ``.docker/backup.env``,
-        so a retention set in the panel only applies from the override
-        (:meth:`_resource_override_content`), which wins over the template
-        (14-nov-2026: a 7D or 1Y destination kept three months). Under
-        ``lifecycle`` the bucket deletes and under ``none`` nobody does:
-        no command.
+        Thin delegator to :meth:`cloud.instance._backup_deletion_job`,
+        which :meth:`_backup_env_content` reads too.
 
-        The container's job runner starts the command through a shell, so
-        a retention that is not ``valid_backup_retention`` (``1m``, which
-        duplicity reads as one minute, or ``7D; …``) gives no command
-        either: the template's ``3M`` stays, which keeps more rather than
-        less, and :meth:`_resource_override_content` says so in the log.
-        Never an exception: a rebuild that fails here would hold the
-        rollout of the whole fleet.
-
-        :return: the duplicity command, with ``$DST`` as the container
-            expands it, or None
         :rtype: str
         """
-        if not self._backup_enabled():
-            return None
-        if self._inst().effective_backup_backend.retention_owner != "cron":
-            return None
-        retention = self._backup_retention()
-        if not valid_backup_retention(retention):
-            return None
-        return f"dup --force remove-older-than {retention} $DST"
+        return self._inst()._backup_deletion_job()
 
     def _log_backup_retention(self, deletion_job):
         """Say in the job's log which retention the backup cleanup applies.

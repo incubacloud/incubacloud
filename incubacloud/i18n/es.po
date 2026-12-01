@@ -2697,6 +2697,11 @@ msgid "Apply & Resolve"
 msgstr "Aplicar y resolver"
 
 #. module: incubacloud
+#: model:cloud.job.type,name:incubacloud.apply_backup_credentials
+msgid "Apply Backup Credentials"
+msgstr "Aplicar las credenciales de copias"
+
+#. module: incubacloud
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_job_type__apply_to
 msgid "Apply To"
 msgstr "Aplicar a"
@@ -20063,6 +20068,18 @@ msgstr "Funcionando"
 #: code:addons/incubacloud/static/src/components/settings/settings.js:0
 msgid "Working, certificate valid until %s"
 msgstr "Funciona, certificado válido hasta %s"
+
+#. module: incubacloud
+#: model:cloud.job.type,description:incubacloud.apply_backup_credentials
+msgid ""
+"Writes the backup destination's keys where the instance's backups read them "
+"and recreates the backup services that run, without a rebuild. Queued when "
+"a managed destination's keys are issued again."
+msgstr ""
+"Escribe las claves del destino de copias donde las leen las copias de la "
+"instancia y vuelve a crear los servicios de copias que están en marcha, sin "
+"reconstruir. Se encola cuando se emiten de nuevo las claves de un destino "
+"gestionado."
 
 #. module: incubacloud
 #: model:cloud.job.type,description:incubacloud.push_edge_guard

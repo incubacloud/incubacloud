@@ -1620,6 +1620,9 @@ class CloudJob(models.Model):
         # Writes the password of the instance's admin user, when it is
         # still Odoo's default; only the platform's sweep queues it.
         "check_admin_password": "group_cloud_manager",
+        # Writes the backup destination's keys on the instance's server;
+        # only the platform queues it, with ``sudo``.
+        "apply_backup_credentials": "group_cloud_manager",
         "sync_metrics_accounts": "group_cloud_manager",
         # Both deploy containers on the host — cAdvisor runs privileged
         # with the root filesystem mounted, and the central brings up a
@@ -2142,11 +2145,15 @@ class CloudJob(models.Model):
         default password (17-nov-2026): a failure that holds the queue
         for days must not keep that password in service meanwhile. Its
         executor skips an instance that does not run.
+        ``apply_backup_credentials`` writes the backup destination's keys
+        and recreates the backup services, nothing a build or a delete
+        is about: a delete held by the purge the revoked keys failed
+        (exit 21) would otherwise wait for it, and fail again (1-dec-2026).
 
         :return: job type codes
         :rtype: set
         """
-        return {"check_admin_password"}
+        return {"check_admin_password", "apply_backup_credentials"}
 
     @api.model
     def _supersedes_hold(self, first, holding_jobs):
