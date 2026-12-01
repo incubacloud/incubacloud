@@ -92,6 +92,8 @@ HOOK_HELPERS = {
     "_check_backup_freshness": "raises or closes backup_stale after a "
                                "successful listing",
     "_alert_on_purge_failure": "alerts on a failed teardown",
+    "_resend_backup_credentials": "queues the panel's backup keys after a "
+                                  "purge the storage refused them for",
     "_stamp_core_commit": "stamps the core release a run shipped",
     "_stamp_tenant_module_commit": "stamps the tenant module a run shipped",
     "_record_rehome": "warns when a moved panel kept its old host admitted",

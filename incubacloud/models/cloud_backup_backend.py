@@ -92,7 +92,7 @@ _SFTP_OPERATION_TIMEOUT = 60
 BackupServerSecrets = namedtuple(
     "BackupServerSecrets",
     "access_key_id secret_access_key endpoint_url passphrase "
-    "sftp_private_key sftp_known_hosts",
+    "sftp_private_key sftp_known_hosts sftp_password",
 )
 
 
@@ -1564,14 +1564,15 @@ class CloudBackupBackend(models.Model):
         Refused for what a module refuses (``_check_secrets_recipient``).
 
         :param instance: the ``cloud.instance`` whose server is given them
-        :return: the S3 keys and endpoint, the passphrase and the SFTP key
-            files, each ``""`` when the destination has none, all of them
+        :return: the S3 keys and endpoint, the passphrase, the SFTP key
+            files and the SFTP password, each ``""`` when the destination
+            has none or it cannot be read, all of them
             on an empty recordset (no destination: nothing to give)
         :rtype: BackupServerSecrets
         :raise UserError: when the destination may not reach that server
         """
         if not self:
-            return BackupServerSecrets("", "", "", "", "", "")
+            return BackupServerSecrets("", "", "", "", "", "", "")
         self.ensure_one()
         # sudo: the secret fields are restricted to managers; the callers
         # are the platform's builds and purges.
@@ -1583,6 +1584,10 @@ class CloudBackupBackend(models.Model):
             # Unreadable (another Fernet key): the SFTP callers refuse an
             # empty key in their own words.
             sftp_key = ""
+        try:
+            sftp_password = backend.sftp_password or ""
+        except ValueError:
+            sftp_password = ""
         return BackupServerSecrets(
             access_key_id=backend.s3_access_key_id or "",
             secret_access_key=backend.s3_secret_access_key or "",
@@ -1590,6 +1595,7 @@ class CloudBackupBackend(models.Model):
             passphrase=backend.passphrase or "",
             sftp_private_key=sftp_key,
             sftp_known_hosts=backend.sftp_known_hosts or "",
+            sftp_password=sftp_password,
         )
 
     def _check_secrets_recipient(self, instance):
@@ -1602,6 +1608,51 @@ class CloudBackupBackend(models.Model):
         :raise UserError: when it may not
         """
         self.ensure_one()
+
+    def _apply_credentials_to_instances(self, instances=None):
+        """Queue ``apply_backup_credentials`` where this destination's keys run.
+
+        For a destination whose keys changed outside a build: a managed
+        one's keys issued again after a non-payment. Every deployed
+        instance among *instances* that backs up here, with a server and
+        credential files to write, gets the job, each in a savepoint of
+        its own, as the platform: a queue that refuses one (full) does not
+        keep the others from theirs. The job collapses onto one already
+        waiting. An SFTP destination's keys go with a rebuild: none.
+
+        :param instances: the ``cloud.instance`` records to consider;
+            every deployed one when None
+        :return: the instances whose job could not be queued
+        :rtype: cloud.instance
+        """
+        self.ensure_one()
+        Instance = self.env["cloud.instance"].sudo()
+        if self.backend_type == "sftp":
+            return Instance
+        if instances is None:
+            instances = Instance.search([("state", "=", "deployed")])
+        failed = Instance
+        Job = self.env["cloud.job"].sudo()
+        for inst in instances.sudo():
+            if (
+                inst.state != "deployed"
+                or not inst.host_id
+                or inst.effective_backup_backend != self
+                or not inst._backup_credential_services()
+            ):
+                continue
+            try:
+                with self.env.cr.savepoint():
+                    Job.enqueue(
+                        inst.host_id.id, inst.id, "apply_backup_credentials",
+                    )
+            except Exception:  # noqa: BLE001 — the others still get theirs
+                _logger.warning(
+                    "backup destination %s: apply_backup_credentials not "
+                    "queued for instance %s", self.id, inst.id, exc_info=True,
+                )
+                failed |= inst
+        return failed
 
     # ── Effective alert threshold ──────────────────────────────────────────
 

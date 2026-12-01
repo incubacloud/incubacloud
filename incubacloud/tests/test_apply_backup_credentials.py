@@ -1,0 +1,334 @@
+"""A destination's new keys reach the servers without a rebuild.
+
+A managed destination's keys are revoked when its tenant does not pay and
+minted again when it does; ``backup.env`` was only written by a deploy or
+a rebuild, so the backups kept failing with the revoked keys, and so did
+the purge of a delete (1-dec-2026). ``apply_backup_credentials`` writes
+the files alone and recreates their running readers; the destination
+queues it for its instances, and a delete whose purge the storage refused
+the keys for queues it before being asked again.
+"""
+import asyncio
+import shlex
+from unittest.mock import patch
+
+from odoo.tests.common import TransactionCase
+
+from ..models.abstract_executor import COMPOSE_OP_EXIT_UNAPPLIED, JobRefused
+from ..models.apply_backup_credentials_executor import (
+    APPLY_LABEL,
+    ApplyBackupCredentialsExecutor,
+)
+from ..models.delete_instance_executor import PURGE_LABEL, DeleteInstanceExecutor
+
+
+class _CredentialsCase(TransactionCase):
+
+    def setUp(self):
+        super().setUp()
+        self.env["ir.config_parameter"].sudo().set_param(
+            "incubacloud.backup_backend_id", "0",
+        )
+        self.host = self.env["cloud.host"].create({
+            "name": "keys-host", "ip_address": "192.0.2.141", "user": "ubuntu",
+            "wildcard_domain": "keys141.example.com",
+        })
+        self.backend = self.env["cloud.backup.backend"].create({
+            "name": "keys-r2", "backend_type": "s3", "s3_bucket": "keys-bucket",
+            "s3_endpoint_url": "https://r2.example.net",
+            "s3_access_key_id": "AKOLD", "s3_secret_access_key": "sk-old",
+            "passphrase": "pp-keys",
+        })
+        self.instance = self._instance("keysinst")
+
+    def _instance(self, name, backend=None, state="deployed", host=None):
+        """Create a production, in a project of its own, backing up to *backend*.
+
+        :param str name: the instance's name
+        :param backend: its ``cloud.backup.backend``, this case's by default
+        :param str state: its lifecycle state
+        :param host: its ``cloud.host``, this case's by default; an empty
+            recordset for none
+        :rtype: cloud.instance
+        """
+        project = self.env["cloud.project"].create({
+            "name": f"Keys {name}", "remote_folder": name,
+        })
+        return self.env["cloud.instance"].create({
+            "name": name, "project_id": project.id,
+            "environment": "production",
+            "host_id": (self.host if host is None else host).id,
+            "backup_backend_id": (backend or self.backend).id,
+            "state": state,
+        })
+
+    def _job(self, code, instance=None):
+        """Create a ``cloud.job`` of *code* on *instance*.
+
+        :rtype: cloud.job
+        """
+        job_type = self.env["cloud.job.type"].search([("code", "=", code)], limit=1)
+        return self.env["cloud.job"].create({
+            "name": f"keys {code}", "host_id": self.host.id,
+            "instance_id": (instance or self.instance).id,
+            "job_type_id": job_type.id,
+        })
+
+    def _executor(self, cls=ApplyBackupCredentialsExecutor, code="apply_backup_credentials"):
+        """Return *cls* on a new job of *code*, its log kept in memory.
+
+        :rtype: AbstractSSHExecutor
+        """
+        ex = object.__new__(cls)
+        ex.job = self._job(code)
+        ex.env = ex.job.env
+        ex._log_buffer = []
+        ex._scripts_requested = False
+        ex._scripts_uploaded = False
+        ex._script_overlay_cache = None
+        return ex
+
+    def _sftp(self):
+        """Create an SFTP destination.
+
+        :rtype: cloud.backup.backend
+        """
+        return self.env["cloud.backup.backend"].create({
+            "name": "keys-sftp", "backend_type": "sftp",
+            "sftp_host": "backup.example.com", "sftp_user": "u1",
+            "sftp_path": "backups",
+        })
+
+    def _new_keys(self):
+        """Give the destination the keys issued again."""
+        self.backend.write({
+            "s3_access_key_id": "AKNEW", "s3_secret_access_key": "sk-new",
+        })
+        self.instance.invalidate_recordset(["config_dirty"])
+
+
+class TestApplyBackupCredentialsSteps(_CredentialsCase):
+
+    def test_one_step_writes_the_files_and_recreates_the_backup_service(self):
+        ex = self._executor()
+        commands = ex.get_commands()
+        self.assertEqual([c[0] for c in commands], [APPLY_LABEL])
+        argv = shlex.split(commands[0][1])
+        self.assertTrue(argv[1].endswith("/backup_env_apply.sh"))
+        staged = ex._private_queue
+        self.assertEqual(len(staged), 1)
+        (path, content), = staged.items()
+        self.assertEqual(argv[2:], [
+            ex._inst_dir(self.instance), path, ".docker/backup.env", "--", "backup",
+        ])
+        self.assertIn("AWS_ACCESS_KEY_ID=AKOLD\n", content)
+        self.assertIn("AWS_SECRET_ACCESS_KEY=sk-old\n", content)
+        self.assertIn("PASSPHRASE=pp-keys\n", content)
+        # The keys never travel in the command.
+        self.assertNotIn("sk-old", commands[0][1])
+
+    def test_the_file_is_the_one_a_build_writes(self):
+        self._new_keys()
+        ex = self._executor()
+        ex.get_commands()
+        (content,) = ex._private_queue.values()
+        self.assertEqual(content, self.instance._backup_env_content())
+        self.assertIn("AWS_ACCESS_KEY_ID=AKNEW\n", content)
+
+    def test_an_sftp_destination_is_refused(self):
+        self.instance.backup_backend_id = self._sftp()
+        with self.assertRaisesRegex(JobRefused, "SFTP destination"):
+            self._executor().get_commands()
+
+    def test_a_server_backing_up_elsewhere_is_refused(self):
+        vals = self.instance._applied_config_vals()
+        vals["applied_config_snapshot"]["answers"]["backup_dst"] = (
+            "boto3+s3://keys-bucket/elsewhere/keysinst"
+        )
+        self.instance.write(vals)
+        with self.assertRaisesRegex(JobRefused, "another destination"):
+            self._executor().get_commands()
+
+    def test_an_instance_without_backups_is_refused(self):
+        self.instance.backup_backend_id = False
+        with self.assertRaisesRegex(JobRefused, "no backup credentials"):
+            self._executor().get_commands()
+
+    def test_a_rebuild_left_unapplied_fails_with_its_reason(self):
+        ex = self._executor()
+        errors = ex.parse_results({
+            APPLY_LABEL: {"stdout": "", "exit_status": COMPOSE_OP_EXIT_UNAPPLIED},
+        })
+        self.assertEqual(len(errors), 1)
+        self.assertIn("Rebuild the instance", errors[0])
+
+    def test_a_clean_run_has_no_error_and_another_exit_fails(self):
+        ex = self._executor()
+        self.assertEqual(
+            ex.parse_results({APPLY_LABEL: {"stdout": "", "exit_status": 0}}), [],
+        )
+        self.assertTrue(
+            ex.parse_results({APPLY_LABEL: {"stdout": "", "exit_status": 1}}),
+        )
+
+    def test_a_failure_leaves_the_instance_status_alone(self):
+        self.instance.status = "ok"
+        ex = self._executor()
+        asyncio.run(ex.on_failure({}, ["boom"]))
+        self.assertEqual(self.instance.status, "ok")
+
+    def test_it_passes_a_queue_held_by_a_failed_delete(self):
+        Job = self.env["cloud.job"]
+        held_by = self._job("delete_instance")
+        apply = self._job("apply_backup_credentials")
+        self.assertTrue(Job._passes_hold(apply, held_by))
+
+
+class TestApplyBackupCredentialsStamp(_CredentialsCase):
+
+    def setUp(self):
+        super().setUp()
+        self.instance.write(self.instance._applied_config_vals())
+        self.instance.invalidate_recordset(["config_dirty"])
+
+    def test_new_keys_read_as_changes_not_deployed_until_applied(self):
+        self.assertFalse(self.instance.config_dirty)
+        self._new_keys()
+        self.assertTrue(self.instance.config_dirty)
+        ex = self._executor()
+        ex.get_commands()
+        asyncio.run(ex.on_success({}))
+        self.instance.invalidate_recordset(["config_dirty"])
+        self.assertFalse(self.instance.config_dirty)
+        self.assertEqual(
+            self.instance.applied_config_snapshot["answers"]["backup_aws_access_key_id"],
+            "AKNEW",
+        )
+
+    def test_the_keys_written_are_the_keys_recorded(self):
+        """Keys changed again while the job ran stay to apply."""
+        self._new_keys()
+        ex = self._executor()
+        ex.get_commands()
+        self.backend.s3_access_key_id = "AKNEWER"
+        asyncio.run(ex.on_success({}))
+        self.instance.invalidate_recordset(["config_dirty"])
+        self.assertTrue(self.instance.config_dirty)
+        self.assertEqual(
+            self.instance._config_drift_diff(),
+            ["answers.backup_aws_access_key_id"],
+        )
+
+    def test_another_change_stays_to_deploy(self):
+        self._new_keys()
+        self.instance.odoo_conf = "workers = 3"
+        self.assertTrue(self.instance._stamp_applied_backup_secrets())
+        self.instance.invalidate_recordset(["config_dirty"])
+        self.assertTrue(self.instance.config_dirty)
+        self.assertEqual(self.instance._config_drift_diff(), ["extras.odoo_conf"])
+
+    def test_an_instance_without_a_snapshot_keeps_its_notice(self):
+        self.instance.write({
+            "applied_config_snapshot": False, "applied_config_hash": "old",
+        })
+        self.assertFalse(self.instance._stamp_applied_backup_secrets())
+        self.assertEqual(self.instance.applied_config_hash, "old")
+
+
+class TestBackendAppliesCredentialsToInstances(_CredentialsCase):
+
+    def _queued(self, instances=None, fail_for=None, backend=None):
+        """Run ``_apply_credentials_to_instances`` with ``enqueue`` patched.
+
+        :param instances: what to pass it, None for its own search
+        :param fail_for: an instance whose ``enqueue`` raises
+        :param backend: the destination asked, this case's by default
+        :return: ``(failed, [instance ids queued])``
+        """
+        queued = []
+
+        def enqueue(_self, host_id, instance_id, code, **_kw):
+            """Refuse *fail_for*'s job; note the others."""
+            self.assertEqual(code, "apply_backup_credentials")
+            if fail_for and instance_id == fail_for.id:
+                raise RuntimeError("queue full")
+            queued.append(instance_id)
+            return 1
+
+        with patch.object(
+            type(self.env["cloud.job"]), "enqueue", autospec=True,
+            side_effect=enqueue,
+        ):
+            failed = (backend or self.backend)._apply_credentials_to_instances(
+                instances,
+            )
+        return failed, queued
+
+    def test_every_deployed_instance_backing_up_here_gets_the_job(self):
+        other_backend = self.env["cloud.backup.backend"].create({
+            "name": "keys-other", "backend_type": "s3", "s3_bucket": "other",
+            "s3_access_key_id": "AKO", "s3_secret_access_key": "sk-o",
+        })
+        second = self._instance("keysinst2")
+        self._instance("keysother", backend=other_backend)
+        self._instance("keysdraft", state="draft")
+        self._instance("keysnohost", host=self.env["cloud.host"])
+        failed, queued = self._queued()
+        self.assertFalse(failed)
+        self.assertEqual(sorted(queued), sorted([self.instance.id, second.id]))
+
+    def test_only_the_instances_given(self):
+        self._instance("keysinst2")
+        failed, queued = self._queued(self.instance)
+        self.assertFalse(failed)
+        self.assertEqual(queued, [self.instance.id])
+
+    def test_a_queue_that_refuses_one_leaves_the_others_theirs(self):
+        second = self._instance("keysinst2")
+        failed, queued = self._queued(self.instance | second, fail_for=self.instance)
+        self.assertEqual(failed, self.instance)
+        self.assertEqual(queued, [second.id])
+
+    def test_an_sftp_destination_queues_nothing(self):
+        sftp = self._sftp()
+        self._instance("keyssftp", backend=sftp)
+        failed, queued = self._queued(backend=sftp)
+        self.assertFalse(failed)
+        self.assertEqual(queued, [])
+
+
+class TestDeleteResendsCredentialsOnUnauthorized(_CredentialsCase):
+
+    def setUp(self):
+        # The alert of the failure is written on a cursor of its own.
+        self.registry_enter_test_mode()
+        super().setUp()
+
+    def _fail(self, exit_status):
+        """Fail a delete whose purge exited *exit_status*; return enqueue's calls.
+
+        :rtype: list
+        """
+        ex = self._executor(DeleteInstanceExecutor, "delete_instance")
+        Job = type(self.env["cloud.job"])
+        with patch.object(Job, "enqueue", autospec=True, return_value=1) as call:
+            asyncio.run(ex.on_failure(
+                {PURGE_LABEL: {"stdout": "", "exit_status": exit_status}},
+                ["'Purge backups' exited"],
+            ))
+        return call.call_args_list
+
+    def test_a_refused_key_sends_the_panel_s_first(self):
+        (call,) = self._fail(21)
+        self.assertEqual(
+            call.args[1:4],
+            (self.host.id, self.instance.id, "apply_backup_credentials"),
+        )
+        self.assertTrue(call.kwargs.get("bypass_running_check"))
+
+    def test_another_purge_failure_sends_nothing(self):
+        self.assertEqual(self._fail(22), [])
+
+    def test_an_sftp_destination_sends_nothing(self):
+        self.instance.backup_backend_id = self._sftp()
+        self.assertEqual(self._fail(21), [])
