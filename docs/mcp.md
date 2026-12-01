@@ -185,7 +185,7 @@ N+1 starts where page N ended.
 | `panel_overview`, `search`, `list_projects`, `get_project`, `list_instances`, `get_instance`, `list_hosts`, `get_job`, `list_alerts`, `get_pitr` (bridge) | stakeholder | | |
 | `instance_login_link` | stakeholder (the connect route decides per instance and user) | | for the link |
 | `compare_config`, `github_repo_info` | consultant | | |
-| `update_project`, `create_instance`, `keep_staging`, `deploy_instance`, `rebuild_instance`, `resolve_conflict`, `dismiss_alerts`, `manage_tags` | consultant (a repository line's URL: project manager) | | |
+| `update_project`, `create_instance`, `keep_staging`, `deploy_instance`, `rebuild_instance`, `resolve_conflict`, `dismiss_alerts`, `manage_tags` | consultant (a repository line's URL: project manager). `dismiss_alerts` with `all` leaves `vps_orphan_vm` alerts, which a manager closes one by one, by `alert_id`, after checking the server at the provider | | |
 | `send_relay_test_mail` | consultant (one mail to the user's own address, five an hour per instance) | | |
 | `update_instance` | consultant (a repository line's URL: project manager) | | a repository, branch or pinned commit a production does not deploy from yet |
 | `apply_config` | consultant | | a repository, branch or pinned commit of the project's that a production does not deploy from yet |

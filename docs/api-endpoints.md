@@ -165,7 +165,7 @@ The caller must be in `group_cloud_developer`, the pair must be whitelisted, **a
 | `/cloud/get_alert_count` | record rules | Active alert count for the header badge. |
 | `/cloud/get_alert_history` | record rules | Paginated alert history (`state_filter`, `level_filter`, `offset`, `limit`). |
 | `/cloud/dismiss_alert` | consultant + write access | Dismiss one alert. |
-| `/cloud/dismiss_all_alerts` | consultant | Dismiss all non-blocking visible alerts (`pip_conflict`/`addon_conflict` excluded). |
+| `/cloud/dismiss_all_alerts` | consultant | Dismiss all non-blocking visible alerts (`pip_conflict`/`addon_conflict` excluded). `vps_orphan_vm` alerts (a server left at the provider) are left too: a manager closes each one by hand, after checking at the provider. |
 
 ## Jobs and audit log
 
