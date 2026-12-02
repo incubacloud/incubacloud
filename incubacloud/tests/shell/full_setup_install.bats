@@ -673,6 +673,59 @@ SH
     [ -z "$(ls -A "$IC_APT_CONF_DIR")" ]
 }
 
+# The installer runs inside the pipeline of retry_on_apt_lock, under a
+# command substitution, so its $PPID is not the script: it finds the script
+# up its parents, the topmost process that runs it, and ends it there, once
+# it has written a trace of its own to stderr. The trace is in the log (it
+# reaches it as it runs, not when the try ends) and the file the installer
+# was downloaded to, and the one its errors are kept in, go with the
+# drop-in.
+@test "a run killed while Docker's installer runs keeps its trace and leaves no temporary file" {
+    rm "$TMP/bin/docker"
+    mkdir -p "$TMP/tmpdir"
+    cat > "$TMP/get-docker.sh" <<'SH'
+echo "+ sh -c apt-get update" >&2
+pid=$$ script=""
+while [ "$pid" -gt 1 ]; do
+    grep -q full_setup_install.sh "/proc/$pid/cmdline" 2>/dev/null && script=$pid
+    [ -z "$script" ] || grep -q full_setup_install.sh "/proc/$pid/cmdline" 2>/dev/null || break
+    pid="$(ps -o ppid= -p "$pid" | tr -d ' ')"
+done
+kill -TERM "$script"
+exit 1
+SH
+    TMPDIR="$TMP/tmpdir" PATH="$(_path_without docker)" run bash "$SCRIPT"
+    [ "$status" -eq 143 ]
+    [[ "$output" == *"+ sh -c apt-get update"* ]]
+    [ -z "$(ls -A "$TMP/tmpdir")" ]
+    [ -z "$(ls -A "$IC_APT_CONF_DIR")" ]
+}
+
+@test "every try of Docker's installer waits for dpkg's lock only what is left, with no budget too" {
+    _docker_installer 3 "Could not get lock /var/lib/apt/lists/lock."
+    # What the installer's apt would see, each try.
+    { echo 'cat "$IC_APT_CONF_DIR"/* >> "$TMP/dropins"'; cat "$TMP/get-docker.sh"; } > "$TMP/inst.sh"
+    mv "$TMP/inst.sh" "$TMP/get-docker.sh"
+    PATH="$(_path_without docker)" run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ "$(sed -n 1p "$TMP/dropins")" = 'DPkg::Lock::Timeout "1800";' ]
+    [ "$(sed -n 2p "$TMP/dropins")" = 'DPkg::Lock::Timeout "1790";' ]
+    [ "$(sed -n 4p "$TMP/dropins")" = 'DPkg::Lock::Timeout "1770";' ]
+}
+
+@test "a budget with a leading zero is read as seconds, in base 10" {
+    IC_APT_WAIT_BUDGET=08 run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"value too great"* ]]
+    [[ "$output" != *"unbound variable"* ]]
+}
+
+@test "a budget that is not a number of seconds says so" {
+    IC_APT_WAIT_BUDGET=soon run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"IC_APT_WAIT_BUDGET=soon is not a number of seconds"* ]]
+}
+
 # An install takes apt's archives' lock to download, which
 # DPkg::Lock::Timeout does not wait for: on two servers bought at OVH
 # python3-pip's install failed there, and everything after it (QA).
@@ -862,12 +915,19 @@ case "$*" in *--wait*) echo "status: done";; *) echo "status: running";; esac'
 # Run attached, cloud-init's wait is one of the waits the budget bounds.
 @test "under a budget cloud-init is waited for only what is left of it" {
     _stub cloud-init 'echo "status: running"'
-    _stub timeout 'echo "timeout $*" >> "$TMP/timeout_calls"; exit 124'
-    cp "$TMP/bin/timeout" "$TMP/bin/gnutimeout"
+    _stub apt-get 'cat "$IC_APT_CONF_DIR"/* 2>/dev/null | tr -d "\n" >> "$APT_CALLS"; echo " | $*" >> "$APT_CALLS"'
+    # The wait takes the whole 180 s on the test's clock: timeout moves it
+    # by its argument.
+    timeout() { echo "timeout $*" >> "$TMP/timeout_calls"; SECONDS=$((SECONDS + $1)); return 124; }
+    gnutimeout() { timeout "$@"; }
+    export -f timeout gnutimeout
     IC_APT_WAIT_BUDGET=180 run bash "$SCRIPT"
     [ "$status" -eq 0 ]
     grep -qx "timeout 180 cloud-init status --wait" "$TMP/timeout_calls"
     [[ "$output" == *"cloud-init is still running after 180 s"* ]]
+    # Nothing is left of the budget for the waits after it.
+    [ ! -e "$TMP/sleep_calls" ]
+    grep -qx 'DPkg::Lock::Timeout "0"; | update -qq -o DPkg::Lock::Timeout=0' "$APT_CALLS"
 }
 
 @test "with the budget spent cloud-init is not waited for" {
