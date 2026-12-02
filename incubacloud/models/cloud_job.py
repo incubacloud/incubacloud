@@ -3057,6 +3057,12 @@ class CloudJob(models.Model):
         if job.asked_as_superuser:
             # After ``with_user``, which drops it.
             runner = runner.sudo()
+        if job.create_uid.lang:
+            # What the run writes in words (an alert's message, stored as
+            # written) is in its creator's language, whoever dispatched
+            # it: a job that waited in its queue is dispatched by the
+            # cron, in the cron's.
+            runner = runner.with_context(lang=job.create_uid.lang)
         return runner
 
     @api.model
@@ -3106,10 +3112,7 @@ class CloudJob(models.Model):
         self._resolve_chain_refs(records)
         nodes = []
         for record in records:
-            runner = record.with_user(record.create_uid)
-            if record.asked_as_superuser:
-                # After ``with_user``, which drops it.
-                runner = runner.sudo()
+            runner = record._as_its_creator()
             # The channel and priority of a single job of its type: a
             # step without one ran in ``root`` and escaped the cap of
             # ``root.user``.
