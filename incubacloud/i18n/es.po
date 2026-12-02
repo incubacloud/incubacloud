@@ -10138,13 +10138,29 @@ msgstr "Nombre de instancia"
 #: code:addons/incubacloud/models/cloud_instance.py:0
 msgid ""
 "The database host of instance '%(name)s', '%(label)s', would have %(length)s"
-" characters, %(excess)s more than the %(max)s a DNS label holds. Shorten the"
-" instance name or the remote folder of its project."
+" characters, %(excess)s more than the %(max)s a DNS label holds. %(advice)s"
 msgstr ""
 "El nombre del servidor de base de datos de la instancia '%(name)s', "
 "'%(label)s', tendría %(length)s caracteres, %(excess)s más de los %(max)s "
-"que admite una etiqueta DNS. Acorte el nombre de la instancia o la carpeta "
-"remota de su proyecto."
+"que admite una etiqueta DNS. %(advice)s"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_instance.py:0
+msgid "Shorten the instance name or the remote folder of its project."
+msgstr "Acorte el nombre de la instancia o la carpeta remota de su proyecto."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_instance.py:0
+msgid ""
+"It was imported, and renaming it would give it a new Docker project, without"
+" the volumes of the one it runs under: it cannot be built from the template "
+"under this name."
+msgstr ""
+"Es una instancia importada, y cambiarle el nombre le daría un proyecto "
+"Docker nuevo, sin los volúmenes del proyecto con el que funciona: con este "
+"nombre no se puede construir a partir de la plantilla."
 
 #. module: incubacloud
 #. odoo-python

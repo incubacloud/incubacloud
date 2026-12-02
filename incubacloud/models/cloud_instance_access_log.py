@@ -31,6 +31,7 @@ and survives custom domains, redirects and multi-domain instances.
 """
 import json
 import logging
+import re
 from operator import itemgetter
 
 from odoo import _, models
@@ -47,6 +48,21 @@ _PROXY_CONTAINER = "inverseproxy-proxy-1"
 #: for one instance is a fraction of this — generous enough to be useful
 #: during an incident, bounded enough not to move megabytes per click.
 _MAX_TAIL = 5000
+
+#: A router or service the template names: ``<key>-<suffix>``, where
+#: ``key`` is ``<project>-<series>-<prod|test>`` (``19-0`` for 19.0) and
+#: the suffix is the template's own (``main``, ``longpolling``,
+#: ``main-secure-0``…), which holds no series. The project is taken as
+#: the longest head that leaves such a suffix, so ``acme-19-0-shop``'s
+#: ``acme-19-0-shop-19-0-prod-main`` reads as that project, not as
+#: ``acme``'s (2-dec-2026).
+_TEMPLATE_NAME_RE = re.compile(
+    r"^(?P<project>.+)-(?P<series>\d{1,2}-\d)-(?:prod|test)-[^@]+(?:@.*)?$"
+)
+
+#: The shape of core's own name in ``_access_log_names``: the project and
+#: the series, ``<project>-<series>-``.
+_PROJECT_SERIES_NAME_RE = re.compile(r"-\d{1,2}-\d-$")
 
 #: Paths only a scanner asks for: they belong to other software
 #: (WordPress, phpMyAdmin) or are files no site serves (``.env``,
@@ -107,6 +123,13 @@ class CloudInstance(models.Model):
         Matched on the router/service name rather than the Host header:
         the names are derived from panel state, whereas a host can serve
         several domains and redirect between them.
+
+        Core's own name, ``<project>-<series>-``, is matched against the
+        project and series read from a template name
+        (``_TEMPLATE_NAME_RE``), whole: as a prefix, the ``acme-19-0-`` of
+        an instance ``acme`` matched the routers of ``acme-19-0-shop``,
+        and showed it another instance's requests. A name a layer adds is
+        still matched as a prefix.
         """
         self.ensure_one()
         names = self._access_log_names()
@@ -114,8 +137,16 @@ class CloudInstance(models.Model):
             return False
         for field in ("ServiceName", "RouterName"):
             value = entry.get(field) or ""
+            keys = set()
+            for candidate in (value, value.removeprefix("https-")):
+                parsed = _TEMPLATE_NAME_RE.match(candidate)
+                if parsed:
+                    keys.add(f"{parsed['project']}-{parsed['series']}-")
             for name in names:
-                if value.startswith(name) or value.startswith(f"https-{name}"):
+                if _PROJECT_SERIES_NAME_RE.search(name):
+                    if name in keys:
+                        return True
+                elif value.startswith(name) or value.startswith(f"https-{name}"):
                     return True
         return False
 

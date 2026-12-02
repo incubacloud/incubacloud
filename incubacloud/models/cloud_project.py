@@ -26,6 +26,14 @@ def _slugify(name):
 # sobrescribe el valor computed.
 _REMOTE_FOLDER_RE = re.compile(r'^[a-z0-9][a-z0-9_-]{0,62}$')
 _REMOTE_FOLDER_MAX = 63
+#: The longest folder derived from a project's name, its number included
+#: (2-dec-2026). The folder starts the name of each instance's database
+#: host, ``<folder>-<instance>-19-0-prod-db``, one DNS label of 63 at most
+#: (``cloud.instance._db_host_label``): on 19.0 the folder and the
+#: instance's name share 49 characters, and a folder of 63 left none.
+#: With 30, an instance's name has 19 left. A folder chosen by hand keeps
+#: its 63, and folders derived before are left as they are.
+_DERIVED_REMOTE_FOLDER_MAX = 30
 #: What opens a Jinja expression, statement or comment: a project's name
 #: holds none of them (``_check_name_is_plain_text``).
 _TEMPLATE_OPENERS = ('{{', '{%', '{#')
@@ -194,7 +202,10 @@ class CloudProject(models.Model):
     def _compute_remote_folder(self):
         for project in self:
             if not project.remote_folder:
-                project.remote_folder = _slugify(project.name or '')
+                folder = _slugify(project.name or '')
+                project.remote_folder = (
+                    folder[:_DERIVED_REMOTE_FOLDER_MAX].rstrip('-') or 'project'
+                )
 
     @api.constrains('odoo_version')
     def _check_series_may_be_chosen(self):
@@ -342,7 +353,7 @@ class CloudProject(models.Model):
         """Yield, in order, the folders a project of this name could take that are free.
 
         The slug of the name first, then ``<slug>-2``, ``<slug>-3``…,
-        shortened to fit the folder's length. Each is checked as a folder
+        shortened to ``_DERIVED_REMOTE_FOLDER_MAX`` with the number. Each is checked as a folder
         is where it is set (shape, platform directories) and against the
         folders the database shows taken, whatever their case. The caller
         takes the first and goes on to the next if the insert is refused.
@@ -355,7 +366,9 @@ class CloudProject(models.Model):
         self._check_remote_folder_not_reserved(base)
         for number in itertools.count(1):
             suffix = '' if number == 1 else '-%d' % number
-            folder = base[:_REMOTE_FOLDER_MAX - len(suffix)] + suffix
+            # Cut where it would end in a hyphen, it ends before it.
+            head = base[:_DERIVED_REMOTE_FOLDER_MAX - len(suffix)].rstrip('-')
+            folder = (head or 'project') + suffix
             self._check_remote_folder_not_reserved(folder)
             if not self._remote_folder_is_taken(folder):
                 yield folder
