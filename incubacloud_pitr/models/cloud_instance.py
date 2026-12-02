@@ -649,6 +649,29 @@ class CloudInstance(models.Model):
             )
         return files
 
+    def _backup_credential_files(self):
+        """Add the agent's environment, which holds the destination's keys.
+
+        Whenever a build writes it (``_pitr_writes_env``): the delete's
+        purge of the archive reads it too.
+
+        :rtype: dict
+        """
+        files = super()._backup_credential_files()
+        if not self._pitr_writes_env():
+            return files
+        return {**files, ENV_FILE: self._pitr_env()}
+
+    def _backup_credential_services(self):
+        """Add the agent, which reads ``pitr.env``, while it is in the stack.
+
+        :rtype: tuple
+        """
+        services = super()._backup_credential_services()
+        if self._pitr_renders():
+            services = (*services, AGENT_SERVICE)
+        return services
+
     def _pitr_writes_env(self):
         """Whether the stack gets the agent's environment (``pitr.env``).
 

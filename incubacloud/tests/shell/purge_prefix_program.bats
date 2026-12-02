@@ -32,6 +32,12 @@ class _Paginator:
         self.client = client
 
     def paginate(self, Bucket, Prefix):
+        # ``FAKE_S3_ERROR``: the JSON response of the ClientError the
+        # provider answers the listing with.
+        error = os.environ.get("FAKE_S3_ERROR")
+        if error:
+            from botocore.exceptions import ClientError
+            raise ClientError(json.loads(error), "ListObjectsV2")
         objs = self.client._objects(Prefix)
         yield {"Contents": objs} if objs else {}
 
@@ -347,4 +353,36 @@ _S="signature-backup.inst.example-duplicity"
     [ "$(_remaining)" = "$(printf '%s\n' \
         "backups/proj/inst/$_A-full.20260101T000000Z.vol1.difftar.gpg" \
         "backups/proj/inst/$_A-inc.20260101T000000Z.to.20260102T000000Z.vol1.difftar.gpg")" ]
+}
+
+@test "R2's Unauthorized is the credentials rejected" {
+    # What R2 answers a revoked key with (a release for non-payment).
+    _seed "backups/proj/inst/full=2026-01-01T00:00:00+00:00"
+    export FAKE_S3_ERROR='{"Error": {"Code": "Unauthorized"}, "ResponseMetadata": {"HTTPStatusCode": 401}}'
+    run _run_program
+    [ "$status" -eq 21 ]
+    [[ "$output" == *"provider rejected the credentials: Unauthorized"* ]]
+    [ "$(_remaining)" = "backups/proj/inst/full" ]
+}
+
+@test "a 401 with no code of its own is the credentials rejected" {
+    _seed "backups/proj/inst/full=2026-01-01T00:00:00+00:00"
+    export FAKE_S3_ERROR='{"Error": {}, "ResponseMetadata": {"HTTPStatusCode": 401}}'
+    run _run_program
+    [ "$status" -eq 21 ]
+}
+
+@test "a 401 code is the credentials rejected" {
+    _seed "backups/proj/inst/full=2026-01-01T00:00:00+00:00"
+    export FAKE_S3_ERROR='{"Error": {"Code": "401"}}'
+    run _run_program
+    [ "$status" -eq 21 ]
+}
+
+@test "another provider error is not taken for the credentials" {
+    _seed "backups/proj/inst/full=2026-01-01T00:00:00+00:00"
+    export FAKE_S3_ERROR='{"Error": {"Code": "InternalError"}, "ResponseMetadata": {"HTTPStatusCode": 500}}'
+    run _run_program
+    [ "$status" -eq 22 ]
+    [[ "$output" == *"S3 error while purging"* ]]
 }
