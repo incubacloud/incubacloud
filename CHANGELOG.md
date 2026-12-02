@@ -47,12 +47,9 @@ whose languages disagreed, with all its values, to check by hand.
   A column already text is left as it is. 1.0.242 follows 1.0.241, not
   yet released, so a database already on 1.0.241 runs both. Scripts that
   read these columns with `name->>'en_US'` read `name` from this version.
-- Should a `name` column still be `jsonb` with 1.0.242 recorded (a
-  database updated by an earlier build of this version and cut before
-  its end), its names read as `{'en_US': ...}` and cannot be written.
-  `-u incubacloud` repairs it: Odoo turns the `jsonb` column of a field
-  no longer translated into text holding its English value. Until then
-  the server must not run jobs on it.
+- The update must mark `incubacloud` (`click-odoo-update` does): without
+  it, Odoo converts the columns by its own means, with no clash resolved
+  and no warning logged.
 
 ## [1.0.241] — unreleased
 

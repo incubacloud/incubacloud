@@ -131,10 +131,12 @@ def _resolve(cr, table):
     """
     project = ", project_id" if table == "cloud_instance" else ", NULL"
     cr.execute(f"SELECT id, name{project} FROM {table} ORDER BY id")  # noqa: S608
-    names, stored, by_project = {}, {}, {}
+    names, stored, by_project, not_object = {}, {}, {}, set()
     for row_id, translations, project_id in cr.fetchall():
         if not isinstance(translations, dict):
             # Never written by the ORM, which stores ``{lang: name}``.
+            # Rewritten as an object, or its ``->>'en_US'`` would be NULL.
+            not_object.add(row_id)
             translations = {"en_US": translations} if translations else {}
         kept = _kept(row_id, translations)
         names[row_id], stored[row_id] = kept, translations
@@ -163,15 +165,18 @@ def _resolve(cr, table):
                 new = f"{new}-{row_id}"
             _logger.warning(
                 "1.0.242: %s %s takes the name %r: another instance of "
-                "its project keeps %r",
+                "its project keeps %r%s",
                 table, row_id, new, kept,
+                "; its remote directory on its server may carry the old name:"
+                " check by hand which one exists"
+                if table == "cloud_instance" else "",
             )
             names[row_id] = new
             used.add(new)
             held.add(new)
     return {
         row_id: name for row_id, name in names.items()
-        if stored[row_id].get("en_US") != name
+        if row_id in not_object or stored[row_id].get("en_US") != name
     }
 
 

@@ -55,9 +55,12 @@ def _duplicated_folders(cr):
     :return: ``[(folder, [(project_id, name), ...]), ...]``, the folder
         lower-cased, ordered by folder and project id
     """
+    # ``name`` is jsonb until 1.0.242's pre-migrate, text after it: read
+    # in either.
     cr.execute(
         """
-        SELECT lower(remote_folder), id, COALESCE(name->>'en_US', name::text)
+        SELECT lower(remote_folder), id,
+               COALESCE(to_jsonb(name)->>'en_US', to_jsonb(name)#>>'{}')
           FROM cloud_project
          WHERE remote_folder IS NOT NULL AND remote_folder <> ''
            AND lower(remote_folder) IN (
