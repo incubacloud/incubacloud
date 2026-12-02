@@ -101,7 +101,7 @@ class TestTheHostSaysWhyItIsDegraded(HostStateCase):
         ex._missing_tools = []
         ex.job.env = self.env
         ex.job.id = False
-        ex.env = self.env(context=dict(self.env.context, lang="es_ES"))
+        ex.env = self.env(context=self.env.context | {"lang": "es_ES"})
         ex.parse_results({})
         _run(ex.on_success({}))
         self.env.invalidate_all()
