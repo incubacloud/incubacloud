@@ -106,8 +106,31 @@ apt_lock_conf_write() {
 
 # Every APT_LOCK_LOG_EVERY seconds an apt run kept waiting for a lock says
 # in the log who holds apt's locks, so a setup that waits long, or fails
-# there, says why.
-APT_LOCK_LOG_EVERY=60
+# there, says why: between its tries (retry_on_apt_lock), and while it runs
+# (apt_still_running), as apt-get -qq waits for dpkg's lock without a word
+# (apt 2.4, Ubuntu 22.04, tried on 2-dic-2026: 30 s waiting, nothing
+# printed; -q prints a line a second). IC_APT_LOCK_LOG_EVERY, whole
+# seconds, shortens it for the tests.
+APT_LOCK_LOG_EVERY="${IC_APT_LOCK_LOG_EVERY:-60}"
+[[ "$APT_LOCK_LOG_EVERY" =~ ^[1-9][0-9]*$ ]] || APT_LOCK_LOG_EVERY=60
+
+# apt_still_running LABEL: while its standard input stays open, every
+# APT_LOCK_LOG_EVERY seconds log that LABEL still runs and who holds apt's
+# locks (dpkg_lock_holders), so an apt run that waits for dpkg's lock in
+# silence (DPkg::Lock::Timeout, the drop-in) shows in the job log as it
+# waits, and whom for. Ends when its input closes or ends. Always returns
+# 0.
+apt_still_running() {
+    local what="$1" ran=0 status
+    while :; do
+        read -r -t "$APT_LOCK_LOG_EVERY"
+        status=$?
+        # Past 128 only when the time ran out; end of input otherwise.
+        [ "$status" -gt 128 ] || return 0
+        ran=$((ran + APT_LOCK_LOG_EVERY))
+        ic_log "$what still runs after $ran s; apt's locks held by $(dpkg_lock_holders </dev/null)"
+    done
+}
 
 # retry_on_apt_lock LABEL COMMAND...: run COMMAND, trying it again while
 # it fails on one of apt's locks. DPkg::Lock::Timeout (the drop-in) only
@@ -132,10 +155,12 @@ APT_LOCK_LOG_EVERY=60
 # would otherwise never be tried again.
 # COMMAND's output goes to stdout and its errors and warnings to stderr,
 # as it runs (teed to a file, APT_TRY_ERRORS, that the lock's message is
-# looked up in, removed by the EXIT trap if the script is killed). Returns
-# COMMAND's status.
+# looked up in, removed by the EXIT trap if the script is killed). While a
+# try runs, apt_still_running says every APT_LOCK_LOG_EVERY seconds that it
+# still runs and who holds apt's locks; the pipe it reads is closed for
+# COMMAND and tee, so it ends with the try. Returns COMMAND's status.
 retry_on_apt_lock() {
-    local what="$1" start=$SECONDS limit waited next_log=0 err status
+    local what="$1" start=$SECONDS limit waited next_log=0 err status ticker
     shift
     APT_TRY_ERRORS="$(mktemp)" || { ic_warn "could not make a temporary file for apt's errors"; return 1; }
     limit="$(apt_wait_left "$APT_LOCK_TIMEOUT")"
@@ -143,8 +168,10 @@ retry_on_apt_lock() {
         APT_LOCK_LEFT=$((limit - (SECONDS - start)))
         [ "$APT_LOCK_LEFT" -ge 0 ] || APT_LOCK_LEFT=0
         apt_lock_conf_write "$APT_LOCK_LEFT" || :
+        exec {ticker}> >(apt_still_running "$what")
         # The pipeline ends with tee, so the file is whole once it is done.
-        { "$@" 2>&1 >&3 | tee "$APT_TRY_ERRORS" >&2; status=${PIPESTATUS[0]}; } 3>&1
+        { "$@" {ticker}>&- 2>&1 >&3 | tee "$APT_TRY_ERRORS" {ticker}>&- >&2; status=${PIPESTATUS[0]}; } 3>&1
+        exec {ticker}>&-
         if [ "$status" -eq 0 ]; then
             rm -f "$APT_TRY_ERRORS"
             APT_TRY_ERRORS=""
@@ -219,9 +246,33 @@ apt_install() {
 # stopped, killed or disabled, as it installs the server's security fixes.
 # Run attached to the panel's request, both waits take only what is left
 # of the budget (APT_WAIT_BUDGET, above).
+# The upgrade comes in two units, each started by its own timer:
+# apt-daily.service downloads (unattended-upgrade --download-only) and
+# apt-daily-upgrade.service installs (unattended-upgrade, then dpkg
+# --configure --pending), and between them neither runs: the setup took
+# the end of the download for the end of the upgrade, and its pip/venv
+# install then waited for dpkg's lock, without a word, for more than 30 min
+# (QA, OVH Ubuntu 22.04, 2-dic-2026). So the wait goes on while the install
+# is about to start (apt_upgrade_due): its start queued behind the download
+# (After=apt-daily.service), or its timer due within APT_UPGRADE_DUE
+# seconds. After a missed run (a new server's first boot, its image's
+# stamps old) systemd 249 still adds the timer's RandomizedDelaySec (60 min
+# for apt-daily-upgrade.timer), so the install may start any time in the
+# boot's first hour, apart from the download (tried in an Ubuntu 22.04
+# container on 2-dic-2026: 18 min ahead, the download 55 min). 600 s
+# (2-dic-2026): about what the setup's apt runs take, so an install due
+# sooner would land on them, and one due later most likely finds them done;
+# that one, or one that starts anyway, is met by apt's own wait for the
+# lock, which says so in the log every APT_LOCK_LOG_EVERY seconds
+# (apt_still_running). A timer past due counts for APT_UPGRADE_LATE seconds
+# more, 120 (2-dic-2026): systemd fires a timer up to its AccuracySec, a
+# minute by default, after it is due; one past that does not stand for an
+# install about to start.
 APT_UPGRADE_WAIT=2400
 APT_UPGRADE_POLL=10
 APT_UPGRADE_LOG_EVERY=60
+APT_UPGRADE_DUE=600
+APT_UPGRADE_LATE=120
 
 # apt_upgrade_running: say what of apt's own upgrade runs now, if anything.
 # Checks apt-daily-upgrade.service (unattended-upgrade's install) and
@@ -258,6 +309,35 @@ apt_upgrade_running() {
     return "$found"
 }
 
+# apt_upgrade_due: say whether the upgrade's install, apt-daily-upgrade.service,
+# is about to start: its start job queued (behind apt-daily.service, the
+# download, ordered before it), or its timer due within APT_UPGRADE_DUE
+# seconds, or past due by APT_UPGRADE_LATE seconds at the most. The timer's
+# next run is read in UTC, its randomized delay included, and compared
+# with the system's clock. Prints one line ("apt-daily-upgrade.service
+# waiting to start", or "apt-daily-upgrade.timer due in <N> s").
+# Returns 0 when the install is about to start, 1 otherwise (no timer, or
+# a time that does not read as one).
+apt_upgrade_due() {
+    local next now
+    if [ -n "$(systemctl list-jobs --no-legend --no-pager apt-daily-upgrade.service 2>/dev/null)" ]; then
+        echo "apt-daily-upgrade.service waiting to start"
+        return 0
+    fi
+    next="$(TZ=UTC systemctl show -p NextElapseUSecRealtime --value apt-daily-upgrade.timer 2>/dev/null)"
+    # Empty, or "n/a", for a timer that is not scheduled.
+    [[ "$next" == *[0-9]* ]] || return 1
+    next="$(date -u -d "$next" +%s 2>/dev/null)" || return 1
+    now="$(date +%s)"
+    if [ "$next" -gt $((now + APT_UPGRADE_DUE)) ] \
+            || [ "$next" -lt $((now - APT_UPGRADE_LATE)) ]; then
+        return 1
+    fi
+    [ "$next" -ge "$now" ] || next="$now"
+    echo "apt-daily-upgrade.timer due in $((next - now)) s"
+    return 0
+}
+
 # dpkg_lock_holders: name the processes that hold dpkg's and apt's locks.
 # Reads them with fuser, through sudo (the holder is root's), on dpkg's
 # frontend lock, dpkg's own, the lists' lock and the archives' lock.
@@ -286,30 +366,38 @@ dpkg_lock_holders() {
     echo "${out:-nobody}"
 }
 
-# wait_for_unattended_upgrade [LIMIT]: wait for apt's running upgrade to
-# end. Checks every APT_UPGRADE_POLL seconds, up to LIMIT seconds
-# (APT_UPGRADE_WAIT by default; less what cloud-init's wait took), or what
-# is left of the budget (apt_wait_left), on the clock ($SECONDS), and logs
-# what runs and what holds dpkg's lock (apt_upgrade_running,
-# dpkg_lock_holders) at the first check and then once
-# APT_UPGRADE_LOG_EVERY seconds have passed since the last line.
+# wait_for_unattended_upgrade [LIMIT]: wait for apt's upgrade to end, its
+# download and its install as one: while any of it runs
+# (apt_upgrade_running) or its install is about to start
+# (apt_upgrade_due). Checks every APT_UPGRADE_POLL seconds, up to LIMIT
+# seconds (APT_UPGRADE_WAIT by default; less what cloud-init's wait took),
+# or what is left of the budget (apt_wait_left), on the clock ($SECONDS),
+# and logs what it waits for and what holds dpkg's lock
+# (dpkg_lock_holders) at the first check, whenever what it waits for
+# changes (the download ended, the install queued or started), and
+# otherwise once APT_UPGRADE_LOG_EVERY seconds have passed since the last
+# line; when it waited, it logs how long once the upgrade is done.
 # Past that limit it warns and returns, leaving the rest to apt's own
 # wait for the lock. Stops nothing. Always returns 0.
 wait_for_unattended_upgrade() {
-    local start=$SECONDS limit waited next_log=0 running
+    local start=$SECONDS limit waited=0 next_log=0 running names last_names=""
     limit="$(apt_wait_left "${1:-$APT_UPGRADE_WAIT}")"
-    while running="$(apt_upgrade_running)"; do
+    while running="$(apt_upgrade_running)" || running="$(apt_upgrade_due)"; do
         waited=$((SECONDS - start))
         if [ "$waited" -ge "$limit" ]; then
             ic_warn "the unattended upgrade is still running after $waited s: going on, each apt run waits up to $(apt_wait_left "$APT_LOCK_TIMEOUT") s for dpkg's lock"
             return 0
         fi
-        if [ "$waited" -ge "$next_log" ]; then
+        # What it waits for, without the timer's countdown.
+        names="${running//[0-9]/}"
+        if [ "$waited" -ge "$next_log" ] || [ "$names" != "$last_names" ]; then
             ic_log "Waiting for the unattended upgrade to finish ($waited s of $limit s): ${running//$'\n'/, }; dpkg's lock held by $(dpkg_lock_holders)"
             next_log=$((waited + APT_UPGRADE_LOG_EVERY))
+            last_names="$names"
         fi
         sleep "$APT_UPGRADE_POLL"
     done
+    [ -z "$last_names" ] || ic_log "The unattended upgrade is done ($((SECONDS - start)) s)"
     return 0
 }
 
