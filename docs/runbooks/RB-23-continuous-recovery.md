@@ -331,7 +331,7 @@ ls .walg/spool/hostkey-bad 2>/dev/null  # the server presented another key
   the gateway. Nothing is uploaded; PostgreSQL keeps its segments. Read the
   server's key on the destination's page, compare it with the provider's,
   trust it, then rebuild the instance: the rebuild writes the new
-  `known_hosts`, and `IC_PITR_SSH_ID` in `pitr.env` (a digest of the
+  `known_hosts`, and `IC_PITR_SFTP_KEYS_ID` in `pitr.env` (a digest of the
   trusted key and the public key) changes with it, so compose recreates
   the agent; a new key pair does the same. An agent whose own look at the
   server passes while the mark is there stops its gateway, which read the
@@ -339,8 +339,9 @@ ls .walg/spool/hostkey-bad 2>/dev/null  # the server presented another key
   gateway` in its log). The alert goes once the agent reaches the server
   again, or when continuous recovery is switched off.
 - **Editing the destination**: a new server or port drops its trusted
-  key, and switching it to a password leaves it without a login until
-  one is typed. An instance that archives stays on: its card says what
+  key, and a login the panel cannot read (a password saved under another
+  encryption key, a key pair gone) leaves it without one until it is
+  entered again. An instance that archives stays on: its card says what
   to fix and links the destination, its rebuilds are refused until then
   (core's check of the backups' files), and the agent goes on as its last
   rebuild set it up. Only switching on waits for them.

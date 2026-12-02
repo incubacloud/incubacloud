@@ -101,11 +101,11 @@ It works as on S3, with a few things of its own:
   and the card says *Failing* and why: check the key on the destination,
   trust it, and rebuild the instance. Meanwhile the database keeps its log
   on the instance's server, and nothing is lost.
-- **Editing the destination.** Moving it to another server or port, or
-  switching it to a password, keeps continuous recovery on. Until the new
-  server's key is confirmed, or the password typed, the card says so and
-  the instance cannot be rebuilt; archiving goes on with the settings it
-  had until then.
+- **Editing the destination.** Moving it to another server or port keeps
+  continuous recovery on, as does a password the panel asks you to enter
+  again. Until the new server's key is confirmed, or the password entered,
+  the card says so and the instance cannot be rebuilt; archiving goes on
+  with the settings it had until then.
 - **Speed.** A restore reads the archive from your server: how long it
   takes depends on it.
 
