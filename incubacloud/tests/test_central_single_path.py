@@ -44,7 +44,10 @@ from odoo.addons.incubacloud.tests import _agents_playbook as agents_playbook
 from odoo.addons.incubacloud.tests._agents_playbook import PLAYBOOK
 from odoo.addons.incubacloud.tests._direct import make_host
 from odoo.addons.incubacloud.tests.test_observability_central_public import (
+    _ROUTERS_BLOCK,
     _compose,
+    _routers,
+    _rules,
 )
 from odoo.addons.incubacloud.tests.test_observability_executors import (
     ObservabilityExecutorCase,
@@ -394,56 +397,149 @@ class TestTheDeployment(SinglePathCase):
 
 
 class TestTheComposeFile(BaseCase):
+    """The single name's routers, in the proxy's file provider.
+
+    Since 2-dec-2026 they are a document of the proxy's dynamic directory
+    (``ic_central_routers.yml``), not vmauth's labels: those went away each
+    time compose recreated vmauth, and an agent that connected then was
+    answered 421 for good (QA, 26-nov-2026).
+    """
+
+    _VARS = {
+        "ic_single_host": NAME, "ic_central_port": 9443,
+        "ic_single_operator_sources": ["10.0.0.0/8", "127.0.0.1/32"],
+    }
 
     def _single(self):
         """The compose file of a central on its single name, parsed."""
-        return yaml.safe_load(_compose(
-            ic_single_host=NAME, ic_central_port=9443,
-            ic_single_operator_sources=["10.0.0.0/8", "127.0.0.1/32"],
-        ))
+        return yaml.safe_load(_compose(**self._VARS))
+
+    def _document(self, **variables):
+        """The proxy's routers document of a central on its single name."""
+        return yaml.safe_load(_routers(**(self._VARS | variables)))
 
     def test_the_account_routes_on_the_platform_port_with_their_option(self):
-        labels = self._single()["services"]["vmauth"]["labels"]
-        prefix = "traefik.http.routers.ic-central."
-        self.assertEqual(labels[prefix + "entrypoints"], "direct")
-        self.assertEqual(labels[prefix + "tls.options"], "ic-central@file")
-        self.assertEqual(labels[prefix + "priority"], "10010")
-        self.assertTrue(labels[prefix + "rule"].startswith(f"Host(`{NAME}`)"))
-        self.assertNotIn(prefix + "tls.certresolver", labels)
+        router = self._document()["http"]["routers"]["ic-central"]
+        self.assertEqual(router["entryPoints"], ["direct"])
+        self.assertEqual(router["tls"], {"options": "ic-central@file"})
+        self.assertEqual(router["priority"], 10010)
+        self.assertEqual(router["service"], "ic-central-vmauth")
+        self.assertTrue(router["rule"].startswith(f"Host(`{NAME}`)"))
 
     def test_the_operator_routes_answer_the_named_sources_only(self):
-        labels = self._single()["services"]["vmauth"]["labels"]
+        document = self._document()["http"]
+        router = document["routers"]["ic-central-operator"]
         # Series deletion alone: the cross-account read closed (17-nov-2026).
+        self.assertEqual(router["rule"], f"Host(`{NAME}`) && PathPrefix(`/admin-d/`)")
+        self.assertEqual(router["middlewares"], ["ic-central-operator-sources"])
+        self.assertEqual(router["priority"], 10020)
+        self.assertEqual(router["tls"], {"options": "ic-central@file"})
         self.assertEqual(
-            labels["traefik.http.routers.ic-central-operator.rule"],
-            f"Host(`{NAME}`) && PathPrefix(`/admin-d/`)",
-        )
-        self.assertEqual(
-            labels["traefik.http.routers.ic-central-operator.middlewares"],
-            "ic-central-operator-sources",
-        )
-        self.assertEqual(
-            labels[
-                "traefik.http.middlewares.ic-central-operator-sources"
-                ".ipwhitelist.sourcerange"
-            ],
-            "10.0.0.0/8,127.0.0.1/32",
+            document["middlewares"]["ic-central-operator-sources"],
+            {"ipWhiteList": {"sourceRange": ["10.0.0.0/8", "127.0.0.1/32"]}},
         )
 
     def test_nothing_is_published_on_443(self):
-        labels = self._single()["services"]["vmauth"]["labels"]
-        self.assertFalse([
-            key for key, value in labels.items()
-            if key.endswith(".entrypoints") and value != "direct"
-        ])
+        routers = self._document()["http"]["routers"]
+        self.assertEqual(
+            {name: router["entryPoints"] for name, router in routers.items()},
+            {"ic-central": ["direct"], "ic-central-operator": ["direct"]},
+        )
+        self.assertNotIn("labels", self._single()["services"]["vmauth"])
 
     def test_both_names_side_by_side_during_the_move(self):
-        labels = yaml.safe_load(_compose(
-            ic_single_host=NAME, ic_direct_host=f"direct.{NAME}",
-            ic_single_operator_sources=["127.0.0.1/32"],
-        ))["services"]["vmauth"]["labels"]
-        self.assertIn("traefik.http.routers.ic-central.rule", labels)
-        self.assertIn("traefik.http.routers.ic-central-direct.rule", labels)
+        routers = self._document(ic_direct_host=f"direct.{NAME}")["http"]["routers"]
+        self.assertEqual(
+            set(routers), {"ic-central", "ic-central-operator", "ic-central-direct"},
+        )
+
+    def test_vmauth_is_reached_by_its_container_name(self):
+        """Where the proxy reached it through its labels: the shared network."""
+        vmauth = self._single()["services"]["vmauth"]
+        self.assertEqual(vmauth["networks"], ["default", "inverseproxy_shared"])
+        self.assertNotIn("labels", vmauth)
+        self.assertEqual(
+            self._document()["http"]["services"],
+            {"ic-central-vmauth": {"loadBalancer": {"servers": [
+                {"url": "http://incubacloud-central-vmauth-1:8428"},
+            ]}}},
+        )
+        # Compose names the container after the project and the service.
+        up = _central_task("Bring the central stack up")["ansible.builtin.command"]
+        self.assertIn("-p incubacloud-central ", up["cmd"])
+        self.assertIn("vmauth", self._single()["services"])
+
+    def test_no_router_is_declared_twice(self):
+        """One name, one provider: none is both vmauth's label and the file's."""
+        for variables in (
+            self._VARS,
+            self._VARS | {"ic_direct_host": f"direct.{NAME}"},
+            {"ic_direct_host": f"direct.{NAME}", "ic_public_host": NAME,
+             "ic_public_tls": "acme", "ic_operator_sources": ["127.0.0.1/32"]},
+        ):
+            with self.subTest(names=sorted(variables)):
+                labels = yaml.safe_load(_compose(**variables))["services"][
+                    "vmauth"].get("labels", {})
+                document = yaml.safe_load(_routers(**variables))["http"]
+                for kind in ("routers", "middlewares"):
+                    in_labels = {
+                        key.split(".")[3] for key in labels
+                        if key.startswith(f"traefik.http.{kind}.")
+                    }
+                    self.assertFalse(in_labels & set(document.get(kind, {})))
+                self.assertEqual(
+                    {name for name, (provider, _rule) in _rules(**variables).items()
+                     if provider == "file"},
+                    set(document["routers"]),
+                )
+
+    def test_the_routers_are_written_before_vmauth_is_recreated(self):
+        """A central deployed before never has its names without a router.
+
+        The file lands and is given time to load before the compose file
+        drops the labels; until compose recreates vmauth, both answer.
+        """
+        names = [t.get("name") for t in yaml.safe_load(
+            _CENTRAL_PLAYBOOK.read_text())[0]["tasks"]]
+        self.assertLess(
+            names.index(_ROUTERS_BLOCK), names.index("Write the central compose file"),
+        )
+        # After the TLS option the single name's routers name.
+        self.assertLess(
+            names.index("Install the single name's certificate"),
+            names.index(_ROUTERS_BLOCK),
+        )
+        block = _central_task(_ROUTERS_BLOCK)
+        self.assertIn("ic_direct_host", block["when"])
+        self.assertIn("ic_single_host", block["when"])
+        steps = {t["name"]: t for t in block["block"]}
+        write = steps["Name the central's routers for Traefik"]["ansible.builtin.copy"]
+        self.assertEqual(
+            write["dest"], "{{ ic_traefik_dir }}/dynamic/ic_central_routers.yml",
+        )
+        wait = steps["Let Traefik load the central's routers"]
+        self.assertEqual(wait["when"], "ic_central_routers is changed")
+        self.assertGreaterEqual(wait["ansible.builtin.pause"]["seconds"], 3)
+
+    def test_without_a_name_on_the_port_the_routers_go(self):
+        task = _central_task(
+            "Remove the central's routers when no name is on the platform port"
+        )
+        self.assertEqual(task["ansible.builtin.file"]["state"], "absent")
+        self.assertTrue(
+            task["ansible.builtin.file"]["path"].endswith(
+                "/dynamic/ic_central_routers.yml"
+            ),
+        )
+        self.assertEqual(_routers(), "")
+
+    def test_the_central_is_deployed_again(self):
+        """The revision moves, so the cron deploys every central again."""
+        from odoo.addons.incubacloud.models.observability_central_executor import (
+            CENTRAL_REVISION,
+        )
+
+        self.assertGreaterEqual(CENTRAL_REVISION, 6)
 
 
 class TestTheAgentsFiles(BaseCase):

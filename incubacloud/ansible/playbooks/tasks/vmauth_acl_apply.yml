@@ -7,14 +7,17 @@
 # earlier in the same play.
 #
 # vmauth is reloaded in place, never restarted, and never signalled
-# through Docker. The routers that publish the central through the host's
-# Traefik live on vmauth's own labels, and while its container restarts
-# Traefik drops them. A TLS connection opened in that gap gets the default
-# TLS options; from Traefik v2.11.47 every later request on it whose
-# router names other options (``ic-central@file``) is answered 421, and
-# vmagent keeps its one connection for good: a server whose agents
+# through Docker. The routers that published the central through the
+# host's Traefik lived on vmauth's own labels, and while its container
+# restarted Traefik dropped them. A TLS connection opened in that gap gets
+# the default TLS options; from Traefik v2.11.47 every later request on it
+# whose router names other options (``ic-central@file``) is answered 421,
+# and vmagent keeps its one connection for good: a server whose agents
 # connected then sent no metrics again (QA, 26-nov-2026, Traefik 2.11.64).
 # A sync that ran while a server's agents reconnected hit the gap often.
+# The platform port's routers are the proxy's file provider's since
+# 2-dec-2026 (``ic_central_routers.yml``), and the public name's are still
+# labels: a restart would still cut every write for its seconds.
 
 - name: Wait for vmauth to listen
   # Its own metrics, which are not behind the access control and which
