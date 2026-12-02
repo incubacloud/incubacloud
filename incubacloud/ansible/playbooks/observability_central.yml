@@ -75,12 +75,15 @@
     # operator's own.
     ic_single_operator_sources: []
     ic_traefik_dir: "{{ ansible_facts['env']['HOME'] }}/traefik"
+    # Compose's project name of the central (``-p`` below): it names the
+    # containers and the volumes.
+    ic_central_project: incubacloud-central
     # Where the proxy's file provider sends the platform port's routes:
     # vmauth by its container's name, which Docker's resolver answers on
     # the shared network, the one the proxy reached it on through its
     # labels. Compose names it after the project (``-p`` below) and the
     # service.
-    ic_vmauth_upstream: "http://incubacloud-central-vmauth-1:8428"
+    ic_vmauth_upstream: "http://{{ ic_central_project }}-vmauth-1:8428"
     # The public name reaches this host through a CDN, whose edge opens
     # the connection: the deletion route then checks the address the CDN
     # forwards (the rightmost X-Forwarded-For entry), not the edge's; so
@@ -348,9 +351,10 @@
     # option, so a vmagent that connected then sent nothing again
     # (QA, 26-nov-2026). A file's routers outlive the container: while it
     # is recreated the proxy answers 502, and the agents send their queue
-    # again. The name ``ic_central_routers`` is one no tenant's file can
-    # take (an underscore). Written before the compose file drops the
-    # labels, and given a moment to load, so a central deployed before
+    # again. An underscore keeps the name ``ic_central_routers`` apart
+    # from every instance's ``{slug}.yml``: a slug cannot hold one.
+    # Written before the compose file drops the labels, and given a
+    # moment to load, so a central deployed before
     # never has its names without a router; until compose recreates
     # vmauth both answer, ``@docker`` and ``@file``, with the same rule,
     # priority and TLS option.
@@ -504,7 +508,7 @@
               # (docs/observability-operations.md, «Publishing the central»): the
               # account prefixes for everyone (vmauth asks each for its
               # credential), the operator's deletion route for the
-              # addresses in ``ic_operator_sources`` only.
+              # operator's own addresses only.
               networks:
                 - default
                 - inverseproxy_shared
@@ -559,7 +563,7 @@
 
     - name: Bring the central stack up
       ansible.builtin.command:
-        cmd: docker compose -p incubacloud-central -f docker-compose.yaml up -d --remove-orphans
+        cmd: docker compose -p {{ ic_central_project }} -f docker-compose.yaml up -d --remove-orphans
         chdir: "{{ ic_central_dir }}"
       changed_when: true
 
@@ -569,7 +573,7 @@
       # never applied (found on 14-nov-2026, plan #84). The agents keep
       # their lines and send them again once it answers.
       ansible.builtin.command:
-        cmd: docker compose -p incubacloud-central -f docker-compose.yaml restart loki
+        cmd: docker compose -p {{ ic_central_project }} -f docker-compose.yaml restart loki
         chdir: "{{ ic_central_dir }}"
       when: ic_loki_cfg is changed
       changed_when: true

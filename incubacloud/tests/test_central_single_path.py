@@ -466,7 +466,9 @@ class TestTheComposeFile(BaseCase):
         )
         # Compose names the container after the project and the service.
         up = _central_task("Bring the central stack up")["ansible.builtin.command"]
-        self.assertIn("-p incubacloud-central ", up["cmd"])
+        self.assertIn("-p {{ ic_central_project }} ", up["cmd"])
+        play = yaml.safe_load(_CENTRAL_PLAYBOOK.read_text())[0]
+        self.assertEqual(play["vars"]["ic_central_project"], "incubacloud-central")
         self.assertIn("vmauth", self._single()["services"])
 
     def test_no_router_is_declared_twice(self):
@@ -522,6 +524,7 @@ class TestTheComposeFile(BaseCase):
         self.assertGreaterEqual(wait["ansible.builtin.pause"]["seconds"], 3)
 
     def test_without_a_name_on_the_port_the_routers_go(self):
+        """With no name on the platform port, the routers file is removed."""
         task = _central_task(
             "Remove the central's routers when no name is on the platform port"
         )
