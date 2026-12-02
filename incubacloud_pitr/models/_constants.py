@@ -213,7 +213,7 @@ def gateway_credentials(pitr_key):
 def ssh_identity(known_hosts, public_key=""):
     """A digest of the keys the agent reaches an SFTP server with.
 
-    ``pitr.env`` carries it (``IC_PITR_SSH_ID``) so that a server key
+    ``pitr.env`` carries it (``IC_PITR_SFTP_KEYS_ID``) so that a server key
     trusted anew, or a new key pair, changes the agent's environment, and
     the rebuild that writes them recreates the agent: its gateway reads
     them once, when it starts, and would keep refusing the server, or

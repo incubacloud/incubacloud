@@ -221,7 +221,7 @@ class TestWhatTheAgentIsGivenOnSftp(_SftpCase):
         key = self.inst.pitr_key
         # What the agent was given to check and log in with, as a digest
         # (``TestTheAgentFollowsTheKeysItIsGiven``).
-        self.assertRegex(env.pop("IC_PITR_SSH_ID"), r"^[0-9a-f]{64}$")
+        self.assertRegex(env.pop("IC_PITR_SFTP_KEYS_ID"), r"^[0-9a-f]{64}$")
         gateway_id, gateway_secret = gateway_credentials(key)
         self.assertEqual(env, {
             "IC_PITR_PREFIX": "s3://walg",
@@ -352,10 +352,10 @@ class TestTheAgentFollowsTheKeysItIsGiven(_SftpCase):
     """The gateway reads the trusted server key and the key once, when it
     starts: a key trusted anew, or a new key pair, must recreate the agent
     at the rebuild that writes them, which compose only does when its
-    environment changes (``IC_PITR_SSH_ID``)."""
+    environment changes (``IC_PITR_SFTP_KEYS_ID``)."""
 
     def _ssh_id(self):
-        return _env(self.inst._pitr_env())["IC_PITR_SSH_ID"]
+        return _env(self.inst._pitr_env())["IC_PITR_SFTP_KEYS_ID"]
 
     def test_the_same_keys_give_the_same_environment(self):
         self.assertEqual(self._ssh_id(), self._ssh_id())
@@ -364,7 +364,7 @@ class TestTheAgentFollowsTheKeysItIsGiven(_SftpCase):
         before = _env(self.inst._pitr_env())
         self.sftp.sudo().write({"sftp_known_hosts": _known_hosts()})
         after = _env(self.inst._pitr_env())
-        self.assertNotEqual(after.pop("IC_PITR_SSH_ID"), before.pop("IC_PITR_SSH_ID"))
+        self.assertNotEqual(after.pop("IC_PITR_SFTP_KEYS_ID"), before.pop("IC_PITR_SFTP_KEYS_ID"))
         self.assertEqual(after, before)
 
     def test_a_new_key_pair_changes_it(self):
@@ -388,8 +388,8 @@ class TestTheAgentFollowsTheKeysItIsGiven(_SftpCase):
 
 
 class TestAnArchiveOnIsKeptWhileItsDestinationIsFixed(_SftpCase):
-    """What a destination still lacks (its server key confirmed again, the
-    password it now logs in with) holds back switching on, never switches
+    """What a destination still lacks (its server key confirmed again, a
+    login it can read) holds back switching on, never switches
     off an archive that is on: that would restart the database twice, and
     rebuild every instance on the destination, for an edit of its server
     or its login."""
@@ -421,8 +421,9 @@ class TestAnArchiveOnIsKeptWhileItsDestinationIsFixed(_SftpCase):
         self.assertEqual(self._reconciled(after_rebuild=True), (None, []))
         self.assertEqual(self.inst.pitr_state, "ok")
 
-    def test_a_password_not_typed_yet_leaves_it_on(self):
-        self.sftp.write({"sftp_auth_method": "password"})
+    def test_a_login_it_lost_leaves_it_on(self):
+        """Its key pair gone, or a password that can no longer be read."""
+        self.sftp.sudo().write({"sftp_public_key": False})
         self.assertEqual(self.inst._pitr_unavailable_reason(), "sftp_login")
         self.assertTrue(self.inst._pitr_active())
         self.assertEqual(self._reconciled(), (None, []))

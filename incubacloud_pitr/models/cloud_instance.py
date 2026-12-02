@@ -68,12 +68,13 @@ _logger = logging.getLogger(__name__)
 PITR_STACK_JOBS = ("pitr_enable", "pitr_disable", "pitr_restore")
 #: Every job type of this module.
 PITR_JOBS = (*PITR_STACK_JOBS, "pitr_status", "pitr_base_backup", "pitr_purge")
-#: What an SFTP destination lacks for a while after an edit, and is fixed
-#: on it: its server's key, confirmed again once its server or port
-#: changed, and the login it switched to. They hold back switching on;
-#: an archive already on stays on (``_pitr_applicable``), since
-#: switching it off and on again would restart its database twice for
-#: an edit of the destination (2-dec-2026).
+#: What an SFTP destination lacks for a while, and is fixed on it: its
+#: server's key, confirmed again once its server or port changed, and a
+#: login the panel can read (a password saved under another encryption
+#: key, a key pair gone). They hold back switching on; an archive
+#: already on stays on (``_pitr_applicable``), since switching it off and
+#: on again would restart its database twice for an edit of the
+#: destination (2-dec-2026).
 PITR_HELD_ON_DESTINATION = ("sftp_key_untrusted", "sftp_login")
 #: A recovery target, as the panel and the API accept it (UTC).
 _TARGET_RE = re.compile(r"^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?Z?$")
@@ -962,7 +963,7 @@ class CloudInstance(models.Model):
         form rclone reads (obscured, not encrypted: the file is 0600). No
         command session on the server (``shell_type`` none, no hash
         check), so an account restricted to SFTP works. Never wal-g's
-        ``WALG_SSH_PREFIX`` nor its ``SSH_*`` variables. ``IC_PITR_SSH_ID``
+        ``WALG_SSH_PREFIX`` nor its ``SSH_*`` variables. ``IC_PITR_SFTP_KEYS_ID``
         (``ssh_identity``) changes with the trusted server key and the key
         pair, so the rebuild that writes them recreates the agent, whose
         gateway read the old ones when it started.
@@ -1012,7 +1013,7 @@ class CloudInstance(models.Model):
             f"RCLONE_CONFIG_PITRSFTP_USER={backend.sftp_user}",
             login,
             f"RCLONE_CONFIG_PITRSFTP_KNOWN_HOSTS_FILE={SSH_MOUNT_DIR}/known_hosts",
-            f"IC_PITR_SSH_ID={ssh_identity(keys.sftp_known_hosts, public_key)}",
+            f"IC_PITR_SFTP_KEYS_ID={ssh_identity(keys.sftp_known_hosts, public_key)}",
             "RCLONE_CONFIG_PITRSFTP_HOST_KEY_ALGORITHMS="
             f"{HOST_KEY_ALGORITHMS.get(kind, kind)}",
             "RCLONE_CONFIG_PITRSFTP_SHELL_TYPE=none",
