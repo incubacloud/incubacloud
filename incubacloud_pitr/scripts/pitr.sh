@@ -871,7 +871,7 @@ EOF
                 exit 1
             fi
             while IFS="=" read -r k v; do
-                case "$k" in [A-Z]*) export "$k=$v" ;; esac
+                case "$k" in RCLONE_CONFIG_*) ;; [A-Z]*) export "$k=$v" ;; esac
             done < /run/pitr.env
             export WALG_S3_PREFIX="$IC_PITR_PREFIX/$IC_CLUSTER"
             rm -rf "$new"; mkdir "$new"; chown postgres:postgres "$new"; chmod 700 "$new"
@@ -916,7 +916,10 @@ EOF
             -e "IC_TARGET=$target" -e "IC_TIMELINE=$timeline"
         # A database of its own for the recovery, with the credentials
         # wal-fetch needs; the db service never holds them. Odoo is
-        # stopped, so nothing of the instance's runs SQL meanwhile.
+        # stopped, so nothing of the instance's runs SQL meanwhile. Here
+        # and in the fetch, wal-g's environment alone: rclone's remotes,
+        # which hold the SFTP destination's login, stay with the agent.
+        # On S3 wal-g has its own copy of the keys (AWS_*).
         #
         # The settings that run a program or load a library are set on
         # the server's command line, which postgresql.auto.conf does not
@@ -929,7 +932,7 @@ EOF
             -v "$dir/$ENVF:/run/pitr.env:ro" -e "IC_CLUSTER=$cluster" \
             --entrypoint sh db -c '
             while IFS="=" read -r k v; do
-                case "$k" in [A-Z]*) export "$k=$v" ;; esac
+                case "$k" in RCLONE_CONFIG_*) ;; [A-Z]*) export "$k=$v" ;; esac
             done < /run/pitr.env
             export WALG_S3_PREFIX="$IC_PITR_PREFIX/$IC_CLUSTER"
             set -- -c "restore_command=/opt/walg/run wal-fetch %f %p" \
