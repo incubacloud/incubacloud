@@ -1342,3 +1342,28 @@ STUB
     [ "$status" -ne 0 ]
     [[ "$output" == *"presents another key than the trusted one"* ]]
 }
+
+@test "a base copy, the housekeeping and the listing install the agent's script the job ships, and start it again, when the one in place differs" {
+    echo "IC_PITR_GATEWAY_ADDR=:8333" > "$DIR/.docker/pitr.env"
+    # An agent installed before the gateway existed: it would answer
+    # every operation it does not know with its usage.
+    echo 'echo usage; exit 2' > "$DIR/.walg/pitr_agent.sh"
+    run bash "$SCRIPT" base-backup "$DIR" odoo
+    echo "$output"
+    cmp "$TMP/scripts/pitr_agent.sh" "$DIR/.walg/pitr_agent.sh"
+    [ -x "$DIR/.walg/pitr_agent.sh" ]
+    recreate="$(grep -n "compose up -d --no-deps --force-recreate pitr" "$CALLS" | cut -d: -f1)"
+    wait="$(grep -n "pitr_agent.sh gateway-wait 60" "$CALLS" | head -n 1 | cut -d: -f1)"
+    [ -n "$recreate" ] && [ -n "$wait" ] && [ "$recreate" -lt "$wait" ]
+    # In place now: the next operations start nothing again.
+    : > "$CALLS"
+    run bash "$SCRIPT" housekeep "$DIR" odoo 2026-10-01T00:00:00Z 2026-10-01
+    run bash "$SCRIPT" list "$DIR" odoo
+    ! grep -q -- "--force-recreate" "$CALLS" || false
+}
+
+@test "an instance with no agent installed gets none from a base copy" {
+    run bash "$SCRIPT" base-backup "$DIR" odoo
+    [ ! -e "$DIR/.walg/pitr_agent.sh" ]
+    ! grep -q -- "--force-recreate" "$CALLS" || false
+}

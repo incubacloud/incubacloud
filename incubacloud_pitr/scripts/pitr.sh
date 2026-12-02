@@ -63,6 +63,9 @@
 # and ``status`` says whether rclone found the server presenting another
 # key than the trusted one (``hostkey=bad``, the agent's spool/hostkey-bad).
 #
+# The base copy, the housekeeping and the listing install the agent's
+# script beside this one when the agent runs another (``refresh_agent``).
+#
 # IC_PITR_HOME and IC_PITR_ENV name another directory and environment
 # (default .walg and .docker/pitr.env) for a second stack in the same
 # directory: the platform's QA copy of its manager.
@@ -135,8 +138,25 @@ gateway_wait() {
     ic_die "the recovery agent's gateway to the SFTP server did not answer within $1 s: see 'docker compose logs $AGENT'"
 }
 
-# Start the agent if it is not running, and wait for its gateway.
+# Install the agent's script this job ships when the one in place is
+# another, and recreate the agent so it runs it: only ``install`` copies
+# it otherwise, which only a switch on runs. An instance switched on
+# before the gateway existed and then given an SFTP destination would
+# keep the old script against its new environment, with no gateway for
+# wal-g (checked 2-dec-2026); an agent's later changes reach it the same
+# way. Nothing where no agent is installed (switched off).
+refresh_agent() {
+    [ -f "$W/pitr_agent.sh" ] && [ -f "$here/pitr_agent.sh" ] || return 0
+    cmp -s "$here/pitr_agent.sh" "$W/pitr_agent.sh" && return 0
+    install -m 755 "$here/pitr_agent.sh" "$W/pitr_agent.sh"
+    ic_log "the recovery agent's script changed: starting the agent again"
+    docker compose up -d --no-deps --force-recreate "$AGENT"
+}
+
+# Start the agent if it is not running, with the script this job ships
+# (``refresh_agent``), and wait for its gateway.
 start_agent() {
+    refresh_agent
     docker compose up -d "$AGENT"
     gateway_wait 60
 }
