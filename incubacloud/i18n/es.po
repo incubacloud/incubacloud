@@ -1306,10 +1306,10 @@ msgstr ""
 #. odoo-python
 #: code:addons/incubacloud/models/cloud_instance.py:0
 msgid ""
-"%(name)s was archived without a backup destination, so there is nothing to "
+"%(name)s was archived without a copy of its data, so there is nothing to "
 "restore. Its data was destroyed with the containers."
 msgstr ""
-"%(name)s se archivó sin destino de copias, así que no hay nada que "
+"%(name)s se archivó sin una copia de sus datos, así que no hay nada que "
 "restaurar. Sus datos se destruyeron junto con los contenedores."
 
 #. module: incubacloud
@@ -17940,10 +17940,10 @@ msgstr ""
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/project_detail/project_detail.xml:0
 msgid ""
-"This instance was archived without a backup destination,\n"
+"This instance was archived without a copy of its data,\n"
 "                    so there is nothing left of it but the record."
 msgstr ""
-"Esta instancia se archivó sin destino de copias,\n"
+"Esta instancia se archivó sin una copia de sus datos,\n"
 "                    así que no queda nada de ella salvo la ficha."
 
 #. module: incubacloud
@@ -20343,8 +20343,8 @@ msgstr "archivada"
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/project_detail/project_detail.xml:0
-msgid "archived without a backup destination"
-msgstr "archivada sin destino de copias"
+msgid "archived without a copy of its data"
+msgstr "archivada sin una copia de sus datos"
 
 #. module: incubacloud
 #. odoo-javascript

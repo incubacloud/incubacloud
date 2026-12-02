@@ -19,6 +19,8 @@
  * stack (same reasoning as ic_confirm_dialog.test.js).
  */
 import { describe, expect, test } from "@odoo/hoot";
+import { allowTranslations } from "@web/../tests/web_test_helpers";
+import { getTemplate } from "@web/core/templates";
 
 import { InstanceDetail } from "@incubacloud/components/instance_detail/instance_detail";
 
@@ -67,5 +69,62 @@ describe("remove modal — written confirmation", () => {
             InstanceDetail.prototype, "removeConfirmed",
         ).get.call(stub);
         expect(confirmed).toBe(false);
+    });
+});
+
+/**
+ * The note the Remove dialog shows for an instance: the template's
+ * ``t-if`` / ``t-elif`` / ``t-else`` paragraphs of the dialog, each
+ * condition evaluated against the instance as the serializer sends it.
+ * The page is not mounted (see above); the conditions are the shipped
+ * ones, read from the template.
+ */
+function removeNoteFor(instance) {
+    const state = { removeModal: { instance, typed: "" } };
+    const notes = [...getTemplate("incubacloud.InstanceDetail").querySelectorAll(
+        "p.ic-remove-note",
+    )].filter((p) => {
+        const cond = p.getAttribute("t-if") || p.getAttribute("t-elif") || "";
+        return cond.includes("removeModal") || p.hasAttribute("t-else");
+    });
+    for (const note of notes) {
+        const cond = note.getAttribute("t-if") ?? note.getAttribute("t-elif");
+        // eslint-disable-next-line no-new-func
+        if (cond === null || new Function("state", `return !!(${cond});`)(state)) {
+            return note.textContent.replace(/\s+/g, " ").trim();
+        }
+    }
+    return null;
+}
+
+describe("remove modal — what it says about the copy of the data", () => {
+    test("an instance with the backup service promises the archive copy", () => {
+        allowTranslations();
+        const note = removeNoteFor({
+            renders_backup_service: true,
+            effective_backup_backend_id: 3,
+            effective_backup_backend_name: "bucket",
+        });
+        expect(note.includes("a fresh full backup is taken now")).toBe(true);
+    });
+
+    test("one with a destination but no backup service keeps no copy", () => {
+        allowTranslations();
+        const note = removeNoteFor({
+            renders_backup_service: false,
+            effective_backup_backend_id: 3,
+            effective_backup_backend_name: "bucket",
+        });
+        expect(note.includes("takes no backups of its own, so no copy of its data is kept")).toBe(true);
+        expect(note.includes("a fresh full backup")).toBe(false);
+    });
+
+    test("one with no destination at all says what is destroyed", () => {
+        allowTranslations();
+        const note = removeNoteFor({
+            renders_backup_service: false,
+            effective_backup_backend_id: false,
+        });
+        expect(note.includes("has no backup destination")).toBe(true);
     });
 });

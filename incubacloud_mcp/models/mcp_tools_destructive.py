@@ -47,8 +47,8 @@ TOOLS = (
         "Delete an instance with its stack and data. A production one needs a "
         "manager. A deployed one is taken off its server by a job: answers the "
         "job_id; follow it with get_job. With keep_in_panel=true a deployed one "
-        "is only taken off its server, and stays in the panel as a draft that "
-        "can be deployed again.",
+        "is only taken off its server, and stays in the panel to be deployed "
+        "again; its data is kept as an archived copy only if it takes backups.",
         _CONSULTANT,
         obj(
             {
@@ -64,7 +64,7 @@ TOOLS = (
     ),
     _destructive(
         "delete_archived_instance",
-        "Delete an archived instance and the backup copy it still keeps.",
+        "Delete an archived instance and the backup copy it keeps, if it has one.",
         _MANAGER,
         obj({"instance_id": _INSTANCE}, required=("instance_id",)),
         handler="_tool_delete_archived_instance",
@@ -296,20 +296,28 @@ class McpToolsDestructive(models.AbstractModel):
                     )
                 )
             if instance.environment == "production":
-                return self.env._(
+                message = self.env._(
                     "Take the production instance %(name)s (project %(project)s) "
                     "off its server, with its database and files there. It stays "
                     "in the panel as a draft that can be deployed again.",
                     name=quoted(instance.name),
                     project=quoted(instance.project_id.name or ""),
                 )
-            return self.env._(
-                "Take the instance %(name)s (project %(project)s) off its server, "
-                "with its database and files there. It stays in the panel as a "
-                "draft that can be deployed again.",
-                name=quoted(instance.name),
-                project=quoted(instance.project_id.name or ""),
-            )
+            else:
+                message = self.env._(
+                    "Take the instance %(name)s (project %(project)s) off its "
+                    "server, with its database and files there. It stays in the "
+                    "panel as a draft that can be deployed again.",
+                    name=quoted(instance.name),
+                    project=quoted(instance.project_id.name or ""),
+                )
+            if not instance._renders_backup_service():
+                # No backup container: the archive takes no copy, so the
+                # data goes with the server (the Remove dialog says so too).
+                message += " " + self.env._(
+                    "No copy of its data is kept, as it takes no backups."
+                )
+            return message
         if instance.environment == "production":
             return self.env._(
                 "Delete the production instance %(name)s (project %(project)s). "
@@ -326,9 +334,15 @@ class McpToolsDestructive(models.AbstractModel):
 
     @api.model
     def _confirm_delete_archived_instance(self, args):
-        """Name the archived instance and its backup copy."""
+        """Name the archived instance and, when it has one, its backup copy."""
         self.env["cloud.security.mixin"]._check_cloud_group(_MANAGER)
         instance = self._instance(args["instance_id"])
+        if not instance.custom_backup_dst:
+            return self.env._(
+                "Delete the archived instance %(name)s. It has no backup copy, "
+                "so only its record is removed. This cannot be undone.",
+                name=quoted(instance.name),
+            )
         return self.env._(
             "Delete the archived instance %(name)s and the backup copy it still "
             "keeps. This cannot be undone.",
