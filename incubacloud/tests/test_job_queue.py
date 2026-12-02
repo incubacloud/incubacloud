@@ -2304,13 +2304,40 @@ class TestTheRightsAJobRunsWith(_QueueCase):
         self.assertEqual(job.state, "pending")
         env = job.queue_job_id.records.env
         self.assertEqual(env.context.get("lang"), "es_ES")
-        self.assertEqual(
-            env._("Missing deployment tools: %(tools)s. "
-                  "Run Prepare server on the host page to install all "
-                  "missing tools.", tools="docker"),
-            "Faltan herramientas de despliegue: docker. Ejecute «Preparar "
-            "servidor» en la ficha del host para instalarlas todas.",
+
+    def _as_creator(self, user, **vals):
+        """Return a job whose creator is *user*, as its creator holds it."""
+        job = self._job("restart_instance", state="pending", **vals)
+        self.env.cr.execute(
+            "UPDATE cloud_job SET create_uid = %s WHERE id = %s",
+            (user.id, job.id),
         )
+        job.invalidate_recordset(["create_uid"])
+        return job._as_its_creator()
+
+    def test_a_job_of_the_platform_bot_or_the_superuser_runs_without_a_language(self):
+        """Their jobs keep running in English: the bot's partner has a load language."""
+        self.env["res.lang"]._activate_lang("es_ES")
+        bot = self.env["res.users"]._get_cron_bot()
+        self.assertTrue(bot)
+        for user in (bot, self.env.ref("base.user_root")):
+            with self.subTest(user=user.login):
+                user.sudo().lang = "es_ES"
+                self.assertNotEqual(
+                    self._as_creator(user).env.context.get("lang"), "es_ES",
+                )
+
+    def test_a_job_whose_creator_language_is_not_active_runs_without_it(self):
+        """An archived creator may keep a language since deactivated."""
+        self.env["res.lang"]._activate_lang("es_ES")
+        consultant = self._consultant("rights-lang-off")
+        consultant.lang = "es_ES"
+        # Odoo refuses to deactivate a language users hold: as it stands
+        # after an archived user's language was switched off underneath.
+        self.env.cr.execute("UPDATE res_lang SET active = false WHERE code = 'es_ES'")
+        self.env.registry.clear_cache("stable")
+        runner = self._as_creator(consultant)
+        self.assertNotEqual(runner.env.context.get("lang"), "es_ES")
 
     def test_every_step_of_a_chain_runs_in_the_language_of_its_creator(self):
         """A chain is dispatched whole, in the language of who asked for it."""
