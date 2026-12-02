@@ -713,11 +713,16 @@ class PitrDisableExecutor(_PitrExecutor):
         switch on that did not clear it would hold an old cutoff, and what
         was archived since would never go. Not when it was already off: a
         run on an instance waiting for its purge keeps the dates it has.
+        The agent's changed server key goes too: nothing reaches the server
+        any more to say it changed back (``pitr.sh disable`` drops its mark).
         """
         inst = self._inst()
         was_on = (inst.pitr_state or "off") != "off"
         inst.sudo().write({"pitr_state": "off"})
-        self._pitr_resolve(ALERT_FAILING, ALERT_LAGGING, ALERT_BASE_MISSING)
+        self._pitr_resolve(
+            ALERT_FAILING, ALERT_LAGGING, ALERT_BASE_MISSING,
+            self.env["cloud.backup.backend"]._SFTP_HOST_KEY_ALERT_CODE,
+        )
         inst._pitr_schedule_purge(again=was_on)
         if inst.pitr_purge_at:
             self._sys(

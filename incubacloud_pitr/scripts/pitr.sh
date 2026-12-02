@@ -1148,8 +1148,10 @@ EOF
         docker compose rm -sf "$AGENT" >/dev/null 2>&1 || true
         # The agent's environment stays (0600, like backup.env): deleting
         # the instance purges the archive with it.
+        # The mark of a server key the agent found changed goes with it:
+        # nothing reaches the server any more to say it changed back.
         rm -rf "${W:?}/wal-g" "${W:?}/lib" "${W:?}/run" "${W:?}/archive" \
-            "$W/pitr_agent.sh" "$W/spool/done" "$RESTORE"
+            "$W/pitr_agent.sh" "$W/spool/done" "$W/spool/hostkey-bad" "$RESTORE"
         echo "IC_PITR_DISABLED"
         ;;
 
