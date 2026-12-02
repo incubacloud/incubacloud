@@ -179,7 +179,10 @@ rebuild that follows a backend change). What to expect:
   it rendered (`pitr_rendered_prefix`, `pitr_rendered_backend_id`); one
   that renders another raises `pitr_prefix_changed` on the instance, keyed
   by the old prefix, naming the destination it is on and the day from
-  which no restore needs it (the change plus the backup window). From that
+  which no restore needs it (the change plus the backup window), and
+  starts the window again: the next watch takes a base copy at the new
+  prefix, and the card offers moments from it on (2-dec-2026; before,
+  the old window stayed on the card until the next daily copy). From that
   day, empty the old prefix by hand as in §5, with that destination's
   credentials, then resolve the alert. A destination edited in place
   (bucket or path) shows as another prefix; its endpoint or keys changed

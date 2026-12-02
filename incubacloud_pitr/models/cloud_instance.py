@@ -1355,7 +1355,15 @@ class CloudInstance(models.Model):
         renamed, a bucket edited), or the same prefix on another
         destination, leaves what was archived before where it was, with
         nothing that empties it: ``pitr_prefix_changed`` says where
-        (``_pitr_alert_prefix_changed``).
+        (``_pitr_alert_prefix_changed``). Another prefix also starts the
+        window again, as ``_pitr_adopt_destination`` does: the base copies,
+        the earlier clusters and the restores' timelines recorded are under
+        the old one, which the server's new ``pitr.env`` no longer reaches,
+        and the first base copy at the new one is due at once
+        (``_pitr_base_due``), not on the next day (an S3 destination moved
+        to an SFTP one, a bucket edited; checked 2-dec-2026). The same
+        prefix on another destination record keeps them: the next listing
+        of base copies says what is there.
 
         Switched off with a prefix kept, it is left as it is: nothing
         archives at the new one, and the purge of the archive switched
@@ -1377,14 +1385,22 @@ class CloudInstance(models.Model):
         old_backend = self.pitr_rendered_backend_id
         if old_prefix == prefix and old_backend == backend:
             return
+        vals = {
+            "pitr_rendered_prefix": prefix,
+            "pitr_rendered_backend_id": backend.id,
+        }
         if old_prefix and (
             old_prefix != prefix or (old_backend and old_backend != backend)
         ):
             self._pitr_alert_prefix_changed(old_prefix, old_backend, prefix)
-        self.sudo().write({
-            "pitr_rendered_prefix": prefix,
-            "pitr_rendered_backend_id": backend.id,
-        })
+        if old_prefix and old_prefix != prefix:
+            vals.update({
+                "pitr_oldest_base_at": False,
+                "pitr_last_base_at": False,
+                "pitr_previous_clusters": False,
+                "pitr_timelines": False,
+            })
+        self.sudo().write(vals)
 
     def _pitr_adopt_destination(self):
         """Take the destination the instance resolves to now as its archive's.
