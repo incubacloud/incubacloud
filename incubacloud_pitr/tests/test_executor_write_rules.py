@@ -34,6 +34,8 @@ _HOOK_HELPERS = {
     "_abort_unknown": "records what a lost job's restore became on the host",
     "_pitr_alert": "raises a continuous recovery alert on the instance",
     "_pitr_resolve": "closes continuous recovery alerts on the instance",
+    "_raise_host_key_changed": "raises core's changed server key alert on the instance",
+    "_resolve_host_key_changed": "closes the instance's changed server key alert",
 }
 
 
