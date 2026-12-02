@@ -30,6 +30,7 @@ from odoo.http import request
 
 from ._client_ip import client_ip
 from ._rate_limit import Rule, rate_gate_json
+from ._terminal_labels import terminal_labels
 from .terminal_proxy_mixin import TerminalProxyMixin, spawn_subprocess
 
 _logger = logging.getLogger(__name__)
@@ -204,6 +205,7 @@ class HostTerminalController(TerminalProxyMixin, http.Controller):
                 'host_user': host.user or '',
                 'csrf_token': request.csrf_token(),
                 'session_info': session_info,
+                'labels': terminal_labels(env),
                 'json': json,
             },
         )

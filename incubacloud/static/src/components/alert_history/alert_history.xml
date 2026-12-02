@@ -90,11 +90,11 @@
                                 </div>
                                 <div class="ah-card-right">
                                     <span t-att-class="'rl-sb ah-state-badge ' + badgeState(alert)"
-                                          ><span class="rl-d"/><t t-esc="badgeState(alert)"/></span>
+                                          ><span class="rl-d"/><t t-esc="badgeLabel(alert)"/></span>
                                     <span class="ah-card-date" t-esc="formatDate(alert.create_date)"/>
                                     <t t-if="lastSeen(alert)">
                                         <span class="ah-card-lastseen"
-                                              t-esc="'last seen ' + lastSeen(alert)"/>
+                                              t-esc="lastSeenText(alert)"/>
                                     </t>
                                 </div>
                             </div>

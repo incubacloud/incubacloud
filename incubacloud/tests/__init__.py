@@ -348,3 +348,4 @@ from . import test_host_degraded_causes
 from . import test_backup_secrets_for_server
 from . import test_apply_backup_credentials
 from . import test_names_one_text
+from . import test_terminal_labels

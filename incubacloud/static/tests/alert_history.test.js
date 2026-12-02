@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "@odoo/hoot";
-import { allowTranslations, patchWithCleanup } from "@web/../tests/web_test_helpers";
+import { allowTranslations, patchTranslations, patchWithCleanup } from "@web/../tests/web_test_helpers";
 import { rpc } from "@web/core/network/rpc";
 import { getTemplate } from "@web/core/templates";
 import {
@@ -331,5 +331,37 @@ describe("AlertHistory — texts about orphan VM alerts", () => {
         expect(titles.includes(
             "Dismisses the listed non-conflict alerts for all users, except orphan VM alerts",
         )).toBe(true);
+    });
+});
+
+describe("AlertHistory — the words of the badge", () => {
+    beforeEach(() => allowTranslations());
+
+    const label = (alert) => String(AlertHistory.prototype.badgeLabel.call(
+        { badgeState: AlertHistory.prototype.badgeState }, alert
+    ));
+
+    test("each state reads as a translated word, not as the raw state", () => {
+        expect(label({ state: "active" })).toBe("Active");
+        expect(label({ state: "dismissed", resolution: "auto" })).toBe("Resolved");
+        expect(label({ state: "dismissed", resolution: "user" })).toBe("Dismissed");
+    });
+
+    test("the last-seen line goes through the translation", () => {
+        const line = AlertHistory.prototype.lastSeenText.call(
+            { lastSeen: () => "10/21 09:00" }, {}
+        );
+        expect(String(line)).toBe("last seen 10/21 09:00");
+    });
+});
+
+describe("AlertHistory — the badge in another language", () => {
+    test("the state shows the translation of the user's language", () => {
+        patchTranslations({ incubacloud: { Active: "Activa", Resolved: "Resuelta" } });
+        const call = (alert) => String(AlertHistory.prototype.badgeLabel.call(
+            { badgeState: AlertHistory.prototype.badgeState }, alert
+        ));
+        expect(call({ state: "active" })).toBe("Activa");
+        expect(call({ state: "dismissed", resolution: "auto" })).toBe("Resuelta");
     });
 });
