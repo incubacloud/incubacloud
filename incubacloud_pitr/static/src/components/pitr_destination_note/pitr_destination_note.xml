@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <!-- What continuous recovery asks of an SFTP server, under its folder
+         on the destination's form: a file per interval and one connection
+         kept open per instance (plan-93-pitr-sftp.md §10b, measured 2-dec-2026). -->
+    <t t-inherit="incubacloud.BackupBackendDetail" t-inherit-mode="extension">
+        <xpath expr="//input[@id='bbd-sftp_path']/../.." position="after">
+            <p class="ic-form-note ic-pitr-sftp-note" t-if="isSftp">
+                Continuous recovery on this destination writes one file per recovery interval and keeps one connection open per instance; copying new files opens one more. On a service that limits connections, give each instance with continuous recovery an account or sub-account of its own.
+            </p>
+        </xpath>
+    </t>
+
+</templates>

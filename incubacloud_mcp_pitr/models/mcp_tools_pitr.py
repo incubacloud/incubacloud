@@ -19,7 +19,10 @@ TOOLS = (
     ToolSpec(
         "get_pitr",
         "Continuous recovery of a production instance: its state, its objective "
-        "and the window it can be restored within (from and to, UTC).",
+        "and the window it can be restored within (from and to, UTC); when it "
+        "cannot be switched on, why (unavailable) and the backup destination to "
+        "fix it on; host_key_changed when its SFTP server presents another key "
+        "than the trusted one.",
         "group_cloud_user",
         obj({"instance_id": record_id("The instance.")}, required=("instance_id",)),
         route="/cloud/pitr/status",
@@ -47,7 +50,8 @@ TOOLS = (
         handler="_tool_configure_pitr",
         requires=(
             "a deployed production instance on PostgreSQL 12 or later with an "
-            "S3 backup destination, and no job running on it."
+            "S3 or SFTP backup destination whose server key is trusted (on "
+            "SFTP the instance backs up there too), and no job running on it."
         ),
     ),
     ToolSpec(
