@@ -489,7 +489,7 @@ class TestTheSizingNote(CentralGuardCase):
             "ram_total_gb": 4.0, "cpu_cores": 2,
         })
         fake = MagicMock(spec=Request)
-        fake.env = self.env(context=dict(self.env.context, lang=lang))
+        fake.env = self.env(context=self.env.context | {"lang": lang})
         with patch.object(_routes_crud, "request", fake):
             return self.controller.cloud_monitoring_central_sizing(
                 host_id=self.other.id,
