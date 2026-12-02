@@ -1,6 +1,6 @@
 """A destination's new keys reach the servers without a rebuild.
 
-A managed destination's keys are revoked when its tenant does not pay and
+A managed destination's keys are revoked when its account does not pay and
 minted again when it does; ``backup.env`` was only written by a deploy or
 a rebuild, so the backups kept failing with the revoked keys, and so did
 the purge of a delete (1-dec-2026). ``apply_backup_credentials`` writes
