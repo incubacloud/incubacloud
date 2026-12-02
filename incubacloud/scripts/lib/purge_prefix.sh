@@ -434,8 +434,14 @@ try:
             break
 except ClientError as exc:
     code = (exc.response.get("Error") or {}).get("Code", "")
+    status = (exc.response.get("ResponseMetadata") or {}).get("HTTPStatusCode")
+    # R2 answers a revoked key with ``Unauthorized`` (401), not one of
+    # S3's codes: taken for any other error, the purge said 22 and the
+    # panel never learnt the credentials were the cause. A 403 is not
+    # classified by its status alone: it is also a bucket policy's.
     if code in ("AccessDenied", "InvalidAccessKeyId",
-                "SignatureDoesNotMatch", "ExpiredToken", "403"):
+                "SignatureDoesNotMatch", "ExpiredToken", "403",
+                "Unauthorized", "401") or status == 401:
         print(f"ERROR provider rejected the credentials: {code}")
         sys.exit(21)
     if code in ("NoSuchBucket", "404"):

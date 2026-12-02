@@ -345,3 +345,4 @@ from . import test_cron_schedule_update
 from . import test_hardening_support
 from . import test_host_degraded_causes
 from . import test_backup_secrets_for_server
+from . import test_apply_backup_credentials

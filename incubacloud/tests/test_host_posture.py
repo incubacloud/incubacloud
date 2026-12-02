@@ -536,22 +536,23 @@ class TestHardeningCurrent(PostureCase):
     def test_an_equivalent_older_recipe_raises_nothing(self):
         """Adding root's keys to the operator user instead of copying them
         over it (16-nov-2026), admitting Ubuntu 26.04 (18-nov-2026),
-        waiting longer for dpkg's lock (28-nov-2026), and reading the facts as
-        ``ansible_facts['...']`` (30-nov-2026) leave every host
-        hardened before as the new recipe would: the fleet is not asked to
-        harden again."""
+        waiting longer for dpkg's lock (28-nov-2026), reading the facts as
+        ``ansible_facts['...']`` (30-nov-2026), and stopping the ssh socket
+        before sshd (30-nov-2026) leave every host hardened before as the
+        new recipe would: the fleet is not asked to harden again."""
         from odoo.addons.incubacloud.models.host_hardening_executor import (
             _EQUIVALENT_RECIPES,
             _recipe_is_current,
         )
 
         self.assertEqual(
-            self.recipe, "3cd478950f3c",
+            self.recipe, "69b9d96e10cf",
             "the recipe changed: decide whether _EQUIVALENT_RECIPES keeps an "
             "entry for it, and update this test",
         )
         for earlier in (
             "261515794a0b", "0b5a14aa18f2", "3ab1139825de", "8adacaf2c002",
+            "3cd478950f3c", "40c2a81e770d",
         ):
             with self.subTest(earlier=earlier):
                 self.assertIn(earlier, _EQUIVALENT_RECIPES[self.recipe])

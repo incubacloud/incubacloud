@@ -37,7 +37,7 @@ teardown() {
     rm -rf "$TMP"
 }
 
-@test "Ubuntu 24.04 on its socket: our files go, the socket comes back after the service stops" {
+@test "Ubuntu 24.04 on its socket: our files go, the socket comes back after it and the service stop" {
     printf 'ssh.socket enabled active\nssh.service disabled inactive\n' > "$KEEP/units"
     run sh "$SCRIPT" "$KEEP"
     [ "$status" -eq 0 ]
@@ -47,6 +47,7 @@ teardown() {
     [ "$(cat "$CALLS")" = "daemon-reload
 enable ssh.socket
 disable ssh.service
+stop ssh.socket
 stop ssh.service
 restart ssh.socket" ]
     [[ "$output" == *"SSH configuration put back: ssh.socket enabled active;"* ]]
@@ -83,6 +84,7 @@ PermitRootLogin no" ]
     # A static unit is left as it is; only the socket is enabled.
     [ "$(cat "$CALLS")" = "daemon-reload
 enable ssh.socket
+stop ssh.socket
 stop ssh.service
 restart ssh.socket" ]
 }

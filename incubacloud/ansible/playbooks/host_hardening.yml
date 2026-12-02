@@ -430,6 +430,21 @@
             path: /etc/systemd/system/ssh.socket.d/10-incubacloud-port.conf
             state: absent
 
+        # The socket stops first. On a host already on its socket (Debian
+        # 13 and Ubuntu: ``Accept=no``), any connection the socket takes
+        # starts ssh.service again, and systemd refuses to start a socket
+        # while its service runs: a login of the panel's between stopping
+        # the service and restarting the socket failed the re-run of the
+        # hardening of a Debian 13 server ("Unable to restart service
+        # ssh.socket: Job failed", QA of 30-nov-2026). Stopped, the socket
+        # takes no connection until it starts on the rotated port.
+        - name: Stop the ssh socket so that no login starts sshd meanwhile
+          ansible.builtin.systemd_service:
+            name: ssh.socket
+            state: stopped
+          when: ic_ssh_socket_unit.rc == 0
+          failed_when: false
+
         - name: Stop the standalone sshd before the socket takes the port
           # A host hardened by the earlier revision runs ssh.service
           # standalone bound to the rotated port; the socket could not bind

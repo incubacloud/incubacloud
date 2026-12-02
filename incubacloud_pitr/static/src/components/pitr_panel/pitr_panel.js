@@ -194,6 +194,15 @@ export class PitrPanel extends Component {
         }
     }
 
+    /** Open the backup destination the card names (its SFTP server's key
+     *  or login is what keeps the archive back). */
+    openDestination() {
+        const id = this.state.data?.destination_id;
+        if (id && this.env.navigate) {
+            this.env.navigate("backup_backend_detail", { backend_id: id });
+        }
+    }
+
     enable() {
         return this._run("/cloud/pitr/enable", {}, _t("Could not switch it on"));
     }

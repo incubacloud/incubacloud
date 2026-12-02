@@ -104,6 +104,7 @@ from . import relay_test_mail_executor
 from . import capture_secret_key_executor
 from . import admin_password_executor
 from . import restart_instance_executor
+from . import apply_backup_credentials_executor
 from . import rebuild_instance_executor
 from . import restore_instance_executor
 from . import export_instance_executor

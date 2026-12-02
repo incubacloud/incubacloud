@@ -349,6 +349,27 @@ class TestWhatReachesTheStack(_PitrCase):
         self.assertEqual(self.inst._teardown_pre_steps("~/pp/pitr-inst", True), [])
 
 
+class TestPitrCredentialFiles(_PitrCase):
+    """The destination's new keys reach the agent as they reach duplicity."""
+
+    def test_off_only_backup_env_and_the_backup_service(self):
+        self.assertEqual(list(self.inst._backup_credential_files()), [".docker/backup.env"])
+        self.assertEqual(self.inst._backup_credential_services(), ("backup",))
+
+    def test_on_the_agent_s_environment_and_the_agent(self):
+        self.inst.pitr_enabled = True
+        files = self.inst._backup_credential_files()
+        self.assertEqual(sorted(files), [".docker/backup.env", ".docker/pitr.env"])
+        self.assertEqual(files[".docker/pitr.env"], self.inst._pitr_env())
+        self.assertIn("AWS_SECRET_ACCESS_KEY=SK\n", files[".docker/pitr.env"])
+        self.assertEqual(self.inst._backup_credential_services(), ("backup", "pitr"))
+
+    def test_switched_off_with_an_archive_the_file_for_the_purge_not_the_agent(self):
+        self.inst.write({"pitr_enabled": False, "pitr_cluster_id": "77"})
+        self.assertIn(".docker/pitr.env", self.inst._backup_credential_files())
+        self.assertEqual(self.inst._backup_credential_services(), ("backup",))
+
+
 class TestDeletingPurgesTheArchive(_PitrCase):
     """Deleting the instance leaves nothing of its archive in the bucket.
 
@@ -358,6 +379,9 @@ class TestDeletingPurgesTheArchive(_PitrCase):
     stops the delete, and the instance, its directory and the agent's
     credentials stay for the delete to be run again.
     """
+
+    #: Where the instance's archive is: what an alert of a prefix left names.
+    PREFIX = "s3://bucket/backups/pp/pitr-inst-pitr"
 
     #: Records each call in ``$CALLS``, declares ``$STUB_SERVICES`` and
     #: exits with ``$STUB_CONFIG``, ``$STUB_STOP``, ``$STUB_PURGE`` or
@@ -550,7 +574,7 @@ exit 0
         lines = [call.args[1] for call in log.call_args_list]
         warned = [line for line in lines if line.startswith("⚠")]
         self.assertEqual(len(warned), 1)
-        self.assertIn("s3://bucket/backups/pp/pitr-inst-pitr", warned[0])
+        self.assertIn(self.PREFIX, warned[0])
         alert = self.env["cloud.alert"].search([
             ("code", "=", ALERT_PREFIX_LEFT), ("state", "=", "active"),
         ])
@@ -558,7 +582,7 @@ exit 0
         self.assertFalse(alert.host_id)
         self.assertFalse(alert.instance_id)
         self.assertEqual(alert.audience, "fleet")
-        self.assertEqual(alert.dedup_key, "s3://bucket/backups/pp/pitr-inst-pitr")
+        self.assertEqual(alert.dedup_key, self.PREFIX)
         self.assertIn("RB-23", alert.message)
         self.assertIn("pitr-host", alert.message)
 

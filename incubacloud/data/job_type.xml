@@ -115,6 +115,18 @@
             <field name="queue_collapse">True</field>
         </record>
 
+        <record id="apply_backup_credentials" model="cloud.job.type">
+            <field name="name">Apply Backup Credentials</field>
+            <field name="code">apply_backup_credentials</field>
+            <field name="apply_to">instance</field>
+            <field name="description">Writes the backup destination's keys where the instance's backups read them and recreates the backup services that run, without a rebuild. Queued when a managed destination's keys are issued again.</field>
+            <field name="queue_collapse">True</field>
+            <!-- False, not left out: an update writes only the fields
+                 listed. A failure here must not stop the instance's
+                 deploys; its alert says what failed. -->
+            <field name="failure_holds_queue">False</field>
+        </record>
+
         <record id="rebuild_instance" model="cloud.job.type">
             <field name="name">Rebuild Instance</field>
             <field name="code">rebuild_instance</field>

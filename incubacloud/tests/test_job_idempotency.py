@@ -39,7 +39,7 @@ _PENDING = "pending: not specified yet"
 #: Core's types without a specification yet, and why.
 EXEMPT = {
     code: _PENDING for code in (
-        "backup_create", "backup_download", "backup_download_neutralized",
+        "apply_backup_credentials", "backup_create", "backup_download", "backup_download_neutralized",
         "backup_list", "backup_restore", "capture_secret_key", "delete_host",
         "deploy_instance", "deploy_metrics_central", "discard_handoff",
         "docker_prune", "export_instance", "full_setup",

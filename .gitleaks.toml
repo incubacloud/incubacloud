@@ -75,6 +75,12 @@ paths = [
 regexes = [
     '''^gldt-(?:AbC_123\.x|abcdefgh12|deploy1234|deploysave1|mcpread01|supersecret12|tokenOfTheDeploy)$''',
     '''^glpat-(?:0123456789abcdef|abcdefgh|abcdefgh12|capped1234|groupsave1|hostimport1|othersecret99|readonly12|routes12|secret-token-123|supersecret12|supersecret99|warnsave1)$''',
+    # The end-to-end test of continuous recovery on SFTP
+    # (incubacloud_pitr/tests/shell/pitr_sftp_docker.bats): the made-up key
+    # pair its agent's gateway and wal-g sign with, in a stack that lives
+    # for one test. Counting digits, as no derived key is.
+    '''^pitr0123456789abcdef$''',
+    '''^00112233445566778899aabbccddeeff00112233445566$''',
 ]
 commits = [
     # password_utils.py historically contained a base64 dev fallback

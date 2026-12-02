@@ -646,6 +646,48 @@ class TestSwitchingOnBeforeTheDate(_SwitchedOffCase):
         self.assertFalse(self.inst.pitr_off_at)
         self.assertFalse(self.inst.pitr_purge_at)
 
+    def test_the_window_starts_after_the_time_it_was_off(self):
+        """Nothing was archived while it was off: no moment of it is offered.
+
+        Not before the first copy is taken either (one that fails leaves
+        the instance archiving with no copy).
+        """
+        off = fields.Datetime.to_datetime(self._switched_off(3, purge_in=11))
+        self.inst.write({
+            "pitr_oldest_base_at": off - timedelta(days=10),
+            "pitr_last_base_at": off - timedelta(hours=2),
+        })
+        with patch.object(self.Job, "enqueue_chain", autospec=True, return_value=[7, 8]):
+            self.inst.action_pitr_enable()
+        self.inst.pitr_state = "ok"
+        self.assertIsNone(self.inst._pitr_window())
+        first = fields.Datetime.now().replace(microsecond=0)
+        rows = ",".join(
+            f'{{"backup_name":"base_00000001000000000000000{n}",'
+            f'"finish_time":"{at:%Y-%m-%dT%H:%M:%S}Z"}}'
+            for n, at in enumerate(
+                (off - timedelta(days=10), off - timedelta(hours=2), first), 1,
+            )
+        )
+        executor = self._executor(ex.PitrEnableExecutor, "pitr_enable")
+        asyncio.run(executor.on_success({
+            "First base copy": {"exit_status": 0, "stdout": f"IC_PITR_BASES 7698 [{rows}]"},
+        }))
+        self.assertEqual(self.inst.pitr_oldest_base_at, first)
+        self.assertEqual(self.inst._pitr_window()[0], first)
+
+    def test_a_move_switched_on_meanwhile_keeps_its_window(self):
+        """Dates a move's switch on left: its new cluster archived since."""
+        off = fields.Datetime.to_datetime(self._switched_off(3, purge_in=11))
+        oldest = off + timedelta(hours=5)
+        self.inst.write({
+            "pitr_enabled": True, "pitr_state": "ok",
+            "pitr_oldest_base_at": oldest, "pitr_last_base_at": oldest,
+        })
+        self.inst._pitr_cancel_purge()
+        self.assertEqual(self.inst.pitr_oldest_base_at, oldest)
+        self.assertEqual(self.inst._pitr_window()[0], oldest)
+
     def test_a_plan_that_wants_it_again_keeps_the_archive(self):
         """A layer that switches it with a plan sets the field: the watch's way."""
         self._switched_off(3, purge_in=11)

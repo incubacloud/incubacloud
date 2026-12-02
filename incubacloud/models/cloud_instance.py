@@ -27,7 +27,7 @@ from ..net.restore_source import (
 from ..restore_staging import purge_stale
 from . import _odoo_versions, _relay_oauth, sftp_dst
 from ._odoo_versions import ODOO_VERSION_SELECTION
-from ._backup_dst import dst_covers, dst_is_valid, dst_key
+from ._backup_dst import compose_env_line, dst_covers, dst_is_valid, dst_key
 from . import _config_snapshot_diff as _snapshot_diff
 from ._backup_retention import TEMPLATE_BACKUP_RETENTION, valid_backup_retention
 from ._repo_requirements import (
@@ -66,6 +66,10 @@ ADDON_CHECK_SECONDS = 20
 #: 10 000 recipients a day); five covers fixing and trying again several
 #: times.
 RELAY_TEST_MAILS_PER_HOUR = 5
+
+#: The backup service's environment file, relative to the instance's
+#: directory: what a build and ``apply_backup_credentials`` write.
+BACKUP_ENV_FILE = ".docker/backup.env"
 
 # Staging autopurge: how much notice an expiring staging gets, in days
 # before its deadline. Constants rather than settings because the two
@@ -1953,6 +1957,197 @@ class CloudInstance(models.Model):
             return None
         retention = self._backup_retention()
         return retention if valid_backup_retention(retention) else None
+
+    def _backup_env_content(self):
+        """Return ``.docker/backup.env``'s content, or None without backups.
+
+        Written by a deploy and a rebuild
+        (``DeployInstanceExecutor._backup_env_content``), and by the job
+        that applies a destination's new keys (``apply_backup_credentials``).
+
+        :raises ValueError: when compose would not read a value as it is
+            written (``compose_env_line``), before anything reaches the
+            host
+        """
+        self.ensure_one()
+        if not self._backup_enabled():
+            return None
+        # sudo: executor is trusted; secret fields are restricted to managers.
+        bb = self.effective_backup_backend.sudo()
+        keys = bb._secrets_for_server(self)
+        # Each line through ``compose_env_line``: the backup service reads
+        # this file as its ``env_file``, where a line break, or a value
+        # that opens with a quote, would start a variable of its own.
+        lines = []
+        if bb.backend_type == "sftp":
+            # The image without ``-s3`` has ``--metadata-sync-mode partial``
+            # only: without a weekly full the chain would grow for good
+            # when nobody deletes. No ``--file-prefix-*``: they carry the
+            # container's hostname, which follows the instance's domain,
+            # and a renamed domain would lose sight of its chain. The key
+            # files travel apart (``_backup_sftp_files``).
+            lines.append(
+                "OPTIONS_EXTRA=--metadata-sync-mode partial --full-if-older-than 1W"
+            )
+            if bb.sftp_auth_method == "password":
+                # What duplicity 3.0.5.1 logs in with (``Backend.get_password``,
+                # which its paramiko backend calls; ``FTP_PASSWORD`` is the
+                # deprecated name), and the purges with it
+                # (``lib/purge_prefix.sh``). The template's own
+                # ``backup_backend_password`` answer stays empty: the answers
+                # are kept in the configuration snapshot.
+                lines.append(
+                    compose_env_line("BACKEND_PASSWORD", keys.sftp_password)
+                )
+        elif keys.access_key_id:
+            lines.append(compose_env_line("AWS_ACCESS_KEY_ID", keys.access_key_id))
+        if bb.backend_type == "s3":
+            if keys.secret_access_key:
+                lines.append(
+                    compose_env_line("AWS_SECRET_ACCESS_KEY", keys.secret_access_key)
+                )
+            if keys.endpoint_url:
+                lines.append(compose_env_line("AWS_ENDPOINT_URL", keys.endpoint_url))
+            # boto3's own variable; empty, it resolves the region itself.
+            if bb.s3_region:
+                lines.append(compose_env_line("AWS_DEFAULT_REGION", bb.s3_region))
+        lines.append(compose_env_line("PASSPHRASE", keys.passphrase))
+        # What applies is the override's (``_backup_deletion_job``): the
+        # template's own ``JOB_800_WHAT`` sits in the service's
+        # ``environment:``, which wins over this file. The line stays so
+        # the file states the retention the instance runs with. Built from
+        # a retention ``valid_backup_retention`` holds, so its one ``$`` is
+        # ``$DST``'s, written ``$$`` as in the override: compose would
+        # expand it here.
+        job = self._backup_deletion_job()
+        if job and self._backup_retention() != TEMPLATE_BACKUP_RETENTION:
+            lines.append("JOB_800_WHAT=" + job.replace("$", "$$"))
+        return "\n".join(lines) + "\n"
+
+    def _backup_deletion_job(self):
+        """Return the backup container's ``JOB_800_WHAT`` command, or None.
+
+        Only when the daily duplicity cron owns the retention
+        (``retention_owner == "cron"``, the template's ``backup_deletion``).
+        The template then renders ``JOB_800_WHAT`` with ``3M`` in the
+        service's ``environment:``, which wins over ``.docker/backup.env``,
+        so a retention set in the panel only applies from the override
+        (``DeployInstanceExecutor._resource_override_content``), which wins
+        over the template (14-nov-2026: a 7D or 1Y destination kept three
+        months). Under ``lifecycle`` the bucket deletes and under ``none``
+        nobody does: no command.
+
+        The container's job runner starts the command through a shell, so
+        a retention that is not ``valid_backup_retention`` (``1m``, which
+        duplicity reads as one minute, or ``7D; …``) gives no command
+        either: the template's ``3M`` stays, which keeps more rather than
+        less, and the deploy says so in the log. Never an exception: a
+        rebuild that fails here would hold the rollout of the whole fleet.
+
+        :return: the duplicity command, with ``$DST`` as the container
+            expands it, or None
+        :rtype: str
+        """
+        self.ensure_one()
+        if not self._backup_enabled():
+            return None
+        if self.effective_backup_backend.retention_owner != "cron":
+            return None
+        retention = self._backup_retention()
+        if not valid_backup_retention(retention):
+            return None
+        return f"dup --force remove-older-than {retention} $DST"
+
+    def _backup_credential_files(self):
+        """Return the files that hold this instance's backup credentials.
+
+        What ``apply_backup_credentials`` writes when the destination's
+        keys change outside a build (a managed destination's keys minted
+        again after a non-payment). Core: ``.docker/backup.env`` while the
+        instance backs up. An addon adds its own files to what ``super()``
+        returns.
+
+        :return: ``{relative_path: content}``, empty without backups
+        :rtype: dict
+        """
+        self.ensure_one()
+        content = self._backup_env_content()
+        return {BACKUP_ENV_FILE: content} if content is not None else {}
+
+    def _backup_credential_services(self):
+        """Return the services that read :meth:`_backup_credential_files`.
+
+        ``apply_backup_credentials`` recreates those of them that run.
+        Core: ``backup`` while the instance backs up. An addon adds its
+        own services to what ``super()`` returns.
+
+        :return: service names
+        :rtype: tuple
+        """
+        self.ensure_one()
+        return ("backup",) if self._backup_enabled() else ()
+
+    def _stamp_applied_backup_secrets(self, answers=None):
+        """Record that the server holds the backup secrets of *answers*.
+
+        Once ``apply_backup_credentials`` wrote the destination's keys,
+        the configuration snapshot of the last build takes those keys,
+        and nothing else, and its hash is computed again: "Changes not
+        deployed" goes out when nothing else moved, and stays for
+        whatever did. An instance without a snapshot (anchored before
+        snapshots were kept) keeps its notice until its next build.
+
+        :param dict answers: the copier answers the files were written
+            from; the instance's answers now when None
+        :return: whether the snapshot was written
+        :rtype: bool
+        """
+        from .deploy_instance_executor import DeployInstanceExecutor
+
+        self.ensure_one()
+        stored = self.applied_config_snapshot
+        if not stored or not isinstance(stored.get("answers"), dict):
+            return False
+        if answers is None:
+            answers = self._render_copier_answers()
+        snapshot = _snapshot_diff.normalize(stored)
+        for name in DeployInstanceExecutor._BACKUP_ENV_ANSWERS:
+            if name in answers:
+                snapshot["answers"][name] = answers[name]
+        snapshot = _snapshot_diff.normalize(snapshot)
+        raw = json.dumps(snapshot, sort_keys=True, default=str)
+        self.sudo().write({
+            "applied_config_hash": hashlib.sha256(raw.encode()).hexdigest(),
+            "applied_config_snapshot": snapshot,
+        })
+        return True
+
+    def _backup_keys_applied(self, answers=None):
+        """Whether the last build or apply wrote the backup keys the panel holds.
+
+        Read from the configuration snapshot of the last build, which
+        ``apply_backup_credentials`` stamps too
+        (:meth:`_stamp_applied_backup_secrets`): what the panel recorded,
+        not the server's files, which a restore from a snapshot can take
+        back to older keys. An instance without a snapshot reads as not
+        applied.
+
+        :param dict answers: the copier answers to compare with; the
+            instance's answers now when None
+        :rtype: bool
+        """
+        from .deploy_instance_executor import DeployInstanceExecutor
+
+        self.ensure_one()
+        applied = (self.applied_config_snapshot or {}).get("answers")
+        if not isinstance(applied, dict):
+            return False
+        if answers is None:
+            answers = self._render_copier_answers()
+        return all(
+            applied.get(name) == answers.get(name)
+            for name in DeployInstanceExecutor._BACKUP_ENV_ANSWERS
+        )
 
     def _egress_whitelist(self, template_ref=None):
         """Hostnames this instance's own egress gateway may reach.

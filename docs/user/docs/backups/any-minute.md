@@ -6,9 +6,9 @@ the database's changes are archived as they happen and the files copied as
 they change, so a mistake at 11:42 can be undone by going back to 11:41.
 
 It lives in the instance's **Backups** tab, in the *Continuous recovery*
-card above the list of backups. It needs an S3-compatible backup destination,
-and uses the same bucket as the nightly backups; an SFTP destination does not
-support it.
+card above the list of backups. It needs an S3-compatible or an SFTP backup
+destination, and keeps its archive there, beside the nightly backups (see
+[On an SFTP destination](#on-an-sftp-destination)).
 
 !!! info "IncubaCloud SaaS"
     On the hosted service it comes with the plan: switched on by the
@@ -21,7 +21,7 @@ support it.
 |---|---|
 | **State** | `OK · Archiving`: everything is being archived. `Behind`: the archive is more than three objectives late; we are told, and it usually catches up on its own. `Failing`: nothing is being archived; we are told at once. `Switching on…` / `Off`. |
 | **Restorable to** | The earliest minute you can go back to, and how many days are kept (the backup retention). The window grows from the moment it was switched on until it covers the retention. |
-| **Last archived** | When the last piece of the database's log reached the bucket. |
+| **Last archived** | When the last piece of the database's log reached the archive. |
 | **Checked** | When the platform last asked the server. *Last archived* is as fresh as this: the check runs every ten minutes, so a reading a few minutes old is normal. |
 | **Loses at most** | The recovery objective: how far behind the archive may be at worst, from 1 minute to 1 hour. Shorter means more frequent uploads. Changing it rebuilds the instance's stack, with a short pause. |
 
@@ -78,6 +78,39 @@ and the card says *Switching on…* until it is done.
 **Switch off** stops archiving and lets the archive expire with the backup
 retention: it is kept for the backup window, then emptied. Switched on
 again before then, it is kept. The nightly backups go on as before.
+
+## On an SFTP destination
+
+It works as on S3, with a few things of its own:
+
+- **What it needs.** The instance's backups go to that destination, and
+  the destination's server key is confirmed. The card says what is missing
+  and links the destination.
+- **What it writes.** Beside the instance's backup folder, a folder of its
+  own ending in `-pitr`: the database's log, one file per recovery interval,
+  the daily base copies, and the files, encrypted.
+- **Connections.** At rest, one connection per instance stays open while
+  the database is archived, and copying new files opens one more. A base
+  copy or a restore uses up to three. On a service that limits connections
+  per account, such as a
+  [Hetzner Storage Box](https://docs.hetzner.com/storage/storage-box/general),
+  give each instance with continuous recovery an account or sub-account of
+  its own.
+- **The server's key.** It is checked on every connection, as for the
+  nightly backups. If the server presents another key, nothing is archived
+  and the card says *Failing* and why: check the key on the destination,
+  trust it, and rebuild the instance. Meanwhile the database keeps its log
+  on the instance's server, and nothing is lost.
+- **Editing the destination.** Moving it to another server or port keeps
+  continuous recovery on, as does a password the panel asks you to enter
+  again. Until the new server's key is confirmed, or the password entered,
+  the card says so and the instance cannot be rebuilt; archiving goes on
+  with the settings it had until then.
+- **Speed.** A restore reads the archive from your server: how long it
+  takes depends on it.
+
+Moving an instance to another destination starts its window again from
+there; what it archived before stays where it was.
 
 ## See also
 

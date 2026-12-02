@@ -60,6 +60,9 @@ from odoo.addons.incubacloud.models.abstract_executor import (
 from odoo.addons.incubacloud.models.purge_archived_executor import (
     PURGE_ARCHIVED_EXIT_ALREADY_EMPTY as PURGE_EMPTY_EXIT,
 )
+from odoo.addons.incubacloud.models.purge_archived_executor import (
+    sftp_purge_files,
+)
 
 from ._constants import (
     ALERT_MODULES,
@@ -269,12 +272,20 @@ class _PitrExecutor(AbstractSSHExecutor):
         due at once (``_pitr_base_due``). Without the line (a listing
         that failed) it is left as it was.
 
+        Copies finished before the archive last began again after a gap
+        (``pitr_resumed_at``: switched on again, back at a prefix it
+        archived to before) are left out: their log ends at the gap, so
+        none of them can reach a moment after it.
+
         :param str stdout: output holding an ``IC_PITR_BASES`` line
         :return: the cluster id read, or None
         """
         cluster, bases = parse_bases(stdout)
         if not cluster:
             return None
+        resumed = self._inst().pitr_resumed_at
+        if resumed:
+            bases = [b for b in bases if b["finish_time"] >= resumed]
         self._inst().sudo().write({
             "pitr_cluster_id": cluster,
             "pitr_oldest_base_at": bases[0]["finish_time"] if bases else False,
@@ -710,11 +721,16 @@ class PitrDisableExecutor(_PitrExecutor):
         switch on that did not clear it would hold an old cutoff, and what
         was archived since would never go. Not when it was already off: a
         run on an instance waiting for its purge keeps the dates it has.
+        The agent's changed server key goes too: nothing reaches the server
+        any more to say it changed back (``pitr.sh disable`` drops its mark).
         """
         inst = self._inst()
         was_on = (inst.pitr_state or "off") != "off"
         inst.sudo().write({"pitr_state": "off"})
-        self._pitr_resolve(ALERT_FAILING, ALERT_LAGGING, ALERT_BASE_MISSING)
+        self._pitr_resolve(
+            ALERT_FAILING, ALERT_LAGGING, ALERT_BASE_MISSING,
+            self.env["cloud.backup.backend"]._SFTP_HOST_KEY_ALERT_CODE,
+        )
         inst._pitr_schedule_purge(again=was_on)
         if inst.pitr_purge_at:
             self._sys(
@@ -796,6 +812,12 @@ class PitrPurgeExecutor(_PitrExecutor):
         ``cloud.instance._backup_purge_since``): what that one archived
         before stays for its own purge.
 
+        On an SFTP destination (``DST=sftp://…``) no S3 keys: the program
+        logs in with the key and trusted server key uploaded beside this
+        file (``_sftp_files``), or with ``BACKEND_PASSWORD`` for a
+        destination that logs in with a password, as the purge of an
+        archived copy does.
+
         :rtype: str
         :raises ValueError: when a value would not stay on its line
             (``env_line``)
@@ -816,6 +838,10 @@ class PitrPurgeExecutor(_PitrExecutor):
         if since:
             lines.append(env_line("PURGE_SINCE", since))
         keys = backend._secrets_for_server(inst)
+        if backend.backend_type == "sftp":
+            if backend.sftp_auth_method == "password":
+                lines.append(env_line("BACKEND_PASSWORD", keys.sftp_password))
+            return "\n".join(lines) + "\n"
         if keys.access_key_id:
             lines.append(env_line("AWS_ACCESS_KEY_ID", keys.access_key_id))
         if keys.secret_access_key:
@@ -826,11 +852,36 @@ class PitrPurgeExecutor(_PitrExecutor):
             lines.append(env_line("AWS_DEFAULT_REGION", backend.s3_region))
         return "\n".join(lines) + "\n"
 
+    def _sftp_files(self):
+        """The SFTP key and trusted server key the deletion logs in with.
+
+        Core's, as for the purge of an archived copy
+        (``purge_archived_executor.sftp_purge_files``): beside the
+        environment, under the names ``backup_purge_archived.sh`` mounts,
+        after the prefix is checked to be one instance's folder on the
+        destination's server. Nothing on an S3 destination.
+
+        :return: ``{remote path: content}``
+        :rtype: dict
+        :raise UserError: when the prefix is not on the destination's
+            server, its key was never trusted, or the key or password
+            cannot be read
+        """
+        inst = self._inst()
+        backend, prefix = inst._pitr_purge_target()
+        return sftp_purge_files(
+            backend.sudo(), inst, [prefix], self._job_path,
+        )
+
     async def before_execute(self, transport):
-        """Put the environment on the host, owner-only; never in an argument."""
+        """Put the environment on the host, owner-only; never in an argument.
+
+        With the SFTP key files beside it on an SFTP destination.
+        """
         if self._will_purge():
             await self._upload_private_files(
-                transport, {self._env_path(): self._env_content()},
+                transport,
+                {self._env_path(): self._env_content(), **self._sftp_files()},
             )
 
     def get_commands(self):
@@ -1014,7 +1065,15 @@ class PitrBaseBackupExecutor(_PitrExecutor):
 
 
 class PitrStatusExecutor(_PitrExecutor):
-    """Read the archiver and the agent; tell the panel how far behind."""
+    """Read the archiver and the agent; tell the panel how far behind.
+
+    On an SFTP destination the agent also marks when rclone found the
+    server presenting another key than the trusted one (``hostkey=bad``):
+    the instance is failing, and core's alert of a changed server key
+    (``backup_sftp_host_key_changed``) is raised on it, until a reading
+    finds the agent reaching the server again (``hostkey=ok``). wal-g only
+    sees the gateway's ``NoSuchBucket`` then; the mark is what says why.
+    """
 
     _job_type = "pitr_status"
 
@@ -1078,6 +1137,9 @@ class PitrStatusExecutor(_PitrExecutor):
             and inst.pitr_oldest_base_at < now - timedelta(days=1)
         )
 
+        hostkey = status.get("hostkey")
+        if hostkey == "ok":
+            self._resolve_host_key_changed()
         if status.get("mode") != "on" or (
             inst.pitr_cluster_id and cluster and cluster != inst.pitr_cluster_id
         ):
@@ -1092,6 +1154,9 @@ class PitrStatusExecutor(_PitrExecutor):
                 f"{inst.pitr_last_archived_at or 'it was switched on'}.",
                 level="critical",
             )
+        elif hostkey == "bad":
+            vals["pitr_state"] = "failed"
+            self._raise_host_key_changed()
         elif status.get("agent") == "0":
             vals["pitr_state"] = "failed"
             self._pitr_alert(
@@ -1144,6 +1209,41 @@ class PitrStatusExecutor(_PitrExecutor):
                 f"a restore replays more log every day it is missing.",
             )
         inst.sudo().write(vals)
+
+
+    def _host_key_alert_code(self):
+        """Core's alert code of an SFTP server presenting another key."""
+        return self.env["cloud.backup.backend"]._SFTP_HOST_KEY_ALERT_CODE
+
+    def _raise_host_key_changed(self):
+        """Raise the changed server key on the instance, from the agent's mark.
+
+        On the instance, apart from the destination's own alert (core's,
+        raised when the panel reads another key): this one goes when this
+        instance's agent reaches the server again, which needs its rebuild
+        once the key is trusted anew, since the rebuild writes the trusted
+        key to its server.
+        """
+        inst = self._inst()
+        backend = inst.effective_backup_backend
+        self.env["cloud.alert"].raise_alert(
+            self._host_key_alert_code(),
+            f"Continuous recovery of '{inst.name}' cannot reach its archive: "
+            f"the SFTP server of the backup destination '{backend.name}' "
+            f"presents another key than the one trusted for it. Nothing is "
+            f"archived meanwhile; the database keeps its log until it is. "
+            f"Read the server's key on the destination's page, compare it "
+            f"with the one your provider shows and trust it, then rebuild "
+            f"the instance.",
+            level="critical", instance=inst,
+            payload={"backup_backend_id": backend.id},
+        )
+
+    def _resolve_host_key_changed(self):
+        """The agent reaches the SFTP server again: close the instance's alert."""
+        self.env["cloud.alert"].resolve_alert(
+            self._host_key_alert_code(), instance=self._inst(),
+        )
 
 
 class PitrRestoreExecutor(_PitrExecutor):
