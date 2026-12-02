@@ -57,6 +57,12 @@
 # since a database that has replaced the previous one cannot be taken
 # back (6-nov-2026).
 #
+# On an SFTP destination the agent runs a gateway wal-g talks S3 to
+# (``IC_PITR_GATEWAY_ADDR`` in its environment, see pitr_agent.sh): what
+# needs the agent waits for the gateway to answer first (``gateway_wait``),
+# and ``status`` says whether rclone found the server presenting another
+# key than the trusted one (``hostkey=bad``, the agent's spool/hostkey-bad).
+#
 # IC_PITR_HOME and IC_PITR_ENV name another directory and environment
 # (default .walg and .docker/pitr.env) for a second stack in the same
 # directory: the platform's QA copy of its manager.
@@ -113,6 +119,26 @@ db_psql() {
 # The agent, for one operation of pitr_agent.sh.
 agent() {
     docker compose exec -T "$AGENT" sh /opt/walg/pitr_agent.sh "$@"
+}
+
+# Wait for the agent's gateway to an SFTP destination, when its
+# environment declares one; nothing on S3. Read from the file rather than
+# asked of the agent: an agent installed before the gateway existed does
+# not know the operation.
+#   $1  seconds to wait at most
+gateway_wait() {
+    grep -q '^IC_PITR_GATEWAY_ADDR=' "$ENVF" 2>/dev/null || return 0
+    agent gateway-wait "$1" && return 0
+    if [ -e "$W/spool/hostkey-bad" ]; then
+        ic_die "the SFTP server presents another key than the trusted one: check it on the backup destination, trust it and rebuild the instance"
+    fi
+    ic_die "the recovery agent's gateway to the SFTP server did not answer within $1 s: see 'docker compose logs $AGENT'"
+}
+
+# Start the agent if it is not running, and wait for its gateway.
+start_agent() {
+    docker compose up -d "$AGENT"
+    gateway_wait 60
 }
 
 # The cluster's system identifier.
@@ -343,6 +369,7 @@ EOF
         # The agent first: once archiving is on, the database waits on it.
         # Recreated, so it starts the script it idled without.
         docker compose up -d --no-deps --force-recreate "$AGENT"
+        gateway_wait 60
         cluster="$(cluster_id "$user")"
         mode="$(db_psql "$user" -c "SHOW archive_mode")"
         # archive_mode is written down even when the stack's command line
@@ -377,13 +404,13 @@ EOF
             sleep 1
         done
         docker compose logs --tail 5 "$AGENT" >&2 || true
-        ic_die "archiving is on, but no segment reached the bucket within 90 s"
+        ic_die "archiving is on, but no segment reached the archive within 90 s"
         ;;
 
     base-backup)
         ic_require_args 1 "$#" "pitr.sh base-backup <dir> <pg_user> [full]"
         user="$1"; kind="${2:-delta}"
-        docker compose up -d "$AGENT"
+        start_agent
         cluster="$(cluster_id "$user")"
         # A delta only takes the pages changed since its base. A base of
         # another timeline (copied before a restore to the past) holds
@@ -416,7 +443,7 @@ EOF
         [[ "$cutoff" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] \
             || ic_die "bad cutoff: $cutoff"
         [[ "$cutoff_day" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || ic_die "bad day: $cutoff_day"
-        docker compose up -d "$AGENT"
+        start_agent
         cluster="$(cluster_id "$user")"
         # Each part on its own: one that fails does not keep the others
         # from running, and the step still says it failed.
@@ -445,7 +472,7 @@ EOF
     list)
         ic_require_args 1 "$#" "pitr.sh list <dir> <pg_user>"
         user="$1"
-        docker compose up -d "$AGENT"
+        start_agent
         bases_line "$(cluster_id "$user")"
         ;;
 
@@ -486,9 +513,11 @@ EOF
         if running "$AGENT"; then agent_up=1; fi
         fs_ok="$(cat "$W/spool/fs-ok" 2>/dev/null || echo 0)"
         [[ "$fs_ok" =~ ^[0-9]+$ ]] || fs_ok=0
+        hostkey=ok
+        if [ -e "$W/spool/hostkey-bad" ]; then hostkey=bad; fi
         echo "IC_PITR_STATUS mode=$mode last_archived=$last failed=$failed" \
             "last_failed=$last_failed cluster=$cluster pending=$n oldest_pending=$oldest" \
-            "agent=$agent_up fs_ok=$fs_ok now=$(date +%s) $(restore_info)"
+            "agent=$agent_up fs_ok=$fs_ok hostkey=$hostkey now=$(date +%s) $(restore_info)"
         ;;
 
     drain)
@@ -541,6 +570,8 @@ EOF
         fi
         [ -x "$W/run" ] || ic_die "continuous recovery is not installed here"
         running "$AGENT" || ic_die "the pitr agent is not running"
+        # The base copy and the segments come through it.
+        gateway_wait 30
         echo "$job" > "$RESTORE/lock"
         # Read after the lock is written, as restore-cancel writes its
         # mark before it reads the lock: a cancel that comes while this
