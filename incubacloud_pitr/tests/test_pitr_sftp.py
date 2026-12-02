@@ -219,6 +219,9 @@ class TestWhatTheAgentIsGivenOnSftp(_SftpCase):
     def test_its_environment_line_by_line(self):
         env = _env(self.inst._pitr_env())
         key = self.inst.pitr_key
+        # What the agent was given to check and log in with, as a digest
+        # (``TestTheAgentFollowsTheKeysItIsGiven``).
+        self.assertRegex(env.pop("IC_PITR_SSH_ID"), r"^[0-9a-f]{64}$")
         gateway_id, gateway_secret = gateway_credentials(key)
         self.assertEqual(env, {
             "IC_PITR_PREFIX": "s3://walg",
@@ -343,6 +346,45 @@ class TestWhatTheAgentIsGivenOnSftp(_SftpCase):
         self.assertIn(".docker/backup-ssh/known_hosts", files)
         self.assertIn(".docker/backup-ssh/id_ed25519", files)
         self.assertEqual(files[".docker/pitr.env"], self.inst._pitr_env())
+
+
+class TestTheAgentFollowsTheKeysItIsGiven(_SftpCase):
+    """The gateway reads the trusted server key and the key once, when it
+    starts: a key trusted anew, or a new key pair, must recreate the agent
+    at the rebuild that writes them, which compose only does when its
+    environment changes (``IC_PITR_SSH_ID``)."""
+
+    def _ssh_id(self):
+        return _env(self.inst._pitr_env())["IC_PITR_SSH_ID"]
+
+    def test_the_same_keys_give_the_same_environment(self):
+        self.assertEqual(self._ssh_id(), self._ssh_id())
+
+    def test_a_server_key_trusted_anew_changes_it(self):
+        before = _env(self.inst._pitr_env())
+        self.sftp.sudo().write({"sftp_known_hosts": _known_hosts()})
+        after = _env(self.inst._pitr_env())
+        self.assertNotEqual(after.pop("IC_PITR_SSH_ID"), before.pop("IC_PITR_SSH_ID"))
+        self.assertEqual(after, before)
+
+    def test_a_new_key_pair_changes_it(self):
+        before = self._ssh_id()
+        self.sftp._sftp_regenerate_key()
+        self.assertNotEqual(self._ssh_id(), before)
+
+    def test_with_a_password_the_server_key_changes_it_too(self):
+        self._password()
+        before = self._ssh_id()
+        self.sftp.sudo().write({"sftp_known_hosts": _known_hosts()})
+        self.assertNotEqual(self._ssh_id(), before)
+
+    def test_it_holds_no_key(self):
+        """A digest: neither key, nor the public one, is in it."""
+        ssh_id = self._ssh_id()
+        backend = self.sftp.sudo()
+        self.assertRegex(ssh_id, r"^[0-9a-f]{64}$")
+        self.assertNotIn(ssh_id, backend.sftp_public_key)
+        self.assertNotIn(ssh_id, backend.sftp_private_key)
 
 
 class TestTheS3ArchiveIsRenderedAsBefore(_PitrCase):
