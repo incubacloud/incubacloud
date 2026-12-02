@@ -62,7 +62,11 @@
                         <li t-elif="view.kind === 'assistant'" class="ic-asst-msg ic-asst-msg--assistant">
                             <t t-foreach="parts(view.text)" t-as="part" t-key="part_index">
                                 <a t-if="part.url" t-att-href="part.url" target="_blank"
-                                   rel="noopener noreferrer" t-esc="part.text"/>
+                                   rel="noopener noreferrer">
+                                    <strong t-if="part.bold" t-esc="part.text"/>
+                                    <t t-else="" t-esc="part.text"/>
+                                </a>
+                                <strong t-elif="part.bold" t-esc="part.text"/>
                                 <t t-else="" t-esc="part.text"/>
                             </t>
                         </li>

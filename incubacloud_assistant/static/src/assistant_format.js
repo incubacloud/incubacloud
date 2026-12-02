@@ -10,6 +10,10 @@ const STOPPABLE = ["working", "waiting_job", "waiting_confirmation"];
 const RETRIABLE = ["error", "stopped"];
 /** A link in the model's text, up to a space or a closing bracket. */
 const URL_RE = /https?:\/\/[^\s<>"')\]]+/g;
+/** Bold in the model's text: ``**text**``, on one line, not opening or closing on a space. */
+const BOLD_RE = /\*\*(?=\S)((?:(?!\*\*)[^\n])+?)(?<=\S)\*\*/g;
+/** A code span in the model's text: what is inside is never bold. */
+const CODE_RE = /`[^`\n]*`/g;
 /** Settings sent as they are when they changed. */
 const PLAIN_SETTINGS = ["enabled", "provider", "default_model", "monthly_limit", "step_cap"];
 /** Settings that are sets: their order does not count. */
@@ -234,6 +238,43 @@ export function linkify(text, hosts = LINK_HOSTS) {
     if (last < source.length) {
         parts.push({ text: source.slice(last) });
     }
+    return parts;
+}
+
+/**
+ * The model's text as parts the chat draws: plain text, links (see
+ * :func:`linkify`) and bold (``bold: true``, from ``**text**``, except inside a code span). Every part
+ * is text, drawn escaped: the markup is never taken as HTML.
+ *
+ * @param {string} text the model's text
+ * @param {string[]} [hosts] hosts whose links are clickable
+ * @returns {Array<{text: string, url?: string, bold?: boolean}>}
+ */
+export function formatText(text, hosts = LINK_HOSTS) {
+    const source = text || "";
+    const parts = [];
+    let last = 0;
+    const boldParts = (chunk) => {
+        let from = 0;
+        for (const match of chunk.matchAll(BOLD_RE)) {
+            if (match.index > from) {
+                parts.push(...linkify(chunk.slice(from, match.index), hosts));
+            }
+            for (const part of linkify(match[1], hosts)) {
+                parts.push({ ...part, bold: true });
+            }
+            from = match.index + match[0].length;
+        }
+        if (from < chunk.length) {
+            parts.push(...linkify(chunk.slice(from), hosts));
+        }
+    };
+    for (const match of source.matchAll(CODE_RE)) {
+        boldParts(source.slice(last, match.index));
+        parts.push(...linkify(match[0], hosts));
+        last = match.index + match[0].length;
+    }
+    boldParts(source.slice(last));
     return parts;
 }
 

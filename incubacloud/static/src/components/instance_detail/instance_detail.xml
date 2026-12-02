@@ -1600,7 +1600,7 @@
 
                 <p
           class="ic-remove-note"
-          t-if="state.removeModal.instance.effective_backup_backend_id"
+          t-if="state.removeModal.instance.renders_backup_service"
         >
                     <strong>Delete completely</strong> also erases every backup
                     stored in
@@ -1615,6 +1615,15 @@
                     exactly one restorable copy survives. The instance moves to
                     the project's Archived tab, where it can be brought back on
                     any host and restored from that copy.
+                </p>
+                <p
+          class="ic-remove-note danger"
+          t-elif="state.removeModal.instance.effective_backup_backend_id"
+        >
+                    This instance takes no backups of its own, so no copy of
+                    its data is kept: <strong>Keep in panel</strong> keeps only
+                    its configuration, and what is destroyed here cannot be
+                    recovered.
                 </p>
                 <p class="ic-remove-note danger" t-else="">
                     This instance has no backup destination, so what is

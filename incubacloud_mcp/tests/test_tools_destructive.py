@@ -265,6 +265,40 @@ class TestDestructiveMessages(PanelFixtureMixin, McpUsersMixin, TransactionCase)
         )
         self.assertTrue(self.staging.exists())
 
+    def test_keeping_one_in_the_panel_says_whether_its_data_is_kept(self):
+        """Taken off its server, an instance with no backup container keeps
+        no copy of its data: the approval says so, and says nothing of the
+        kind for one that does."""
+        self.staging.sudo().with_context(cloud_state_transition=True).write(
+            {"state": "deployed"}
+        )
+        Instance = type(self.env["cloud.instance"])
+        args = {"instance_id": self.staging.id, "keep_in_panel": True}
+        no_copy = "No copy of its data is kept, as it takes no backups."
+        with patch.object(
+            Instance, "_renders_backup_service", autospec=True, return_value=False
+        ):
+            self.assertIn(no_copy, self._message(self.manager, "delete_instance", args))
+        with patch.object(
+            Instance, "_renders_backup_service", autospec=True, return_value=True
+        ):
+            self.assertNotIn(
+                no_copy, self._message(self.manager, "delete_instance", args)
+            )
+
+    def test_deleting_an_archived_instance_names_its_copy_only_if_it_has_one(self):
+        """The approval speaks of a backup copy only for one that keeps it."""
+        self.assertFalse(self.staging.custom_backup_dst)
+        without = self._message(
+            self.manager, "delete_archived_instance", {"instance_id": self.staging.id}
+        )
+        self.assertIn("no backup copy", without)
+        self.staging.sudo().write({"custom_backup_dst": "boto3+s3://b/mcp/staging"})
+        with_copy = self._message(
+            self.manager, "delete_archived_instance", {"instance_id": self.staging.id}
+        )
+        self.assertIn("and the backup copy it still keeps", with_copy)
+
     def test_one_never_deployed_is_deleted_by_the_route(self):
         """An instance never deployed goes through the panel's route."""
         Dispatch = type(self.env["incubacloud.mcp.dispatch"])

@@ -1305,10 +1305,10 @@ msgstr ""
 #. odoo-python
 #: code:addons/incubacloud/models/cloud_instance.py:0
 msgid ""
-"%(name)s was archived without a backup destination, so there is nothing to "
+"%(name)s was archived without a copy of its data, so there is nothing to "
 "restore. Its data was destroyed with the containers."
 msgstr ""
-"%(name)s se archivó sin destino de copias, así que no hay nada que "
+"%(name)s se archivó sin una copia de sus datos, así que no hay nada que "
 "restaurar. Sus datos se destruyeron junto con los contenedores."
 
 #. module: incubacloud
@@ -17929,12 +17929,22 @@ msgstr "Esta instancia está parada. Iníciela para volver a ver sus gráficos."
 
 #. module: incubacloud
 #. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
+msgid ""
+"This instance takes no backups of its own, so no copy of\n"
+"                    its data is kept:"
+msgstr ""
+"Esta instancia no hace copias de seguridad propias, así que no se conserva\n"
+"                    ninguna copia de sus datos:"
+
+#. module: incubacloud
+#. odoo-javascript
 #: code:addons/incubacloud/static/src/components/project_detail/project_detail.xml:0
 msgid ""
-"This instance was archived without a backup destination,\n"
+"This instance was archived without a copy of its data,\n"
 "                    so there is nothing left of it but the record."
 msgstr ""
-"Esta instancia se archivó sin destino de copias,\n"
+"Esta instancia se archivó sin una copia de sus datos,\n"
 "                    así que no queda nada de ella salvo la ficha."
 
 #. module: incubacloud
@@ -20334,8 +20344,8 @@ msgstr "archivada"
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/project_detail/project_detail.xml:0
-msgid "archived without a backup destination"
-msgstr "archivada sin destino de copias"
+msgid "archived without a copy of its data"
+msgstr "archivada sin una copia de sus datos"
 
 #. module: incubacloud
 #. odoo-javascript
@@ -20822,6 +20832,18 @@ msgstr ""
 "deja este staging fuera de la purga automática para siempre. Para los "
 "permanentes: un entorno de QA en el que nadie entra durante meses sigue sin "
 "ser prescindible."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
+msgid ""
+"keeps only\n"
+"                    its configuration, and what is destroyed here cannot be\n"
+"                    recovered."
+msgstr ""
+"solo guarda\n"
+"                    su configuración, y lo que se destruya aquí no se podrá\n"
+"                    recuperar."
 
 #. module: incubacloud
 #. odoo-javascript

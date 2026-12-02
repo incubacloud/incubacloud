@@ -44,9 +44,13 @@ setup() {
     _stub psql 'exit 0'
     _stub crontab 'exit 0'
     _stub rsync 'exit 0'
-    # apt's daily units read inactive unless a test says otherwise; only
-    # the calls that change something are recorded.
-    _stub systemctl 'case "$1" in is-active) echo inactive; exit 3;; esac
+    # apt's configuration leaves APT::Periodic::Unattended-Upgrade unset
+    # unless a test says otherwise (the runner's own may well set it).
+    _stub apt-config 'exit 0'
+    # apt's daily units read inactive, with no install queued or due,
+    # unless a test says otherwise; only the calls that change something
+    # are recorded.
+    _stub systemctl 'case "$1" in is-active) echo inactive; exit 3;; list-jobs|show) exit 0;; esac
 echo "systemctl $*" >> "$TMP/systemctl_calls"'
     # No unattended upgrade runs and nobody holds dpkg's lock unless a test
     # says otherwise (the runner may well run one of its own).
@@ -661,6 +665,159 @@ exit 0'
     [ "$(wc -l < "$TMP/sleep_calls")" -eq 1 ]
 }
 
+# The upgrade comes in two units with a timer each: apt-daily.service
+# downloads, apt-daily-upgrade.service installs, and between them neither
+# runs. The setup took the end of the download for the end of the upgrade,
+# and its pip/venv install waited for dpkg's lock, without a word, for more
+# than 30 min (QA, OVH Ubuntu 22.04, 2-dic-2026).
+# _phases PHASE...: what apt's upgrade does at each check of the wait, one
+# word per check and "none" after the last: "download" (apt-daily.service
+# runs), "install" (apt-daily-upgrade.service runs), "queued" (the
+# install's start waits behind the download), "due:<N>" (the install's
+# timer due in N s on the system's clock), "none". The timer is due
+# tomorrow outside a "due:" check. Each check is counted in $TMP/checks.
+_phases() {
+    printf '%s\n' "$@" > "$TMP/phases"
+    _stub systemctl 'if [ "$1" = is-active ] && [ "$2" = apt-daily-upgrade.service ]; then
+    echo $(( $(cat "$TMP/checks" 2>/dev/null || echo 0) + 1 )) > "$TMP/checks"
+fi
+phase="$(sed -n "$(cat "$TMP/checks" 2>/dev/null || echo 1)p" "$TMP/phases")"
+case "$1:$2:$phase" in
+    is-active:apt-daily.service:download|is-active:apt-daily-upgrade.service:install) echo activating; exit 3;;
+    is-active:*) echo inactive; exit 3;;
+    list-jobs:*:queued) echo "42 apt-daily-upgrade.service start waiting"; exit 0;;
+    list-jobs:*) exit 0;;
+    show:*:due:*) date -u -d "@$(( $(date +%s) + ${phase#due:} ))" "+%a %Y-%m-%d %H:%M:%S %Z"; exit 0;;
+    show:*) date -u -d "@$(( $(date +%s) + 86400 ))" "+%a %Y-%m-%d %H:%M:%S %Z"; exit 0;;
+esac
+echo "systemctl $*" >> "$TMP/systemctl_calls"'
+    _stub apt-get 'echo "apt-get after $(cat "$TMP/checks") checks: $*" >> "$APT_CALLS"'
+}
+
+@test "the download and the install that follows it are waited for as one upgrade" {
+    _phases download download due:30 due:20 queued install install
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ "$(wc -l < "$TMP/sleep_calls")" -eq 7 ]
+    head -n 1 "$APT_CALLS" | grep -q "^apt-get after 8 checks: update"
+    # A line as soon as what it waits for changes, not a minute later.
+    [ "$(grep -c "Waiting for the unattended upgrade to finish" <<<"$output")" -eq 4 ]
+    [[ "$output" == *"(0 s of 2400 s): apt-daily.service activating"* ]]
+    # The stub's clock and the script's may be a second apart.
+    [[ "$output" =~ \(20\ s\ of\ 2400\ s\):\ apt-daily-upgrade.timer\ due\ in\ (29|30)\ s ]]
+    [[ "$output" == *"(40 s of 2400 s): apt-daily-upgrade.service waiting to start"* ]]
+    [[ "$output" == *"(50 s of 2400 s): apt-daily-upgrade.service activating"* ]]
+    [[ "$output" == *"The unattended upgrade is done (70 s)"* ]]
+}
+
+@test "an install already running is waited for, and the log says when it is done" {
+    _phases install install
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ "$(wc -l < "$TMP/sleep_calls")" -eq 2 ]
+    head -n 1 "$APT_CALLS" | grep -q "^apt-get after 3 checks: update"
+    [[ "$output" == *"The unattended upgrade is done (20 s)"* ]]
+}
+
+@test "an install due within 600 s is waited for" {
+    _phases due:600 due:590 install
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ "$(wc -l < "$TMP/sleep_calls")" -eq 3 ]
+    [[ "$output" =~ apt-daily-upgrade.timer\ due\ in\ (599|600)\ s ]]
+}
+
+@test "nothing running and no install due: no wait" {
+    _phases none
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ ! -e "$TMP/sleep_calls" ]
+    [[ "$output" != *"unattended upgrade"* ]]
+    head -n 1 "$APT_CALLS" | grep -q "^apt-get after 1 checks: update"
+}
+
+@test "an install due later than 600 s is left to apt's own wait" {
+    _phases due:660
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ ! -e "$TMP/sleep_calls" ]
+}
+
+# systemd fires a timer up to a minute late (AccuracySec): one due past
+# that does not stand for an install about to start.
+@test "a timer past due by more than 120 s is not waited for, one less is" {
+    _phases due:-180
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ ! -e "$TMP/sleep_calls" ]
+    rm -f "$TMP/checks"
+    _phases due:-60 install
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ "$(wc -l < "$TMP/sleep_calls")" -eq 2 ]
+    [[ "$output" == *"apt-daily-upgrade.timer due in 0 s"* ]]
+}
+
+@test "a timer that is not scheduled is not waited for" {
+    _stub systemctl 'case "$1" in is-active) echo inactive; exit 3;; show) echo n/a;; esac'
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ ! -e "$TMP/sleep_calls" ]
+}
+
+@test "the wait for the install that follows the download ends with the budget" {
+    local due
+    due="$(printf 'due:500 %.0s' $(seq 1 50))"
+    # shellcheck disable=SC2086  # one phase a word
+    _phases download $due
+    IC_APT_WAIT_BUDGET=60 run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ "$(wc -l < "$TMP/sleep_calls")" -eq 6 ]
+    # Only the timer was due then: nothing ran.
+    [[ "$output" =~ install\ is\ about\ to\ start\ after\ 60\ s\ of\ waiting\ \(apt-daily-upgrade.timer\ due\ in\ (499|500)\ s\) ]]
+    [[ "$output" != *"still running after"* ]]
+    [[ "$output" == *"waits up to 0 s"* ]]
+    [[ "$output" != *"The unattended upgrade is done"* ]]
+}
+
+@test "the install's timer is not waited for where apt turns the unattended upgrade off" {
+    _phases due:60 install
+    _stub apt-config '[ "$*" = "shell v APT::Periodic::Unattended-Upgrade" ] && echo "v='"'"'0'"'"'"'
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ ! -e "$TMP/sleep_calls" ]
+}
+
+@test "the install's timer is waited for where apt turns the unattended upgrade on" {
+    _phases due:60 install
+    _stub apt-config '[ "$*" = "shell v APT::Periodic::Unattended-Upgrade" ] && echo "v='"'"'1'"'"'"'
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ "$(wc -l < "$TMP/sleep_calls")" -eq 2 ]
+}
+
+# apt-get -qq waits for dpkg's lock without a word (apt 2.4, 2-dic-2026):
+# the job log stayed silent for 30 min.
+@test "an apt run still running says so with who holds apt's locks" {
+    rm "$TMP/bin/psql"
+    _stub apt-get 'case "$*" in install*postgresql-client*) command -p sleep 2.5;; esac
+exit 0'
+    _stub fuser 'echo " 4242"'
+    _stub ps 'case "$*" in *args=*4242*) echo "/usr/bin/python3 /usr/bin/unattended-upgrade";; *) exit 1;; esac'
+    IC_APT_LOCK_LOG_EVERY=1 PATH="$(_path_without psql)" run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"apt-get install still runs after 1 s; apt's locks held by 4242 (/usr/bin/python3 /usr/bin/unattended-upgrade)"* ]]
+    # A line a second for 2.5 s, as the wall clock goes on a loaded runner.
+    [ "$(grep -c "still runs after" <<<"$output")" -ge 1 ]
+    [ "$(grep -c "still runs after" <<<"$output")" -le 3 ]
+}
+
+@test "an apt run that ends at once says nothing of it" {
+    IC_APT_LOCK_LOG_EVERY=1 run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"still runs after"* ]]
+}
+
 # An apt-daily run that starts in the middle of the setup holds the lists'
 # lock, which DPkg::Lock::Timeout does not wait for, and the apt-get update
 # inside Docker's installer failed at once.
@@ -728,6 +885,60 @@ SH
     [ "$status" -eq 143 ]
     [ -z "$(ls -A "$TMP/tmpdir")" ]
     [ -z "$(ls -A "$IC_APT_CONF_DIR")" ]
+}
+
+# The installer runs inside the pipeline of retry_on_apt_lock, in a
+# subshell of it, so its $PPID is not the script: it finds the script
+# up its parents, the topmost process that runs it, and ends it there, once
+# it has written a trace of its own to stderr. The trace is in the log (it
+# reaches it as it runs, not when the try ends) and the file the installer
+# was downloaded to, and the one its errors are kept in, go with the
+# drop-in.
+@test "a run killed while Docker's installer runs keeps its trace and leaves no temporary file" {
+    rm "$TMP/bin/docker"
+    mkdir -p "$TMP/tmpdir"
+    cat > "$TMP/get-docker.sh" <<'SH'
+echo "+ sh -c apt-get update" >&2
+pid=$$ script=""
+while [ "$pid" -gt 1 ]; do
+    grep -q full_setup_install.sh "/proc/$pid/cmdline" 2>/dev/null && script=$pid
+    [ -z "$script" ] || grep -q full_setup_install.sh "/proc/$pid/cmdline" 2>/dev/null || break
+    pid="$(ps -o ppid= -p "$pid" | tr -d ' ')"
+done
+kill -TERM "$script"
+exit 1
+SH
+    TMPDIR="$TMP/tmpdir" PATH="$(_path_without docker)" run bash "$SCRIPT"
+    [ "$status" -eq 143 ]
+    [[ "$output" == *"+ sh -c apt-get update"* ]]
+    [ -z "$(ls -A "$TMP/tmpdir")" ]
+    [ -z "$(ls -A "$IC_APT_CONF_DIR")" ]
+}
+
+@test "every try of Docker's installer waits for dpkg's lock only what is left, with no budget too" {
+    _docker_installer 3 "Could not get lock /var/lib/apt/lists/lock."
+    # What the installer's apt would see, each try.
+    { echo 'cat "$IC_APT_CONF_DIR"/* >> "$TMP/dropins"'; cat "$TMP/get-docker.sh"; } > "$TMP/inst.sh"
+    mv "$TMP/inst.sh" "$TMP/get-docker.sh"
+    PATH="$(_path_without docker)" run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ "$(sed -n 1p "$TMP/dropins")" = 'DPkg::Lock::Timeout "1800";' ]
+    [ "$(sed -n 2p "$TMP/dropins")" = 'DPkg::Lock::Timeout "1790";' ]
+    [ "$(sed -n 4p "$TMP/dropins")" = 'DPkg::Lock::Timeout "1770";' ]
+}
+
+@test "a budget with a leading zero is ignored and said so" {
+    IC_APT_WAIT_BUDGET=08 run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"IC_APT_WAIT_BUDGET=08 is not a number of seconds"* ]]
+    [[ "$output" != *"value too great"* ]]
+    [[ "$output" != *"unbound variable"* ]]
+}
+
+@test "a budget that is not a number of seconds says so" {
+    IC_APT_WAIT_BUDGET=soon run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"IC_APT_WAIT_BUDGET=soon is not a number of seconds"* ]]
 }
 
 # An install takes apt's archives' lock to download, which
@@ -919,12 +1130,19 @@ case "$*" in *--wait*) echo "status: done";; *) echo "status: running";; esac'
 # Run attached, cloud-init's wait is one of the waits the budget bounds.
 @test "under a budget cloud-init is waited for only what is left of it" {
     _stub cloud-init 'echo "status: running"'
-    _stub timeout 'echo "timeout $*" >> "$TMP/timeout_calls"; exit 124'
-    cp "$TMP/bin/timeout" "$TMP/bin/gnutimeout"
+    _stub apt-get 'cat "$IC_APT_CONF_DIR"/* 2>/dev/null | tr -d "\n" >> "$APT_CALLS"; echo " | $*" >> "$APT_CALLS"'
+    # The wait takes the whole 180 s on the test's clock: timeout moves it
+    # by its argument.
+    timeout() { echo "timeout $*" >> "$TMP/timeout_calls"; SECONDS=$((SECONDS + $1)); return 124; }
+    gnutimeout() { timeout "$@"; }
+    export -f timeout gnutimeout
     IC_APT_WAIT_BUDGET=180 run bash "$SCRIPT"
     [ "$status" -eq 0 ]
     grep -qx "timeout 180 cloud-init status --wait" "$TMP/timeout_calls"
     [[ "$output" == *"cloud-init is still running after 180 s"* ]]
+    # Nothing is left of the budget for the waits after it.
+    [ ! -e "$TMP/sleep_calls" ]
+    grep -qx 'DPkg::Lock::Timeout "0"; | update -qq -o DPkg::Lock::Timeout=0' "$APT_CALLS"
 }
 
 @test "with the budget spent cloud-init is not waited for" {
