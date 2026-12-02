@@ -1381,7 +1381,8 @@ STUB
     # The filestore's copy, a process of its own, reached the server.
     [ "$status" -eq 1 ]
     [[ "$output" == *"restarting the gateway"* ]]
-    [[ "$output" == *"the gateway stopped"* ]]
+    # Ended there: nothing more goes through the dead gateway.
+    ! grep -q "^rclone mkdir" <(sed -n '/^rclone copy/,$p' "$CALLS") || false
     [ ! -e "$IC_SPOOL/hostkey-bad" ]
 }
 

@@ -120,11 +120,13 @@ walg() {
 # at all, spool/hostkey-bad is left for the panel's reading; when it
 # reached the server, the mark goes. With the mark there, a running
 # gateway still holds the key the server refused, which this process
-# read anew and the server accepted: the gateway is killed, and the
-# agent ends for Docker to start it again (``watch_sleep``). Killed, not
-# asked to end: on a TERM it waits for its open requests, which wal-g's
-# retries keep open, and it was still up a minute after one (Docker
-# test, 2-dec-2026).
+# read anew and the server accepted: the gateway is killed, and this
+# process ends (the log upload's ends the agent through ``watch_sleep``)
+# for Docker to start the agent again. Killed, not asked to end: on a
+# TERM it waits for its open requests, which wal-g's retries keep open.
+# Ended at once: what would follow, the bucket made ready through the
+# dead gateway, retries for minutes, with the watch held (Docker test,
+# 2-dec-2026).
 #   -t <seconds>  stop rclone after that long (optional, first)
 #   $@            rclone's arguments
 rclone_checked() {
@@ -148,6 +150,8 @@ rclone_checked() {
             if [ -e "$spool/hostkey-bad" ] && [ -n "$gateway" ]; then
                 log "the SFTP server accepts the key trusted now: restarting the gateway, which read the one before" >&2
                 kill -9 "$gateway" 2>/dev/null || true
+                rm -f "$spool/hostkey-bad" "$err"
+                exit 1
             fi
             rm -f "$spool/hostkey-bad"
         fi
