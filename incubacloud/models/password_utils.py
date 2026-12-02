@@ -78,6 +78,12 @@ _KEY_RETRY_SECONDS = 30
 
 # Lazy-loaded MultiFernet instance (single Fernet wrapped if only one key)
 _fernet = None
+# ``(multi, primary)``: the Fernet built from the chain's first key, kept
+# with the MultiFernet it belongs to. ``MultiFernet`` offers no public way
+# to ask which of its keys is primary, and its private list is gone in
+# cryptography 51 (it is native code there), so the primary is built here,
+# from the same key list, and recognised by the MultiFernet it was cached with.
+_primary_fernet = None
 # The last failure to load it: ``(fingerprint, retry_at)``, or None. The
 # fingerprint is a hash of what decides where the key comes from (the two
 # environment variables and the odoo.conf path), so a change there is
@@ -289,7 +295,7 @@ def _get_fernet(env=None):
     for it, and a server without one would otherwise log an ERROR and
     read the disk each time.
     """
-    global _fernet, _key_failure
+    global _fernet, _primary_fernet, _key_failure
     if _fernet is not None:
         return _fernet
     fingerprint = _key_inputs()
@@ -297,19 +303,44 @@ def _get_fernet(env=None):
         failed_for, retry_at = _key_failure
         if failed_for == fingerprint and time.monotonic() < retry_at:
             return None
-    fernet = _load_fernet()
-    if fernet is None:
+    loaded = _load_fernet()
+    if loaded is None:
         _key_failure = (fingerprint, time.monotonic() + _KEY_RETRY_SECONDS)
         return None
+    fernet, primary = loaded
     _key_failure = None
     _fernet = fernet
+    _primary_fernet = (fernet, primary)
     return fernet
+
+
+def _get_primary_fernet(env=None):
+    """Return the Fernet built from the chain's primary key, or None.
+
+    The primary is the first key of the chain, the one ``encrypt`` uses.
+    It is read from the cache kept next to the MultiFernet; when the
+    cache holds a MultiFernet it was not built with (a test that swapped
+    ``_fernet``), the chain is read again and the result is used without
+    being cached.
+
+    :param env: optional Odoo environment, for the key lookup.
+    :return: the primary ``Fernet``, or ``None`` when there is no usable key
+    """
+    multi = _get_fernet(env)
+    if multi is None:
+        return None
+    cached = _primary_fernet
+    if cached is not None and cached[0] is multi:
+        return cached[1]
+    loaded = _load_fernet()
+    return loaded[1] if loaded is not None else None
 
 
 def _load_fernet():
     """Build the MultiFernet from the key chain's source, logging why not.
 
-    :return: the MultiFernet, or ``None`` when the key is missing or invalid
+    :return: ``(MultiFernet, primary Fernet)``, the second built from the
+        chain's first key, or ``None`` when the key is missing or invalid
     """
     try:
         from cryptography.fernet import Fernet, MultiFernet
@@ -356,7 +387,7 @@ def _load_fernet():
         )
     else:
         _logger.info("Encryption key read from %s.", source)
-    return fernet
+    return fernet, fernets[0]
 
 
 def key_is_configured():
@@ -477,13 +508,12 @@ def is_on_primary_key(value, env=None):
         return True
     if not (isinstance(value, str) and value.startswith(_ENCRYPTED_PREFIX)):
         return True
-    f = _get_fernet(env)
-    if f is None:
+    primary = _get_primary_fernet(env)
+    if primary is None:
         raise IncubacloudCryptoError(_key_error_message())
-    # ``MultiFernet._fernets`` is the ordered chain; the first entry is
-    # the primary, the one ``encrypt`` uses. Decrypting with just that
-    # one is what separates "already moved" from "still on an old key".
-    primary = f._fernets[0]
+    # The primary is the first key of the chain, the one ``encrypt``
+    # uses. Decrypting with just that one is what separates "already
+    # moved" from "still on an old key".
     token = value[len(_ENCRYPTED_PREFIX):].encode()
     try:
         primary.decrypt(token)
