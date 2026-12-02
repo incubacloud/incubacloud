@@ -18,7 +18,7 @@
 # it reads them.
 #
 # Why (1-dec-2026): the credentials of a managed destination are revoked
-# when the account does not pay and minted again when it does, and until
+# when its owner does not pay and minted again when it does, and until
 # then the files were only written by a deploy or a rebuild. The backups
 # kept failing with the revoked keys, and so did the purge of a delete.
 #
