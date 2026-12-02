@@ -664,6 +664,13 @@ class TestReadingTheServerKeyOnSftp(_SftpCase):
         self.assertFalse(self._alerts(HOST_KEY_ALERT))
         self.assertFalse(self.inst._pitr_status_vals()["host_key_changed"])
 
+    def test_switching_off_resolves_it(self):
+        """Nothing archives any more: no agent is left to reach the server."""
+        self._read("bad")
+        executor = self._executor(ex.PitrDisableExecutor, "pitr_disable")
+        asyncio.run(executor.on_success({}))
+        self.assertFalse(self._alerts(HOST_KEY_ALERT))
+
     def test_the_destination_s_own_alert_is_left_to_its_trust(self):
         """Core's, raised when the panel reads another key, keyed on it."""
         self.env["cloud.alert"].sudo().raise_alert(

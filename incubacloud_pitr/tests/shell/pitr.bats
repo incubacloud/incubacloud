@@ -1392,3 +1392,11 @@ STUB
     [ ! -e "$IC_SPOOL/hostkey-bad" ]
     [[ "$output" != *"restarting the gateway"* ]]
 }
+
+@test "switching off forgets that the server presented another key" {
+    mkdir -p "$DIR/.walg/spool"
+    touch "$DIR/.walg/spool/hostkey-bad"
+    run bash "$SCRIPT" disable "$DIR" odoo
+    [ "$status" -eq 0 ]
+    [ ! -e "$DIR/.walg/spool/hostkey-bad" ]
+}
