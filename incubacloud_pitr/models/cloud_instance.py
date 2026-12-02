@@ -5,7 +5,9 @@ the duplicity one (``<folder>/<name>-pitr``, never under it, so neither
 the duplicity purge nor the archived-copy check ever sees it):
 
 * ``<system id>/`` — wal-g's base copies and write-ahead log, one per
-  PostgreSQL cluster (a move starts a new one);
+  PostgreSQL cluster (a move starts a new one); on an SFTP destination
+  under ``walg/`` (``GATEWAY_BUCKET``), the folder the agent's gateway
+  serves wal-g as a bucket;
 * ``fs/`` — the filestore, encrypted by rclone (``current/`` and, per day,
   what was deleted that day).
 
@@ -25,7 +27,7 @@ from datetime import datetime, timedelta, timezone
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
 
-from odoo.addons.incubacloud.models import _odoo_versions
+from odoo.addons.incubacloud.models import _odoo_versions, sftp_dst, ssh_host_keys
 from odoo.addons.incubacloud.models._backup_dst import compose_env_line
 from odoo.addons.incubacloud.models.encrypted_char import EncryptedChar
 
@@ -36,14 +38,26 @@ from ._constants import (
     ALERT_PREFIX_LEFT,
     ALERT_PURGE_FAILED,
     ENV_FILE,
+    GATEWAY_BUCKET,
+    GATEWAY_ENDPOINT,
+    GATEWAY_FLAGS,
+    GATEWAY_PORT,
+    HOST_KEY_ALGORITHMS,
+    IDLE_TIMEOUT_MARGIN_S,
     OBJECTIVES,
     PGDATA,
     PREFIX_LEFT_MARK,
     RCLONE_IMAGE,
+    SFTP_FS_FLAGS,
+    SFTP_FS_RESTORE_FLAGS,
     SPOOL_DIR,
+    SSH_MOUNT_DIR,
     WALG_DIR,
+    WALG_DOWNLOAD_CONCURRENCY,
     WALG_MOUNT,
+    WALG_UPLOAD_CONCURRENCY,
     filestore_password,
+    gateway_credentials,
     rclone_obscure,
 )
 
@@ -176,14 +190,16 @@ class CloudInstance(models.Model):
     pitr_archived_prefix = fields.Char(
         string="Archived Recovery Prefix", copy=False, readonly=True,
         help="Where the recovery archive was when the instance was "
-        "archived (s3://bucket/path), emptied when it is deleted for "
-        "good. Frozen as the duplicity path is: the computed one follows "
-        "the project, which may change or go meanwhile.",
+        "archived (s3://bucket/path or sftp://user@server/path), emptied "
+        "when it is deleted for good. Frozen as the duplicity path is: the "
+        "computed one follows the project, which may change or go "
+        "meanwhile.",
     )
     pitr_off_at = fields.Datetime(
         string="Recovery Switched Off", copy=False, readonly=True,
-        help="When the instance stopped archiving with an archive in the "
-        "bucket. What was archived before it is emptied on the purge date.",
+        help="When the instance stopped archiving with an archive on its "
+        "backup destination. What was archived before it is emptied on the "
+        "purge date.",
     )
     pitr_purge_at = fields.Datetime(
         string="Recovery Archive Purge", copy=False, readonly=True,
@@ -194,8 +210,8 @@ class CloudInstance(models.Model):
     pitr_rendered_prefix = fields.Char(
         string="Rendered Recovery Prefix", copy=False, readonly=True,
         help="The prefix the instance's server was last given to archive "
-        "to (s3://bucket/path), kept by every rebuild that writes the "
-        "recovery credentials.",
+        "to (s3://bucket/path or sftp://user@server/path), kept by every "
+        "rebuild that writes the recovery credentials.",
     )
     pitr_rendered_backend_id = fields.Many2one(
         "cloud.backup.backend", string="Rendered Recovery Destination",
@@ -220,20 +236,58 @@ class CloudInstance(models.Model):
         """Whether this instance can archive at all.
 
         Production only — a staging is a copy with no backups of its own
-        and never archives — with an S3 backup backend, on a PostgreSQL
-        ``pitr.sh`` can recover (``_pitr_postgres_supported``).
+        and never archives — with a backup destination that can hold the
+        archive (``_pitr_unavailable_reason``), on a PostgreSQL ``pitr.sh``
+        can recover (``_pitr_postgres_supported``).
 
         :rtype: bool
         """
         self.ensure_one()
-        backend = self.effective_backup_backend
         return bool(
             self.environment == "production"
-            and backend
-            and backend.backend_type == "s3"
-            and backend.s3_bucket
+            and not self._pitr_unavailable_reason()
             and self._pitr_postgres_supported()
         )
+
+    def _pitr_unavailable_reason(self):
+        """Why the instance's backup destination cannot hold the archive.
+
+        An S3 destination with a bucket can. An SFTP one can once the
+        agent can log in the way the backups do and check the server it
+        reaches (``plan-93-pitr-sftp.md``): the instance backs up there
+        (``_backup_sftp_backend``: its build ships ``.docker/backup-ssh``,
+        which the agent mounts), the server's key is trusted, and the
+        destination has its key pair, or the password it logs in with.
+
+        :return: ``""`` when it can; ``no_destination`` (none, or one that
+            names no bucket or no server), ``sftp_no_backups``,
+            ``sftp_key_untrusted`` or ``sftp_login`` otherwise
+        :rtype: str
+        """
+        self.ensure_one()
+        backend = self.effective_backup_backend
+        if not backend:
+            return "no_destination"
+        if backend.backend_type == "s3":
+            return "" if backend.s3_bucket else "no_destination"
+        if backend.backend_type != "sftp":
+            return "no_destination"
+        backend = backend.sudo()
+        if not (backend.sftp_host and backend.sftp_user):
+            return "no_destination"
+        if not self._backup_sftp_backend():
+            return "sftp_no_backups"
+        if not (backend.sftp_host_key_fingerprint and backend.sftp_known_hosts):
+            return "sftp_key_untrusted"
+        if backend.sftp_auth_method == "password":
+            try:
+                login = backend.sftp_password
+            except ValueError:
+                # Unreadable (another Fernet key): entered again, it reads.
+                login = ""
+        else:
+            login = backend.sftp_public_key
+        return "" if login else "sftp_login"
 
     def _pitr_postgres_supported(self):
         """Whether this instance's PostgreSQL can be recovered by ``pitr.sh``.
@@ -275,21 +329,43 @@ class CloudInstance(models.Model):
         backend = self.effective_backup_backend
         return retention_days(backend.backup_retention if backend else "") or 7
 
+    def _pitr_dst_path(self):
+        """The recovery prefix's path inside the instance's destination.
+
+        Beside the duplicity path, with its suffix
+        (``backup_path_suffix``): ``<path>/<folder>/<name><suffix>-pitr``,
+        under the bucket's path on S3 (``s3_path``), and on SFTP under the
+        destination's folder (``sftp_path``: relative to the user's home,
+        or absolute with its leading ``/``, as ``sftp_dst`` reads it).
+
+        :return: the path, ``""`` for an SFTP folder ``sftp_dst`` refuses
+        :rtype: str
+        """
+        self.ensure_one()
+        backend = self.effective_backup_backend
+        if backend.backend_type == "sftp":
+            try:
+                root = sftp_dst.check_path(backend.sftp_path)
+            except sftp_dst.DstError:
+                return ""
+        else:
+            root = (backend.s3_path or "").strip("/")
+        parts = [
+            root, self._backup_folder(),
+            f"{self.name}{self.backup_path_suffix or ''}-pitr",
+        ]
+        return "/".join(p for p in parts if p)
+
     def _pitr_bucket_path(self):
         """Return ``(bucket, path)`` of the instance's recovery prefix.
 
-        Beside the duplicity path, with its suffix
-        (``backup_path_suffix``): ``<folder>/<name><suffix>-pitr``.
+        The path is ``_pitr_dst_path``'s; an SFTP destination has no
+        bucket.
 
         :rtype: tuple
         """
         self.ensure_one()
-        backend = self.effective_backup_backend
-        parts = [
-            (backend.s3_path or "").strip("/"), self._backup_folder(),
-            f"{self.name}{self.backup_path_suffix or ''}-pitr",
-        ]
-        return backend.s3_bucket, "/".join(p for p in parts if p)
+        return self.effective_backup_backend.s3_bucket, self._pitr_dst_path()
 
     def _backup_path_tails(self, suffix):
         """Core's endings and the recovery prefix's, ``…-pitr``.
@@ -301,18 +377,55 @@ class CloudInstance(models.Model):
         return tails + [f"/{self._backup_folder()}/{self.name}{suffix}-pitr"]
 
     def _pitr_prefix_base(self):
-        """The wal-g prefix the clusters archive under (``s3://…``).
+        """Where the instance's recovery archive is: its identity.
+
+        ``s3://bucket/path`` on S3, ``sftp://user@server[:port]/path`` on
+        SFTP (``sftp_dst.build``, the form ``dst_key``,
+        ``sftp_dst.check_dst`` and the purges read). What
+        ``pitr_rendered_prefix`` and ``pitr_archived_prefix`` keep, what
+        another record's purge must not reach (``_backup_paths_held``) and
+        what a purge empties. On S3 it is also what wal-g archives under;
+        on SFTP wal-g is given the gateway's (``_pitr_walg_prefix``).
+
+        :return: the prefix, ``""`` when the destination names no bucket
+            or no server
+        :rtype: str
+        """
+        self.ensure_one()
+        backend = self.effective_backup_backend
+        path = self._pitr_dst_path()
+        if backend.backend_type == "sftp":
+            if not (backend.sftp_host and backend.sftp_user and path):
+                return ""
+            try:
+                return sftp_dst.build(
+                    backend.sftp_user, backend.sftp_host, backend.sftp_port, path,
+                )
+            except sftp_dst.DstError:
+                return ""
+        if not (backend.s3_bucket and path):
+            return ""
+        return f"s3://{backend.s3_bucket}/{path}"
+
+    def _pitr_walg_prefix(self):
+        """What wal-g archives the clusters under (``IC_PITR_PREFIX``).
+
+        On S3 the prefix itself. On SFTP the bucket the agent's gateway
+        serves over the prefix (``s3://walg``): wal-g only talks to the
+        gateway, never to the server.
 
         :rtype: str
         """
-        bucket, path = self._pitr_bucket_path()
-        return f"s3://{bucket}/{path}"
+        self.ensure_one()
+        if self.effective_backup_backend.backend_type == "sftp":
+            return f"s3://{GATEWAY_BUCKET}"
+        return self._pitr_prefix_base()
 
     def _pitr_had_archive(self):
         """Whether the instance may have something under its recovery prefix.
 
         Archiving on now, or a cluster recorded: switching off keeps the
-        cluster and leaves the archive in the bucket (``pitr_disable``).
+        cluster and leaves the archive on its destination (``pitr_disable``).
         What the delete's purges go by.
 
         :rtype: bool
@@ -330,7 +443,8 @@ class CloudInstance(models.Model):
         prefix that is not its own, or not at all. The prefix its server
         was last given (``pitr_rendered_prefix``) when there is one: that
         is where it archived. Only for an instance that had an archive, on
-        a destination with a bucket; a frozen one is kept.
+        a destination that names one (``_pitr_prefix_base``); a frozen one
+        is kept.
         """
         super()._freeze_backup_dst()
         if self.pitr_archived_prefix or not self._pitr_had_archive():
@@ -338,10 +452,10 @@ class CloudInstance(models.Model):
         if self.pitr_rendered_prefix:
             self.sudo().write({"pitr_archived_prefix": self.pitr_rendered_prefix})
             return
-        bucket, path = self._pitr_bucket_path()
-        if not (bucket and path):
+        prefix = self._pitr_prefix_base()
+        if not prefix:
             return
-        self.sudo().write({"pitr_archived_prefix": f"s3://{bucket}/{path}"})
+        self.sudo().write({"pitr_archived_prefix": prefix})
 
     def _pitr_prefix_from_chain(self):
         """The recovery prefix of an archived instance, read off its chain.
@@ -409,9 +523,9 @@ class CloudInstance(models.Model):
             if p
         ]
         if self._pitr_had_archive():
-            bucket, path = self._pitr_bucket_path()
-            if bucket and path:
-                paths.append(f"s3://{bucket}/{path}")
+            prefix = self._pitr_prefix_base()
+            if prefix:
+                paths.append(prefix)
         return paths
 
     def delete_archived(self, payload=None):
@@ -585,7 +699,12 @@ class CloudInstance(models.Model):
         read-only (it reads the log the database marked ready, and the
         base copies), and the spool, the one place it writes the marks
         the archive command waits for. It idles until ``pitr_enable``
-        installed its script, and is recreated then.
+        installed its script, and is recreated then. On an SFTP
+        destination it also mounts, read-only, the directory core writes
+        for the backups (``sftp_dst.SSH_DIR``): the trusted server key and,
+        for a destination that logs in with one, the key. No memory limit:
+        its gateway and wal-g take up to about 300 MB during a base copy or
+        a restore (S0, ``plan-93-pitr-sftp.md`` §10b.4).
 
         :rtype: dict
         """
@@ -610,6 +729,10 @@ class CloudInstance(models.Model):
                 f"db:{PGDATA}:ro",
                 mount,
                 f"./{SPOOL_DIR}:{WALG_MOUNT}/spool",
+                *(
+                    [f"./{sftp_dst.SSH_DIR}:{SSH_MOUNT_DIR}:ro"]
+                    if self._pitr_on_sftp() else []
+                ),
             ],
             # db-access.env: the password the agent connects with for a
             # base copy, the one Odoo uses.
@@ -644,7 +767,7 @@ class CloudInstance(models.Model):
             )
             files[f"{SPOOL_DIR}/README.txt"] = (
                 "Written by the pitr agent: done/<segment> once a segment of "
-                "the database's log is in the bucket; fs-ok, when the last "
+                "the database's log is in the archive; fs-ok, when the last "
                 "filestore copy that worked started.\n"
             )
         return files
@@ -688,35 +811,53 @@ class CloudInstance(models.Model):
             and not self.pitr_stack_external and self.sudo().pitr_key
         )
 
+    def _pitr_on_sftp(self):
+        """Whether the archive goes to an SFTP destination, through the gateway.
+
+        :rtype: bool
+        """
+        self.ensure_one()
+        return self.effective_backup_backend.backend_type == "sftp"
+
     def _pitr_env(self):
         """The agent's environment: wal-g, the database, rclone's remotes.
 
-        ``pitrs3`` is the bucket, ``pitr`` the instance's prefix in it and
-        ``pitrc`` an encrypted remote over its ``fs/``. wal-g archives each
-        cluster under ``IC_PITR_PREFIX/<system id>``. Both sign with the
-        destination's region (``s3_region``).
+        ``pitr`` is the instance's prefix on its destination and ``pitrc``
+        an encrypted remote over its ``fs/``. wal-g archives each cluster
+        under ``IC_PITR_PREFIX/<system id>``. What reaches the destination
+        differs by its type: on S3 ``_pitr_env_s3``, on SFTP
+        ``_pitr_env_sftp``.
 
         :rtype: str
         :raises ValueError: when compose would not read a value as it is
             written (``compose_env_line``), before the file reaches the
             host
+        :raises UserError: on an SFTP destination whose password cannot be
+            read
         """
         backend = self.effective_backup_backend.sudo()
         keys = backend._secrets_for_server(self)
-        bucket, path = self._pitr_bucket_path()
         key = self._pitr_key_value()
-        # The destination's region; without one, R2's ``auto`` behind an
-        # endpoint and AWS's default otherwise. Providers such as OVH
-        # refuse a request signed for another region.
-        region = backend.s3_region or (
-            "auto" if keys.endpoint_url else "us-east-1"
-        )
-        lines = [
-            f"IC_PITR_PREFIX={self._pitr_prefix_base()}",
-            f"AWS_ACCESS_KEY_ID={keys.access_key_id}",
-            f"AWS_SECRET_ACCESS_KEY={keys.secret_access_key}",
-            f"AWS_REGION={region}",
-            "AWS_S3_FORCE_PATH_STYLE=true",
+        if backend.backend_type == "sftp":
+            lines = self._pitr_env_sftp(backend, keys, key)
+        else:
+            lines = self._pitr_env_s3(backend, keys, key)
+        # Each line through ``compose_env_line``: the agent reads this file
+        # as its ``env_file``, where a line break, or a value that opens
+        # with a quote, would start a variable of its own, such as another
+        # ``IC_PITR_PREFIX``. The names hold no ``=``.
+        return "\n".join(
+            compose_env_line(*line.split("=", 1)) for line in lines
+        ) + "\n"
+
+    def _pitr_env_database(self, key):
+        """The lines of ``pitr.env`` every destination shares: wal-g's and the database's.
+
+        :param str key: the instance's ``pitr_key``
+        :rtype: list
+        """
+        self.ensure_one()
+        return [
             f"WALG_LIBSODIUM_KEY={key}",
             "WALG_LIBSODIUM_KEY_TRANSFORM=hex",
             "WALG_COMPRESSION_METHOD=brotli",
@@ -727,6 +868,49 @@ class CloudInstance(models.Model):
             f"PGUSER={self.postgres_username or 'odoo'}",
             "PGDATABASE=postgres",
             f"PGDATA={PGDATA}",
+        ]
+
+    @staticmethod
+    def _pitr_env_filestore(key):
+        """The encrypted remote of the filestore, over the prefix's ``fs/``.
+
+        :param str key: the instance's ``pitr_key``
+        :rtype: list
+        """
+        return [
+            "RCLONE_CONFIG_PITRC_TYPE=crypt",
+            "RCLONE_CONFIG_PITRC_REMOTE=pitr:fs",
+            "RCLONE_CONFIG_PITRC_PASSWORD="
+            f"{rclone_obscure(filestore_password(key))}",
+        ]
+
+    def _pitr_env_s3(self, backend, keys, key):
+        """``pitr.env``'s lines for an S3 destination.
+
+        ``pitrs3`` is the bucket and ``pitr`` the prefix in it; wal-g and
+        rclone reach it with the destination's keys and sign with its
+        region (``s3_region``). The same lines, in the same order, as
+        before SFTP was supported: a rebuild recreates no agent on S3.
+
+        :param backend: the ``cloud.backup.backend``, as the platform
+        :param keys: its ``BackupServerSecrets``
+        :param str key: the instance's ``pitr_key``
+        :rtype: list
+        """
+        bucket, path = self._pitr_bucket_path()
+        # The destination's region; without one, R2's ``auto`` behind an
+        # endpoint and AWS's default otherwise. Providers such as OVH
+        # refuse a request signed for another region.
+        region = backend.s3_region or (
+            "auto" if keys.endpoint_url else "us-east-1"
+        )
+        lines = [
+            f"IC_PITR_PREFIX={self._pitr_walg_prefix()}",
+            f"AWS_ACCESS_KEY_ID={keys.access_key_id}",
+            f"AWS_SECRET_ACCESS_KEY={keys.secret_access_key}",
+            f"AWS_REGION={region}",
+            "AWS_S3_FORCE_PATH_STYLE=true",
+            *self._pitr_env_database(key),
             "RCLONE_CONFIG_PITRS3_TYPE=s3",
             "RCLONE_CONFIG_PITRS3_PROVIDER=Other",
             f"RCLONE_CONFIG_PITRS3_ACCESS_KEY_ID={keys.access_key_id}",
@@ -735,23 +919,85 @@ class CloudInstance(models.Model):
             "RCLONE_CONFIG_PITRS3_NO_CHECK_BUCKET=true",
             "RCLONE_CONFIG_PITR_TYPE=alias",
             f"RCLONE_CONFIG_PITR_REMOTE=pitrs3:{bucket}/{path}",
-            "RCLONE_CONFIG_PITRC_TYPE=crypt",
-            "RCLONE_CONFIG_PITRC_REMOTE=pitr:fs",
-            "RCLONE_CONFIG_PITRC_PASSWORD="
-            f"{rclone_obscure(filestore_password(key))}",
+            *self._pitr_env_filestore(key),
         ]
         if keys.endpoint_url:
             lines += [
                 f"AWS_ENDPOINT={keys.endpoint_url}",
                 f"RCLONE_CONFIG_PITRS3_ENDPOINT={keys.endpoint_url}",
             ]
-        # Each line through ``compose_env_line``: the agent reads this file
-        # as its ``env_file``, where a line break, or a value that opens
-        # with a quote, would start a variable of its own, such as another
-        # ``IC_PITR_PREFIX``. The names hold no ``=``.
-        return "\n".join(
-            compose_env_line(*line.split("=", 1)) for line in lines
-        ) + "\n"
+        return lines
+
+    def _pitr_env_sftp(self, backend, keys, key):
+        """``pitr.env``'s lines for an SFTP destination (``plan-93-pitr-sftp.md``).
+
+        wal-g never opens an SSH connection (its SSH storage does not check
+        the server's key): it talks S3 to the agent's gateway, ``rclone
+        serve s3`` over the prefix (``IC_PITR_GATEWAY_ADDR``), signing with
+        a key pair derived from the instance's key (``gateway_credentials``),
+        from which the agent builds the gateway's ``RCLONE_AUTH_KEY``.
+        rclone reaches the server as ``pitrsftp`` with the files core
+        writes for the backups, mounted at ``SSH_MOUNT_DIR``: the trusted
+        server key, checked for the type of the trusted line
+        (``HOST_KEY_ALGORITHMS``), and the key, or the password in the
+        form rclone reads (obscured, not encrypted: the file is 0600). No
+        command session on the server (``shell_type`` none, no hash
+        check), so an account restricted to SFTP works. Never wal-g's
+        ``WALG_SSH_PREFIX`` nor its ``SSH_*`` variables.
+
+        :param backend: the ``cloud.backup.backend``, as the platform
+        :param keys: its ``BackupServerSecrets``
+        :param str key: the instance's ``pitr_key``
+        :rtype: list
+        :raises UserError: when the destination logs in with a password
+            that cannot be read
+        """
+        gateway_id, gateway_secret = gateway_credentials(key)
+        if backend.sftp_auth_method == "password":
+            if not keys.sftp_password:
+                raise UserError(_(
+                    "The SFTP password of the backup destination %(name)s "
+                    "cannot be read. Enter it again on the destination and "
+                    "try again.",
+                    name=backend.name,
+                ))
+            login = f"RCLONE_CONFIG_PITRSFTP_PASS={rclone_obscure(keys.sftp_password)}"
+        else:
+            login = f"RCLONE_CONFIG_PITRSFTP_KEY_FILE={SSH_MOUNT_DIR}/id_ed25519"
+        kind = ssh_host_keys.key_type(keys.sftp_known_hosts)
+        idle = self._pitr_objective_minutes() * 60 + IDLE_TIMEOUT_MARGIN_S
+        return [
+            f"IC_PITR_PREFIX={self._pitr_walg_prefix()}",
+            f"IC_PITR_ARCHIVE=pitr:{GATEWAY_BUCKET}/",
+            f"IC_PITR_GATEWAY_ADDR=:{GATEWAY_PORT}",
+            f"IC_PITR_GATEWAY_FLAGS={GATEWAY_FLAGS}",
+            f"IC_PITR_RCLONE_FLAGS={SFTP_FS_FLAGS}",
+            f"IC_PITR_RCLONE_RESTORE_FLAGS={SFTP_FS_RESTORE_FLAGS}",
+            "IC_PITR_FS_SKIP_IDLE=1",
+            f"AWS_ACCESS_KEY_ID={gateway_id}",
+            f"AWS_SECRET_ACCESS_KEY={gateway_secret}",
+            f"AWS_ENDPOINT={GATEWAY_ENDPOINT}",
+            "AWS_REGION=us-east-1",
+            "AWS_S3_FORCE_PATH_STYLE=true",
+            f"WALG_UPLOAD_CONCURRENCY={WALG_UPLOAD_CONCURRENCY}",
+            f"WALG_DOWNLOAD_CONCURRENCY={WALG_DOWNLOAD_CONCURRENCY}",
+            *self._pitr_env_database(key),
+            "RCLONE_CONFIG_PITRSFTP_TYPE=sftp",
+            f"RCLONE_CONFIG_PITRSFTP_HOST={backend.sftp_host}",
+            f"RCLONE_CONFIG_PITRSFTP_PORT={int(backend.sftp_port or 22)}",
+            f"RCLONE_CONFIG_PITRSFTP_USER={backend.sftp_user}",
+            login,
+            f"RCLONE_CONFIG_PITRSFTP_KNOWN_HOSTS_FILE={SSH_MOUNT_DIR}/known_hosts",
+            "RCLONE_CONFIG_PITRSFTP_HOST_KEY_ALGORITHMS="
+            f"{HOST_KEY_ALGORITHMS.get(kind, kind)}",
+            "RCLONE_CONFIG_PITRSFTP_SHELL_TYPE=none",
+            "RCLONE_CONFIG_PITRSFTP_DISABLE_HASHCHECK=true",
+            "RCLONE_CONFIG_PITRSFTP_SET_MODTIME=false",
+            f"RCLONE_CONFIG_PITRSFTP_IDLE_TIMEOUT={idle}s",
+            "RCLONE_CONFIG_PITR_TYPE=alias",
+            f"RCLONE_CONFIG_PITR_REMOTE=pitrsftp:{self._pitr_dst_path()}",
+            *self._pitr_env_filestore(key),
+        ]
 
     def _teardown_pre_steps(self, inst_dir, keep_in_panel):
         """Empty the recovery prefix when the instance is deleted.
@@ -773,6 +1019,13 @@ class CloudInstance(models.Model):
         the same prefix (``_backup_purge_since``), only what was stored
         since this instance was created is deleted, by the storage's own
         dates: the archived one's stays for its own purge.
+
+        On an SFTP destination the rclone of the purge reaches the server
+        as the agent does, with the directory core writes for the backups
+        mounted where ``pitr.env`` names its files (``SSH_MOUNT_DIR``),
+        when the host has it: what decides is the ``pitr.env`` the host
+        holds, which the last build wrote. rclone deletes there file by
+        file, two at a time, within a server's limit on connections.
         """
         steps = super()._teardown_pre_steps(inst_dir, keep_in_panel)
         if keep_in_panel or not self._pitr_had_archive():
@@ -784,10 +1037,17 @@ class CloudInstance(models.Model):
             f" --max-age {shlex.quote(since)} pitr:" if since else "purge pitr:"
         )
         # An ephemeral rclone with the agent's environment. rclone's 3 is
-        # "directory not found": nothing was ever stored.
+        # "directory not found": nothing was ever stored. The SSH files
+        # with --mount, which fails rather than create a missing source,
+        # and only when the directory is there: on an S3 destination it
+        # is not. Both commands run from the instance's directory.
+        ssh = sftp_dst.SSH_DIR
         purge = (
-            f"rc=0; docker run --rm --env-file {ENV_FILE} {RCLONE_IMAGE}"
-            f" {what} || rc=$?"
+            f"m=; f=; if [ -d {ssh} ]; then"
+            f' m="--mount type=bind,src=$PWD/{ssh},dst={SSH_MOUNT_DIR},readonly";'
+            ' f="--checkers 2 --transfers 2"; fi;'
+            f" rc=0; docker run --rm --env-file {ENV_FILE} $m {RCLONE_IMAGE}"
+            f" {what} $f || rc=$?"
         )
         return steps + [
             (
@@ -797,7 +1057,7 @@ class CloudInstance(models.Model):
                 f"cd {inst_dir} && if [ -f {ENV_FILE} ]; then {purge};"
                 ' [ "$rc" -eq 0 ] || [ "$rc" -eq 3 ];'
                 f" else echo '{PREFIX_LEFT_MARK} no recovery credentials"
-                " here: the prefix is left in the bucket'; fi",
+                " here: the prefix is left on its destination'; fi",
                 {"stop_on_failure": True},
             ),
             (
@@ -840,7 +1100,7 @@ class CloudInstance(models.Model):
         return prefixes
 
     def _teardown_pre_steps_left(self, results, job):
-        """Alert when the delete left the recovery prefix in the bucket.
+        """Alert when the delete left the recovery prefix on its destination.
 
         The purge finds no ``pitr.env`` on the host (it was removed by
         hand, or never written) and lets the delete go on: refusing would
@@ -861,13 +1121,12 @@ class CloudInstance(models.Model):
         stdout = ((results or {}).get(PURGE_LABEL) or {}).get("stdout") or ""
         if PREFIX_LEFT_MARK not in stdout or not self.pitr_cluster_id:
             return left
-        bucket, path = self._pitr_bucket_path()
         host = self.host_id.name or "?"
-        if bucket and path:
-            key = f"s3://{bucket}/{path}"
+        key = self._pitr_prefix_base()
+        if key:
             message = (
                 f"The continuous recovery archive of '{self.name}' was left "
-                f"in the bucket at {key}: its host '{host}' had no recovery "
+                f"at {key}: its host '{host}' had no recovery "
                 f"credentials ({ENV_FILE}) when the instance was deleted. "
                 "Empty that prefix by hand (RB-23 §5), then resolve this "
                 "alert."
@@ -1211,8 +1470,8 @@ class CloudInstance(models.Model):
         what its server archived to. One rendered before they were kept
         falls back to the computed prefix on the destination it has now.
 
-        :return: ``(backend, prefix)``; *prefix* is ``""`` with no S3
-            destination to name it
+        :return: ``(backend, prefix)``; *prefix* is ``""`` with no
+            destination to name it (``_pitr_prefix_base``)
         :rtype: tuple
         """
         self.ensure_one()
@@ -1222,7 +1481,7 @@ class CloudInstance(models.Model):
                 self.pitr_rendered_prefix,
             )
         backend = self.effective_backup_backend
-        if not (backend and backend.backend_type == "s3" and backend.s3_bucket):
+        if not backend:
             return backend, ""
         return backend, self._pitr_prefix_base()
 
@@ -1501,10 +1760,7 @@ class CloudInstance(models.Model):
         if not self._pitr_postgres_supported():
             raise UserError(_("Continuous recovery needs PostgreSQL 12 or later."))
         if not self._pitr_applicable():
-            raise UserError(_(
-                "Continuous recovery needs a production instance with an "
-                "S3 backup destination.",
-            ))
+            raise UserError(self._pitr_unavailable_message())
         self._pitr_refuse_busy()
         if self._pitr_purge_due():
             raise UserError(_(
@@ -1522,6 +1778,39 @@ class CloudInstance(models.Model):
             vals["pitr_objective"] = str(objective)
         self.sudo().write(vals)
         return self._pitr_enqueue([self._pitr_rebuild_job_type(), "pitr_enable"])
+
+    def _pitr_unavailable_message(self):
+        """Why continuous recovery cannot be switched on, for a person.
+
+        :return: the reason (``_pitr_unavailable_reason``), translated
+        :rtype: str
+        """
+        self.ensure_one()
+        reason = self._pitr_unavailable_reason()
+        name = self.effective_backup_backend.name
+        if self.environment == "production" and reason == "sftp_no_backups":
+            return _(
+                "Continuous recovery on the SFTP destination %(name)s needs "
+                "the instance's backups to go there too.",
+                name=name,
+            )
+        if self.environment == "production" and reason == "sftp_key_untrusted":
+            return _(
+                "Continuous recovery checks the SFTP server's key as the "
+                "backups do: confirm it on the backup destination %(name)s "
+                "first.",
+                name=name,
+            )
+        if self.environment == "production" and reason == "sftp_login":
+            return _(
+                "The backup destination %(name)s has no key pair or password "
+                "to log in to its SFTP server with.",
+                name=name,
+            )
+        return _(
+            "Continuous recovery needs a production instance with an S3 or "
+            "SFTP backup destination whose server key is trusted.",
+        )
 
     def _pitr_refuse_name_taken(self):
         """Refuse to archive where another instance keeps its backups.
@@ -1567,7 +1856,7 @@ class CloudInstance(models.Model):
     def action_pitr_disable(self):
         """Switch continuous recovery off: stop archiving, then rebuild.
 
-        What is in the bucket stays for the backup window the instance
+        What is in the archive stays for the backup window the instance
         has when archiving stops, then ``pitr_purge`` empties it
         (``_pitr_schedule_purge``, at the end of ``pitr_disable``).
 
@@ -1710,8 +1999,22 @@ class CloudInstance(models.Model):
         """
         self.ensure_one()
         window = self._pitr_window()
+        backend = self.effective_backup_backend
         return {
             "available": self._pitr_applicable(),
+            # Why not, and the destination to fix it on: the card links it.
+            "unavailable": self._pitr_unavailable_reason(),
+            "destination_id": backend.id or False,
+            "destination_name": backend.name or "",
+            # The agent found the SFTP server presenting another key than
+            # the trusted one (``PitrStatusExecutor``).
+            "host_key_changed": bool(
+                self.env["cloud.alert"].sudo().search_count([
+                    ("code", "=", backend._SFTP_HOST_KEY_ALERT_CODE),
+                    ("instance_id", "=", self.id),
+                    ("state", "=", "active"),
+                ])
+            ),
             "postgres_supported": self._pitr_postgres_supported(),
             "enabled": bool(self.pitr_enabled),
             "external": bool(self.pitr_stack_external),
