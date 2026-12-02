@@ -53,6 +53,12 @@
                 <div class="ic-pitr-hostkey" role="alert" t-if="state.data.host_key_changed">
                     The SFTP server of <a href="#" class="ic-pitr-destination" t-on-click.prevent="openDestination" t-esc="state.data.destination_name"/> presents another key than the trusted one: nothing is archived until you check it and trust it there, then rebuild this instance.
                 </div>
+                <div class="ic-pitr-hostkey" role="alert" t-if="state.data.unavailable === 'sftp_key_untrusted'">
+                    The backup destination <a href="#" class="ic-pitr-destination" t-on-click.prevent="openDestination" t-esc="state.data.destination_name"/> needs its SFTP server's key confirmed again: until then this instance cannot be rebuilt, and archiving goes on as its last rebuild set it up.
+                </div>
+                <div class="ic-pitr-hostkey" role="alert" t-elif="state.data.unavailable === 'sftp_login'">
+                    The backup destination <a href="#" class="ic-pitr-destination" t-on-click.prevent="openDestination" t-esc="state.data.destination_name"/> has no key pair or password to log in to its SFTP server with: until it has one, this instance cannot be rebuilt, and archiving goes on as its last rebuild set it up.
+                </div>
                 <div class="ic-pitr-body">
                     <dl class="ic-pitr-facts">
                         <dt>Restorable to</dt>

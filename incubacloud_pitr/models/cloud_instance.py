@@ -68,6 +68,13 @@ _logger = logging.getLogger(__name__)
 PITR_STACK_JOBS = ("pitr_enable", "pitr_disable", "pitr_restore")
 #: Every job type of this module.
 PITR_JOBS = (*PITR_STACK_JOBS, "pitr_status", "pitr_base_backup", "pitr_purge")
+#: What an SFTP destination lacks for a while after an edit, and is fixed
+#: on it: its server's key, confirmed again once its server or port
+#: changed, and the login it switched to. They hold back switching on;
+#: an archive already on stays on (``_pitr_applicable``), since
+#: switching it off and on again would restart its database twice for
+#: an edit of the destination (2-dec-2026).
+PITR_HELD_ON_DESTINATION = ("sftp_key_untrusted", "sftp_login")
 #: A recovery target, as the panel and the API accept it (UTC).
 _TARGET_RE = re.compile(r"^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?Z?$")
 #: ``backup_retention`` (duplicity syntax) to days.
@@ -239,14 +246,25 @@ class CloudInstance(models.Model):
         Production only — a staging is a copy with no backups of its own
         and never archives — with a backup destination that can hold the
         archive (``_pitr_unavailable_reason``), on a PostgreSQL ``pitr.sh``
-        can recover (``_pitr_postgres_supported``).
+        can recover (``_pitr_postgres_supported``). What the destination
+        lacks only until it is fixed there (``PITR_HELD_ON_DESTINATION``)
+        does not take an archive that is on (archiving, behind or
+        failing) out: it stays on, its card says what to fix where, and
+        the agent goes on as its last rebuild set it up, since the
+        rebuild that would change it is refused until then (core's
+        ``_backup_sftp_files``).
 
         :rtype: bool
         """
         self.ensure_one()
+        reason = self._pitr_unavailable_reason()
+        if reason in PITR_HELD_ON_DESTINATION and self.pitr_state in (
+            "ok", "lagging", "failed",
+        ):
+            reason = ""
         return bool(
             self.environment == "production"
-            and not self._pitr_unavailable_reason()
+            and not reason
             and self._pitr_postgres_supported()
         )
 
@@ -1782,7 +1800,9 @@ class CloudInstance(models.Model):
         self._pitr_refuse_external()
         if not self._pitr_postgres_supported():
             raise UserError(_("Continuous recovery needs PostgreSQL 12 or later."))
-        if not self._pitr_applicable():
+        # Everything, also for one already on: the rebuild it starts
+        # needs what the destination still lacks.
+        if not self._pitr_applicable() or self._pitr_unavailable_reason():
             raise UserError(self._pitr_unavailable_message())
         self._pitr_refuse_busy()
         if self._pitr_purge_due():
@@ -2026,6 +2046,7 @@ class CloudInstance(models.Model):
         return {
             "available": self._pitr_applicable(),
             # Why not, and the destination to fix it on: the card links it.
+            # Also while it stays on (``PITR_HELD_ON_DESTINATION``).
             "unavailable": self._pitr_unavailable_reason(),
             "destination_id": backend.id or False,
             "destination_name": backend.name or "",

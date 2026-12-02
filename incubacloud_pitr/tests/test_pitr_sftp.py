@@ -387,6 +387,72 @@ class TestTheAgentFollowsTheKeysItIsGiven(_SftpCase):
         self.assertNotIn(ssh_id, backend.sftp_private_key)
 
 
+class TestAnArchiveOnIsKeptWhileItsDestinationIsFixed(_SftpCase):
+    """What a destination still lacks (its server key confirmed again, the
+    password it now logs in with) holds back switching on, never switches
+    off an archive that is on: that would restart the database twice, and
+    rebuild every instance on the destination, for an edit of its server
+    or its login."""
+
+    def setUp(self):
+        super().setUp()
+        self.inst.write({
+            "pitr_state": "ok", "pitr_cluster_id": "77",
+            "pitr_last_base_at": fields.Datetime.now(),
+        })
+        self.inst._pitr_record_rendered()
+        self.Job = type(self.env["cloud.job"])
+
+    def _reconciled(self, after_rebuild=False):
+        """What ``_pitr_reconcile`` returns and queues."""
+        with patch.object(self.Job, "enqueue_chain", autospec=True, return_value=[1, 2]) as chain, \
+                patch.object(self.Job, "enqueue", autospec=True, return_value=3) as enqueue:
+            answer = self.inst._pitr_reconcile(after_rebuild=after_rebuild)
+        queued = [[s["job_type_code"] for s in c.args[1]] for c in chain.call_args_list]
+        queued += [[c.args[3]] for c in enqueue.call_args_list]
+        return answer, queued
+
+    def test_a_server_moved_to_another_port_leaves_it_on(self):
+        self.sftp.write({"sftp_port": 2222})
+        self.assertFalse(self.sftp.sudo().sftp_known_hosts)
+        self.assertEqual(self.inst._pitr_unavailable_reason(), "sftp_key_untrusted")
+        self.assertTrue(self.inst._pitr_active())
+        self.assertEqual(self._reconciled(), (None, []))
+        self.assertEqual(self._reconciled(after_rebuild=True), (None, []))
+        self.assertEqual(self.inst.pitr_state, "ok")
+
+    def test_a_password_not_typed_yet_leaves_it_on(self):
+        self.sftp.write({"sftp_auth_method": "password"})
+        self.assertEqual(self.inst._pitr_unavailable_reason(), "sftp_login")
+        self.assertTrue(self.inst._pitr_active())
+        self.assertEqual(self._reconciled(), (None, []))
+
+    def test_failing_it_stays_on_too(self):
+        self.inst.pitr_state = "failed"
+        self.sftp.sudo().write({"sftp_known_hosts": False})
+        self.assertTrue(self.inst._pitr_active())
+        self.assertEqual(self._reconciled(), (None, []))
+
+    def test_the_card_shows_it_on_and_says_what_to_fix_where(self):
+        self.sftp.sudo().write({"sftp_known_hosts": False})
+        vals = self.inst._pitr_status_vals()
+        self.assertTrue(vals["available"])
+        self.assertEqual(vals["state"], "ok")
+        self.assertEqual(vals["unavailable"], "sftp_key_untrusted")
+        self.assertEqual(vals["destination_id"], self.sftp.id)
+
+    def test_switched_off_it_is_not_switched_on(self):
+        self.inst.write({"pitr_state": "off", "pitr_enabled": True})
+        self.sftp.sudo().write({"sftp_known_hosts": False})
+        self.assertFalse(self.inst._pitr_active())
+        self.assertEqual(self._reconciled(), (None, []))
+
+    def test_a_destination_that_cannot_hold_it_still_switches_it_off(self):
+        """No destination at all: nothing to fix the archive on."""
+        self.project.backup_backend_id = False
+        self.assertEqual(self._reconciled()[0], "pitr_disable")
+
+
 class TestTheS3ArchiveIsRenderedAsBefore(_PitrCase):
     """The archives already running on S3 get the very same ``pitr.env``.
 
