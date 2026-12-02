@@ -16,6 +16,20 @@
 
     .ic-pitr-muted { color: var(--rl-muted); }
 
+    // The destination a missing piece is fixed on: a link in the line.
+    .ic-pitr-destination { text-decoration: underline; }
+
+    // The SFTP server presents another key: above the facts, as the
+    // reason the card says Failing.
+    .ic-pitr-hostkey {
+        margin-bottom: 10px;
+        padding: 8px 12px;
+        border-radius: 6px;
+        color: var(--rl-red-text);
+        background: rgba(var(--rl-red-rgb), 0.08);
+        border: 1px solid rgba(var(--rl-red-rgb), 0.25);
+    }
+
     // Facts on the left, the objective and the actions on the right:
     // the one thing to set and the two things to do stand apart from
     // what is only read.

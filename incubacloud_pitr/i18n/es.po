@@ -66,6 +66,12 @@ msgid "5 minutes"
 msgstr "5 minutos"
 
 #. module: incubacloud_pitr
+#. odoo-javascript
+#: code:addons/incubacloud_pitr/static/src/components/pitr_panel/pitr_panel.xml:0
+msgid ": the archive checks it as the backups do."
+msgstr ": el archivo la comprueba como lo hacen las copias."
+
+#. module: incubacloud_pitr
 #. odoo-python
 #: code:addons/incubacloud_pitr/models/cloud_instance.py:0
 msgid "A continuous recovery job is already running."
@@ -174,6 +180,41 @@ msgid "Continuous Recovery Base Copy"
 msgstr "Copia base de recuperación continua"
 
 #. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/cloud_instance.py:0
+msgid ""
+"Continuous recovery checks the SFTP server's key as the backups do: confirm "
+"it on the backup destination %(name)s first."
+msgstr ""
+"La recuperación continua comprueba la clave del servidor SFTP como lo hacen "
+"las copias: confírmela antes en el destino de copias %(name)s."
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/cloud_instance.py:0
+msgid ""
+"Continuous recovery on the SFTP destination %(name)s needs the instance's "
+"backups to go there too."
+msgstr ""
+"La recuperación continua en el destino SFTP %(name)s necesita que las copias"
+" de la instancia también vayan allí."
+
+#. module: incubacloud_pitr
+#. odoo-javascript
+#: code:addons/incubacloud_pitr/static/src/components/pitr_destination_note/pitr_destination_note.xml:0
+msgid ""
+"Continuous recovery on this destination writes one file per recovery "
+"interval and keeps one connection open per instance; copying new files opens"
+" one more. On a service that limits connections, give each instance with "
+"continuous recovery an account or sub-account of its own."
+msgstr ""
+"La recuperación continua en este destino escribe un fichero por cada "
+"intervalo de recuperación y mantiene una conexión abierta por instancia; "
+"copiar ficheros nuevos abre una más. En un servicio que limita las "
+"conexiones, dé a cada instancia con recuperación continua una cuenta o "
+"subcuenta propia."
+
+#. module: incubacloud_pitr
 #: model:cloud.job.type,name:incubacloud_pitr.pitr_status
 msgid "Continuous Recovery Watch"
 msgstr "Vigilancia de recuperación continua"
@@ -206,11 +247,11 @@ msgstr "La recuperación continua necesita PostgreSQL 12 o superior."
 #. odoo-python
 #: code:addons/incubacloud_pitr/models/cloud_instance.py:0
 msgid ""
-"Continuous recovery needs a production instance with an S3 backup "
-"destination."
+"Continuous recovery needs a production instance with an S3 or SFTP backup "
+"destination whose server key is trusted."
 msgstr ""
 "La recuperación continua necesita una instancia de producción con un destino"
-" de copias S3."
+" de copias S3 o SFTP cuya clave del servidor sea de confianza."
 
 #. module: incubacloud_pitr
 #: model:ir.actions.server,name:incubacloud_pitr.cron_pitr_watch_ir_actions_server
@@ -290,6 +331,14 @@ msgstr ""
 #: model:ir.model.fields.selection,name:incubacloud_pitr.selection__cloud_instance__pitr_state__failed
 msgid "Failing"
 msgstr "Fallando"
+
+#. module: incubacloud_pitr
+#. odoo-javascript
+#: code:addons/incubacloud_pitr/static/src/components/pitr_panel/pitr_panel.xml:0
+msgid "has no key pair or password to log in to its SFTP server with."
+msgstr ""
+"no tiene un par de claves ni una contraseña con los que entrar en su "
+"servidor SFTP."
 
 #. module: incubacloud_pitr
 #: model:ir.model.fields,field_description:incubacloud_pitr.field_cloud_instance__id
@@ -375,6 +424,19 @@ msgstr ""
 "cualquier minuto de su ventana de backups."
 
 #. module: incubacloud_pitr
+#. odoo-javascript
+#: code:addons/incubacloud_pitr/static/src/components/pitr_panel/pitr_panel.xml:0
+msgid "Needs the SFTP server's key confirmed on the backup destination"
+msgstr "Necesita confirmar la clave del servidor SFTP en el destino de copias"
+
+#. module: incubacloud_pitr
+#. odoo-javascript
+#: code:addons/incubacloud_pitr/static/src/components/pitr_panel/pitr_panel.xml:0
+msgid "Needs this instance's backups on its SFTP destination too:"
+msgstr ""
+"Necesita que las copias de esta instancia también vayan a su destino SFTP:"
+
+#. module: incubacloud_pitr
 #. odoo-python
 #: code:addons/incubacloud_pitr/models/cloud_instance.py:0
 msgid "Not a date and time: %s"
@@ -403,6 +465,16 @@ msgstr ""
 "Desactivada. Activada, la base de datos se archiva de forma continua y los "
 "ficheros se copian a medida que cambian, de modo que la instancia se puede "
 "restaurar a cualquier minuto de los últimos"
+
+#. module: incubacloud_pitr
+#. odoo-javascript
+#: code:addons/incubacloud_pitr/static/src/components/pitr_panel/pitr_panel.xml:0
+msgid ""
+"presents another key than the trusted one: nothing is archived until you "
+"check it and trust it there, then rebuild this instance."
+msgstr ""
+"presenta una clave distinta de la de confianza: no se archiva nada hasta que"
+" la compruebe y confíe en ella allí, y después reconstruya esta instancia."
 
 #. module: incubacloud_pitr
 #: model:ir.model.fields,field_description:incubacloud_pitr.field_cloud_instance__pitr_previous_clusters
@@ -590,6 +662,22 @@ msgstr ""
 "archivo nuevo."
 
 #. module: incubacloud_pitr
+#. odoo-javascript
+#: code:addons/incubacloud_pitr/static/src/components/pitr_panel/pitr_panel.xml:0
+msgid "The backup destination"
+msgstr "El destino de copias"
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/cloud_instance.py:0
+msgid ""
+"The backup destination %(name)s has no key pair or password to log in to its"
+" SFTP server with."
+msgstr ""
+"El destino de copias %(name)s no tiene un par de claves ni una contraseña "
+"con los que entrar en su servidor SFTP."
+
+#. module: incubacloud_pitr
 #: model:ir.model.fields,help:incubacloud_pitr.field_cloud_instance__pitr_rendered_backend_id
 msgid "The backup destination of the rendered recovery prefix."
 msgstr "El destino de copias del prefijo de recuperación aplicado."
@@ -631,12 +719,28 @@ msgstr ""
 #: model:ir.model.fields,help:incubacloud_pitr.field_cloud_instance__pitr_rendered_prefix
 msgid ""
 "The prefix the instance's server was last given to archive to "
-"(s3://bucket/path), kept by every rebuild that writes the recovery "
-"credentials."
+"(s3://bucket/path or sftp://user@server/path), kept by every rebuild that "
+"writes the recovery credentials."
 msgstr ""
 "El último prefijo al que se indicó al servidor de la instancia que archivara"
-" (s3://bucket/ruta), guardado en cada reconstrucción que escribe las "
-"credenciales de recuperación."
+" (s3://bucket/ruta o sftp://usuario@servidor/ruta), guardado en cada "
+"reconstrucción que escribe las credenciales de recuperación."
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/cloud_instance.py:0
+msgid ""
+"The SFTP password of the backup destination %(name)s cannot be read. Enter "
+"it again on the destination and try again."
+msgstr ""
+"No se puede leer la contraseña SFTP del destino de copias %(name)s. "
+"Introdúzcala de nuevo en el destino y vuelva a intentarlo."
+
+#. module: incubacloud_pitr
+#. odoo-javascript
+#: code:addons/incubacloud_pitr/static/src/components/pitr_panel/pitr_panel.xml:0
+msgid "The SFTP server of"
+msgstr "El servidor SFTP de"
 
 #. module: incubacloud_pitr
 #. odoo-python
@@ -668,13 +772,13 @@ msgstr "Horas en su hora local"
 #: model:cloud.job.type,description:incubacloud_pitr.pitr_disable
 msgid ""
 "Turns database archiving off (one restart of the database) and stops the "
-"filestore copy. The archive stays in the bucket for the backup window, then "
-"it is emptied; switching on again before then keeps it."
+"filestore copy. The archive stays on the backup destination for the backup "
+"window, then it is emptied; switching on again before then keeps it."
 msgstr ""
 "Desactiva el archivado de la base de datos (un reinicio de la base de datos)"
-" y detiene la copia del filestore. El archivo se queda en el bucket durante "
-"la ventana de backups y después se vacía; si se vuelve a activar antes, se "
-"conserva."
+" y detiene la copia del filestore. El archivo se queda en el destino de "
+"copias durante la ventana de backups y después se vacía; si se vuelve a "
+"activar antes, se conserva."
 
 #. module: incubacloud_pitr
 #. odoo-javascript
@@ -708,24 +812,24 @@ msgstr ""
 #. module: incubacloud_pitr
 #: model:ir.model.fields,help:incubacloud_pitr.field_cloud_instance__pitr_off_at
 msgid ""
-"When the instance stopped archiving with an archive in the bucket. What was "
-"archived before it is emptied on the purge date."
+"When the instance stopped archiving with an archive on its backup "
+"destination. What was archived before it is emptied on the purge date."
 msgstr ""
-"Cuándo dejó de archivar la instancia con un archivo en el bucket. Lo "
-"archivado antes de ese momento se vacía en la fecha de purga."
+"Cuándo dejó de archivar la instancia con un archivo en su destino de copias."
+" Lo archivado antes de ese momento se vacía en la fecha de purga."
 
 #. module: incubacloud_pitr
 #: model:ir.model.fields,help:incubacloud_pitr.field_cloud_instance__pitr_archived_prefix
 msgid ""
 "Where the recovery archive was when the instance was archived "
-"(s3://bucket/path), emptied when it is deleted for good. Frozen as the "
-"duplicity path is: the computed one follows the project, which may change or"
-" go meanwhile."
+"(s3://bucket/path or sftp://user@server/path), emptied when it is deleted "
+"for good. Frozen as the duplicity path is: the computed one follows the "
+"project, which may change or go meanwhile."
 msgstr ""
 "Dónde estaba el archivo de recuperación cuando se archivó la instancia "
-"(s3://bucket/ruta), que se vacía cuando se elimina definitivamente. Se fija "
-"como la ruta de duplicity: la calculada sigue al proyecto, que puede cambiar"
-" o desaparecer entretanto."
+"(s3://bucket/ruta o sftp://usuario@servidor/ruta), que se vacía cuando se "
+"elimina definitivamente. Se fija como la ruta de duplicity: la calculada "
+"sigue al proyecto, que puede cambiar o desaparecer entretanto."
 
 #. module: incubacloud_pitr
 #. odoo-javascript
