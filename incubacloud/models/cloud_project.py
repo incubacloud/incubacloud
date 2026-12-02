@@ -55,9 +55,10 @@ class CloudProject(models.Model):
     ]
     _description = 'Cloud Project'
 
+    # Not translatable (1.0.242): its folder is derived from it and it
+    # labels its instances' metrics, whatever language a job runs in.
     name = fields.Char(
         required=True,
-        translate=True,
     )
     # One folder per project, whatever its case: the directories of the
     # instances on a host are named after it, so two projects with one

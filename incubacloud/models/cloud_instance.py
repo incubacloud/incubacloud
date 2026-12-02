@@ -289,9 +289,10 @@ class CloudInstance(models.Model):
         help="Fingerprint saved after the last successful rebuild/deploy.",
     )
 
+    # Not translatable (1.0.242): the jobs build its remote directory and
+    # its Docker project from it, whatever language they run in.
     name = fields.Char(
         required=True,
-        translate=True,
     )
     doodba_project_name = fields.Char(
         compute="_compute_doodba_project_name",

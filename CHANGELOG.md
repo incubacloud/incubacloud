@@ -6,6 +6,53 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.242] — unreleased
+
+The name of an instance, a server and a project is one text in every
+language. The update keeps the English name of each and logs every one
+whose languages disagreed, with all its values, to check by hand.
+
+### Fixed
+
+- The name of an instance, a server and a project is one text in every
+  language. It was translatable: renamed by a user in Spanish, only the
+  Spanish name changed. The jobs the cron dispatches read the English
+  name, and a job a user starts on an instance with no queue, dispatched
+  in the user's request, reads the user's language: two jobs of one
+  instance could build two remote directories and two Docker projects.
+
+### Migration
+
+- 1.0.242's `pre-migrate` keeps one name for every instance, server and
+  project: its English name, or, with none, its first. Which one its jobs
+  used depends on who ran the last of them, which the update cannot know:
+  a row whose languages disagreed is logged with every value, and for an
+  instance it says to check by hand which remote directory exists on its
+  server (`~/<project folder>/<name>`); rename it in the panel to the one
+  that exists. Two instances of one project left with one name keep one
+  each: the one whose languages agreed and that had an English name, or
+  the oldest, keeps it, and the other takes its name in another language
+  that no instance of the project keeps, or its name followed by `-<id>`
+  (another suffix when that is taken), logged. The renamed rows go
+  through a placeholder, so the unique index on `(project_id, name)` never
+  sees two equal names on the way.
+- The same `pre-migrate` turns the `name` columns of `cloud_instance`,
+  `cloud_host` and `cloud_project` from `jsonb` into text holding that
+  name, records the three fields as not translated in `ir_model_fields`
+  and takes them off the list of fields translated in the database that
+  Odoo reads when the update starts (it would otherwise set them up as
+  translated for the whole update). It all happens in the transaction
+  that records 1.0.242: an update cut later on leaves no `jsonb` column.
+  A column already text is left as it is. 1.0.242 follows 1.0.241, not
+  yet released, so a database already on 1.0.241 runs both. Scripts that
+  read these columns with `name->>'en_US'` read `name` from this version.
+- Should a `name` column still be `jsonb` with 1.0.242 recorded (a
+  database updated by an earlier build of this version and cut before
+  its end), its names read as `{'en_US': ...}` and cannot be written.
+  `-u incubacloud` repairs it: Odoo turns the `jsonb` column of a field
+  no longer translated into text holding its English value. Until then
+  the server must not run jobs on it.
+
 ## [1.0.241] — unreleased
 
 The repositories of every series are fetched on the server, with no way

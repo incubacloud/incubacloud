@@ -913,8 +913,9 @@ class TestTheActions(_PitrCase):
             "name": "pitr-namesake", "project_id": project.id,
             "environment": "staging",
         })
+        self.env.flush_all()
         self.env.cr.execute(
-            "UPDATE cloud_instance SET name = jsonb_build_object('en_US', %s)"
+            "UPDATE cloud_instance SET name = %s"
             " WHERE id = %s", [name, other.id],
         )
         self.env.invalidate_all()

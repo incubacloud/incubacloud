@@ -105,9 +105,12 @@ def _log_backup_dsts_outside_the_grammar(cr):
     :return: how many instances and destinations were named
     :rtype: tuple
     """
+    # ``name`` is jsonb until 1.0.242's pre-migrate, which runs before
+    # this one, and text after it: read in either.
     cr.execute(
         """
-        SELECT id, COALESCE(name->>'en_US', name::text), custom_backup_dst
+        SELECT id, COALESCE(to_jsonb(name)->>'en_US', to_jsonb(name)#>>'{}'),
+               custom_backup_dst
           FROM cloud_instance
          WHERE NULLIF(custom_backup_dst, '') IS NOT NULL
         """

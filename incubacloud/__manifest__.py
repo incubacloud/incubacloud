@@ -1,6 +1,6 @@
 {
     "name": "Incubacloud",
-    "version": "1.0.241",
+    "version": "1.0.242",
     "summary": "Deploy, manage and monitor doodba-based Odoo instances via SSH",
     "sequence": 10,
     "description": """
