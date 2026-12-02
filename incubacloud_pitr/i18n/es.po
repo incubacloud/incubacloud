@@ -341,6 +341,18 @@ msgstr ""
 "servidor SFTP."
 
 #. module: incubacloud_pitr
+#. odoo-javascript
+#: code:addons/incubacloud_pitr/static/src/components/pitr_panel/pitr_panel.xml:0
+msgid ""
+"has no key pair or password to log in to its SFTP server with: until it has "
+"one, this instance cannot be rebuilt, and archiving goes on as its last "
+"rebuild set it up."
+msgstr ""
+"no tiene un par de claves ni una contraseña con los que entrar en su "
+"servidor SFTP: hasta que los tenga, esta instancia no se puede reconstruir y"
+" el archivado sigue como lo dejó su última reconstrucción."
+
+#. module: incubacloud_pitr
 #: model:ir.model.fields,field_description:incubacloud_pitr.field_cloud_instance__id
 #: model:ir.model.fields,field_description:incubacloud_pitr.field_cloud_job__id
 msgid "ID"
@@ -422,6 +434,17 @@ msgid ""
 msgstr ""
 "Necesita un destino de copias: con él, esta instancia podría restaurarse a "
 "cualquier minuto de su ventana de backups."
+
+#. module: incubacloud_pitr
+#. odoo-javascript
+#: code:addons/incubacloud_pitr/static/src/components/pitr_panel/pitr_panel.xml:0
+msgid ""
+"needs its SFTP server's key confirmed again: until then this instance cannot"
+" be rebuilt, and archiving goes on as its last rebuild set it up."
+msgstr ""
+"necesita que se confirme de nuevo la clave de su servidor SFTP: hasta "
+"entonces esta instancia no se puede reconstruir y el archivado sigue como lo"
+" dejó su última reconstrucción."
 
 #. module: incubacloud_pitr
 #. odoo-javascript

@@ -20,9 +20,11 @@ TOOLS = (
         "get_pitr",
         "Continuous recovery of a production instance: its state, its objective "
         "and the window it can be restored within (from and to, UTC); when it "
-        "cannot be switched on, why (unavailable) and the backup destination to "
-        "fix it on; host_key_changed when its SFTP server presents another key "
-        "than the trusted one.",
+        "cannot be switched on, or its SFTP destination lacks a confirmed server "
+        "key or a login while it stays on (no rebuild until then), why "
+        "(unavailable) and the backup destination to fix it on; "
+        "host_key_changed when its SFTP server presents another key than the "
+        "trusted one.",
         "group_cloud_user",
         obj({"instance_id": record_id("The instance.")}, required=("instance_id",)),
         route="/cloud/pitr/status",
