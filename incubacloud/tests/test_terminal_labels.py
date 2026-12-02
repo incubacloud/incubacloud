@@ -17,7 +17,7 @@ class TestTerminalLabels(TransactionCase):
     def setUp(self):
         super().setUp()
         self.env['res.lang']._activate_lang('es_ES')
-        self.es = self.env(context=dict(self.env.context, lang='es_ES'))
+        self.es = self.env(context=self.env.context | {'lang': 'es_ES'})
 
     def test_every_state_of_the_bar_is_spanish_for_a_spanish_user(self):
         labels = terminal_labels(self.es)
@@ -28,7 +28,7 @@ class TestTerminalLabels(TransactionCase):
         self.assertEqual(labels['badge_closed'], 'Cerrado')
         self.assertEqual(labels['badge_paused'], 'En pausa')
         self.assertEqual(labels['session_closed'], 'Sesión cerrada.')
-        english = terminal_labels(self.env(context=dict(self.env.context, lang='en_US')))
+        english = terminal_labels(self.env(context=self.env.context | {'lang': 'en_US'}))
         for key, text in labels.items():
             if key in ('badge_error', 'error'):
                 continue
