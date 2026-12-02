@@ -119,6 +119,11 @@ msgid "Archiving"
 msgstr "Archivando"
 
 #. module: incubacloud_pitr
+#: model:ir.model.fields,field_description:incubacloud_pitr.field_cloud_instance__pitr_resumed_at
+msgid "Archiving Resumed"
+msgstr "Archivo reanudado"
+
+#. module: incubacloud_pitr
 #. odoo-javascript
 #: code:addons/incubacloud_pitr/static/src/components/pitr_panel/pitr_panel.js:0
 #: model:ir.model.fields.selection,name:incubacloud_pitr.selection__cloud_instance__pitr_state__lagging
@@ -820,6 +825,19 @@ msgstr "Escriba el nombre de la instancia para confirmar la restauración."
 #: code:addons/incubacloud_pitr/models/cloud_instance.py:0
 msgid "Unknown recovery objective: %s"
 msgstr "Objetivo de recuperación desconocido: %s"
+
+#. module: incubacloud_pitr
+#: model:ir.model.fields,help:incubacloud_pitr.field_cloud_instance__pitr_resumed_at
+msgid ""
+"When the archive last began again after a gap: switched on again with the "
+"archive kept (the moment it was switched off), or back at a prefix it "
+"archived to before. A base copy taken before it cannot reach past the gap: "
+"the window starts at the first one after it."
+msgstr ""
+"Cuándo volvió a empezar el archivo por última vez tras un hueco: al "
+"reactivarse con el archivo conservado (el momento en que se desactivó) o al "
+"volver a un prefijo en el que ya archivó. Una copia base anterior no puede "
+"llegar más allá del hueco: la ventana empieza en la primera copia posterior."
 
 #. module: incubacloud_pitr
 #: model:ir.model.fields,help:incubacloud_pitr.field_cloud_instance__pitr_purge_at

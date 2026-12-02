@@ -90,7 +90,7 @@ PITR_FIELDS = frozenset({
     "pitr_oldest_base_at", "pitr_last_base_at", "pitr_last_archived_at",
     "pitr_failed_count", "pitr_checked_at", "pitr_timelines",
     "pitr_archived_prefix", "pitr_off_at", "pitr_purge_at",
-    "pitr_rendered_prefix", "pitr_rendered_backend_id",
+    "pitr_rendered_prefix", "pitr_rendered_backend_id", "pitr_resumed_at",
 })
 #: Label of the delete's first purge of the recovery prefix.
 PURGE_LABEL = "Purge the continuous recovery archive"
@@ -183,6 +183,14 @@ class CloudInstance(models.Model):
     )
     pitr_oldest_base_at = fields.Datetime(
         string="Recoverable From", copy=False, readonly=True,
+    )
+    pitr_resumed_at = fields.Datetime(
+        string="Archiving Resumed", copy=False, readonly=True,
+        help="When the archive last began again after a gap: switched on "
+        "again with the archive kept (the moment it was switched off), or "
+        "back at a prefix it archived to before. A base copy taken before "
+        "it cannot reach past the gap: the window starts at the first one "
+        "after it.",
     )
     pitr_last_base_at = fields.Datetime(
         string="Last Base Copy", copy=False, readonly=True,
@@ -1389,7 +1397,10 @@ class CloudInstance(models.Model):
         (``_pitr_base_due``), not on the next day (an S3 destination moved
         to an SFTP one, a bucket edited; checked 2-dec-2026). The same
         prefix on another destination record keeps them: the next listing
-        of base copies says what is there.
+        of base copies says what is there. The window starts at the first
+        base copy taken from then on (``pitr_resumed_at``): back at a
+        prefix it archived to before, the copies left there from then end
+        where the instance left it, and their log cannot reach past it.
 
         Switched off with a prefix kept, it is left as it is: nothing
         archives at the new one, and the purge of the archive switched
@@ -1425,6 +1436,7 @@ class CloudInstance(models.Model):
                 "pitr_last_base_at": False,
                 "pitr_previous_clusters": False,
                 "pitr_timelines": False,
+                "pitr_resumed_at": fields.Datetime.now(),
             })
         self.sudo().write(vals)
 
@@ -1442,7 +1454,8 @@ class CloudInstance(models.Model):
 
         Called again to go back (the old destination resolved again), it
         adopts that one the same way: what the archive holds there has a
-        gap since it was left, so it starts from a new base copy too.
+        gap since it was left, so it starts from a new base copy too, the
+        first one taken from now (``pitr_resumed_at``).
 
         Nothing to adopt when the server is given no recovery credentials
         (``_pitr_writes_env``), or when the prefix and destination are
@@ -1469,6 +1482,7 @@ class CloudInstance(models.Model):
             "pitr_last_base_at": False,
             "pitr_previous_clusters": False,
             "pitr_timelines": False,
+            "pitr_resumed_at": fields.Datetime.now(),
         })
         _logger.info(
             "Instance %s: recovery archive adopted at %s (was %s).",
@@ -1559,11 +1573,21 @@ class CloudInstance(models.Model):
         first, so a purge cut short leaves deltas without their base, on
         which a switch on would take its first copy. That archive is
         emptied first, then switched on from nothing (``_pitr_reconcile``).
+
+        Nothing was archived while it was off: the window starts at the
+        first base copy taken after the moment it was switched off
+        (``pitr_resumed_at``), and one recorded before it is forgotten.
         """
         self.ensure_one()
         if not (self.pitr_off_at or self.pitr_purge_at) or self._pitr_purge_due():
             return
-        self.sudo().write({"pitr_off_at": False, "pitr_purge_at": False})
+        vals = {"pitr_off_at": False, "pitr_purge_at": False}
+        off_at = self.pitr_off_at
+        if off_at:
+            vals["pitr_resumed_at"] = off_at
+            if self.pitr_oldest_base_at and self.pitr_oldest_base_at < off_at:
+                vals |= {"pitr_oldest_base_at": False, "pitr_last_base_at": False}
+        self.sudo().write(vals)
         waiting = self._pitr_jobs_in_flight(("pitr_purge",)).filtered(
             lambda job: job.state == "queued",
         )
@@ -1618,7 +1642,7 @@ class CloudInstance(models.Model):
             "pitr_timelines": False, "pitr_oldest_base_at": False,
             "pitr_last_base_at": False, "pitr_off_at": False,
             "pitr_purge_at": False, "pitr_rendered_prefix": False,
-            "pitr_rendered_backend_id": False,
+            "pitr_rendered_backend_id": False, "pitr_resumed_at": False,
         })
 
     @api.model
