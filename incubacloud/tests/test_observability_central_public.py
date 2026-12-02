@@ -105,6 +105,10 @@ def _routers(**variables):
     )
     values = dict(play["vars"])
     values.update(variables)
+    # A play variable that names another one: Ansible templates it lazily.
+    values["ic_vmauth_upstream"] = jinja2.Template(
+        values["ic_vmauth_upstream"],
+    ).render(**values)
     if not (values["ic_direct_host"] or values["ic_single_host"]):
         return ""
     return jinja2.Environment(  # nosec B701 — renders YAML as Ansible does, never HTML

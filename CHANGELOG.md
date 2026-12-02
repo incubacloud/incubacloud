@@ -114,7 +114,10 @@ rebuild, as before.
   (`CENTRAL_REVISION` 6): it writes the file first, gives the proxy 5 s
   to load it, and only then recreates vmauth without the labels, so the
   names are never without a router. On a central with neither name the
-  compose file is the one before, and vmauth is not recreated.
+  compose file is the one before, and vmauth is not recreated. Where
+  the central has the direct or the single name, that deployment recreates
+  vmauth once; its generation changes, so each server applies its agents
+  again and restarts vmagent once.
 - The boot test and the daily sweep of a killed run's leftovers remove the
   test's containers with `docker rm -fv`, which takes the anonymous volumes
   PostgreSQL 18's image declares and never a named one. The disk watch of an

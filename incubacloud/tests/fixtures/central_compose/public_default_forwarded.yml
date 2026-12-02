@@ -45,7 +45,7 @@ services:
     # (docs/observability-operations.md, «Publishing the central»): the
     # account prefixes for everyone (vmauth asks each for its
     # credential), the operator's deletion route for the
-    # addresses in ``ic_operator_sources`` only.
+    # operator's own addresses only.
     networks:
       - default
       - inverseproxy_shared
