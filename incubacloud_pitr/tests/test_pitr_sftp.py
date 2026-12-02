@@ -608,6 +608,31 @@ class TestMovingAnArchiveToSftp(_PitrCase):
         self.assertEqual(alert.dedup_key, "s3://bucket/backups/pp/pitr-inst-pitr")
         self.assertIn(SFTP_PREFIX, alert.message)
 
+    def test_the_rebuild_starts_the_window_again_from_a_base_copy_due_now(self):
+        """What the window held is under the old prefix, out of reach."""
+        self.inst.write({
+            "pitr_last_base_at": fields.Datetime.now(),
+            "pitr_oldest_base_at": fields.Datetime.now() - timedelta(days=3),
+            "pitr_timelines": [{"job": "1", "timeline": "00000002"}],
+        })
+        self.assertFalse(self.inst._pitr_base_due())
+        self.project.backup_backend_id = self.sftp
+        self.inst._pitr_record_rendered()
+        self.assertFalse(self.inst.pitr_last_base_at)
+        self.assertFalse(self.inst.pitr_oldest_base_at)
+        self.assertFalse(self.inst.pitr_timelines)
+        self.assertFalse(self.inst._pitr_window())
+        self.assertTrue(self.inst._pitr_base_due())
+
+    def test_the_same_prefix_on_another_record_keeps_the_window(self):
+        """Another record naming the same bucket: the base copies are there."""
+        self.inst.pitr_last_base_at = fields.Datetime.now()
+        twin = self.backend.copy({"name": "pitr-bb-twin"})
+        self.project.backup_backend_id = twin
+        self.inst._pitr_record_rendered()
+        self.assertTrue(self.inst.pitr_last_base_at)
+        self.assertEqual(self.inst.pitr_rendered_backend_id, twin)
+
     def test_an_adopted_destination_starts_from_a_new_base_copy(self):
         self.inst.pitr_last_base_at = fields.Datetime.now()
         self.project.backup_backend_id = self.sftp
