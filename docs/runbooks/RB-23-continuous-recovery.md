@@ -6,7 +6,7 @@ instance that moved host or changed backend and is no longer archiving; a
 `pitr_prefix_changed` alert, an archive a backend change left behind; a
 `pitr_prefix_left` alert, an archive a delete left in the bucket; a
 `pitr_purge_failed` alert, an archive switched off that could not be
-emptied.
+emptied; an archive on an SFTP destination (§7).
 
 How it works, in one paragraph (the rest is in
 [architecture.md](../architecture.md#continuous-recovery-incubacloud_pitr)):
@@ -84,9 +84,10 @@ ls pg_wal_status 2>/dev/null; docker compose exec -T db \
 What `status` prints (`IC_PITR_STATUS …`): `mode=on|off`, `last_archived`
 (epoch of the last segment uploaded), `failed`, `pending` and
 `oldest_pending` (segments waiting), `agent=1|0`, `fs_ok` (epoch of the
-last filestore copy), `cluster` (the database's system identifier),
-and `restoring=1` or `restoring=lost job=N` while a restore is under way
-or was abandoned.
+last filestore copy), `hostkey=ok|bad` (an SFTP server presenting another
+key than the trusted one, §7), `cluster` (the database's system
+identifier), and `restoring=1` or `restoring=lost job=N` while a restore is
+under way or was abandoned.
 
 - **Agent down** → `docker compose up -d pitr`; read its log for why.
 - **Uploads failing** → the bucket or its credentials. Test from the
@@ -288,11 +289,83 @@ runbook), nor an archived instance, whose archive goes with its record
 (§5). An instance switched off before 1.0.229 got its dates from the
 update.
 
+## 7. An archive on an SFTP destination
+
+wal-g's own SSH storage does not check the server's key, so wal-g never
+talks to the SFTP server. The `pitr` agent runs a **gateway**,
+`rclone serve s3` on port 8333 inside the stack's network (never
+published), over the instance's prefix on the server; wal-g talks S3 to
+it (`AWS_ENDPOINT=http://pitr:8333`, signed with a key derived from the
+instance's), and rclone checks the trusted server key on every
+connection. The filestore goes through rclone straight to the server. The
+agent mounts the files core writes for the backups,
+`.docker/backup-ssh/` (the trusted `known_hosts` and, for a destination
+that logs in with a key, `id_ed25519`), read-only at `/run/backup-ssh`; a
+password reaches rclone obscured in `pitr.env`.
+
+Where it is: `sftp://<user>@<server>[:<port>]/<folder>/<project>/<name>-pitr`
+(the identity the alerts and `pitr_rendered_prefix` name), relative to the
+user's home, or absolute with `//`. Under it:
+
+```
+walg/<cluster>/basebackups_005/   base copies
+walg/<cluster>/wal_005/           one file per log segment
+fs/…                              the filestore, names encrypted
+```
+
+Diagnose from the instance's directory:
+
+```bash
+docker compose logs --tail 100 pitr     # the gateway's and rclone's errors
+docker compose exec pitr rclone lsf --max-depth 1 pitr:   # walg/ and fs/
+ls .walg/spool/hostkey-bad 2>/dev/null  # the server presented another key
+```
+
+- **`hostkey=bad`**, and on the instance core's
+  `backup_sftp_host_key_changed` (critical): rclone found the server
+  presenting another key (`knownhosts: key mismatch`), or one not trusted
+  at all (`key is unknown`). wal-g itself only hears `NoSuchBucket` from
+  the gateway. Nothing is uploaded; PostgreSQL keeps its segments. Read the
+  server's key on the destination's page, compare it with the provider's,
+  trust it, then rebuild the instance: the rebuild writes the new
+  `known_hosts`. The alert goes once the agent reaches the server again.
+- **The gateway stopped**: the agent ends with it and Docker starts it
+  again (`ERROR: the gateway stopped` in its log). The agent never starts
+  it without its key: `no key for the gateway` means `pitr.env` lost its
+  `AWS_*` lines; rebuild.
+- **Too many connections**: at rest one per instance stays open, plus one
+  for each filestore copy with new files; up to three for a base copy or a
+  restore. Several instances on one account of a service with a limit on
+  connections fail in turns and show *Behind*: give each its own account.
+
+**The gateway caches the server's listings for a day.** Nothing may write
+or delete under `walg/` while the agent runs, or the gateway answers from
+what it saw before: delete by hand only with the agent stopped, or
+restart it after (`docker compose restart pitr`). `pitr.sh housekeep`
+purges only clusters the agent no longer archives, for that reason. The
+agent creates `walg/` through the gateway, and once a day removes what cut
+uploads left a day old (`.rclone_temp_put_*`, `.rclone_temp_multipart_*`
+under `walg/`, `*.partial` in the filestore).
+
+Emptying a prefix by hand, from the instance's directory while its
+`pitr.env` still names it, with the agent stopped:
+
+```bash
+docker compose stop pitr
+docker run --rm --env-file .docker/pitr.env \
+  --mount type=bind,src="$PWD/.docker/backup-ssh",dst=/run/backup-ssh,readonly \
+  <the agent's rclone image> purge pitr: --checkers 2 --transfers 2
+```
+
+Elsewhere, any SFTP client logged in as the destination's user does it:
+check first that the folder ends in `<name>-pitr` and names the instance,
+as in §5.
+
 ## Rollback
 
 Switching continuous recovery off from the card stops archiving and
 drops the PostgreSQL settings on the next rebuild; nothing else changes
-for the instance, and its archive stays in the bucket for the backup
+for the instance, and its archive stays on its destination for the backup
 window, then it is emptied (§6). Switching on again before then keeps it.
 The nightly backups are independent of it.
 
