@@ -7,6 +7,38 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ---
 
 ## [Unreleased]
+## [1.0.242] — unreleased
+
+The name of an instance, a server and a project is one text in every
+language. The update keeps the English name of each, the one the jobs of
+the cron bot read, and logs every one whose languages disagreed.
+
+### Fixed
+
+- The name of an instance, a server and a project is one text in every
+  language. It was translatable: renamed by a user in Spanish, only the
+  Spanish name changed, and a job that ran in English (the cron bot's, an
+  English user's) read the old one, so it built another remote directory
+  and another Docker project for the same instance.
+
+### Migration
+
+- 1.0.242's `pre-migrate` sets the English name of every instance, server
+  and project to the one it keeps: its English name, or, with none, its
+  first. A row whose languages disagreed is logged with the name it keeps
+  and those it loses. Two instances of one project left with one name
+  keep one each: the one whose languages agreed, or the oldest, keeps it,
+  and the other takes its name in another language when free, or its name
+  followed by `-<id>`, logged.
+- 1.0.242's `end-names-text` turns the `name` columns of `cloud_instance`,
+  `cloud_host` and `cloud_project` from `jsonb` into text holding that
+  name, and records the three fields as not translated in
+  `ir_model_fields`. Odoo keeps a field the database records as translated
+  translated for the whole update, so the columns change at its end. A
+  column already text is left as it is. 1.0.242 follows 1.0.241, not yet
+  released, so a database already on 1.0.241 runs both. Scripts that read
+  these columns with `name->>'en_US'` read `name` from this version.
+
 ## [1.0.241] — unreleased
 
 The repositories of every series are fetched on the server, with no way

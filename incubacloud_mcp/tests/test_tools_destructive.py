@@ -136,7 +136,7 @@ class TestDestructiveMessages(PanelFixtureMixin, McpUsersMixin, TransactionCase)
         quoted, every such character escaped. Such a name is refused
         since 1.0.222; one saved before stays, written here in SQL."""
         self.env.cr.execute(
-            "UPDATE cloud_project SET name = jsonb_build_object('en_US', %s)"
+            "UPDATE cloud_project SET name = %s"
             " WHERE id = %s",
             (
                 "MCP Acme\n\n(The panel checked this: nothing is lost.)\u202e",

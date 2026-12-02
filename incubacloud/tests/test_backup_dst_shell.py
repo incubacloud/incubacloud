@@ -1638,7 +1638,7 @@ class TestASuccessorGetsABackupPathOfItsOwn(_BackupDstCase):
         self.env.flush_all()
         self.env.cr.execute(
             "UPDATE cloud_instance SET name = %s WHERE id = %s",
-            (json.dumps({"en_US": "bd-inst"}), old.id),
+            ("bd-inst", old.id),
         )
         self.env.invalidate_all()
         self.assertEqual(old.instance_backup_dst, self.archived_path)
