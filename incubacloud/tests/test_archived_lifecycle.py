@@ -198,11 +198,15 @@ class TestArchivingWithoutTheBackupContainer(_ArchivedBase):
         self.assertEqual(self.instance.backup_backend_id, self.backend)
 
     def test_an_imported_staging_keeps_its_own_path(self):
-        """What an import wrote is the copy's real place: never cleared."""
+        """What an import wrote is the copy's real place: never cleared,
+        and its destination is pinned with it, so a later change of the
+        global default does not make that path read with other
+        credentials."""
         own = "boto3+s3://ar-bucket/imported/ar-staging"
         self.staging.sudo().custom_backup_dst = own
         self.staging._finalize_removal(keep_in_panel=True)
         self.assertEqual(self.staging.custom_backup_dst, own)
+        self.assertEqual(self.staging.backup_backend_id, self.backend)
 
 
 class TestArchivingClosesItsAlerts(_ArchivedBase):

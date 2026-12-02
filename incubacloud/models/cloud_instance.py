@@ -3106,7 +3106,7 @@ class CloudInstance(models.Model):
         if not self.custom_backup_dst:
             raise UserError(
                 _(
-                    "%(name)s was archived without a backup destination, "
+                    "%(name)s was archived without a copy of its data, "
                     "so there is nothing to restore. Its data was "
                     "destroyed with the containers.",
                     name=self.name,
@@ -5066,11 +5066,13 @@ class CloudInstance(models.Model):
         or when an explicit override is already set: an imported instance
         carries its real location there and must not be overwritten.
         No-op too for an instance without the ``backup`` container
-        (:meth:`_renders_backup_service`): its archive took no copy, and
-        a path frozen there would make the record claim one — the daily
-        check would then find the prefix empty and raise
-        ``archive_copy_lost`` for a copy that never existed (2-dec-2026,
-        a staging on a default destination).
+        (:meth:`_renders_backup_service`) and without a path of its own:
+        its archive took no copy, and a path frozen there would make the
+        record claim one — the daily check would then find the prefix
+        empty and raise ``archive_copy_lost`` for a copy that never
+        existed (2-dec-2026, a staging on a default destination). One
+        with a path of its own (an import) does get its destination
+        pinned, as that path is read with its credentials.
 
         The destination is pinned too (``backup_backend_id``, when the
         instance had none of its own): the copy is read and deleted with
@@ -5081,7 +5083,7 @@ class CloudInstance(models.Model):
         (``cloud.backup.backend._deletion_blockers``).
         """
         self.ensure_one()
-        if not self._renders_backup_service():
+        if not self.custom_backup_dst and not self._renders_backup_service():
             return
         vals = {}
         backend = self.effective_backup_backend
