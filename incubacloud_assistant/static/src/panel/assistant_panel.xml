@@ -63,6 +63,7 @@
                             <t t-foreach="parts(view.text)" t-as="part" t-key="part_index">
                                 <a t-if="part.url" t-att-href="part.url" target="_blank"
                                    rel="noopener noreferrer" t-esc="part.text"/>
+                                <strong t-elif="part.bold" t-esc="part.text"/>
                                 <t t-else="" t-esc="part.text"/>
                             </t>
                         </li>
