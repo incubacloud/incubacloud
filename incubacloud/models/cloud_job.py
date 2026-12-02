@@ -2991,7 +2991,9 @@ class CloudJob(models.Model):
         environment. queue_job keeps the env of the recordset it is
         handed (user and ``su``), and the dispatcher runs as the platform
         on a cursor of its own, possibly hours after the job was asked
-        for: the creator and that flag are what is left of who asked. So
+        for: the creator and that flag are what is left of who asked (and
+        the creator's language, except for the bot's and the superuser's
+        jobs: ``_as_its_creator``). So
         a consultant's job runs under their record rules, and what it
         reads through its payload — the job a restore takes its data
         from, say — it reads as they could; what the platform's code
@@ -3049,6 +3051,10 @@ class CloudJob(models.Model):
         dispatcher hands queue_job, and what the reconciliation runs a
         lost job's hooks with (``_cron_reconcile_lost_jobs``).
 
+        It also runs in its creator's language, when that language is
+        active, except the jobs of the platform's bot and of the
+        superuser, which keep the language they had (English).
+
         :return: the ``cloud.job``, as its creator holds it
         """
         self.ensure_one()
@@ -3057,12 +3063,22 @@ class CloudJob(models.Model):
         if job.asked_as_superuser:
             # After ``with_user``, which drops it.
             runner = runner.sudo()
-        if job.create_uid.lang:
+        creator = job.create_uid
+        bot = self.env["res.users"]._get_cron_bot()
+        if (
+            creator.lang
+            and not creator._is_superuser()
+            and creator != bot
+            and self.env["res.lang"]._get_data(code=creator.lang).id
+        ):
             # What the run writes in words (an alert's message, stored as
             # written) is in its creator's language, whoever dispatched
             # it: a job that waited in its queue is dispatched by the
-            # cron, in the cron's.
-            runner = runner.with_context(lang=job.create_uid.lang)
+            # cron, in the cron's. Not for the platform's own jobs (the
+            # bot, the superuser: they run in English as before, their
+            # names being translatable fields that build remote paths),
+            # nor in a language that is no longer active.
+            runner = runner.with_context(lang=creator.lang)
         return runner
 
     @api.model

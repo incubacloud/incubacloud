@@ -125,8 +125,10 @@ rebuild, as before.
   the test, not what made it fall.
 - The Check's alerts for a host that is not Linux, short of disk or short of
   deployment tools are written in the language of the user who ran it, not
-  in English for everyone, also when the Check waited in its queue: a job
-  runs in the language of its creator, not of the cron that dispatched it.
+  in English for everyone, also when the Check waited in its queue and when
+  it is dispatched at once: a job runs in the language of its creator, not
+  of the cron that dispatched it, except the jobs of the platform's bot and
+  of the superuser, which stay in English.
   The host's causes read the missing tools from the alert's payload, not
   from its text; an alert raised before this update names none until the
   next Check.
