@@ -35,6 +35,21 @@ rebuild, as before.
   boot on a clone stops the test when Docker's free space falls under the
   5 GiB reserve, read every 5 seconds.
 
+- **Continuous recovery on an SFTP destination (`incubacloud_pitr`
+  1.0.17).** An instance that backs up to an SFTP destination, with the
+  server's key trusted and a key pair or a password, can archive and
+  restore to any minute there too. The recovery agent runs a gateway
+  that wal-g talks to, and the gateway checks the trusted server key;
+  an S3 destination archives as before. The card says what the
+  destination lacks (server key, login, the instance's backups) or that
+  the server presents another key, and links the destination. The
+  agent's look at the server gives up after 60 seconds, so a server that
+  does not answer no longer holds the watch for minutes. A destination
+  whose server or port is edited, or switched to a password not typed
+  yet, no longer switches off the archives of its instances: an archive
+  that is on stays on and says what to fix. rclone 1.76.0 runs on every
+  instance's recovery agent.
+
 ### Removed
 
 - **The way back to the image's own clone.** The series' cards no longer
@@ -64,6 +79,21 @@ rebuild, as before.
 
 ### Fixed
 
+- **Continuous recovery's agent stays consistent (`incubacloud_pitr`
+  1.0.17).** A recreate of the agent that fails puts the previous script
+  back; a destination's keys or a server key trusted anew reach the
+  gateway, which restarts with them; a mark of a refused server key is
+  cleared only when the gateway answers again, and switching off drops
+  it and closes the instance's alert; the containers of a restore read
+  the archive's environment without the destination's login.
+- **The recovery window starts after a gap in the archive
+  (`incubacloud_pitr` 1.0.17).** An archive that begins again after a
+  gap (switched on again with the archive kept, a rebuild that renders
+  it at another prefix, or a return to a prefix it archived to before)
+  offers only the moments reachable from the first base copy taken after
+  it; before, the card could offer moments its log did not reach. The
+  base copy is due at the next watch. Cancelling a purge, forgetting an
+  archive and adopting a destination keep the mark consistent.
 - The boot test and the daily sweep of a killed run's leftovers remove the
   test's containers with `docker rm -fv`, which takes the anonymous volumes
   PostgreSQL 18's image declares and never a named one. The disk watch of an
@@ -96,6 +126,9 @@ rebuild, as before.
 - 1.0.241's `post-migrate` deletes `incubacloud.repos_in_image_series`
   and, when it named a series, logs a warning naming it. A second run
   finds nothing.
+- `incubacloud_pitr` 1.0.17 adds the column `pitr_resumed_at`, empty for
+  every instance, which keeps the listing of base copies as it was: no
+  copy is left out until an archive begins again after a gap.
 
 ## [1.0.240] — unreleased
 
