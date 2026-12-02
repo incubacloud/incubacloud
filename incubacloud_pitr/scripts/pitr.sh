@@ -148,9 +148,18 @@ gateway_wait() {
 refresh_agent() {
     [ -f "$W/pitr_agent.sh" ] && [ -f "$here/pitr_agent.sh" ] || return 0
     cmp -s "$here/pitr_agent.sh" "$W/pitr_agent.sh" && return 0
+    # Kept until the agent runs the new one: were the recreate to fail
+    # with the new script in place, the next pass would find them equal
+    # and never recreate.
+    previous="$W/pitr_agent.sh.previous"
+    cp -p "$W/pitr_agent.sh" "$previous"
     install -m 755 "$here/pitr_agent.sh" "$W/pitr_agent.sh"
     ic_log "the recovery agent's script changed: starting the agent again"
-    docker compose up -d --no-deps --force-recreate "$AGENT"
+    if ! docker compose up -d --no-deps --force-recreate "$AGENT"; then
+        mv -f "$previous" "$W/pitr_agent.sh"
+        return 1
+    fi
+    rm -f "$previous"
 }
 
 # Start the agent if it is not running, with the script this job ships

@@ -1925,6 +1925,10 @@ class CloudInstance(models.Model):
         if objective == self.pitr_objective:
             return False
         self._pitr_refuse_external()
+        # The rebuild and ``pitr_enable`` it starts would be refused while
+        # the destination lacks what an archive on needs: not saved either.
+        if (self.pitr_state or "off") != "off" and self._pitr_unavailable_reason():
+            raise UserError(self._pitr_unavailable_message())
         self._pitr_refuse_busy()
         self.sudo().pitr_objective = objective
         if (self.pitr_state or "off") == "off":

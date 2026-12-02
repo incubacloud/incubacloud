@@ -153,7 +153,10 @@ rclone_checked() {
                 rm -f "$spool/hostkey-bad" "$err"
                 exit 1
             fi
-            rm -f "$spool/hostkey-bad"
+            # Only the agent's own loop, which holds the gateway, knows the
+            # mark is stale: an operation run with ``docker compose exec``
+            # that reaches the server must leave it for the loop to act on.
+            [ -z "$gateway" ] || rm -f "$spool/hostkey-bad"
         fi
     fi
     rm -f "$err"
@@ -298,6 +301,8 @@ push_ready() {
             log "WARNING: could not upload $name: $(tail -n 2 "$work/err" | tr '\n' ' ')"
             failing="$name"
             warned="$now"
+            # Before the look: it may end the agent, and the copy stays.
+            rm -rf "$work"
             # As seldom as the warning: a server that limits logins.
             probe_server
         fi

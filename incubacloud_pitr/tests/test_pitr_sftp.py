@@ -35,6 +35,7 @@ from odoo.addons.incubacloud_pitr.models import pitr_executors as ex
 from odoo.addons.incubacloud_pitr.models._constants import (
     _RCLONE_OBSCURE_KEY,
     ALERT_PREFIX_CHANGED,
+    OBJECTIVES,
     RCLONE_IMAGE,
     filestore_password,
     gateway_credentials,
@@ -427,6 +428,17 @@ class TestAnArchiveOnIsKeptWhileItsDestinationIsFixed(_SftpCase):
         self.assertEqual(self.inst._pitr_unavailable_reason(), "sftp_login")
         self.assertTrue(self.inst._pitr_active())
         self.assertEqual(self._reconciled(), (None, []))
+
+    def test_the_objective_is_not_saved_while_the_destination_holds_it(self):
+        """The rebuild and the switch it would queue are refused: no change."""
+        self.sftp.sudo().write({"sftp_known_hosts": False})
+        objective = self.inst.pitr_objective
+        other = next(m for m, _l in OBJECTIVES if m != objective)
+        with patch.object(self.Job, "enqueue_chain", autospec=True) as chain, \
+                self.assertRaises(UserError):
+            self.inst.action_pitr_set_objective(other)
+        chain.assert_not_called()
+        self.assertEqual(self.inst.pitr_objective, objective)
 
     def test_failing_it_stays_on_too(self):
         self.inst.pitr_state = "failed"
