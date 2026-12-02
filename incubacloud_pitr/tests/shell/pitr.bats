@@ -1075,6 +1075,7 @@ case "$1" in
         rm -f "$TMP/gw-up"
         exit 1 ;;
     copy|lsf|sync)
+        [ "$1" = lsf ] && [ -n "${STUB_LSF_HANGS:-}" ] && exec sleep 30
         if [ -n "${STUB_RCLONE_ERR:-}" ]; then echo "$STUB_RCLONE_ERR" >&2; exit 1; fi
         [[ "$*" == *--dirs-only* ]] && printf '2026-10-01/\n' ;;
     # The mark left once the gateway is up, as the log upload's look at
@@ -1391,6 +1392,36 @@ STUB
     run timeout 6 sh "$AGENT" loop 1 3
     [ ! -e "$IC_SPOOL/hostkey-bad" ]
     [[ "$output" != *"restarting the gateway"* ]]
+}
+
+@test "a look at a server that does not answer gives up within its limit, the watch of the gateway going on" {
+    gateway_env
+    export IC_PROBE_TIMEOUT_S=1 STUB_LSF_HANGS=1 STUB_WALG_FAIL=wal-push
+    s=000000010000000000000001
+    echo "$s" > "$PGDATA/pg_wal/$s"
+    touch "$PGDATA/pg_wal/archive_status/$s.ready"
+    start="$(date +%s)"
+    run timeout 20 sh "$AGENT" push
+    [ "$status" -eq 0 ]
+    [ $(( $(date +%s) - start )) -lt 10 ]
+    grep -q '^rclone lsf --max-depth 1 pitr:' "$CALLS"
+}
+
+@test "at the exact copy's hour on SFTP, what cut uploads left a day ago goes, once" {
+    gateway_env
+    run timeout 6 sh "$AGENT" loop 0 "$(date -u +%H)"
+    grep -q '^rclone delete pitr:walg/ --min-age 24h --transfers 1 --checkers 1 --include .rclone_temp_put_\* --include .rclone_temp_multipart_\* ' "$CALLS"
+    grep -q '^rclone delete pitrc: --min-age 24h --include \*.partial --transfers 1 --checkers 1 ' "$CALLS"
+    [ "$(grep -c '^rclone delete pitr:walg/' "$CALLS")" -eq 1 ]
+    [ "$(grep -c '^rclone delete pitrc:' "$CALLS")" -eq 1 ]
+}
+
+@test "on S3 nothing is swept" {
+    agent_env
+    export RCLONE_CONFIG_PITR_TYPE=alias
+    run timeout 4 sh "$AGENT" loop 0 "$(date -u +%H)"
+    grep -q '^rclone sync ' "$CALLS"
+    ! grep -q '^rclone delete' "$CALLS" || false
 }
 
 @test "switching off forgets that the server presented another key" {

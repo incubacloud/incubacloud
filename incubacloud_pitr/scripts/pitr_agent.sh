@@ -64,7 +64,8 @@
 # by the operations of ``pitr.sh`` that need the agent when it changed.
 # IC_SPOOL, IC_SRC and IC_WALG override where the spool, the filestore
 # volume and wal-g are, IC_GATEWAY_START_S and IC_GATEWAY_PAUSE_S how
-# long the gateway has to answer and the pause after it did not (tests).
+# long the gateway has to answer and the pause after it did not, and
+# IC_PROBE_TIMEOUT_S how long a look at the server may take (tests).
 set -eu
 
 PGDATA="${PGDATA:-/var/lib/postgresql/data}"
@@ -76,6 +77,13 @@ op="${1:-}"
 # Where wal-g's clusters are, for rclone: on S3 the prefix itself.
 archive="${IC_PITR_ARCHIVE:-pitr:}"
 gateway=""
+# How long a look at the SFTP server (``probe_server``) may take. It runs
+# within the watch of the gateway and the log upload, every two seconds
+# (``watch_sleep``): rclone gives a server that does not answer a minute
+# per connection, and tries again, so a look could hold that watch, and
+# the restart of a gateway that died, for minutes. A listing of one
+# level of a server that answers takes seconds (2-dec-2026).
+probe_timeout="${IC_PROBE_TIMEOUT_S:-60}"
 
 log() {
     printf '[incubacloud] %s\n' "$*"
@@ -117,11 +125,21 @@ walg() {
 # asked to end: on a TERM it waits for its open requests, which wal-g's
 # retries keep open, and it was still up a minute after one (Docker
 # test, 2-dec-2026).
-#   $@  rclone's arguments
+#   -t <seconds>  stop rclone after that long (optional, first)
+#   $@            rclone's arguments
 rclone_checked() {
+    limit=""
+    if [ "${1:-}" = "-t" ]; then
+        limit="$2"
+        shift 2
+    fi
     err="$(mktemp)"
     rc=0
-    rclone "$@" 2>"$err" || rc=$?
+    if [ -n "$limit" ]; then
+        timeout "$limit" rclone "$@" 2>"$err" || rc=$?
+    else
+        rclone "$@" 2>"$err" || rc=$?
+    fi
     cat "$err" >&2
     if [ -n "${IC_PITR_GATEWAY_ADDR:-}" ]; then
         if grep -Eq 'knownhosts: (key mismatch|key is unknown)' "$err"; then
@@ -167,13 +185,14 @@ gateway_bucket() {
         rclone mkdir "pitrgw:${IC_PITR_PREFIX#s3://}"
 }
 
-# Look at the SFTP server once: whether it presents the trusted key (the
-# mark), and the bucket in place. After an upload failed, or while one
-# hangs (``probe_if_stuck``): wal-g only hears ``NoSuchBucket`` from the
-# gateway whatever the reason, and only after minutes of retries.
+# Look at the SFTP server once, for ``probe_timeout`` seconds at most:
+# whether it presents the trusted key (the mark), and the bucket in
+# place. After an upload failed, or while one hangs (``probe_if_stuck``):
+# wal-g only hears ``NoSuchBucket`` from the gateway whatever the reason,
+# and only after minutes of retries.
 probe_server() {
     [ -n "${IC_PITR_GATEWAY_ADDR:-}" ] || return 0
-    if rclone_checked lsf --max-depth 1 pitr: >/dev/null; then
+    if rclone_checked -t "$probe_timeout" lsf --max-depth 1 pitr: >/dev/null; then
         gateway_bucket || true
     fi
 }
