@@ -714,7 +714,8 @@ class CloudInstance(models.Model):
         """Refuse an instance whose database host name would not resolve.
 
         :raise ValidationError: when ``_db_host_label`` is longer than a
-            DNS label, saying by how much and what to shorten
+            DNS label, saying by how much and what can be done
+            (``_db_host_label_advice``)
         """
         for inst in self:
             label = inst._db_host_label()
@@ -723,11 +724,34 @@ class CloudInstance(models.Model):
             raise ValidationError(_(
                 "The database host of instance '%(name)s', '%(label)s', "
                 "would have %(length)s characters, %(excess)s more than the "
-                "%(max)s a DNS label holds. Shorten the instance name or "
-                "the remote folder of its project.",
+                "%(max)s a DNS label holds. %(advice)s",
                 name=inst.name, label=label, length=len(label),
                 max=_DNS_LABEL_MAX, excess=len(label) - _DNS_LABEL_MAX,
+                advice=inst._db_host_label_advice(),
             ))
+
+    def _db_host_label_advice(self):
+        """Return what the refusal of ``_check_db_host_label`` advises.
+
+        Shortening the instance's name or its project's remote folder
+        shortens the host, which helps an instance the panel built. An
+        imported one runs under a Docker project of that name, whose
+        volumes a new name would leave behind, so it is not advised there.
+        A layer that pins the Docker project's name says so in its own.
+
+        :return: one translated sentence
+        :rtype: str
+        """
+        self.ensure_one()
+        if self.custom_remote_dir:
+            return _(
+                "It was imported, and renaming it would give it a new Docker "
+                "project, without the volumes of the one it runs under: it "
+                "cannot be built from the template under this name.",
+            )
+        return _(
+            "Shorten the instance name or the remote folder of its project.",
+        )
 
     def get_remote_dir(self):
         """Return the remote directory path for this instance.
@@ -1379,6 +1403,11 @@ class CloudInstance(models.Model):
         it to the remote answers file) and the config-drift hash. Must
         stay deterministic: values come from stored state only — never
         tokens, timestamps or anything minted per run.
+
+        :raise ValidationError: for a record saved before its database
+            host was checked, whose host is longer than a DNS label
+            (``_check_db_host_label``): the job that renders them fails
+            before it changes anything on the server
         """
         self.ensure_one()
         # sudo: executor path is trusted; secret fields carry group

@@ -44,8 +44,9 @@ Enter the subdomain you want for your control plane (e.g. `acme` →
 the page, such as **GitHub**. There is no email-and-password form and no
 separate verification email: your identity comes from the provider you pick.
 
-Subdomain rules: 3–63 characters, letters/digits/hyphens (a DNS label). Reserved
-names (`www`, `api`, `admin`, …) are not available.
+Subdomain rules: 3–50 characters, letters/digits/hyphens (a DNS label). Reserved
+names (`www`, `api`, `admin`, …) and names that repeat around a hyphen
+(`acme-acme`) are not available.
 
 ## 3. Complete payment (paid plans only)
 
@@ -76,7 +77,7 @@ Your dashboard at `/cloud` is empty. That's expected.
 ## Troubleshooting
 
 ??? note "The subdomain I want is taken or rejected"
-    Labels must be 3–63 chars and unique; a few names are reserved. Pick a variant
+    Labels must be 3–50 chars and unique; a few names are reserved. Pick a variant
     (e.g. `acme-erp`).
 
 ??? note "Payment succeeded but my control plane isn't up yet"
