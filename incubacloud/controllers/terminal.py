@@ -38,6 +38,7 @@ from odoo import fields, http, _
 from odoo.http import request
 
 from ._rate_limit import Rule, rate_gate_json
+from ._terminal_labels import terminal_labels
 from .terminal_proxy_mixin import TerminalProxyMixin, spawn_subprocess
 
 # Valid docker-compose service name: alphanumeric start, then [a-zA-Z0-9_.-]
@@ -202,6 +203,7 @@ class TerminalController(TerminalProxyMixin, http.Controller):
             'service': sess_rec.service or 'odoo',
             'csrf_token': request.csrf_token(),
             'session_info': session_info,
+            'labels': terminal_labels(env),
             'json': json,
         })
 

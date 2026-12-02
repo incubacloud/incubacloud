@@ -14,7 +14,9 @@ from odoo.tests.common import BaseCase
 from odoo.tools.translate import code_translations
 
 #: The modules of this repository that draw in the panel's bundle.
-MODULES = ("incubacloud", "incubacloud_mcp", "incubacloud_assistant")
+MODULES = (
+    "incubacloud", "incubacloud_pitr", "incubacloud_mcp", "incubacloud_assistant",
+)
 
 #: A ``_t("...")`` or ``_t('...')`` literal and what follows it, so a string
 #: continued by ``+`` or by another literal (one sentence cut in lines, which

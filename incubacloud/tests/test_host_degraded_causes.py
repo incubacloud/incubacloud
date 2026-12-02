@@ -107,7 +107,7 @@ class TestTheHostSaysWhyItIsDegraded(HostStateCase):
         self.env.invalidate_all()
         self.assertIn("Faltan herramientas de despliegue: docker.",
                       self._alert(MISSING_TOOLS_ALERT).message)
-        self.assertIn("3.1 GB libres", self._alert(LOW_DISK_ALERT).message)
+        self.assertIn("3,1 GB libres", self._alert(LOW_DISK_ALERT).message)
         self.assertIn("Sistema operativo no compatible: «Darwin»",
                       self._alert("host_unsupported").message)
 

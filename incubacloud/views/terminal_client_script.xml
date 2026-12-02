@@ -18,6 +18,14 @@
             var SESSION_ID   = '<t t-esc="session_id"/>';
             var BASE_PATH    = '<t t-esc="base_path"/>';
             var CSRF         = odoo.csrf_token;
+            // The texts of the bar, written by the server in the user's
+            // language; ``{n}`` and ``{err}`` are filled in here.
+            var LABELS       = <t t-out="json.dumps(labels)"/>;
+            function say(key, n, err) {
+                return LABELS[key]
+                    .replace('{n}', function () { return n; })
+                    .replace('{err}', function () { return err; });
+            }
             var IDLE_WARN_S  = 90;   // show warning this many seconds before timeout
             var TIMEOUT_S    = 120;  // must match SESSION_TIMEOUT on the server
 
@@ -49,6 +57,9 @@
             var badge      = document.getElementById('conn-badge');
             var statusText = document.getElementById('status-text');
             var sizeText   = document.getElementById('size-text');
+            // The page's first words are English until here.
+            badge.textContent = LABELS.badge_connecting;
+            statusText.textContent = LABELS.establishing;
 
             // ── xterm.js ──────────────────────────────────────────────────
             var term = new Terminal({
@@ -174,8 +185,8 @@
                     clearTimeout(inputTimer);
                     clearTimeout(sizeTimer);
                     pollTimer = inputTimer = sizeTimer = null;
-                    setBadge('error', 'Error');
-                    statusText.textContent = 'Your panel session has expired: sign in to the panel again.' + note;
+                    setBadge('error', LABELS.badge_error);
+                    statusText.textContent = LABELS.panel_session_expired + note;
                 }
                 return true;
             }
@@ -189,8 +200,8 @@
                 if (!err || (!err.status &amp;&amp; !err.rpc)) connDropped = true;
                 if (!isOpen()) return;
                 var waiting = inputWaiting();
-                statusText.textContent = 'Connection error — retrying…' +
-                    (waiting ? ' (' + waiting + ' typed bytes waiting)' : '');
+                statusText.textContent = waiting
+                    ? say('retrying_waiting', waiting) : LABELS.retrying;
             }
 
             // A request went through after failing: clear the message.
@@ -198,7 +209,7 @@
                 if (!connError) return;
                 connError = false;
                 if (isOpen() &amp;&amp; inputWaiting() === 0) {
-                    statusText.textContent = wasConnected ? 'Connected' : 'Establishing SSH connection…';
+                    statusText.textContent = wasConnected ? LABELS.connected : LABELS.establishing;
                 }
                 // The window may have changed while the connection was
                 // gone: tell the shell its size again.
@@ -226,18 +237,18 @@
             // swallowed.
             function lostInputNote() {
                 dropInput();
-                return lostBytes ? ' ' + lostBytes + ' typed bytes did not reach the shell.' : '';
+                return lostBytes ? ' ' + say('lost_note', lostBytes) : '';
             }
 
             function onClosed(reason) {
                 closeSession();
-                setBadge('closed', 'Closed');
+                setBadge('closed', LABELS.badge_closed);
                 if (reason === 'timeout') {
-                    var msg = '\r\n\x1b[33m⏱  Session closed due to inactivity. Open a new terminal to reconnect.\x1b[0m\r\n';
+                    var msg = '\r\n\x1b[33m⏱  ' + LABELS.idle_timeout_terminal + '\x1b[0m\r\n';
                     term.write(new TextEncoder().encode(msg));
-                    statusText.textContent = 'Session expired (idle timeout).' + lostInputNote();
+                    statusText.textContent = LABELS.session_expired + lostInputNote();
                 } else {
-                    statusText.textContent = 'Session closed.' + lostInputNote();
+                    statusText.textContent = LABELS.session_closed + lostInputNote();
                 }
             }
 
@@ -255,8 +266,8 @@
                 }
                 if (result.connected &amp;&amp; badge.className.indexOf('connected') === -1 &amp;&amp;
                         badge.className.indexOf('paused') === -1) {
-                    setBadge('connected', 'Connected');
-                    if (!connError) statusText.textContent = 'Connected';
+                    setBadge('connected', LABELS.badge_connected);
+                    if (!connError) statusText.textContent = LABELS.connected;
                 }
 
                 // The server refuses the connection (its SSH is still
@@ -264,8 +275,8 @@
                 // for a while, and the bar says it is waiting.
                 if (!result.connected &amp;&amp; !result.error &amp;&amp; !result.closed &amp;&amp; !connError) {
                     statusText.textContent = result.waiting
-                        ? 'Waiting for the server SSH to start…'
-                        : 'Establishing SSH connection…';
+                        ? LABELS.waiting_ssh
+                        : LABELS.establishing;
                 }
 
                 var wrote = false;
@@ -279,12 +290,12 @@
                 var idle = result.idle_seconds || 0;
                 var remaining = TIMEOUT_S - idle;
                 if (!result.closed &amp;&amp; !result.error &amp;&amp; remaining &lt;= IDLE_WARN_S) {
-                    setBadge('idle', 'Idle ' + Math.ceil(remaining) + 's');
-                    statusText.textContent = 'Closing in ' + Math.ceil(remaining) + 's due to inactivity — press any key to reset.';
+                    setBadge('idle', say('badge_idle', Math.ceil(remaining)));
+                    statusText.textContent = say('closing_in', Math.ceil(remaining));
                 } else if (result.connected &amp;&amp; !result.closed &amp;&amp; !result.error) {
                     if (badge.className.indexOf('idle') !== -1) {
-                        setBadge('connected', 'Connected');
-                        statusText.textContent = 'Connected';
+                        setBadge('connected', LABELS.badge_connected);
+                        statusText.textContent = LABELS.connected;
                     }
                 }
 
@@ -294,8 +305,8 @@
                     // server too, or the next console on this host is
                     // refused as one still open until the routes' GC.
                     closeSession();
-                    setBadge('error', 'Error');
-                    statusText.textContent = 'Error: ' + result.error + lostInputNote();
+                    setBadge('error', LABELS.badge_error);
+                    statusText.textContent = say('error', '', result.error) + lostInputNote();
                 } else if (result.closed) {
                     onClosed(result.close_reason);
                 }
@@ -377,9 +388,9 @@
                         // The session refused it (closed, or not ours):
                         // nothing would take it again.
                         dropInput();
-                        statusText.textContent = 'Input refused: ' + lostBytes +
-                            ' typed bytes did not reach the shell' +
-                            (result &amp;&amp; result.error ? ' (' + result.error + ').' : '.');
+                        statusText.textContent = result &amp;&amp; result.error
+                            ? say('input_refused_why', lostBytes, result.error)
+                            : say('input_refused', lostBytes);
                         schedulePoll(0);
                         return;
                     }
@@ -501,12 +512,12 @@
             document.addEventListener('visibilitychange', function () {
                 if (document.hidden) {
                     paused = true;
-                    if (isOpen()) setBadge('paused', 'Paused');
+                    if (isOpen()) setBadge('paused', LABELS.badge_paused);
                 } else {
                     paused = false;
                     if (badge.className.indexOf('paused') !== -1) {
-                        setBadge('connected', 'Connected');
-                        statusText.textContent = 'Connected';
+                        setBadge('connected', LABELS.badge_connected);
+                        statusText.textContent = LABELS.connected;
                     }
                     schedulePoll(0);
                 }
