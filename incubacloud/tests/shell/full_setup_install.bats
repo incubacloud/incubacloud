@@ -673,8 +673,8 @@ SH
     [ -z "$(ls -A "$IC_APT_CONF_DIR")" ]
 }
 
-# The installer runs inside the pipeline of retry_on_apt_lock, under a
-# command substitution, so its $PPID is not the script: it finds the script
+# The installer runs inside the pipeline of retry_on_apt_lock, in a
+# subshell of it, so its $PPID is not the script: it finds the script
 # up its parents, the topmost process that runs it, and ends it there, once
 # it has written a trace of its own to stderr. The trace is in the log (it
 # reaches it as it runs, not when the try ends) and the file the installer
@@ -713,9 +713,10 @@ SH
     [ "$(sed -n 4p "$TMP/dropins")" = 'DPkg::Lock::Timeout "1770";' ]
 }
 
-@test "a budget with a leading zero is read as seconds, in base 10" {
+@test "a budget with a leading zero is ignored and said so" {
     IC_APT_WAIT_BUDGET=08 run bash "$SCRIPT"
     [ "$status" -eq 0 ]
+    [[ "$output" == *"IC_APT_WAIT_BUDGET=08 is not a number of seconds"* ]]
     [[ "$output" != *"value too great"* ]]
     [[ "$output" != *"unbound variable"* ]]
 }

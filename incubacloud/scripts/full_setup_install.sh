@@ -137,7 +137,7 @@ APT_LOCK_LOG_EVERY=60
 retry_on_apt_lock() {
     local what="$1" start=$SECONDS limit waited next_log=0 err status
     shift
-    APT_TRY_ERRORS="$(mktemp)" || return 1
+    APT_TRY_ERRORS="$(mktemp)" || { ic_warn "could not make a temporary file for apt's errors"; return 1; }
     limit="$(apt_wait_left "$APT_LOCK_TIMEOUT")"
     while :; do
         APT_LOCK_LEFT=$((limit - (SECONDS - start)))
