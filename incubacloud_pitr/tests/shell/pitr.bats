@@ -1047,3 +1047,298 @@ STUB
     [ "$status" -ne 0 ]
     [[ "$output" == *"bad IC_PITR_ENV"* ]]
 }
+
+# ── An SFTP destination: the agent's gateway ─────────────────────────────
+
+# The agent's environment on an SFTP destination, with rclone and nc
+# stubs: ``rclone serve`` stands for the gateway (it answers while
+# $TMP/gw-up exists, for STUB_GW_LIFE seconds), a ``copy`` or ``lsf``
+# fails with STUB_RCLONE_ERR on its standard error when it is set, and
+# every call notes whether RCLONE_AUTH_KEY reached it.
+gateway_env() {
+    agent_env
+    export IC_PITR_PREFIX=s3://walg IC_PITR_ARCHIVE=pitr:walg/ \
+        IC_PITR_GATEWAY_ADDR=:18333 IC_PITR_GATEWAY_FLAGS="--dir-cache-time 24h" \
+        IC_PITR_RCLONE_FLAGS="--transfers 1 --checkers 1" \
+        IC_PITR_RCLONE_RESTORE_FLAGS="--transfers 4 --checkers 2" \
+        IC_PITR_FS_SKIP_IDLE=1 RCLONE_CONFIG_PITR_TYPE=alias \
+        AWS_ACCESS_KEY_ID=gwid AWS_SECRET_ACCESS_KEY=gwsecret
+    cat > "$TMP/bin/rclone" <<'STUB'
+#!/usr/bin/env bash
+echo "rclone $* [auth=${RCLONE_AUTH_KEY-unset}]" >> "$CALLS"
+case "$1" in
+    serve)
+        # Nothing of the caller's held open: its pipe must close with it.
+        exec >/dev/null 2>&1
+        touch "$TMP/gw-up"
+        sleep "${STUB_GW_LIFE:-60}"
+        rm -f "$TMP/gw-up"
+        exit 1 ;;
+    copy|lsf|sync)
+        if [ -n "${STUB_RCLONE_ERR:-}" ]; then echo "$STUB_RCLONE_ERR" >&2; exit 1; fi
+        [[ "$*" == *--dirs-only* ]] && printf '2026-10-01/\n' ;;
+    purge) exit "${STUB_RCLONE_PURGE:-0}" ;;
+esac
+exit 0
+STUB
+    cat > "$TMP/bin/nc" <<'STUB'
+#!/bin/sh
+[ -e "$TMP/gw-up" ]
+STUB
+    chmod +x "$TMP/bin/rclone" "$TMP/bin/nc"
+    export TMP
+}
+
+@test "on S3 the agent starts no gateway, copies the filestore as before and waits for nothing" {
+    agent_env
+    export RCLONE_CONFIG_PITR_TYPE=alias
+    echo $(( $(date +%s) - 30 )) > "$IC_SPOOL/fs-ok"
+    run timeout 5 sh "$AGENT" loop 1 3
+    [[ "$output" == *"uploading the database's log"* ]]
+    ! grep -q "rclone serve" "$CALLS" || false
+    grep -q "rclone copy $IC_SRC/filestore pitrc:current --no-traverse --max-age [0-9]*s$" "$CALLS"
+    run sh "$AGENT" gateway-wait 1
+    [ "$status" -eq 0 ]
+}
+
+@test "the gateway starts before the first upload, with its key quoted, in its environment alone" {
+    gateway_env
+    s=000000010000000000000001
+    echo "$s" > "$PGDATA/pg_wal/$s"
+    touch "$PGDATA/pg_wal/archive_status/$s.ready"
+    run timeout 6 sh "$AGENT" loop 1 3
+    serve="$(grep -n "^rclone serve s3 pitr: --addr :18333 --dir-cache-time 24h " "$CALLS" | cut -d: -f1)"
+    push="$(grep -n "^walg s3://walg/42 wal-push" "$CALLS" | cut -d: -f1)"
+    [ -n "$serve" ] && [ -n "$push" ] && [ "$serve" -lt "$push" ]
+    # rclone reads it as CSV: unquoted, the comma splits the pair.
+    grep -q '^rclone serve .*\[auth="gwid,gwsecret"\]$' "$CALLS"
+    ! grep -v '^rclone serve' "$CALLS" | grep -q 'auth="' || false
+    # The bucket made ready through the gateway, not past it.
+    grep -q "^rclone mkdir pitrgw:walg " "$CALLS"
+}
+
+@test "the gateway never starts without a key: it would serve anyone" {
+    gateway_env
+    unset AWS_SECRET_ACCESS_KEY
+    run timeout 5 sh "$AGENT" loop 1 3
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"no key for the gateway"* ]]
+    ! grep -q "rclone serve" "$CALLS" || false
+}
+
+@test "the agent ends when its gateway stops, for Docker to start it again" {
+    gateway_env
+    export STUB_GW_LIFE=2
+    run timeout 20 sh "$AGENT" loop 1 3
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"the gateway stopped"* ]]
+}
+
+@test "a gateway that never answers stops the agent, says why and pauses first" {
+    gateway_env
+    printf '#!/bin/sh\nexit 1\n' > "$TMP/bin/nc"
+    export IC_GATEWAY_START_S=2 IC_GATEWAY_PAUSE_S=3
+    export STUB_RCLONE_ERR="ssh: handshake failed: knownhosts: key mismatch"
+    start="$(date +%s)"
+    run timeout 40 sh "$AGENT" loop 1 3
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"did not answer within 2 s"* ]]
+    # It connects before it listens: the server's key is why.
+    [ -e "$IC_SPOOL/hostkey-bad" ]
+    [ $(( $(date +%s) - start )) -ge 5 ]
+}
+
+@test "waiting for the gateway: once it answers, or not within the time" {
+    gateway_env
+    run sh "$AGENT" gateway-wait 1
+    [ "$status" -eq 1 ]
+    touch "$TMP/gw-up"
+    run sh "$AGENT" gateway-wait 1
+    [ "$status" -eq 0 ]
+    run sh "$AGENT" gateway-wait 'x;y'
+    [ "$status" -eq 2 ]
+}
+
+@test "on SFTP no file changed is a filestore copy done without logging in" {
+    gateway_env
+    before=$(( $(date +%s) - 30 ))
+    echo "$before" > "$IC_SPOOL/fs-ok"
+    touch -d '2 hours ago' "$IC_SRC/filestore/old"
+    run timeout 6 sh "$AGENT" loop 1 3
+    ! grep -q "rclone copy" "$CALLS" || false
+    [ "$(cat "$IC_SPOOL/fs-ok")" -gt "$before" ]
+}
+
+@test "on SFTP a changed file is copied, with the destination's flags" {
+    gateway_env
+    echo $(( $(date +%s) - 30 )) > "$IC_SPOOL/fs-ok"
+    touch "$IC_SRC/filestore/new"
+    run timeout 6 sh "$AGENT" loop 1 3
+    grep -q "rclone copy $IC_SRC/filestore pitrc:current --no-traverse --max-age [0-9]*s --transfers 1 --checkers 1 " "$CALLS"
+}
+
+@test "a file changed within the margin before the last copy still counts" {
+    gateway_env
+    echo $(( $(date +%s) - 30 )) > "$IC_SPOOL/fs-ok"
+    # Older than the last copy, within its two minutes of margin.
+    touch -d '100 seconds ago' "$IC_SRC/filestore/late"
+    run timeout 6 sh "$AGENT" loop 1 3
+    grep -q "rclone copy $IC_SRC/filestore pitrc:current" "$CALLS"
+}
+
+@test "a server presenting another key leaves the mark, a copy that works removes it" {
+    gateway_env
+    touch "$IC_SRC/filestore/new"
+    export STUB_RCLONE_ERR="CRITICAL: Failed to create file system: NewFs: couldn't connect SSH: ssh: handshake failed: knownhosts: key mismatch"
+    run timeout 6 sh "$AGENT" loop 1 3
+    [ -e "$IC_SPOOL/hostkey-bad" ]
+    unset STUB_RCLONE_ERR
+    run timeout 6 sh "$AGENT" loop 1 3
+    [ ! -e "$IC_SPOOL/hostkey-bad" ]
+}
+
+@test "a server key that is not trusted at all leaves the mark too, any other failure does not" {
+    gateway_env
+    touch "$IC_SRC/filestore/new"
+    export STUB_RCLONE_ERR="ERROR: couldn't connect SSH: dial tcp: connection refused"
+    run timeout 6 sh "$AGENT" loop 1 3
+    [ ! -e "$IC_SPOOL/hostkey-bad" ]
+    export STUB_RCLONE_ERR="ssh: handshake failed: knownhosts: key is unknown"
+    run timeout 6 sh "$AGENT" loop 1 3
+    [ -e "$IC_SPOOL/hostkey-bad" ]
+}
+
+@test "an upload that fails looks at the server once, which says why wal-g only hears NoSuchBucket" {
+    gateway_env
+    for s in 000000010000000000000001; do
+        echo "$s" > "$PGDATA/pg_wal/$s"
+        touch "$PGDATA/pg_wal/archive_status/$s.ready"
+    done
+    export STUB_WALG_FAIL=wal-push
+    export STUB_RCLONE_ERR="ssh: handshake failed: knownhosts: key mismatch"
+    run sh "$AGENT" push
+    [ "$status" -eq 0 ]
+    [ "$(grep -c '^rclone lsf --max-depth 1 pitr:' "$CALLS")" -eq 1 ]
+    [ -e "$IC_SPOOL/hostkey-bad" ]
+}
+
+@test "on S3 a failed upload looks at nothing and leaves no mark" {
+    agent_env
+    s=000000010000000000000001
+    echo "$s" > "$PGDATA/pg_wal/$s"
+    touch "$PGDATA/pg_wal/archive_status/$s.ready"
+    export STUB_WALG_FAIL=wal-push
+    run sh "$AGENT" push
+    ! grep -q "rclone lsf" "$CALLS" || false
+    [ ! -e "$IC_SPOOL/hostkey-bad" ]
+}
+
+@test "purging a cluster on SFTP empties it under the archive's bucket, past the gateway" {
+    gateway_env
+    run sh "$AGENT" purge 1111
+    [ "$status" -eq 0 ]
+    # As few connections at once as the copies: a server limits them.
+    grep -q "^rclone purge pitr:walg/1111 --transfers 1 --checkers 1 " "$CALLS"
+    run sh "$AGENT" fs-purge-deleted 2026-10-11
+    grep -q "^rclone purge pitrc:deleted/2026-10-01 --transfers 1 --checkers 1 " "$CALLS"
+}
+
+@test "a filestore restore on SFTP copies with the restore's flags" {
+    gateway_env
+    run sh "$AGENT" fs-restore 2026-10-10
+    [ "$status" -eq 0 ]
+    grep -q "^rclone copy pitrc:current $IC_SRC/filestore --transfers 4 --checkers 2 " "$CALLS"
+}
+
+@test "the status says when the agent found another server key" {
+    run bash "$SCRIPT" status "$DIR" odoo
+    [[ "$output" == *" hostkey=ok "* ]]
+    mkdir -p "$DIR/.walg/spool"
+    touch "$DIR/.walg/spool/hostkey-bad"
+    run bash "$SCRIPT" status "$DIR" odoo
+    [[ "$output" == *" hostkey=bad "* ]]
+}
+
+@test "on SFTP a switch on waits for the gateway before the database archives" {
+    install -m 755 /dev/null "$DIR/.walg/archive"
+    echo "IC_PITR_GATEWAY_ADDR=:8333" > "$DIR/.docker/pitr.env"
+    run bash "$SCRIPT" enable "$DIR" odoo 300
+    [ "$status" -eq 0 ]
+    wait="$(grep -n "pitr_agent.sh gateway-wait 60" "$CALLS" | cut -d: -f1)"
+    command="$(grep -n "archive_command" "$CALLS" | head -n 1 | cut -d: -f1)"
+    [ -n "$wait" ] && [ "$wait" -lt "$command" ]
+}
+
+@test "on SFTP a gateway that does not answer stops the switch before the database archives" {
+    install -m 755 /dev/null "$DIR/.walg/archive"
+    echo "IC_PITR_GATEWAY_ADDR=:8333" > "$DIR/.docker/pitr.env"
+    sed -i 's|^    \*"pitr_agent.sh purge "\*)|    *"gateway-wait"*) exit 1 ;;\n&|' "$TMP/bin/docker"
+    run bash "$SCRIPT" enable "$DIR" odoo 300
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"gateway to the SFTP server did not answer"* ]]
+    ! grep -q "ALTER SYSTEM" "$CALLS" || false
+}
+
+@test "on S3 nothing asks the agent for a gateway, an agent installed before it included" {
+    install -m 755 /dev/null "$DIR/.walg/archive"
+    echo "IC_PITR_PREFIX=s3://bucket/p" > "$DIR/.docker/pitr.env"
+    run bash "$SCRIPT" enable "$DIR" odoo 300
+    run bash "$SCRIPT" base-backup "$DIR" odoo
+    run bash "$SCRIPT" list "$DIR" odoo
+    ! grep -q "gateway-wait" "$CALLS" || false
+}
+
+@test "on SFTP the base copy, the housekeeping and the listing wait for the gateway" {
+    echo "IC_PITR_GATEWAY_ADDR=:8333" > "$DIR/.docker/pitr.env"
+    run bash "$SCRIPT" base-backup "$DIR" odoo
+    run bash "$SCRIPT" housekeep "$DIR" odoo 2026-10-01T00:00:00Z 2026-10-01
+    run bash "$SCRIPT" list "$DIR" odoo
+    [ "$(grep -c "pitr_agent.sh gateway-wait 60" "$CALLS")" -eq 3 ]
+}
+
+@test "on SFTP a restore does not start while the gateway does not answer" {
+    echo "IC_PITR_GATEWAY_ADDR=:8333" > "$DIR/.docker/pitr.env"
+    install -m 755 /dev/null "$DIR/.walg/run"
+    sed -i 's|^    \*"pitr_agent.sh purge "\*)|    *"gateway-wait"*) exit 1 ;;\n&|' "$TMP/bin/docker"
+    run bash "$SCRIPT" restore-start "$DIR" odoo 77 7698138691441184802 \
+        base_000000010000000000000002 1 '2026-10-18 10:00:00+00' 2026-10-18
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"did not answer"* ]]
+    [ ! -e "$DIR/.walg/restore/lock" ]
+    ! grep -q "^setsid" "$CALLS" || false
+}
+
+@test "a segment waiting two minutes has the agent look at the server, while wal-g still retries" {
+    gateway_env
+    s=000000010000000000000001
+    echo "$s" > "$PGDATA/pg_wal/$s"
+    touch -d '5 minutes ago' "$PGDATA/pg_wal/archive_status/$s.ready"
+    # wal-g hangs in its retries: push_ready never sees it fail.
+    printf '#!/bin/sh\necho "walg $*" >> "$CALLS"\nexec sleep 30\n' > "$TMP/bin/walg"
+    export STUB_RCLONE_ERR="ssh: handshake failed: knownhosts: key mismatch"
+    run timeout 8 sh "$AGENT" loop 1 3
+    [ "$(grep -c '^rclone lsf --max-depth 1 pitr:' "$CALLS")" -eq 1 ]
+    [ -e "$IC_SPOOL/hostkey-bad" ]
+}
+
+@test "an upload that works removes the mark" {
+    gateway_env
+    touch "$IC_SPOOL/hostkey-bad"
+    s=000000010000000000000001
+    echo "$s" > "$PGDATA/pg_wal/$s"
+    touch "$PGDATA/pg_wal/archive_status/$s.ready"
+    run sh "$AGENT" push
+    [ -e "$IC_SPOOL/done/$s" ]
+    [ ! -e "$IC_SPOOL/hostkey-bad" ]
+}
+
+@test "a switch on whose gateway meets another server key says so" {
+    install -m 755 /dev/null "$DIR/.walg/archive"
+    echo "IC_PITR_GATEWAY_ADDR=:8333" > "$DIR/.docker/pitr.env"
+    mkdir -p "$DIR/.walg/spool"
+    touch "$DIR/.walg/spool/hostkey-bad"
+    sed -i 's|^    \*"pitr_agent.sh purge "\*)|    *"gateway-wait"*) exit 1 ;;\n&|' "$TMP/bin/docker"
+    run bash "$SCRIPT" enable "$DIR" odoo 300
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"presents another key than the trusted one"* ]]
+}
