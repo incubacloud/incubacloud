@@ -64,6 +64,26 @@ rebuild, as before.
 
 ### Fixed
 
+- **The central's names on the platform port keep their routers while
+  vmauth is recreated** (decided on 2-dec-2026). The routers of the direct
+  name and the single name (`ic-central`, `ic-central-operator`,
+  `ic-central-direct`) were vmauth's labels, so every deployment that
+  recreated its container left the proxy without them for a few seconds:
+  a request met the catch-all, and an agent that connected then kept a
+  connection with the proxy's default TLS options, answered *421
+  Misdirected Request* for good from Traefik v2.11.47. The deployment now
+  writes them, with the operator's source list and a service that reaches
+  vmauth by its container's name on the shared network, in the proxy's
+  file provider (`~/traefik/dynamic/ic_central_routers.yml`), with the
+  same rules, entrypoint, priorities and TLS options, and vmauth carries
+  no label for them; while it is recreated the proxy answers 502 for
+  those seconds. The public name's routers on 443 are still labels. In
+  the proxy's access log and metrics these routers are `…@file`, no
+  longer `…@docker`. The update deploys the central once more
+  (`CENTRAL_REVISION` 6): it writes the file first, gives the proxy 5 s
+  to load it, and only then recreates vmauth without the labels, so the
+  names are never without a router. On a central with neither name the
+  compose file is the one before, and vmauth is not recreated.
 - The boot test and the daily sweep of a killed run's leftovers remove the
   test's containers with `docker rm -fv`, which takes the anonymous volumes
   PostgreSQL 18's image declares and never a named one. The disk watch of an
@@ -82,6 +102,9 @@ rebuild, as before.
 
 ### Documentation
 
+- `docs/observability-operations.md`, `docs/architecture.md` and RB-35 say
+  where the platform port's routers of the central live and what the
+  update to central revision 6 does.
 - `docs/api-endpoints.md` and `docs/mcp.md` say that Dismiss all leaves the
   `vps_orphan_vm` alerts.
 - `docs/architecture.md` and RB-32 say there is no way back to the

@@ -56,7 +56,8 @@ getent ahostsv6 metrics.example.com      # nothing
 curl -sS -o /dev/null -w '%{http_code}\n' --cacert ~/observability/central-ca.pem \
   --resolve metrics.example.com:9443:203.0.113.9 \
   -X POST https://metrics.example.com:9443/w/api/v1/write   # 401
-ls -l ~/traefik/certs/ic-central.* ~/traefik/dynamic/ic-central-tls.yml
+ls -l ~/traefik/certs/ic-central.* ~/traefik/dynamic/ic-central-tls.yml \
+  ~/traefik/dynamic/ic_central_routers.yml
 docker logs --since 1h $(docker ps -qf name=proxy) 2>&1 | grep -i ic-central
 ```
 

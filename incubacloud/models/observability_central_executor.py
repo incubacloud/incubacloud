@@ -60,7 +60,11 @@ _LOKI_URL = "http://loki:3100/"
 #:    file, so a new account list is loaded in place (``/-/reload``) and
 #:    vmauth is never restarted, which dropped its routers from the host's
 #:    Traefik.
-CENTRAL_REVISION = 5
+#: 6. 2-dec-2026: the routers of the platform port (the direct name and the
+#:    single name) are a document of the proxy's file provider
+#:    (``ic_central_routers.yml``) instead of vmauth's labels, so they stay
+#:    while compose recreates vmauth.
+CENTRAL_REVISION = 6
 
 #: Its existence keeps what Grafana left on the central through the
 #: deployments, for an operator who wants it before the update removes it
@@ -68,11 +72,13 @@ CENTRAL_REVISION = 5
 _KEEP_GRAFANA_PARAM = "incubacloud.metrics_keep_grafana_data"
 
 #: Which vmauth container serves the central, its id and when it started,
-#: as the last deployment or account sync read it. The central's routers
-#: on its host's Traefik are that container's labels: a new one means they
-#: went away for a moment, and an agent that connected then is answered
-#: 421 for good from Traefik v2.11.47 (QA, 26-nov-2026). The agents' install
-#: restarts vmagent once for every value it has not restarted for.
+#: as the last deployment or account sync read it. Until central revision 6
+#: the central's routers on its host's Traefik were that container's labels:
+#: a new one meant they went away for a moment, and an agent that connected
+#: then is answered 421 for good from Traefik v2.11.47 (QA, 26-nov-2026).
+#: The routers of the platform port now live in the proxy's file provider;
+#: the public name's still are labels. The agents' install restarts vmagent
+#: once for every value it has not restarted for.
 VMAUTH_GENERATION_PARAM = "incubacloud.metrics_vmauth_generation"
 
 # What an account may reach on the central, and nothing else. Each is a
