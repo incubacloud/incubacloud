@@ -114,6 +114,43 @@ class TestDbHostLabel(TransactionCase):
         self.assertIn("It was imported", message)
         self.assertNotIn("Shorten", message)
 
+    def _over_the_limit(self, **vals):
+        """Create an instance, then lengthen its project's folder by SQL.
+
+        :return: the instance, whose label is now 70 characters
+        """
+        inst = self._instance("legacy", **vals)
+        self.env.cr.execute(
+            "UPDATE cloud_project SET remote_folder = %s WHERE id = %s",
+            ["b" * 50, self.project.id],
+        )
+        self.env.invalidate_all()
+        self.assertEqual(len(inst._db_host_label()), 70)
+        return inst
+
+    def test_an_instance_already_over_the_limit_saves_other_fields(self):
+        """A tag-like, memory or destination change is not a change of the
+        database host: it saves, whatever the host's length."""
+        inst = self._over_the_limit(custom_remote_dir="/srv/legacy")
+        inst.write({"odoo_memory_limit": "4g"})
+        self.assertEqual(inst.odoo_memory_limit, "4g")
+
+    def test_a_form_sending_the_same_name_and_series_saves(self):
+        """The instance form sends name and series on every save."""
+        inst = self._over_the_limit(custom_remote_dir="/srv/legacy")
+        inst.write({
+            "name": inst.name, "odoo_version": inst.odoo_version,
+            "project_id": inst.project_id.id,
+            "environment": inst.environment, "odoo_memory_limit": "3g",
+        })
+        self.assertEqual(inst.odoo_memory_limit, "3g")
+
+    def test_an_instance_over_the_limit_still_refuses_a_rename(self):
+        """Changing what the label is made of is checked again."""
+        inst = self._over_the_limit()
+        with self.assertRaises(ValidationError):
+            inst.write({"name": "legacy2"})
+
     def test_a_record_saved_before_the_check_fails_its_answers(self):
         """A template job of such a record fails at once, naming the
         cause, instead of waiting an hour for its database."""
