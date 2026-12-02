@@ -270,9 +270,10 @@ class CloudHost(models.Model):
     _inherit = ["cloud.security.mixin", "cloud.audit.tracked.mixin"]
     _description = "Cloud Host"
 
+    # Not translatable (1.0.242): one name for every reader, whatever
+    # language a job runs in.
     name = fields.Char(
         required=True,
-        translate=True,
     )
     type = fields.Selection(
         selection=[

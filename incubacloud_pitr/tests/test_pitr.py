@@ -11,6 +11,7 @@ records.
 import asyncio
 import base64
 import contextlib
+import json
 import os
 import shutil
 import subprocess
@@ -913,8 +914,17 @@ class TestTheActions(_PitrCase):
             "name": "pitr-namesake", "project_id": project.id,
             "environment": "staging",
         })
+        self.env.flush_all()
+        # Still jsonb while an update from 1.0.241 runs these tests at
+        # install: 1.0.242's end-names-text makes it text after them.
         self.env.cr.execute(
-            "UPDATE cloud_instance SET name = jsonb_build_object('en_US', %s)"
+            "SELECT data_type FROM information_schema.columns"
+            " WHERE table_name = 'cloud_instance' AND column_name = 'name'"
+        )
+        if self.env.cr.fetchone()[0] == "jsonb":
+            name = json.dumps({"en_US": name})
+        self.env.cr.execute(
+            "UPDATE cloud_instance SET name = %s"
             " WHERE id = %s", [name, other.id],
         )
         self.env.invalidate_all()
