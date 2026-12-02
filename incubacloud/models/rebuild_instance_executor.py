@@ -213,6 +213,9 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
         ))
 
         cmds = [
+            # 0. The compose project its restart brings up is this
+            #    directory's alone.
+            self._compose_project_check_step(d, name),
             # 1. Commit any dirty files so copier update finds a clean repo.
             (
                 "Commit dirty files",

@@ -342,6 +342,105 @@ _repo_with_tracked_walg() {
     [ "${IC_DB_ARGS[3]}" = "/host tmp/out.zip" ]
 }
 
+# ── The compose project's owner ──────────────────────────────────────────
+
+# A docker for the owner check. ``ps -a`` with the project's filter prints
+# $STUB_WORKDIRS ("<id>|<working directory>" per container, as its format
+# asks), or fails when STUB_PS_FAILS=1; the filter it was asked is
+# recorded in $TMP/filter.
+_owner_docker() {
+    docker() {
+        case "$1 $2" in
+            "ps -a")
+                printf '%s\n' "$4" > "$TMP/filter"
+                [ "${STUB_PS_FAILS:-0}" = 1 ] && return 1
+                printf '%s' "${STUB_WORKDIRS:-}"
+                return 0
+                ;;
+        esac
+        return 99
+    }
+}
+
+@test "a project with no containers is nobody else's" {
+    _owner_docker
+    mkdir -p "$TMP/acme/acme"
+    run ic_compose_project_elsewhere "$TMP/acme/acme" acme
+    [ "$status" -eq 0 ]
+    [ -z "$output" ]
+    [ "$(cat "$TMP/filter")" = "label=com.docker.compose.project=acme" ]
+}
+
+@test "the instance's own containers, one-offs and stopped ones too, are its own" {
+    _owner_docker
+    mkdir -p "$TMP/acme/acme"
+    STUB_WORKDIRS="a1|$TMP/acme/acme"$'\n'"b2|$TMP/acme/acme"$'\n'"c3|$TMP/acme/acme/"$'\n'
+    run ic_compose_project_elsewhere "$TMP/acme/acme" acme
+    [ "$status" -eq 0 ]
+    [ -z "$output" ]
+}
+
+@test "a directory reached through a symlink is the same directory" {
+    _owner_docker
+    mkdir -p "$TMP/real/acme"
+    ln -s "$TMP/real" "$TMP/link"
+    STUB_WORKDIRS="a1|$TMP/real/acme"$'\n'
+    run ic_compose_project_elsewhere "$TMP/link/acme" acme
+    [ "$status" -eq 0 ]
+    [ -z "$output" ]
+}
+
+@test "the containers of another directory are named, each once" {
+    _owner_docker
+    mkdir -p "$TMP/acme-acme/acme" "$TMP/acme/acme"
+    STUB_WORKDIRS="a1|$TMP/acme/acme"$'\n'"b2|$TMP/acme/acme"$'\n'"c3|$TMP/acme-acme/acme"$'\n'
+    run ic_compose_project_elsewhere "$TMP/acme-acme/acme" acme-acme
+    [ "$status" -eq 0 ]
+    [ "$output" = "$TMP/acme/acme" ]
+}
+
+@test "a container without the directory label is not taken for the instance's" {
+    _owner_docker
+    mkdir -p "$TMP/acme/acme"
+    STUB_WORKDIRS=$'a1|\n'
+    run ic_compose_project_elsewhere "$TMP/acme/acme" acme
+    [ "$status" -eq 0 ]
+    [ "$output" = "?" ]
+}
+
+@test "a listing docker refuses is a failed read" {
+    _owner_docker
+    STUB_PS_FAILS=1
+    run ic_compose_project_elsewhere "$TMP/acme/acme" acme
+    [ "$status" -eq 1 ]
+}
+
+@test "ic_compose_project_check stops on another directory's containers, naming them" {
+    _owner_docker
+    mkdir -p "$TMP/acme-acme/acme"
+    STUB_WORKDIRS="a1|$TMP/acme/acme"$'\n'
+    run ic_compose_project_check "$TMP/acme-acme/acme" acme-acme
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"ERROR: compose project acme-acme already has containers of another directory: $TMP/acme/acme. Nothing was done"* ]]
+}
+
+@test "ic_compose_project_check stops when docker cannot list them" {
+    _owner_docker
+    STUB_PS_FAILS=1
+    run ic_compose_project_check "$TMP/acme/acme" acme
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"ERROR: could not list the containers of compose project acme"* ]]
+}
+
+@test "ic_compose_project_check lets the instance's own project through" {
+    _owner_docker
+    mkdir -p "$TMP/acme/acme"
+    STUB_WORKDIRS="a1|$TMP/acme/acme"$'\n'
+    run ic_compose_project_check "$TMP/acme/acme" acme
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"compose project acme has no containers of another directory."* ]]
+}
+
 # ── One-off containers ───────────────────────────────────────────────────
 
 # A docker for the one-off helpers. ``compose ps -q --status running``
