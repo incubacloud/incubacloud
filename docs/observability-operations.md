@@ -146,9 +146,9 @@ deployment and the account sync prove the gateway with the panel's own
 account instead: `/r/api/v1/query?query=vector(1)` must answer 200
 (`tasks/vmauth_acl_apply.yml`). Before that, vmauth reads the list again
 through `/-/reload` on the bridge, on every deployment and sync, never by
-a restart (its labels carry the central's routers on the host's Traefik)
-nor by a signal sent through Docker (which cancels `restart:
-unless-stopped`), and the job fails unless vmauth's own metrics count a
+a restart (every write fails while it lasts, and the public name's routers
+are vmauth's labels) nor by a signal sent through Docker (which cancels
+`restart: unless-stopped`), and the job fails unless vmauth's own metrics count a
 load after the reload and say it succeeded
 (`vmauth_config_last_reload_total`, `vmauth_config_last_reload_successful`).
 When vmauth's container is new or restarted
@@ -156,7 +156,21 @@ When vmauth's container is new or restarted
 central applies its servers' agents again and each restarts vmagent once:
 a vmagent that connected while the routers were gone is answered 421 for
 good from Traefik v2.11.47. A managed panel runs neither that deployment
-nor the sync, so its servers are not restarted this way. `/r/`
+nor the sync, so its servers are not restarted this way. The routers of
+the platform port, the direct name's and the single name's, are not
+vmauth's labels since central revision 6 (2-dec-2026): the deployment
+writes them in the proxy's file provider, `~/traefik/dynamic/ic_central_routers.yml`
+(`ic-central`, `ic-central-operator`, `ic-central-direct`, the middleware
+`ic-central-operator-sources` and the service `ic-central-vmauth`, which
+reaches vmauth as `incubacloud-central-vmauth-1:8428` on the shared
+network), with the same rules, entrypoint, priorities, TLS options and
+source lists. They no longer go away while compose recreates vmauth: the
+proxy answers 502 for those seconds, and no connection is left with the
+wrong TLS options. In the proxy's access log and metrics they are
+`…@file`, no longer `…@docker`. The deployment that brings revision 6
+writes the file first, waits 5 s for the proxy to load it, and only then
+recreates vmauth without the labels, so the names always have a router.
+The public name's routers on 443 are still vmauth's labels. `/r/`
 and `/lr/` served Grafana's
 endpoints too (series, labels, label values, metadata, the log index)
 until 1.0.230.
@@ -908,7 +922,8 @@ only. The operator's read had a router there too, `ic-central-read` on
 `/admin-r/`, until 17-nov-2026; the deployment of central revision 4
 removes it. No operator route is published on the direct entrypoint.
 Removing a router label recreates vmauth, a few seconds the agents'
-queues cover.
+queues cover. The direct name's router is the proxy's file provider's
+(`ic_central_routers.yml`), not a label, since central revision 6.
 
 ## Undo
 
@@ -1226,6 +1241,8 @@ needs it. Each deployment of the central signs a certificate for the name, valid
 year, and writes it on the central's server with its TLS option, `ic-central`
 (TLS 1.2 at least): `~/traefik/certs/ic-central.{crt,key}` (the key 0600) and
 `~/traefik/dynamic/ic-central-tls.yml`, which Traefik reloads without a restart. The
+name's routers are in `~/traefik/dynamic/ic_central_routers.yml`, written by the same
+job (central revision 6, 2-dec-2026; before, they were vmauth's labels). The
 job writes these itself, not Full Setup, so it works on a proxy kept by hand as long
 as it mounts `~/traefik/certs` at `/etc/certs` and watches `dynamic/`. The
 reconciliation cron deploys the central again when its certificate has less than 60

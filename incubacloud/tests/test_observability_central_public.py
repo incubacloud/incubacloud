@@ -39,6 +39,9 @@ PUBLIC = "metrics-central.example.test"
 ACCOUNT_PREFIXES = {"/w/", "/r/", "/lw/", "/lr/"}
 DIRECT = "direct.metrics-central.example.test"
 _FIXTURES = pathlib.Path(__file__).resolve().parent / "fixtures" / "central_compose"
+#: The playbook's block that routes the platform port's names through the
+#: proxy's file provider.
+_ROUTERS_BLOCK = "Route the platform port's names through Traefik's file provider"
 _PUBLIC = {
     "ic_public_host": PUBLIC,
 }
@@ -80,6 +83,60 @@ def _compose(**variables):
     ).from_string(
         task["ansible.builtin.copy"]["content"],
     ).render(**values)
+
+
+def _routers(**variables):
+    """The proxy's routers document for the central, rendered as Ansible does.
+
+    The document the playbook writes in the proxy's dynamic directory for
+    the names on the platform port (``ic_central_routers.yml``).
+
+    :param variables: the play's variables to override.
+    :return: the document, or ``""`` when the playbook writes none.
+    :rtype: str
+    """
+    play = yaml.safe_load(_CENTRAL_PLAYBOOK.read_text())[0]
+    block = next(
+        t for t in play["tasks"] if t.get("name") == _ROUTERS_BLOCK
+    )
+    task = next(
+        t for t in block["block"]
+        if t.get("name") == "Name the central's routers for Traefik"
+    )
+    values = dict(play["vars"])
+    values.update(variables)
+    # A play variable that names another one: Ansible templates it lazily.
+    values["ic_vmauth_upstream"] = jinja2.Template(
+        values["ic_vmauth_upstream"],
+    ).render(**values)
+    if not (values["ic_direct_host"] or values["ic_single_host"]):
+        return ""
+    return jinja2.Environment(  # nosec B701 — renders YAML as Ansible does, never HTML
+        trim_blocks=True, undefined=jinja2.StrictUndefined,
+    ).from_string(
+        task["ansible.builtin.copy"]["content"],
+    ).render(**values)
+
+
+def _rules(**variables):
+    """Every router the central publishes, by name, with where it is declared.
+
+    :param variables: the play's variables to override.
+    :return: ``{router: (provider, rule)}``, the provider being ``docker``
+        (vmauth's labels) or ``file`` (the proxy's routers document).
+    :rtype: dict
+    """
+    labels = yaml.safe_load(_compose(**variables))["services"]["vmauth"].get(
+        "labels", {},
+    )
+    found = {
+        key.split(".")[3]: ("docker", value) for key, value in labels.items()
+        if key.startswith("traefik.http.routers.") and key.endswith(".rule")
+    }
+    document = yaml.safe_load(_routers(**variables) or "{}") or {}
+    for name, router in document.get("http", {}).get("routers", {}).items():
+        found[name] = ("file", router["rule"])
+    return found
 
 
 def _published(
@@ -158,28 +215,26 @@ class TestTheComposeFile(BaseCase):
         route stays, behind its list.
         """
         variants = {
-            "public acme": _compose(
+            "public acme": dict(
                 ic_public_host=PUBLIC, ic_public_tls="acme",
                 ic_operator_sources=["127.0.0.1/32"],
             ),
-            "public behind a CDN": _compose(
+            "public behind a CDN": dict(
                 ic_public_host=PUBLIC, ic_public_tls="default",
                 ic_public_forwarded=True, ic_operator_sources=["127.0.0.1/32"],
             ),
-            "single name": _compose(
+            "single name": dict(
                 ic_single_host=PUBLIC, ic_central_port=9443,
                 ic_single_operator_sources=["127.0.0.1/32"],
             ),
-            "direct name": _compose(ic_direct_host=DIRECT),
+            "direct name": dict(ic_direct_host=DIRECT),
         }
-        for name, rendered in variants.items():
+        for name, variables in variants.items():
             with self.subTest(variant=name):
+                rendered = _compose(**variables) + _routers(**variables)
                 self.assertNotIn("/admin-r/", rendered)
                 self.assertNotIn("ic-central-read", rendered)
-                labels = yaml.safe_load(rendered)["services"]["vmauth"]["labels"]
-                rules = [
-                    value for key, value in labels.items() if key.endswith(".rule")
-                ]
+                rules = [rule for _provider, rule in _rules(**variables).values()]
                 self.assertTrue(rules)
                 if name != "direct name":
                     self.assertTrue(
@@ -410,12 +465,16 @@ class TestTheSettingsScreen(TransactionCase):
 
 
 class TestTheDirectRouter(BaseCase):
-    """The central's direct name, on the host's direct entrypoint only."""
+    """The central's direct name, on the host's direct entrypoint only.
 
-    def _labels(self, **extra):
-        """Return vmauth's labels in a compose file with the direct name."""
-        doc = yaml.safe_load(_compose(ic_direct_host=DIRECT, **extra))
-        return doc["services"]["vmauth"]["labels"]
+    Routed by the proxy's file provider since 2-dec-2026, not by vmauth's
+    labels, which went away each time compose recreated vmauth.
+    """
+
+    def _router(self, **extra):
+        """Return the direct name's router in the proxy's routers document."""
+        document = yaml.safe_load(_routers(ic_direct_host=DIRECT, **extra))
+        return document["http"]["routers"]["ic-central-direct"]
 
     def test_without_a_direct_name_the_file_is_the_one_before(self):
         for name, extra in _BEFORE.items():
@@ -423,28 +482,53 @@ class TestTheDirectRouter(BaseCase):
                 self.assertEqual(
                     _compose(**extra), (_FIXTURES / f"{name}.yml").read_text(),
                 )
+                self.assertEqual(_routers(**extra), "")
 
     def test_the_four_account_prefixes_on_the_direct_entrypoint(self):
-        labels = self._labels()
-        rule = labels["traefik.http.routers.ic-central-direct.rule"]
+        router = self._router()
+        rule = router["rule"]
         self.assertTrue(rule.startswith(f"Host(`{DIRECT}`) && ("))
         prefixes = {part.split("`")[1] for part in rule.split("PathPrefix(")[1:]}
         self.assertEqual(prefixes, ACCOUNT_PREFIXES)
-        router = "traefik.http.routers.ic-central-direct"
-        self.assertEqual(labels[f"{router}.entrypoints"], "direct")
-        self.assertEqual(labels[f"{router}.service"], "ic-central-gateway")
-        self.assertEqual(labels[f"{router}.priority"], "10010")
-        self.assertEqual(labels[f"{router}.tls.certresolver"], "direct-dns")
-        self.assertEqual(labels[f"{router}.tls.options"], "direct@file")
+        self.assertEqual(router["entryPoints"], ["direct"])
+        self.assertEqual(router["service"], "ic-central-vmauth")
+        self.assertEqual(router["priority"], 10010)
+        self.assertEqual(
+            router["tls"], {"certResolver": "direct-dns", "options": "direct@file"},
+        )
+
+    def test_vmauth_carries_no_label_for_it(self):
+        """Its labels would leave the proxy without the route while compose
+        recreates vmauth."""
+        for extra in ({}, _BEFORE["public_acme"]):
+            with self.subTest(public=bool(extra)):
+                labels = yaml.safe_load(_compose(ic_direct_host=DIRECT, **extra))[
+                    "services"]["vmauth"].get("labels", {})
+                self.assertFalse(
+                    [key for key in labels if "ic-central-direct" in key], labels,
+                )
+                if extra:
+                    self.assertEqual(
+                        labels, yaml.safe_load(_compose(**extra))["services"][
+                            "vmauth"]["labels"],
+                    )
+                else:
+                    self.assertEqual(labels, {})
 
     def test_no_operator_route_answers_on_the_direct_entrypoint(self):
         for extra in ({}, _BEFORE["public_acme"]):
-            labels = self._labels(**extra)
+            document = yaml.safe_load(_routers(ic_direct_host=DIRECT, **extra))
             on_direct = {
-                key.split(".")[3] for key, value in labels.items()
-                if key.endswith(".entrypoints") and value == "direct"
+                name for name, router in document["http"]["routers"].items()
+                if "direct" in router["entryPoints"]
             }
             self.assertEqual(on_direct, {"ic-central-direct"})
+            labels = yaml.safe_load(_compose(ic_direct_host=DIRECT, **extra))[
+                "services"]["vmauth"].get("labels", {})
+            self.assertFalse([
+                key for key, value in labels.items()
+                if key.endswith(".entrypoints") and value == "direct"
+            ])
 
     def test_vmauth_alone_joins_the_traefik_network_for_it(self):
         doc = yaml.safe_load(_compose(ic_direct_host=DIRECT))
