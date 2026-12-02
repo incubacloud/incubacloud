@@ -4,6 +4,8 @@ The assistant is a chat inside your panel. Ask it how the panel works, what an
 error in your logs means, or to do something for you — deploy, back up, clone a
 staging, or write a small Odoo module and try it on a staging.
 
+See it read a log, ignore an instruction hidden in it and write a module on a staging: [watch it in 2½ minutes](https://youtu.be/5b8JYwDJ-es).
+
 It works **as you**: with your role and your projects' access, never more. What
 your role cannot do in the panel, the assistant cannot do either. It is an AI,
 not a person, and it can make mistakes: check its answers and its changes before
