@@ -387,16 +387,28 @@ export class HostDetail extends Component {
         }
     }
 
+    /**
+     * Copy the flags a server's page shows beside its form (which login
+     * secrets are stored, whether its SSH host key is trusted) from the
+     * host the panel answered. Shared by the first load and the silent
+     * refresh, so a key captured while the page is open shows up.
+     *
+     * @param {Object} host the ``/cloud/get_host`` answer
+     */
+    _applyHostFlags(host) {
+        this.state.passwordLoginAvailable     = host.password_login_available !== false;
+        this.state.has_password               = host.has_password || false;
+        this.state.has_key_file               = host.has_key_file || false;
+        this.state.has_known_hosts_key        = host.has_known_hosts_key || false;
+        this.state.has_traefik_panel_password  = host.has_traefik_panel_password || false;
+    }
+
     async loadHost() {
         this.state.loading = true;
         try {
             const host = await rpc("/cloud/get_host", { host_id: this.props.host_id });
             this.state.host = host;
-            this.state.passwordLoginAvailable     = host.password_login_available !== false;
-            this.state.has_password               = host.has_password || false;
-            this.state.has_key_file               = host.has_key_file || false;
-            this.state.has_known_hosts_key        = host.has_known_hosts_key || false;
-            this.state.has_traefik_panel_password  = host.has_traefik_panel_password || false;
+            this._applyHostFlags(host);
             this.state.form = {
                 name:                     host.name || "",
                 type:                     host.type || "self_hosted",
@@ -471,6 +483,7 @@ export class HostDetail extends Component {
         try {
             const host = await rpc("/cloud/get_host", { host_id: this.props.host_id });
             this.state.host = host;
+            this._applyHostFlags(host);
             const data = await this.orm.call("cloud.job", "get_host_jobs", [
                 this.props.host_id, 5, 0,
             ]);
