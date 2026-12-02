@@ -44,6 +44,9 @@ setup() {
     _stub psql 'exit 0'
     _stub crontab 'exit 0'
     _stub rsync 'exit 0'
+    # apt's configuration leaves APT::Periodic::Unattended-Upgrade unset
+    # unless a test says otherwise (the runner's own may well set it).
+    _stub apt-config 'exit 0'
     # apt's daily units read inactive, with no install queued or due,
     # unless a test says otherwise; only the calls that change something
     # are recorded.
@@ -713,9 +716,27 @@ echo "systemctl $*" >> "$TMP/systemctl_calls"'
     IC_APT_WAIT_BUDGET=60 run bash "$SCRIPT"
     [ "$status" -eq 0 ]
     [ "$(wc -l < "$TMP/sleep_calls")" -eq 6 ]
-    [[ "$output" == *"still running after 60 s"* ]]
+    # Only the timer was due then: nothing ran.
+    [[ "$output" =~ install\ is\ about\ to\ start\ after\ 60\ s\ of\ waiting\ \(apt-daily-upgrade.timer\ due\ in\ (499|500)\ s\) ]]
+    [[ "$output" != *"still running after"* ]]
     [[ "$output" == *"waits up to 0 s"* ]]
     [[ "$output" != *"The unattended upgrade is done"* ]]
+}
+
+@test "the install's timer is not waited for where apt turns the unattended upgrade off" {
+    _phases due:60 install
+    _stub apt-config '[ "$*" = "shell v APT::Periodic::Unattended-Upgrade" ] && echo "v='"'"'0'"'"'"'
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ ! -e "$TMP/sleep_calls" ]
+}
+
+@test "the install's timer is waited for where apt turns the unattended upgrade on" {
+    _phases due:60 install
+    _stub apt-config '[ "$*" = "shell v APT::Periodic::Unattended-Upgrade" ] && echo "v='"'"'1'"'"'"'
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ "$(wc -l < "$TMP/sleep_calls")" -eq 2 ]
 }
 
 # apt-get -qq waits for dpkg's lock without a word (apt 2.4, 2-dic-2026):
@@ -729,9 +750,9 @@ exit 0'
     IC_APT_LOCK_LOG_EVERY=1 PATH="$(_path_without psql)" run bash "$SCRIPT"
     [ "$status" -eq 0 ]
     [[ "$output" == *"apt-get install still runs after 1 s; apt's locks held by 4242 (/usr/bin/python3 /usr/bin/unattended-upgrade)"* ]]
-    [[ "$output" == *"apt-get install still runs after 2 s;"* ]]
-    [[ "$output" != *"after 3 s"* ]]
-    [ "$(grep -c "still runs after" <<<"$output")" -eq 2 ]
+    # A line a second for 2.5 s, as the wall clock goes on a loaded runner.
+    [ "$(grep -c "still runs after" <<<"$output")" -ge 1 ]
+    [ "$(grep -c "still runs after" <<<"$output")" -le 3 ]
 }
 
 @test "an apt run that ends at once says nothing of it" {

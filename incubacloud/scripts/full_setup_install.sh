@@ -115,21 +115,38 @@ APT_LOCK_LOG_EVERY="${IC_APT_LOCK_LOG_EVERY:-60}"
 [[ "$APT_LOCK_LOG_EVERY" =~ ^[1-9][0-9]*$ ]] || APT_LOCK_LOG_EVERY=60
 
 # apt_still_running LABEL: while its standard input stays open, every
-# APT_LOCK_LOG_EVERY seconds log that LABEL still runs and who holds apt's
-# locks (dpkg_lock_holders), so an apt run that waits for dpkg's lock in
-# silence (DPkg::Lock::Timeout, the drop-in) shows in the job log as it
-# waits, and whom for. Ends when its input closes or ends. Always returns
-# 0.
+# APT_LOCK_LOG_EVERY seconds log that LABEL still runs, for how long, and
+# who holds apt's locks (dpkg_lock_holders), so an apt run that waits for
+# dpkg's lock in silence (DPkg::Lock::Timeout, the drop-in) shows in the
+# job log as it waits, and whom for. The time is read on the wall clock
+# (apt_clock_us), rounded to the second, so the lines do not drift; not on
+# $SECONDS, which the tests freeze. Ends when its input closes or ends,
+# also when that happens as the interval runs out, so no line follows the
+# end of the run. Always returns 0.
 apt_still_running() {
-    local what="$1" ran=0 status
+    local what="$1" start now status
+    start="$(apt_clock_us)"
     while :; do
         read -r -t "$APT_LOCK_LOG_EVERY"
         status=$?
         # Past 128 only when the time ran out; end of input otherwise.
         [ "$status" -gt 128 ] || return 0
-        ran=$((ran + APT_LOCK_LOG_EVERY))
-        ic_log "$what still runs after $ran s; apt's locks held by $(dpkg_lock_holders </dev/null)"
+        # Input ready, its end included: the run has just ended.
+        ! read -r -t 0 || return 0
+        now="$(apt_clock_us)"
+        ic_log "$what still runs after $(((now - start + 500000) / 1000000)) s; apt's locks held by $(dpkg_lock_holders </dev/null)"
     done
+}
+
+# apt_clock_us: print the wall clock in microseconds: EPOCHREALTIME
+# (bash 5) without its decimal separator, which follows the locale, or
+# whole seconds (printf's %(%s)T) where bash lacks it. Always returns 0.
+apt_clock_us() {
+    if [ -n "${EPOCHREALTIME:-}" ]; then
+        echo "${EPOCHREALTIME//[!0-9]/}"
+    else
+        printf '%(%s)T000000\n' -1
+    fi
 }
 
 # retry_on_apt_lock LABEL COMMAND...: run COMMAND, trying it again while
@@ -273,6 +290,10 @@ APT_UPGRADE_POLL=10
 APT_UPGRADE_LOG_EVERY=60
 APT_UPGRADE_DUE=600
 APT_UPGRADE_LATE=120
+# The timer's next run is read with GNU date, as IC_TIMEOUT (lib/common.sh)
+# runs GNU's timeout: Ubuntu 26.04's own date is uutils', and keeps GNU's
+# as gnudate (2-dic-2026).
+APT_DATE="$(command -v gnudate || printf date)"
 
 # apt_upgrade_running: say what of apt's own upgrade runs now, if anything.
 # Checks apt-daily-upgrade.service (unattended-upgrade's install) and
@@ -313,22 +334,28 @@ apt_upgrade_running() {
 # is about to start: its start job queued (behind apt-daily.service, the
 # download, ordered before it), or its timer due within APT_UPGRADE_DUE
 # seconds, or past due by APT_UPGRADE_LATE seconds at the most. The timer's
-# next run is read in UTC, its randomized delay included, and compared
-# with the system's clock. Prints one line ("apt-daily-upgrade.service
-# waiting to start", or "apt-daily-upgrade.timer due in <N> s").
-# Returns 0 when the install is about to start, 1 otherwise (no timer, or
-# a time that does not read as one).
+# next run is read in UTC, its randomized delay included, with GNU date
+# (APT_DATE), and compared with the system's clock. The timer does not
+# count on a server where apt's configuration turns the unattended upgrade
+# off (APT::Periodic::Unattended-Upgrade "0"): its run installs nothing
+# there. Prints one line ("apt-daily-upgrade.service waiting to start", or
+# "apt-daily-upgrade.timer due in <N> s").
+# Returns 0 when the install is about to start, 1 otherwise (no timer, the
+# upgrade turned off, or a time that does not read as one).
 apt_upgrade_due() {
     local next now
     if [ -n "$(systemctl list-jobs --no-legend --no-pager apt-daily-upgrade.service 2>/dev/null)" ]; then
         echo "apt-daily-upgrade.service waiting to start"
         return 0
     fi
+    # apt-config prints nothing when the option is not set at all.
+    [ "$(apt-config shell v APT::Periodic::Unattended-Upgrade 2>/dev/null)" != "v='0'" ] \
+        || return 1
     next="$(TZ=UTC systemctl show -p NextElapseUSecRealtime --value apt-daily-upgrade.timer 2>/dev/null)"
     # Empty, or "n/a", for a timer that is not scheduled.
     [[ "$next" == *[0-9]* ]] || return 1
-    next="$(date -u -d "$next" +%s 2>/dev/null)" || return 1
-    now="$(date +%s)"
+    next="$("$APT_DATE" -u -d "$next" +%s 2>/dev/null)" || return 1
+    now="$("$APT_DATE" +%s)"
     if [ "$next" -gt $((now + APT_UPGRADE_DUE)) ] \
             || [ "$next" -lt $((now - APT_UPGRADE_LATE)) ]; then
         return 1
@@ -385,7 +412,12 @@ wait_for_unattended_upgrade() {
     while running="$(apt_upgrade_running)" || running="$(apt_upgrade_due)"; do
         waited=$((SECONDS - start))
         if [ "$waited" -ge "$limit" ]; then
-            ic_warn "the unattended upgrade is still running after $waited s: going on, each apt run waits up to $(apt_wait_left "$APT_LOCK_TIMEOUT") s for dpkg's lock"
+            # Only what apt_upgrade_due prints when nothing runs.
+            if [[ "$running" == *" due in "* || "$running" == *" waiting to start"* ]]; then
+                ic_warn "the unattended upgrade's install is about to start after $waited s of waiting (${running//$'\n'/, }): going on, each apt run waits up to $(apt_wait_left "$APT_LOCK_TIMEOUT") s for dpkg's lock"
+            else
+                ic_warn "the unattended upgrade is still running after $waited s: going on, each apt run waits up to $(apt_wait_left "$APT_LOCK_TIMEOUT") s for dpkg's lock"
+            fi
             return 0
         fi
         # What it waits for, without the timer's countdown.
