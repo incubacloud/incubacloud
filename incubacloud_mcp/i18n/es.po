@@ -629,6 +629,24 @@ msgstr "Cursor lee la clave de la variable de entorno"
 #. odoo-python
 #: code:addons/incubacloud_mcp/models/mcp_tools_destructive.py:0
 msgid ""
+"Delete the archived instance %(name)s. It has no backup copy, so only its "
+"record is removed. This cannot be undone."
+msgstr ""
+"Borrar la instancia archivada %(name)s. No tiene copia de seguridad, así que "
+"solo se elimina su ficha. No se puede deshacer."
+
+#. module: incubacloud_mcp
+#. odoo-python
+#: code:addons/incubacloud_mcp/models/mcp_tools_destructive.py:0
+msgid "No copy of its data is kept, as it takes no backups."
+msgstr ""
+"No se conserva ninguna copia de sus datos, porque no hace copias de "
+"seguridad."
+
+#. module: incubacloud_mcp
+#. odoo-python
+#: code:addons/incubacloud_mcp/models/mcp_tools_destructive.py:0
+msgid ""
 "Delete the archived instance %(name)s and the backup copy it still keeps. "
 "This cannot be undone."
 msgstr ""

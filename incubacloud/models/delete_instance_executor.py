@@ -140,12 +140,13 @@ class DeleteInstanceExecutor(HostBuildLockMixin, AbstractSSHExecutor):
         touching them there would destroy the backups of a running
         instance.
 
-        ``expected_services()`` — the single source of truth for which
-        containers this instance renders, so we never chase one that was
-        never deployed. Stricter than ``_backup_enabled()`` alone: a
-        *staging* instance resolves a backup destination whenever a
-        global default exists, yet only production renders the
-        container. Gating on the flag alone would make every staging
+        ``expected_services()`` (``cloud.instance._renders_backup_service``,
+        which the archiving's freeze and the remove dialog read too) — the
+        single source of truth for which containers this instance renders,
+        so we never chase one that was never deployed. Stricter than
+        ``_backup_enabled()`` alone: a *staging* instance resolves a
+        backup destination whenever a global default exists, yet only
+        production renders the container. Gating on the flag alone would make every staging
         instance impossible to delete. It is also what keeps instances
         without that service out without a branch naming them — their
         settings disable the container, so it is absent here for the same reason it is absent
@@ -153,7 +154,7 @@ class DeleteInstanceExecutor(HostBuildLockMixin, AbstractSSHExecutor):
         """
         if not self._owns_instance_lifecycle:
             return False
-        return "backup" in inst.expected_services()
+        return inst._renders_backup_service()
 
     def _archive_step(self, inst, inst_dir):
         """Return the archive step, or nothing when there is none.

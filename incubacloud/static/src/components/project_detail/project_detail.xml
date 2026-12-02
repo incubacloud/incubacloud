@@ -437,7 +437,7 @@
                                                             No copy
                                                         </span>
                                                         <span class="ic-archived-checked">
-                                                            archived without a backup destination
+                                                            archived without a copy of its data
                                                         </span>
                                                     </t>
                                                 </div>
@@ -654,7 +654,7 @@
                     running anywhere, so the copy is all there is of it.
                 </p>
                 <p class="ic-remove-note danger" t-else="">
-                    This instance was archived without a backup destination,
+                    This instance was archived without a copy of its data,
                     so there is nothing left of it but the record.
                 </p>
 

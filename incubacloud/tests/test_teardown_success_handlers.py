@@ -30,6 +30,7 @@ from unittest.mock import patch
 from odoo.tests.common import TransactionCase
 
 from ..models.abstract_executor import AbstractSSHExecutor
+from ..models.cloud_instance import _GLOBAL_BACKUP_PARAM
 from ..models.delete_instance_executor import DeleteInstanceExecutor
 from ..models.move_cutover_executor import MoveCleanupSourceExecutor
 
@@ -184,6 +185,45 @@ class TestDeleteInstanceRerun(_TeardownBase):
             asyncio.run(ex.on_success({}))
 
         finalize.assert_called_once()
+
+
+class TestKeepingAStagingInThePanel(_TeardownBase):
+    """Remove → Keep in panel of a staging on a default destination.
+
+    The archive step is skipped (no ``backup`` container), so the
+    success handler must not leave the record claiming a copy: a frozen
+    path put it in the daily check, which raised ``archive_copy_lost``
+    the next day (2-dec-2026).
+    """
+
+    def setUp(self):
+        super().setUp()
+        backend = self.env['cloud.backup.backend'].create({
+            'name': 'td-backend', 'backend_type': 's3',
+            's3_bucket': 'td-bucket', 's3_path': 'backups',
+            's3_access_key_id': 'AKIATD', 's3_secret_access_key': 'shh',
+        })
+        self.env['ir.config_parameter'].sudo().set_param(
+            _GLOBAL_BACKUP_PARAM, str(backend.id),
+        )
+        self.instance.invalidate_recordset()
+        self.assertTrue(self.instance.instance_backup_dst)
+
+    def test_the_archive_is_skipped_and_nothing_is_frozen(self):
+        job = self._job('delete_instance')
+        job.payload = {'keep_in_panel': True}
+        ex = self._executor(DeleteInstanceExecutor, job)
+        self.assertEqual(ex._archive_step(self.instance, '~/d'), ())
+
+        with patch.object(
+            type(self.source), 'refresh_observability_labels',
+        ):
+            asyncio.run(ex.on_success({}))
+
+        self.assertTrue(self.instance.exists())
+        self.assertFalse(self.instance.active)
+        self.assertFalse(self.instance.custom_backup_dst)
+        self.assertFalse(self.instance.backup_backend_id)
 
 
 class TestMoveCleanupSource(_TeardownBase):

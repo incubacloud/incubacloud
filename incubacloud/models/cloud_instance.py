@@ -2306,6 +2306,24 @@ class CloudInstance(models.Model):
         svcs += [s for s in self._extra_services() if s not in svcs]
         return tuple(svcs)
 
+    def _renders_backup_service(self):
+        """Whether this instance renders the doodba ``backup`` container.
+
+        The one rule for what its teardown does with backups: the archive
+        step (Remove → Keep in panel) takes its copy inside that
+        container and the purge empties its chain from it
+        (``delete_instance_executor._backups_are_ours_to_touch``), so an
+        instance without it — a staging, or one whose settings disable
+        backups — is archived with no copy taken and deleted with nothing
+        purged. What freezes the copy's place on the record
+        (:meth:`_freeze_backup_dst`) and what the remove dialog promises
+        read it too, so neither claims a copy that was never taken.
+
+        :rtype: bool
+        """
+        self.ensure_one()
+        return "backup" in self.expected_services()
+
     # ── Extension hooks: what an addon adds to an instance's stack ────────
     #
     # Core renders the whole stack inside the deploy executor and its
@@ -3088,7 +3106,7 @@ class CloudInstance(models.Model):
         if not self.custom_backup_dst:
             raise UserError(
                 _(
-                    "%(name)s was archived without a backup destination, "
+                    "%(name)s was archived without a copy of its data, "
                     "so there is nothing to restore. Its data was "
                     "destroyed with the containers.",
                     name=self.name,
@@ -5047,6 +5065,14 @@ class CloudInstance(models.Model):
         No-op when there is nothing to freeze (no destination resolves)
         or when an explicit override is already set: an imported instance
         carries its real location there and must not be overwritten.
+        No-op too for an instance without the ``backup`` container
+        (:meth:`_renders_backup_service`) and without a path of its own:
+        its archive took no copy, and a path frozen there would make the
+        record claim one — the daily check would then find the prefix
+        empty and raise ``archive_copy_lost`` for a copy that never
+        existed (2-dec-2026, a staging on a default destination). One
+        with a path of its own (an import) does get its destination
+        pinned, as that path is read with its credentials.
 
         The destination is pinned too (``backup_backend_id``, when the
         instance had none of its own): the copy is read and deleted with
@@ -5057,6 +5083,8 @@ class CloudInstance(models.Model):
         (``cloud.backup.backend._deletion_blockers``).
         """
         self.ensure_one()
+        if not self.custom_backup_dst and not self._renders_backup_service():
+            return
         vals = {}
         backend = self.effective_backup_backend
         if backend and not self.backup_backend_id:

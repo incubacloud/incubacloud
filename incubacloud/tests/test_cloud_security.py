@@ -776,6 +776,24 @@ class TestSec009ControllerRedaction(CloudSecurityBase):
         self.assertEqual(data['host_port'], 22)
         self.assertEqual(data['effective_backup_backend_name'], 'CR Backend')
 
+    def test_the_remove_dialog_learns_whether_a_copy_is_taken(self):
+        """A staging on a destination takes none: the dialog must not
+        promise one (2-dec-2026). Read for a consultant without raising."""
+        prod = self._create_instance(
+            self.project, environment='production', host_id=self.host.id,
+            backup_backend_id=self.backend.id,
+        )
+        with self._with(self.consultant):
+            staging = self.ctrl._serialize_instance(
+                self.inst.with_user(self.consultant)
+            )
+            production = self.ctrl._serialize_instance(
+                prod.with_user(self.consultant)
+            )
+        self.assertTrue(staging['effective_backup_backend_id'])
+        self.assertFalse(staging['renders_backup_service'])
+        self.assertTrue(production['renders_backup_service'])
+
     def test_developer_gets_the_real_ssh_endpoint(self):
         # The restore dialog builds its rsync command from these.
         with self._with(self.developer):

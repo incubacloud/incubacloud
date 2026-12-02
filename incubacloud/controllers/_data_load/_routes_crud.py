@@ -2846,6 +2846,11 @@ class CrudMixin:
                 inst.effective_backup_backend.name
                 if inst.effective_backup_backend else ''
             ),
+            # Whether removing it archives a copy or purges a chain: the
+            # teardown's own rule, so the remove dialog promises only
+            # what the job does. As the platform: a yes or no read from
+            # settings (a tenant's plan) the viewer may not read.
+            'renders_backup_service': inst.sudo()._renders_backup_service(),
             'domains': [
                 {
                     'id': d.id,
