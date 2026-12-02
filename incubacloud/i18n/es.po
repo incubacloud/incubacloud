@@ -10177,6 +10177,19 @@ msgstr "Nombre de instancia"
 #. odoo-python
 #: code:addons/incubacloud/models/cloud_instance.py:0
 msgid ""
+"The database host of instance '%(name)s', '%(label)s', would have %(length)s"
+" characters, %(excess)s more than the %(max)s a DNS label holds. Shorten the"
+" instance name or the remote folder of its project."
+msgstr ""
+"El nombre del servidor de base de datos de la instancia '%(name)s', "
+"'%(label)s', tendría %(length)s caracteres, %(excess)s más de los %(max)s "
+"que admite una etiqueta DNS. Acorte el nombre de la instancia o la carpeta "
+"remota de su proyecto."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_instance.py:0
+msgid ""
 "Instance name '%(name)s' cannot end in '-pitr': an instance's continuous "
 "recovery archive is kept under its name with that ending, beside the backups"
 " of the instance that has it."

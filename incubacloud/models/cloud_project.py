@@ -260,6 +260,24 @@ class CloudProject(models.Model):
         for p in self:
             self._check_remote_folder_shape(p.remote_folder)
 
+    @api.constrains('remote_folder')
+    def _check_instances_db_host_label(self):
+        """Refuse a remote folder that makes an instance's database host
+        longer than a DNS label.
+
+        The folder is part of the name the template gives each instance's
+        database host (``cloud.instance._db_host_label``). Archived
+        instances are left out: a job that builds one again fails on the
+        same check before it starts.
+
+        :raise ValidationError: when one of the project's instances would
+            have such a host
+        """
+        # Every active instance, whoever writes the folder and from
+        # whichever context.
+        projects = self.sudo().with_context(active_test=True)
+        projects.instance_ids._check_db_host_label()
+
     @api.model
     def _check_remote_folder_shape(self, folder):
         """Refuse a remote folder that is not one safe path segment.
