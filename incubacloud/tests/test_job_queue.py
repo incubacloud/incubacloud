@@ -1524,7 +1524,12 @@ class TestOnlyThePlatform(_QueueCase):
         })
         for keep in (True, False):
             with self.subTest(keep_in_panel=keep):
-                inst = self._instance(f"queue-clear-end-{'keep' if keep else 'remove'}")
+                # A production one with a backend renders the backup
+                # service, so its copy's place is what gets frozen.
+                inst = self._instance(
+                    f"queue-clear-end-{'keep' if keep else 'remove'}",
+                    environment="production" if keep else "staging",
+                )
                 inst.backup_backend_id = backend
                 delete = self._job(
                     "delete_instance", inst=inst, payload={"keep_in_panel": keep},
