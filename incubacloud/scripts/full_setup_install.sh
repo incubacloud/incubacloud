@@ -39,13 +39,15 @@ export PATH="$HOME/.local/bin:$PATH"
 # run waits only what is left of the budget instead.
 # The drop-in goes when the script ends, however it ends (a TERM or a HUP
 # included), so the host's apt behaves afterwards as it did before, and so
-# does the file Docker's installer is downloaded to (install_docker). One
+# do the file Docker's installer is downloaded to (install_docker) and the
+# one a try's errors are kept in (retry_on_apt_lock). One
 # left by a run killed outright only makes an apt run wait for the lock
 # instead of failing at once, and the next Full Setup removes it.
 APT_LOCK_TIMEOUT=1800
 APT_LOCK_CONF="${IC_APT_CONF_DIR:-/etc/apt/apt.conf.d}/90incubacloud-lock-timeout"
 DOCKER_INSTALLER=""
-trap 'sudo rm -f "$APT_LOCK_CONF"; [ -z "$DOCKER_INSTALLER" ] || rm -f "$DOCKER_INSTALLER"' EXIT
+APT_TRY_ERRORS=""
+trap 'sudo rm -f "$APT_LOCK_CONF"; [ -z "$DOCKER_INSTALLER" ] || rm -f "$DOCKER_INSTALLER"; [ -z "$APT_TRY_ERRORS" ] || rm -f "$APT_TRY_ERRORS"' EXIT
 
 # Run attached to the panel's request (detached_step.sh answered 78 or 79),
 # the step ends with the request, at its limit_time_real (1200 s in our
@@ -65,9 +67,14 @@ trap 'sudo rm -f "$APT_LOCK_CONF"; [ -z "$DOCKER_INSTALLER" ] || rm -f "$DOCKER_
 # Without a budget (run apart,
 # or a value that is not a number of seconds), each wait keeps its own
 # limit, APT_UPGRADE_WAIT or APT_LOCK_TIMEOUT, which also caps it under a
-# budget.
+# budget. A number with a leading zero is not one: bash would read it as
+# octal.
 APT_WAIT_BUDGET="${IC_APT_WAIT_BUDGET:-}"
-[[ "$APT_WAIT_BUDGET" =~ ^[0-9]+$ ]] || APT_WAIT_BUDGET=""
+if [[ ! "$APT_WAIT_BUDGET" =~ ^(0|[1-9][0-9]*)$ ]]; then
+    [ -z "$APT_WAIT_BUDGET" ] \
+        || ic_warn "IC_APT_WAIT_BUDGET=$APT_WAIT_BUDGET is not a number of seconds: each wait for apt keeps its own limit"
+    APT_WAIT_BUDGET=""
+fi
 APT_WAIT_DEADLINE="${APT_WAIT_BUDGET:+$((SECONDS + APT_WAIT_BUDGET))}"
 
 # apt_wait_left LIMIT: print how long the next wait for apt may last.
@@ -86,12 +93,14 @@ apt_wait_left() {
     echo "$left"
 }
 
-# apt_lock_conf_write: write the drop-in that makes every apt run on the
-# host wait for dpkg's lock, for apt_wait_left APT_LOCK_TIMEOUT seconds:
-# what is left of the budget, or APT_LOCK_TIMEOUT without one.
+# apt_lock_conf_write [SECONDS]: write the drop-in that makes every apt run
+# on the host wait for dpkg's lock, for SECONDS; by default apt_wait_left
+# APT_LOCK_TIMEOUT: what is left of the budget, or APT_LOCK_TIMEOUT without
+# one.
 # Returns tee's status: non-zero when the drop-in could not be written.
 apt_lock_conf_write() {
-    printf 'DPkg::Lock::Timeout "%s";\n' "$(apt_wait_left "$APT_LOCK_TIMEOUT")" \
+    printf 'DPkg::Lock::Timeout "%s";\n' \
+        "${1:-$(apt_wait_left "$APT_LOCK_TIMEOUT")}" \
         | sudo tee "$APT_LOCK_CONF" >/dev/null
 }
 
@@ -112,35 +121,41 @@ APT_LOCK_LOG_EVERY=60
 # that try on the clock ($SECONDS), in these waits or in apt's own for
 # dpkg's lock; before each try APT_LOCK_LEFT holds what is left of it (0 at
 # the least), for a COMMAND that can cap apt's own wait with it
-# (apt_get_once), and under a budget the drop-in is written again, for one
-# that cannot (Docker's installer). The first time and then once
+# (apt_get_once), and the drop-in is written again with it, budget or not,
+# for one that cannot (Docker's installer): a late try does not wait the
+# drop-in's full time again. The first time and then once
 # APT_LOCK_LOG_EVERY seconds have passed since the last line the log names
 # LABEL, the time gone, the lock and its holders. Any other error ends it
 # at once.
 # COMMAND must run apt under LC_ALL=C, so the lock's message reads in
 # English whatever the host's language: a customer's server in Spanish
 # would otherwise never be tried again.
-# COMMAND's output goes to stdout; its errors and warnings, held until it
-# ends, to stderr. Returns COMMAND's status.
+# COMMAND's output goes to stdout and its errors and warnings to stderr,
+# as it runs (teed to a file, APT_TRY_ERRORS, that the lock's message is
+# looked up in, removed by the EXIT trap if the script is killed). Returns
+# COMMAND's status.
 retry_on_apt_lock() {
     local what="$1" start=$SECONDS limit waited next_log=0 err status
     shift
+    APT_TRY_ERRORS="$(mktemp)" || { ic_warn "could not make a temporary file for apt's errors"; return 1; }
     limit="$(apt_wait_left "$APT_LOCK_TIMEOUT")"
     while :; do
         APT_LOCK_LEFT=$((limit - (SECONDS - start)))
         [ "$APT_LOCK_LEFT" -ge 0 ] || APT_LOCK_LEFT=0
-        [ -z "$APT_WAIT_DEADLINE" ] || apt_lock_conf_write || :
-        { err="$("$@" 2>&1 >&3)"; } 3>&1
-        status=$?
+        apt_lock_conf_write "$APT_LOCK_LEFT" || :
+        # The pipeline ends with tee, so the file is whole once it is done.
+        { "$@" 2>&1 >&3 | tee "$APT_TRY_ERRORS" >&2; status=${PIPESTATUS[0]}; } 3>&1
         if [ "$status" -eq 0 ]; then
-            # Its warnings, if any, still reach the job log.
-            [ -z "$err" ] || printf '%s\n' "$err" >&2
+            rm -f "$APT_TRY_ERRORS"
+            APT_TRY_ERRORS=""
             return 0
         fi
+        err="$(<"$APT_TRY_ERRORS")"
         waited=$((SECONDS - start))
         if [[ "$err" != *"Could not get lock"* ]] \
                 || [ "$waited" -ge "$limit" ]; then
-            printf '%s\n' "$err" >&2
+            rm -f "$APT_TRY_ERRORS"
+            APT_TRY_ERRORS=""
             return "$status"
         fi
         if [ "$waited" -ge "$next_log" ]; then
@@ -339,12 +354,12 @@ wait_for_cloud_init() {
 # so their lock message reaches retry_on_apt_lock, and it stops at its
 # first error (set -e). Trying it again then is harmless: the lock is met
 # before anything is installed, and the installer only writes its
-# repository's key and list again before its apt runs. Under a budget,
+# repository's key and list again before its apt runs.
 # retry_on_apt_lock writes the drop-in again before each try, so the
 # installer's apt runs wait for dpkg's lock only what is left of it.
 # Downloaded to a file first (DOCKER_INSTALLER), so a try again runs the
 # same installer, and removed afterwards, or by the EXIT trap when the
-# script is killed meanwhile.
+# script is killed meanwhile. Its output reaches the log as it runs.
 # Returns 1 when the download fails, else the installer's status.
 install_docker() {
     local status
