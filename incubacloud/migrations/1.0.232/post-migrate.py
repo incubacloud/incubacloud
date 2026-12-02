@@ -105,8 +105,8 @@ def _log_backup_dsts_outside_the_grammar(cr):
     :return: how many instances and destinations were named
     :rtype: tuple
     """
-    # ``name`` is jsonb during an update until 1.0.242's end-names-text,
-    # and text after it: read in either.
+    # ``name`` is jsonb until 1.0.242's pre-migrate, which runs before
+    # this one, and text after it: read in either.
     cr.execute(
         """
         SELECT id, COALESCE(to_jsonb(name)->>'en_US', to_jsonb(name)#>>'{}'),
