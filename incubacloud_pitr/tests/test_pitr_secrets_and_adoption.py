@@ -6,6 +6,7 @@
 instance resolves to now as its archive's, so the rebuild that follows says
 nothing (``pitr_prefix_changed``), and starts the window from nothing.
 """
+import asyncio
 from datetime import timedelta
 from unittest.mock import patch
 
@@ -117,6 +118,43 @@ class TestAdoptingADestination(_PitrCase):
         self._rebuilt()
         self.assertFalse(self._alerts(ALERT_PREFIX_CHANGED))
         self.assertEqual(self.inst.pitr_rendered_backend_id, self.backend)
+
+    def test_going_back_lists_only_the_base_copies_after_the_return(self):
+        """Copies finished before the return end where the instance left it."""
+        self._rebuilt()
+        self._move_to(self.own)
+        self.inst._pitr_adopt_destination()
+        self._move_to(self.backend)
+        self.inst._pitr_adopt_destination()
+        resumed = self.inst.pitr_resumed_at
+        self.assertTrue(resumed)
+        executor = self._executor(ex.PitrBaseBackupExecutor, "pitr_base_backup")
+
+        def listing(*finished):
+            rows = ",".join(
+                f'{{"backup_name":"base_00000001000000000000000{n}",'
+                f'"finish_time":"{at:%Y-%m-%dT%H:%M:%S}Z"}}'
+                for n, at in enumerate(finished, 1)
+            )
+            return {"Base copy": {"stdout": f"IC_PITR_BASES 7698 [{rows}]", "exit_status": 0}}
+
+        before = resumed - timedelta(days=4)
+        asyncio.run(executor.on_success(listing(before, before + timedelta(days=1))))
+        self.assertFalse(self.inst.pitr_oldest_base_at)
+        self.assertFalse(self.inst.pitr_last_base_at)
+        first = resumed + timedelta(minutes=3)
+        later = first + timedelta(days=1)
+        asyncio.run(executor.on_success(listing(before, first, later)))
+        self.assertEqual(self.inst.pitr_oldest_base_at, first)
+        self.assertEqual(self.inst.pitr_last_base_at, later)
+
+    def test_forgetting_the_archive_clears_the_resume_mark(self):
+        self._rebuilt()
+        self._move_to(self.own)
+        self.inst._pitr_adopt_destination()
+        self.assertTrue(self.inst.pitr_resumed_at)
+        self.inst._pitr_forget_archive()
+        self.assertFalse(self.inst.pitr_resumed_at)
 
     def test_nothing_to_adopt_on_the_same_destination(self):
         self._rebuilt()
