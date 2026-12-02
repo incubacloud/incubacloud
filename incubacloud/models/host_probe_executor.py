@@ -1,5 +1,7 @@
 import re
 
+from odoo.tools.misc import formatLang
+
 from .abstract_executor import CANCELLED_WHILE_RUNNING
 from .ansible_executor import AnsibleExecutor
 from .cloud_host_edge_guard import edge_guard_digest
@@ -37,7 +39,8 @@ def low_disk_message(env, free_gb):
     """Return the text of the low-disk alert for *free_gb* free.
 
     Shared by the Check and Full Setup, which raise the same alert. It
-    is stored as written, in the language of *env*'s user.
+    is stored as written, in the language of *env*'s user, the free
+    space with that language's decimal separator.
 
     :param env: the environment whose language the text is written in.
     :param float free_gb: the free disk measured, in GB.
@@ -49,7 +52,7 @@ def low_disk_message(env, free_gb):
         "running, but no new one is placed here and a rebuild may run out "
         "of space. Free space (Docker's build cache, unused images) or "
         "grow the disk, then run Check again.",
-        free=f"{free_gb:.1f}", needed=MIN_DISK_GB,
+        free=formatLang(env, free_gb, digits=1), needed=MIN_DISK_GB,
     )
 
 
