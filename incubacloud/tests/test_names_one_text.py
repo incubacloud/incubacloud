@@ -272,9 +272,18 @@ class TestTheUpdateMakesTheNamesOneText(_NamesCase):
         )
         return tuple(name for (name,) in self.env.cr.fetchall())
 
+    def test_a_jsonb_value_that_is_not_an_object_becomes_one(self):
+        """A bare ``"x"`` written by SQL has no ``en_US`` key: it is
+        rewritten as ``{"en_US": "x"}``, so the conversion to text does
+        not read NULL into the ``NOT NULL`` column."""
+        self._store(self.instance, "nm-inst")
+        self._migrate()
+        self.assertEqual(self._types(), dict.fromkeys(_TABLES, "character varying"))
+        self.assertEqual(self.instance.name, "nm-inst")
+
     def test_reducing_twice_on_jsonb_gives_the_same_names(self):
-        """A pre-migrate rolled back and run again finds what it left: the
-        second reduction renames nothing more and logs nothing."""
+        """Reducing twice on ``jsonb``: the second reduction renames
+        nothing more and logs nothing."""
         script = self._script()
         self._store(self.instance, {"en_US": "nm-inst"})
         self._store(self.other, {"en_US": "nm-inst", "es_ES": "nm-inst"})
@@ -286,12 +295,14 @@ class TestTheUpdateMakesTheNamesOneText(_NamesCase):
         self.assertEqual(first, ("nm-inst", f"nm-inst-{self.other.id}"))
 
     def test_a_column_left_jsonb_becomes_text_on_the_next_update(self):
-        """What a cut update could leave (``jsonb``, the field no longer
-        translated, the version recorded): ``-u incubacloud`` sets the
-        models' tables up, and Odoo turns such a column into text, the
-        English value kept. The recovery the CHANGELOG gives. The name
-        field's own step of ``_auto_init``: the whole of it wants the
-        queue of an update, which a test has not."""
+        """A column ``jsonb`` whose field is no longer translated
+        (``translate = NULL`` here): ``-u incubacloud`` sets the models'
+        tables up, and Odoo turns such a column into text, the English
+        value kept. A column left with ``'standard'`` recorded goes
+        through the un-translation step of ``odoo/modules/loading.py``,
+        which uses the same conversion function; this test does not run
+        that step. The name field's own step of ``_auto_init``: the whole
+        of it wants the queue of an update, which a test has not."""
         self._store(self.instance, {"en_US": "nm-inst", "es_ES": "nm-otro"})
         self.env.cr.execute(
             "UPDATE ir_model_fields SET translate = NULL"
