@@ -120,12 +120,12 @@ _DOCKER_CHECK = (
 #: unattended upgrade, the retries on apt's locks and every apt run's wait
 #: for dpkg's lock, each taking only what is left of it. Half: 240 s with
 #: our production's 1200 s, 180 s with Odoo.sh's 900, so the installs (a
-#: few minutes) keep
-#: the other half of the step. An upgrade that holds the lock past it fails
-#: the install with apt's own message, not cut by the request with nothing
-#: said. The script caps each wait at its own all the same (2400 s for the
-#: upgrade, 1800 s for a lock), whatever the limit. Run apart, those hold
-#: and nothing cuts it before the step's 3600 s.
+#: few minutes) keep the other half of the step. An upgrade that holds
+#: the lock past it fails the install with apt's own message, not cut by
+#: the request with nothing said. The script caps each wait at its own
+#: all the same (2400 s for the upgrade, 1800 s for a lock), whatever the
+#: limit. Run apart, those hold and nothing cuts it before the step's
+#: 3600 s.
 ATTACHED_APT_WAIT_SHARE = 0.5
 
 
