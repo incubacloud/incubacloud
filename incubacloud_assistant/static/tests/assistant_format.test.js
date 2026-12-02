@@ -5,6 +5,7 @@ import {
     buttonView,
     cardStateLabel,
     chatLabel,
+    formatText,
     linkify,
     mergeEvent,
     messageView,
@@ -156,6 +157,36 @@ describe("assistant_format", () => {
                 { text: "See " },
                 { text: "https://docs.incubacloud.io/backups/", url: "https://docs.incubacloud.io/backups/" },
                 { text: ". Then go." },
+            ]);
+        });
+        test("bold as a whole line, at the start of a paragraph, before a colon and in a list item", () => {
+            const bold = (text) => formatText(text).filter((part) => part.bold).map((part) => part.text);
+            expect(bold("**What I suggest**")).toEqual(["What I suggest"]);
+            expect(bold("Done.\n\n**What I suggest**\nBackups")).toEqual(["What I suggest"]);
+            expect(bold("**What I suggest**: a backup")).toEqual(["What I suggest"]);
+            expect(bold("**What I suggest:** a backup")).toEqual(["What I suggest:"]);
+            expect(bold("- **Backups** daily\n- **Staging** weekly")).toEqual(["Backups", "Staging"]);
+            expect(formatText("**What I suggest**").map((part) => part.text).join("")).toBe("What I suggest");
+        });
+        test("bold keeps links, and a lone or spaced ** stays text", () => {
+            const parts = formatText("**See https://docs.incubacloud.io/x** and 2 ** 3 ** 4");
+            expect(parts.filter((part) => part.url).length).toBe(1);
+            expect(parts.filter((part) => part.bold).map((part) => part.text).join("")).toBe("See https://docs.incubacloud.io/x");
+            expect(parts.map((part) => part.text).join("")).toInclude("2 ** 3 ** 4");
+        });
+        test("bold stays text: the markup is never taken as HTML", () => {
+            const parts = formatText("**<b>x</b>**");
+            expect(parts).toEqual([{ text: "<b>x</b>", bold: true }]);
+        });
+        test("code spans keep their asterisks, and a bold link to an unknown host is no link", () => {
+            const text = (source) => formatText(source).map((part) => part.text).join("");
+            expect(formatText("run `**x**` now").filter((part) => part.bold).length).toBe(0);
+            expect(text("run `**x**` now")).toBe("run `**x**` now");
+            const globs = "use `src/**/*.js and lib/**/*.py` here";
+            expect(formatText(globs).filter((part) => part.bold).length).toBe(0);
+            expect(text(globs)).toBe(globs);
+            expect(formatText("**https://evil.com/x**")).toEqual([
+                { text: "https://evil.com/x", bold: true },
             ]);
         });
         test("only known hosts are links: any other address stays text", () => {
