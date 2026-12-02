@@ -3,7 +3,7 @@
 
     <!-- What continuous recovery asks of an SFTP server, under its folder
          on the destination's form: a file per interval and one connection
-         kept open per instance (plan-93-pitr-sftp.md §10b, measured 2-dec-2026). -->
+         kept open per instance (measured 2-dec-2026). -->
     <t t-inherit="incubacloud.BackupBackendDetail" t-inherit-mode="extension">
         <xpath expr="//input[@id='bbd-sftp_path']/../.." position="after">
             <p class="ic-form-note ic-pitr-sftp-note" t-if="isSftp">
