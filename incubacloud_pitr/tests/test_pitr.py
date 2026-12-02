@@ -380,6 +380,9 @@ class TestDeletingPurgesTheArchive(_PitrCase):
     credentials stay for the delete to be run again.
     """
 
+    #: Where the instance's archive is: what an alert of a prefix left names.
+    PREFIX = "s3://bucket/backups/pp/pitr-inst-pitr"
+
     #: Records each call in ``$CALLS``, declares ``$STUB_SERVICES`` and
     #: exits with ``$STUB_CONFIG``, ``$STUB_STOP``, ``$STUB_PURGE`` or
     #: ``$STUB_START`` for the call that names it.
@@ -571,7 +574,7 @@ exit 0
         lines = [call.args[1] for call in log.call_args_list]
         warned = [line for line in lines if line.startswith("⚠")]
         self.assertEqual(len(warned), 1)
-        self.assertIn("s3://bucket/backups/pp/pitr-inst-pitr", warned[0])
+        self.assertIn(self.PREFIX, warned[0])
         alert = self.env["cloud.alert"].search([
             ("code", "=", ALERT_PREFIX_LEFT), ("state", "=", "active"),
         ])
@@ -579,7 +582,7 @@ exit 0
         self.assertFalse(alert.host_id)
         self.assertFalse(alert.instance_id)
         self.assertEqual(alert.audience, "fleet")
-        self.assertEqual(alert.dedup_key, "s3://bucket/backups/pp/pitr-inst-pitr")
+        self.assertEqual(alert.dedup_key, self.PREFIX)
         self.assertIn("RB-23", alert.message)
         self.assertIn("pitr-host", alert.message)
 
