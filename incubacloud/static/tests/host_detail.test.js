@@ -221,6 +221,51 @@ describe("HostDetail — trusting the SSH key", () => {
     });
 });
 
+/**
+ * A host page opened before the panel captured the server's SSH host key
+ * (QA walk 47, 2-dec-2026) kept saying "Not trusted" and offering
+ * "Trust SSH Key" after the capture: the silent refresh renewed the host
+ * but not the flags the page shows beside it.
+ */
+describe("HostDetail — silent refresh", () => {
+    test("shows a key captured while the page was open, and the stored secrets", async () => {
+        patchWithCleanup(rpc, {
+            _rpc(url) {
+                expect(url).toBe("/cloud/get_host");
+                return Promise.resolve({
+                    id: 7,
+                    name: "pool-1",
+                    has_known_hosts_key: true,
+                    has_password: true,
+                    has_key_file: true,
+                    has_traefik_panel_password: true,
+                    password_login_available: false,
+                });
+            },
+        });
+        const comp = Object.create(HostDetail.prototype);
+        comp.props = { host_id: 7 };
+        comp.orm = { call: () => Promise.resolve({ jobs: [], total: 0 }) };
+        comp.state = {
+            host: { id: 7, has_known_hosts_key: false },
+            has_known_hosts_key: false,
+            has_password: false,
+            has_key_file: false,
+            has_traefik_panel_password: false,
+            passwordLoginAvailable: true,
+            jobs: [],
+            jobsTotal: 0,
+        };
+        await comp._silentRefresh();
+        expect(comp.state.host.has_known_hosts_key).toBe(true);
+        expect(comp.state.has_known_hosts_key).toBe(true);
+        expect(comp.state.has_password).toBe(true);
+        expect(comp.state.has_key_file).toBe(true);
+        expect(comp.state.has_traefik_panel_password).toBe(true);
+        expect(comp.state.passwordLoginAvailable).toBe(false);
+    });
+});
+
 describe("HostDetail — Send security logs", () => {
     function make({ collect = true, available = true, saved = false } = {}) {
         const comp = Object.create(HostDetail.prototype);
