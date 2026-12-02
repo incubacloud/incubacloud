@@ -1366,6 +1366,21 @@ STUB
     ! grep -q -- "--force-recreate" "$CALLS" || false
 }
 
+@test "an agent that could not be started again keeps the script it had, so the next pass tries again" {
+    echo "IC_PITR_GATEWAY_ADDR=:8333" > "$DIR/.docker/pitr.env"
+    echo 'echo usage; exit 2' > "$DIR/.walg/pitr_agent.sh"
+    sed -i 's|^    \*"pitr_agent.sh purge "\*)|    *"--force-recreate"*) exit 1 ;;\n&|' "$TMP/bin/docker"
+    run bash "$SCRIPT" base-backup "$DIR" odoo
+    [ "$status" -ne 0 ]
+    [ "$(cat "$DIR/.walg/pitr_agent.sh")" = 'echo usage; exit 2' ]
+    [ ! -e "$DIR/.walg/pitr_agent.sh.previous" ]
+    # The next pass sees a difference again and, the start working, installs.
+    sed -i '/--force-recreate/d' "$TMP/bin/docker"
+    run bash "$SCRIPT" base-backup "$DIR" odoo
+    cmp "$TMP/scripts/pitr_agent.sh" "$DIR/.walg/pitr_agent.sh"
+    [ ! -e "$DIR/.walg/pitr_agent.sh.previous" ]
+}
+
 @test "an instance with no agent installed gets none from a base copy" {
     run bash "$SCRIPT" base-backup "$DIR" odoo
     [ ! -e "$DIR/.walg/pitr_agent.sh" ]
@@ -1384,6 +1399,33 @@ STUB
     # Ended there: nothing more goes through the dead gateway.
     ! grep -q "^rclone mkdir" <(sed -n '/^rclone copy/,$p' "$CALLS") || false
     [ ! -e "$IC_SPOOL/hostkey-bad" ]
+}
+
+@test "a look at the server from a process beside the agent's loop leaves the mark for the loop" {
+    gateway_env
+    touch "$IC_SPOOL/hostkey-bad"
+    s=000000010000000000000001
+    echo "$s" > "$PGDATA/pg_wal/$s"
+    touch "$PGDATA/pg_wal/archive_status/$s.ready"
+    export STUB_WALG_FAIL=wal-push
+    run sh "$AGENT" push
+    grep -q '^rclone lsf --max-depth 1 pitr:' "$CALLS"
+    [ -e "$IC_SPOOL/hostkey-bad" ]
+}
+
+@test "a failed upload whose look ends the agent leaves no copy of the segment behind" {
+    gateway_env
+    s=000000010000000000000001
+    echo "$s" > "$PGDATA/pg_wal/$s"
+    touch "$PGDATA/pg_wal/archive_status/$s.ready"
+    export STUB_WALG_FAIL=wal-push STUB_MARK_AFTER_START=1 TMPDIR="$TMP/work-tmp"
+    mkdir -p "$TMPDIR"
+    # No filestore copy of its own: the look at the server is what ends the agent.
+    date +%s > "$IC_SPOOL/fs-ok"
+    run timeout 10 sh "$AGENT" loop 1 3
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"restarting the gateway"* ]]
+    [ -z "$(ls -A "$TMPDIR")" ]
 }
 
 @test "a gateway that answers reached the server: a mark left from before it goes, and nothing restarts" {
