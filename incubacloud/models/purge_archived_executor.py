@@ -18,7 +18,6 @@ go than a bucket nobody can reach any more.
 """
 import logging
 
-from odoo import _
 from odoo.exceptions import UserError
 
 from . import sftp_dst
@@ -76,6 +75,78 @@ PURGE_ARCHIVED_EXIT_ALREADY_EMPTY = 10
 #: (``backup_purge_archived.sh`` looks for them there).
 SFTP_KEY_NAME = "purge-ssh-key"
 SFTP_KNOWN_HOSTS_NAME = "purge-known_hosts"
+
+
+def sftp_purge_files(backend, inst, dsts, job_path):
+    """Return the files an SFTP purge logs in with, beside its environment.
+
+    The key and the trusted server key, uploaded 0600 in the job's
+    directory under the names ``backup_purge_archived.sh`` looks for
+    (``SFTP_KEY_NAME``, ``SFTP_KNOWN_HOSTS_NAME``) and mounts read-only.
+    Every prefix is checked first: a path off the destination's server,
+    or not one instance's folder, stops the job before the key leaves the
+    panel. A destination that logs in with a password sends the server
+    key only: the password goes in the environment files
+    (``BACKEND_PASSWORD``). Shared by the purge of an archived copy and
+    that of a recovery archive switched off (``incubacloud_pitr``). Its
+    messages in the language of *backend*'s environment (``env._``): a
+    function has no ``self`` for ``_`` to read it from.
+
+    :param backend: the ``cloud.backup.backend``, as the platform
+    :param inst: the ``cloud.instance`` whose prefixes are purged
+    :param list dsts: every prefix the job empties
+    :param job_path: the executor's ``_job_path``, naming a file in the
+        job's directory
+    :return: ``{remote path: content}``, empty for an S3 destination
+    :rtype: dict
+    :raise UserError: when a prefix is not this destination's, the server
+        key was never trusted, or the key or password cannot be read
+    """
+    if backend.backend_type != "sftp":
+        return {}
+    for dst in dsts:
+        try:
+            path = sftp_dst.check_dst(
+                backend.sftp_user, backend.sftp_host, backend.sftp_port, dst,
+            )
+        except sftp_dst.DstError as exc:
+            raise UserError(backend.env._(
+                "%(path)s is not on the server of the backup destination "
+                "%(name)s: nothing was deleted.",
+                path=dst, name=backend.name,
+            )) from exc
+        if not sftp_dst.instance_path(path):
+            raise UserError(backend.env._(
+                "%(path)s is not one instance's folder: nothing was deleted.",
+                path=dst,
+            ))
+    password_login = backend.sftp_auth_method == "password"
+    keys = backend._secrets_for_server(inst)
+    if not keys.sftp_known_hosts:
+        raise UserError(backend.env._(
+            "Confirm the SFTP server's key on the backup destination "
+            "%(name)s: nothing was deleted.",
+            name=backend.name,
+        ))
+    if password_login and not keys.sftp_password:
+        raise UserError(backend.env._(
+            "Enter the SFTP password again on the backup destination "
+            "%(name)s: nothing was deleted.",
+            name=backend.name,
+        ))
+    if not password_login and not keys.sftp_private_key:
+        raise UserError(backend.env._(
+            "The SFTP key of the backup destination %(name)s cannot be "
+            "read. Generate a new one, add it to the server and try again.",
+            name=backend.name,
+        ))
+    files = {
+        job_path(SFTP_KNOWN_HOSTS_NAME): keys.sftp_known_hosts.strip() + "\n",
+    }
+    if not password_login:
+        key = keys.sftp_private_key
+        files[job_path(SFTP_KEY_NAME)] = key if key.endswith("\n") else key + "\n"
+    return files
 
 
 class PurgeArchivedBackupsExecutor(AbstractSSHExecutor):
@@ -242,66 +313,17 @@ class PurgeArchivedBackupsExecutor(AbstractSSHExecutor):
 
         Written beside the environment files, 0600 in the job's directory,
         and mounted read-only by ``backup_purge_archived.sh``, which
-        removes them on its way out. Every prefix is checked first: a
-        path off the destination's server, or not one instance's folder,
-        stops the job before the key leaves the panel. A destination that
-        logs in with a password sends the server key only: the password
-        is in the environment files (``_env_content``).
+        removes them on its way out (:func:`sftp_purge_files`).
 
         :return: ``{remote path: content}``, empty for an S3 destination
         :rtype: dict
-        :raise UserError: when a prefix is not this destination's, the
-            server key was never trusted, or the key or password cannot be
-            read
+        :raise UserError: as :func:`sftp_purge_files`
         """
-        backend = self._inst().effective_backup_backend.sudo()
-        if backend.backend_type != "sftp":
-            return {}
-        for dst in self._dsts():
-            try:
-                path = sftp_dst.check_dst(
-                    backend.sftp_user, backend.sftp_host, backend.sftp_port, dst,
-                )
-            except sftp_dst.DstError as exc:
-                raise UserError(_(
-                    "%(path)s is not on the server of the backup destination "
-                    "%(name)s: nothing was deleted.",
-                    path=dst, name=backend.name,
-                )) from exc
-            if not sftp_dst.instance_path(path):
-                raise UserError(_(
-                    "%(path)s is not one instance's folder: nothing was deleted.",
-                    path=dst,
-                ))
-        password_login = backend.sftp_auth_method == "password"
-        keys = backend._secrets_for_server(self._inst())
-        if not keys.sftp_known_hosts:
-            raise UserError(_(
-                "Confirm the SFTP server's key on the backup destination "
-                "%(name)s: nothing was deleted.",
-                name=backend.name,
-            ))
-        if password_login and not keys.sftp_password:
-            raise UserError(_(
-                "Enter the SFTP password again on the backup destination "
-                "%(name)s: nothing was deleted.",
-                name=backend.name,
-            ))
-        if not password_login and not keys.sftp_private_key:
-            raise UserError(_(
-                "The SFTP key of the backup destination %(name)s cannot be "
-                "read. Generate a new one, add it to the server and try again.",
-                name=backend.name,
-            ))
-        files = {
-            self._job_path(SFTP_KNOWN_HOSTS_NAME): keys.sftp_known_hosts.strip() + "\n",
-        }
-        if not password_login:
-            key = keys.sftp_private_key
-            files[self._job_path(SFTP_KEY_NAME)] = (
-                key if key.endswith("\n") else key + "\n"
-            )
-        return files
+        inst = self._inst()
+        return sftp_purge_files(
+            inst.effective_backup_backend.sudo(), inst, self._dsts(),
+            self._job_path,
+        )
 
     def _refuse_shared_prefix(self):
         """Refuse a prefix whose purge would reach another's copies.
