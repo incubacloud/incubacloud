@@ -370,10 +370,16 @@ archive_now() {
         sleep 1
     done
     [ ! -e "$DIR/.walg/spool/hostkey-bad" ]
-    # What PostgreSQL kept, and a segment more, reach the server.
-    archive_now
     docker compose logs pitr 2>&1 | grep -q "restarting the gateway"
+    # Started again by Docker, the same container, its gateway with the
+    # new key: what PostgreSQL kept, and a segment more, reach the server
+    # (its archiver may be waiting out a minute after its failures).
+    for _ in $(seq 1 60); do
+        [ "$(docker inspect -f '{{.RestartCount}}' "$agent")" -ge 1 ] && break
+        sleep 1
+    done
     [ "$(docker compose ps -q pitr)" = "$agent" ]
+    archive_now || archive_now
 }
 
 @test "a destination that logs in with a password archives too, and only with it" {
