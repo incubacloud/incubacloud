@@ -116,9 +116,9 @@ _DOCKER_CHECK = (
 #: to the request (``detached_step.sh`` answered 78 or 79), as a share of
 #: what a step in the request may take (``attached_step_limit_seconds``,
 #: 0.4 × ``limit_time_real``), 30-nov-2026: one budget
-#: (``IC_APT_WAIT_BUDGET``) for the wait for a running unattended upgrade,
-#: the retries on the lists' lock and every apt run's wait for dpkg's lock,
-#: each taking only what is left of it. Half: 240 s with our production's
+#: (``IC_APT_WAIT_BUDGET``) for the waits for cloud-init and for a running
+#: unattended upgrade, the retries on apt's locks and every apt run's wait
+#: for dpkg's lock, each taking only what is left of it. Half: 240 s with our production's
 #: 1200 s, 180 s with Odoo.sh's 900, so the installs (a few minutes) keep
 #: the other half of the step. An upgrade that holds the lock past it fails
 #: the install with apt's own message, not cut by the request with nothing

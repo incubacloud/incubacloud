@@ -126,8 +126,11 @@ _EQUIVALENT_RECIPES = {
     # 28-nov-2026: the hardening packages' install waits up to 600 s for
     # dpkg's lock instead of apt's 60. It only waits longer: a host it
     # hardened is as one hardened by the new recipe.
-    "8adacaf2c002": frozenset({
-        "261515794a0b", "0b5a14aa18f2", "3ab1139825de",
+    # 30-nov-2026: the ssh socket stops before sshd, so that no login
+    # starts sshd again before the socket restarts. The units end as they
+    # did; only a re-run no longer fails on such a login.
+    "40c2a81e770d": frozenset({
+        "261515794a0b", "0b5a14aa18f2", "3ab1139825de", "8adacaf2c002",
     }),
 }
 
