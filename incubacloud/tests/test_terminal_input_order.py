@@ -86,8 +86,10 @@ class TestTerminalInputOrder(BaseCase):
         # after the wait the server asks for.
         self.assertIn("seq: sent.seq, stream: inputStream", flush)
         self.assertIn("setTimeout(flushInput, retryDelay(err, inputFailures))", flush)
-        # Given up only when the session refuses it, and then said.
-        self.assertIn("'Input refused: '", flush)
+        # Given up only when the session refuses it, and then said, in
+        # the user's language: the page hands the script its texts.
+        self.assertIn("say('input_refused_why', lostBytes, result.error)", flush)
+        self.assertIn("say('input_refused', lostBytes)", flush)
 
     def test_an_http_error_is_a_failure_with_its_retry_after(self):
         rpc = self._function("rpc")
