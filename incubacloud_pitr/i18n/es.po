@@ -69,7 +69,7 @@ msgstr "5 minutos"
 #. odoo-javascript
 #: code:addons/incubacloud_pitr/static/src/components/pitr_panel/pitr_panel.xml:0
 msgid ": the archive checks it as the backups do."
-msgstr ": el archivo la comprueba como lo hacen las copias."
+msgstr ": el archivado la comprueba como lo hacen las copias."
 
 #. module: incubacloud_pitr
 #. odoo-python
@@ -921,3 +921,27 @@ msgstr ""
 "Después, sus módulos se actualizan al código que la instancia ejecuta ahora."
 " Para deshacer un despliegue, revierta primero su código, o su migración "
 "volverá a ejecutarse."
+
+#. module: incubacloud_pitr
+#. odoo-javascript
+#: code:addons/incubacloud_pitr/static/src/components/pitr_panel/pitr_format.js:0
+msgid "just now"
+msgstr "justo ahora"
+
+#. module: incubacloud_pitr
+#. odoo-javascript
+#: code:addons/incubacloud_pitr/static/src/components/pitr_panel/pitr_format.js:0
+msgid "%s min ago"
+msgstr "hace %s min"
+
+#. module: incubacloud_pitr
+#. odoo-javascript
+#: code:addons/incubacloud_pitr/static/src/components/pitr_panel/pitr_format.js:0
+msgid "%s h ago"
+msgstr "hace %s h"
+
+#. module: incubacloud_pitr
+#. odoo-javascript
+#: code:addons/incubacloud_pitr/static/src/components/pitr_panel/pitr_format.js:0
+msgid "%s d ago"
+msgstr "hace %s d"
