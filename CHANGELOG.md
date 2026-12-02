@@ -123,11 +123,12 @@ rebuild, as before.
   instant copy says that Docker's free space fell under the reserve during
   the test, not what made it fall.
 - The Check's alerts for a host that is not Linux, short of disk or short of
-  deployment tools are written in the language of the user who ran it when
-  the Check starts at once, not in English for everyone; a Check that waited
-  in the queue writes them in English. The host's causes read the missing tools from
-  the alert's payload, not from its text; an alert raised before this
-  update names none until the next Check.
+  deployment tools are written in the language of the user who ran it, not
+  in English for everyone, also when the Check waited in its queue: a job
+  runs in the language of its creator, not of the cron that dispatched it.
+  The host's causes read the missing tools from the alert's payload, not
+  from its text; an alert raised before this update names none until the
+  next Check.
 - Dismiss all leaves the orphan VM alerts (`vps_orphan_vm`), which only a
   manager closes, one by one. The Dismiss all dialog and button, the
   assistant's card and the MCP tool's description say so, and closing one
