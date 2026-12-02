@@ -282,7 +282,7 @@ class CloudInstance(models.Model):
 
         An S3 destination with a bucket can. An SFTP one can once the
         agent can log in the way the backups do and check the server it
-        reaches (``plan-93-pitr-sftp.md``): the instance backs up there
+        reaches: the instance backs up there
         (``_backup_sftp_backend``: its build ships ``.docker/backup-ssh``,
         which the agent mounts), the server's key is trusted, and the
         destination has its key pair, or the password it logs in with.
@@ -732,7 +732,7 @@ class CloudInstance(models.Model):
         for the backups (``sftp_dst.SSH_DIR``): the trusted server key and,
         for a destination that logs in with one, the key. No memory limit:
         its gateway and wal-g take up to about 300 MB during a base copy or
-        a restore (S0, ``plan-93-pitr-sftp.md`` §10b.4).
+        a restore (S0).
 
         :rtype: dict
         """
@@ -957,7 +957,7 @@ class CloudInstance(models.Model):
         return lines
 
     def _pitr_env_sftp(self, backend, keys, key):
-        """``pitr.env``'s lines for an SFTP destination (``plan-93-pitr-sftp.md``).
+        """``pitr.env``'s lines for an SFTP destination.
 
         wal-g never opens an SSH connection (its SSH storage does not check
         the server's key): it talks S3 to the agent's gateway, ``rclone

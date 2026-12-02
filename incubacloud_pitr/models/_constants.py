@@ -49,8 +49,7 @@ WALG_SHA256 = {
 #: the gateway (``rclone serve s3``), which needs 1.75.2 at least (multipart
 #: parts streamed, not held in memory; an upload cut short no longer
 #: deletes the object it replaced; three security fixes of ``serve s3``).
-#: 1.76.0 passed the nine points of the S0 test, wal-g included, on 2-dec-2026
-#: (``plan-93-pitr-sftp.md`` §10b).
+#: 1.76.0 passed the nine points of the S0 test, wal-g included, on 2-dec-2026.
 RCLONE_IMAGE = (
     "rclone/rclone:1.76.0@sha256:"
     "7cbeec24a44f206067597c0368be4de90ae19a64d5113c7d1938bd737a81e466"
@@ -70,7 +69,7 @@ AGENT_SERVICE = "pitr"
 #: The database's data directory, as the db image and the agent see it.
 PGDATA = "/var/lib/postgresql/data"
 
-# ── An SFTP destination (``plan-93-pitr-sftp.md``, values of 2-dec-2026) ──
+# ── An SFTP destination (values of 2-dec-2026) ──
 #
 # wal-g's own SSH storage never checks the server's key
 # (``InsecureIgnoreHostKey`` in v3.0.9 and v3.0.10), so wal-g never opens
