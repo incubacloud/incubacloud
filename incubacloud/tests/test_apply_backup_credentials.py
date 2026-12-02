@@ -1,6 +1,6 @@
 """A destination's new keys reach the servers without a rebuild.
 
-A managed destination's keys are revoked when its tenant does not pay and
+A managed destination's keys are revoked when its owner does not pay and
 minted again when it does; ``backup.env`` was only written by a deploy or
 a rebuild, so the backups kept failing with the revoked keys, and so did
 the purge of a delete (1-dec-2026). ``apply_backup_credentials`` writes
@@ -156,8 +156,7 @@ class TestApplyBackupCredentialsSteps(_CredentialsCase):
             self._executor().get_commands()
 
     def test_a_rebuild_left_unapplied_fails_with_its_reason(self):
-        ex = self._executor()
-        errors = ex.parse_results({
+        errors = self._executor().parse_results({
             APPLY_LABEL: {"stdout": "", "exit_status": COMPOSE_OP_EXIT_UNAPPLIED},
         })
         self.assertEqual(len(errors), 1)

@@ -2,7 +2,7 @@
 
 The keys of a destination reached an instance's server only with a deploy
 or a rebuild (``backup.env``, and ``pitr.env`` with continuous recovery).
-A managed destination's keys are revoked when its tenant does not pay and
+A managed destination's keys are revoked when its owner does not pay and
 minted again when it does: until the next build the backups kept failing
 with the revoked ones, and so did the purge of a delete (1-dec-2026).
 
