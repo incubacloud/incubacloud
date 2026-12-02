@@ -178,6 +178,17 @@ describe("assistant_format", () => {
             const parts = formatText("**<b>x</b>**");
             expect(parts).toEqual([{ text: "<b>x</b>", bold: true }]);
         });
+        test("code spans keep their asterisks, and a bold link to an unknown host is no link", () => {
+            const text = (source) => formatText(source).map((part) => part.text).join("");
+            expect(formatText("run `**x**` now").filter((part) => part.bold).length).toBe(0);
+            expect(text("run `**x**` now")).toBe("run `**x**` now");
+            const globs = "use `src/**/*.js and lib/**/*.py` here";
+            expect(formatText(globs).filter((part) => part.bold).length).toBe(0);
+            expect(text(globs)).toBe(globs);
+            expect(formatText("**https://evil.com/x**")).toEqual([
+                { text: "https://evil.com/x", bold: true },
+            ]);
+        });
         test("only known hosts are links: any other address stays text", () => {
             const hosts = [...LINK_HOSTS, "apps.acme.test"];
             const parts = linkify(
