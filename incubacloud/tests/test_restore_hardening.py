@@ -204,7 +204,9 @@ class RestoreFixture:
         })
         self.project = self.env["cloud.project"].create({"name": f"hardening-{slug}"})
         self.instance = self.env["cloud.instance"].create({
-            "name": f"hardening-inst-{slug}",
+            # Short enough that its database host, after the project's
+            # folder, fits a DNS label (``_db_host_label``).
+            "name": f"inst-{slug}",
             "project_id": self.project.id,
             "host_id": self.host.id,
             "odoo_version": "19.0",

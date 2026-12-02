@@ -308,10 +308,10 @@ ic_compose_services() {
 # containers, networks and volumes: an ``up`` from the second adopts the
 # first's database volume, and a ``down --volumes`` from it removes that
 # volume. The panel names each project, and two of its names can meet
-# (2-dec-2026: a tenant panel's project ``acme-acme``, named before the
-# slug pinned it, and a new tenant whose slug is ``acme-acme``; core's
-# ``<folder>-<instance>`` of ``a-b``/``c`` and ``a``/``b-c``). So a job
-# that brings a project up first asks whose its containers are.
+# (2-dec-2026: ``<folder>-<instance>`` of ``a-b``/``c`` and ``a``/``b-c``,
+# or a name a module on top pins for one instance and another instance's
+# derived one). So a job that brings a project up first asks whose its
+# containers are.
 
 # Print the working directories of the containers of compose project
 # <project>, running or not, one-offs included, that are not <dir>, one
