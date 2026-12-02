@@ -374,20 +374,36 @@ class CloudHostKnownKey(models.Model):
         help="The last sign-in with it the security events' check read.",
     )
 
-    _fingerprint_active_uniq = models.UniqueIndex(
-        "(host_id, fingerprint) WHERE active",
-        "This key is already known on this server.",
-    )
-    _name_active_uniq = models.UniqueIndex(
-        "(host_id, lower(name)) WHERE active",
-        "Another known key of this server has that name.",
-    )
+    #: An active key is known once per server, by fingerprint and by
+    #: name, whatever its case.
+    def init(self):
+        """Create the unique indexes on the active keys' fingerprint and name.
+
+        Odoo 19 declares them with ``models.UniqueIndex``; Odoo 18 has no
+        such declaration, so the indexes are created here, under the names
+        Odoo 19 gives them.
+        """
+        super().init()
+        self.env.cr.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS "
+            "cloud_host_known_key_fingerprint_active_uniq "
+            "ON cloud_host_known_key (host_id, fingerprint) WHERE active"
+        )
+        self.env.cr.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS "
+            "cloud_host_known_key_name_active_uniq "
+            "ON cloud_host_known_key (host_id, lower(name)) WHERE active"
+        )
+
     # An archived key always says since when: one without would be read
     # as covering nothing, never as covering for ever.
-    _removed_dated = models.Constraint(
-        "CHECK (active OR removed_at IS NOT NULL)",
-        "A removed key says when it was removed.",
-    )
+    _sql_constraints = [
+        (
+            "removed_dated",
+            "CHECK (active OR removed_at IS NOT NULL)",
+            "A removed key says when it was removed.",
+        ),
+    ]
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -588,7 +604,7 @@ class CloudHostKnownKey(models.Model):
             # wrote first: a key nobody was told of is not added.
             raise UserError(_("The key was not added: its alert could not be raised."))
         Notice = self.env["cloud.session.notice"].sudo()
-        managers = self.env.ref("incubacloud.group_cloud_manager").sudo().all_user_ids
+        managers = self.env.ref("incubacloud.group_cloud_manager").sudo().users
         recipients = (managers | Notice._session_notice_holders() | actor).filtered(
             lambda user: user.active and not user.share,
         )

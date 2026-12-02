@@ -28751,8 +28751,7 @@ msgid "Another known key of this server has that name."
 msgstr "Otra clave conocida de este servidor tiene ese nombre."
 
 #. module: incubacloud
-#. odoo-python
-#: code:addons/incubacloud/models/cloud_host_known_key.py:0
+#: model:ir.model.constraint,message:incubacloud.constraint_cloud_host_known_key_removed_dated
 msgid "A removed key says when it was removed."
 msgstr "Una clave retirada indica cuándo se retiró."
 
