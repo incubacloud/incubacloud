@@ -6,6 +6,495 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.239] — unreleased
+
+A restore, and the download a clone, a refresh or a move restores, land
+their archive on the instances' disk, not in `/tmp`, and a download refuses
+what the disk cannot take, saying why. An upload door takes one file, its
+share of the server's disk, and the Import dialog says in your language
+what stopped one. The agents' MCP address is `/cloud/mcp`; `/mcp` still
+answers the agents connected to it, and gives way to another MCP server
+module of the same Odoo.
+
+The update adds two columns to the upload doors, `notice` and
+`key_removed`, empty. Its data migration, 1.0.239's `end-close-open-doors`,
+closes the upload doors open while the panel updates, saying so in the
+Import dialog.
+
+### Fixed
+
+- **A restore, and the download a clone, a refresh or a move restores,
+  land their archive on the instances' disk, not in `/tmp`.** Debian 13
+  and Ubuntu 26.04 (Ubuntu since 24.10) mount `/tmp` as a tmpfs of half
+  the memory, the base image of new servers too: 1.9 GiB on a server of
+  4 GB. Every restore staged its archive there, so an upload door took at
+  most 0.9 GiB, a link or a file copied to the server not much more, and
+  an archive of 2.7 GiB could be restored by no path with 57 GiB free on
+  the disk of the instances; a clone to staging, a refresh from
+  production and a move dumped production there and handed it over there
+  too. Now in `/var/tmp`, on disk, which on the usual server is the disk
+  Docker keeps the instances on: the doors' directories, the path *a file
+  already on the server* is read from (now
+  `/var/tmp/incubacloud-restore-<instance id>.zip`), the restore's own
+  working directory, the backup download's (its dump, what the backup
+  store gives back, the archive) and the handoff a clone, a refresh or a
+  move restores from, and the working directories of the neutralized
+  download and of the export. A download measures what it is about to
+  write, the database and its files, or what the store gave back, and
+  refuses, writing nothing and saying why, when that and its copies would
+  leave less than 5 GiB free where it lands or on Docker's disk: the job
+  fails with the step's own words, how much it needs and how much the
+  server has, which the dialogs and the agents show, not with its exit
+  status. A full backup is packaged with one copy fewer. A restore still
+  measures where the archive lands and Docker's disk, each for what it
+  holds, each keeping the 5 GiB reserve where they are two disks, and the
+  messages name `/var/tmp`: the same server now takes an archive of 13 GiB
+  through a door. The day's sweep removes what a dead worker, a door or a
+  handoff left in `/var/tmp`, three days on for the first two and one for
+  a handoff, since a reboot no longer does, and still what releases before
+  this one left in `/tmp`. `/tmp` itself is left as the server has it.
+- **An upload door takes one file, its share of the server's disk.** Its
+  key took any number of files, each up to the door's limit, and several
+  doors of one server each counted the same free disk: until the watch
+  came round, five minutes later, they could fill the disk every instance
+  of the server writes to. A door now takes `restore.zip` alone, sent with
+  `rsync -P --inplace` as the dialog shows it, with `-v`, `-t` or `-z` if
+  you add them: its key's command refuses, before anything is written,
+  another name, `-a`, `-r` and the other options that write more than one
+  file, and `-X`, `-A`, `-D`, `-o`, `-g` and `-p`, which write what the
+  door's limit does not count or keep an owner, a group and a mode; and
+  rsync itself refuses a second file, also from a session held open while
+  a restore takes the archive, which now leaves an empty `restore.zip` in
+  its place rather than the name free. Its limit is what the disks can
+  restore less what the server's other doors may still receive, measured
+  one door at a time, and it bounds all the door holds. A door closed in
+  the panel still counts, and is watched, until the job that removes its
+  key from the server has done so, and removing a key ends the sessions
+  it still has open. The job that opens a door waits two and a half
+  minutes at most for another door of its server being measured. The
+  watch stays as a second line. The Import dialog and
+  `grant_restore_upload` say so; the doors open while the panel updates
+  are closed, and the dialog says to ask for another key.
+- **The Import dialog says why a door did not open, in your language.**
+  What stopped it, a root of another account to remove with `sudo rm -rf`
+  or an `rrsync` to install, rather than a pointer to the job's log; that
+  and the reasons a check offers nothing are written in the language of
+  whoever opened the door.
+- **Another MCP server module in the same Odoo no longer meets the panel on
+  `/mcp`.** Odoo puts two routes with one URL in its map in the
+  alphabetical order of their modules, without a word, and the first one
+  answers: the panel took every call to `/mcp` and to the root RFC 9728
+  document, and the other module's agents were told their user had no role
+  on the panel (or, with another name, the other module would have taken
+  the panel's). The agents' endpoint now answers at `/cloud/mcp`, with its
+  document at `/.well-known/oauth-protected-resource/cloud/mcp`, and every
+  self-hosted panel gives that address, also one installed before, whose
+  stored `…/mcp` is left as it is. `/mcp`,
+  `/.well-known/oauth-protected-resource/mcp` and the root document stay as
+  aliases for the agents connected to `/mcp` while no other installed module
+  declares any of them; once one does, all three leave the routing map and
+  a warning names that module, again on every load of the registry
+  (`incubacloud_mcp/models/ir_http.py`). A token is accepted for either
+  address on the panel's own origin, `…/cloud/mcp` or `…/mcp`, so an agent
+  keeps its connection whichever address it connected to, also after
+  another module is removed. Each document names the URL of its own path,
+  and the root one `…/mcp`, which the clients that call `/mcp` check it
+  against (RFC 9728, §3.3); the 401 names the document of the path called.
+  A panel whose MCP address another panel sets gives it as set, `…/mcp`
+  included. *Connect an agent* and **Settings → Agents (MCP)** name the
+  other module and say that agents still on `/mcp` have to switch to
+  `/cloud/mcp`, or, where the address is a path of the panel's proxy, that
+  the proxy has to forward it to `/cloud/mcp`.
+- **A server's agents keep sending metrics to the central after its
+  account list changes.** A sync of the accounts restarted vmauth, and the
+  central's routers on its host's Traefik live on vmauth's labels: a sync
+  that ran while a server's agents reconnected left them a connection with
+  the proxy's default TLS options, and from Traefik v2.11.47 every later
+  request on it was answered *421 Misdirected Request*, so that server
+  sent no metrics again. vmauth now loads the list in place, through its
+  own reload address on the central's bridge, from its configuration
+  directory, which the compose file mounts instead of the file; every
+  deployment and sync reloads it and fails, saying why, unless vmauth's
+  own metrics show a successful load after the reload. When vmauth's
+  container is new or restarted, the panel that deploys the central applies
+  its servers' agents again and each restarts vmagent once, which also
+  frees that panel's servers already stranded; a managed panel's servers
+  are not restarted this way.
+  The update deploys the central once more (`CENTRAL_REVISION` 5), which
+  recreates vmauth with the new mount; until it has run, an account sync
+  fails and asks for that deployment.
+- **Export for Development works on a server started from a minimal
+  Debian 13 image.** The export copies the instance with `rsync`, which
+  such an image does not ship and Full Setup did not install, so the copy
+  failed at its first step. Full Setup installs it now, as it does `zip`
+  and `cron`; a server set up before gets it from a Full Setup run again.
+- **An SFTP destination's key is the one its backups check.** The panel
+  read the server's key in asyncssh's order, RSA first, while the backups'
+  paramiko 4 asks first for the trusted line's type: an `ssh-rsa` line on
+  a server with OpenSSH 8.8 or later, which no longer offers `ssh-rsa`,
+  got its Ed25519 key, and every backup failed with "Host key for server
+  … does not match". The destination's key is now read in paramiko's
+  order (Ed25519, ECDSA, then RSA). A destination that trusts an RSA key
+  the server still presents gets an alert asking to read and trust the
+  server's other key and rebuild its instances, not the changed-key one;
+  another RSA key is still a changed key. The hosts' keys keep asyncssh's
+  order, the one OpenSSH and asyncssh check them in.
+- **A notice with a long word stays on the screen.** A key's SHA256
+  fingerprint, as an SFTP destination's changed-key notice gives it, did
+  not break: the notice grew past the right edge of the window and its
+  close button with it. A word longer than the line now breaks.
+- **Reading a server's key no longer stops on a client key the panel
+  cannot read.** asyncssh loaded `~/.ssh`'s keys before the key exchange,
+  and the empty `id_rsa` a Doodba project ships stopped it with "Invalid
+  private key": **Read the server key** on an SFTP destination only showed
+  "Could not read the server's key." in a managed panel. Reading a key,
+  for SFTP destinations and hosts, loads no client key and no agent now,
+  and a key asyncssh cannot import is told on the destination's page.
+
+### Documentation
+
+- RB-19 says where a restore lands its archive, what an upload door takes
+  and how its share of the server's disk is set.
+
+### Migration
+
+- 1.0.239's `end-close-open-doors` closes every upload door open while the
+  panel updates, as its revocation does, and the Import dialog says to ask
+  for another key; one savepoint, and a failure is logged without breaking
+  the update: the doors then close at their deadline.
+
+## [1.0.238] — unreleased
+
+A server keeps the SSH keys its Administrators sign in with as known keys:
+their sign-ins are listed and raise no alert, and each key added raises a
+critical alert of its own. Monitoring's Fleet view reads the panel's own
+servers alone, and the central serves no cross-account read. A conflict
+answered before 1.0.220 no longer holds its instance's queue. The GitHub
+App can be created under an organization, chosen on the setup page. A
+database that lost the panel's cron bot updates again. Continuous recovery
+works on S3 destinations that sign for a region of their own. An SFTP
+backup destination can log in with a password. A shell test no longer
+depends on the clock, a short request time limit keeps most of its time for
+the playbook, and the Ansible launcher's CI job installs what
+`requirements.txt` pins.
+
+The update adds the table `cloud_host_known_key`, empty, the column
+`owner_type` to the GitHub App, empty on an App there is, the column
+`s3_region` to `cloud_backup_backend`, empty, and two more to the backup
+destinations, `sftp_auth_method`, set to `key` on every one, and
+`sftp_password`. Its data migration, 1.0.238's `end-stale-holds`, closes
+the failures a conflict answered before 1.0.220 left holding an instance's
+queue, and cancels what waited behind them; the cron bot's end-migration
+recreates the bot only when it is missing.
+
+### Added
+
+- **Known SSH keys of a server.** In **Metrics → Security**, an
+  Administrator adds a key the team signs in with (the line of its `.pub`
+  file, the line `ssh-keygen -lf` prints, or its SHA256 fingerprint; only
+  the fingerprint is kept and a private key is refused), with a name and,
+  optionally, the addresses it may sign in from. A sign-in with it, from
+  the moment it was added until it is removed, is listed as *known key:
+  <name>* and raises no `security_ssh_login_foreign`; from outside its
+  addresses it raises that alert naming the key. The panel's own key, and
+  the one it replaced, cannot be added. Each addition is audited, raises
+  the critical alert `security_known_key_added` (one per key, left open
+  when the key is removed) and emails every Administrator and the
+  account's holder, with no daily quota. Keys are added and removed only
+  by the server's routes (an Administrator's session: no API key, no
+  agent), never edited but for their name, and a removed key stays listed
+  and never comes back; a server keeps 20 active keys at most, and the
+  alert says whether a key is limited to some addresses, never which. A
+  list that cannot be read alerts as if no key were known. A known key
+  covers the sign-in alone: `sudo` and
+  the changes to watched files of its session alert as before. Developers
+  see the list without its addresses. Where security logs are not
+  available, there is no list.
+
+- **A server's Access tab.** For whoever manages servers, beside Audit
+  Logs: the account, address and port the panel signs in with, the
+  fingerprint of the panel's key and of the server's host key, the last ten
+  SSH sign-ins of seven days from the server's security logs, each told as
+  the panel's or another's (`/cloud/host/access`, reading the Security
+  view's table), and what deleting the server from the panel takes off it.
+  A read of the sign-ins that fails reaches the browser as an error alone,
+  which the tab words itself; what went wrong goes to the server's log.
+  Documented in `docs/user/docs/hosts/access.md`.
+
+- **The GitHub App under an organization.** The setup page asks where
+  GitHub creates the App: *My account*, as before, or *An organization*,
+  named as in its GitHub URL. The name must be a GitHub login (letters,
+  digits and single hyphens, neither first nor last, at most 39
+  characters); anything else is refused on the page, and nothing but the
+  organization's segment of
+  `https://github.com/organizations/<name>/settings/apps/new` comes from
+  it. GitHub creates the App there only for an owner or App manager of the
+  organization. The page's form comes back to the panel, which then sends
+  the manifest on to GitHub; the state is signed as before. Settings →
+  GitHub says whom the App belongs to, a GitHub account or an organization,
+  kept from the callback in `owner_type`.
+
+- **An SFTP destination can log in with a password.** For a server that
+  accepts no key, the destination's **Authentication** is **Key
+  (recommended)** or **Password**. The password is encrypted, readable by
+  the panel's managers only and never sent back to the page; the server's
+  key is read and trusted as with a key, and still required. The panel's
+  connection test, usage measure and backup listing log in with it; the
+  backups, the restores and the purges get it as `BACKEND_PASSWORD`, the
+  variable duplicity 3.0.5.1 logs in with (its paramiko backend's
+  `get_password`), in `backup.env` and in the archived purge's environment
+  file, and the instances' `~/.ssh` holds the trusted server key and a
+  config without an identity. A password has at least 8 characters, so the
+  agents' scrubber always masks it, and may not hold what compose reads as
+  more than a value (quotes, backquotes, `$`, `\`, `#`, a space at either
+  end). Switching between a key and a password deletes the other secret,
+  generating a new key pair when going back to a key, removes the old key
+  from the hosts on the next build, and leaves the instances on the
+  destination with changes to apply; through the MCP, the switch waits for
+  the user's approval. The instances' configuration snapshot, which project
+  members read, keeps of the password only an HMAC keyed by the database's
+  `database.secret`: it changes when the password does, not when the same
+  one is saved again. A neutralized copy of the database keeps no password,
+  as it keeps no private key.
+
+### Changed
+
+- **A GitLab token that git can use but whose permissions GitLab will not
+  describe says so as a notice, not as an error.** A fine-grained token
+  cannot read its own data, so GitLab answers 403 when the panel asks what
+  the token is. Test connection, when git works, and saving the token now
+  show an informational notice (*GitLab does not let the panel read this
+  token's permissions (fine-grained tokens do not allow it). To deploy, it
+  is enough that git works.*) instead of the red *did not answer about the
+  token (forbidden)*. The scopes stay unread and the token is still taken
+  as one that can write; the API line is unchanged. A git read that fails,
+  or an answer of another kind (401, unreachable, a server error), shows
+  the error as before.
+
+- **A backup destination's retention owner says who deletes old backups.**
+  Under Advanced, the field reads *Who deletes old backups*, with the note
+  *Backups older than the retention period are deleted by this.* and the
+  options *The backup service (Duplicity)*, *A lifecycle rule on the
+  bucket* and *Nobody: keep everything*, in the form and in the model's
+  selection alike, and in the alert of an unconfirmed retention and the
+  refusal of a lifecycle rule on an SFTP server. The values (`cron`, `lifecycle`,
+  `none`) and the behaviour are the same. The Spanish says *Quién borra las
+  copias antiguas*.
+
+### Fixed
+
+- **Every line of Monitoring's Load per core names its server.** The
+  fleet's load is the 15-minute load divided by the cores, matched on the
+  account and the server's id, and a division matched on some labels keeps
+  only those: the lines reached the legend without the server's name, as
+  a dash or as an account alone. The division keeps it now
+  (`group_left`), and the board names each server as the panel names it
+  when the reader can open it, by the name its agents report otherwise,
+  and as *Server <id>* without one, so a legend never has an unnamed line
+  and a renamed server reads by its new name at once.
+- **A server's charts and table name an instance with its project.**
+  *CPU per instance*, *Memory per instance*, the other charts by instance
+  and the *Right now* table of a server's board took the instance's own
+  name, which repeats from one project to the next (`prod`) and says
+  nothing where instances are named by a code. They read
+  `project/instance`, as the job history does
+  (`cloud.instance._metrics_label`), for the instances the reader can
+  open; any other keeps the name its agents report. The server's
+  diagnosis names the instance to look at the same way. A legend entry
+  wider than its chart, as such a name can be on a phone, keeps its two
+  ends around an ellipsis instead of being cut at the chart's edge
+  (`fitLabel`); the tooltip keeps the whole name.
+- **The boards of Monitoring leave no empty column on a wide screen.**
+  Where three cards fit in a row, the fleet's fourth chart stood alone
+  with *Are the servers reporting?* in a section of its own below, and a
+  server's *Load per core* and *Waiting for resources* left the third
+  column empty over a full-width *Memory in use*. *Are the servers
+  reporting?* is now a card of the fleet's charts, on the row the fourth
+  leaves; a server's load, waiting and memory share a row; its two charts
+  by instance and its two of traffic take half the width each, and its
+  four of disk make two rows of two. A narrower screen shows them in two
+  columns, a phone in one, as before.
+
+- **A conflict answered before 1.0.220 no longer holds its instance's
+  queue.** Until 1.0.220 closing a `pip_conflict` or `addon_conflict` left
+  open the `job_failed` of the job that failed on it, and that alert held
+  the instance's queue: what was asked for behind it never started (a
+  rebuild and a listing of backups waited a week on a panel).
+  1.0.220 closed both from then on; the update closes the failures left
+  so, and cancels what waited behind them with a note to ask for it again
+  (`cloud.job._close_stale_conflict_holds_on`). What passes the hold (a
+  delete, a move's rollback, the retry, a push's rebuild that supersedes
+  it), the heads of the queue and a queue another failure still holds are
+  left alone. A failure raised after its conflict was closed, by the run
+  that resolving it started again, is the job's own and is not touched.
+  What waited behind a chain cancelled so, in a queue where that chain
+  came first and no failure of its own holds, is cancelled too. A failure
+  whose conflict alert was deleted after its 60 days counts when its
+  message is the pre-flight's and no conflict is open on its instance.
+
+- **A host card with a long name wraps it instead of pushing its status
+  badge out of the card.** On the hosts list, a name with no spaces (a
+  host called after its full domain) could not break, so the card's head
+  grew wider than the card and the badge stuck out past its right edge,
+  at any screen width. The whole name now wraps onto more lines, the badge
+  keeps its size at the top right of the card, and an address or a region
+  with no spaces on the line below breaks the same way.
+
+- **A long name with no spaces no longer pushes a badge or a button out of
+  its place on three more screens.** On the backup destinations list the
+  name wraps and the type badge keeps its size at the top right of the
+  card, as on the hosts list. In the whitelist tab of a host and of an
+  instance a long hostname wraps and the remove button stays at the end
+  of its row. In the archived instances tab of a project a long instance
+  name, or the host it came from, wraps inside its row instead of running
+  past it on a narrow screen.
+
+- **A user with no IncubaCloud role does not see the Cloud app.** Any
+  internal user had the Cloud app in the menu and could open `/cloud`,
+  where the page then said «Could not load the projects» with Odoo's
+  access error. The menu is now for Stakeholders up (every role implies
+  Stakeholder), and `/cloud`, every address of the panel under it, a
+  job's log page (`/cloud/log/<id>`) and its download answer 404 to an
+  internal user with no role, as they did to a portal user; the log page
+  and its download no longer tell such a user, by a 403, that a job
+  exists. Signing in, such a user lands on Odoo's first app instead of
+  the panel. The other pages under `/cloud` already asked for a higher
+  role before reading anything.
+
+- **Updating the module on a database without the cron bot.** During an
+  update the module's post-migrations run before the modules loaded after
+  it, such as `account` and `purchase_stock`: their required columns on
+  partners and users are in the database, their fields not yet in the
+  registry. A post-migration that had to create the missing bot left those
+  columns empty, failed on their NOT NULL constraint and stopped the whole
+  update. While the registry is still loading, the bot is now created in a
+  savepoint; when the database refuses it, a warning says so and the update
+  goes on. Once every module is loaded, an end-migration that runs on every
+  version change creates it and gives it the crons of the panel's modules
+  still owned by uid 1; it logs an error instead of failing. Meanwhile
+  those crons keep running as uid 1. The assignment of crons to the bot
+  does nothing without a bot and leaves a cron that is running at that
+  moment on its user, with a warning, instead of failing on its locked
+  row. An archived bot is found by its login.
+
+- **Continuous recovery signs with the destination's region.** wal-g and
+  rclone signed every request with `auto` behind an endpoint and with
+  `us-east-1` without one, and providers such as OVH, Scaleway, or AWS
+  outside `us-east-1` refused them (*400 AuthorizationHeaderMalformed*):
+  continuous recovery could not archive there, while the nightly backups,
+  through boto3, worked. An S3 destination now has a **Region**, in its
+  Storage tab, that `pitr.env` gives wal-g (`AWS_REGION`) and rclone, and
+  that `backup.env`, the purges' environments (`AWS_DEFAULT_REGION`), the
+  connection test, the usage measures and the backup listing's sizes sign
+  with. Empty, everything signs as before, so Cloudflare R2 keeps `auto`.
+  An instance imported from a server takes the region of its
+  `backup.env`.
+- **A flaky shell test no longer depends on the clock.** The test of
+  `rebuild.bats` that expects the message of a copy killed by the kernel
+  («after 0 min») failed now and then on a loaded runner: the script counts
+  the copy's minutes from bash's `SECONDS`, which ticks whole seconds, so a
+  stub that returned at once could cross a tick and the message said
+  «after 1 min». The copy stubs now freeze the clock (`BASH_ENV` unsets
+  `SECONDS` and sets it to 0, a plain variable), so the elapsed time is
+  0 s on any machine, and the test asserts the same message as before.
+- **A short request time limit keeps most of its time for the playbook.** A
+  playbook stops a minute before what its request has left of
+  `limit_time_real`, which on Odoo's default of 120 s took half the time;
+  the margin is now a minute or a quarter of the limit, whichever is less
+  (18-nov-2026: the closing hooks need seconds), so a 120 s limit leaves the
+  playbook 90 s, and a 240 s or longer limit still keeps the minute.
+- **The Ansible launcher's CI job installs what `requirements.txt` pins.**
+  The `ansible-noshm` job installed literal versions, so bumping
+  `requirements.txt` alone left it green on the old ones; it now installs
+  the two pins from `requirements.txt`, and its tests assert that the
+  installed versions are those pins. Its comments, this changelog and
+  `docs/architecture.md` say that the job simulates a read-only `/dev/shm`
+  with a `sitecustomize` and does not mount one. The launcher's docstrings
+  state what it does not cover: a signal handler that raises while a lock
+  is taken can lose its byte (the playbook's time limit bounds it), and a
+  module run on the panel itself starts in an interpreter it does not patch.
+- **An update of the module no longer runs the nightly Docker prune.** Its
+  scheduled action declared its first run, 1 January 2025 at 03:00, and
+  every update wrote that date again: being past, the prune was queued on
+  every server within the minute after each update. The date is now
+  written only when the module is installed (`noupdate`), and so is the
+  first run of the daily notification digest, which an update moved to the
+  next day's 07:00, skipping that day's digest when it came before 07:00.
+  A change to either scheduled action now reaches existing databases by a
+  migration.
+- **The nightly Docker prune skips a server that Full Setup has not set
+  up.** A server added but not set up yet has no Docker: its prune failed
+  on the missing `docker` and raised an alert every night. The prune is
+  queued only on the servers whose Full Setup ended, as the monitoring
+  agents are.
+- **Four test classes pass on a copy of a panel's database.** The tests
+  of known keys and of the Access tab's route created their users while
+  core loaded alone, where a database with `account` installed refuses a
+  partner without `autopost_bills`: they now run once every module is
+  loaded. The test of the admin password check's cron reads that it is
+  active from the module's data, as a copy pauses its crons; the test of
+  a shared backup path's alert counts only the alerts of its own paths.
+
+### Security
+
+- **Monitoring's Fleet view is the panel's own servers, on every panel.**
+  The panel that deployed the central holds the central's operator
+  credential, which reads every account, and its Fleet view read with
+  it: the figures counted, and the charts and *Are the servers
+  reporting?* named, the servers of every other panel that writes to
+  that central, each with its account. A panel's fleet is the servers it
+  manages, and no panel lists or charts another account's. The board is
+  now read with the panel's own account alone, as a server's and an
+  instance's boards are, so the central filters it; should a gateway
+  that does not filter answer a series of another account, it is dropped
+  before the answer is built (`cloud.host._fleet_own_servers`), and the
+  answer carries no account at all. `/cloud/fleet/resource_series` has no
+  `scope` any more, and the heading always reads *Your servers*. The
+  Security figures of that view count the panel's own servers too. The
+  operator credential stays what deletes series; nothing in the panel
+  reads with it.
+
+- **The central has no cross-account read any more.** Its gateway served
+  the operator's `/admin-r/` (the accounts' `query` and `query_range` and
+  `/health`) to the panel's address under the public name and the single
+  name. Nothing read it since the Fleet view above, and the route is
+  gone: vmauth's operator user keeps the series deletion alone,
+  `/admin-d/api/v1/admin/tsdb/delete_series`, and is left out of the list
+  while the central has no deletion key; the proxy's `ic-central-read`
+  router is gone and the single name's operator router serves `/admin-d/`
+  only. A request to `/admin-r/` meets no route. The deployment and the
+  account sync prove the gateway with the panel's own account instead,
+  `/r/api/v1/query?query=vector(1)`, rather than the operator's
+  `/admin-r/health`. The central's revision is now 4, so the
+  reconciliation cron deploys every central again after the update. The
+  setting *Who may delete series and read the fleet on the central* is
+  now *Who may delete series on the central*, and its help, like the
+  operator credential's, says only that.
+
+### Documentation
+
+- RB-11 and RB-36 check the central through `/r/` with the panel's own
+  account, which the operator's `/admin-r/` no longer serves, and RB-11
+  names the read user's cap of 8 requests in flight.
+
+- *Projects* says that the GitHub App can be created under an organization,
+  by its owners and App managers, and that one created under your account
+  can still be installed on an organization.
+
+- *Backups* names the retention options as the panel does: *Who deletes old
+  backups*, with *The backup service (Duplicity)*, *A lifecycle rule on the
+  bucket* and *Nobody: keep everything*.
+
+### Migration
+
+- 1.0.238's `end-stale-holds` closes, `auto`, the `job_failed` alerts left
+  holding an instance's queue after their conflict was closed, and cancels
+  what waited behind them; one savepoint per instance, and what fails is
+  logged without breaking the update.
+- `0.0.0`'s `end-cron-bot`, run on every version change, creates the cron
+  bot when it is missing and gives it the crons of the panel's modules
+  still owned by uid 1; with the bot there, it does nothing.
+
 ## [1.0.237] — unreleased
 
 Harden Host supports Ubuntu 26.04 LTS, and the security logs read its sudo.
@@ -58,7 +547,9 @@ The update changes no table and has no data migration.
   (`incubacloud/ansible_noshm.py`) that gives Ansible locks over pipes, and
   the job's log says so. A panel whose `/dev/shm` works runs
   ansible-playbook as before. The CI's `ansible-noshm` job runs playbooks
-  through the launcher on a `/dev/shm` made read-only, and fails on a new
+  through the launcher on a simulated read-only `/dev/shm` (a
+  `sitecustomize` makes `sem_open` and `shm_open` fail with `EROFS`; only
+  the QA's Odoo.sh profile mounts it read-only), and fails on a new
   ansible-core or ansible-runner until what it uses of `multiprocessing` is
   reviewed.
 - **A playbook ends before the request's time limit.** A playbook runs
@@ -150,25 +641,8 @@ check of each running instance.
 
 ## [1.0.233] — unreleased
 
-Two fixes for a panel on Odoo.sh, and the GitHub App can be created under
-an organization, chosen on the setup page. The update adds the column
-`owner_type` to the GitHub App, empty on an App there is, and has no data
-migration.
-
-### Added
-
-- **The GitHub App under an organization.** The setup page asks where
-  GitHub creates the App: *My account*, as before, or *An organization*,
-  named as in its GitHub URL. The name must be a GitHub login (letters,
-  digits and single hyphens, neither first nor last, at most 39
-  characters); anything else is refused on the page, and nothing but the
-  organization's segment of
-  `https://github.com/organizations/<name>/settings/apps/new` comes from
-  it. GitHub creates the App there only for an owner or App manager of the
-  organization. The page's form comes back to the panel, which then sends
-  the manifest on to GitHub; the state is signed as before. Settings →
-  GitHub says whom the App belongs to, a GitHub account or an organization,
-  kept from the callback in `owner_type`.
+Two fixes for a panel on Odoo.sh. The update changes no table and has no
+data migration.
 
 ### Fixed
 
@@ -190,12 +664,6 @@ migration.
   where every installed module's defaults apply, whichever module adds
   the column.
 
-### Documentation
-
-- *Projects* says that the GitHub App can be created under an organization,
-  by its owners and App managers, and that one created under your account
-  can still be installed on an organization.
-
 ## [1.0.232] — unreleased
 
 A backup destination can be an SFTP server (#93): the panel generates its
@@ -214,9 +682,7 @@ stays, also when the record behind it is deleted. Agents read an
 instance's metrics by the hour, and the assistant's Stop takes effect at
 once. A move's cut is measured from the drain and broken down by part, a
 job hands its scripts to the server in one exchange, and the cutover sees
-the destination healthy within half a second. A server keeps the SSH keys
-its Administrators sign in with as known keys: their sign-ins are listed
-and raise no alert, and each key added raises a critical alert of its own.
+the destination healthy within half a second.
 
 The update adds the SFTP columns of backup destinations (`sftp_host`,
 `sftp_port`, `sftp_user`, `sftp_path`, `sftp_private_key`,
@@ -224,8 +690,7 @@ The update adds the SFTP columns of backup destinations (`sftp_host`,
 `sftp_host_key_trusted_at`, `sftp_host_key_trusted_by`), all empty on the
 destinations there are, the table `cloud_host_reboot`, seven columns on
 hosts for their restart and `backup_path_suffix`, `move_cut_parts` and
-`move_last_cut_breakdown` on instances, and the table
-`cloud_host_known_key`, empty. Its data
+`move_last_cut_breakdown` on instances. Its data
 migration, 1.0.232's post-migrate, writes each backup destination's
 retention in the form it must now have (spaces gone, the unit in capitals,
 an empty one as `3M`) and names in the log any it leaves invalid, the
@@ -238,33 +703,9 @@ panel already holds, marked as backfilled; each mark in a savepoint of its
 own, and what fails is logged without breaking the update. A third,
 1.0.232's `post-translations`, reloads the module's translations, so the
 Spanish name of the cron of unused managed backends says *almacenamiento
-gestionado de copias* on a running panel too. A fourth, 1.0.232's
-`end-stale-holds`, closes the failures a conflict answered before 1.0.220
-left holding an instance's queue, and cancels what waited behind them.
+gestionado de copias* on a running panel too.
 
 ### Added
-
-- **Known SSH keys of a server.** In **Metrics → Security**, an
-  Administrator adds a key the team signs in with (the line of its `.pub`
-  file, the line `ssh-keygen -lf` prints, or its SHA256 fingerprint; only
-  the fingerprint is kept and a private key is refused), with a name and,
-  optionally, the addresses it may sign in from. A sign-in with it, from
-  the moment it was added until it is removed, is listed as *known key:
-  <name>* and raises no `security_ssh_login_foreign`; from outside its
-  addresses it raises that alert naming the key. The panel's own key, and
-  the one it replaced, cannot be added. Each addition is audited, raises
-  the critical alert `security_known_key_added` (one per key, left open
-  when the key is removed) and emails every Administrator and the
-  account's holder, with no daily quota. Keys are added and removed only
-  by the server's routes (an Administrator's session: no API key, no
-  agent), never edited but for their name, and a removed key stays listed
-  and never comes back; a server keeps 20 active keys at most, and the
-  alert says whether a key is limited to some addresses, never which. A
-  list that cannot be read alerts as if no key were known. A known key
-  covers the sign-in alone: `sudo` and
-  the changes to watched files of its session alert as before. Developers
-  see the list without its addresses. Where security logs are not
-  available, there is no list.
 
 - **SFTP backup destinations (#93).** A destination's type is S3
   compatible or SFTP, chosen when it is created. An SFTP one names a
@@ -425,46 +866,9 @@ left holding an instance's queue, and cancels what waited behind them.
   keeps taking instances placed on it by hand; a pull or merge request
   preview, which goes to its production's server, is refused only under
   the Check's 10 GB.
-- **A GitLab token that git can use but whose permissions GitLab will not
-  describe says so as a notice, not as an error.** A fine-grained token
-  cannot read its own data, so GitLab answers 403 when the panel asks what
-  the token is. Test connection, when git works, and saving the token now
-  show an informational notice (*GitLab does not let the panel read this
-  token's permissions (fine-grained tokens do not allow it). To deploy, it
-  is enough that git works.*) instead of the red *did not answer about the
-  token (forbidden)*. The scopes stay unread and the token is still taken
-  as one that can write; the API line is unchanged. A git read that fails,
-  or an answer of another kind (401, unreachable, a server error), shows
-  the error as before.
-
-- **A backup destination's retention owner says who deletes old backups.**
-  Under Advanced, the field reads *Who deletes old backups*, with the note
-  *Backups older than the retention period are deleted by this.* and the
-  options *The backup service (Duplicity)*, *A lifecycle rule on the
-  bucket* and *Nobody: keep everything*, in the form and in the model's
-  selection alike, and in the alert of an unconfirmed retention and the
-  refusal of a lifecycle rule on an SFTP server. The values (`cron`, `lifecycle`,
-  `none`) and the behaviour are the same. The Spanish says *Quién borra las
-  copias antiguas*.
 
 ### Fixed
 
-- **A conflict answered before 1.0.220 no longer holds its instance's
-  queue.** Until 1.0.220 closing a `pip_conflict` or `addon_conflict` left
-  open the `job_failed` of the job that failed on it, and that alert held
-  the instance's queue: what was asked for behind it never started (a
-  rebuild and a listing of backups waited a week on a panel).
-  1.0.220 closed both from then on; the update closes the failures left
-  so, and cancels what waited behind them with a note to ask for it again
-  (`cloud.job._close_stale_conflict_holds_on`). What passes the hold (a
-  delete, a move's rollback, the retry, a push's rebuild that supersedes
-  it), the heads of the queue and a queue another failure still holds are
-  left alone. A failure raised after its conflict was closed, by the run
-  that resolving it started again, is the job's own and is not touched.
-  What waited behind a chain cancelled so, in a queue where that chain
-  came first and no failure of its own holds, is cancelled too. A failure
-  whose conflict alert was deleted after its 60 days counts when its
-  message is the pre-flight's and no conflict is open on its instance.
 - **Deleting a server whose proxy was never deployed takes the panel's
   access off it.** `/cloud/delete_host` archived such a host at once, with
   no teardown, so a server hardened before a Full Setup that failed kept
@@ -679,23 +1083,6 @@ left holding an instance's queue, and cancels what waited behind them.
   destination) shows the same translated message, «Use a port between 1
   and 65535.», where the default one came out in English in Spanish.
 
-- **A host card with a long name wraps it instead of pushing its status
-  badge out of the card.** On the hosts list, a name with no spaces (a
-  host called after its full domain) could not break, so the card's head
-  grew wider than the card and the badge stuck out past its right edge,
-  at any screen width. The whole name now wraps onto more lines, the badge
-  keeps its size at the top right of the card, and an address or a region
-  with no spaces on the line below breaks the same way.
-
-- **A long name with no spaces no longer pushes a badge or a button out of
-  its place on three more screens.** On the backup destinations list the
-  name wraps and the type badge keeps its size at the top right of the
-  card, as on the hosts list. In the whitelist tab of a host and of an
-  instance a long hostname wraps and the remove button stays at the end
-  of its row. In the archived instances tab of a project a long instance
-  name, or the host it came from, wraps inside its row instead of running
-  past it on a narrow screen.
-
 ### Security
 
 - **The OAuth2 relay image carries docker-mailserver 16.0.1's Debian
@@ -855,9 +1242,6 @@ left holding an instance's queue, and cancels what waited behind them.
   and bringing it back.
 - *Connect a server* says that the automatic placement chooses a
   `Compatible` server only with 14 GB free.
-- *Backups* names the retention options as the panel does: *Who deletes old
-  backups*, with *The backup service (Duplicity)*, *A lifecycle rule on the
-  bucket* and *Nobody: keep everything*.
 
 ### Migration
 
@@ -866,10 +1250,6 @@ left holding an instance's queue, and cancels what waited behind them.
   the server's creation, a deployed instance, at the instance's, and the
   oldest backup listed. Nothing is written where a layer turns the steps
   off.
-- 1.0.232's `end-stale-holds` closes, `auto`, the `job_failed` alerts left
-  holding an instance's queue after their conflict was closed, and cancels
-  what waited behind them; one savepoint per instance, and what fails is
-  logged without breaking the update.
 
 ## [1.0.231] — unreleased
 

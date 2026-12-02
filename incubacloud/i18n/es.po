@@ -13498,8 +13498,11 @@ msgstr "Frase de paso"
 
 #. module: incubacloud
 #. odoo-javascript
+#: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.js:0
+#: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.xml:0
 #: code:addons/incubacloud/static/src/components/host_detail/host_detail.xml:0
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_host__password
+#: model:ir.model.fields.selection,name:incubacloud.selection__cloud_backup_backend__sftp_auth_method__password
 #: model:ir.model.fields.selection,name:incubacloud.selection__cloud_host__login_type__password
 msgid "Password"
 msgstr "Contraseña"
@@ -21819,13 +21822,16 @@ msgstr ""
 #. module: incubacloud
 #: model:ir.model.fields,help:incubacloud.field_cloud_restore_upload_grant__upload_limit_bytes
 msgid ""
-"The largest archive the host's disks could restore when the door opened: no "
-"file sent through it is larger, and a door whose directory holds more is "
-"closed."
+"The door's share of its host's free disk when it opened: the largest archive"
+" the disks could restore, less what the other open doors of the host may "
+"still receive. The one file the door takes is no larger, and a door whose "
+"directory holds more is closed."
 msgstr ""
-"El mayor archivo que los discos del servidor podían restaurar cuando se "
-"abrió la puerta: ningún fichero enviado por ella es mayor, y se cierra una "
-"puerta cuyo directorio contiene más."
+"La parte del disco libre de su servidor que le tocó a la puerta al abrirse: "
+"el mayor archivo que los discos podían restaurar, menos lo que las demás "
+"puertas abiertas del servidor aún pueden recibir. El único archivo que "
+"admite la puerta no es mayor, y se cierra una puerta cuyo directorio "
+"contiene más."
 
 #. module: incubacloud
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_restore_upload_grant__upload_limit_bytes
@@ -29065,3 +29071,614 @@ msgstr ""
 #: code:addons/incubacloud/models/cloud_host_known_key.py:0
 msgid "The key was not added: its alert could not be raised."
 msgstr "La clave no se ha añadido: no se pudo generar su alerta."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_access/host_access.xml:0
+msgid "How the panel signs in"
+msgstr "Cómo inicia sesión el panel"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_access/host_access.xml:0
+msgid "Account"
+msgstr "Cuenta"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_access/host_access.xml:0
+msgid "Panel's key"
+msgstr "Clave del panel"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_access/host_access.xml:0
+msgid "None: the panel signs in with a password"
+msgstr "Ninguna: el panel inicia sesión con contraseña"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_access/host_access.xml:0
+msgid "Server's host key"
+msgstr "Clave de host del servidor"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_access/host_access.xml:0
+msgid "Not trusted yet"
+msgstr "Aún no es de confianza"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_access/host_access.xml:0
+msgid ""
+"The panel keeps the private half of this key encrypted. It signs in only to "
+"run its jobs, the ones you start and the scheduled ones (backups, health "
+"checks, security updates), and the consoles you open. Root access is yours: "
+"what you change outside the panel is yours too."
+msgstr ""
+"El panel guarda cifrada la mitad privada de esta clave. Solo inicia sesión "
+"para ejecutar sus trabajos, los que usted lanza y los programados (copias de"
+" seguridad, comprobaciones de estado, actualizaciones de seguridad), y las "
+"consolas que usted abre. El acceso root es suyo: lo que cambie fuera del "
+"panel también es responsabilidad suya."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_access/host_access.xml:0
+msgid "When you delete this server from the panel"
+msgstr "Cuando borre este servidor del panel"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_access/host_access.xml:0
+msgid "Before the panel forgets the server, it takes off it:"
+msgstr "Antes de olvidar el servidor, el panel retira de él:"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_access/host_access.xml:0
+msgid "its metrics and security log agents, and their schedules;"
+msgstr ""
+"sus agentes de métricas y de registros de seguridad, y sus tareas "
+"programadas;"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_access/host_access.xml:0
+msgid ""
+"the proxy (Traefik) and its directory, and the guard on the proxy network;"
+msgstr ""
+"el proxy (Traefik) y su directorio, y la protección de la red del proxy;"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_access/host_access.xml:0
+msgid "the panel's key, from every account that lists it;"
+msgstr "la clave del panel, de todas las cuentas que la tienen;"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_access/host_access.xml:0
+msgid ""
+"the operator account and its sudo rule, when the panel's hardening made them"
+" and no other key uses them."
+msgstr ""
+"la cuenta de operador y su regla de sudo, cuando las creó el endurecimiento "
+"del panel y ninguna otra clave las usa."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_access/host_access.xml:0
+msgid ""
+"Your accounts, root's keys, the SSH configuration and the firewall rules the"
+" hardening wrote stay as they are. The job's log says what it removed and "
+"what it left. If the panel cannot reach the server, the job fails and says "
+"so; a server where the panel deployed its proxy stays in the panel, so that "
+"you can try again."
+msgstr ""
+"Sus cuentas, las claves de root, la configuración de SSH y las reglas de "
+"cortafuegos que escribió el endurecimiento se quedan como están. El registro"
+" del trabajo dice qué retiró y qué dejó. Si el panel no llega al servidor, "
+"el trabajo falla y lo dice; un servidor en el que el panel desplegó su proxy"
+" sigue en el panel para que pueda volver a intentarlo."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_access/host_access.xml:0
+msgid "Last sign-ins over SSH"
+msgstr "Últimos inicios de sesión por SSH"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_access/host_access.xml:0
+msgid "Security view"
+msgstr "Vista Seguridad"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_access/host_access.xml:0
+msgid ""
+"This server does not send its security logs: turn them on in the Metrics "
+"tab, Security view."
+msgstr ""
+"Este servidor no envía sus registros de seguridad: actívelos en la pestaña "
+"Métricas, vista Seguridad."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_access/host_access.xml:0
+msgid "This panel does not receive security logs."
+msgstr "Este panel no recibe registros de seguridad."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_access/host_access.xml:0
+msgid "The security logs could not be read now."
+msgstr "Ahora no se pudieron leer los registros de seguridad."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_access/host_access.xml:0
+msgid "More in the Security view."
+msgstr "Más en la vista Seguridad."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_detail/host_detail.xml:0
+msgid "Access"
+msgstr "Acceso"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_access/host_access.js:0
+msgid "The server's access could not be read."
+msgstr "No se pudo leer el acceso al servidor."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_backup_backend.py:0
+msgid "The SFTP password of %(name)s cannot be read: enter it again."
+msgstr ""
+"No se puede leer la contraseña SFTP de %(name)s: introdúzcala de nuevo."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_backup_backend.py:0
+msgid "Enter the password %(name)s logs in to the SFTP server with."
+msgstr ""
+"Introduzca la contraseña con la que %(name)s inicia sesión en el servidor "
+"SFTP."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_backup_backend.py:0
+msgid ""
+"The SFTP password of %(name)s may not hold quotes, backquotes, $, \\, #, "
+"line breaks or control characters, nor start or end with a space."
+msgstr ""
+"La contraseña SFTP de %(name)s no puede contener comillas, comillas "
+"invertidas, $, \\, #, saltos de línea ni caracteres de control, ni empezar o "
+"terminar con un espacio."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_backup_backend.py:0
+msgid ""
+"The SFTP password of %(name)s must be at least %(min)s characters long."
+msgstr ""
+"La contraseña SFTP de %(name)s debe tener al menos %(min)s caracteres."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_backup_backend.py:0
+msgid "%(name)s logs in with a password: switch it to a key first."
+msgstr ""
+"%(name)s inicia sesión con una contraseña: cámbielo antes a una clave."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_instance.py:0
+msgid ""
+"The SFTP password of the backup destination %(name)s cannot be read. Enter "
+"it again on the destination and try again."
+msgstr ""
+"No se puede leer la contraseña SFTP del destino de copias %(name)s. "
+"Introdúzcala de nuevo en el destino y vuelva a intentarlo."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/purge_archived_executor.py:0
+msgid ""
+"Enter the SFTP password again on the backup destination %(name)s: nothing "
+"was deleted."
+msgstr ""
+"Introduzca de nuevo la contraseña SFTP en el destino de copias %(name)s: no "
+"se ha borrado nada."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/_data_load/_routes_backends.py:0
+msgid ""
+"The server refused the user or the password. Check both with your provider "
+"and enter the password again."
+msgstr ""
+"El servidor rechazó el usuario o la contraseña. Compruebe ambos con su "
+"proveedor e introduzca de nuevo la contraseña."
+
+#. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_backup_backend__sftp_auth_method
+msgid "SFTP Authentication"
+msgstr "Autenticación SFTP"
+
+#. module: incubacloud
+#: model:ir.model.fields,help:incubacloud.field_cloud_backup_backend__sftp_auth_method
+msgid ""
+"How the panel and the backups log in to the SFTP server: with a key the "
+"panel generates, or with a password for a server that accepts no key."
+msgstr ""
+"Cómo inician sesión el panel y las copias en el servidor SFTP: con una clave "
+"que genera el panel, o con una contraseña para un servidor que no acepta "
+"claves."
+
+#. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_backup_backend__sftp_password
+msgid "SFTP Password"
+msgstr "Contraseña SFTP"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.js:0
+#: model:ir.model.fields.selection,name:incubacloud.selection__cloud_backup_backend__sftp_auth_method__key
+msgid "Key (recommended)"
+msgstr "Clave (recomendada)"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.js:0
+msgid "Password is required"
+msgstr "La contraseña es obligatoria"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.js:0
+msgid "Change how the panel logs in"
+msgstr "Cambiar cómo inicia sesión el panel"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.js:0
+msgid ""
+"The key pair is deleted and the backups log in with the password. Rebuild "
+"the instances on this destination: until then they log in with the old key, "
+"so keep its line in authorized_keys until every one has been rebuilt."
+msgstr ""
+"Se borra el par de claves y las copias inician sesión con la contraseña. "
+"Reconstruya las instancias de este destino: hasta entonces inician sesión "
+"con la clave anterior, así que mantenga su línea en authorized_keys hasta "
+"que se hayan reconstruido todas."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.js:0
+msgid ""
+"The password is deleted and the panel generates a new key pair. Add its "
+"public key to the server's authorized_keys, then rebuild the instances on "
+"this destination: until then they log in with the password."
+msgstr ""
+"Se borra la contraseña y el panel genera un par de claves nuevo. Añada su "
+"clave pública al authorized_keys del servidor y luego reconstruya las "
+"instancias de este destino: hasta entonces inician sesión con la contraseña."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.xml:0
+msgid "Authentication"
+msgstr "Autenticación"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.xml:0
+msgid ""
+"A key the panel generates is the safer way in. Choose a password only for a "
+"server that accepts no key."
+msgstr ""
+"Una clave que genera el panel es la forma más segura de entrar. Elija una "
+"contraseña solo para un servidor que no acepte claves."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.xml:0
+msgid ""
+"The SFTP user's password. It may not hold quotes, backquotes, $, \\ or #, "
+"nor start or end with a space."
+msgstr ""
+"La contraseña del usuario SFTP. No puede contener comillas, comillas "
+"invertidas, $, \\ ni #, ni empezar o terminar con un espacio."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.xml:0
+msgid "Once you create it, confirm the server's key here."
+msgstr "Cuando lo cree, confirme aquí la clave del servidor."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.xml:0
+msgid "Save to generate the key, then add it to the server."
+msgstr "Guarde para generar la clave y luego añádala al servidor."
+
+#. module: incubacloud
+#. odoo-javascript
+#. odoo-python
+#: code:addons/incubacloud/models/restore_upload_key_executors.py:0
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail_restore.js:0
+msgid ""
+"The upload door did not open: the log of the job that installs its key says"
+" why."
+msgstr ""
+"La puerta de subida no se abrió: el registro del trabajo que instala su "
+"clave dice por qué."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail_restore.js:0
+msgid ""
+"This door takes one file, restore.zip, of at most %(size)s GiB: its share of"
+" the server's free disk now, what it can restore less what the server's "
+"other open doors may still receive. A larger file stops at that size, and a "
+"second file is refused."
+msgstr ""
+"Esta puerta admite un solo archivo, restore.zip, de %(size)s GiB como "
+"máximo: su parte del disco libre del servidor ahora, lo que puede restaurar "
+"menos lo que las demás puertas abiertas del servidor aún pueden recibir. Un "
+"archivo mayor se detiene en ese tamaño, y se rechaza un segundo archivo."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail_restore.js:0
+msgid "Nothing that can be restored has arrived yet."
+msgstr "Todavía no ha llegado nada que se pueda restaurar."
+
+#. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_restore_upload_grant__notice
+msgid "Notice"
+msgstr "Aviso"
+
+#. module: incubacloud
+#: model:ir.model.fields,help:incubacloud.field_cloud_restore_upload_grant__notice
+msgid ""
+"Why the door did not open, or why what arrived through it cannot be "
+"restored, as the last job on it said: what the Import dialog shows. Empty "
+"when there is nothing to say."
+msgstr ""
+"Por qué no se abrió la puerta, o por qué lo que llegó por ella no se puede "
+"restaurar, según el último trabajo sobre ella: lo que muestra el diálogo "
+"Importar. Vacío cuando no hay nada que decir."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/restore_upload_key_executors.py:0
+msgid ""
+"Not enough free disk on the server for %(what)s in %(dir)s: %(free)s free, "
+"%(needed)s needed (its copy, and %(reserve)s kept free there). Free space on"
+" the server, or restore a smaller archive."
+msgstr ""
+"No hay suficiente disco libre en el servidor para %(what)s en %(dir)s: "
+"%(free)s libres, %(needed)s necesarios (su copia y %(reserve)s que se dejan "
+"libres ahí). Libere espacio en el servidor o restaure un archivo más "
+"pequeño."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/restore_upload_key_executors.py:0
+msgid ""
+"Not enough free disk on the server for %(what)s on the disk its instances "
+"are kept on: %(free)s free, %(needed)s needed (twice its size to unpack it, "
+"and %(reserve)s the server's other instances keep). Free space on the "
+"server, or restore a smaller archive."
+msgstr ""
+"No hay suficiente disco libre en el servidor para %(what)s en el disco donde"
+" se guardan sus instancias: %(free)s libres, %(needed)s necesarios (el doble"
+" de su tamaño para descomprimirlo y %(reserve)s que conservan las demás "
+"instancias del servidor). Libere espacio en el servidor o restaure un "
+"archivo más pequeño."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/restore_upload_key_executors.py:0
+msgid ""
+"Not enough free disk on the server for %(what)s: %(free)s free, %(needed)s "
+"needed (the archive, twice its size to unpack it, and %(reserve)s the "
+"server's other instances keep). Free space on the server, or restore a "
+"smaller archive."
+msgstr ""
+"No hay suficiente disco libre en el servidor para %(what)s: %(free)s libres,"
+" %(needed)s necesarios (el archivo, el doble de su tamaño para "
+"descomprimirlo y %(reserve)s que conservan las demás instancias del "
+"servidor). Libere espacio en el servidor o restaure un archivo más pequeño."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/restore_upload_key_executors.py:0
+msgid ""
+"The free disk on the server could not be measured: no upload door was "
+"opened. Ask for the upload key again."
+msgstr ""
+"No se pudo medir el disco libre del servidor: no se abrió ninguna puerta de "
+"subida. Vuelva a pedir la clave de subida."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/restore_upload_key_executors.py:0
+msgid ""
+"Not enough free disk on the server for another upload door: its %(doors)s "
+"other open door(s) may still receive %(pending)s, and what is left is not "
+"enough. Close one, or wait until it closes, then ask for the upload key "
+"again."
+msgstr ""
+"No hay suficiente disco libre en el servidor para otra puerta de subida: sus"
+" otras %(doors)s puerta(s) abierta(s) aún pueden recibir %(pending)s, y lo "
+"que queda no basta. Cierre una o espere a que se cierre, y vuelva a pedir la"
+" clave de subida."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/restore_upload_key_executors.py:0
+msgid "an upload"
+msgstr "una subida"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/restore_upload_key_executors.py:0
+msgid ""
+"Not enough free disk on the server for an upload: no upload door was opened."
+msgstr ""
+"No hay suficiente disco libre en el servidor para una subida: no se abrió "
+"ninguna puerta de subida."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/restore_upload_key_executors.py:0
+msgid ""
+"%(root)s belongs to %(owner)s, not to %(account)s, the account this panel "
+"connects as, or is not a plain directory: remove it as root (sudo rm -rf "
+"%(root)s) and ask for the upload key again."
+msgstr ""
+"%(root)s pertenece a %(owner)s, no a %(account)s, la cuenta con la que se "
+"conecta este panel, o no es un directorio normal: elimínelo como root (sudo "
+"rm -rf %(root)s) y vuelva a pedir la clave de subida."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/restore_upload_key_executors.py:0
+msgid ""
+"The upload door's command could not be installed in %(root)s: the log of the"
+" job that installs its key says why."
+msgstr ""
+"No se pudo instalar el comando de la puerta de subida en %(root)s: el "
+"registro del trabajo que instala su clave dice por qué."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/restore_upload_key_executors.py:0
+msgid ""
+"This server has an rrsync older than rsync 3.2.4, through which an upload "
+"could write outside its directory: no upload door was opened. Update rsync "
+"to 3.2.4 or later, or restore from a link."
+msgstr ""
+"Este servidor tiene un rrsync anterior a rsync 3.2.4, con el que una subida "
+"podría escribir fuera de su directorio: no se abrió ninguna puerta de "
+"subida. Actualice rsync a la versión 3.2.4 o posterior, o restaure desde un "
+"enlace."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/restore_upload_key_executors.py:0
+msgid ""
+"This server has no rrsync, so a restricted upload key cannot be installed. "
+"Install rsync 3.2.4 or later, or restore from a link."
+msgstr ""
+"Este servidor no tiene rrsync, así que no se puede instalar una clave de "
+"subida restringida. Instale rsync 3.2.4 o posterior, o restaure desde un "
+"enlace."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/restore_upload_key_executors.py:0
+msgid ""
+"The rsync package of this server ships an rrsync that would do, but the "
+"account this panel connects as cannot install it: it cannot run sudo without"
+" a password. Install it as root at %(path)s (mode 755), or let this account "
+"run sudo without a password, then ask for the upload key again."
+msgstr ""
+"El paquete rsync de este servidor trae un rrsync que serviría, pero la "
+"cuenta con la que se conecta este panel no puede instalarlo: no puede usar "
+"sudo sin contraseña. Instálelo como root en %(path)s (modo 755), o permita "
+"que esta cuenta use sudo sin contraseña, y vuelva a pedir la clave de "
+"subida."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/restore_upload_key_executors.py:0
+msgid ""
+"The rrsync of this server could not be installed at %(path)s: the log of the"
+" job that installs its key says why."
+msgstr ""
+"No se pudo instalar el rrsync de este servidor en %(path)s: el registro del "
+"trabajo que instala su clave dice por qué."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/restore_upload_key_executors.py:0
+msgid ""
+"%(count)s file(s) arrived with a name that cannot be restored: only letters,"
+" digits, dots, dashes and underscores, starting with a letter or a digit. "
+"Send the archive again as restore.zip."
+msgstr ""
+"Llegaron %(count)s archivo(s) con un nombre que no se puede restaurar: solo "
+"letras, dígitos, puntos, guiones y guiones bajos, empezando por una letra o "
+"un dígito. Vuelva a enviar el archivo como restore.zip."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/restore_upload_key_executors.py:0
+msgid ""
+"%(name)s stopped at %(size)s, the most this door takes (%(limit)s, its share"
+" of the server's free disk when it opened): the archive is larger, and what "
+"arrived cannot be restored. Free space on the server and open another door, "
+"or restore a smaller archive."
+msgstr ""
+"%(name)s se detuvo en %(size)s, lo más que admite esta puerta (%(limit)s, su"
+" parte del disco libre del servidor cuando se abrió): el archivo es mayor y "
+"lo que llegó no se puede restaurar. Libere espacio en el servidor y abra "
+"otra puerta, o restaure un archivo más pequeño."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/restore_upload_key_executors.py:0
+msgid ""
+"%(name)s arrived (%(size)s bytes), but the free disk on the server could not"
+" be measured: it cannot be restored. Check again."
+msgstr ""
+"%(name)s llegó (%(size)s bytes), pero no se pudo medir el disco libre del "
+"servidor: no se puede restaurar. Vuelva a comprobarlo."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_restore_upload_grant.py:0
+msgid ""
+"The panel was updated while this upload door was open, and the update closed"
+" it: ask for another upload key and send the archive again."
+msgstr ""
+"El panel se actualizó mientras esta puerta de subida estaba abierta y la "
+"actualización la cerró: pida otra clave de subida y vuelva a enviar el "
+"archivo."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/restore_upload_key_executors.py:0
+msgid ""
+"Another upload door of this server was being opened and its measure of the "
+"disk did not end: no upload door was opened. Ask for the upload key again in"
+" a few minutes."
+msgstr ""
+"Se estaba abriendo otra puerta de subida de este servidor y su medida del "
+"disco no terminó: no se abrió ninguna puerta de subida. Vuelva a pedir la "
+"clave de subida dentro de unos minutos."
+
+#. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_restore_upload_grant__key_removed
+msgid "Key Removed"
+msgstr "Clave retirada"
+
+#. module: incubacloud
+#: model:ir.model.fields,help:incubacloud.field_cloud_restore_upload_grant__key_removed
+msgid ""
+"Whether the job that removes the door's key from its host has done so. Until"
+" then, or until its deadline, a door closed in the panel still counts "
+"against its host's free disk and is watched."
+msgstr ""
+"Si el trabajo que retira la clave de la puerta de su servidor ya lo ha "
+"hecho. Hasta entonces, o hasta que vence, una puerta cerrada en el panel "
+"sigue contando en el disco libre de su servidor y se sigue vigilando."
