@@ -761,6 +761,42 @@ class TestMovingAnArchiveToSftp(_PitrCase):
         self.assertTrue(self.inst.pitr_last_base_at)
         self.assertEqual(self.inst.pitr_rendered_backend_id, twin)
 
+    def test_back_at_a_prefix_it_left_the_window_starts_after_the_return(self):
+        """The copies left at the old prefix end where it left it.
+
+        S3, then SFTP, then the S3 prefix again: what was archived there
+        before has no log for the time it archived on SFTP, so no moment
+        before the first copy taken after the return is offered.
+        """
+        old = fields.Datetime.now() - timedelta(days=5)
+        self.inst.write({"pitr_oldest_base_at": old, "pitr_last_base_at": old})
+        self.project.backup_backend_id = self.sftp
+        self.inst._pitr_record_rendered()
+        returned = fields.Datetime.now().replace(microsecond=0)
+        self.project.backup_backend_id = self.backend
+        self.inst._pitr_record_rendered()
+        self.assertEqual(self.inst.pitr_rendered_prefix, "s3://bucket/backups/pp/pitr-inst-pitr")
+        executor = self._executor(ex.PitrBaseBackupExecutor, "pitr_base_backup")
+
+        def listing(*finished):
+            rows = ",".join(
+                f'{{"backup_name":"base_00000001000000000000000{n}",'
+                f'"finish_time":"{at:%Y-%m-%dT%H:%M:%S}Z"}}'
+                for n, at in enumerate(finished, 1)
+            )
+            return {"Base copy": {"stdout": f"IC_PITR_BASES 7698 [{rows}]", "exit_status": 0}}
+
+        # Only the copies from before: nothing to offer, a copy due at once.
+        asyncio.run(executor.on_success(listing(old, old + timedelta(days=1))))
+        self.assertFalse(self.inst.pitr_oldest_base_at)
+        self.assertIsNone(self.inst._pitr_window())
+        self.assertTrue(self.inst._pitr_base_due())
+        first = returned + timedelta(minutes=3)
+        asyncio.run(executor.on_success(listing(old, old + timedelta(days=1), first)))
+        self.assertEqual(self.inst.pitr_oldest_base_at, first)
+        self.assertEqual(self.inst.pitr_last_base_at, first)
+        self.assertEqual(self.inst._pitr_window()[0], first)
+
     def test_an_adopted_destination_starts_from_a_new_base_copy(self):
         self.inst.pitr_last_base_at = fields.Datetime.now()
         self.project.backup_backend_id = self.sftp

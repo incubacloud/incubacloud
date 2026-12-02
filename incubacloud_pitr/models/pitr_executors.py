@@ -272,12 +272,20 @@ class _PitrExecutor(AbstractSSHExecutor):
         due at once (``_pitr_base_due``). Without the line (a listing
         that failed) it is left as it was.
 
+        Copies finished before the archive last began again after a gap
+        (``pitr_resumed_at``: switched on again, back at a prefix it
+        archived to before) are left out: their log ends at the gap, so
+        none of them can reach a moment after it.
+
         :param str stdout: output holding an ``IC_PITR_BASES`` line
         :return: the cluster id read, or None
         """
         cluster, bases = parse_bases(stdout)
         if not cluster:
             return None
+        resumed = self._inst().pitr_resumed_at
+        if resumed:
+            bases = [b for b in bases if b["finish_time"] >= resumed]
         self._inst().sudo().write({
             "pitr_cluster_id": cluster,
             "pitr_oldest_base_at": bases[0]["finish_time"] if bases else False,
