@@ -17,7 +17,7 @@ import {
     LINK_HOSTS,
     cardStateLabel,
     chatLabel,
-    linkify,
+    formatText,
     mergeEvent,
     messageView,
     modelOptions,
@@ -357,9 +357,9 @@ export class AssistantPanel extends Component {
             .filter((item) => item.view);
     }
 
-    /** The plain parts and the links of the model's text: known hosts only. */
+    /** The plain parts, links and bold of the model's text: links to known hosts only. */
     parts(text) {
-        return linkify(text, this.props.status.link_hosts || LINK_HOSTS);
+        return formatText(text, this.props.status.link_hosts || LINK_HOSTS);
     }
 
     /** Whether the panel only reads: the assistant is off for the person. */
