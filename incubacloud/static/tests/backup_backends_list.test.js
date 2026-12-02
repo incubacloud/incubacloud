@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from "@odoo/hoot";
 import { queryOne } from "@odoo/hoot-dom";
 import { useEnv, useState } from "@odoo/owl";
 import {
-    allowTranslations,
+    patchTranslations,
     mountWithCleanup,
     patchWithCleanup,
 } from "@web/../tests/web_test_helpers";
@@ -80,7 +80,7 @@ describe("BackupBackendsList — navigation methods", () => {
  * server replaced by one that only holds the state.
  */
 describe("BackupBackendsList — a card with a long name", () => {
-    beforeEach(() => allowTranslations());
+    beforeEach(() => patchTranslations());
 
     // The panel's styles are not in the test bundle: the head of a card
     // is laid out here as ``backup_backend_detail.scss`` and

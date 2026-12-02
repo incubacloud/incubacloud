@@ -103,7 +103,7 @@ class KnownKeysCase(TransactionCase):
         """
         return self.env["res.users"].create({
             "name": login, "login": login, "email": f"{login}@example.com",
-            "group_ids": [(6, 0, [
+            "groups_id": [(6, 0, [
                 self.env.ref("base.group_user").id, self.env.ref(group).id,
             ])],
         })
@@ -449,7 +449,7 @@ class TestKnownKeyCron(SecurityEventsCase):
         super().setUp()
         self.admin = self.env["res.users"].create({
             "name": "kk-cron", "login": "kk-cron",
-            "group_ids": [(6, 0, [
+            "groups_id": [(6, 0, [
                 self.env.ref("base.group_user").id,
                 self.env.ref("incubacloud.group_cloud_manager").id,
             ])],

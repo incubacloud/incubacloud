@@ -101,7 +101,7 @@ class TestTheSetupPageChoice(HttpCase):
             "name": "owner-manager",
             "login": "owner-manager",
             "password": "owner-manager",
-            "group_ids": [(6, 0, [
+            "groups_id": [(6, 0, [
                 self.env.ref("base.group_user").id,
                 self.env.ref("incubacloud.group_cloud_manager").id,
             ])],
@@ -229,7 +229,7 @@ class TestTheAppOwnerIsKept(HttpCase):
             "name": "owner-callback",
             "login": "owner-callback",
             "password": "owner-callback",
-            "group_ids": [(6, 0, [
+            "groups_id": [(6, 0, [
                 self.env.ref("base.group_user").id,
                 self.env.ref("incubacloud.group_cloud_manager").id,
             ])],
@@ -259,11 +259,7 @@ class TestTheAppOwnerIsKept(HttpCase):
 
     def _settings(self):
         """What Settings → GitHub reads about the App."""
-        response = self.url_open(
-            "/cloud/get_github_app",
-            json={"jsonrpc": "2.0", "method": "call", "params": {}},
-        )
-        return response.json()["result"]
+        return self.make_jsonrpc_request("/cloud/get_github_app")
 
     def test_an_organization_is_kept_as_one(self):
         app = self._create({"login": "acme-co", "type": "Organization"})

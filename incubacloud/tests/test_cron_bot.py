@@ -292,7 +292,7 @@ class TestCronBotDeferred(TransactionCase):
         self.assertNotEqual(bot, self.bot)
         self.assertEqual(self._new_bot(), bot)
         self.assertEqual(bot.login, CRON_BOT_LOGIN)
-        self.assertIn(self.env.ref("incubacloud.group_cloud_manager"), bot.all_group_ids)
+        self.assertIn(self.env.ref("incubacloud.group_cloud_manager"), bot.groups_id)
 
     def test_once_loaded_a_refused_creation_raises(self):
         """With the registry loaded the failure is a real one and is not hidden."""
@@ -443,7 +443,7 @@ class TestCronBotAfterTheUpdate(TransactionCase):
     def test_the_bot_has_its_xml_id_its_defaults_and_the_crons(self):
         bot = self.env.ref(CRON_BOT_XML_ID)
         self.assertEqual(bot.login, CRON_BOT_LOGIN)
-        self.assertIn(self.env.ref("incubacloud.group_cloud_manager"), bot.all_group_ids)
+        self.assertIn(self.env.ref("incubacloud.group_cloud_manager"), bot.groups_id)
         Partner = self.env["res.partner"]
         for field in ("autopost_bills", "group_rfq", "group_on"):
             if field in Partner._fields:

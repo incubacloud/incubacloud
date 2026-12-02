@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "@odoo/hoot";
-import { allowTranslations } from "@web/../tests/web_test_helpers";
+import { patchTranslations } from "@web/../tests/web_test_helpers";
 import {
     API_KEY_ENV,
     API_KEY_PLACEHOLDER,
@@ -28,7 +28,7 @@ const URL = "https://acme.example.com/mcp";
 describe("Connect an agent — what it shows", () => {
     // The conflict's notice is a translated string: read without a loaded
     // catalogue it throws, as it would before the web client loaded its own.
-    beforeEach(() => allowTranslations());
+    beforeEach(() => patchTranslations());
 
     test("the panel's URL and the Claude Code command with it", () => {
         const view = connectView({
