@@ -160,6 +160,10 @@ See [docs/architecture.md](docs/architecture.md) for the full module structure a
 
 - [Odoo: push to Git without breaking production (safe boot check)](https://youtu.be/E5u5PfTSKeo)
 - [Odoo staging: a real copy of production that can't email your customers](https://youtu.be/jcaXDk8nkns)
+- [A preview of Odoo for every pull request, on a neutralized copy of production](https://youtu.be/O5iRmWl67eA)
+- [Odoo backups you can restore: nightly, on demand, and back to any minute (PITR)](https://youtu.be/vwApGdz59aA)
+- [Debug an Odoo instance from one panel: logs, shell, metrics and who is calling](https://youtu.be/K-jyCJ15IKc)
+- [An AI assistant in your Odoo panel, with your own key: it reads logs, writes a module and asks first](https://youtu.be/5b8JYwDJ-es)
 
 ---
 
