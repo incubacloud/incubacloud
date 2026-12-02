@@ -6,7 +6,7 @@
 # that may only use SFTP, several server keys). Switched on, a base copy,
 # rows and a file archived, a restore to a moment between two rows; the
 # server's key changed and put back; a destination that logs in with a
-# password.
+# password; a new key trusted while the agent runs.
 #
 # What ``pitr.env`` holds mirrors what the panel renders for an SFTP
 # destination (``cloud.instance._pitr_env_sftp``, whose Odoo tests check
@@ -193,6 +193,7 @@ RCLONE_CONFIG_PITRSFTP_PORT=2222
 RCLONE_CONFIG_PITRSFTP_USER=$1
 $login
 RCLONE_CONFIG_PITRSFTP_KNOWN_HOSTS_FILE=/run/backup-ssh/known_hosts
+IC_PITR_SSH_ID=$(sha256sum < "$DIR/.docker/backup-ssh/known_hosts" | cut -c1-64)
 RCLONE_CONFIG_PITRSFTP_HOST_KEY_ALGORITHMS=ssh-ed25519
 RCLONE_CONFIG_PITRSFTP_SHELL_TYPE=none
 RCLONE_CONFIG_PITRSFTP_DISABLE_HASHCHECK=true
@@ -346,6 +347,33 @@ archive_now() {
     done
     run bash "$SCRIPT" status "$DIR" odoo
     [[ "$output" == *" hostkey=ok "* ]]
+}
+
+@test "a key trusted anew while the agent runs: its gateway starts again with it, and archiving goes on" {
+    switch_on bk
+    # Another key on the server, which the gateway refuses.
+    on_server 'rm -f /etc/ssh/ssh_host_* && ssh-keygen -A >/dev/null'
+    docker compose restart -t 1 sshd >/dev/null 2>&1
+    run archive_now
+    [ "$status" -ne 0 ]
+    for _ in $(seq 1 240); do
+        [ -e "$DIR/.walg/spool/hostkey-bad" ] && break
+        sleep 1
+    done
+    [ -e "$DIR/.walg/spool/hostkey-bad" ]
+    agent="$(docker compose ps -q pitr)"
+    # The new key trusted, as a rebuild writes it beside the agent, whose
+    # container stays as it is: the gateway still holds the old key.
+    trust_server_key
+    for _ in $(seq 1 420); do
+        [ ! -e "$DIR/.walg/spool/hostkey-bad" ] && break
+        sleep 1
+    done
+    [ ! -e "$DIR/.walg/spool/hostkey-bad" ]
+    # What PostgreSQL kept, and a segment more, reach the server.
+    archive_now
+    docker compose logs pitr 2>&1 | grep -q "restarting the gateway"
+    [ "$(docker compose ps -q pitr)" = "$agent" ]
 }
 
 @test "a destination that logs in with a password archives too, and only with it" {

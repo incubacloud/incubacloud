@@ -51,14 +51,20 @@
 # file changed (``IC_PITR_FS_SKIP_IDLE``): rclone logs in even with
 # nothing to copy. When rclone finds the server presenting another key,
 # spool/hostkey-bad says so for the panel's reading, until something
-# reaches the server again. Once a day, what uploads cut short left
+# reaches the server again. The gateway reads the trusted key and the
+# key it logs in with once, as it starts: when a process of its own
+# reaches the server while the mark is there, the files beside it
+# changed (a key trusted anew, a rebuild that wrote them) and the
+# gateway, which still refuses the server, is stopped, so the agent
+# starts again with them. Once a day, what uploads cut short left
 # behind (rclone's temporary names) goes. Without these variables
 # (S3) all of it is as before.
 #
-# Installed into the instance's .walg/ by ``pitr.sh install``. IC_SPOOL,
-# IC_SRC and IC_WALG override where the spool, the filestore volume and
-# wal-g are, IC_GATEWAY_START_S and IC_GATEWAY_PAUSE_S how long the
-# gateway has to answer and the pause after it did not (tests).
+# Installed into the instance's .walg/ by ``pitr.sh install``, and again
+# by the operations of ``pitr.sh`` that need the agent when it changed.
+# IC_SPOOL, IC_SRC and IC_WALG override where the spool, the filestore
+# volume and wal-g are, IC_GATEWAY_START_S and IC_GATEWAY_PAUSE_S how
+# long the gateway has to answer and the pause after it did not (tests).
 set -eu
 
 PGDATA="${PGDATA:-/var/lib/postgresql/data}"
@@ -104,7 +110,13 @@ walg() {
 # rclone, its errors kept as they are shown: when one says the SFTP
 # server presented a key other than the trusted one, or one not trusted
 # at all, spool/hostkey-bad is left for the panel's reading; when it
-# reached the server, the mark goes.
+# reached the server, the mark goes. With the mark there, a running
+# gateway still holds the key the server refused, which this process
+# read anew and the server accepted: the gateway is killed, and the
+# agent ends for Docker to start it again (``watch_sleep``). Killed, not
+# asked to end: on a TERM it waits for its open requests, which wal-g's
+# retries keep open, and it was still up a minute after one (Docker
+# test, 2-dec-2026).
 #   $@  rclone's arguments
 rclone_checked() {
     err="$(mktemp)"
@@ -115,6 +127,10 @@ rclone_checked() {
         if grep -Eq 'knownhosts: (key mismatch|key is unknown)' "$err"; then
             touch "$spool/hostkey-bad"
         elif [ "$rc" -eq 0 ]; then
+            if [ -e "$spool/hostkey-bad" ] && [ -n "$gateway" ]; then
+                log "the SFTP server accepts the key trusted now: restarting the gateway, which read the one before" >&2
+                kill -9 "$gateway" 2>/dev/null || true
+            fi
             rm -f "$spool/hostkey-bad"
         fi
     fi
@@ -187,6 +203,9 @@ start_gateway() {
         sleep "${IC_GATEWAY_PAUSE_S:-60}"
         exit 1
     fi
+    # Up, it reached the server with the key it read: a mark left from
+    # before (by the agent that ended for it) no longer holds.
+    rm -f "$spool/hostkey-bad"
     gateway_bucket || log "WARNING: the archive's bucket could not be made ready yet"
 }
 

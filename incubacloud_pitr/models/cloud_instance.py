@@ -59,6 +59,7 @@ from ._constants import (
     filestore_password,
     gateway_credentials,
     rclone_obscure,
+    ssh_identity,
 )
 
 _logger = logging.getLogger(__name__)
@@ -943,7 +944,10 @@ class CloudInstance(models.Model):
         form rclone reads (obscured, not encrypted: the file is 0600). No
         command session on the server (``shell_type`` none, no hash
         check), so an account restricted to SFTP works. Never wal-g's
-        ``WALG_SSH_PREFIX`` nor its ``SSH_*`` variables.
+        ``WALG_SSH_PREFIX`` nor its ``SSH_*`` variables. ``IC_PITR_SSH_ID``
+        (``ssh_identity``) changes with the trusted server key and the key
+        pair, so the rebuild that writes them recreates the agent, whose
+        gateway read the old ones when it started.
 
         :param backend: the ``cloud.backup.backend``, as the platform
         :param keys: its ``BackupServerSecrets``
@@ -962,8 +966,10 @@ class CloudInstance(models.Model):
                     name=backend.name,
                 ))
             login = f"RCLONE_CONFIG_PITRSFTP_PASS={rclone_obscure(keys.sftp_password)}"
+            public_key = ""
         else:
             login = f"RCLONE_CONFIG_PITRSFTP_KEY_FILE={SSH_MOUNT_DIR}/id_ed25519"
+            public_key = backend.sftp_public_key or ""
         kind = ssh_host_keys.key_type(keys.sftp_known_hosts)
         idle = self._pitr_objective_minutes() * 60 + IDLE_TIMEOUT_MARGIN_S
         return [
@@ -988,6 +994,7 @@ class CloudInstance(models.Model):
             f"RCLONE_CONFIG_PITRSFTP_USER={backend.sftp_user}",
             login,
             f"RCLONE_CONFIG_PITRSFTP_KNOWN_HOSTS_FILE={SSH_MOUNT_DIR}/known_hosts",
+            f"IC_PITR_SSH_ID={ssh_identity(keys.sftp_known_hosts, public_key)}",
             "RCLONE_CONFIG_PITRSFTP_HOST_KEY_ALGORITHMS="
             f"{HOST_KEY_ALGORITHMS.get(kind, kind)}",
             "RCLONE_CONFIG_PITRSFTP_SHELL_TYPE=none",

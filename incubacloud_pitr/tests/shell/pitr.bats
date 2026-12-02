@@ -1077,6 +1077,9 @@ case "$1" in
     copy|lsf|sync)
         if [ -n "${STUB_RCLONE_ERR:-}" ]; then echo "$STUB_RCLONE_ERR" >&2; exit 1; fi
         [[ "$*" == *--dirs-only* ]] && printf '2026-10-01/\n' ;;
+    # The mark left once the gateway is up, as the log upload's look at
+    # the server leaves it when the server's key changes under it.
+    mkdir) [ -n "${STUB_MARK_AFTER_START:-}" ] && touch "$IC_SPOOL/hostkey-bad" ;;
     purge) exit "${STUB_RCLONE_PURGE:-0}" ;;
 esac
 exit 0
@@ -1366,4 +1369,26 @@ STUB
     run bash "$SCRIPT" base-backup "$DIR" odoo
     [ ! -e "$DIR/.walg/pitr_agent.sh" ]
     ! grep -q -- "--force-recreate" "$CALLS" || false
+}
+
+@test "a server key trusted anew while the gateway runs starts the agent again, whose gateway read the old one" {
+    gateway_env
+    # Up with the key it read, then refused by the server: the mark.
+    export STUB_MARK_AFTER_START=1
+    run timeout 10 sh "$AGENT" loop 1 3
+    echo "$output"
+    # The filestore's copy, a process of its own, reached the server.
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"restarting the gateway"* ]]
+    [[ "$output" == *"the gateway stopped"* ]]
+    [ ! -e "$IC_SPOOL/hostkey-bad" ]
+}
+
+@test "a gateway that answers reached the server: a mark left from before it goes, and nothing restarts" {
+    gateway_env
+    touch "$IC_SPOOL/hostkey-bad"
+    export STUB_RCLONE_ERR="ERROR: couldn't connect SSH: dial tcp: connection refused"
+    run timeout 6 sh "$AGENT" loop 1 3
+    [ ! -e "$IC_SPOOL/hostkey-bad" ]
+    [[ "$output" != *"restarting the gateway"* ]]
 }

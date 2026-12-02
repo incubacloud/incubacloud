@@ -208,3 +208,24 @@ def gateway_credentials(pitr_key):
         b"incubacloud-pitr-gateway:" + pitr_key.encode(),
     ).hexdigest()
     return f"pitr{digest[:16]}", digest[16:]
+
+
+def ssh_identity(known_hosts, public_key=""):
+    """A digest of the keys the agent reaches an SFTP server with.
+
+    ``pitr.env`` carries it (``IC_PITR_SSH_ID``) so that a server key
+    trusted anew, or a new key pair, changes the agent's environment, and
+    the rebuild that writes them recreates the agent: its gateway reads
+    them once, when it starts, and would keep refusing the server, or
+    logging in with the old key, otherwise. A digest of public values
+    only: nothing secret goes in it.
+
+    :param str known_hosts: the trusted ``known_hosts`` line(s)
+    :param str public_key: the destination's public key, ``""`` for one
+        that logs in with a password (its obscured password is in the
+        file already)
+    :return: 64 hexadecimal characters
+    :rtype: str
+    """
+    material = f"{(known_hosts or '').strip()}\n{(public_key or '').strip()}"
+    return hashlib.sha256(material.encode()).hexdigest()
