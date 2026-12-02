@@ -17928,6 +17928,16 @@ msgstr "Esta instancia está parada. Iníciela para volver a ver sus gráficos."
 
 #. module: incubacloud
 #. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
+msgid ""
+"This instance takes no backups of its own, so no copy of\n"
+"                    its data is kept:"
+msgstr ""
+"Esta instancia no hace copias de seguridad propias, así que no se conserva\n"
+"                    ninguna copia de sus datos:"
+
+#. module: incubacloud
+#. odoo-javascript
 #: code:addons/incubacloud/static/src/components/project_detail/project_detail.xml:0
 msgid ""
 "This instance was archived without a backup destination,\n"
@@ -20821,6 +20831,18 @@ msgstr ""
 "deja este staging fuera de la purga automática para siempre. Para los "
 "permanentes: un entorno de QA en el que nadie entra durante meses sigue sin "
 "ser prescindible."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
+msgid ""
+"keeps only\n"
+"                    its configuration, and what is destroyed here cannot be\n"
+"                    recovered."
+msgstr ""
+"solo guarda\n"
+"                    su configuración, y lo que se destruya aquí no se podrá\n"
+"                    recuperar."
 
 #. module: incubacloud
 #. odoo-javascript

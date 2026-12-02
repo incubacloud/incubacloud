@@ -20,6 +20,7 @@ from odoo.http import Request
 from odoo.tests.common import TransactionCase, new_test_user, tagged
 
 from odoo.addons.incubacloud.controllers._data_load import _routes_crud
+from odoo.addons.incubacloud.models.cloud_instance import _GLOBAL_BACKUP_PARAM
 
 
 class _ArchivedBase(TransactionCase):
@@ -131,6 +132,78 @@ class TestArchivedCopyVerification(_ArchivedBase):
         probed = [call.args[0] for call in measure.call_args_list]
         self.assertNotIn(self.instance.custom_backup_dst, probed)
         self.assertFalse(self.instance.archive_copy_checked_at)
+
+
+class TestArchivingWithoutTheBackupContainer(_ArchivedBase):
+    """An instance archived with no copy taken keeps no path that claims one.
+
+    Its teardown's archive step runs in the ``backup`` container and is
+    skipped without it (``_renders_backup_service``). A staging on a
+    destination every instance inherits was archived with the computed
+    path frozen all the same, so the record claimed a copy, the next
+    daily check found the prefix empty and raised ``archive_copy_lost``
+    for a copy that never existed (2-dec-2026).
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.env["ir.config_parameter"].sudo().set_param(
+            _GLOBAL_BACKUP_PARAM, str(self.backend.id),
+        )
+        self.staging = self.env["cloud.instance"].create({
+            "name": "ar-staging", "project_id": self.project.id,
+            "environment": "staging", "host_id": self.host.id,
+            "state": "deployed",
+        })
+        # The fault's precondition: a destination and a path resolve.
+        self.assertEqual(self.staging.effective_backup_backend, self.backend)
+        self.assertTrue(self.staging.instance_backup_dst)
+        self.assertFalse(self.staging._renders_backup_service())
+
+    def test_a_staging_is_archived_with_no_path_and_no_destination_pinned(self):
+        self.staging._finalize_removal(keep_in_panel=True)
+        self.assertFalse(self.staging.active)
+        self.assertEqual(self.staging.state, "draft")
+        self.assertFalse(self.staging.custom_backup_dst)
+        self.assertFalse(self.staging.backup_backend_id)
+
+    def test_the_daily_check_neither_probes_it_nor_alerts(self):
+        path = self.staging.instance_backup_dst
+        self.staging._finalize_removal(keep_in_panel=True)
+        with self._measuring(total=0.0, count=0) as measure:
+            self.env["cloud.instance"]._cron_verify_archived_copies()
+        probed = [call.args[0] for call in measure.call_args_list]
+        self.assertNotIn(path, probed)
+        self.assertFalse(self.staging.archive_copy_state)
+        self.assertFalse(self.env["cloud.alert"].sudo().search([
+            ("code", "=", "archive_copy_lost"),
+            ("instance_id", "=", self.staging.id),
+        ]))
+
+    def test_a_production_whose_backups_are_off_is_archived_the_same(self):
+        self.instance.backup_backend_id = False
+        with patch.object(
+            type(self.instance), "_backup_enabled",
+            autospec=True, return_value=False,
+        ):
+            self.instance._finalize_removal(keep_in_panel=True)
+        self.assertFalse(self.instance.custom_backup_dst)
+        self.assertFalse(self.instance.backup_backend_id)
+
+    def test_a_production_on_the_default_destination_still_freezes_both(self):
+        self.instance.backup_backend_id = False
+        path = self.instance.instance_backup_dst
+        self.assertTrue(path)
+        self.instance._finalize_removal(keep_in_panel=True)
+        self.assertEqual(self.instance.custom_backup_dst, path)
+        self.assertEqual(self.instance.backup_backend_id, self.backend)
+
+    def test_an_imported_staging_keeps_its_own_path(self):
+        """What an import wrote is the copy's real place: never cleared."""
+        own = "boto3+s3://ar-bucket/imported/ar-staging"
+        self.staging.sudo().custom_backup_dst = own
+        self.staging._finalize_removal(keep_in_panel=True)
+        self.assertEqual(self.staging.custom_backup_dst, own)
 
 
 class TestArchivingClosesItsAlerts(_ArchivedBase):

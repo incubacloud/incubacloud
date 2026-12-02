@@ -1697,7 +1697,9 @@ class TestASuccessorGetsABackupPathOfItsOwn(_BackupDstCase):
         )
 
     def test_archiving_the_successor_freezes_its_own_path(self):
-        successor = self._create()
+        # A production: a staging is archived with no copy and no path
+        # (``cloud.instance._renders_backup_service``).
+        successor = self._create(environment="production")
         path = successor.instance_backup_dst
         successor._finalize_removal(keep_in_panel=True)
         self.assertEqual(successor.custom_backup_dst, path)
