@@ -1,3 +1,5 @@
+import { _t } from "@web/core/l10n/translation";
+
 /** What the continuous recovery card shows, as pure functions.
  *
  *  Kept apart from the component so the front end's tests can check
@@ -39,14 +41,14 @@ export function toLocalInput(date) {
     );
 }
 
-/** How long ago *date* was, in the words the instance page uses. */
+/** How long ago *date* was, in the words the instance page uses, in the language of the user. */
 export function ago(date, now = Date.now()) {
     if (!date) return "";
     const secs = Math.max(0, Math.floor((now - date) / 1000));
-    if (secs < 60) return "just now";
+    if (secs < 60) return _t("just now");
     const mins = Math.floor(secs / 60);
-    if (mins < 60) return `${mins} min ago`;
+    if (mins < 60) return _t("%s min ago", mins);
     const hrs = Math.floor(mins / 60);
-    if (hrs < 24) return `${hrs} h ago`;
-    return `${Math.floor(hrs / 24)} d ago`;
+    if (hrs < 24) return _t("%s h ago", hrs);
+    return _t("%s d ago", Math.floor(hrs / 24));
 }

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "@odoo/hoot";
-import { allowTranslations } from "@web/../tests/web_test_helpers";
+import { allowTranslations, patchTranslations } from "@web/../tests/web_test_helpers";
 import {
     PILL_CLASSES,
     ago,
@@ -37,6 +37,8 @@ describe("pitr_format — states", () => {
 });
 
 describe("pitr_format — dates", () => {
+    beforeEach(() => allowTranslations());
+
     test("a server time is UTC", () => {
         const d = fromUtc("2026-10-20 17:24:53");
         expect(d.toISOString()).toBe("2026-10-20T17:24:53.000Z");
@@ -56,10 +58,21 @@ describe("pitr_format — dates", () => {
     test("how long ago, in the instance page's words", () => {
         const now = new Date(2026, 9, 21, 0, 46).getTime();
         const at = (minutes) => new Date(now - minutes * 60000);
-        expect(ago(at(0.5), now)).toBe("just now");
-        expect(ago(at(10), now)).toBe("10 min ago");
-        expect(ago(at(130), now)).toBe("2 h ago");
-        expect(ago(at(60 * 50), now)).toBe("2 d ago");
-        expect(ago(null, now)).toBe("");
+        expect(String(ago(at(0.5), now))).toBe("just now");
+        expect(String(ago(at(10), now))).toBe("10 min ago");
+        expect(String(ago(at(130), now))).toBe("2 h ago");
+        expect(String(ago(at(60 * 50), now))).toBe("2 d ago");
+        expect(String(ago(null, now))).toBe("");
+    });
+});
+
+describe("pitr_format — dates in another language", () => {
+    test("the time since is written in the user's language", () => {
+        patchTranslations({
+            incubacloud_pitr: { "%s min ago": "hace %s min", "just now": "ahora mismo" },
+        });
+        const now = new Date(2026, 9, 21, 0, 46).getTime();
+        expect(String(ago(new Date(now - 2 * 60000), now))).toBe("hace 2 min");
+        expect(String(ago(new Date(now - 5000), now))).toBe("ahora mismo");
     });
 });

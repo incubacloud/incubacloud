@@ -65,7 +65,7 @@
                         <dd>
                             <t t-if="windowFrom">
                                 <t t-esc="windowText"/>
-                                <span class="ic-pitr-muted" t-esc="keptText"/>
+                                <span class="ic-pitr-muted" t-esc="' ' + keptText"/>
                             </t>
                             <t t-elif="state.data.state === 'enabling'">nothing yet: taking the first base copy…</t>
                             <t t-else="">nothing yet</t>
