@@ -4055,6 +4055,8 @@ msgid "Close panel"
 msgstr "Cerrar panel"
 
 #. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/_terminal_labels.py:0
 #: model:ir.model.fields.selection,name:incubacloud.selection__cloud_host_session__state__closed
 #: model:ir.model.fields.selection,name:incubacloud.selection__cloud_instance_session__state__closed
 #: model:ir.model.fields.selection,name:incubacloud.selection__cloud_session_closure__action__closed
@@ -6506,6 +6508,8 @@ msgstr "Entorno"
 
 #. module: incubacloud
 #. odoo-javascript
+#. odoo-python
+#: code:addons/incubacloud/controllers/_terminal_labels.py:0
 #: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.js:0
 #: code:addons/incubacloud/static/src/components/project_card/project_card.js:0
 #: code:addons/incubacloud/static/src/components/project_detail/project_detail.js:0
@@ -30163,3 +30167,122 @@ msgstr ""
 msgid "Unsupported OS: '%(os)s'. The panel deploys only on Linux."
 msgstr ""
 "Sistema operativo no compatible: «%(os)s». El panel solo despliega en Linux."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/_terminal_labels.py:0
+msgid "Connecting…"
+msgstr "Conectando…"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/_terminal_labels.py:0
+msgid "Connected"
+msgstr "Conectado"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/_terminal_labels.py:0
+msgid "Paused"
+msgstr "En pausa"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/_terminal_labels.py:0
+msgid "Idle %(n)ss"
+msgstr "Inactivo %(n)s s"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/_terminal_labels.py:0
+msgid "Establishing SSH connection…"
+msgstr "Estableciendo la conexión SSH…"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/_terminal_labels.py:0
+msgid "Waiting for the server SSH to start…"
+msgstr "Esperando a que arranque el SSH del servidor…"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/_terminal_labels.py:0
+msgid "Your panel session has expired: sign in to the panel again."
+msgstr ""
+"Su sesión en el panel ha caducado: inicie sesión de nuevo en el panel."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/_terminal_labels.py:0
+msgid "Connection error — retrying…"
+msgstr "Error de conexión: reintentando…"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/_terminal_labels.py:0
+msgid "Connection error — retrying… (%(n)s typed bytes waiting)"
+msgstr "Error de conexión: reintentando… (%(n)s bytes escritos en espera)"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/_terminal_labels.py:0
+msgid "%(n)s typed bytes did not reach the shell."
+msgstr "%(n)s bytes escritos no llegaron al shell."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/_terminal_labels.py:0
+msgid "Session closed due to inactivity. Open a new terminal to reconnect."
+msgstr ""
+"Sesión cerrada por inactividad. Abra un terminal nuevo para volver a "
+"conectar."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/_terminal_labels.py:0
+msgid "Session expired (idle timeout)."
+msgstr "Sesión caducada (tiempo de inactividad)."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/_terminal_labels.py:0
+msgid "Session closed."
+msgstr "Sesión cerrada."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/_terminal_labels.py:0
+msgid "Closing in %(n)ss due to inactivity — press any key to reset."
+msgstr ""
+"Se cerrará en %(n)s s por inactividad: pulse cualquier tecla para evitarlo."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/_terminal_labels.py:0
+msgid "Error: %(err)s"
+msgstr "Error: %(err)s"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/_terminal_labels.py:0
+msgid "Input refused: %(n)s typed bytes did not reach the shell."
+msgstr "Entrada rechazada: %(n)s bytes escritos no llegaron al shell."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/_terminal_labels.py:0
+msgid "Input refused: %(n)s typed bytes did not reach the shell (%(err)s)."
+msgstr ""
+"Entrada rechazada: %(n)s bytes escritos no llegaron al shell (%(err)s)."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/alert_history/alert_history.js:0
+msgid "Resolved"
+msgstr "Resuelta"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/alert_history/alert_history.js:0
+msgid "last seen %s"
+msgstr "visto por última vez: %s"

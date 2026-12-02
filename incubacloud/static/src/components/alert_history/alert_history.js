@@ -338,6 +338,28 @@ export class AlertHistory extends Component {
     }
 
     /**
+     * The "last seen" line of an alert, with its date.
+     * @param {Object} alert alert entry from ``get_alert_history``
+     * @returns {string} the translated line
+     */
+    lastSeenText(alert) {
+        return _t("last seen %s", this.lastSeen(alert));
+    }
+
+    /**
+     * The words of an alert's badge, in the language of the user.
+     * @param {Object} alert alert entry from ``get_alert_history``
+     * @returns {string} the translated state shown in the badge
+     */
+    badgeLabel(alert) {
+        const state = this.badgeState(alert);
+        if (state === "active") return _t("Active");
+        if (state === "resolved") return _t("Resolved");
+        if (state === "dismissed") return _t("Dismissed");
+        return state;
+    }
+
+    /**
      * The links of an alert that says a newer version of the panel is
      * published: what changes and how to update, from its payload.
      * Only https addresses, so a payload cannot make a link run code.

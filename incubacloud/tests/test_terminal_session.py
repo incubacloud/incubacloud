@@ -315,7 +315,7 @@ class TestConnectRetryOnRefusal(BaseCase):
     def test_the_page_says_it_is_waiting_for_the_server(self):
         text = (Path(_CORE_DIR) / 'views' / 'terminal_client_script.xml').read_text()
         self.assertIn('result.waiting', text)
-        self.assertIn('Waiting for the server SSH to start', text)
+        self.assertIn('LABELS.waiting_ssh', text)
 
 
 class TestSessionBuffers(BaseCase):
