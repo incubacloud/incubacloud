@@ -1400,3 +1400,34 @@ STUB
     [ "$status" -eq 0 ]
     [ ! -e "$DIR/.walg/spool/hostkey-bad" ]
 }
+
+@test "the restore's containers get wal-g's environment, never rclone's remotes nor the destination's login" {
+    cat > "$TMP/bin/docker" <<'STUB'
+#!/usr/bin/env bash
+echo "docker $*" >> "$CALLS"
+case "$*" in
+    *"grep -c"*) echo 0 ;;
+    *"pg_is_in_recovery"*) echo f ;;
+    *"pg_walfile_name"*) echo 00000002 ;;
+    *"PG_VERSION"*) echo 17 ;;
+esac
+exit 0
+STUB
+    mkdir -p "$DIR/.walg/restore"
+    run bash "$SCRIPT" restore-run "$DIR" odoo 9 7698 base_000000010000000000000005 1 \
+        '2026-10-18 22:30:48+00' 2026-10-18 3>&-
+    printf '%s\n' IC_PITR_PREFIX=s3://walg AWS_ACCESS_KEY_ID=gw AWS_SECRET_ACCESS_KEY=gws \
+        AWS_ENDPOINT=http://pitr:8333 WALG_LIBSODIUM_KEY=k \
+        RCLONE_CONFIG_PITRSFTP_PASS=secret RCLONE_CONFIG_PITRSFTP_KEY_FILE=/run/backup-ssh/id_ed25519 \
+        > "$TMP/pitr.env"
+    # The lines that read pitr.env in each container, run on this one.
+    awk -v d="$TMP" '/while IFS="=" read -r k v; do/ {f = 1; n++} f {print > (d "/load" n)} /done < \/run\/pitr.env/ {f = 0}' "$CALLS"
+    [ -e "$TMP/load1" ] && [ -e "$TMP/load2" ]
+    for load in "$TMP/load1" "$TMP/load2"; do
+        seen="$({ sed "s|/run/pitr.env|$TMP/pitr.env|" "$load"; echo env; } | env -i sh)"
+        [[ "$seen" == *"AWS_ACCESS_KEY_ID=gw"* ]]
+        [[ "$seen" == *"IC_PITR_PREFIX=s3://walg"* ]]
+        [[ "$seen" == *"WALG_LIBSODIUM_KEY=k"* ]]
+        [[ "$seen" != *"RCLONE_CONFIG_"* ]]
+    done
+}
