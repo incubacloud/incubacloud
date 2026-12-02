@@ -115,6 +115,12 @@ _INSTANCE_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,62}$")
 # template names after the project (``cloud.instance._db_host_label``)
 # is one: a longer one never resolves.
 _DNS_LABEL_MAX = 63
+# Fields the database host's label is made of, and the context key under
+# which ``write`` leaves each record's label from before the write.
+_DB_HOST_LABEL_FIELDS = frozenset(
+    ("name", "project_id", "odoo_version", "environment"),
+)
+_DB_HOST_LABEL_BEFORE = "db_host_label_before"
 
 # ~/..., /..., or relative path. Each segment is [A-Za-z0-9._-]+ and we
 # explicitly reject '..' segments. No shell metacharacters.
@@ -1952,7 +1958,14 @@ class CloudInstance(models.Model):
             and not vals["custom_backup_dst"]
             and not inst.backup_path_suffix
         ))
-        result = super().write(vals)
+        # A form sends the name and the series back on every save: the
+        # database host is judged only where its label changes.
+        writer = self
+        if _DB_HOST_LABEL_FIELDS.intersection(vals):
+            writer = self.with_context(**{_DB_HOST_LABEL_BEFORE: {
+                inst.id: inst._db_host_label() for inst in self
+            }})
+        result = super(CloudInstance, writer).write(vals)
         relay_moved._forget_relay_state()
         # Odoo checks the record rules on the instance as it was: one moved
         # to another project is checked again as it is now, so it goes
@@ -6433,9 +6446,20 @@ class CloudInstance(models.Model):
         The project's remote folder is checked from the project
         (``cloud.project._check_instances_db_host_label``).
 
+        Within a write that sends any of those fields (``write``), only
+        the instances whose label changed are checked, so one already over
+        the limit still saves what does not touch its host; a new record
+        is always checked.
+
         :raise ValidationError: when it would be
         """
-        self._check_db_host_label()
+        before = self.env.context.get(_DB_HOST_LABEL_BEFORE)
+        if before is None:
+            self._check_db_host_label()
+            return
+        self.filtered(
+            lambda inst: before.get(inst.id) != inst._db_host_label()
+        )._check_db_host_label()
 
     @api.constrains("name")
     def _check_name_not_a_recovery_prefix(self):
