@@ -106,6 +106,11 @@ def _smtp_canonical_domain(inst):
 # Blocks every shell metachar (;|&$`"' space \) and path traversal (/ ..).
 _INSTANCE_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,62}$")
 
+# The longest a DNS label may be (RFC 1035). The database host the
+# template names after the project (``cloud.instance._db_host_label``)
+# is one: a longer one never resolves.
+_DNS_LABEL_MAX = 63
+
 # ~/..., /..., or relative path. Each segment is [A-Za-z0-9._-]+ and we
 # explicitly reject '..' segments. No shell metacharacters.
 _REMOTE_DIR_RE = re.compile(r"^(~/|/)?[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*/?$")
@@ -660,6 +665,51 @@ class CloudInstance(models.Model):
                 inst.doodba_project_name = f"{folder}-{inst.name}"
             else:
                 inst.doodba_project_name = inst.name
+
+    def _db_host_label(self):
+        """Return the name the template gives this instance's database host.
+
+        Mirrors the ``key`` macro of the Doodba copier template
+        (``macros/_traefik2_labels.yml.jinja``, v10.0.8), which
+        ``prod.yaml`` (production) and ``test.yaml`` (staging) render with
+        ``prod`` or ``test`` and then end in ``-db``:
+        ``'%s-%.1f-%s' % (project_name, odoo_version, suffix)`` with its
+        dots turned into hyphens. The result is ``PGHOST`` of the odoo
+        service and the alias of the db service on their network: a single
+        DNS label, so longer than 63 characters it never resolves, and
+        Doodba's wait for PostgreSQL loops until the deploy times out.
+
+        :return: the label, from the computed ``doodba_project_name``; empty
+            while the instance has no series or no project name yet
+        :rtype: str
+        """
+        self.ensure_one()
+        if not (self.doodba_project_name and self.odoo_version):
+            return ""
+        suffix = "prod" if self.environment == "production" else "test"
+        key = "%s-%.1f-%s" % (
+            self.doodba_project_name, float(self.odoo_version), suffix,
+        )
+        return key.replace(".", "-") + "-db"
+
+    def _check_db_host_label(self):
+        """Refuse an instance whose database host name would not resolve.
+
+        :raise ValidationError: when ``_db_host_label`` is longer than a
+            DNS label, saying by how much and what to shorten
+        """
+        for inst in self:
+            label = inst._db_host_label()
+            if len(label) <= _DNS_LABEL_MAX:
+                continue
+            raise ValidationError(_(
+                "The database host of instance '%(name)s', '%(label)s', "
+                "would have %(length)s characters, %(excess)s more than the "
+                "%(max)s a DNS label holds. Shorten the instance name or "
+                "the remote folder of its project.",
+                name=inst.name, label=label, length=len(label),
+                max=_DNS_LABEL_MAX, excess=len(label) - _DNS_LABEL_MAX,
+            ))
 
     def get_remote_dir(self):
         """Return the remote directory path for this instance.
@@ -1316,6 +1366,10 @@ class CloudInstance(models.Model):
         # sudo: executor path is trusted; secret fields carry group
         # restrictions that would otherwise hide them from the render.
         inst = self.sudo()
+        # A record saved before the length was checked: every template
+        # job fails here at once instead of waiting an hour for a
+        # database host that never resolves.
+        inst._check_db_host_label()
 
         entries = []
         for d in inst.domain_ids:
@@ -6062,6 +6116,18 @@ class CloudInstance(models.Model):
                         name=inst.name,
                     )
                 )
+
+    @api.constrains("name", "project_id", "odoo_version", "environment")
+    def _check_db_host_label_length(self):
+        """Refuse a name, project, series or environment whose database
+        host would be longer than a DNS label (``_db_host_label``).
+
+        The project's remote folder is checked from the project
+        (``cloud.project._check_instances_db_host_label``).
+
+        :raise ValidationError: when it would be
+        """
+        self._check_db_host_label()
 
     @api.constrains("name")
     def _check_name_not_a_recovery_prefix(self):
