@@ -263,20 +263,21 @@ class _PitrExecutor(AbstractSSHExecutor):
         return self.job.instance_id
 
     def _instance_still_fits(self):
-        """Core's check, and the instance still running with archiving on.
+        """The instance still running, deployed, with archiving on.
 
         What the watch queues its reading and its copy for
-        (``cloud.instance._pitr_candidates``): read again before a job that
-        waited for the instance's jobs runs. Only the types that wait
+        (``cloud.instance._pitr_candidates``): read again once the
+        instance's jobs have ended, since a rebuild or a restore stops it
+        for a while (the metrics cron lowers ``running`` after 180 s) and
+        the job waits behind it. Only the types that wait
         (``_waits_for_instance_jobs``) are asked.
 
         :rtype: bool
         """
-        if not super()._instance_still_fits():
-            return False
         inst = self._inst()
         return bool(
-            inst.running and inst.deployed
+            super()._instance_still_fits()
+            and inst.running and inst.deployed
             and (inst.pitr_state or "off") != "off"
         )
 
@@ -372,7 +373,14 @@ class _PitrExecutor(AbstractSSHExecutor):
 
         :param inst: the restored ``cloud.instance``
         """
-        inst._pitr_cancel_waiting_base_copy()
+        try:
+            with inst.env.cr.savepoint():
+                inst._pitr_cancel_waiting_base_copy()
+        except Exception:  # noqa: BLE001 — never undo the restore's outcome
+            _logger.warning(
+                "Job %s: cancelling the waiting base copy of instance %s"
+                " raised.", self.job.id, inst.id, exc_info=True,
+            )
         # With ``sudo``, as every head of a queue is: a restore asked for
         # without superuser rights runs without them.
         self.env["cloud.job"].sudo().enqueue(
