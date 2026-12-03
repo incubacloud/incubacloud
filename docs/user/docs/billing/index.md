@@ -6,19 +6,18 @@
 
 ## Plans
 
-| Plan | Monthly | Annual (per month) | Hosts | Production instances | Control plane backups |
-| --- | --- | --- | --- | --- | --- |
-| Free | 0 € | 0 € | 1 | 1 | — |
-| Starter | 19 € | 15.83 € | 3 | 5 | 7 days |
-| Professional | 39 € | 32.50 € | 10 | 20 | 30 days |
-| Business | 49 € | 40.83 € | 25 | 50 | 30 days |
-| Agency | 149 € | 124.17 € | 100 | 150 | 30 days |
+| Plan | Monthly | Annual (per month) | Production Odoo | Control plane backups |
+| --- | --- | --- | --- | --- |
+| Free | 0 € | 0 € | 1 | — |
+| Starter | 19 € | 15.83 € | 5 | 7 days |
+| Pro | 49 € | 40.83 € | 50 | 30 days |
+| Agency | 149 € | 124.17 € | 150 | 30 days |
 
 Prices exclude VAT.
 
-- **Hosts** are the servers you connect yourself. A VPS you
-  [order through the platform](../hosts/hire.md) is billed by the hour and does
-  not use this allowance.
+- **Production Odoo** is what your plan counts: the Odoo instances you run in
+  production. The servers you connect or
+  [order through the platform](../hosts/hire.md) are not counted.
 - **Control plane backups** are the automatic backups we take of your control
   plane. Your instances' backups keep the retention of their backup destination —
   see [Backups](../backups/index.md#how-long-backups-are-kept).
@@ -28,12 +27,12 @@ Prices exclude VAT.
   or changing to it. It is kept for as long as your subscription stays on
   Agency.
 
-!!! tip "Staging instances are not counted"
+!!! tip "Stagings and previews are not counted"
 
-    Only **production** instances use up the allowance. Stagings — the test
-    copies you clone from production, one per pull request or as many as you
-    want to keep — run on servers you already pay for, so we do not charge a
-    slot for them. Neither does the limit on extra instances below.
+    Only **production** Odoo uses up the allowance. Stagings — the test copies
+    you clone from production — and the previews of pull requests run on
+    servers you already pay for, so we do not charge a slot for them. Neither
+    does the limit on extra Odoo below.
 
 Annual billing is paid once a year and costs ten monthly payments: two months
 free. You choose monthly or annual billing at checkout. Changing plans keeps
@@ -42,29 +41,27 @@ and annual billing.
 
 ## Extras
 
-If you need more capacity without jumping a tier, add extra hosts or instances
+If you need more capacity without jumping a tier, add extra production Odoo
 from `My account → IncubaCloud → Extras`. Per unit and month:
 
-| Plan | Extra host | Extra instance |
-| --- | --- | --- |
-| Starter | 3 € | 1.50 € |
-| Professional | 2.50 € | 1 € |
-| Business | 2 € | 0.75 € |
-| Agency | 1.50 € | 0.50 € |
+| Plan | Extra Odoo |
+| --- | --- |
+| Starter | 1.50 € |
+| Pro | 1 € |
 
 Prices exclude VAT.
 
-Free has no extras.
+Free has no extras, and neither has Agency: its 150 production Odoo are fixed.
 
 - **Adding one** charges your saved card right away for the days left in your
   current billing period: the unit price for your billing period × days left ÷
-  days in the period. For example, an extra host on a monthly Starter
-  subscription with 12 of its 31 days left costs 3 € × 12 ÷ 31 = 1.16 €, plus
+  days in the period. For example, an extra Odoo on a monthly Starter
+  subscription with 12 of its 31 days left costs 1.50 € × 12 ÷ 31 = 0.58 €, plus
   VAT. An amount under 0.50 € is not charged at once: it is added to your next
   renewal invoice. From then on it renews with your plan.
 - **Removing one** takes effect at your next renewal: you keep it until then, and
   it is not billed again. Nothing is refunded. One you are still using cannot be
-  removed; free the host or instance first.
+  removed; free the Odoo first.
 - The price of extras follows your plan: after a plan change, your extras renew
   at the new plan's price.
 
@@ -78,11 +75,11 @@ excluding VAT, plus a management margin, the same on every plan: for the server
 and its IPv4 address, by the hour at Hetzner's hourly rate with the margin, and
 never more in a month than the monthly price. Your control plane shows the exact
 hourly and monthly price before you order. VAT is added on our invoice. The
-usage appears as a line on your subscription invoice. An ordered VPS does not use your plan's
-host allowance, so it never adds an extra-host line.
+usage appears as a line on your subscription invoice. An ordered VPS does not count against your
+plan, so it never adds an extra line.
 
 If you [bring your own VPS](../hosts/connect.md), we bill nothing for it: it
-takes one host of your plan's allowance, or an extra host.
+does not count against your plan.
 
 ## Payment
 
@@ -117,11 +114,10 @@ our first reply:
 | --- | --- |
 | Free | Documentation |
 | Starter | Email, first reply within 3 business days |
-| Professional | Priority email, first reply within 1 business day |
-| Business | Email, first reply the same business day, plus live chat |
+| Pro | Priority email, first reply within 1 business day |
 | Agency | Email, first reply the same business day, plus live chat |
 
-- **Live chat** (Business and Agency) opens from your customer portal,
+- **Live chat** (Agency) opens from your customer portal,
   `My account`, during business hours.
 - **Business days** are Monday to Friday, except public holidays in Barcelona
   (Spain). **Business hours** are 9:00 to 18:00, Madrid time.
@@ -136,8 +132,8 @@ our first reply:
   the price difference between the two plans for the days left in your current
   billing period: (new price − current price) × days left ÷ days in the period,
   with the same taxes as your subscription invoices. For example, moving from
-  Starter to Professional on a monthly subscription with 12 of its 31 days left
-  costs (39 € − 19 €) × 12 ÷ 31 = 7.74 €. An amount under 0.50 € is not charged
+  Starter to Pro on a monthly subscription with 12 of its 31 days left
+  costs (49 € − 19 €) × 12 ÷ 31 = 11.61 €. An amount under 0.50 € is not charged
   at once: it is added to your next renewal invoice. From your next renewal the
   subscription bills the new plan's price. If the payment fails, your plan does
   not change and you are told so; update your card under
@@ -153,7 +149,7 @@ our first reply:
   applies then.
 
 !!! warning "Downgrading with too many resources"
-    A downgrade is refused while you use more hosts or instances than the target
+    A downgrade is refused while you use more production Odoo than the target
     plan allows; towards a paid plan you can choose instead to keep the excess
     as paid extras. A move to Free is also refused while you still have an
     on-demand VPS, active managed backup storage or extras: release, cancel or
