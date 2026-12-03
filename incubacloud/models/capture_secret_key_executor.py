@@ -9,7 +9,7 @@ Nothing on the host changes: the file is only read (see
 ``SecretKeyEscrowMixin._read_host_secret_key``, which keeps it out of the
 job log).
 """
-from .abstract_executor import AbstractSSHExecutor
+from .abstract_executor import AbstractSSHExecutor, InstanceNoLongerFits
 from .password_utils import merge_secret_key_lines
 from .secret_key_escrow import SECRET_KEY_ENV, SecretKeyEscrowMixin
 
@@ -80,5 +80,14 @@ class CaptureSecretKeyExecutor(SecretKeyEscrowMixin, AbstractSSHExecutor):
         )
 
     async def on_abort(self, exc):
-        """A reading that never ran (host unreachable) failed like one that did."""
+        """A reading that never ran (host unreachable) failed like one that did.
+
+        Not one refused because its instance is gone, archived or moved
+        since it was queued (``InstanceNoLongerFits``): the key is not at
+        risk there, and the next day's capture reads it where the
+        instance lives.
+        """
+        if isinstance(exc, InstanceNoLongerFits):
+            self._sys(f"✗ {exc}")
+            return
         await self.on_failure({}, [f"{type(exc).__name__}: {exc}"])

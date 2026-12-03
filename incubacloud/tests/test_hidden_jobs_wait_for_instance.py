@@ -15,9 +15,13 @@ from unittest.mock import MagicMock, patch
 from odoo.tests import tagged
 from odoo.tests.common import TransactionCase
 
-from odoo.addons.queue_job.exception import RetryableJobError
+from odoo.addons.queue_job.exception import JobError, RetryableJobError
 
-from ..models.capture_secret_key_executor import CaptureSecretKeyExecutor
+from ..models.abstract_executor import JobRefused
+from ..models.capture_secret_key_executor import (
+    ALERT_CODE_NOT_ESCROWED,
+    CaptureSecretKeyExecutor,
+)
 from ..models.cloud_host import CloudHost
 from ..models.instance_health_executor import InstanceHealthExecutor
 from ..models.read_last_login_executor import ReadLastLoginExecutor
@@ -46,18 +50,19 @@ def owner_of(cls, code):
     return cls
 
 
-def hidden_instance_executors(env, module):
+def hidden_instance_executors(env, module=None):
     """Return ``{code: class}`` for the hidden types of an instance *module* runs.
 
     The hidden types with an executor bound, whose job type applies to
-    an instance and whose executor (``owner_of``) is defined in *module*.
+    an instance and whose executor (``owner_of``) is defined in *module*,
+    or in any module when *module* is None.
 
     :param env: an environment
-    :param str module: the addon's technical name
+    :param str module: the addon's technical name, or None for every one
     :rtype: dict
     """
     found = {}
-    prefix = f"odoo.addons.{module}."
+    prefix = f"odoo.addons.{module}." if module else ""
     for code in env["cloud.job"]._get_hidden_job_types():
         cls = executor_registry.get(code)
         if not cls:
@@ -184,6 +189,74 @@ class TestHiddenJobsWaitForTheInstance(_QueueCase):
             self._job("instance_health", state="pending"), InstanceHealthExecutor,
         ))
 
+    def test_an_executor_that_asks_for_it_on_a_visible_type_never_waits(self):
+        """The instance's queue already orders a visible job: waiting for
+        the others too would wait for itself."""
+        self._job("rebuild_instance")
+        job = self._job("restart_instance", state="pending")
+        self.assertTrue(ReadLastLoginExecutor._waits_for_instance_jobs)
+        self.assertFalse(self._waits(job))
+
+    def test_a_job_whose_instance_is_gone_is_refused(self):
+        """Removed since it was queued: the job loses its instance."""
+        job = self._reading()
+        job.sudo().write({"instance_id": False})
+        with self.assertRaises(JobRefused):
+            self._executor(job).pre_run_checks()
+
+    def test_a_job_whose_instance_was_archived_is_refused(self):
+        job = self._reading()
+        self.inst.with_context(ic_archive_instance=True).write({"active": False})
+        with self.assertRaises(JobRefused):
+            self._executor(job).pre_run_checks()
+
+    def test_a_job_whose_instance_moved_is_refused_rather_than_put_back(self):
+        """It would read the old server, which the move left behind. Refused
+        before the instance's queue is read: the move's own jobs there do
+        not keep it waiting."""
+        job = self._reading()
+        self._job("rebuild_instance")
+        self.inst.host_id = self._other_host()
+        with self.assertRaises(JobRefused):
+            self._executor(job).pre_run_checks()
+
+    def test_a_capture_refused_so_raises_no_alert(self):
+        """``on_abort`` warns that the key lives on its host only: not for
+        an instance gone, archived or moved since it was queued."""
+        cases = {
+            "gone": lambda inst, job: job.sudo().write({"instance_id": False}),
+            "archived": lambda inst, job: inst.with_context(
+                ic_archive_instance=True,
+            ).write({"active": False}),
+            "moved": lambda inst, job: inst.write({"host_id": self._other_host().id}),
+        }
+        transport = MagicMock(spec=SSHTransport)
+        for case, change in cases.items():
+            with self.subTest(case):
+                inst = self._instance(f"queue-key-{case}")
+                job = self._reading("capture_secret_key", inst=inst)
+                change(inst, job)
+                with self._connect(transport) as opened, self.assertRaises(
+                    JobError,
+                ):
+                    job.execute()
+                opened.assert_not_called()
+                self.env.flush_all()
+                self.assertFalse(self.env["cloud.alert"].search([
+                    ("code", "=", ALERT_CODE_NOT_ESCROWED),
+                ]))
+
+    def _other_host(self):
+        """Another server, where the instance would have moved."""
+        return self.env["cloud.host"].create({
+            "name": "queue-host-2",
+            "ip_address": "10.0.0.82",
+            "user": "ubuntu",
+            "wildcard_domain": "queue2.example.com",
+            "status": "compatible",
+            "traefik_deployed": True,
+        })
+
     def test_a_job_resumed_from_its_checkpoint_is_not_put_back(self):
         """It took its place before the visible job started: it goes on.
 
@@ -213,7 +286,9 @@ class TestEveryHiddenInstanceJobSaysWhetherItWaits(TransactionCase):
     """Each hidden type of an instance decides, in its own executor."""
 
     def test_each_one_says_so_in_its_own_class(self):
-        found = hidden_instance_executors(self.env, "incubacloud")
+        """Whatever installed layer defines it: one that adds a hidden type
+        of an instance and says nothing would read a stack half written."""
+        found = hidden_instance_executors(self.env)
         self.assertIn("read_last_login", found)
         missing = sorted(
             code for code, cls in found.items()
@@ -227,3 +302,42 @@ class TestEveryHiddenInstanceJobSaysWhetherItWaits(TransactionCase):
             sorted(c for c, cls in found.items() if cls._waits_for_instance_jobs),
             ["capture_secret_key", "read_last_login"],
         )
+
+
+@tagged("post_install", "-at_install")
+class TestTheCronsQueueOneReadingAtATime(_QueueCase):
+    """A reading put back since yesterday is not queued a second time.
+
+    Hidden jobs take no place in the instance's queue, so nothing merges
+    two of them: a reading that waits for a visible job across a day
+    would find the next day's beside it, and both would run.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.env["cloud.settings"].sudo()._get().staging_autopurge_days = 90
+        self.inst.write({"running": True, "secret_key": False})
+
+    def _jobs(self, code):
+        """The jobs of *code* on the instance."""
+        return self.Job.search([
+            ("instance_id", "=", self.inst.id), ("job_type_id.code", "=", code),
+        ])
+
+    def test_a_reading_still_waiting_keeps_the_login_cron_from_queuing_another(self):
+        self._job("read_last_login", state="pending")
+        self.env["cloud.instance"].cron_read_staging_logins()
+        self.assertEqual(len(self._jobs("read_last_login")), 1)
+
+    def test_one_that_ended_does_not(self):
+        self._job("read_last_login", state="done")
+        self.env["cloud.instance"].cron_read_staging_logins()
+        self.assertEqual(len(self._jobs("read_last_login")), 2)
+
+    def test_a_capture_still_waiting_keeps_the_key_cron_from_queuing_another(self):
+        self._job("capture_secret_key", state="pending")
+        self.env["cloud.instance"].cron_capture_secret_keys()
+        self.assertEqual(len(self._jobs("capture_secret_key")), 1)
+        self._jobs("capture_secret_key").state = "failed"
+        self.env["cloud.instance"].cron_capture_secret_keys()
+        self.assertEqual(len(self._jobs("capture_secret_key")), 2)

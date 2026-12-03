@@ -807,6 +807,17 @@ class JobRefused(RuntimeError):
     """
 
 
+class InstanceNoLongerFits(JobRefused):
+    """A hidden job's instance is no longer the one it was queued for.
+
+    Raised before any step ran (``_defer_while_instance_busy``): removed,
+    archived or moved to another server since, or no longer in the state
+    the job needs (``_instance_still_fits``). Nothing is wrong to warn
+    about: whatever queued it queues the next one where the instance is
+    now.
+    """
+
+
 class UnappliedRebuild(JobRefused):
     """The server holds what a rebuild left unapplied, and this job would use it.
 
@@ -3816,26 +3827,38 @@ class AbstractExecutor(ABC):
         """Put a hidden job back 60 s later while a visible one runs on its instance.
 
         Only for an executor that asks for it (``_waits_for_instance_jobs``)
-        and a job of a hidden type with an instance. Busy is what the
-        instance's queue counts (``cloud.job._scope_busy``), read fresh: a
-        visible job dispatched and not ended, one cancelled whose run is
-        still winding down, a chain that touches the instance until its
-        last step ends, a step left running on the server. Other hidden
-        jobs do not count. A visible job never waits for a hidden one: the
-        check comes seconds before the steps, and a visible job that starts
-        in between runs beside it. Off the retry budget, said once in the
-        log.
+        and a job of a hidden type. Busy is what the instance's queue
+        counts (``cloud.job._scope_busy``), read fresh: a visible job
+        dispatched and not ended, one cancelled whose run is still winding
+        down, a chain that touches the instance until its last step ends, a
+        step left running on the server. Other hidden jobs do not count. A
+        visible job never waits for a hidden one: the check comes seconds
+        before the steps, and a visible job that starts in between runs
+        beside it. Off the retry budget, said once in the log.
 
+        Such a job may run hours after it was queued, so what its queuer
+        checked is checked again first (``_instance_still_fits``): one
+        whose instance is gone, archived, moved to another server or no
+        longer as the job needs it is refused, without an alert, before
+        the queue is read. A copy put back through a move would otherwise
+        run on the old server once the move ended.
+
+        :raises InstanceNoLongerFits: when the instance no longer fits
         :raises RetryableJobError: while the instance is busy
         """
         if not self._waits_for_instance_jobs:
             return
-        inst = self.job.instance_id
-        if not inst:
-            return
         Job = self.env["cloud.job"]
         if self.job.sudo().job_type_id.code not in Job._get_hidden_job_types():
             return
+        if not self._instance_still_fits():
+            # Written to the job's log by the abort (``_abort_before_run``).
+            raise InstanceNoLongerFits(
+                "The instance is no longer as it was when this job was"
+                " queued (removed, archived, moved to another server, or"
+                " stopped): nothing is run.",
+            )
+        inst = self.job.instance_id
         with Job._fresh_env() as env:
             busy = env["cloud.job"]._scope_busy(
                 inst.id, None, exclude_job_id=self.job.id,
@@ -3850,6 +3873,20 @@ class AbstractExecutor(ABC):
             f"A job runs on instance {inst.id}; deferring.",
             seconds=60, ignore_retry=True,
         )
+
+    def _instance_still_fits(self):
+        """Whether the job's instance is still the one it was queued for.
+
+        Read before a hidden job that waits for its instance runs
+        (``_defer_while_instance_busy``): the instance still exists, is not
+        archived, and lives on the server the job was given. An executor
+        whose queuer checked more (the instance running, a feature on)
+        extends it.
+
+        :rtype: bool
+        """
+        inst = self.job.instance_id
+        return bool(inst) and inst.active and inst.host_id == self.job.host_id
 
     # ===============================
     # ALERT HELPERS

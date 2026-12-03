@@ -5909,7 +5909,10 @@ class CloudInstance(models.Model):
         months is exactly the disuse this measures, not a gap to paper
         over. Exempt instances are skipped because their reading could
         never change an outcome, and everything is skipped while the
-        window is ``0``, which is how the feature is turned off.
+        window is ``0``, which is how the feature is turned off. Nor is a
+        staging whose last reading has not ended: it may wait for the
+        instance's jobs, and a second one would run after it
+        (``_with_job_in_flight``).
 
         :returns: how many readings were queued.
         """
@@ -5926,7 +5929,8 @@ class CloudInstance(models.Model):
             + self._periodic_maintenance_domain()
         )
         queued = 0
-        for inst in instances:
+        waiting = instances._with_job_in_flight("read_last_login")
+        for inst in instances - waiting:
             if not inst.host_id:
                 continue
             try:
@@ -5958,7 +5962,9 @@ class CloudInstance(models.Model):
         key of every instance it touches, and new ones are born with it.
 
         Bounded per run, so the first pass after an upgrade does not
-        flood one host's queue; the rest follow the next day.
+        flood one host's queue; the rest follow the next day. An instance
+        whose last capture has not ended gets none: it may wait for the
+        instance's jobs (``_with_job_in_flight``).
 
         :param int limit: most captures queued in one run
         :return: how many captures were queued
@@ -5974,7 +5980,8 @@ class CloudInstance(models.Model):
             limit=limit,
         )
         queued = 0
-        for inst in instances:
+        waiting = instances._with_job_in_flight("capture_secret_key")
+        for inst in instances - waiting:
             try:
                 self.env["cloud.job"].enqueue(
                     inst.host_id.id, inst.id, "capture_secret_key",
@@ -5988,6 +5995,26 @@ class CloudInstance(models.Model):
                     inst.name, exc,
                 )
         return queued
+
+    def _with_job_in_flight(self, code):
+        """Return the instances of ``self`` with a job of *code* not ended.
+
+        A hidden job takes no place in its instance's queue, so nothing
+        merges a second one into it: a daily cron asks this before it
+        queues one, since the last may still wait for the instance's jobs
+        (``AbstractExecutor._defer_while_instance_busy``).
+
+        :param str code: the job type
+        :return: a ``cloud.instance`` recordset
+        """
+        if not self:
+            return self
+        Job = self.env["cloud.job"].sudo()
+        return Job.search([
+            ("instance_id", "in", self.ids),
+            ("job_type_id.code", "=", code),
+            ("state", "in", Job._active_states),
+        ]).instance_id.with_env(self.env)
 
     def _rollback_outcome(self):
         """Return the outcome the rollback under way was queued with.
