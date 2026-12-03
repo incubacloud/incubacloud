@@ -14,8 +14,6 @@
   gather_facts: true
 
   vars:
-    # pipx-installed tools land in ~/.local/bin, absent from the default
-    # non-interactive SSH PATH.
     tool_checks:
       - {key: git, cmd: "git --version"}
       - {key: python3, cmd: "python3 --version"}
@@ -25,9 +23,6 @@
       - {key: copier, cmd: "copier --version"}
       - {key: invoke, cmd: "invoke --version"}
       - {key: precommit, cmd: "pre-commit --version"}
-
-  environment:
-    PATH: "{{ ansible_facts['env']['HOME'] }}/.local/bin:{{ ansible_facts['env']['PATH'] }}"
 
   tasks:
     - name: Measure free disk on /
@@ -40,6 +35,12 @@
 
     - name: Probe deployment tools
       ansible.builtin.command: "{{ item.cmd }}"
+      # pipx-installed tools land in ~/.local/bin, absent from the default
+      # non-interactive SSH PATH. On the task, not the play: the play's
+      # environment is templated for fact gathering too, before
+      # ansible_facts holds the env it reads.
+      environment:
+        PATH: "{{ ansible_facts['env']['HOME'] }}/.local/bin:{{ ansible_facts['env']['PATH'] }}"
       loop: "{{ tool_checks }}"
       loop_control:
         label: "{{ item.key }}"

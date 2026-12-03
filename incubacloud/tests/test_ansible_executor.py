@@ -11,6 +11,7 @@ we build for it, and the way playbook output reaches the job log.
 import asyncio
 import errno
 import os
+import re
 import shutil
 import socket
 import sys
@@ -21,7 +22,7 @@ from unittest.mock import MagicMock, patch
 
 import yaml
 
-from odoo.tests.common import TransactionCase
+from odoo.tests.common import BaseCase, TransactionCase
 
 from odoo.addons.incubacloud import ansible_noshm
 from odoo.addons.incubacloud.models import ansible_executor as ansible_executor_module
@@ -646,3 +647,99 @@ class TestPasswordHostRun(_RunnerCase):
         self.assertEqual(status, "failed", log)
         self.assertIn("Connection refused", log)
         self.assertNotIn("Read-only file system", log)
+
+
+_PLAYBOOKS = Path(__file__).resolve().parents[1] / "ansible" / "playbooks"
+
+# What the facts' gathering finds empty: ansible_facts, and ansible_env,
+# the top-level copy of its env.
+_FACTS = re.compile(r"\bansible_(?:facts|env)\b")
+
+# A play's keys its gathering does not inherit.
+_NOT_INHERITED = frozenset((
+    "name", "vars", "tasks", "pre_tasks", "post_tasks", "handlers", "roles",
+))
+
+
+def fact_reads_before_gathering(play):
+    """Return the keywords of *play* that read the host's facts.
+
+    Gathering the facts is the play's first task, and it inherits and
+    templates the play's keywords (environment, become, remote_user...)
+    while ``ansible_facts`` is still empty. Ansible lets an undefined
+    ``ansible_env`` pass there and nothing else, so an ``environment``
+    reading ``ansible_facts['env']`` fails the gathering and the host
+    with it. A play variable a keyword names is templated then too, so
+    it is followed, and the variables it names.
+
+    :param play: one play, as ``yaml.safe_load`` reads it
+    :return: the names of the keywords that read facts, sorted
+    """
+    play_vars = play.get("vars") or {}
+    found = []
+    for key, value in play.items():
+        if key in _NOT_INHERITED:
+            continue
+        seen, pending = set(), [str(value)]
+        while pending:
+            text = pending.pop()
+            if _FACTS.search(text):
+                found.append(key)
+                break
+            for name in set(re.findall(r"\w+", text)) & set(play_vars) - seen:
+                seen.add(name)
+                pending.append(str(play_vars[name]))
+    return sorted(found)
+
+
+class TestPlaysReadNoFactsBeforeGathering(BaseCase):
+    """No play's keyword reads the facts its own gathering brings.
+
+    ``host_probe.yml`` set its ``PATH`` on the play from
+    ``ansible_facts['env']``, and every Check failed in the gathering
+    with the host left unsupported.
+    """
+
+    def test_no_play_reads_facts_before_gathering(self):
+        """Every playbook's plays, and the check saw them."""
+        violations, checked = [], set()
+        for path in sorted(_PLAYBOOKS.glob("*.yml")):
+            for play in yaml.safe_load(path.read_text()):
+                checked.add(path.name)
+                violations += [
+                    f"{path.name}: {play['name']}: {key}"
+                    for key in fact_reads_before_gathering(play)
+                ]
+        self.assertIn("host_probe.yml", checked)
+        self.assertEqual(violations, [], "\n" + "\n".join(violations))
+
+    def test_the_check_catches_what_it_must(self):
+        """A play's keyword reading facts, straight or through its vars."""
+        path = "{{ ansible_facts['env']['HOME'] }}/.local/bin"
+        self.assertEqual(
+            fact_reads_before_gathering({"environment": {"PATH": path}}),
+            ["environment"],
+        )
+        self.assertEqual(fact_reads_before_gathering({
+            "environment": {"PATH": "{{ bin_dir }}"},
+            "become": "{{ ansible_env.USER != 'root' }}",
+            "vars": {"bin_dir": "{{ home }}/bin", "home": "{{ ansible_env.HOME }}"},
+        }), ["become", "environment"])
+
+    def test_facts_after_gathering_pass(self):
+        """A play variable no keyword names, and a task's own environment."""
+        self.assertEqual(fact_reads_before_gathering({
+            "vars": {"home": "{{ ansible_facts['env']['HOME'] }}"},
+            "environment": {"LANG": "C.UTF-8"},
+            "tasks": [{"environment": {"PATH": "{{ home }}/.local/bin"}}],
+        }), [])
+
+    def test_the_probe_still_finds_the_pipx_tools(self):
+        """The tool probe looks in ~/.local/bin before the rest of PATH."""
+        (play,) = yaml.safe_load((_PLAYBOOKS / "host_probe.yml").read_text())
+        task = next(t for t in play["tasks"] if t["name"] == "Probe deployment tools")
+        self.assertEqual(
+            task["environment"]["PATH"],
+            "{{ ansible_facts['env']['HOME'] }}/.local/bin:"
+            "{{ ansible_facts['env']['PATH'] }}",
+        )
