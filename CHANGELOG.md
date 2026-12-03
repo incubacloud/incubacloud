@@ -31,7 +31,7 @@ whose languages disagreed, with all its values, to check by hand.
 - A server being prepared is no longer checked for a pending restart.
   The check ran beside a new server's hardening, which moves sshd off
   port 22 and gives the panel the new port only as it ends: refused on
-  port 22, the check stayed a failed job of the server a tenant had just
+  port 22, the check stayed a failed job of the server a customer had just
   ordered. `cron_host_reboot_check` leaves a host whose own queue runs a
   job for a later pass, and the check retries a connection the server
   refuses or drops, as `host_metrics` does: a server that stays away

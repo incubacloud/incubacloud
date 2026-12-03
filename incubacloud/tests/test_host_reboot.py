@@ -255,7 +255,7 @@ class TestRebootWindow(_RebootCase):
 
         The panel learns the new port when the hardening ends: a check
         queued meanwhile knocked on the old one, was refused, and stayed
-        failed on the server a tenant had just ordered. The host is
+        failed on the server a customer had just ordered. The host is
         checked on a later pass, its check still due.
         """
         hardening = self._job("host_hardening", inst=False)
