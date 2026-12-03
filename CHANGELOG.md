@@ -21,6 +21,13 @@ whose languages disagreed, with all its values, to check by hand.
   name, and a job a user starts on an instance with no queue, dispatched
   in the user's request, reads the user's language: two jobs of one
   instance could build two remote directories and two Docker projects.
+- A server's Check gathers its facts again. The probe's playbook set
+  the tools' `PATH` on the whole play from `ansible_facts['env']`, which
+  the facts' gathering templates too while the facts are still empty:
+  it failed, and the server was marked unsupported. The `PATH` with
+  `~/.local/bin` is now set on the tool probe alone, which finds the same
+  tools as before, and a test holds every playbook's plays to read no
+  facts in a keyword their gathering inherits.
 
 ### Migration
 
