@@ -229,6 +229,11 @@ GIT_HELPER_IMAGE = (
 #: A layer that drops the build by its label drops this one too.
 _LABEL_FETCH = "Fetch the repositories"
 
+#: The first step of a deploy and of a rebuild: the compose project they
+#: bring up has no containers of another directory (2-dec-2026,
+#: ``_compose_project_check_step``).
+LABEL_CHECK_COMPOSE_PROJECT = "Check the compose project"
+
 #: Seconds the whole of ``fetch-repos`` may take: each repository has
 #: 600 s or what is left of these, and is retried once only while some is
 #: left (10-nov-2026). A fixed budget, not one per
@@ -2998,6 +3003,28 @@ class DeployInstanceExecutor(
             "none": "no TLS",
         }[domain.cert_resolver]
 
+    def _compose_project_check_step(self, d, name):
+        """Return the step that refuses another directory's compose project.
+
+        ``deploy.sh check-project``: when the compose project *name* has
+        containers whose working directory is not *d*, the step fails and
+        the job stops before it touches anything. Two directories under
+        one project name share its containers and volumes: an ``up`` from
+        the second adopts the first's database, and a teardown from it
+        removes that database (2-dec-2026). The instance's own containers,
+        of a redeploy or a rebuild, are in *d*.
+
+        :param str d: the instance's directory on the host
+        :param str name: its compose project, ``doodba_project_name``
+        :return: a ``get_commands`` step that stops the run when it fails
+        :rtype: tuple
+        """
+        return (
+            LABEL_CHECK_COMPOSE_PROJECT,
+            self.run_script("deploy.sh", ["check-project", d, name]),
+            {"stop_on_failure": True},
+        )
+
     def get_commands(self):
         inst = self._inst()
         name = inst.doodba_project_name
@@ -3027,7 +3054,10 @@ class DeployInstanceExecutor(
         template_url, template_ref = self._copier_template()
 
         cmds = [
-            # 0. Clean up any leftover directory from a previous failed deploy.
+            # 0. Whose the compose project's containers are, before the
+            #    teardown below could remove another instance's.
+            self._compose_project_check_step(d, name),
+            # 0b. Clean up any leftover directory from a previous failed deploy.
             (
                 "Remove previous deploy if present",
                 self.run_script("deploy.sh", ["teardown-previous", d]),

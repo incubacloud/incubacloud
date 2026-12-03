@@ -95,6 +95,29 @@ class TestAttribution(AccessLogCase):
         raw = _line(f"{sibling.doodba_project_name}-19-0-prod-main")
         self.assertEqual(self.instance._parse_access_log(raw), [])
 
+    def test_a_project_named_after_this_one_and_a_series_does_not_leak(self):
+        """``acme-prod``'s ``acme-prod-19-0-`` must not swallow the routers
+        of ``acme-prod-19-0-shop``, ``acme-prod-19-0-shop-19-0-prod-…``.
+
+        The series in the middle of the other's name made it look like
+        this one's as a prefix (2-dec-2026): the project is read whole.
+        """
+        project = self.env["cloud.project"].create({
+            "name": "Acme series", "remote_folder": "acme-prod-19-0",
+        })
+        other = self.env["cloud.instance"].create({
+            "name": "shop", "project_id": project.id,
+            "environment": "production", "host_id": self.host.id,
+            "odoo_version": "19.0",
+        })
+        self.assertEqual(other.doodba_project_name, "acme-prod-19-0-shop")
+        raw = "\n".join([
+            _line("acme-prod-19-0-shop-19-0-prod-main", ip="198.51.100.4"),
+            _line("acme-prod-19-0-shop-19-0-prod-longpolling", ip="198.51.100.4"),
+        ])
+        self.assertEqual(self.instance._parse_access_log(raw), [])
+        self.assertEqual(len(other._parse_access_log(raw)), 2)
+
     def test_the_proxy_own_log_lines_are_ignored(self):
         """Traefik's operational messages share the stream."""
         raw = "\n".join([

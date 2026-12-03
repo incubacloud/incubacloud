@@ -111,6 +111,17 @@ def _smtp_canonical_domain(inst):
 # Blocks every shell metachar (;|&$`"' space \) and path traversal (/ ..).
 _INSTANCE_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,62}$")
 
+# The longest a DNS label may be (RFC 1035). The database host the
+# template names after the project (``cloud.instance._db_host_label``)
+# is one: a longer one never resolves.
+_DNS_LABEL_MAX = 63
+# Fields the database host's label is made of, and the context key under
+# which ``write`` leaves each record's label from before the write.
+_DB_HOST_LABEL_FIELDS = frozenset(
+    ("name", "project_id", "odoo_version", "environment"),
+)
+_DB_HOST_LABEL_BEFORE = "db_host_label_before"
+
 # ~/..., /..., or relative path. Each segment is [A-Za-z0-9._-]+ and we
 # explicitly reject '..' segments. No shell metacharacters.
 _REMOTE_DIR_RE = re.compile(r"^(~/|/)?[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*/?$")
@@ -666,6 +677,75 @@ class CloudInstance(models.Model):
                 inst.doodba_project_name = f"{folder}-{inst.name}"
             else:
                 inst.doodba_project_name = inst.name
+
+    def _db_host_label(self):
+        """Return the name the template gives this instance's database host.
+
+        Mirrors the ``key`` macro of the Doodba copier template
+        (``macros/_traefik2_labels.yml.jinja``, v10.0.8), which
+        ``prod.yaml`` (production) and ``test.yaml`` (staging) render with
+        ``prod`` or ``test`` and then end in ``-db``:
+        ``'%s-%.1f-%s' % (project_name, odoo_version, suffix)`` with its
+        dots turned into hyphens. The result is ``PGHOST`` of the odoo
+        service and the alias of the db service on their network: a single
+        DNS label, so longer than 63 characters it never resolves, and
+        Doodba's wait for PostgreSQL loops until the deploy times out.
+
+        :return: the label, from the computed ``doodba_project_name``; empty
+            while the instance has no series or no project name yet
+        :rtype: str
+        """
+        self.ensure_one()
+        if not (self.doodba_project_name and self.odoo_version):
+            return ""
+        suffix = "prod" if self.environment == "production" else "test"
+        key = "%s-%.1f-%s" % (
+            self.doodba_project_name, float(self.odoo_version), suffix,
+        )
+        return key.replace(".", "-") + "-db"
+
+    def _check_db_host_label(self):
+        """Refuse an instance whose database host name would not resolve.
+
+        :raise ValidationError: when ``_db_host_label`` is longer than a
+            DNS label, saying by how much and what can be done
+            (``_db_host_label_advice``)
+        """
+        for inst in self:
+            label = inst._db_host_label()
+            if len(label) <= _DNS_LABEL_MAX:
+                continue
+            raise ValidationError(_(
+                "The database host of instance '%(name)s', '%(label)s', "
+                "would have %(length)s characters, %(excess)s more than the "
+                "%(max)s a DNS label holds. %(advice)s",
+                name=inst.name, label=label, length=len(label),
+                max=_DNS_LABEL_MAX, excess=len(label) - _DNS_LABEL_MAX,
+                advice=inst._db_host_label_advice(),
+            ))
+
+    def _db_host_label_advice(self):
+        """Return what the refusal of ``_check_db_host_label`` advises.
+
+        Shortening the instance's name or its project's remote folder
+        shortens the host, which helps an instance the panel built. An
+        imported one runs under a Docker project of that name, whose
+        volumes a new name would leave behind, so it is not advised there.
+        A layer that pins the Docker project's name says so in its own.
+
+        :return: one translated sentence
+        :rtype: str
+        """
+        self.ensure_one()
+        if self.custom_remote_dir:
+            return _(
+                "It was imported, and renaming it would give it a new Docker "
+                "project, without the volumes of the one it runs under: it "
+                "cannot be built from the template under this name.",
+            )
+        return _(
+            "Shorten the instance name or the remote folder of its project.",
+        )
 
     def get_remote_dir(self):
         """Return the remote directory path for this instance.
@@ -1317,11 +1397,20 @@ class CloudInstance(models.Model):
         it to the remote answers file) and the config-drift hash. Must
         stay deterministic: values come from stored state only — never
         tokens, timestamps or anything minted per run.
+
+        :raise ValidationError: for a record saved before its database
+            host was checked, whose host is longer than a DNS label
+            (``_check_db_host_label``): the job that renders them fails
+            before it changes anything on the server
         """
         self.ensure_one()
         # sudo: executor path is trusted; secret fields carry group
         # restrictions that would otherwise hide them from the render.
         inst = self.sudo()
+        # A record saved before the length was checked: every template
+        # job fails here at once instead of waiting an hour for a
+        # database host that never resolves.
+        inst._check_db_host_label()
 
         entries = []
         for d in inst.domain_ids:
@@ -1847,7 +1936,14 @@ class CloudInstance(models.Model):
             and not vals["custom_backup_dst"]
             and not inst.backup_path_suffix
         ))
-        result = super().write(vals)
+        # A form sends the name and the series back on every save: the
+        # database host is judged only where its label changes.
+        writer = self
+        if _DB_HOST_LABEL_FIELDS.intersection(vals):
+            writer = self.with_context(**{_DB_HOST_LABEL_BEFORE: {
+                inst.id: inst._db_host_label() for inst in self
+            }})
+        result = super(CloudInstance, writer).write(vals)
         relay_moved._forget_relay_state()
         # Odoo checks the record rules on the instance as it was: one moved
         # to another project is checked again as it is now, so it goes
@@ -6315,6 +6411,29 @@ class CloudInstance(models.Model):
                         name=inst.name,
                     )
                 )
+
+    @api.constrains("name", "project_id", "odoo_version", "environment")
+    def _check_db_host_label_length(self):
+        """Refuse a name, project, series or environment whose database
+        host would be longer than a DNS label (``_db_host_label``).
+
+        The project's remote folder is checked from the project
+        (``cloud.project._check_instances_db_host_label``).
+
+        Within a write that sends any of those fields (``write``), only
+        the instances whose label changed are checked, so one already over
+        the limit still saves what does not touch its host; a new record
+        is always checked.
+
+        :raise ValidationError: when it would be
+        """
+        before = self.env.context.get(_DB_HOST_LABEL_BEFORE)
+        if before is None:
+            self._check_db_host_label()
+            return
+        self.filtered(
+            lambda inst: before.get(inst.id) != inst._db_host_label()
+        )._check_db_host_label()
 
     @api.constrains("name")
     def _check_name_not_a_recovery_prefix(self):

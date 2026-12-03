@@ -32,6 +32,42 @@ teardown() {
     rm -rf "$TMP"
 }
 
+@test "check-project passes a project with no containers yet, a first deploy's" {
+    run bash "$SCRIPT" check-project "$DIR" projects-inst
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"compose project projects-inst has no containers of another directory."* ]]
+}
+
+@test "check-project passes a project whose containers are the instance's" {
+    cat > "$TMP/bin/docker" <<STUB
+#!/usr/bin/env bash
+echo "docker \$*" >> "\$CALLS"
+[ "\$1 \$2" = "ps -a" ] && echo "a1|$DIR"
+exit 0
+STUB
+    run bash "$SCRIPT" check-project "~/projects/inst" projects-inst
+    [ "$status" -eq 0 ]
+    [[ "$(cat "$CALLS")" == *"docker ps -a --filter label=com.docker.compose.project=projects-inst"* ]]
+}
+
+@test "check-project stops before anything on another directory's containers" {
+    cat > "$TMP/bin/docker" <<STUB
+#!/usr/bin/env bash
+[ "\$1 \$2" = "ps -a" ] && echo "a1|$HOME/other/inst"
+exit 0
+STUB
+    run bash "$SCRIPT" check-project "$DIR" projects-inst
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"compose project projects-inst already has containers of another directory: $HOME/other/inst"* ]]
+    [ -d "$DIR" ]
+}
+
+@test "check-project needs the project's name" {
+    run bash "$SCRIPT" check-project "$DIR"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"deploy.sh check-project <dir> <project>"* ]]
+}
+
 @test "teardown-previous tears down and removes an existing dir" {
     run bash "$SCRIPT" teardown-previous "$DIR"
     [ "$status" -eq 0 ]

@@ -302,6 +302,55 @@ ic_compose_services() {
     return 1
 }
 
+# ── The compose project's owner ──────────────────────────────────────────
+#
+# Two directories whose compose project has one name share its
+# containers, networks and volumes: an ``up`` from the second adopts the
+# first's database volume, and a ``down --volumes`` from it removes that
+# volume. The panel names each project, and two of its names can meet
+# (2-dec-2026: ``<folder>-<instance>`` of ``a-b``/``c`` and ``a``/``b-c``,
+# or a name a module on top pins for one instance and another instance's
+# derived one). So a job that brings a project up first asks whose its
+# containers are.
+
+# Print the working directories of the containers of compose project
+# <project>, running or not, one-offs included, that are not <dir>, one
+# per line; ``?`` for a container without the label. Nothing when every
+# container is <dir>'s or there are none. Both sides are resolved
+# (``readlink -m``), so a symlink or a ``~`` does not tell one directory
+# from itself. Returns 1 when docker cannot list them.
+# Usage: ic_compose_project_elsewhere <dir> <project>
+ic_compose_project_elsewhere() {
+    local dir="$1" project="$2" resolved listed id wd
+    local label=com.docker.compose.project.working_dir
+    resolved="$(readlink -m "$dir")"
+    # The id first, so a container without the label is a line too.
+    listed="$(docker ps -a --filter "label=com.docker.compose.project=$project" \
+        --format "{{.ID}}|{{.Label \"$label\"}}")" || return 1
+    [ -n "$listed" ] || return 0
+    # shellcheck disable=SC2034  # the id only marks the line
+    while IFS='|' read -r id wd; do
+        if [ -z "$wd" ]; then
+            printf '?\n'
+        elif [ "$(readlink -m "$wd")" != "$resolved" ]; then
+            printf '%s\n' "$wd"
+        fi
+    done <<<"$listed" | sort -u
+}
+
+# Stop the script when compose project <project> has containers of
+# another directory than <dir>, naming them, or when docker cannot say.
+# Usage: ic_compose_project_check <dir> <project>
+ic_compose_project_check() {
+    local dir="$1" project="$2" others
+    others="$(ic_compose_project_elsewhere "$dir" "$project")" \
+        || ic_die "could not list the containers of compose project $project, so nothing was done: whether another instance's stack holds that name is unknown"
+    if [ -n "$others" ]; then
+        ic_die "compose project $project already has containers of another directory: $(paste -sd ' ' - <<<"$others"). Nothing was done: run from $dir, the job would take over that stack's containers and volumes, its database among them. The instance needs a compose project name of its own."
+    fi
+    ic_log "compose project $project has no containers of another directory."
+}
+
 # ── One-off containers ───────────────────────────────────────────────────
 #
 # A ``docker compose run`` container inherits its service's labels, and

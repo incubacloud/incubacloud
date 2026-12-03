@@ -2,6 +2,7 @@
 # The non-trivial host-side steps of an instance deploy.
 #
 # Usage:
+#   deploy.sh check-project      <dir> <project>
 #   deploy.sh teardown-previous  <dir>
 #   deploy.sh copier-deploy      <dir> <answers_file> <template_ref>
 #   deploy.sh ensure-secret-key  <dir>
@@ -764,6 +765,14 @@ ic_tree_store() {
 }
 
 case "$op" in
+    check-project)
+        # Before anything of the deploy or the rebuild touches the stack:
+        # the compose project it is about to bring up, or tear down, has
+        # no containers of another directory (lib/common.sh).
+        ic_require_args 1 "$#" "deploy.sh check-project <dir> <project>"
+        ic_compose_project_check "$dir" "$1"
+        ;;
+
     teardown-previous)
         # Full teardown of any leftover from a previous failed deploy, so
         # the new one starts from a clean slate with no orphaned
