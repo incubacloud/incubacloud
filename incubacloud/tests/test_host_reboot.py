@@ -250,6 +250,32 @@ class TestRebootWindow(_RebootCase):
         ])
         self.assertEqual(len(checks), 1)
 
+    def test_a_host_its_own_job_works_on_is_checked_once_the_job_ends(self):
+        """A new server's hardening moves sshd off the port the panel has.
+
+        The panel learns the new port when the hardening ends: a check
+        queued meanwhile knocked on the old one, was refused, and stayed
+        failed on the server a tenant had just ordered. The host is
+        checked on a later pass, its check still due.
+        """
+        hardening = self._job("host_hardening", inst=False)
+        with patch.object(
+            CloudHost, "_ssh_ready_hosts", autospec=True, return_value=self.host,
+        ):
+            self.env["cloud.host"].cron_host_reboot_check()
+            self.assertFalse(self.Job.search_count([
+                ("host_id", "=", self.host.id),
+                ("job_type_id.code", "=", "host_reboot_check"),
+            ]))
+            self.assertFalse(self.host.reboot_checked_at)
+            self._end(hardening)
+            self.env["cloud.host"].cron_host_reboot_check()
+        self.assertEqual(self.Job.search_count([
+            ("host_id", "=", self.host.id),
+            ("job_type_id.code", "=", "host_reboot_check"),
+        ]), 1)
+        self.assertTrue(self.host.reboot_checked_at)
+
 
 class _CheckCase(_RebootCase):
     """Runs the check's success hook on what the script would print."""
@@ -309,6 +335,26 @@ class TestRebootCheck(_CheckCase):
         self.assertEqual(len(self._queued_reboots()), 1)
         self._check()
         self.assertEqual(len(self._queued_reboots()), 1)
+
+    def test_a_refused_connection_is_tried_again_as_by_the_other_probes(self):
+        """A server that does not answer yet is no failed check.
+
+        The check is retried like ``host_metrics``; a server that stays
+        away fails it once the attempts run out, with ``host_unreachable``.
+        """
+        job = self._enqueue("host_reboot_check", inst=False)
+        self.assertEqual(
+            job.queue_job_id.max_retries,
+            HostRebootCheckExecutor._connection_retry_attempts,
+        )
+        refused = ConnectionRefusedError(
+            111, "Connect call failed ('10.0.0.81', 22)",
+        )
+        with patch.object(
+            HostRebootCheckExecutor, "run", autospec=True, side_effect=refused,
+        ), self.assertRaises(RetryableJobError) as caught:
+            job.execute()
+        self.assertIn(CONNECTION_RETRY_MARKER, str(caught.exception))
 
     def test_a_busy_host_is_not_restarted_in_this_pass(self):
         self._job("rebuild_instance")

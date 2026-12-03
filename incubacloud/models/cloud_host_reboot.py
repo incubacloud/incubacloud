@@ -551,12 +551,21 @@ class CloudHost(models.Model):
         check is queued: a check that fails, a server that does not answer,
         waits its turn as one that answered, and is not queued again on
         every pass.
+
+        A host whose own queue runs a job (``cloud.job._scope_busy``) is
+        left for a later pass, still due: a new server's preparation, its
+        order, hardening and Full Setup, one chain. The hardening moves
+        sshd off the port the panel has and writes the new one as it ends:
+        a check meanwhile was refused on the old port and stayed a failed
+        job of the server just ordered.
         """
         now = fields.Datetime.now()
         Job = self.env["cloud.job"].sudo()
         for host in self._ssh_ready_hosts():
             try:
                 if not host._reboot_check_due(now):
+                    continue
+                if Job._scope_busy(False, host.id):
                     continue
                 if Job.search_count([
                     ("host_id", "=", host.id),

@@ -140,6 +140,10 @@ class HostRebootCheckExecutor(AbstractSSHExecutor):
 
     _job_type = "host_reboot_check"
     _reboot_probe = True
+    # As ``host_metrics``: a server that does not answer yet, sshd
+    # restarting or a blip, is tried again; one that stays away fails the
+    # check once the attempts run out, with ``host_unreachable``.
+    _retry_on_connection_loss = True
 
     def get_commands(self):
         """One order: ``host_reboot.sh check``, told what the panel knows.
