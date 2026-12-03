@@ -53,12 +53,16 @@ whose languages disagreed, with all its values, to check by hand.
   again what its queuer checked: one whose instance was removed,
   archived or moved to another server since is refused without an alert
   (`InstanceNoLongerFits`), and continuous recovery's also when the
-  instance stopped, is no longer deployed or had archiving switched off. A
+  instance stopped, is no longer deployed or had archiving switched off,
+  checked once the instance is idle: a rebuild or a restore that keeps
+  Odoo down long enough for the metrics to mark it stopped makes the job
+  wait behind it, not fail. A
   base copy put back through a move ran on the old server once the move
   ended, and recorded the old cluster as the instance's. The daily crons
   of the last login and of the encryption key skip an instance whose
   last job of that type has not ended, and a restore cancels the base
-  copy put back and not started yet before it queues its own.
+  copy put back and not started yet before it queues its own; one that
+  cannot be cancelled does not undo the restore.
 - Continuous recovery's base copy drops what left the window first and
   copies after, so both steps read the compose seconds after the check.
   Neither stops the other: a copy that fails no longer keeps the

@@ -183,6 +183,14 @@ class TestTheBackgroundJobsWaitForTheInstance(_PitrCase):
         self.assertTrue(self._refused(copy))
         self.assertTrue(self._refused(reading))
 
+    def test_a_copy_waits_beside_a_rebuild_that_stopped_the_instance(self):
+        """The metrics cron lowers ``running`` while a rebuild or a long
+        restore keeps Odoo down: the copy waits behind it, not refused."""
+        self._visible()
+        copy = self._queued("pitr_base_backup")
+        self.inst.running = False
+        self.assertTrue(self._waits(copy))
+
     def test_both_are_refused_on_an_instance_no_longer_deployed(self):
         copy = self._queued("pitr_base_backup")
         reading = self._queued("pitr_status")
@@ -210,6 +218,18 @@ class TestTheBackgroundJobsWaitForTheInstance(_PitrCase):
         waiting.invalidate_recordset(["state"])
         self.assertEqual(waiting.state, "cancelled")
         new = self._copies() - waiting
+        self.assertEqual(len(new), 1)
+        self.assertEqual(new.payload, {"full": True})
+
+    def test_a_failing_cancellation_does_not_undo_the_restore(self):
+        """The restore did its work: the copy after it is queued anyway."""
+        executor = self._executor(ex.PitrRestoreExecutor, "pitr_restore")
+        with patch.object(
+            type(self.inst), "_pitr_cancel_waiting_base_copy", autospec=True,
+            side_effect=RuntimeError("boom"),
+        ):
+            executor._follow_up_restore(self.inst)
+        new = self._copies()
         self.assertEqual(len(new), 1)
         self.assertEqual(new.payload, {"full": True})
 

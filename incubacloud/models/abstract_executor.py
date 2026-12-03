@@ -3837,11 +3837,14 @@ class AbstractExecutor(ABC):
         beside it. Off the retry budget, said once in the log.
 
         Such a job may run hours after it was queued, so what its queuer
-        checked is checked again first (``_instance_still_fits``): one
-        whose instance is gone, archived, moved to another server or no
-        longer as the job needs it is refused, without an alert, before
-        the queue is read. A copy put back through a move would otherwise
-        run on the old server once the move ended.
+        checked is checked again. What cannot come back is checked before
+        the queue is read (``_instance_still_there``): an instance gone,
+        archived or moved to another server is refused, without an alert.
+        A copy put back through a move would otherwise run on the old
+        server once the move ended. What a rebuild or a restore changes
+        for a while (the instance stopped, a feature off) is checked only
+        once the instance is no longer busy (``_instance_still_fits``):
+        the job waits behind that work and is not refused for it.
 
         :raises InstanceNoLongerFits: when the instance no longer fits
         :raises RetryableJobError: while the instance is busy
@@ -3851,42 +3854,62 @@ class AbstractExecutor(ABC):
         Job = self.env["cloud.job"]
         if self.job.sudo().job_type_id.code not in Job._get_hidden_job_types():
             return
-        if not self._instance_still_fits():
-            # Written to the job's log by the abort (``_abort_before_run``).
-            raise InstanceNoLongerFits(
-                "The instance is no longer as it was when this job was"
-                " queued (removed, archived, moved to another server, or"
-                " stopped): nothing is run.",
-            )
+        if not self._instance_still_there():
+            self._refuse_instance_changed()
         inst = self.job.instance_id
         with Job._fresh_env() as env:
             busy = env["cloud.job"]._scope_busy(
                 inst.id, None, exclude_job_id=self.job.id,
             )
-        if not busy:
-            return
-        self.job._note_once(self.job.env._(
-            "Waiting for the jobs of the instance to end: tried again every"
-            " 60 s.",
-        ))
-        raise RetryableJobError(
-            f"A job runs on instance {inst.id}; deferring.",
-            seconds=60, ignore_retry=True,
+        if busy:
+            self.job._note_once(self.job.env._(
+                "Waiting for the jobs of the instance to end: tried again every"
+                " 60 s.",
+            ))
+            raise RetryableJobError(
+                f"A job runs on instance {inst.id}; deferring.",
+                seconds=60, ignore_retry=True,
+            )
+        if not self._instance_still_fits():
+            self._refuse_instance_changed()
+
+    def _refuse_instance_changed(self):
+        """Refuse the job: its instance is no longer as it was when queued.
+
+        :raises InstanceNoLongerFits: always; written to the job's log by
+            the abort (``_abort_before_run``)
+        """
+        raise InstanceNoLongerFits(
+            "The instance is no longer as it was when this job was"
+            " queued (removed, archived, moved to another server, or"
+            " stopped): nothing is run.",
         )
 
-    def _instance_still_fits(self):
-        """Whether the job's instance is still the one it was queued for.
+    def _instance_still_there(self):
+        """Whether the job's instance still exists on the job's server.
 
-        Read before a hidden job that waits for its instance runs
-        (``_defer_while_instance_busy``): the instance still exists, is not
-        archived, and lives on the server the job was given. An executor
-        whose queuer checked more (the instance running, a feature on)
-        extends it.
+        The part of the check that cannot be undone, read before the
+        instance's queue (``_defer_while_instance_busy``): the instance
+        exists, is not archived, and lives on the server the job was
+        given.
 
         :rtype: bool
         """
         inst = self.job.instance_id
         return bool(inst) and inst.active and inst.host_id == self.job.host_id
+
+    def _instance_still_fits(self):
+        """Whether the instance is still as the job needs it, once it is idle.
+
+        Read after the instance's queue is empty
+        (``_defer_while_instance_busy``), for what a rebuild or a restore
+        changes for a while. Core asks nothing more; an executor whose
+        queuer checked more (the instance running, a feature on) extends
+        it.
+
+        :rtype: bool
+        """
+        return True
 
     # ===============================
     # ALERT HELPERS
