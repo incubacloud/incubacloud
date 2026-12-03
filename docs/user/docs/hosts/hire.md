@@ -19,8 +19,7 @@ a management margin, the same on every plan: for the server and its IPv4
 address, by the hour at Hetzner's hourly rate with the margin, and never more in
 a month than the monthly price. VAT is added on our invoice.
 
-An ordered VPS does not use your plan's host allowance, which counts the servers
-you connect yourself, so it never adds an extra host
+An ordered VPS does not count against your plan, so it never adds an extra
 (see [Billing → Extras](../billing/index.md#extras)).
 
 ## Walkthrough

@@ -193,7 +193,7 @@ into the same destination, and expires under the same rules.
 
 !!! info "IncubaCloud SaaS: the backup days in your plan"
     The backup days in your [plan](../billing/index.md#plans) — 7 on Starter,
-    30 on Professional, Business and Agency, none on Free — are for the backups
+    30 on Pro and Agency, none on Free — are for the backups
     we take of your **control plane**, the panel at
     `<subdomain>.incubacloud.io`. They do not change how long your instances'
     backups are kept: that is always the retention of their destination.
