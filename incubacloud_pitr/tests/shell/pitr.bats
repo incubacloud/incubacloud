@@ -936,6 +936,7 @@ STUB
 agent_env() {
     export IC_SPOOL="$TMP/spool" IC_SRC="$TMP/src" IC_WALG="$TMP/bin/walg"
     export PGDATA="$TMP/pgdata" IC_PITR_PREFIX=s3://bucket/p/inst-pitr
+    export RCLONE_CONFIG_PITR_REMOTE=pitrs3:bucket/p/inst-pitr RCLONE_CONFIG_PITRC_REMOTE=pitr:fs
     mkdir -p "$IC_SPOOL/done" "$IC_SRC/filestore" "$PGDATA/global" "$PGDATA/pg_wal/archive_status"
     # A control file whose first 8 bytes are the system identifier 42.
     printf '\052\000\000\000\000\000\000\000' > "$PGDATA/global/pg_control"
@@ -953,6 +954,17 @@ echo "rclone $*" >> "$CALLS"
 exit 0
 STUB
     chmod +x "$TMP/bin/walg" "$TMP/bin/rclone"
+}
+
+# The filestore copied at epoch $1 to the destination the environment
+# names, as the agent records it: spool/fs-ok, and spool/fs-dst in the
+# form of the agent's ``fs_destination``.
+copied_at() {
+    echo "$1" > "$IC_SPOOL/fs-ok"
+    printf '%s\n' "pitr=${RCLONE_CONFIG_PITR_REMOTE:-}" "pitrc=${RCLONE_CONFIG_PITRC_REMOTE:-}" \
+        "s3=${RCLONE_CONFIG_PITRS3_ENDPOINT:-}" \
+        "sftp=${RCLONE_CONFIG_PITRSFTP_USER:-}@${RCLONE_CONFIG_PITRSFTP_HOST:-}:${RCLONE_CONFIG_PITRSFTP_PORT:-}" \
+        > "$IC_SPOOL/fs-dst"
 }
 
 @test "the archive command succeeds once the agent marked the segment" {
@@ -1062,6 +1074,8 @@ gateway_env() {
         IC_PITR_RCLONE_FLAGS="--transfers 1 --checkers 1" \
         IC_PITR_RCLONE_RESTORE_FLAGS="--transfers 4 --checkers 2" \
         IC_PITR_FS_SKIP_IDLE=1 RCLONE_CONFIG_PITR_TYPE=alias \
+        RCLONE_CONFIG_PITR_REMOTE=pitrsftp:p/inst-pitr RCLONE_CONFIG_PITRSFTP_HOST=backup.example \
+        RCLONE_CONFIG_PITRSFTP_PORT=22 RCLONE_CONFIG_PITRSFTP_USER=u1 \
         AWS_ACCESS_KEY_ID=gwid AWS_SECRET_ACCESS_KEY=gwsecret
     cat > "$TMP/bin/rclone" <<'STUB'
 #!/usr/bin/env bash
@@ -1096,7 +1110,7 @@ STUB
 @test "on S3 the agent starts no gateway, copies the filestore as before and waits for nothing" {
     agent_env
     export RCLONE_CONFIG_PITR_TYPE=alias
-    echo $(( $(date +%s) - 30 )) > "$IC_SPOOL/fs-ok"
+    copied_at $(( $(date +%s) - 30 ))
     run timeout 5 sh "$AGENT" loop 1 3
     [[ "$output" == *"uploading the database's log"* ]]
     ! grep -q "rclone serve" "$CALLS" || false
@@ -1166,7 +1180,7 @@ STUB
 @test "on SFTP no file changed is a filestore copy done without logging in" {
     gateway_env
     before=$(( $(date +%s) - 30 ))
-    echo "$before" > "$IC_SPOOL/fs-ok"
+    copied_at "$before"
     touch -d '2 hours ago' "$IC_SRC/filestore/old"
     run timeout 6 sh "$AGENT" loop 1 3
     ! grep -q "rclone copy" "$CALLS" || false
@@ -1175,15 +1189,62 @@ STUB
 
 @test "on SFTP a changed file is copied, with the destination's flags" {
     gateway_env
-    echo $(( $(date +%s) - 30 )) > "$IC_SPOOL/fs-ok"
+    copied_at $(( $(date +%s) - 30 ))
     touch "$IC_SRC/filestore/new"
     run timeout 6 sh "$AGENT" loop 1 3
     grep -q "rclone copy $IC_SRC/filestore pitrc:current --no-traverse --max-age [0-9]*s --transfers 1 --checkers 1 " "$CALLS"
 }
 
+@test "a filestore copy that worked at another destination does not count at this one: the first copy is a full one" {
+    gateway_env
+    # Copied a minute ago to an S3 bucket; the agent starts now on SFTP.
+    (
+        export RCLONE_CONFIG_PITR_REMOTE=pitrs3:bucket/p/inst-pitr
+        unset RCLONE_CONFIG_PITRSFTP_HOST RCLONE_CONFIG_PITRSFTP_PORT RCLONE_CONFIG_PITRSFTP_USER
+        copied_at $(( $(date +%s) - 60 ))
+    )
+    # A file restored with its time kept: older than that copy.
+    touch -d '2 days ago' "$IC_SRC/filestore/old"
+    run timeout 6 sh "$AGENT" loop 1 3
+    grep -q "^rclone copy $IC_SRC/filestore pitrc:current --fast-list --transfers 1 --checkers 1 " "$CALLS"
+    ! grep -q -- "--max-age" "$CALLS" || false
+    grep -qx "pitr=pitrsftp:p/inst-pitr" "$IC_SPOOL/fs-dst"
+    grep -qx "sftp=u1@backup.example:22" "$IC_SPOOL/fs-dst"
+}
+
+@test "a full copy to a new destination that fails leaves it unrecorded, and the last copy's time for the status" {
+    gateway_env
+    before=$(( $(date +%s) - 60 ))
+    (
+        export RCLONE_CONFIG_PITR_REMOTE=pitrs3:bucket/p/inst-pitr
+        unset RCLONE_CONFIG_PITRSFTP_HOST RCLONE_CONFIG_PITRSFTP_PORT RCLONE_CONFIG_PITRSFTP_USER
+        copied_at "$before"
+    )
+    export STUB_RCLONE_ERR="ERROR: couldn't connect SSH: dial tcp: connection refused"
+    run timeout 6 sh "$AGENT" loop 1 3
+    [[ "$output" == *"first filestore copy failed"* ]]
+    grep -qx "pitr=pitrs3:bucket/p/inst-pitr" "$IC_SPOOL/fs-dst"
+    [ "$(cat "$IC_SPOOL/fs-ok")" -eq "$before" ]
+}
+
+@test "a filestore copy whose destination was never recorded does not count either, and the next one is incremental" {
+    agent_env
+    export RCLONE_CONFIG_PITR_TYPE=alias
+    # An agent from before spool/fs-dst: its fs-ok alone.
+    echo $(( $(date +%s) - 30 )) > "$IC_SPOOL/fs-ok"
+    touch -d '2 days ago' "$IC_SRC/filestore/old"
+    run timeout 4 sh "$AGENT" loop 1 3
+    grep -q "^rclone copy $IC_SRC/filestore pitrc:current --fast-list" "$CALLS"
+    ! grep -q -- "--max-age" "$CALLS" || false
+    # Recorded: the agent started again copies what changed since.
+    : > "$CALLS"
+    run timeout 4 sh "$AGENT" loop 1 3
+    grep -q "^rclone copy $IC_SRC/filestore pitrc:current --no-traverse --max-age [0-9]*s$" "$CALLS"
+}
+
 @test "a file changed within the margin before the last copy still counts" {
     gateway_env
-    echo $(( $(date +%s) - 30 )) > "$IC_SPOOL/fs-ok"
+    copied_at $(( $(date +%s) - 30 ))
     # Older than the last copy, within its two minutes of margin.
     touch -d '100 seconds ago' "$IC_SRC/filestore/late"
     run timeout 6 sh "$AGENT" loop 1 3
@@ -1421,7 +1482,7 @@ STUB
     export STUB_WALG_FAIL=wal-push STUB_MARK_AFTER_START=1 TMPDIR="$TMP/work-tmp"
     mkdir -p "$TMPDIR"
     # No filestore copy of its own: the look at the server is what ends the agent.
-    date +%s > "$IC_SPOOL/fs-ok"
+    copied_at "$(date +%s)"
     run timeout 10 sh "$AGENT" loop 1 3
     [ "$status" -eq 1 ]
     [[ "$output" == *"restarting the gateway"* ]]
