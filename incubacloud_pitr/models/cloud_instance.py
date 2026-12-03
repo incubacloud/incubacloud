@@ -1207,9 +1207,28 @@ class CloudInstance(models.Model):
         if code == "pitr_enable":
             self._pitr_ensure_key()
             self.sudo().pitr_state = "enabling"
+        self._pitr_cancel_waiting_base_copy()
         self.env["cloud.job"].sudo().enqueue(
             self.host_id.id, self.id, code, bypass_running_check=True,
         )
+
+    def _pitr_cancel_waiting_base_copy(self):
+        """Cancel the base copy of this instance put back and not started yet.
+
+        Called before a restore queues its own: the copy that waited for
+        the restore's jobs (``_waits_for_instance_jobs``) would run first,
+        a second copy for nothing. Only one still ``pending`` is cancelled,
+        through ``cloud.job.cancel_job``; one that started, parked with its
+        step on the server included, is left to end.
+        """
+        self.ensure_one()
+        waiting = self.env["cloud.job"].sudo().search([
+            ("instance_id", "=", self.id),
+            ("job_type_id.code", "=", "pitr_base_backup"),
+            ("state", "=", "pending"),
+        ])
+        for job in waiting:
+            job.cancel_job()
 
     def revive(self, host_id=None):
         """An archived instance comes back on a new cluster, with no archiving.

@@ -48,8 +48,17 @@ whose languages disagreed, with all its values, to check by hand.
   the rest of the restore's chain. A visible job never waits for them,
   and a job resumed from its checkpoint goes on. Each executor of a
   background type of an instance says whether it waits
-  (`_waits_for_instance_jobs`), in its own class, and a test holds them
-  to it.
+  (`_waits_for_instance_jobs`), in its own class, whatever layer defines
+  it, and a test holds them to it. Before it waits, such a job checks
+  again what its queuer checked: one whose instance was removed,
+  archived or moved to another server since is refused without an alert
+  (`InstanceNoLongerFits`), and continuous recovery's also when the
+  instance stopped, is no longer deployed or had archiving switched off. A
+  base copy put back through a move ran on the old server once the move
+  ended, and recorded the old cluster as the instance's. The daily crons
+  of the last login and of the encryption key skip an instance whose
+  last job of that type has not ended, and a restore cancels the base
+  copy put back and not started yet before it queues its own.
 - Continuous recovery's base copy drops what left the window first and
   copies after, so both steps read the compose seconds after the check.
   Neither stops the other: a copy that fails no longer keeps the

@@ -262,6 +262,24 @@ class _PitrExecutor(AbstractSSHExecutor):
         """The instance the job is about."""
         return self.job.instance_id
 
+    def _instance_still_fits(self):
+        """Core's check, and the instance still running with archiving on.
+
+        What the watch queues its reading and its copy for
+        (``cloud.instance._pitr_candidates``): read again before a job that
+        waited for the instance's jobs runs. Only the types that wait
+        (``_waits_for_instance_jobs``) are asked.
+
+        :rtype: bool
+        """
+        if not super()._instance_still_fits():
+            return False
+        inst = self._inst()
+        return bool(
+            inst.running and inst.deployed
+            and (inst.pitr_state or "off") != "off"
+        )
+
     def _common(self):
         """``(dir, pg_user)`` for ``pitr.sh``."""
         inst = self._inst()
@@ -354,6 +372,7 @@ class _PitrExecutor(AbstractSSHExecutor):
 
         :param inst: the restored ``cloud.instance``
         """
+        inst._pitr_cancel_waiting_base_copy()
         # With ``sudo``, as every head of a queue is: a restore asked for
         # without superuser rights runs without them.
         self.env["cloud.job"].sudo().enqueue(
@@ -1031,8 +1050,11 @@ class PitrBaseBackupExecutor(_PitrExecutor):
             (
                 # Minutes or hours with a large database: apart on the
                 # server, in a scope of its own (a hidden job), so a
-                # rebuild of the instance neither waits for it nor makes
-                # it wait (phase 3, 12-nov-2026). ``IC_PITR_BASES`` comes
+                # rebuild of the instance never waits for it (phase 3,
+                # 12-nov-2026). The copy waits, before it starts, for a
+                # visible job running on the instance
+                # (``_waits_for_instance_jobs``, 3-dec-2026); one that
+                # starts after it runs beside it. ``IC_PITR_BASES`` comes
                 # last, in the tail of its stdout the step keeps.
                 BASE_COPY_LABEL,
                 self.run_script("pitr.sh", ["base-backup", d, user, kind]),
