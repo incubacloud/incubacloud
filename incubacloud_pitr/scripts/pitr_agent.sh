@@ -32,7 +32,9 @@
 # back one too many costs nothing. ``pitrc:`` is an rclone crypt remote
 # over the instance's prefix: files are encrypted before they leave.
 # spool/fs-ok holds when the last copy that worked started (epoch
-# seconds), which the panel's status reading reports.
+# seconds), which the panel's status reading reports, and spool/fs-dst
+# where the last full copy went (``fs_destination``): on another
+# destination, or with none recorded, the next copy is a full one.
 #
 # An SFTP destination (``IC_PITR_GATEWAY_ADDR`` set). wal-g's own SSH
 # storage does not check the server's key, so wal-g never talks to the
@@ -316,17 +318,36 @@ push_ready() {
     done
 }
 
+# Where the filestore copies land, as ``name=value`` lines: the remotes
+# ``pitrc:`` writes through and the server they reach. Nothing secret.
+fs_destination() {
+    printf '%s\n' "pitr=${RCLONE_CONFIG_PITR_REMOTE:-}" "pitrc=${RCLONE_CONFIG_PITRC_REMOTE:-}" \
+        "s3=${RCLONE_CONFIG_PITRS3_ENDPOINT:-}" \
+        "sftp=${RCLONE_CONFIG_PITRSFTP_USER:-}@${RCLONE_CONFIG_PITRSFTP_HOST:-}:${RCLONE_CONFIG_PITRSFTP_PORT:-}"
+}
+
 # Copy the filestore's new files; on success, record when the copy began.
 # With IC_PITR_FS_SKIP_IDLE, no file changed in that span is a copy that
 # worked, without rclone logging in to the server.
+#
+# A full copy (every file, rclone sending what the destination lacks)
+# with no copy recorded, and when spool/fs-dst does not name the
+# destination of now: a change of destination or prefix (S3 to SFTP,
+# another bucket), or an agent from before fs-dst. Counted from fs-ok,
+# the copies would only send what changed since, and the files already
+# there, older (a restore keeps their times), would wait for the exact
+# copy of the day: a restore to a minute before it, from the new
+# archive, would miss them. fs-ok stays meanwhile, for the status.
 fs_copy() {
     started="$(date +%s)"
     last="$(cat "$spool/fs-ok" 2>/dev/null || echo 0)"
     case "$last" in '' | *[!0-9]*) last=0 ;; esac
+    dst="$(fs_destination)"
     # shellcheck disable=SC2086  # the flags are words
-    if [ "$last" -eq 0 ]; then
+    if [ "$last" -eq 0 ] || [ "$(cat "$spool/fs-dst" 2>/dev/null || true)" != "$dst" ]; then
         rclone_checked copy "$src" pitrc:current --fast-list ${IC_PITR_RCLONE_FLAGS:-} \
             || return 1
+        printf '%s\n' "$dst" > "$spool/fs-dst"
     else
         # Since the last copy that worked, however long ago, and a
         # margin for files whose time was set before they landed.

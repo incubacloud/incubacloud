@@ -20,6 +20,20 @@ whose languages disagreed, with all its values, to check by hand.
   name, and a job a user starts on an instance with no queue, dispatched
   in the user's request, reads the user's language: two jobs of one
   instance could build two remote directories and two Docker projects.
+- Continuous recovery: the first filestore copy after a change of
+  destination or prefix (S3 to SFTP, another bucket) is a full one. The
+  agent kept the time of the last copy that worked at the old destination
+  (`spool/fs-ok`) and only sent what changed since; on SFTP, with no file
+  changed, it sent nothing. Restored files keep their times, so the
+  attachments already there waited for the exact copy of the day, and a
+  restore to a minute before it, from the new archive, came back without
+  them. The agent now records where its last full copy went
+  (`spool/fs-dst`); when that is missing or names another destination, its
+  next copy is a full one. `fs-ok` is kept meanwhile, so the status does
+  not read as no copy ever done. Every agent has no `fs-dst` once the base
+  copy, the housekeeping or the listing installs the new script: its next
+  filestore copy is a full `rclone copy`, which lists the destination and
+  uploads only what is missing.
 
 ### Migration
 
