@@ -27,7 +27,6 @@ whose languages disagreed, with all its values, to check by hand.
   `~/.local/bin` is now set on the tool probe alone, which finds the same
   tools as before, and a test holds every playbook's plays to read no
   facts in a keyword their gathering inherits.
-
 - A server being prepared is no longer checked for a pending restart.
   The check ran beside a new server's hardening, which moves sshd off
   port 22 and gives the panel the new port only as it ends: refused on
@@ -36,6 +35,20 @@ whose languages disagreed, with all its values, to check by hand.
   job for a later pass, and the check retries a connection the server
   refuses or drops, as `host_metrics` does: a server that stays away
   fails it once the attempts run out, with `host_unreachable`.
+- Continuous recovery: the first filestore copy after a change of
+  destination or prefix (S3 to SFTP, another bucket) is a full one. The
+  agent kept the time of the last copy that worked at the old destination
+  (`spool/fs-ok`) and only sent what changed since; on SFTP, with no file
+  changed, it sent nothing. Restored files keep their times, so the
+  attachments already there waited for the exact copy of the day, and a
+  restore to a minute before it, from the new archive, came back without
+  them. The agent now records where its last full copy went
+  (`spool/fs-dst`); when that is missing or names another destination, its
+  next copy is a full one. `fs-ok` is kept meanwhile, so the status does
+  not read as no copy ever done. Every agent has no `fs-dst` once the base
+  copy, the housekeeping or the listing installs the new script: its next
+  filestore copy is a full `rclone copy`, which lists the destination and
+  uploads only what is missing.
 
 ### Migration
 
