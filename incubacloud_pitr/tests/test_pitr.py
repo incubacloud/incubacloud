@@ -1280,6 +1280,35 @@ class TestSwitchingOnAndBaseCopies(_PitrCase):
             self.inst.action_pitr_restore("2026-10-18 22:31")
         self.assertTrue(self.inst._pitr_base_due())
 
+    def test_the_window_is_the_copy_s_listing_whatever_order_the_results_come_in(self):
+        """The housekeeping lists before the copy, the copy after both.
+
+        The copy's listing is the newer one, in the order the steps ran or
+        in the one a resumed attempt read them back from its checkpoint;
+        the housekeeping's stands when the copy printed none.
+        """
+        self.inst.write({"pitr_cluster_id": "77", "pitr_state": "ok"})
+        kept = (
+            'IC_PITR_BASES 77 [{"backup_name":"base_1",'
+            '"finish_time":"2026-10-17T02:00:00Z"}]'
+        )
+        both = (
+            'IC_PITR_BASES 77 [{"backup_name":"base_1","finish_time":"2026-10-17T02:00:00Z"},'
+            '{"backup_name":"base_2","finish_time":"2026-10-18T02:00:00Z"}]'
+        )
+        housekeep = {
+            "Drop what left the window": {"stdout": kept, "exit_status": 0},
+        }
+        copy = {"Base copy": {"stdout": both, "exit_status": 0}}
+        executor = self._executor(ex.PitrBaseBackupExecutor, "pitr_base_backup")
+        for results in (housekeep | copy, copy | housekeep):
+            self.inst.pitr_last_base_at = False
+            asyncio.run(executor.on_success(results))
+            self.assertEqual(str(self.inst.pitr_last_base_at), "2026-10-18 02:00:00")
+        failed = {"Base copy": {"stdout": "boom", "exit_status": 1}}
+        asyncio.run(executor.on_failure(housekeep | failed, ["Base copy failed"]))
+        self.assertEqual(str(self.inst.pitr_last_base_at), "2026-10-17 02:00:00")
+
     def test_a_listing_that_failed_leaves_the_window(self):
         oldest = fields.Datetime.now() - timedelta(days=3)
         self.inst.write({"pitr_cluster_id": "77", "pitr_oldest_base_at": oldest})
@@ -1295,7 +1324,8 @@ class TestSwitchingOnAndBaseCopies(_PitrCase):
         base = self._executor(
             ex.PitrBaseBackupExecutor, "pitr_base_backup", payload={"full": True},
         )
-        self.assertTrue(base.get_commands()[0][1].endswith(" full"))
+        copy = dict(c[:2] for c in base.get_commands())["Base copy"]
+        self.assertTrue(copy.endswith(" full"))
 
     def test_a_move_switches_it_on_on_the_new_cluster(self):
         with patch.object(self.Job, "enqueue", autospec=True) as enqueue:

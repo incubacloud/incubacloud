@@ -969,6 +969,14 @@ class AbstractExecutor(ABC):
     # and they are work.
     _reboot_probe = False
 
+    # Whether a hidden job of an instance (``cloud.job._get_hidden_job_types``)
+    # waits while a visible job runs on it (``_defer_while_instance_busy``).
+    # Hidden jobs neither enter their instance's queue nor count as its
+    # work, so nothing else keeps one from reading a stack a deploy or a
+    # rebuild is half way through rewriting. Each executor of a hidden
+    # type of an instance says it in its own class, with its reason.
+    _waits_for_instance_jobs = False
+
     # Whether the job is meant for an archived instance. The queue cancels
     # a waiting job whose instance was archived meanwhile
     # (``cloud.job._entry_verdict``): a deploy or a restart has nothing
@@ -3752,11 +3760,15 @@ class AbstractExecutor(ABC):
         """Called before connecting. Raises ``JobRefused`` to abort the job.
 
         Defers the job while a restart holds its server
-        (``_defer_while_restarting``), then checks pip_dependencies for
+        (``_defer_while_restarting``), and a hidden job that asks for it
+        while a visible job runs on its instance
+        (``_defer_while_instance_busy``), then checks pip_dependencies for
         conflict markers. Subclasses may extend this with additional
-        checks.
+        checks. An attempt that resumes a job from its checkpoint does not
+        come here (``cloud.job.execute``).
         """
         self._defer_while_restarting()
+        self._defer_while_instance_busy()
         inst = self.job.instance_id
         if not inst:
             return
@@ -3798,6 +3810,45 @@ class AbstractExecutor(ABC):
         raise RetryableJobError(
             f"The server restarts (job #{holder}); deferring.",
             seconds=30, ignore_retry=True,
+        )
+
+    def _defer_while_instance_busy(self):
+        """Put a hidden job back 60 s later while a visible one runs on its instance.
+
+        Only for an executor that asks for it (``_waits_for_instance_jobs``)
+        and a job of a hidden type with an instance. Busy is what the
+        instance's queue counts (``cloud.job._scope_busy``), read fresh: a
+        visible job dispatched and not ended, one cancelled whose run is
+        still winding down, a chain that touches the instance until its
+        last step ends, a step left running on the server. Other hidden
+        jobs do not count. A visible job never waits for a hidden one: the
+        check comes seconds before the steps, and a visible job that starts
+        in between runs beside it. Off the retry budget, said once in the
+        log.
+
+        :raises RetryableJobError: while the instance is busy
+        """
+        if not self._waits_for_instance_jobs:
+            return
+        inst = self.job.instance_id
+        if not inst:
+            return
+        Job = self.env["cloud.job"]
+        if self.job.sudo().job_type_id.code not in Job._get_hidden_job_types():
+            return
+        with Job._fresh_env() as env:
+            busy = env["cloud.job"]._scope_busy(
+                inst.id, None, exclude_job_id=self.job.id,
+            )
+        if not busy:
+            return
+        self.job._note_once(self.job.env._(
+            "Waiting for the jobs of the instance to end: tried again every"
+            " 60 s.",
+        ))
+        raise RetryableJobError(
+            f"A job runs on instance {inst.id}; deferring.",
+            seconds=60, ignore_retry=True,
         )
 
     # ===============================

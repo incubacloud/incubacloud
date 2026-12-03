@@ -31,6 +31,9 @@ class ReadLastLoginExecutor(AbstractSSHExecutor):
     """Ask a staging's database when somebody last logged into it."""
 
     _job_type = "read_last_login"
+    # It reads the database through the stack: not while a deploy, a
+    # rebuild or a delete rewrites or removes it.
+    _waits_for_instance_jobs = True
 
     def _inst(self):
         """Return the instance this job reads."""

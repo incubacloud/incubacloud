@@ -28182,6 +28182,14 @@ msgstr ""
 
 #. module: incubacloud
 #. odoo-python
+#: code:addons/incubacloud/models/abstract_executor.py:0
+msgid "Waiting for the jobs of the instance to end: tried again every 60 s."
+msgstr ""
+"Esperando a que terminen los trabajos de la instancia: se vuelve a intentar "
+"cada 60 s."
+
+#. module: incubacloud
+#. odoo-python
 #: code:addons/incubacloud/models/host_reboot_executor.py:0
 msgid "A job of the panel is starting or runs there."
 msgstr "Hay un trabajo del panel arrancando o en marcha en él."

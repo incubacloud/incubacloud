@@ -66,7 +66,13 @@ class TestTheLongStepsRunApart(_PitrCase):
         })
 
     def test_the_base_copy_runs_apart_and_the_housekeeping_attached(self):
+        """The housekeeping first: both read the compose seconds after the
+        check that no visible job runs on the instance."""
         base = self._executor(ex.PitrBaseBackupExecutor, "pitr_base_backup")
+        self.assertEqual(
+            [item[0] for item in base.get_commands()],
+            ["Drop what left the window", "Base copy"],
+        )
         self.assertEqual(_options(base.get_commands()), {
             "Base copy": {"stop_on_failure": True, "detached": True},
             "Drop what left the window": {},
@@ -236,6 +242,28 @@ class TestWhatTheStepsPrintLast(_RunsHere):
         executor._record(results)
         self.assertEqual(str(self.inst.pitr_last_base_at), "2026-10-18 02:00:00")
         self.assertEqual(str(self.inst.pitr_oldest_base_at), "2026-10-17 02:00:00")
+
+    def test_a_housekeeping_that_failed_does_not_keep_the_copy_from_running(self):
+        """A copy that fails no longer keeps the housekeeping from running
+        either: neither step stops the other."""
+        executor = self._queued(ex.PitrBaseBackupExecutor, "pitr_base_backup")
+        kept = (
+            'IC_PITR_BASES 77 [{"backup_name":"base_1",'
+            '"finish_time":"2026-10-17T02:00:00Z"}]'
+        )
+        here = {
+            "Drop what left the window": f"echo '{kept}'; exit 1",
+            "Base copy": f"echo '{_BASES}'",
+        }
+        plan = [
+            (item[0], here[item[0]], *item[2:]) for item in executor.get_commands()
+        ]
+        results, skipped = self._steps(executor, plan)
+        self.assertEqual(skipped, [])
+        self.assertEqual(results["Drop what left the window"]["exit_status"], 1)
+        self.assertEqual(results["Base copy"]["exit_status"], 0)
+        executor._record(results)
+        self.assertEqual(str(self.inst.pitr_last_base_at), "2026-10-18 02:00:00")
 
     def test_the_restore_s_result_is_read_past_a_long_output(self):
         executor = self._queued(

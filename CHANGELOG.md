@@ -1074,6 +1074,39 @@ data migration.
   restore without one, the daily alerts and the continuous-recovery card.
   The user guide follows. Model, field, route and MCP tool names are
   unchanged.
+- A background job that reads an instance's stack waits while a visible
+  job runs on the instance. A base copy of continuous recovery failed on
+  a compose a rebuild had half written, between its update and the
+  override that completes it: background jobs neither enter the
+  instance's queue nor count as its work. Continuous recovery's reading
+  and base copy, the read of a staging's last login and the capture of
+  an instance's encryption key are put back every 60 s, off their retry
+  budget and said once in their log, while the instance's queue counts a
+  job running: a visible job, one cancelled still winding down, a chain
+  that touches the instance, the copy queued as a restore ends behind
+  the rest of the restore's chain. A visible job never waits for them,
+  and a job resumed from its checkpoint goes on. Each executor of a
+  background type of an instance says whether it waits
+  (`_waits_for_instance_jobs`), in its own class, whatever layer defines
+  it, and a test holds them to it. Before it waits, such a job checks
+  again what its queuer checked: one whose instance was removed,
+  archived or moved to another server since is refused without an alert
+  (`InstanceNoLongerFits`), and continuous recovery's also when the
+  instance stopped, is no longer deployed or had archiving switched off,
+  checked once the instance is idle: a rebuild or a restore that keeps
+  Odoo down long enough for the metrics to mark it stopped makes the job
+  wait behind it, not fail. A
+  base copy put back through a move ran on the old server once the move
+  ended, and recorded the old cluster as the instance's. The daily crons
+  of the last login and of the encryption key skip an instance whose
+  last job of that type has not ended, and a restore cancels the base
+  copy put back and not started yet before it queues its own; one that
+  cannot be cancelled does not undo the restore.
+- Continuous recovery's base copy drops what left the window first and
+  copies after, so both steps read the compose seconds after the check.
+  Neither stops the other: a copy that fails no longer keeps the
+  housekeeping from running. The window is read from the copy's listing,
+  the housekeeping's when the copy printed none.
 
 ## [1.0.236] — unreleased
 

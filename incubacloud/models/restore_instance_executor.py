@@ -1516,6 +1516,9 @@ class DiscardHandoffExecutor(AbstractSSHExecutor):
     """
 
     _job_type = "discard_handoff"
+    # A job of the host, queued from a restore's own transaction: it
+    # waits for nothing (see above).
+    _waits_for_instance_jobs = False
 
     # A host away for a moment is tried again rather than given up on.
     _retry_on_connection_loss = True

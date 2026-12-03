@@ -977,6 +977,8 @@ class WatchRestoreUploadsExecutor(AbstractSSHExecutor):
     """
 
     _job_type = "watch_restore_uploads"
+    # A job of the host: no instance to wait for.
+    _waits_for_instance_jobs = False
 
     def _doors(self):
         """Return the host's doors whose key may take an upload, of the panel's shape.
