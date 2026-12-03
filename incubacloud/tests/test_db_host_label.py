@@ -8,6 +8,7 @@ deploy hangs until its SSH timeout. The panel refuses such a name when
 it is saved and fails a template job of a record saved before that at
 once.
 """
+
 import asyncio
 from unittest.mock import patch
 
@@ -20,14 +21,16 @@ from .test_blocked_and_aborted_jobs import _DeployJobCase
 
 
 class TestDbHostLabel(TransactionCase):
-
     def setUp(self):
         """A 19.0 project whose remote folder is ``dbhost``."""
         super().setUp()
-        self.project = self.env["cloud.project"].create({
-            "name": "DB Host Proj", "remote_folder": "dbhost",
-            "odoo_version": "19.0",
-        })
+        self.project = self.env["cloud.project"].create(
+            {
+                "name": "DB Host Proj",
+                "remote_folder": "dbhost",
+                "odoo_version": "19.0",
+            }
+        )
 
     def _instance(self, name, environment="production", project=None, **vals):
         """Create an instance of *project* (the 19.0 one by default).
@@ -37,12 +40,14 @@ class TestDbHostLabel(TransactionCase):
         :param project: the ``cloud.project``; ``self.project`` when None
         :return: the ``cloud.instance``
         """
-        return self.env["cloud.instance"].create({
-            "name": name,
-            "project_id": (project or self.project).id,
-            "environment": environment,
-            **vals,
-        })
+        return self.env["cloud.instance"].create(
+            {
+                "name": name,
+                "project_id": (project or self.project).id,
+                "environment": environment,
+            }
+            | vals
+        )
 
     def test_a_production_of_19_gets_the_prod_label(self):
         """``<folder>-<name>-19-0-prod-db``, as prod.yaml renders it."""
@@ -56,10 +61,13 @@ class TestDbHostLabel(TransactionCase):
 
     def test_a_series_below_10_has_one_digit_less(self):
         """``%.1f`` of 8.0 is ``8.0``: one character shorter than 19.0's."""
-        project = self.env["cloud.project"].create({
-            "name": "DB Host Old", "remote_folder": "dbhold",
-            "odoo_version": "8.0",
-        })
+        project = self.env["cloud.project"].create(
+            {
+                "name": "DB Host Old",
+                "remote_folder": "dbhold",
+                "odoo_version": "8.0",
+            }
+        )
         inst = self._instance("old", project=project, odoo_version="8.0")
         self.assertEqual(inst._db_host_label(), "dbhold-old-8-0-prod-db")
 
@@ -95,7 +103,8 @@ class TestDbHostLabel(TransactionCase):
         self._instance("a" * 40)
         self.project.remote_folder = "dbhostxyz"
         self.assertEqual(
-            len(self.project.instance_ids._db_host_label()), 63,
+            len(self.project.instance_ids._db_host_label()),
+            63,
         )
 
     def test_an_imported_instance_is_not_told_to_rename(self):
@@ -138,11 +147,15 @@ class TestDbHostLabel(TransactionCase):
     def test_a_form_sending_the_same_name_and_series_saves(self):
         """The instance form sends name and series on every save."""
         inst = self._over_the_limit(custom_remote_dir="/srv/legacy")
-        inst.write({
-            "name": inst.name, "odoo_version": inst.odoo_version,
-            "project_id": inst.project_id.id,
-            "environment": inst.environment, "odoo_memory_limit": "3g",
-        })
+        inst.write(
+            {
+                "name": inst.name,
+                "odoo_version": inst.odoo_version,
+                "project_id": inst.project_id.id,
+                "environment": inst.environment,
+                "odoo_memory_limit": "3g",
+            }
+        )
         self.assertEqual(inst.odoo_memory_limit, "3g")
 
     def test_an_instance_over_the_limit_still_refuses_a_rename(self):
@@ -176,13 +189,17 @@ class TestDerivedRemoteFolder(TransactionCase):
 
     def test_a_long_name_derives_a_folder_of_30(self):
         """Cut at 30, and not ending in the hyphen the cut left there."""
-        project = self.env["cloud.project"].create({
-            "name": "The Very Long Name Of A Company Whose Projects Go On",
-        })
+        project = self.env["cloud.project"].create(
+            {
+                "name": "The Very Long Name Of A Company Whose Projects Go On",
+            }
+        )
         self.assertEqual(project.remote_folder, "the-very-long-name-of-a-compan")
-        project = self.env["cloud.project"].create({
-            "name": "Twenty-nine characters long a-b",
-        })
+        project = self.env["cloud.project"].create(
+            {
+                "name": "Twenty-nine characters long a-b",
+            }
+        )
         self.assertEqual(project.remote_folder, "twenty-nine-characters-long-a")
 
     def test_its_numbered_folders_fit_the_30_too(self):
@@ -196,22 +213,30 @@ class TestDerivedRemoteFolder(TransactionCase):
 
     def test_a_chosen_folder_keeps_its_63(self):
         """Only the derived folder is capped."""
-        project = self.env["cloud.project"].create({
-            "name": "Chosen", "remote_folder": "c" * 63,
-        })
+        project = self.env["cloud.project"].create(
+            {
+                "name": "Chosen",
+                "remote_folder": "c" * 63,
+            }
+        )
         self.assertEqual(project.remote_folder, "c" * 63)
 
     def test_an_instance_of_19_characters_fits_under_any_derived_folder(self):
         """30 + ``-`` + 19 + ``-19-0-prod-db`` is the 63 of a DNS label."""
-        project = self.env["cloud.project"].create({
-            "name": "The Very Long Name Of A Company Too",
-            "odoo_version": "19.0",
-        })
+        project = self.env["cloud.project"].create(
+            {
+                "name": "The Very Long Name Of A Company Too",
+                "odoo_version": "19.0",
+            }
+        )
         self.assertEqual(len(project.remote_folder), 30)
-        inst = self.env["cloud.instance"].create({
-            "name": "i" * 19, "project_id": project.id,
-            "environment": "production",
-        })
+        inst = self.env["cloud.instance"].create(
+            {
+                "name": "i" * 19,
+                "project_id": project.id,
+                "environment": "production",
+            }
+        )
         self.assertEqual(len(inst._db_host_label()), 63)
 
 
@@ -232,29 +257,40 @@ class TestDbHostLabelEndsTheDeployJob(_DeployJobCase):
         """``before_execute`` raises the refusal before anything reaches
         the host, and the run ends through ``on_abort``: no step runs."""
         executor = DeployInstanceExecutor(self.job, self.host)
-        with patch.object(CloudHost, "get_transport", autospec=True), \
-                patch.object(
-                    DeployInstanceExecutor, "_preflight_tls_check",
-                    autospec=True,
-                ), \
-                patch.object(
-                    DeployInstanceExecutor, "_check_build_room",
-                    autospec=True,
-                ), \
-                patch.object(
-                    DeployInstanceExecutor, "_read_host_cpus", autospec=True,
-                ), \
-                patch.object(
-                    DeployInstanceExecutor, "_resync_repo_requirements",
-                    autospec=True,
-                ), \
-                patch.object(
-                    DeployInstanceExecutor, "_run_steps", autospec=True,
-                ) as steps, \
-                patch.object(
-                    DeployInstanceExecutor, "on_abort", autospec=True,
-                ) as aborted, \
-                self.assertRaisesRegex(ValidationError, "DNS label"):
+        with (
+            patch.object(CloudHost, "get_transport", autospec=True),
+            patch.object(
+                DeployInstanceExecutor,
+                "_preflight_tls_check",
+                autospec=True,
+            ),
+            patch.object(
+                DeployInstanceExecutor,
+                "_check_build_room",
+                autospec=True,
+            ),
+            patch.object(
+                DeployInstanceExecutor,
+                "_read_host_cpus",
+                autospec=True,
+            ),
+            patch.object(
+                DeployInstanceExecutor,
+                "_resync_repo_requirements",
+                autospec=True,
+            ),
+            patch.object(
+                DeployInstanceExecutor,
+                "_run_steps",
+                autospec=True,
+            ) as steps,
+            patch.object(
+                DeployInstanceExecutor,
+                "on_abort",
+                autospec=True,
+            ) as aborted,
+            self.assertRaisesRegex(ValidationError, "DNS label"),
+        ):
             asyncio.run(executor._async_entry())
         steps.assert_not_called()
         aborted.assert_called_once()
