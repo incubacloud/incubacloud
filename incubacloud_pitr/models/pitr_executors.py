@@ -123,6 +123,9 @@ PURGE_FAILURES = {
     20: "its environment never reached the server",
     21: "the storage rejected the destination's credentials",
 }
+#: The steps of ``pitr_base_backup``, in the order they run.
+HOUSEKEEP_LABEL = "Drop what left the window"
+BASE_COPY_LABEL = "Base copy"
 #: The line ``restart_db`` prints once it started odoo again.
 _ODOO_RESTARTED = "IC_PITR_ODOO_RESTARTED"
 
@@ -259,6 +262,25 @@ class _PitrExecutor(AbstractSSHExecutor):
         """The instance the job is about."""
         return self.job.instance_id
 
+    def _instance_still_fits(self):
+        """The instance still running, deployed, with archiving on.
+
+        What the watch queues its reading and its copy for
+        (``cloud.instance._pitr_candidates``): read again once the
+        instance's jobs have ended, since a rebuild or a restore stops it
+        for a while (the metrics cron lowers ``running`` after 180 s) and
+        the job waits behind it. Only the types that wait
+        (``_waits_for_instance_jobs``) are asked.
+
+        :rtype: bool
+        """
+        inst = self._inst()
+        return bool(
+            super()._instance_still_fits()
+            and inst.running and inst.deployed
+            and (inst.pitr_state or "off") != "off"
+        )
+
     def _common(self):
         """``(dir, pg_user)`` for ``pitr.sh``."""
         inst = self._inst()
@@ -351,6 +373,14 @@ class _PitrExecutor(AbstractSSHExecutor):
 
         :param inst: the restored ``cloud.instance``
         """
+        try:
+            with inst.env.cr.savepoint():
+                inst._pitr_cancel_waiting_base_copy()
+        except Exception:  # noqa: BLE001 — never undo the restore's outcome
+            _logger.warning(
+                "Job %s: cancelling the waiting base copy of instance %s"
+                " raised.", self.job.id, inst.id, exc_info=True,
+            )
         # With ``sudo``, as every head of a queue is: a restore asked for
         # without superuser rights runs without them.
         self.env["cloud.job"].sudo().enqueue(
@@ -989,13 +1019,27 @@ class PitrBaseBackupExecutor(_PitrExecutor):
     """The daily base copy, and what has left the window since."""
 
     _job_type = "pitr_base_backup"
+    # Both steps read the stack's compose, which a deploy or a rebuild
+    # rewrites in several steps, and the copy reads the database a restore
+    # replaces: not while a visible job runs on the instance, the rest of
+    # the chain that restored it included (3-dec-2026).
+    _waits_for_instance_jobs = True
 
     def _cutoff(self):
         """The oldest moment the window still covers, as naive UTC."""
         return fields.Datetime.now() - timedelta(days=self._inst()._pitr_window_days())
 
     def get_commands(self):
-        """Base copy; then retention, old deletions and old clusters."""
+        """Retention, old deletions and old clusters; then the base copy.
+
+        The housekeeping first, attached: both steps read the compose
+        seconds after the job found no visible job on the instance
+        (``_waits_for_instance_jobs``), not after a copy of hours. Neither
+        stops the other: a housekeeping that failed leaves the copy to run,
+        and a copy that fails no longer keeps the housekeeping from running
+        (3-dec-2026; it used to come after the copy, which stopped the job
+        when it failed).
+        """
         d, user = self._common()
         cutoff = self._cutoff()
         # Full after a restore (payload): the newest copy is ahead of the
@@ -1003,23 +1047,26 @@ class PitrBaseBackupExecutor(_PitrExecutor):
         kind = "full" if (self.job.payload or {}).get("full") else "delta"
         return [
             (
-                # Minutes or hours with a large database: apart on the
-                # server, in a scope of its own (a hidden job), so a
-                # rebuild of the instance neither waits for it nor makes
-                # it wait (phase 3, 12-nov-2026). ``IC_PITR_BASES`` comes
-                # last, in the tail of its stdout the step keeps.
-                "Base copy",
-                self.run_script("pitr.sh", ["base-backup", d, user, kind]),
-                {"stop_on_failure": True, "detached": True},
-            ),
-            (
-                "Drop what left the window",
+                HOUSEKEEP_LABEL,
                 self.run_script("pitr.sh", [
                     "housekeep", d, user,
                     cutoff.strftime("%Y-%m-%dT%H:%M:%SZ"),
                     cutoff.strftime("%Y-%m-%d"),
                     *self._expired_clusters(cutoff),
                 ]),
+            ),
+            (
+                # Minutes or hours with a large database: apart on the
+                # server, in a scope of its own (a hidden job), so a
+                # rebuild of the instance never waits for it (phase 3,
+                # 12-nov-2026). The copy waits, before it starts, for a
+                # visible job running on the instance
+                # (``_waits_for_instance_jobs``, 3-dec-2026); one that
+                # starts after it runs beside it. ``IC_PITR_BASES`` comes
+                # last, in the tail of its stdout the step keeps.
+                BASE_COPY_LABEL,
+                self.run_script("pitr.sh", ["base-backup", d, user, kind]),
+                {"stop_on_failure": True, "detached": True},
             ),
         ]
 
@@ -1041,17 +1088,26 @@ class PitrBaseBackupExecutor(_PitrExecutor):
         return expired
 
     def _record(self, results):
-        """Record the window and forget the clusters that were purged."""
+        """Record the window and forget the clusters that were purged.
+
+        Both steps list the cluster's base copies as they end; the copy's
+        listing, taken after the housekeeping and the new copy, is the
+        window, and the housekeeping's stands when the copy printed none.
+        Read in that order whatever order *results* holds them in.
+        """
         inst = self._inst()
         out = _stdout(results)
-        self._record_pitr_bases(out)
+        self._record_pitr_bases("\n".join(
+            (results.get(label) or {}).get("stdout") or ""
+            for label in (HOUSEKEEP_LABEL, BASE_COPY_LABEL)
+        ))
         purged = set(_PURGED_RE.findall(out))
         if purged:
             inst.sudo().pitr_previous_clusters = [
                 e for e in (inst.pitr_previous_clusters or [])
                 if str(e.get("id")) not in purged
             ]
-        if _ran(results, "Base copy"):
+        if _ran(results, BASE_COPY_LABEL):
             self._pitr_resolve(ALERT_BASE_MISSING)
 
     async def on_success(self, results):
@@ -1076,6 +1132,10 @@ class PitrStatusExecutor(_PitrExecutor):
     """
 
     _job_type = "pitr_status"
+    # It reads the archiver through the stack's compose, which a deploy or
+    # a rebuild rewrites, and a restore stops: a reading then judges a
+    # stack half way through and writes what it saw.
+    _waits_for_instance_jobs = True
 
     def get_commands(self):
         """One reading."""

@@ -15,6 +15,8 @@ class HostMetricsExecutor(AbstractSSHExecutor):
     """
 
     _job_type = "host_metrics"
+    # A job of the host: no instance to wait for.
+    _waits_for_instance_jobs = False
 
     # Retry transient connection failures (host briefly unreachable) rather
     # than failing on the first blip; only alert if the host is still

@@ -6,3 +6,4 @@ from . import test_pitr_detached
 from . import test_pitr_purge
 from . import test_pitr_secrets_and_adoption
 from . import test_pitr_sftp
+from . import test_pitr_waits_for_instance

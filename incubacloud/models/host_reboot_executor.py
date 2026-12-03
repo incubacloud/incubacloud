@@ -139,6 +139,8 @@ class HostRebootCheckExecutor(AbstractSSHExecutor):
     """
 
     _job_type = "host_reboot_check"
+    # A job of the host: no instance to wait for.
+    _waits_for_instance_jobs = False
     _reboot_probe = True
     # As ``host_metrics``: a server that does not answer yet, sshd
     # restarting or a blip, is tried again; one that stays away fails the

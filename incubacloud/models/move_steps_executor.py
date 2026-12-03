@@ -136,6 +136,9 @@ class MoveQuietCheckExecutor(_MoveSourceStep):
     """
 
     _job_type = "move_quiet_check"
+    # A step of its move's chain, which holds the instance's queue: the
+    # chain itself would keep it waiting for ever.
+    _waits_for_instance_jobs = False
 
     def get_commands(self):
         """Look for a rebuild left unapplied, then count inside the instance.
@@ -282,6 +285,9 @@ class MoveFingerprintExecutor(_MoveSourceStep):
     """
 
     _job_type = "move_fingerprint"
+    # A step of its move's chain, which holds the instance's queue: the
+    # chain itself would keep it waiting for ever.
+    _waits_for_instance_jobs = False
 
     def get_commands(self):
         """One count, with the tables the instance's layers name."""
@@ -334,6 +340,9 @@ class MoveFreezeSourceExecutor(AbstractSSHExecutor):
     """
 
     _job_type = "move_freeze_source"
+    # A step of its move's chain, which holds the instance's queue: the
+    # chain itself would keep it waiting for ever.
+    _waits_for_instance_jobs = False
 
     # The old host, named on purpose: a retry sent where the instance
     # lives now would stop the live copy.

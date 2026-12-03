@@ -741,6 +741,8 @@ class DockerPruneExecutor(AnsibleExecutor):
     """
 
     _job_type = "docker_prune"
+    # A job of the host: no instance to wait for.
+    _waits_for_instance_jobs = False
     _playbook = "playbooks/host_maintenance.yml"
 
     def get_extra_vars(self):
