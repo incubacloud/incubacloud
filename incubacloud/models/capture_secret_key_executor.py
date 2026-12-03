@@ -21,6 +21,9 @@ class CaptureSecretKeyExecutor(SecretKeyEscrowMixin, AbstractSSHExecutor):
     """Save the key chain an instance's host holds as the panel's copy."""
 
     _job_type = "capture_secret_key"
+    # It reads the key from the instance's files: not while a deploy or a
+    # rebuild writes them, nor a delete removes them.
+    _waits_for_instance_jobs = True
 
     def _inst(self):
         """Return the instance whose key is read."""

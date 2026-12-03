@@ -326,6 +326,10 @@ class InstanceHealthExecutor(AbstractSSHExecutor):
     # skips its pass while the restart runs (``host_reboot`` is one of
     # ``cloud.job._get_health_blocking_host_job_types``).
     _reboot_probe = True
+    # Nor does it wait for the instance's jobs: it skips its pass while one
+    # that disturbs the instance runs (``_blocking_job_types``), and a
+    # probe held back would leave the instance's state stale.
+    _waits_for_instance_jobs = False
 
     # Class attribute so layered modules can extend the blocking set
     # with their own intrusive job types (e.g. their own deploy and

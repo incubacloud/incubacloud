@@ -35,6 +35,26 @@ whose languages disagreed, with all its values, to check by hand.
   job for a later pass, and the check retries a connection the server
   refuses or drops, as `host_metrics` does: a server that stays away
   fails it once the attempts run out, with `host_unreachable`.
+- A background job that reads an instance's stack waits while a visible
+  job runs on the instance. A base copy of continuous recovery failed on
+  a compose a rebuild had half written, between its update and the
+  override that completes it: background jobs neither enter the
+  instance's queue nor count as its work. Continuous recovery's reading
+  and base copy, the read of a staging's last login and the capture of
+  an instance's encryption key are put back every 60 s, off their retry
+  budget and said once in their log, while the instance's queue counts a
+  job running: a visible job, one cancelled still winding down, a chain
+  that touches the instance, the copy queued as a restore ends behind
+  the rest of the restore's chain. A visible job never waits for them,
+  and a job resumed from its checkpoint goes on. Each executor of a
+  background type of an instance says whether it waits
+  (`_waits_for_instance_jobs`), in its own class, and a test holds them
+  to it.
+- Continuous recovery's base copy drops what left the window first and
+  copies after, so both steps read the compose seconds after the check.
+  Neither stops the other: a copy that fails no longer keeps the
+  housekeeping from running. The window is read from the copy's listing,
+  the housekeeping's when the copy printed none.
 - Continuous recovery: the first filestore copy after a change of
   destination or prefix (S3 to SFTP, another bucket) is a full one. The
   agent kept the time of the last copy that worked at the old destination
