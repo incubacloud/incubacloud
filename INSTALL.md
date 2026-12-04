@@ -508,6 +508,14 @@ code would go on serving pages and running jobs against a database that changes
 under it. List in `-u` every IncubaCloud module you installed.
 [CHANGELOG.md](CHANGELOG.md) says what each release changes.
 
+**4. Run Full Setup where the release asks for it.** Some releases change
+what runs on the servers themselves, such as the proxy's image: the update
+stores the change, and a server runs it from its next Full Setup
+(*Prepare server*). The release's CHANGELOG entry says when. Run it on the
+servers you manage within the time your patch policy gives the fix, a
+security fix first. A server someone else manages shows *Changes not
+applied* (`config_dirty`) until its owner runs it.
+
 ### What happens to a job running during the restart
 
 The restart ends the worker that runs it, and with it the job's SSH session.
