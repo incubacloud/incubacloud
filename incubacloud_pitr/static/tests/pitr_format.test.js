@@ -68,9 +68,7 @@ describe("pitr_format — dates", () => {
 
 describe("pitr_format — dates in another language", () => {
     test("the time since is written in the user's language", () => {
-        patchTranslations({
-            incubacloud_pitr: { "%s min ago": "hace %s min", "just now": "ahora mismo" },
-        });
+        patchTranslations({ "%s min ago": "hace %s min", "just now": "ahora mismo" });
         const now = new Date(2026, 9, 21, 0, 46).getTime();
         expect(String(ago(new Date(now - 2 * 60000), now))).toBe("hace 2 min");
         expect(String(ago(new Date(now - 5000), now))).toBe("ahora mismo");

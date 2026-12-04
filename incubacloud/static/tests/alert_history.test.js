@@ -357,7 +357,7 @@ describe("AlertHistory — the words of the badge", () => {
 
 describe("AlertHistory — the badge in another language", () => {
     test("the state shows the translation of the user's language", () => {
-        patchTranslations({ incubacloud: { Active: "Activa", Resolved: "Resuelta" } });
+        patchTranslations({ Active: "Activa", Resolved: "Resuelta" });
         const call = (alert) => String(AlertHistory.prototype.badgeLabel.call(
             { badgeState: AlertHistory.prototype.badgeState }, alert
         ));
