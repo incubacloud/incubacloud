@@ -375,6 +375,22 @@ TOOLS = (
         requires="a deployed instance on a server.",
     ),
     ToolSpec(
+        "measure_instance_storage",
+        "Read now what an instance stores (its database, its filestore, its ten "
+        "largest tables and its installed modules with their repository), as "
+        "Measure now of the Storage card does. Answers the job_id; once get_job "
+        "says it is done, get_instance_storage shows the reading. A reading "
+        "that has not ended is answered instead of a second one.",
+        _CONSULTANT,
+        obj({"instance_id": _INSTANCE}, required=("instance_id",)),
+        route="/cloud/measure_instance_storage",
+        enqueues=True,
+        requires=(
+            "a deployed instance on a server, running; it waits while a visible "
+            "job runs on the instance."
+        ),
+    ),
+    ToolSpec(
         "send_relay_test_mail",
         "Send one test mail through a production's mail relay to the user's "
         "own address. Answers the job_id; get_job then says whether the "
@@ -542,6 +558,7 @@ ROUTES = {
     "/cloud/deploy_instance": "deploy_instance",
     "/cloud/rebuild_instance": "rebuild_instance",
     "/cloud/instance_relay_test_mail": "send_relay_test_mail",
+    "/cloud/measure_instance_storage": "measure_instance_storage",
     "/cloud/clone_to_staging": "clone_to_staging",
     "/cloud/create_backup": "create_backup",
     "/cloud/resolve_pip_conflict": "resolve_conflict",
