@@ -1367,7 +1367,12 @@ project:
 
 So no Docker downgrade and no daemon flag is needed: just a current
 cAdvisor. The playbook pins v0.61.1, from `ghcr.io/google/cadvisor` (the
-project's registry since v0.56, which supports Docker 25 or later).
+project's registry since v0.56, which supports Docker 25 or later). A
+server whose Docker daemon answers an API older than 1.44 (Docker 24 and
+earlier) gets v0.55.1 from `gcr.io/cadvisor/cadvisor` instead: the play
+reads `docker version` before it writes the compose file
+(`ic_cadvisor_min_docker_api`, 4-dec-2026), since a customer's server may
+run an older Docker.
 
 If per-instance panels are empty, check the version first:
 
