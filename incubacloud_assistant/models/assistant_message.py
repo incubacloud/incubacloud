@@ -130,6 +130,8 @@ class AssistantMessage(models.Model):
             "read_logs": self.env._("Reading the logs"),
             "get_job": self.env._("Reading the job"),
             "read_metrics": self.env._("Reading the metrics"),
+            "get_instance_storage": self.env._("Reading the storage"),
+            "measure_instance_storage": self.env._("Measuring the storage"),
             "panel_overview": self.env._("Looking at the panel"),
         }
         return labels.get(name) or self.env._("Running %s", name or "?")

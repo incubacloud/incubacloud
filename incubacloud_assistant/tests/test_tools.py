@@ -102,6 +102,24 @@ class TestAssistantTools(AssistantMixin, TransactionCase):
             Tools._extra_confirmation(read, {"instance_id": self.production.id})
         )
 
+    def test_the_storage_tools_follow_the_mcp_s_roles_and_rules(self):
+        """Reading the storage is for everyone and never asks, its names being
+        untrusted; measuring is a consultant's and asks like any change."""
+        Tools = self.env["incubacloud.assistant.tools"].with_user(self.consultant)
+        Catalog = self.env["incubacloud.mcp.catalog"]
+        names = self._names(self.consultant)
+        self.assertIn("get_instance_storage", names)
+        self.assertIn("measure_instance_storage", names)
+        read = Catalog._spec("get_instance_storage")
+        self.assertTrue(read.read_only and read.untrusted)
+        self.assertIsNone(
+            Tools._extra_confirmation(read, {"instance_id": self.production.id})
+        )
+        measure = Catalog._spec("measure_instance_storage")
+        self.assertTrue(
+            Tools._extra_confirmation(measure, {"instance_id": self.staging.id})
+        )
+
     def test_every_change_asks_unless_it_is_safe_on_a_staging(self):
         """Each tool that is not read-only asks, or is one of the few that do not."""
         Tools = self.env["incubacloud.assistant.tools"].with_user(self.manager)
