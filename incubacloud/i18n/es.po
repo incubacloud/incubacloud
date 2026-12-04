@@ -30901,3 +30901,134 @@ msgstr "Resuelta"
 msgid "last seen %s"
 msgstr "visto por última vez: %s"
 
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_coverage/coverage_refusal_dialog.js:0
+msgid "Installed modules left out"
+msgstr "Módulos instalados que quedan fuera"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_coverage/coverage_refusal_dialog.js:0
+msgid "Repositories the panel could not read: %(names)s"
+msgstr "Repositorios que el panel no pudo leer: %(names)s"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_coverage/storage_reading.js:0
+msgid "The reading is taking too long. Try again later."
+msgstr "La lectura está tardando demasiado. Inténtelo de nuevo más tarde."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_coverage/fit_to_installed_dialog.js:0
+msgid "1 module"
+msgstr "1 módulo"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_coverage/fit_to_installed_dialog.js:0
+msgid "%(n)s modules"
+msgstr "%(n)s módulos"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_coverage/fit_to_installed_dialog.js:0
+msgid "Fit to installed"
+msgstr "Ajustar a lo instalado"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_coverage/fit_to_installed_dialog.js:0
+msgid "The installed modules of this instance could not be read."
+msgstr "No se pudieron leer los módulos instalados de esta instancia."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_coverage/fit_to_installed_dialog.js:0
+msgid "Could not read the proposal for this instance."
+msgstr "No se pudo leer la propuesta para esta instancia."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_coverage/fit_to_installed_dialog.js:0
+msgid "%(name)s, needed by %(by)s"
+msgstr "%(name)s, que necesita %(by)s"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_coverage/fit_to_installed_dialog.js:0
+msgid "All modules"
+msgstr "Todos los módulos"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_coverage/fit_to_installed_dialog.js:0
+msgid "No module installed"
+msgstr "Ningún módulo instalado"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail_coverage.js:0
+msgid "Save or discard your changes before fitting the repositories."
+msgstr "Guarde o descarte sus cambios antes de ajustar los repositorios."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail_coverage.js:0
+msgid "Make each repository list exactly the modules installed in this instance"
+msgstr "Haga que cada repositorio liste exactamente los módulos instalados en esta instancia"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_coverage/fit_to_installed_dialog.xml:0
+msgid "Each repository lists exactly the modules installed in this instance."
+msgstr "Cada repositorio lista exactamente los módulos instalados en esta instancia."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_coverage/fit_to_installed_dialog.xml:0
+msgid "Reading the installed modules…"
+msgstr "Leyendo los módulos instalados…"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_coverage/fit_to_installed_dialog.xml:0
+msgid "The repositories already serve exactly what is installed."
+msgstr "Los repositorios ya sirven exactamente lo instalado."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_coverage/fit_to_installed_dialog.xml:0
+msgid "Already fitted"
+msgstr "Ya ajustado"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_coverage/fit_to_installed_dialog.xml:0
+msgid "Remove this repository"
+msgstr "Quitar este repositorio"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_coverage/fit_to_installed_dialog.xml:0
+msgid "Added:"
+msgstr "Añadidos:"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_coverage/fit_to_installed_dialog.xml:0
+msgid "Left out:"
+msgstr "Quedan fuera:"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_coverage/fit_to_installed_dialog.xml:0
+msgid "Some installed modules need modules that are not installed:"
+msgstr "Algunos módulos instalados necesitan módulos que no están instalados:"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_coverage/fit_to_installed_dialog.xml:0
+msgid "Odoo will only see the modules listed. To install another one later, add it to its repository here first and rebuild. Bridge modules that install on their own will no longer appear unless you list them. A new dependency in a repository can also break the next rebuild."
+msgstr "Odoo solo verá los módulos de la lista. Para instalar otro más adelante, añádalo antes aquí a su repositorio y reconstruya. Los módulos puente que se instalan solos dejarán de aparecer salvo que los añada. Además, una dependencia nueva en un repositorio puede romper la siguiente reconstrucción."

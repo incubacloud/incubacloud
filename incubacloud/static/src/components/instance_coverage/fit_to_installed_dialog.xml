@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <t t-name="incubacloud.FitToInstalledDialog">
+        <IcModal title="dialogTitle" boxClass="'ic-sync-box ic-cov-box'" onClose="props.onClose" closeOnOverlay="!state.applying">
+            <div data-fit-dialog="">
+                <h3 class="ic-confirm-title">Fit to installed</h3>
+                <p class="ic-sync-sub">
+                    Each repository lists exactly the modules installed in this instance.
+                </p>
+
+                <t t-if="state.phase === 'loading'">
+                    <div class="ic-sync-loading"><i class="fa fa-spinner fa-spin"/> Loading…</div>
+                </t>
+                <t t-elif="state.phase === 'reading'">
+                    <div class="ic-sync-loading ic-fit-reading" role="status"><i class="fa fa-spinner fa-spin"/> Reading the installed modules…</div>
+                </t>
+                <t t-elif="state.phase === 'error' or state.phase === 'blocked'">
+                    <div class="ic-restore-error ic-fit-error" role="alert" t-esc="state.error"/>
+                </t>
+                <t t-else="">
+                    <div class="ic-sync-empty ic-fit-nothing" t-if="allFitted">
+                        <i class="fa fa-check"/> The repositories already serve exactly what is installed.
+                    </div>
+                    <div class="ic-sync-sections">
+                        <t t-foreach="lines" t-as="line" t-key="line.id">
+                            <div t-att-class="'ic-fit-row ic-fit-' + line.action" t-att-data-line="line.id">
+                                <div class="ic-fit-head">
+                                    <label class="ic-fit-check" t-if="line.action !== 'fitted'">
+                                        <input type="checkbox" t-att-checked="state.marks[line.id]" t-on-change="() => this.toggle(line.id)"/>
+                                        <span class="ic-fit-alias" t-esc="line.alias"/>
+                                    </label>
+                                    <span class="ic-fit-alias" t-else="" t-esc="line.alias"/>
+                                    <span class="ic-fit-branch" t-esc="line.branch"/>
+                                </div>
+                                <div class="ic-fit-change">
+                                    <span class="ic-fit-now" t-esc="nowText(line)"/>
+                                    <span class="ic-fit-arrow" aria-hidden="true">→</span>
+                                    <t t-if="line.action === 'fitted'">
+                                        <span class="ic-fit-then ic-fit-done">Already fitted</span>
+                                    </t>
+                                    <t t-else="">
+                                        <span class="ic-fit-then" t-esc="proposedText(line)"/>
+                                    </t>
+                                </div>
+                                <t t-if="line.action === 'remove'">
+                                    <div class="ic-cov-note ic-fit-removal">Remove this repository</div>
+                                </t>
+                                <t t-else="">
+                                    <t t-if="folded(line)">
+                                        <details class="ic-fit-names">
+                                            <summary>Modules</summary>
+                                            <code t-esc="line.modules.join(', ')"/>
+                                        </details>
+                                    </t>
+                                    <code class="ic-fit-names" t-elif="line.modules.length" t-esc="line.modules.join(', ')"/>
+                                </t>
+                                <div class="ic-cov-note ic-fit-added" t-if="line.added and line.added.length">
+                                    Added: <t t-esc="line.added.join(', ')"/>
+                                </div>
+                                <div class="ic-cov-note ic-fit-removed" t-if="line.removed and line.removed.length">
+                                    Left out: <t t-esc="line.removed.join(', ')"/>
+                                </div>
+                            </div>
+                        </t>
+                    </div>
+                    <div class="ic-cov-note ic-cov-warn ic-fit-unplaced" role="alert" t-if="unplacedTexts.length">
+                        <div>Some installed modules need modules that are not installed:</div>
+                        <ul><t t-foreach="unplacedTexts" t-as="text" t-key="text_index"><li t-esc="text"/></t></ul>
+                    </div>
+                    <p class="ic-cov-note ic-fit-closed" t-if="!allFitted">
+                        Odoo will only see the modules listed. To install another one later, add it to its repository here first and rebuild. Bridge modules that install on their own will no longer appear unless you list them. A new dependency in a repository can also break the next rebuild.
+                    </p>
+                </t>
+
+                <t t-if="state.refusal">
+                    <div class="ic-restore-error ic-fit-refusal" role="alert">
+                        <div t-esc="state.refusal.error"/>
+                        <ul class="ic-cov-modules">
+                            <t t-foreach="state.refusal.coverage.modules" t-as="m" t-key="m.name">
+                                <li class="ic-cov-module"><code t-esc="m.name"/><span class="ic-cov-origin" t-esc="m.origin"/></li>
+                            </t>
+                        </ul>
+                    </div>
+                </t>
+                <div class="ic-restore-error ic-fit-error" role="alert" t-if="state.error and state.phase === 'ready'" t-esc="state.error"/>
+
+                <div class="ic-confirm-actions ic-cov-actions">
+                    <button type="button" class="ic-confirm-btn-cancel ic-fit-cancel" t-on-click="props.onClose" t-att-disabled="state.applying">Cancel</button>
+                    <button type="button" class="ic-confirm-btn-cancel ic-fit-reread" t-if="state.refusal or state.phase === 'error'" t-on-click="() => this.load(true)">Read again</button>
+                    <button type="button" class="ic-confirm-btn-ok ic-fit-apply" t-if="state.phase === 'ready' and !allFitted" t-att-disabled="!canApply" t-on-click="apply">
+                        <t t-if="state.applying"><i class="fa fa-spinner fa-spin"/> Applying…</t>
+                        <t t-else="">Apply</t>
+                    </button>
+                </div>
+            </div>
+        </IcModal>
+    </t>
+
+</templates>

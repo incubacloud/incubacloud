@@ -37,6 +37,9 @@ import {InstanceStorageCard} from "../instance_storage/instance_storage";
 import {JobsMixin} from "./instance_detail_jobs";
 import {MoveMixin} from "./instance_detail_move";
 import {SyncMixin} from "./instance_detail_sync";
+import {CoverageMixin} from "./instance_detail_coverage";
+import {CoverageRefusalDialog} from "../instance_coverage/coverage_refusal_dialog";
+import {FitToInstalledDialog} from "../instance_coverage/fit_to_installed_dialog";
 import {BackupsMixin} from "./instance_detail_backups";
 import {AccessMixin} from "./instance_detail_access";
 import {RestoreUploadMixin} from "./instance_detail_restore";
@@ -277,7 +280,8 @@ export class InstanceDetail extends JobsMixin(
   AuditMixin(
   MailsMixin(
   RelayMixin(
-  Component)))))))))) {
+  CoverageMixin(
+  Component))))))))))) {
   static props = {
     instance_id: {type: Number, optional: true},
     project_id: {type: Number},
@@ -302,6 +306,8 @@ export class InstanceDetail extends JobsMixin(
     IcPager,
     MetricsBoard,
     InstanceStorageCard,
+    CoverageRefusalDialog,
+    FitToInstalledDialog,
     SaveBar,
     TabBar,
   };
@@ -516,6 +522,9 @@ export class InstanceDetail extends JobsMixin(
       relayTestLoading: false,
       // sync modal
       syncModal: null, // { diff, actions, loading, applying, error }
+      coverageRefusal: null, // { error, coverage } of a refused save
+      fitOpen: false, // the Fit to installed dialog
+      storageVersion: 0, // keys the Storage card, to ask it again
       // action-related state
       actionLoading: false,
       confirmDialog: null,
@@ -1679,6 +1688,17 @@ export class InstanceDetail extends JobsMixin(
           instance_id: this.props.instance_id,
           vals,
         });
+        // The protection refused the lines: the dialog says why, and
+        // Read again tries this same save once more.
+        if (saved && saved.ok === false) {
+          if (saved.coverage) {
+            this.showCoverageRefusal(saved, () => this.save());
+          } else {
+            this.env.toast?.error(saved.error || _t("Failed to save instance."));
+          }
+          return;
+        }
+        this.closeCoverageRefusal();
         this.state.inst.name = vals.name;
         // The pill "Changes not deployed" follows what was just saved,
         // with no reload: the route says whether the saved configuration
