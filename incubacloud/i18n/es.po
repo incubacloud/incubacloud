@@ -512,7 +512,6 @@ msgstr "Organización"
 msgid "Organization name"
 msgstr "Nombre de la organización"
 
-
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.xml:0
@@ -12882,9 +12881,6 @@ msgid ""
 "pinned to %(pinned)s. Contact IncubaCloud support to raise it (runbook "
 "RB-15)."
 msgstr ""
-"Odoo %(version)s necesita la plantilla doodba %(needed)s o posterior; el "
-"panel está fijado a %(pinned)s (Configuración → Versión de la plantilla "
-"doodba, runbook RB-15)."
 "Odoo %(version)s necesita la plantilla Doodba %(needed)s o posterior; el "
 "panel está fijado a %(pinned)s. Contacte con el soporte de IncubaCloud para "
 "subirla (runbook RB-15)."
@@ -29842,6 +29838,8 @@ msgstr ""
 "Si el trabajo que retira la clave de la puerta de su servidor ya lo ha "
 "hecho. Hasta entonces, o hasta que vence, una puerta cerrada en el panel "
 "sigue contando en el disco libre de su servidor y se sigue vigilando."
+
+#. module: incubacloud
 #. odoo-python
 #: code:addons/incubacloud/controllers/_data_load/_routes_crud.py:0
 msgid ""

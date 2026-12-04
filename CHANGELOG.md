@@ -6,7 +6,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [Unreleased]
 ## [1.0.242] — unreleased
 
 The name of an instance, a server and a project is one text in every
@@ -82,6 +81,39 @@ whose languages disagreed, with all its values, to check by hand.
   job for a later pass, and the check retries a connection the server
   refuses or drops, as `host_metrics` does: a server that stays away
   fails it once the attempts run out, with `host_unreachable`.
+- A background job that reads an instance's stack waits while a visible
+  job runs on the instance. A base copy of continuous recovery failed on
+  a compose a rebuild had half written, between its update and the
+  override that completes it: background jobs neither enter the
+  instance's queue nor count as its work. Continuous recovery's reading
+  and base copy, the read of a staging's last login and the capture of
+  an instance's encryption key are put back every 60 s, off their retry
+  budget and said once in their log, while the instance's queue counts a
+  job running: a visible job, one cancelled still winding down, a chain
+  that touches the instance, the copy queued as a restore ends behind
+  the rest of the restore's chain. A visible job never waits for them,
+  and a job resumed from its checkpoint goes on. Each executor of a
+  background type of an instance says whether it waits
+  (`_waits_for_instance_jobs`), in its own class, whatever layer defines
+  it, and a test holds them to it. Before it waits, such a job checks
+  again what its queuer checked: one whose instance was removed,
+  archived or moved to another server since is refused without an alert
+  (`InstanceNoLongerFits`), and continuous recovery's also when the
+  instance stopped, is no longer deployed or had archiving switched off,
+  checked once the instance is idle: a rebuild or a restore that keeps
+  Odoo down long enough for the metrics to mark it stopped makes the job
+  wait behind it, not fail. A
+  base copy put back through a move ran on the old server once the move
+  ended, and recorded the old cluster as the instance's. The daily crons
+  of the last login and of the encryption key skip an instance whose
+  last job of that type has not ended, and a restore cancels the base
+  copy put back and not started yet before it queues its own; one that
+  cannot be cancelled does not undo the restore.
+- Continuous recovery's base copy drops what left the window first and
+  copies after, so both steps read the compose seconds after the check.
+  Neither stops the other: a copy that fails no longer keeps the
+  housekeeping from running. The window is read from the copy's listing,
+  the housekeeping's when the copy printed none.
 - Continuous recovery: the first filestore copy after a change of
   destination or prefix (S3 to SFTP, another bucket) is a full one. The
   agent kept the time of the last copy that worked at the old destination
@@ -405,25 +437,6 @@ version the database was at.
 
 ### Fixed
 
-- **The direct port of a server that was never hardened is kept by
-  Traefik alone, and its list no longer fails every hour.** The list goes
-  into the firewall the hardening sets up (`nftables`); a server set up
-  without the hardening has no such ruleset and, started from a minimal
-  Debian 13 image, no `nft`. The direct list's sync failed there at its
-  firewall step, was queued again every hour and raised *direct list
-  behind* after half an hour, and Full Setup, when the port was taken
-  away, warned of firewall rules it could not remove. On such a server
-  both now leave the firewall alone: the sync applies and checks the list
-  in Traefik, probes the direct names and says why, and hardening the
-  server later puts the list in its firewall too. A hardened server works
-  as before.
-## [1.0.240] — unreleased
-
-A download from the backup store, a staging's manual backup and a restore
-from a clone, a refresh or a move measure the server's disk before they
-write, and refuse what it cannot take, saying why.
-
-### Fixed
 - **Full Setup right after hardening waits for the unattended upgrade.**
   Hardening starts unattended-upgrades, which installs the day's patches
   and holds dpkg's lock for minutes; apt-get gave up at once, so Docker's
@@ -827,11 +840,6 @@ recreates the bot only when it is missing.
 
 ### Fixed
 
-- **A wrong password for `sudo -i` on Ubuntu 26.04 is counted.** sudo-rs
-  writes it as PAM's line of the service `sudo-i`, not `sudo`, and the
-  agents counted only the latter, so a refused `sudo -i` was missing from
-  the refused sudo count. Both count now; the command line of a
-  `sudo -i` that ran was already read.
 - **Every line of Monitoring's Load per core names its server.** The
   fleet's load is the 15-minute load divided by the cores, matched on the
   account and the server's id, and a division matched on some labels keeps
@@ -887,9 +895,7 @@ recreates the bot only when it is missing.
   grew wider than the card and the badge stuck out past its right edge,
   at any screen width. The whole name now wraps onto more lines, the badge
   keeps its size at the top right of the card, and an address or a region
-  with no spaces on the line below breaks the same way. A name breaks
-  after its dots first, between its labels, and a tag with a very long name
-  wraps inside the card.
+  with no spaces on the line below breaks the same way.
 
 - **A long name with no spaces no longer pushes a badge or a button out of
   its place on three more screens.** On the backup destinations list the
@@ -1078,81 +1084,6 @@ The update changes no table and has no data migration.
   sudo; they now count PAM's line when sudo-rs wrote it (GNU sudo writes
   both, and is still counted once). sudo-rs logs nothing at all for a
   user the sudoers leave out, so on 26.04 that refusal is not seen.
-## [1.0.237] — unreleased
-
-One place hands a backup destination's keys to a server. The update has no
-data migration.
-
-### Security
-
-- **A backup destination's keys reach a server through one method.**
-  The backup service's `backup.env` and copier answers, the SFTP key files,
-  the recovery agent's `pitr.env`, and the purges of an archived copy and of
-  a recovery archive switched off all ask
-  `cloud.backup.backend._secrets_for_server(instance)`. A module that ties
-  destinations to owners refuses there what it must
-  (`_check_secrets_recipient`).
-- **No backup keys left on a production without backups.** A deploy or
-  rebuild of a production whose backups are off removes the
-  `.docker/backup.env` an earlier build left, as it strips the service.
-
-### Added
-
-- **A recovery archive can adopt another destination.**
-  `cloud.instance._pitr_adopt_destination()` records the prefix and
-  destination the instance resolves to now, without `pitr_prefix_changed`,
-  and starts the window from nothing; it returns the prefix it left, for the
-  caller that empties it.
-- **Instances without backups on purpose are not flagged.**
-  `cloud.instance._backup_expected()`, True by default, lets a module say
-  which production instances run without backups by design; the daily
-  "production instance has no backup backend" check leaves those out and
-  resolves their alert.
-
-### Changed
-
-- **One name for where the backups go.** Screens, messages, emails, crons
-  and help texts say *backup destination* (Spanish *destino de copias*)
-  where some said *backup backend*, *backend*, *destino de copia* or
-  *destino de backup*: the list's **New destination** button, the form's
-  default name and delete dialog, the instance's selector, the usage alert
-  email and its subject, the errors of the destination routes and of a
-  restore without one, the daily alerts and the continuous-recovery card.
-  The user guide follows. Model, field, route and MCP tool names are
-  unchanged.
-- A background job that reads an instance's stack waits while a visible
-  job runs on the instance. A base copy of continuous recovery failed on
-  a compose a rebuild had half written, between its update and the
-  override that completes it: background jobs neither enter the
-  instance's queue nor count as its work. Continuous recovery's reading
-  and base copy, the read of a staging's last login and the capture of
-  an instance's encryption key are put back every 60 s, off their retry
-  budget and said once in their log, while the instance's queue counts a
-  job running: a visible job, one cancelled still winding down, a chain
-  that touches the instance, the copy queued as a restore ends behind
-  the rest of the restore's chain. A visible job never waits for them,
-  and a job resumed from its checkpoint goes on. Each executor of a
-  background type of an instance says whether it waits
-  (`_waits_for_instance_jobs`), in its own class, whatever layer defines
-  it, and a test holds them to it. Before it waits, such a job checks
-  again what its queuer checked: one whose instance was removed,
-  archived or moved to another server since is refused without an alert
-  (`InstanceNoLongerFits`), and continuous recovery's also when the
-  instance stopped, is no longer deployed or had archiving switched off,
-  checked once the instance is idle: a rebuild or a restore that keeps
-  Odoo down long enough for the metrics to mark it stopped makes the job
-  wait behind it, not fail. A
-  base copy put back through a move ran on the old server once the move
-  ended, and recorded the old cluster as the instance's. The daily crons
-  of the last login and of the encryption key skip an instance whose
-  last job of that type has not ended, and a restore cancels the base
-  copy put back and not started yet before it queues its own; one that
-  cannot be cancelled does not undo the restore.
-- Continuous recovery's base copy drops what left the window first and
-  copies after, so both steps read the compose seconds after the check.
-  Neither stops the other: a copy that fails no longer keeps the
-  housekeeping from running. The window is read from the copy's listing,
-  the housekeeping's when the copy printed none.
 
 ## [1.0.236] — unreleased
 

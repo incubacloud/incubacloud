@@ -274,9 +274,7 @@ class PurgeArchivedBackupsExecutor(AbstractSSHExecutor):
             # own (``_sftp_files``), mounted where the program reads them;
             # a password, as in ``backup.env``, as a line of the file.
             if backend.sftp_auth_method == "password":
-                lines.append(
-                    env_line("BACKEND_PASSWORD", backend.sftp_password or "")
-                )
+                lines.append(env_line("BACKEND_PASSWORD", keys.sftp_password))
             return "\n".join(lines) + "\n"
         if keys.access_key_id:
             lines.append(env_line("AWS_ACCESS_KEY_ID", keys.access_key_id))

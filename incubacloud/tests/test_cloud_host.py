@@ -11,7 +11,7 @@ import shutil
 import subprocess
 import tempfile
 from contextlib import contextmanager
-from unittest.mock import ANY, AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import asyncssh
 import werkzeug.wrappers

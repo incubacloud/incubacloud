@@ -2657,11 +2657,7 @@ class CloudInstance(models.Model):
                 name=bb.name,
             ))
         if bb.sftp_auth_method == "password":
-            try:
-                password = bb.sftp_password or ""
-            except ValueError:
-                password = ""
-            if not password:
+            if not keys.sftp_password:
                 raise UserError(_(
                     "The SFTP password of the backup destination %(name)s "
                     "cannot be read. Enter it again on the destination and "
