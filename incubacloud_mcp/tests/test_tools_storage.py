@@ -72,7 +72,7 @@ class TestStorageTools(PanelFixtureMixin, McpUsersMixin, McpHttpMixin, HttpCase)
             {
                 "db_bytes": 5_000,
                 "filestore_bytes": 7_000,
-                "filestore_status": "ok",
+                "filestore_status": "measured",
                 "tables": [{"name": "ir_attachment", "bytes": 4_000, "rows": 12}],
                 "modules": [
                     _mod("base", "odoo"),
