@@ -50,6 +50,16 @@ whose languages disagreed, with all its values, to check by hand.
 
 ### Fixed
 
+- A playbook's connection to its server is tried four times before the
+  job fails. Hardening a server just created made a single attempt of
+  10 s: in the QA (4-dec-2026) one at OVH answered on port 22 and, twelve
+  seconds later, right after its security group changed, let that attempt
+  time out. ssh now tries the TCP connection up to four times
+  (`ConnectionAttempts`), 10 s each and a second apart, so a server that
+  never answers fails after some 43 s instead of 10; a refused login or a
+  changed host key fails at the first attempt, as before. The hardening
+  goes back to a single attempt once sshd has left the port the play
+  connected to, so no new connection waits on that port.
 - The name of an instance, a server and a project is one text in every
   language. It was translatable: renamed by a user in Spanish, only the
   Spanish name changed. The jobs the cron dispatches read the English

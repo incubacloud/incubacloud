@@ -115,6 +115,25 @@ class TestInventory(AnsibleExecutorCase):
     def test_key_auth_names_no_password_mechanism(self):
         self.assertNotIn("ansible_ssh_password_mechanism", self._hostvars())
 
+    def test_the_connection_is_tried_again_before_giving_up(self):
+        """QA 4-dec-2026: a server just created at OVH dropped the one
+        connection the hardening made; ssh tries the TCP connect again."""
+        self.assertEqual(
+            self._hostvars()["ansible_ssh_extra_args"],
+            f"-o ConnectionAttempts={ansible_executor_module._SSH_CONNECTION_ATTEMPTS}",
+        )
+        self.host.login_type = "password"
+        self.assertIn(
+            "ConnectionAttempts", self._hostvars(key_path=None)["ansible_ssh_extra_args"],
+        )
+
+    def test_a_host_that_never_answers_fails_within_a_minute(self):
+        """Each attempt waits Ansible's 10 s connect timeout, then ssh
+        waits 1 s: four attempts give up after some 43 s, not 10."""
+        attempts = ansible_executor_module._SSH_CONNECTION_ATTEMPTS
+        self.assertEqual(attempts, 4)
+        self.assertLessEqual(attempts * 10 + (attempts - 1), 60)
+
 
 class TestPrivateDataDir(AnsibleExecutorCase):
 
