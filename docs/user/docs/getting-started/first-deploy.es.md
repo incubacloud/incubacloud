@@ -1,4 +1,7 @@
-# Despliegue su primera instancia
+---
+translates: 23d800f2abc2
+---
+# Despliegue su primera instancia { #deploy-your-first-instance }
 
 Esta guía le acompaña en el despliegue de su primera instancia de Odoo: elegir
 un host, una versión de Postgres y los módulos, y ver el registro del
@@ -23,7 +26,7 @@ despliegue en tiempo real.
       de producción en **Configuración → General → Destino de copias por
       defecto**.
 
-## 1. Abra el proyecto y pulse **+**
+## 1. Abra el proyecto y pulse **+** { #1-open-the-project-and-press }
 
 En el menú lateral del proyecto, pulse **+** junto a **Producción**. El
 formulario de despliegue se abre en una sola página, con secciones que se
@@ -36,7 +39,7 @@ valores por defecto sirven para la mayoría de las instancias, y un clic las
 despliega. Los mismos campos están después en las pestañas de la instancia, así
 que conviene familiarizarse con cada uno.
 
-## 2. Elija el entorno
+## 2. Elija el entorno { #2-pick-the-environment }
 
 - **Producción**: la instancia que ve el cliente. Los redespliegues siguen el
   flujo de reconstrucción segura: si la nueva imagen falla su prueba de
@@ -45,13 +48,13 @@ que conviene familiarizarse con cada uno.
   instancia de producción. Puede tener varios. Los redespliegues pasan por la
   misma prueba de arranque.
 
-## 3. Elija el host
+## 3. Elija el host { #3-pick-the-host }
 
 Seleccione uno de sus hosts registrados. La plataforma comprueba la capacidad
 automáticamente e impide el sobreaprovisionamiento. Si todos sus hosts están
 llenos, [contrate uno nuevo](../hosts/hire.md) o [conecte otro](../hosts/connect.md).
 
-## 4. Versiones de Odoo y de Postgres
+## 4. Versiones de Odoo y de Postgres { #4-odoo-and-postgres-versions }
 
 La instancia ejecuta la versión de Odoo de su proyecto, que se elige en el
 formulario del proyecto (**Versión de Odoo**, al crear el proyecto o más tarde
@@ -71,7 +74,7 @@ Si su proyecto tiene un repositorio conectado con `.copier-answers.yml`,
 rellenamos la versión del proyecto a partir de él; aun así puede elegir otra
 en el formulario del proyecto.
 
-## 5. Elija los módulos
+## 5. Elija los módulos { #5-pick-modules }
 
 Puede:
 
@@ -85,7 +88,7 @@ Puede:
 Se pueden combinar ambos modos. Nuestro desplegador compone una imagen Docker
 con todo lo que haya seleccionado.
 
-## 6. Opcional: dominio propio
+## 6. Opcional: dominio propio { #6-optional-custom-domain }
 
 Añada `app.example.com` (o cualquier dominio que controle) en **Red →
 Dominios**. Su certificado es *Automático* por defecto: en un host al que sus
@@ -101,7 +104,7 @@ Let's Encrypt y configura HTTPS. Las demás opciones se describen en
 Si omite el dominio, la plataforma genera un subdominio bajo su dominio base
 para pruebas (en el SaaS alojado: `<nombre>.<su-subdominio>.incubacloud.io`).
 
-## 7. Pulse Desplegar
+## 7. Pulse Desplegar { #7-hit-deploy }
 
 Se inicia una tarea, y el panel lo indica: *Iniciado: Desplegar instancia*.
 Aparece en **Actividad reciente** de la instancia; púlsela para abrir el
@@ -137,14 +140,14 @@ funcionando: [vea el vídeo de 98 segundos](https://youtu.be/E5u5PfTSKeo).
     la cola espera hasta que reintente esa acción o descarte su alerta. Vea
     [Una acción a la vez](../instances/index.md#one-action-at-a-time).
 
-## Compruebe que funcionó
+## Compruebe que funcionó { #verify-it-worked }
 
 - [x] La tarea muestra `Hecho` en verde.
 - [x] La tarjeta de la instancia muestra `En ejecución`.
 - [x] Al pulsar `Abrir` llega al inicio de sesión de Odoo.
 - [x] Si fijó un dominio propio, al navegar a él se ve el mismo Odoo con HTTPS.
 
-## Qué sigue
+## Qué sigue { #what-happens-next }
 
 - Compruebe que se ejecutan las [copias de seguridad](../backups/index.md) de
   su instancia de producción.
@@ -152,7 +155,7 @@ funcionando: [vea el vídeo de 98 segundos](https://youtu.be/E5u5PfTSKeo).
 - Lea sobre los [entornos](first-project.md#environments) si va a usar
   stagings.
 
-## Resolución de problemas
+## Resolución de problemas { #troubleshooting }
 
 ??? note "La construcción falló: error de pip install"
     Normalmente falta una dependencia de Python para la versión de Odoo que

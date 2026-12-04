@@ -1,4 +1,7 @@
-# Restaurar una copia de seguridad
+---
+translates: 0b1249c0ae7e
+---
+# Restaurar una copia de seguridad { #restore-a-backup }
 
 Tres modalidades:
 
@@ -10,14 +13,14 @@ Tres modalidades:
 - **Restaurar en el sitio**: sustituye la base de datos en servicio de una
   instancia por la copia elegida. Sirve para deshacer una actualización mala.
 
-## Elija el modo adecuado
+## Elija el modo adecuado { #pick-the-right-mode }
 
 Si lleva datos a desarrollo o a staging, **descargue neutralizada**.
 Si revierte producción tras una versión rota, **restaure en el sitio**.
 Si necesita una copia forense con las credenciales y los crons originales,
 **descargue exacta**.
 
-## Descargar una copia
+## Descargar una copia { #download-a-backup }
 
 1. Abra la instancia y vaya a **Copias de seguridad**. Verá una lista
    cronológica de las copias disponibles en su destino de copias.
@@ -28,7 +31,7 @@ Si necesita una copia forense con las credenciales y los crons originales,
    (`dump.sql + filestore/`), el mismo en toda versión de Odoo de la 8.0 a la
    20.0, restaurable en cualquier Odoo de la misma versión.
 
-## Restaurar en el sitio
+## Restaurar en el sitio { #restore-in-place }
 
 1. Abra la instancia y vaya a **Copias de seguridad**.
 2. Elija la copia que quiere restaurar.
@@ -53,13 +56,13 @@ instancia.
     modificado después de la marca de tiempo de esa copia se pierde. Haga antes
     una copia manual nueva si tiene dudas.
 
-## Restaurar desde un ZIP externo
+## Restaurar desde un ZIP externo { #restore-from-an-external-zip }
 
 Una copia que no salió de aquí (una exportación de su proveedor anterior, un
 volcado que le envió un compañero) se puede restaurar del mismo modo. Hay tres
 vías, y la adecuada depende de dónde esté el archivo y de su tamaño.
 
-### Desde su navegador
+### Desde su navegador { #from-your-browser }
 
 Abra la instancia → **Restaurar base de datos** → **A través de su navegador**,
 y elija el ZIP. No hay nada que instalar: el archivo se envía en trozos, de
@@ -70,7 +73,7 @@ El techo aquí es el disco, no la red: el archivo espera en el propio
 almacenamiento del panel hasta que se envía al host. 2 GB por defecto; su
 administrador puede subirlo.
 
-### Desde su ordenador, sin límite de tamaño
+### Desde su ordenador, sin límite de tamaño { #from-your-computer-without-a-size-limit }
 
 Para una base de datos de 20 GB, o cuando prefiera no enviarla a través del
 panel, use **Por SSH**. No necesita una cuenta en la máquina ni tener una clave
@@ -93,7 +96,7 @@ quitarla. La restauración la quita en cuanto empieza.
     El comando usa `rsync`, que Windows no incluye. En Windows use la vía del
     navegador, o **Desde un enlace** más abajo.
 
-### Desde un enlace
+### Desde un enlace { #from-a-link }
 
 Si la copia ya está en algún sitio accesible (la URL de descarga de su
 proveedor anterior, un servidor FTP o SFTP, un enlace prefirmado de un
@@ -103,7 +106,7 @@ no hay límite de tamaño. Se aceptan `https://`, `sftp://` y `ftp://`, y tambi�
 funciona un enlace que lleve usuario y contraseña; la contraseña se guarda
 cifrada y no se vuelve a mostrar.
 
-### Traiga un Odoo que ejecuta en otro sitio
+### Traiga un Odoo que ejecuta en otro sitio { #bring-an-odoo-you-run-elsewhere }
 
 Para llevar los datos de un Odoo instalado en otro lugar (una instalación por
 paquetes, un contenedor, otro proveedor) a una **nueva instancia de
@@ -172,7 +175,7 @@ nombra el módulo: corríjalo, descarte la alerta de la tarea y reconstruya la
 instancia. Inicie sesión con los usuarios y contraseñas de la base de datos de
 origen.
 
-## Compruebe que funcionó
+## Compruebe que funcionó { #verify-it-worked }
 
 Para las descargas:
 
@@ -190,7 +193,7 @@ Para la restauración en el sitio:
 - [x] Los datos coinciden con la marca de tiempo de la copia.
 - [x] El registro de la tarea termina en verde.
 
-## Resolución de problemas
+## Resolución de problemas { #troubleshooting }
 
 ??? note "La restauración falló: la frase de paso no coincide"
     La copia se cifró con una frase de paso distinta de la que está configurada
@@ -229,7 +232,7 @@ Para la restauración en el sitio:
     apunte al mismo bucket o carpeta SFTP, y la lista de copias incluirá las
     del origen. Elija la que quiera y Restaure.
 
-## Véase también
+## Véase también { #see-also }
 
 - [Resumen de copias de seguridad](index.md)
 - [Migrar desde Odoo.sh](../migrations/from-odoosh.md): usa el mismo flujo de

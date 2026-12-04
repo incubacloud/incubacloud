@@ -1,4 +1,7 @@
-# Panel en una red interna
+---
+translates: fec50f6dc1d9
+---
+# Panel en una red interna { #panel-on-an-internal-network }
 
 Un panel autoalojado y sus hosts pueden vivir en una red a la que no llega
 internet: una máquina virtual de su oficina, un servidor tras una VPN. La mayor
@@ -11,7 +14,7 @@ La instalación del propio panel está en el
 del repositorio; la preparación de un host, en
 [Conecte su propio VPS](connect.md).
 
-## Qué necesita internet {#what-needs-the-internet}
+## Qué necesita internet { #what-needs-the-internet }
 
 | Función | En una red interna |
 |---|---|
@@ -34,7 +37,7 @@ Los hosts siguen necesitando HTTPS **saliente**:
 - con la monitorización del host, las imágenes de sus agentes de Docker Hub,
   `quay.io` y `gcr.io`.
 
-## Nombres: el dominio comodín
+## Nombres: el dominio comodín { #names-the-wildcard-domain }
 
 **Host → Traefik → Dominio comodín** es el dominio bajo el que se nombran las
 instancias del host cuando no les da un nombre propio. Escríbalo con o sin el
@@ -57,7 +60,7 @@ Una instancia también puede responder a nombres fuera del dominio comodín
 (**Red → Dominios**); cada uno necesita su propio registro DNS y un certificado
 que lo cubra.
 
-## Certificados {#certificates}
+## Certificados { #certificates }
 
 Cada fila de dominio tiene una opción de **Certificado**
 ([qué hace cada una](../instances/index.md#custom-domains-and-certificates)).
@@ -70,7 +73,7 @@ En un host al que internet no puede llegar:
 | **Certificado existente** | Sirve el certificado que tiene el host, su [certificado por defecto](index.md#the-hosts-default-certificate). **El que hay que usar.** |
 | **Sin TLS** | No es HTTP sin cifrar: el proxy sigue redirigiendo a HTTPS, y los visitantes reciben un certificado autofirmado. |
 
-### Cuando el certificado no cubre un nombre
+### Cuando el certificado no cubre un nombre { #when-the-certificate-does-not-cover-a-name }
 
 El registro del despliegue dice, por dominio, qué obtuvo:
 
@@ -86,7 +89,7 @@ Un certificado comodín para `*.odoo.example.com` cubre todos los nombres un
 nivel por debajo (todos los nombres que genera el panel), pero no
 `odoo.example.com` en sí ni `a.b.odoo.example.com`.
 
-### Un certificado comodín por DNS, con Cloudflare
+### Un certificado comodín por DNS, con Cloudflare { #a-wildcard-certificate-by-dns-with-cloudflare }
 
 Let's Encrypt puede comprobar que un dominio es suyo mediante un registro TXT
 en su DNS público en lugar de una conexión a su servidor (el reto DNS-01), y
@@ -136,7 +139,7 @@ o uno que haya comprado: en una red interna sirve cualquier certificado en el
 que confíen los navegadores de sus usuarios. Varios certificados en un host se
 cargan a mano: [RB-12](https://github.com/incubacloud/incubacloud/blob/19.0/docs/runbooks/RB-12-custom-domain-certificate.md).
 
-## Agentes de IA {#ai-agents}
+## Agentes de IA { #ai-agents }
 
 Un agente trabaja en el panel a través de su dirección MCP, como usted, con su
 rol ([Agentes](../agents/index.md)). En una red interna, conéctelo desde un
@@ -206,7 +209,7 @@ que usted lo apruebe, mostrando el comando exacto. Usted responde en el
 cliente, o abre el enlace que le da el agente en un navegador con la sesión
 iniciada en el panel. Vea [Aprobaciones](../agents/confirmations.md).
 
-## Compruebe que funcionó
+## Compruebe que funcionó { #verify-it-worked }
 
 ```bash
 openssl s_client -connect app.odoo.example.com:443 -servername app.odoo.example.com </dev/null 2>/dev/null \
@@ -218,7 +221,7 @@ openssl s_client -connect app.odoo.example.com:443 -servername app.odoo.example.
   certificado del host cubre el nombre.
 - [x] Al pedirle que liste sus proyectos, el agente responde con ellos.
 
-## Resolución de problemas
+## Resolución de problemas { #troubleshooting }
 
 | Lo que ve | Por qué, y qué hacer |
 |---|---|

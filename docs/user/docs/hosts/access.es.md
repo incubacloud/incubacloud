@@ -1,11 +1,14 @@
-# Acceso
+---
+translates: e4d636ad4458
+---
+# Acceso { #access }
 
 El servidor es suyo, y el panel es su herramienta en él. La pestaña **Acceso**
 del servidor dice cómo inicia sesión allí el panel, quién ha iniciado sesión
 últimamente y qué le quita al servidor eliminarlo del panel. La ve quien
 gestiona servidores en su panel (el rol de Administrador).
 
-## Cómo inicia sesión el panel
+## Cómo inicia sesión el panel { #how-the-panel-signs-in }
 
 - **Cuenta**: el usuario con el que se conecta el panel: la cuenta que usted
   le dio o, cuando le dio `root` y después endureció el servidor, la cuenta
@@ -27,7 +30,7 @@ seguridad), y las consolas que abre desde el panel. El acceso root sigue siendo
 suyo: puede iniciar sesión con sus propias claves en cualquier momento, y lo
 que cambie fuera del panel también es suyo.
 
-## Últimos inicios de sesión
+## Últimos inicios de sesión { #last-sign-ins }
 
 Los últimos diez inicios de sesión por SSH de los últimos siete días, el más
 reciente primero, cada uno con el usuario, la dirección de origen y de quién
@@ -48,7 +51,7 @@ un panel que no los recibe, la pestaña lo dice. **Vista Seguridad** abre la
 vista completa en la pestaña **Métricas**, con `sudo`, los cambios en los
 archivos que deciden quién puede entrar y los bloqueos de fail2ban.
 
-## Cuando elimina el servidor del panel
+## Cuando elimina el servidor del panel { #when-you-delete-the-server-from-the-panel }
 
 Antes de que el panel olvide el servidor, su tarea de eliminación le quita:
 

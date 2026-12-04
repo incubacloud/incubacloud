@@ -1,9 +1,12 @@
-# Registros
+---
+translates: 72b1ed48480c
+---
+# Registros { #logs }
 
 Cada instancia mantiene dos clases de registro, y el panel lee ambas desde
 **Detalle de la instancia → Registros**.
 
-## El registro de Odoo se guarda día a día
+## El registro de Odoo se guarda día a día { #odoos-log-is-kept-day-by-day }
 
 Odoo escribe su registro en un archivo del host de la instancia, y ese archivo
 se rota cada noche en un archivo con fecha por día. Dispone de:
@@ -18,7 +21,7 @@ día en que ocurrió sigue ahí. Sobrevive a las reconstrucciones: una
 reconstrucción sustituye los contenedores de la instancia, y lo que solo se
 guarda dentro de un contenedor se va con ellos.
 
-## Encontrar el día
+## Encontrar el día { #finding-the-day }
 
 El selector de día filtra mientras escribe: escriba `08-17` y solo quedan los
 días que coinciden. **◀** y **▶** avanzan de día en día, que es la forma más
@@ -33,20 +36,20 @@ coincidencia más reciente.
 Buscar dentro de un día que ya tiene abierto también se ejecuta en el host,
 así que un filtro sobre un día grande devuelve solo las líneas que coinciden.
 
-## Descargar un día
+## Descargar un día { #downloading-a-day }
 
 **Descargar** le entrega el día seleccionado como un archivo comprimido, listo
 para buscar con grep en local o para adjuntar a una incidencia. Los archivos
 muy grandes se truncan en el tope de descarga de la plataforma.
 
-## Los demás contenedores
+## Los demás contenedores { #the-other-containers }
 
 Los contenedores de la base de datos, de copias de seguridad y de correo siguen
 registrando de la forma habitual (el registro propio de Docker, limitado para
 que no puedan llenar el disco del host). Elíjalos en el selector de servicio;
 muestran su salida más reciente, no un archivo por día.
 
-## Quién puede leer los registros y qué se registra
+## Quién puede leer los registros y qué se registra { #who-can-read-logs-and-what-is-recorded }
 
 Leer los registros requiere el rol de **Desarrollador** o superior, y solo ve
 las instancias a las que ya tiene acceso.
@@ -61,7 +64,7 @@ El acceso a los registros se anota en el registro de auditoría de la instancia
 Las actualizaciones rutinarias de la cola en vivo no se anotan: una entrada
 cada pocos segundos enterraría las que importan.
 
-## Límites
+## Límites { #limits }
 
 Leer registros cuesta trabajo al host de la instancia, así que la plataforma
 lo acota. Su operador puede ajustar todo esto en **Configuración → Logs y
@@ -81,7 +84,7 @@ Si una búsqueda se corta por su tiempo máximo, el panel lo dice en lugar de
 informar de «sin coincidencias»: los días a los que aún no había llegado
 simplemente se desconocen, no están vacíos.
 
-## Cuando algo va mal
+## Cuando algo va mal { #when-something-is-wrong }
 
 Si el visor de registros no ofrece ningún día, la instancia no se ha
 reconstruido desde que se introdujeron los registros por día: su próxima

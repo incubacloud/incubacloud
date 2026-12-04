@@ -1,9 +1,12 @@
-# Hosts
+---
+translates: 23305934de40
+---
+# Hosts { #hosts }
 
 Un **host** es un servidor (VPS o físico) donde se ejecutan las instancias.
 Puede conectar su propio VPS o contratar uno a través de la plataforma.
 
-## Dos caminos
+## Dos caminos { #two-paths }
 
 - **Conectar el suyo**: para cualquier VPS que ya tenga. Hetzner, OVH,
   DigitalOcean, AWS EC2, local propio: cualquier cosa que ofrezca SSH.
@@ -13,7 +16,7 @@ Puede conectar su propio VPS o contratar uno a través de la plataforma.
   registramos listo para usar. Se factura por horas con un tope mensual.
   [:octicons-arrow-right-24: Paso a paso](hire.md)
 
-## Qué instalamos
+## Qué instalamos { #what-we-install }
 
 Una vez registrado un host y ejecutado **Preparar servidor**, desplegamos:
 
@@ -32,7 +35,7 @@ dice cómo inicia sesión el panel y quién ha entrado últimamente
 ([Acceso](access.md)). Los VPS contratados a través de la plataforma se
 facturan en la factura de su suscripción de IncubaCloud.
 
-## Hosts detrás de un CDN
+## Hosts detrás de un CDN { #hosts-behind-a-cdn }
 
 A un host se puede llegar directamente por sus visitantes, o a través de un CDN
 o proxy inverso que responde por él. La pestaña **General** tiene un
@@ -62,7 +65,7 @@ Avanzado**, y decide tres cosas:
     llegue de verdad a través de él. El otro orden deja al host sin responder a
     nadie.
 
-## El certificado por defecto del host
+## El certificado por defecto del host { #the-hosts-default-certificate }
 
 **Detalle del host → Traefik → Certificado por defecto** guarda el certificado
 que sirve el host cuando un enrutador no tiene uno propio: aquello a lo que se
@@ -83,7 +86,7 @@ En el servicio alojado la plataforma proporciona el certificado de origen a
 sus propios hosts detrás del CDN; un certificado fijado aquí en un host tiene
 prioridad sobre él.
 
-## Abrir una terminal en un host
+## Abrir una terminal en un host { #open-a-shell-on-a-host }
 
 **Shell del host**, en la barra de acciones del host, abre una terminal en la
 propia máquina (no dentro del contenedor de una instancia) como el usuario SSH
@@ -106,7 +109,7 @@ el disco, el demonio de Docker o un servicio del sistema.
 Todo lo que ejecute allí afecta a todo el servidor y a todas las instancias
 que hay en él.
 
-## Tareas habituales
+## Tareas habituales { #common-tasks }
 
 - [Conectar su propio VPS](connect.md)
 - [Contratar un VPS a través de la plataforma](hire.md)

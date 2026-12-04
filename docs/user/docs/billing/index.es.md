@@ -1,10 +1,13 @@
-# Facturación
+---
+translates: f4342fc9dce0
+---
+# Facturación { #billing }
 
 !!! info "IncubaCloud SaaS"
     La facturación se aplica al servicio alojado. Un panel que instale usted
     mismo no tiene planes ni facturas.
 
-## Planes {#plans}
+## Planes { #plans }
 
 | Plan | Mensual | Anual (al mes) | Hosts | Instancias de producción | Copias del plano de control |
 | --- | --- | --- | --- | --- | --- |
@@ -43,7 +46,7 @@ meses gratis. Usted elige facturación mensual o anual al pagar. Cambiar de plan
 mantiene ese período de facturación: una suscripción existente no se puede
 pasar de mensual a anual ni al revés.
 
-## Extras {#extras}
+## Extras { #extras }
 
 Si necesita más capacidad sin saltar de nivel, añada hosts o instancias extra
 desde `Mi cuenta → IncubaCloud → Extras`. Por unidad y mes:
@@ -72,7 +75,7 @@ Free no tiene extras.
 - El precio de los extras sigue a su plan: tras un cambio de plan, sus extras
   se renuevan al precio del plan nuevo.
 
-## Facturación de VPS
+## Facturación de VPS { #vps-billing }
 
 Si [contrata un VPS](../hosts/hire.md) a través de la plataforma, se factura
 **por horas con un tope mensual**: en un mes natural nunca paga más que el
@@ -89,12 +92,12 @@ nunca añade una línea de host extra.
 Si [trae su propio VPS](../hosts/connect.md), no facturamos nada por él: ocupa
 un host del cupo de su plan, o un host extra.
 
-## Pago
+## Pago { #payment }
 
 Usamos [Stripe](https://stripe.com). El pago es con tarjeta; la tarjeta se
 guarda (tokenizada por Stripe) para cobrar la suscripción recurrente.
 
-## Facturas
+## Facturas { #invoices }
 
 Las facturas se generan automáticamente y se guardan en `Mi cuenta → Facturas`.
 Cumplen con el IVA para clientes de la UE. Lo que se cobra en el acto (una
@@ -112,7 +115,7 @@ comprobación está pendiente se le cobra IVA. Tras su primer pedido solo
 podemos cambiarlo nosotros: contacte con nosotros, y el cambio se aplica desde
 su próxima renovación.
 
-## Soporte
+## Soporte { #support }
 
 El soporte cubre solo la plataforma de gestión, no la consultoría funcional de
 Odoo ni el soporte de código a medida. El soporte por correo está en
@@ -132,7 +135,7 @@ nuestra primera respuesta:
 - Los **días hábiles** son de lunes a viernes, salvo los festivos de Barcelona
   (España). El **horario laboral** es de 9:00 a 18:00, hora de Madrid.
 
-## Cambiar de plan {#changing-plans}
+## Cambiar de plan { #changing-plans }
 
 `Mi cuenta → IncubaCloud → Cambiar plan`, o desde su plano de control.
 
@@ -166,7 +169,7 @@ nuestra primera respuesta:
     rechaza mientras tenga aún un VPS bajo demanda, almacenamiento gestionado de
     copias activo o extras: libérelos, cancélelos o quítelos primero.
 
-## Si falla un pago
+## Si falla un pago { #if-a-payment-fails }
 
 Reintentamos y se lo notificamos. Si la suscripción sigue sin pagarse, la
 plataforma interviene de forma progresiva, contando desde el día en que se
@@ -188,7 +191,7 @@ reconstruye por usted: una vez pagado, ábralo en su panel y use **Restaurar
 servidor** para recuperar su disco desde la instantánea. Los servidores que
 conectó usted mismo no se tocan en ningún paso.
 
-## Un plano de control Free sin uso {#an-unused-free-control-plane}
+## Un plano de control Free sin uso { #an-unused-free-control-plane }
 
 Un plano de control Free que nadie usa durante 14 días se suspende; le
 escribimos tres días antes. Puede reactivarlo con un clic desde
@@ -196,7 +199,7 @@ escribimos tres días antes. Puede reactivarlo con un clic desde
 recordatorio una semana antes. Free no hace copias del plano de control, así
 que no se conserva nada.
 
-## Cancelación
+## Cancelación { #cancellation }
 
 Puede cancelar en cualquier momento desde `Mi cuenta → IncubaCloud → Cancelar
 suscripción`; solo puede hacerlo el propietario de la cuenta. Antes de que
@@ -227,7 +230,7 @@ Los servidores que conectó usted mismo, y las copias que envía a un
 almacenamiento propio, no se tocan. Una eliminación que usted pide no se puede
 deshacer, y no se puede recuperar nada después. Le escribimos cuando termina.
 
-### Volver {#coming-back}
+### Volver { #coming-back }
 
 Tras una cancelación que usted pidió, no se conserva nada: inicie sesión y
 elija un plan cuando quiera para empezar de nuevo con un plano de control

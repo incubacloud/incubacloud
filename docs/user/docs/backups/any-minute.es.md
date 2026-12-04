@@ -1,4 +1,7 @@
-# Restaurar a cualquier minuto
+---
+translates: ea4313081fc8
+---
+# Restaurar a cualquier minuto { #restore-to-any-minute }
 
 Una copia nocturna le lleva a anoche. La **recuperación continua** lleva una
 instancia de producción a **cualquier minuto** de su ventana de copias: los
@@ -16,7 +19,7 @@ nocturnas (vea [En un destino SFTP](#on-an-sftp-destination)).
     objetivo del plan. La tarjeta muestra el estado y le permite restaurar; el
     objetivo es el del plan.
 
-## Qué muestra la tarjeta
+## Qué muestra la tarjeta { #what-the-card-shows }
 
 | Campo | Significado |
 |---|---|
@@ -26,7 +29,7 @@ nocturnas (vea [En un destino SFTP](#on-an-sftp-destination)).
 | **Comprobado** | Cuándo preguntó la plataforma al servidor por última vez. *Último archivado* es tan reciente como esto: la comprobación se ejecuta cada diez minutos, así que una lectura de hace unos minutos es normal. |
 | **Pierde como máximo** | El objetivo de recuperación: cuánto puede ir el archivo por detrás en el peor caso, de 1 minuto a 1 hora. Más corto significa subidas más frecuentes. Cambiarlo reconstruye la pila de la instancia, con una breve pausa. |
 
-## Restaurar a un momento
+## Restaurar a un momento { #restore-to-a-moment }
 
 1. Abra la instancia, vaya a **Copias de seguridad** y pulse **Restaurar a un
    momento…**.
@@ -73,7 +76,7 @@ sus módulos incluidos, y el registro dice que ya se había aplicado.
     tiene dudas, retroceda menos: puede restaurar de nuevo, a un momento
     posterior, dentro de la ventana que muestra la tarjeta.
 
-## Activarla o desactivarla
+## Activarla o desactivarla { #switching-it-on-or-off }
 
 **Activar** reconstruye la pila de la instancia y reinicia una vez su base de
 datos; a partir de entonces archiva. La primera copia base tarda unos minutos,
@@ -84,7 +87,7 @@ retención de las copias: se conserva durante la ventana de copias y después se
 vacía. Si se vuelve a activar antes, se conserva. Las copias nocturnas siguen
 como antes.
 
-## En un destino SFTP {#on-an-sftp-destination}
+## En un destino SFTP { #on-an-sftp-destination }
 
 Funciona como en S3, con algunas particularidades:
 
@@ -117,7 +120,7 @@ Funciona como en S3, con algunas particularidades:
 Trasladar una instancia a otro destino hace que su ventana empiece de nuevo
 desde allí; lo que archivó antes se queda donde estaba.
 
-## Véase también
+## Véase también { #see-also }
 
 - [Copias de seguridad](index.md)
 - [Restaurar una copia de seguridad](restore.md)

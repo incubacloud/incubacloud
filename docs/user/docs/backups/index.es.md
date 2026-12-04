@@ -1,11 +1,14 @@
-# Copias de seguridad
+---
+translates: a5bdaf6b7b0f
+---
+# Copias de seguridad { #backups }
 
 Las copias de seguridad van a **su propio almacenamiento**: un bucket S3 (AWS,
 MinIO, Backblaze B2, Wasabi o cualquier servicio compatible con S3) o un
 servidor SFTP. Usted tiene las claves. Nosotros llevamos la programación y el
 cifrado.
 
-## Cómo funciona
+## Cómo funciona { #how-it-works }
 
 1. Usted registra un **destino de copias** (su bucket S3 o servidor SFTP, su
    acceso y una frase de paso).
@@ -18,12 +21,12 @@ cifrado.
 El formato de la copia es el volcado estándar de Odoo (`dump.sql + filestore/`)
 dentro de un archivo cifrado.
 
-## Destinos de copias {#backup-destinations}
+## Destinos de copias { #backup-destinations }
 
 Un destino de copias es un bucket o un servidor SFTP, y la vía de acceso a él.
 Una instancia de producción no se puede desplegar sin uno.
 
-### Almacenamiento compatible con S3 o SFTP
+### Almacenamiento compatible con S3 o SFTP { #s3-compatible-storage-or-sftp }
 
 Un destino es **Compatible con S3** (AWS S3 o cualquier servicio que hable su
 API) o **SFTP** ([más abajo](#sftp)). El tipo se elige al crear el destino y no
@@ -34,7 +37,7 @@ copias que ejecuta [duplicity](https://duplicity.us/). El panel también lee el
 destino, para listar las copias y medir su tamaño, así que el endpoint debe ser
 accesible **desde los hosts y desde el panel**.
 
-### Cree uno
+### Cree uno { #create-one }
 
 1. Cree el bucket en su proveedor: el panel no lo crea.
 2. Cree una clave que pueda **listar el bucket y leer, escribir y borrar
@@ -55,7 +58,7 @@ accesible **desde los hosts y desde el panel**.
 4. **Probar conexión**. Nombra lo que falla: la clave (*403*), un bucket que no
    existe (*404*) o un endpoint distinto del del bucket (*301*).
 
-### Ejemplos
+### Ejemplos { #examples }
 
 | Proveedor | URL del endpoint | La clave |
 |---|---|---|
@@ -84,7 +87,7 @@ copias, sobre el bucket `odoo-backups`:
 }
 ```
 
-### Úselo
+### Úselo { #use-it }
 
 Elija el destino en una instancia, en su proyecto, o para todas las instancias
 de producción en **Configuración → General → Destino de copias por defecto**. Una
@@ -97,7 +100,7 @@ instancias hacen copia a un destino guarda sus claves, así que dé a cada
 cliente un destino propio, con claves que lleguen solo a su propio bucket o
 carpeta.
 
-## SFTP {#sftp}
+## SFTP { #sftp }
 
 Un destino SFTP es una carpeta en un servidor al que se llega por SSH: un
 servicio de almacenamiento, un NAS o un servidor que usted gestiona. El panel
@@ -105,7 +108,7 @@ inicia sesión con una clave que genera para el destino, o con una contraseña
 en un servidor que no acepta claves, y comprueba la clave del propio servidor
 contra la que usted confirmó: un servidor que presenta otra clave se rechaza.
 
-### Cree uno
+### Cree uno { #create-one_1 }
 
 1. **Destinos de copias → Nuevo destino**: un **Nombre** y el tipo **SFTP** en
    la pestaña **General**, y después la pestaña **Almacenamiento**:
@@ -135,7 +138,7 @@ La prueba se ejecuta desde el panel; las copias se ejecutan desde cada
 servidor que aloja una instancia. Un servidor que acepta solo algunas
 direcciones debe aceptar ambas.
 
-#### Un servidor que no acepta claves {#a-server-that-accepts-no-key}
+#### Un servidor que no acepta claves { #a-server-that-accepts-no-key }
 
 Elija **Contraseña** en **Autenticación** y escriba la contraseña del usuario
 SFTP; omita el paso 2. El panel la guarda cifrada y no la vuelve a mostrar, y
@@ -144,7 +147,7 @@ al menos 8 caracteres y no puede contener comillas, `$`, `\` ni `#`, ni empezar
 ni terminar con un espacio. Use una clave donde el servidor la acepte: no se
 puede adivinar ni reutilizar de otra cuenta.
 
-#### Un servicio de almacenamiento {#a-storage-service}
+#### Un servicio de almacenamiento { #a-storage-service }
 
 Active el acceso SSH o SFTP para el servicio, o para la subcuenta que dé a las
 copias. Use el usuario y el puerto que muestra el proveedor: algunos usan un
@@ -152,7 +155,7 @@ puerto distinto del 22. Añada la clave pública como indica la documentación d
 proveedor. Si el servicio no acepta opciones en `authorized_keys`, quite
 `restrict` de la línea.
 
-### Cambiarlo más tarde
+### Cambiarlo más tarde { #changing-it-later }
 
 - **Otro servidor o puerto** elimina la clave de confianza: lea y confíe en la
   nueva, y reconstruya después las instancias del destino. El servidor, el
@@ -184,7 +187,7 @@ servicio de copias (Duplicity)** o **Nadie: se guarda todo**. Las copias se
 cifran con la frase de paso del destino antes de salir del host, así que el
 servidor SFTP solo guarda archivos cifrados.
 
-## Cuánto tiempo se conservan las copias {#how-long-backups-are-kept}
+## Cuánto tiempo se conservan las copias { #how-long-backups-are-kept }
 
 Todo destino de copias tiene un **período de retención** (bajo **Avanzado** en
 su pestaña **General**) de 3 meses salvo que lo cambie (`30D`, `3M`, `1Y`…), y
@@ -207,7 +210,7 @@ nocturna, hacia el mismo destino, y caduca con las mismas reglas.
     `<subdominio>.incubacloud.io`. No cambian cuánto tiempo se conservan las
     copias de sus instancias: eso es siempre la retención de su destino.
 
-## Qué ocurre con las copias cuando termina una instancia
+## Qué ocurre con las copias cuando termina una instancia { #what-happens-to-backups-when-an-instance-ends }
 
 Las copias pertenecen a la instancia que las hizo, y nunca la sobreviven.
 
@@ -231,7 +234,7 @@ que revive la instancia o la elimina.
     copias en su destino. Descargue antes una copia si puede necesitar los
     datos.
 
-## Almacenamiento gestionado de copias {#managed-backup-storage}
+## Almacenamiento gestionado de copias { #managed-backup-storage }
 
 !!! info "IncubaCloud SaaS: complemento de pago"
 
@@ -261,7 +264,7 @@ copias se conservan durante una ventana de retención de 30 días antes de
 purgar el bucket. Un nivel menor se aplica en la renovación solo si su uso
 cabe en él para entonces; si no, se queda en su nivel actual y se lo decimos.
 
-## Cifrado {#encryption}
+## Cifrado { #encryption }
 
 Toda copia se cifra con la **frase de paso** que fija en el destino antes de
 salir del host. No guardamos la frase de paso en claro y no podemos
@@ -280,7 +283,7 @@ contraseñas.
   siguen necesitando la frase de paso con la que se hicieron (vea
   [La restauración falló: la frase de paso no coincide](restore.md#troubleshooting)).
 
-## Qué vive dónde
+## Qué vive dónde { #what-lives-where }
 
 - **Destino de copias**: su bucket o servidor SFTP, paquetes cifrados. Nunca
   vemos los datos en bruto.
@@ -288,7 +291,7 @@ contraseñas.
   servidor, bucket, ruta). Las credenciales se cifran en reposo con la clave
   del panel (`INCUBACLOUD_SECRET_KEY` en un panel autoalojado).
 
-## Tareas habituales
+## Tareas habituales { #common-tasks }
 
 - [Configurar un destino de copias](#backup-destinations)
 - [Restaurar una copia de seguridad](restore.md)

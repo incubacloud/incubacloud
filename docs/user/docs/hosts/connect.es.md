@@ -1,9 +1,12 @@
-# Conecte su propio VPS
+---
+translates: 88d585b9e54b
+---
+# Conecte su propio VPS { #connect-your-own-vps }
 
 Traiga cualquier VPS (Hetzner, OVH, un servidor propio) por SSH. Desplegamos el
 proxy y solicitamos HTTPS automáticamente.
 
-## Requisitos previos
+## Requisitos previos { #prerequisites }
 
 - Un VPS con **Ubuntu 22.04** o posterior (Debian 12 también funciona).
 - Acceso SSH de un usuario con `sudo` sin contraseña que pueda usar Docker:
@@ -25,7 +28,7 @@ proxy y solicitamos HTTPS automáticamente.
     oficina), vea también [Panel en una red interna](internal-network.md):
     nombres, certificados y qué necesita internet.
 
-## El usuario con el que se conecta el panel {#the-user-the-panel-connects-as}
+## El usuario con el que se conecta el panel { #the-user-the-panel-connects-as }
 
 El panel necesita un usuario que pueda:
 
@@ -58,13 +61,13 @@ sudo chmod 600 /home/incubacloud/.ssh/authorized_keys
 Full Setup también añade al usuario al grupo `docker`, pero un grupo cuenta
 desde el siguiente inicio de sesión del usuario: añádalo antes, como arriba.
 
-## Paso a paso
+## Paso a paso { #walkthrough }
 
-### 1. Abra la página de hosts
+### 1. Abra la página de hosts { #1-open-the-hosts-page }
 
 Vaya a `/cloud/hosts`. Pulse **Agregar Host**.
 
-### 2. Rellene los datos de conexión
+### 2. Rellene los datos de conexión { #2-fill-in-connection-details }
 
 - **Nombre**: lo que le ayude a recordarlo (por ejemplo `cliente-foo-prod`).
 - **Dirección IP**: la IP pública sirve perfectamente.
@@ -80,7 +83,7 @@ Vaya a `/cloud/hosts`. Pulse **Agregar Host**.
   `miproyecto-prod.example.com`. Apunte un registro DNS comodín
   (`*.example.com`) a la IP del host antes de desplegar.
 
-### 3. Clave SSH (camino recomendado)
+### 3. Clave SSH (camino recomendado) { #3-ssh-key-recommended-path }
 
 En la pestaña **Conexión**, está seleccionada **Generar una clave
 automáticamente**: el panel crea un par de claves para este host y muestra su
@@ -124,7 +127,7 @@ muestra la huella de la clave nueva junto a la de confianza anterior, y confía
 en la nueva solo cuando usted lo confirma tras compararla con la del propio
 servidor.
 
-### 4. Ejecute `Verificar`
+### 4. Ejecute `Verificar` { #4-run-check }
 
 Esto sondea el host: kernel, distribución, disco libre, RAM, presencia de
 Docker. No cambia nada en el servidor. Lo que falte aparece para que decida si
@@ -143,7 +146,7 @@ La tarea falla solo cuando la verificación no pudo medir el host. Cuando hay
 verificación la cierra desde 10 GB. **Full Setup** en un disco de menos de
 10 GB falla y deja el host `Degradado` con la misma alerta.
 
-### 5. Ejecute `Preparar servidor`
+### 5. Ejecute `Preparar servidor` { #5-run-prepare-server }
 
 **Preparar servidor**, el botón principal de la barra de acciones del host,
 abre un diálogo que dice qué va a hacer, en este orden:
@@ -174,7 +177,7 @@ con la casilla desmarcada no hay nada que ejecutar. Así que es también la
 forma de reparar un host `Degradado` o de aplicar cambios guardados. Cuando
 termina en verde, el host está listo para recibir instancias.
 
-## Qué cambia Full Setup en el host {#what-full-setup-changes-on-the-host}
+## Qué cambia Full Setup en el host { #what-full-setup-changes-on-the-host }
 
 Cada paso comprueba antes de cambiar nada, así que ejecutar Full Setup de nuevo
 es una reparación, no una reinstalación.
@@ -204,7 +207,7 @@ Cada instancia que despliegue después vive en
     direcciones allí, el host no puede alcanzarlas. Compruébelo antes de
     ejecutar Full Setup: el panel no tiene ajuste para estos rangos.
 
-## Endurecimiento {#hardening}
+## Endurecimiento { #hardening }
 
 La primera vez que confía en la clave SSH de un host nuevo, el panel ofrece
 prepararlo. También puede hacerlo en cualquier momento con **Preparar
@@ -264,7 +267,7 @@ Después el panel llega al host como el usuario operador por el puerto nuevo.
 Volver a ejecutarlo es seguro: cada paso comprueba el host antes de cambiar
 nada.
 
-## Eliminar el host desde el panel
+## Eliminar el host desde el panel { #deleting-the-host-from-the-panel }
 
 Eliminar un host sin instancias detiene los agentes y el proxy del panel en él
 y quita después el propio acceso del panel al servidor. Lo hace en cualquier
@@ -292,7 +295,7 @@ están. El registro de la tarea lista lo que se quitó y lo que se conservó. Un
 host cuyo Full Setup nunca terminó sale del panel aunque no se pueda llegar al
 servidor; el registro de la tarea dice entonces qué quitar a mano.
 
-## Registros de seguridad
+## Registros de seguridad { #security-logs }
 
 Con la observabilidad activada, cada servidor envía sus registros de seguridad
 a la central de métricas: inicios de sesión y fallos de SSH (dirección,
@@ -310,7 +313,7 @@ servidor que guarda su journal solo en memoria (sin `/var/log/journal`) envía
 lo dice. Qué se envía, quién lo ve y las alertas que genera: [Registros de
 seguridad](security.md).
 
-## DNS para HTTPS
+## DNS para HTTPS { #dns-for-https }
 
 Para que Let's Encrypt emita un certificado cuando despliega un dominio en este
 host, el dominio debe apuntar ya (A o AAAA) a la IP del VPS **en el momento del
@@ -318,7 +321,7 @@ despliegue**. Configure primero el DNS y despliegue después. Un host al que
 internet no puede llegar nunca obtiene uno así: vea
 [Panel en una red interna](internal-network.md#certificates).
 
-## Resolución de problemas
+## Resolución de problemas { #troubleshooting }
 
 ??? note "Conexión rechazada"
     - Compruebe el cortafuegos del VPS (`ufw` es lo más habitual): `sudo ufw status`.
@@ -345,7 +348,7 @@ internet no puede llegar nunca obtiene uno así: vea
 ??? note "El endurecimiento se niega a empezar: sudo pide una contraseña"
     El usuario necesita `NOPASSWD` en su línea de sudoers.
 
-### La dirección del panel cambió {#the-panels-address-changed}
+### La dirección del panel cambió { #the-panels-address-changed }
 
 La alerta *This panel's outgoing address changed* nombra los hosts cuya lista
 de direcciones SSH permitidas no incluye la nueva dirección del panel. Primero
@@ -368,7 +371,7 @@ servidor**). En Odoo.sh, para evitarlo, no haga de la dirección de Odoo.sh la
 única vía de entrada de un host: deje la lista vacía (SSH abierto a cualquier
 dirección, solo con clave) o añada una dirección suya que no cambie.
 
-## Véase también
+## Véase también { #see-also }
 
 - [Contrate un VPS de Hetzner](hire.md) si no quiere traer el suyo.
 - [Registros de seguridad](security.md) de sus servidores.

@@ -25,7 +25,8 @@ to avoid CI failures.
 ```
 docs/user/
 ├── mkdocs.yml          # Site config + nav
-├── requirements.txt    # mkdocs-material pin (CI uses this exact version)
+├── requirements.txt    # mkdocs-material and i18n pins (CI uses these exact versions)
+├── check_translations.py # fails when a Spanish page is out of date
 └── docs/
     ├── CNAME           # Custom domain (docs.incubacloud.io) — copied to gh-pages
     ├── index.md        # Landing page
@@ -39,6 +40,26 @@ docs/user/
     ├── migrations/
     └── reference/      # Per-screen reference (work in progress)
 ```
+
+## Translations
+
+Every page has a Spanish twin next to it, `page.es.md`, written to the reader
+as *usted*; the site serves it under `/es/` with a language selector
+(`mkdocs-static-i18n`, suffix structure). The English page is the source.
+
+- A twin starts with front matter, `translates: <hash>`: the first 12 hex
+  digits of the SHA-256 of the English page it was translated from.
+- `python3 check_translations.py` fails when an English page has no twin,
+  when a twin has no marker, or when the English page changed after it was
+  translated. The Docs workflow runs it before the build.
+- After updating a Spanish page to match its English one, run
+  `python3 check_translations.py --stamp docs/<section>/<page>.md` to record
+  the new hash. Do not stamp a page whose translation you have not updated.
+- Each Spanish heading carries the explicit anchor of its English heading
+  (`## Título { #english-id }`), so links and the language switcher keep
+  working across languages. Keep the same headings in the same order in both.
+- Button and menu names are the ones the Spanish interface shows (the
+  `i18n/es.po` files of the modules).
 
 ## Deployment
 

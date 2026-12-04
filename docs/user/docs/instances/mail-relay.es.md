@@ -1,4 +1,7 @@
-# Relé de correo
+---
+translates: d4ade97a6f56
+---
+# Relé de correo { #mail-relay }
 
 Una instancia de producción envía su correo a través de un **relé de correo**:
 un pequeño servidor de correo junto a Odoo que entrega cada mensaje al
@@ -19,7 +22,7 @@ El relé inicia sesión de una de dos maneras:
 Un staging nunca usa el relé: su correo se recoge en el servidor y se muestra
 en su pestaña **Correos**.
 
-## OAuth2 con Microsoft 365 {#oauth2-with-microsoft-365}
+## OAuth2 con Microsoft 365 { #oauth2-with-microsoft-365 }
 
 El relé envía como un buzón de Microsoft 365, el **buzón remitente**, a través
 de `smtp.office365.com`, puerto 587, con STARTTLS. Inicia sesión con las
@@ -27,7 +30,7 @@ credenciales de cliente de una aplicación que usted registra en su
 organización de Microsoft 365. Necesita un administrador que pueda registrar
 aplicaciones en Entra ID y ejecutar PowerShell de Exchange Online.
 
-### 1. Registre la aplicación en Entra ID
+### 1. Registre la aplicación en Entra ID { #1-register-the-app-in-entra-id }
 
 1. En el [centro de administración de Microsoft Entra](https://entra.microsoft.com),
    abra **App registrations → New registration**. Póngale un nombre (por
@@ -41,7 +44,7 @@ aplicaciones en Entra ID y ejecutar PowerShell de Exchange Online.
    su *Secret ID*) de inmediato: Entra ID lo muestra solo ahora. Un secreto
    dura como máximo 24 meses; anote cuándo caduca.
 
-### 2. Dé el buzón a la aplicación en Exchange Online
+### 2. Dé el buzón a la aplicación en Exchange Online { #2-give-the-app-the-mailbox-in-exchange-online }
 
 Conéctese con `Connect-ExchangeOnline` como administrador y después:
 
@@ -90,7 +93,7 @@ Conéctese con `Connect-ExchangeOnline` como administrador y después:
 Dé a la aplicación solo este buzón: quien tenga su secreto puede enviar como
 él.
 
-### 3. Rellene el relé
+### 3. Rellene el relé { #3-fill-in-the-relay }
 
 En **Detalle de la instancia → Correo electrónico**:
 
@@ -110,7 +113,7 @@ sin ello, Microsoft rechaza el correo con `5.2.252 SendAsDenied`.
 
 La contraseña que tenía se conserva: al volver a **Contraseña** la encuentra.
 
-## Enviar correo de prueba
+## Enviar correo de prueba { #send-test-mail }
 
 Bajo los campos del relé, **Enviar correo de prueba** envía un correo a su
 propia dirección a través del relé, y la tarea dice si el servidor de su
@@ -127,7 +130,7 @@ lo dice y enlaza allí, y el rechazo del botón ofrece **Abrir Mis
 preferencias**. En un panel gestionado, es la dirección con la que inicia
 sesión.
 
-## Cuando el relé no entrega
+## Cuando el relé no entrega { #when-the-relay-does-not-deliver }
 
 El panel comprueba cada relé de producción cada pocos minutos. Cuando no puede
 entregar correo al servidor de su proveedor en dos comprobaciones seguidas,

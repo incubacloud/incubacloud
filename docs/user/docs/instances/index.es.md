@@ -1,4 +1,7 @@
-# Instancias
+---
+translates: 35ada6df0f6a
+---
+# Instancias { #instances }
 
 Una **instancia** es un despliegue de Odoo en ejecución: un contenedor, una
 base de datos, un filestore. Pertenece a un proyecto y se ejecuta en un host.
@@ -19,7 +22,7 @@ base de datos, un filestore. Pertenece a un proyecto y se ejecuta en un host.
     El entorno de una instancia se elige al crearla y no se puede cambiar
     después.
 
-## Conceptos
+## Conceptos { #concepts }
 
 - **Instancia de producción**: la que ve el cliente. Los redespliegues siguen
   el flujo de reconstrucción segura (prueba de arranque antes del cambio). Una
@@ -45,7 +48,7 @@ base de datos, un filestore. Pertenece a un proyecto y se ejecuta en un host.
     byte. Vea [Límites del servicio](../reference/limits.md) para saber qué
     usar en su lugar cuando alcance cualquiera de los dos.
 
-## Ciclo de vida
+## Ciclo de vida { #lifecycle }
 
 ```
 deploy → running → rebuild → running → ... → archive or delete
@@ -54,7 +57,7 @@ deploy → running → rebuild → running → ... → archive or delete
 Una reconstrucción actualiza la imagen y los módulos sin interrupción
 (producción) o reinicia el contenedor (staging).
 
-## Una acción a la vez
+## Una acción a la vez { #one-action-at-a-time }
 
 Una instancia ejecuta **una acción a la vez**: desplegar, reconstruir,
 reiniciar, copia de seguridad, restauración y las demás. Si pulsa un botón
@@ -97,7 +100,7 @@ Toda acción tiene un registro. Pulse en ella en **Actividad reciente** (o en
 **Ver toda la actividad**) para abrir su registro en una pestaña nueva; un
 botón nunca abre una por sí solo.
 
-## Dar de baja una instancia
+## Dar de baja una instancia { #ending-an-instance }
 
 Ambos finales eliminan del host los contenedores, la base de datos y los
 archivos. Se diferencian en lo que ocurre con las **copias de seguridad**.
@@ -133,7 +136,7 @@ de copias y escribiría en la copia que se conserva.
     archivarla conserva solo el registro. El panel lo dice y le pide que lo
     confirme por escrito.
 
-## Tareas habituales
+## Tareas habituales { #common-tasks }
 
 - [Despliegue su primera instancia](../getting-started/first-deploy.md)
 - Reconstruir tras hacer push de cambios a su repositorio (Detalle de la instancia → Reconstruir)
@@ -146,7 +149,7 @@ de copias y escribiría en la copia que se conserva.
 - [Conservar un staging a punto de caducar](#stagings-expire-when-nobody-uses-them)
 - [Añadir un dominio propio](#custom-domains-and-certificates) (Detalle de la instancia → Red → Dominios)
 
-## Dominios y certificados propios {#custom-domains-and-certificates}
+## Dominios y certificados propios { #custom-domains-and-certificates }
 
 **Detalle de la instancia → Red → Dominios** lista los nombres a los que
 responde la instancia. Si lo deja vacío, la plataforma genera uno bajo el
@@ -174,7 +177,7 @@ TLS for app.example.com: automatic → Let's Encrypt
     primero el certificado; los pasos están en
     [RB-12](https://github.com/incubacloud/incubacloud/blob/19.0/docs/runbooks/RB-12-custom-domain-certificate.md).
 
-## Refrescar desde producción {#refresh-from-production}
+## Refrescar desde producción { #refresh-from-production }
 
 **Detalle de la instancia → Refrescar desde producción** sustituye la base de
 datos y el filestore de un staging por una copia de la producción de su
@@ -215,7 +218,7 @@ aplica la misma neutralización y hace siempre un volcado en vivo: una
 producción creada hoy no tiene copia que tomar hasta su primera ejecución
 nocturna.
 
-## Actualización automática {#auto-update}
+## Actualización automática { #auto-update }
 
 Si hace push de commits a un repositorio conectado, estos ajustes controlan lo
 que ocurre:
@@ -245,7 +248,7 @@ que el panel debe ser accesible desde internet.
     requiere un plan de pago, cuyo plano de control nunca se duerme; en Free,
     reconstruya a mano.
 
-### La prueba de arranque {#the-boot-test}
+### La prueba de arranque { #the-boot-test }
 
 Antes de que una reconstrucción ponga en servicio su imagen nueva, copia la
 base de datos de la instancia, arranca la imagen nueva sobre la copia y
@@ -312,7 +315,7 @@ actualización de módulos directamente a la instancia, lo dice primero en su
 resultado y deja un aviso en Alertas. Vuelva a activarla y la siguiente
 reconstrucción que pase la prueba borra el aviso.
 
-## Vistas previas de pull requests {#pull-request-previews}
+## Vistas previas de pull requests { #pull-request-previews }
 
 Un proyecto puede crear un staging desechable para cada pull request, de modo
 que se pueda ver un cambio en funcionamiento, con datos reales, antes de
@@ -366,7 +369,7 @@ Lo que conviene saber antes de activarlo:
   habría copiado recibe en su lugar una alerta que nombra la cuenta. Elegir esa
   instalación lo resuelve, o descarte la alerta.
 
-## Los stagings caducan cuando nadie los usa {#stagings-expire-when-nobody-uses-them}
+## Los stagings caducan cuando nadie los usa { #stagings-expire-when-nobody-uses-them }
 
 Un staging que nadie ha tocado en **90 días** se elimina automáticamente. Las
 instancias de producción nunca se ven afectadas.
@@ -390,7 +393,7 @@ que se ejecutan cada pocos minutos son la plataforma vigilando, no usted.
     así que lo que solo estuviera en ese staging desaparece. Si contiene algo
     que quiere, descargue una copia antes del plazo.
 
-### Lo que ve antes de que ocurra
+### Lo que ve antes de que ocurra { #what-you-see-before-it-happens }
 
 Recibe dos avisos, y el segundo le llega sean cuales sean sus preferencias de
 notificación:
@@ -404,7 +407,7 @@ notificación:
 La insignia aparece junto al nombre de la instancia en la barra lateral del
 proyecto y en la propia cabecera de la instancia, desde el primer aviso.
 
-### Cómo evitarlo
+### Cómo evitarlo { #how-to-stop-it }
 
 - **Úselo.** Cualquier cosa de la lista de arriba reinicia los 90 días.
 - **Pulse Conservar** en la insignia de la cabecera de la instancia. Un clic,
@@ -424,7 +427,7 @@ regla, además de eliminarse cuando se cierra su pull request.
 Los administradores pueden cambiar los 90 días, o desactivar todo esto, en
 **Configuración → Instancias → Purga automática de stagings**.
 
-## Correo en staging {#email-on-staging}
+## Correo en staging { #email-on-staging }
 
 Un staging nunca escribe a nadie. Todo lo que envía (restablecimientos de
 contraseña, confirmaciones de pedido, invitaciones) lo recoge un servidor de
@@ -453,7 +456,7 @@ pestaña Correos, y el relé SMTP que configure en *Correo electrónico* es el q
 entregará de verdad: vea [Relé de correo](mail-relay.md), que cubre Microsoft
 365 con OAuth2 y **Enviar correo de prueba**.
 
-## A qué puede llegar un staging en internet
+## A qué puede llegar un staging en internet { #what-a-staging-can-reach-on-the-internet }
 
 Un staging es una copia de producción con la que la gente trastea, así que
 importa con qué puede comunicarse. Solo llega a los nombres de host de su
@@ -479,7 +482,7 @@ es lo que usaban todos los stagings antes de que esto existiera.
 Producción no tiene esa lista. Una instancia de producción es suya, la
 plataforma no filtra su tráfico y la pestaña está ausente en lugar de vacía.
 
-## La página de información del sitio web de Odoo está bloqueada
+## La página de información del sitio web de Odoo está bloqueada { #odoos-website-info-page-is-blocked }
 
 Odoo muestra a cualquiera la lista de aplicaciones instaladas y su versión
 exacta en `/website/info` (también `/es/website/info` y los demás idiomas). Eso
@@ -494,7 +497,7 @@ Red` y reconstruya la instancia. Está desactivada en todas las instancias, y un
 staging clonado de producción empieza con ella desactivada. Mientras la
 instancia está parada o dormida, la página sigue bloqueada.
 
-## Véase también
+## Véase también { #see-also }
 
 - [Hosts](../hosts/index.md): dónde se ejecutan las instancias.
 - [Copias de seguridad](../backups/index.md): cómo mantener sus datos a salvo.
