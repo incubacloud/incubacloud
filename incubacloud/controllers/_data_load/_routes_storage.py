@@ -82,3 +82,30 @@ class StorageMixin:
                 exc, _("Could not measure the storage of this instance"),
             )
         return {"ok": True, **_job_response(request.env, job_id)}
+
+    @http.route(["/cloud/get_fit_to_installed"], type="jsonrpc", auth="user")
+    def cloud_get_fit_to_installed(self, instance_id):
+        """Return what Fit to installed proposes for an instance's lines.
+
+        From Consultant up, who edits an instance's repositories. Read
+        only: it reads no repository and queues nothing; when ``fresh`` is
+        false the dialog asks ``/cloud/measure_instance_storage`` for a
+        reading first, and applies what the person confirms through
+        ``/cloud/save_instance``, which checks it.
+
+        :param int instance_id: the instance
+        :return: ``{"ok": True, "read_at", "measured_at", "fresh",
+            "measuring", "measure_blocked", "lines", "unplaced_dependencies",
+            "uncovered"}``; ``lines`` None while there is no reading of the
+            modules. Or ``{"ok": False, "error"}``
+        :rtype: dict
+        """
+        self._sec()._check_cloud_group("group_cloud_consultant")
+        instance = self._storage_instance(instance_id)
+        if not instance:
+            return {"ok": False, "error": _("Instance not found")}
+        return {
+            "ok": True,
+            "read_at": instance._now_iso(),
+            **instance._fit_to_installed_answer(),
+        }

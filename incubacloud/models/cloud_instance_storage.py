@@ -372,9 +372,13 @@ class CloudInstanceStorage(models.Model):
                 [m["name"] for m in modules if m["origin"] == "missing"]
                 if modules is not None else None
             ),
-            # Computed by the protection of the repository lines, which
-            # reads the lines; None until it does.
-            "uncovered_modules": None,
+            # Installed modules the lines as they are do not serve, from
+            # this reading, reading nothing remote (R-DBSIZE capa 2,
+            # ``cloud_instance_coverage``).
+            "uncovered_modules": (
+                self.instance_id._uncovered_installed_names(modules)
+                if modules is not None else None
+            ),
         }
         if details:
             sizes = {t["name"]: t["bytes"] for t in (before.tables or [])} if before else {}

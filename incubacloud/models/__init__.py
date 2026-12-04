@@ -103,6 +103,7 @@ from . import stop_instance_executor
 from . import start_instance_executor
 from . import read_last_login_executor
 from . import cloud_instance_storage
+from . import cloud_instance_coverage
 from . import measure_storage_executor
 from . import relay_test_mail_executor
 from . import capture_secret_key_executor

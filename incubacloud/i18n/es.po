@@ -1273,6 +1273,18 @@ msgstr "%(count)d proyecto(s) lo usan como predeterminado: %(names)s."
 
 #. module: incubacloud
 #. odoo-python
+#: code:addons/incubacloud/models/cloud_instance_coverage.py:0
+msgid "%(count)s hours ago"
+msgstr "hace %(count)s horas"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_instance_coverage.py:0
+msgid "%(count)s minutes ago"
+msgstr "hace %(count)s minutos"
+
+#. module: incubacloud
+#. odoo-python
 #: code:addons/incubacloud/controllers/_data_load/_routes_github.py:0
 msgid ""
 "%(count)s module(s) are defined in more than one repository: %(names)s. "
@@ -1419,6 +1431,12 @@ msgid ""
 msgstr ""
 "%(name)s se archivó sin una copia de sus datos, así que no hay nada que "
 "restaurar. Sus datos se destruyeron junto con los contenedores."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_instance_coverage.py:0
+msgid "%(names)s and %(count)s more"
+msgstr "%(names)s y %(count)s más"
 
 #. module: incubacloud
 #. odoo-python
@@ -17982,6 +18000,32 @@ msgstr ""
 
 #. module: incubacloud
 #. odoo-python
+#: code:addons/incubacloud/models/cloud_instance_coverage.py:0
+msgid ""
+"These changes leave out modules installed in this instance: %(modules)s. Its"
+" next rebuild would fail. Uninstall them in Odoo first, or keep them in "
+"their repository. Installed modules read %(age)s."
+msgstr ""
+"Estos cambios dejan fuera módulos instalados en esta instancia: %(modules)s."
+" Su siguiente reconstrucción fallaría. Desinstálelos antes en Odoo o "
+"manténgalos en su repositorio. Módulos instalados leídos %(age)s."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_instance_coverage.py:0
+msgid ""
+"These changes take modules installed in this instance out of their "
+"repository, and the panel could not read %(repositories)s to check that the "
+"new lines serve them: %(modules)s. Try again in a moment, or keep them in "
+"their repository. Installed modules read %(age)s."
+msgstr ""
+"Estos cambios sacan de su repositorio módulos instalados en esta instancia, "
+"y el panel no pudo leer %(repositories)s para comprobar que las líneas "
+"nuevas los sirven: %(modules)s. Vuelva a intentarlo en un momento o "
+"manténgalos en su repositorio. Módulos instalados leídos %(age)s."
+
+#. module: incubacloud
+#. odoo-python
 #: code:addons/incubacloud/models/cloud_instance.py:0
 msgid ""
 "These fields of an instance are set by the panel's own actions and cannot be"
@@ -26556,6 +26600,12 @@ msgstr "un archivo vigilado cuyo nombre no llegó"
 
 #. module: incubacloud
 #. odoo-python
+#: code:addons/incubacloud/models/cloud_instance_coverage.py:0
+msgid "an hour ago"
+msgstr "hace una hora"
+
+#. module: incubacloud
+#. odoo-python
 #: code:addons/incubacloud/models/cloud_security_events.py:0
 msgid "an unknown program"
 msgstr "un programa desconocido"
@@ -27074,6 +27124,12 @@ msgstr "4xx"
 #: code:addons/incubacloud/static/src/components/metrics/host_security_board.xml:0
 msgid "5xx"
 msgstr "5xx"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_instance_coverage.py:0
+msgid "a minute ago"
+msgstr "hace un minuto"
 
 #. module: incubacloud
 #. odoo-javascript
@@ -29901,6 +29957,12 @@ msgid ""
 msgstr ""
 "No se pudo instalar el rrsync de este servidor en %(path)s: el registro del "
 "trabajo que instala su clave dice por qué."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_instance_coverage.py:0
+msgid "%(count)s days ago"
+msgstr "hace %(count)s días"
 
 #. module: incubacloud
 #. odoo-python

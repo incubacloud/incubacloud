@@ -36,6 +36,10 @@ from ...models._odoo_versions import (
     pinned_template_ref,
 )
 from ...models.cloud_instance import ADDON_CHECK_SECONDS
+from ...models.cloud_instance_coverage import (
+    COVERAGE_CHECKED,
+    InstalledModulesLeftOut,
+)
 from ...models.cloud_settings import (
     CONTAINER_LOG_MAX_FILE_DEFAULT,
     LOG_DOWNLOAD_MAX_MB_DEFAULT,
@@ -580,6 +584,10 @@ class CrudMixin:
         inst.check_access('write')
         try:
             apply_sync(inst, actions)
+        except InstalledModulesLeftOut as exc:
+            return {
+                'ok': False, 'error': exc.args[0], 'coverage': exc.coverage,
+            }
         except Exception:
             _logger.exception("apply_sync failed for instance %s", instance_id)
             return {'ok': False, 'error': _('An internal error occurred. Check server logs.')}
@@ -833,7 +841,11 @@ class CrudMixin:
             return {'ok': False, 'error': _('No instance linked to this alert')}
 
         # For each repo, compute what modules need to be added to its excludes.
-        for repo in inst.repo_ids:
+        # Each addon stays in the repository the person picks, which the
+        # conflict found holding it: no installed module is left out, and
+        # the net of the lines, which reads no repository that was there
+        # before, is not asked (R-DBSIZE, 4-dec-2026).
+        for repo in inst.repo_ids.with_context(**{COVERAGE_CHECKED: True}):
             alias = _repo_alias(repo.url)
             existing = {m.strip() for m in (repo.excludes or '').split(',') if m.strip()}
             for conflict in (alert.conflict_data or []):
@@ -2998,6 +3010,27 @@ class CrudMixin:
                 safe['odoo_version'] = f"{float(v):.1f}"
         if 'tag_ids' in safe:
             safe['tag_ids'] = [fields.Command.set(safe['tag_ids'] or [])]
+        # The repository lines as they would be must still serve the
+        # modules installed in the instance (R-DBSIZE, 4-dec-2026): checked
+        # on the whole set before anything is written, so a refusal undoes
+        # nothing, and the lines written one by one below are not checked
+        # again in their states in between (COVERAGE_CHECKED). A
+        # repository renamed is read within the Git budget the check of
+        # conflicts then spends.
+        if repos is not None:
+            git_budget = GitReadBudget(
+                request.env, seconds=ADDON_CHECK_SECONDS,
+            )
+            try:
+                inst._check_installed_coverage(
+                    inst._coverage_lines_from_form(repos),
+                    git_budget=git_budget,
+                )
+            except InstalledModulesLeftOut as exc:
+                return {
+                    'ok': False, 'error': exc.args[0],
+                    'coverage': exc.coverage,
+                }
         # Track whether host_id is changing (auto-domain may fire in write)
         host_changed = 'host_id' in safe and safe['host_id'] != (
             inst.host_id.id if inst.host_id else None
@@ -3032,7 +3065,7 @@ class CrudMixin:
             # Skip GitHub fetches: pip_dependencies is already merged by the
             # frontend before saving (via /cloud/get_repo_requirements).
             Repo = request.env['cloud.instance.repo'].with_context(
-                skip_apply_requirements=True,
+                skip_apply_requirements=True, **{COVERAGE_CHECKED: True},
             )
             repos_before = _repo_lines(inst)
             existing_ids = set(inst.repo_ids.ids)
@@ -3072,9 +3105,6 @@ class CrudMixin:
             # repository listed with "all its modules", and an instance
             # saved for its domains or its notes must not wait on that.
             if _repo_lines(inst) != repos_before:
-                git_budget = GitReadBudget(
-                    request.env, seconds=ADDON_CHECK_SECONDS,
-                )
                 inst._check_addon_conflicts(
                     seconds=ADDON_CHECK_SECONDS, git_budget=git_budget,
                 )
