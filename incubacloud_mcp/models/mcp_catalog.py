@@ -51,6 +51,12 @@ _STORAGE_CARD = (
     "tool reads an instance's storage yet."
 )
 
+_FIT_TO_INSTALLED = (
+    "The proposal of the Repos tab's Fit to installed; an agent fits the "
+    "lines with update_instance, which refuses leaving an installed module "
+    "out."
+)
+
 _SECURITY_LINES = (
     "A server's raw security lines, the Security view's \"see lines\": they "
     "carry addresses, users and commands, for whoever manages servers alone "
@@ -150,6 +156,7 @@ CORE_EXCLUDED = {
     "/cloud/instance/slow_routes": _METRICS_BOARD,
     "/cloud/get_instance_storage": _STORAGE_CARD,
     "/cloud/measure_instance_storage": _STORAGE_CARD,
+    "/cloud/get_fit_to_installed": _FIT_TO_INSTALLED,
     "/cloud/monitoring/empty_central": _CENTRAL_HISTORY,
     "/cloud/monitoring/retire_central": _CENTRAL_HISTORY,
     "/cloud/monitoring/check_central_name": (

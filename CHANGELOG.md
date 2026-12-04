@@ -43,6 +43,35 @@ Storage card of an instance's Overview reads these readings.
   customer's database: a reading whose names or sizes are out of their
   pattern, with over 5,000 modules or over 512 KB of output, is refused
   whole.
+- **The repository lines keep serving what is installed.** A change of an
+  instance's lines that leaves out a module installed in it, whose next
+  rebuild would then fail, is refused: a module installed from a
+  repository is left out when its line is removed, lists other modules or
+  excludes it, and no other line lists it. Only what the change leaves
+  out and was not before refuses it; the decision uses the latest reading
+  of the modules, and nothing is refused without one (an instance never
+  measured, or whose database was just replaced). Odoo's own modules,
+  Doodba's private ones, those only the database has and those with no
+  code are out of the rule; Enterprise is a line as any other, and a
+  module that installed on its own counts as installed. Two lines of one
+  repository are read as the deploy reads them, the last one. Checked by
+  `/cloud/save_instance` on the lines it was sent, before it writes any,
+  by the project's configuration applied to an instance (`apply_sync`),
+  and by `cloud.instance.repo`'s `write` and `unlink` for a line written
+  alone, except as the superuser. A repository replaced by one of another
+  name that lists all its modules is read, within the save's Git budget;
+  one that cannot be read refuses the save, saying so. The refusal names
+  the modules with their repository and how old the reading is, and the
+  answer carries them in `coverage`. The Resolve flow of an addon
+  conflict keeps each addon in the repository picked and is not checked.
+- `/cloud/get_instance_storage` names, in `uncovered_modules`, the
+  installed modules no line serves now.
+- **Fit to installed.** `/cloud/get_fit_to_installed`, from Consultant
+  up, proposes for each line the installed modules whose code comes from
+  it, in alphabetical order and with no exclusions, the removal of a
+  line from which nothing is installed, and the dependencies not
+  installed apart. It reads no repository and says whether the reading
+  is under 10 minutes old.
 
 ## [1.0.242] — unreleased
 

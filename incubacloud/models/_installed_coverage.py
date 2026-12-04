@@ -1,0 +1,283 @@
+"""Whether an instance's repository lines still serve its installed modules.
+
+The second layer of R-DBSIZE (design ``diseno-r-dbsize.md``, §5 and §6,
+4-dec-2026). A module installed from a repository whose line is removed,
+narrowed or made to exclude it makes the instance's next rebuild fail:
+Odoo cannot load a module it has installed and no longer finds. The
+panel refuses to save such a change, and proposes the lines that serve
+exactly what is installed ("Fit to installed").
+
+Everything here works on plain data, with no environment: the modules of
+the latest storage reading (``cloud.instance.storage.modules``) and the
+lines as :func:`coverage_line` reads them. Its callers are in
+``cloud_instance_coverage``: ``/cloud/save_instance`` before it writes a
+line, ``apply_sync`` on the lines it would leave, and the net of
+``cloud.instance.repo``'s ``write`` and ``unlink``.
+
+The rule (4-dec-2026). An installed module whose origin is a
+repository's alias is left out when both hold:
+
+1. its repository no longer serves it: no line has its alias, or the line
+   has a list that does not name it, or lists all and excludes it;
+2. no other line names it in its list.
+
+Two lines with one alias are read as the deploy reads them: the last one
+wins, as it does in ``repos.yaml`` and ``addons.yaml``.
+"""
+import fnmatch
+import re
+
+from ._repo_requirements import _repo_alias
+from .cloud_instance_storage import SPECIAL_ORIGINS
+
+#: How ``addons`` and ``excludes`` are split, as the deploy splits them
+#: (``_parse_repo_addons``, ``_apply_excludes``).
+_SPLIT_RE = re.compile(r"[,\n]")
+
+
+def _names(text):
+    """Return the names a line's ``addons`` or ``excludes`` holds, in order.
+
+    :param str text: the field's value
+    :rtype: list
+    """
+    return [name.strip() for name in _SPLIT_RE.split(text or "") if name.strip()]
+
+
+def coverage_line(url, addons="", excludes="", branch=None, line_id=None):
+    """Return a repository line as the rule reads it.
+
+    :param str url: the line's repository, as it is stored (canonical)
+    :param str addons: its ``addons``; empty means every module
+    :param str excludes: its ``excludes``
+    :param str branch: its branch, for a read of a repository that lists
+        all (:func:`newly_uncovered`)
+    :param int line_id: the ``cloud.instance.repo`` id; None for a line not
+        created yet
+    :return: ``{id, alias, url, branch, addons, excludes}``, ``addons``
+        a tuple, or None for every module, and ``excludes`` a frozenset
+    :rtype: dict
+    """
+    listed = _names(addons)
+    return {
+        "id": line_id,
+        "alias": _repo_alias(url),
+        "url": url,
+        "branch": (branch or "main").strip() or "main",
+        "addons": tuple(listed) if listed else None,
+        "excludes": frozenset(_names(excludes)),
+    }
+
+
+def _effective(lines):
+    """Return the line the deploy builds each alias from: the last one.
+
+    :param list lines: lines of :func:`coverage_line`, in the instance's order
+    :return: alias → line, in the order each alias first appears
+    :rtype: dict
+    """
+    effective = {}
+    for line in lines:
+        if line["alias"]:
+            effective[line["alias"]] = line
+    return effective
+
+
+def _lists(line, name):
+    """Return whether *line* names module *name* in its list.
+
+    A name of the list may be a glob, as Doodba's ``addons.yaml`` reads it
+    (``web_*``); a module's name holds no glob character, so a plain name
+    matches itself alone.
+
+    :param dict line: a line of :func:`coverage_line`
+    :param str name: a module's technical name
+    :rtype: bool
+    """
+    if line["addons"] is None or name in line["excludes"]:
+        return False
+    return any(fnmatch.fnmatchcase(name, pattern) for pattern in line["addons"])
+
+
+def _serves(line, name):
+    """Return whether *line*, its module's own repository, serves *name*.
+
+    :param dict line: a line of :func:`coverage_line`
+    :param str name: a module's technical name
+    :rtype: bool
+    """
+    if line["addons"] is None:
+        return name not in line["excludes"]
+    return _lists(line, name)
+
+
+def _subject(module):
+    """Return whether *module* is one a line can serve or leave out.
+
+    Odoo's own modules, Doodba's private ones, those only the database has
+    and those with no code are out of the rule: no line serves them nor
+    can remove them (4-dec-2026).
+
+    :param dict module: a module of a reading
+    :rtype: bool
+    """
+    return module["origin"] not in SPECIAL_ORIGINS
+
+
+def uncovered_modules(modules, lines):
+    """Return the installed modules *lines* leave out, without reading anything.
+
+    :param list modules: the modules of a reading
+    :param list lines: lines of :func:`coverage_line`, in order
+    :return: ``{name, origin}`` of each, by name
+    :rtype: list
+    """
+    effective = _effective(lines)
+    left = []
+    for module in modules or ():
+        if not _subject(module):
+            continue
+        name, origin = module["name"], module["origin"]
+        own = effective.get(origin)
+        if own is not None and _serves(own, name):
+            continue
+        if any(
+            _lists(line, name)
+            for alias, line in effective.items() if alias != origin
+        ):
+            continue
+        left.append({"name": name, "origin": origin})
+    return sorted(left, key=lambda module: (module["name"], module["origin"]))
+
+
+def newly_uncovered(modules, before, after, read_modules=None):
+    """Return the installed modules *after* leaves out and *before* did not.
+
+    Only those refuse a save (4-dec-2026): what was already left out does
+    not block saving something else; the Storage card shows it.
+
+    The one case that reads outside the panel: a repository replaced by
+    one of another name that lists all its modules, a fork renamed. A
+    line of an alias *before* did not have may serve a module only a read
+    of its repository says it holds; it is read, once, only when a module
+    would otherwise be left out. A line whose alias *before* had cannot
+    hold one: Doodba would have refused the module defined in two
+    repositories, and a fork of the same name keeps the alias.
+
+    :param list modules: the modules of the latest reading
+    :param list before: the lines as they are
+    :param list after: the lines as they would be
+    :param read_modules: ``read_modules(line)`` → the module names of the
+        line's repository and branch, or None when it cannot be read;
+        None reads nothing, and such a line serves no module of another
+        alias
+    :return: ``{"modules": [{name, origin}], "unread": [alias]}``:
+        ``unread`` the lines that could not be read while a module is still
+        left out, which the refusal says it could not check
+    :rtype: dict
+    """
+    already = {module["name"] for module in uncovered_modules(modules, before)}
+    left = [
+        module for module in uncovered_modules(modules, after)
+        if module["name"] not in already
+    ]
+    unread = []
+    if left and read_modules is not None:
+        known = {line["alias"] for line in before}
+        candidates = [
+            line for alias, line in _effective(after).items()
+            if line["addons"] is None and alias not in known
+        ]
+        held = {}
+        for line in candidates:
+            names = read_modules(line)
+            if names is None:
+                unread.append(line["alias"])
+            else:
+                held[line["alias"]] = (set(names), line)
+        left = [
+            module for module in left
+            if not any(
+                module["name"] in names and module["name"] not in line["excludes"]
+                for names, line in held.values()
+            )
+        ]
+    return {
+        "modules": left,
+        "unread": sorted(unread) if left else [],
+    }
+
+
+def fit_proposal(modules, lines):
+    """Return the lines that serve exactly what is installed: "Fit to installed".
+
+    Each line lists the installed modules whose origin is its alias, in
+    alphabetical order, with no ``excludes``. Odoo leaves no module
+    installed without its dependencies installed, so those are in the list
+    already; a dependency that is not installed (an inconsistent database)
+    has no origin in the reading, which reads where installed modules come
+    from alone, so it is answered apart for the dialog to show, not placed
+    in a line (4-dec-2026). A line with no installed module would list
+    every module with an empty list: its removal is proposed instead. Odoo
+    is no line, and not in the proposal.
+
+    :param list modules: the modules of the latest reading
+    :param list lines: lines of :func:`coverage_line`, in order
+    :return: ``{"lines": [...], "unplaced_dependencies": [...]}``. Each
+        line: ``id``, ``alias``, ``url``, ``branch``, ``action`` (``fit``, ``remove`` or
+        ``fitted``), ``modules`` (the list proposed), ``addons`` and
+        ``excludes`` as the line would store them, ``added`` and
+        ``removed`` against its list (None when it lists all).
+        ``unplaced_dependencies``: ``{name, required_by}`` of each
+        dependency not installed.
+    :rtype: dict
+    """
+    modules = modules or []
+    by_origin = {}
+    for module in modules:
+        if _subject(module):
+            by_origin.setdefault(module["origin"], set()).add(module["name"])
+    installed = {module["name"] for module in modules}
+    unplaced = {}
+    for module in modules:
+        for dependency in module.get("depends") or ():
+            if dependency not in installed:
+                unplaced.setdefault(dependency, set()).add(module["name"])
+    proposed_lines = []
+    for line in lines:
+        wanted = sorted(by_origin.get(line["alias"], ()))
+        current = None if line["addons"] is None else list(line["addons"])
+        if not wanted:
+            action = "remove"
+        elif (
+            current is not None and not line["excludes"]
+            and sorted(set(current)) == wanted
+        ):
+            action = "fitted"
+        else:
+            action = "fit"
+        proposed_lines.append({
+            "id": line["id"],
+            "alias": line["alias"],
+            "url": line["url"],
+            "branch": line["branch"],
+            "action": action,
+            "modules": wanted,
+            "addons": ",".join(wanted),
+            "excludes": "",
+            "added": (
+                None if current is None
+                else sorted(set(wanted) - set(current))
+            ),
+            "removed": (
+                None if current is None
+                else sorted(set(current) - set(wanted))
+            ),
+        })
+    return {
+        "lines": proposed_lines,
+        "unplaced_dependencies": [
+            {"name": name, "required_by": sorted(required_by)}
+            for name, required_by in sorted(unplaced.items())
+        ],
+    }

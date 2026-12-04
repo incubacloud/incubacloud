@@ -1677,7 +1677,18 @@ def apply_sync(instance, actions):
     Each has ``push`` (list of lines/urls to copy instance→project),
     ``pull`` (list to copy project→instance), and ``conflicts``
     (dict of {name: 'instance'|'project'} for conflict resolution).
+
+    The instance's lines it would leave must still serve the modules
+    installed in the instance (R-DBSIZE, 4-dec-2026): checked on the whole
+    set before anything is written, and the lines then written one by one
+    are not checked again in their states in between.
+
+    :raises InstalledModulesLeftOut: when they would leave one out; nothing
+        is written
     """
+    instance._check_installed_coverage(
+        instance._coverage_lines_after_sync(actions),
+    )
     project = instance.project_id
 
     # ── Dependencies ──────────────────────────────────────────────────
@@ -1729,8 +1740,10 @@ def apply_sync(instance, actions):
     ProjectRepo = instance.env['cloud.project.repo'].with_context(
         skip_apply_requirements=True,
     )
+    # ``installed_coverage_checked``: ``COVERAGE_CHECKED`` of
+    # ``cloud_instance_coverage``, which imports this module.
     InstanceRepo = instance.env['cloud.instance.repo'].with_context(
-        skip_apply_requirements=True,
+        skip_apply_requirements=True, installed_coverage_checked=True,
     )
 
     # Push repos from instance to project
@@ -1788,7 +1801,9 @@ def apply_sync(instance, actions):
                 'commit_sha': inst_repo.commit_sha or '',
             })
         else:
-            inst_repo.with_context(skip_apply_requirements=True).write({
+            inst_repo.with_context(
+                skip_apply_requirements=True, installed_coverage_checked=True,
+            ).write({
                 'branch': proj_repo.branch,
                 'addons': proj_repo.addons or '',
                 'excludes': proj_repo.excludes or '',
