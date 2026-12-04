@@ -48,6 +48,14 @@ Connect with `Connect-ExchangeOnline` as an administrator, then:
    **Enterprise applications** (search for the app's name there), not the one
    under App registrations: the wrong one makes the sign-in fail.
 
+    !!! tip
+        A freshly registered app does not show in **Enterprise applications**
+        at first: the list is filtered on *Application type: Enterprise
+        Applications*. Change the filter to **All applications**.
+
+        Using the App registrations Object ID, `New-ServicePrincipal` fails
+        with `AADServicePrincipalNotFound`.
+
     ```powershell
     New-ServicePrincipal -AppId <Application (client) ID> -ObjectId <Object ID from Enterprise applications>
     ```
@@ -100,6 +108,25 @@ address, give the mailbox *Send As* on it
 without it Microsoft refuses the mail with `5.2.252 SendAsDenied`.
 
 The password you had is kept: switching back to **Password** finds it.
+
+### 4. On the Odoo side
+
+Odoo uses the relay only when it has no outgoing mail server of its own to use.
+An **active** outgoing mail server in Odoo (**Settings → Technical → Outgoing
+Mail Servers**) is chosen before the relay, so while one matches the sender,
+the relay changes nothing. In Odoo:
+
+1. **Archive** the outgoing mail servers that sent as the sender mailbox, such
+   as an old SMTP or Outlook server. Archived servers are never used.
+2. Set the system parameter `mail.default.from_filter` (**Settings →
+   Technical → System Parameters**) to the sender mailbox. A message from
+   another address, such as a user without a Microsoft connection of their own,
+   does not match it, and Odoo sends it as the notification address instead of
+   handing the relay an address it cannot send as, which Microsoft refuses
+   with `5.2.252 SendAsDenied`. The notification address has to be the sender
+   mailbox's.
+
+Users who connected their own Outlook account in Odoo keep sending through it.
 
 ## Send test mail
 
