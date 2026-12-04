@@ -20,7 +20,9 @@
    code converges once its panel is updated. No migration queues installs.
    A change to the playbook that installed hosts need raises
    `AGENTS_REVISION` (12-nov-2026: revision 1, the database collector;
-   revision 2, Fluent Bit and each server's security logs).
+   revision 2, Fluent Bit and each server's security logs; 4-dec-2026:
+   revision 5, node-exporter v1.13.1, cAdvisor v0.61.1 and Fluent Bit
+   5.2.1).
 5. **The central follows its playbook too.** The panel records the
    revision of the central's last good deployment
    (`metrics_central_revision`, from `CENTRAL_REVISION` in
@@ -36,7 +38,7 @@
    query by day; 17-nov-2026: revision 4, the operator's `/admin-r/`
    closed in vmauth and in the proxy's routers; 26-nov-2026: revision 5,
    vmauth's config directory mounted, so a new account list is loaded in
-   place). A change of Loki's configuration restarts Loki alone:
+   place; 4-dec-2026: revision 7, Loki 2.9.17). A change of Loki's configuration restarts Loki alone:
    about 20 s in which a log read says the central does not answer and
    the agents keep their lines and send them again (Loki 2.9.8, its
    write-ahead log on the volume).
@@ -366,9 +368,9 @@ web logins leave the server, as below.
 
 Where a server's **Send security logs** (`cloud.host.security_logs_enabled`,
 its **Connection** tab) is on and the central has a log store, its agents
-run **Fluent Bit 5.1.5** beside the other three (F0 of the observability
-plan, 9-nov-2026: 61 MB idle against Vector's 94; it reads the journal
-itself and its counters never expire).
+run **Fluent Bit 5.2.1** beside the other three (F0 of the observability
+plan, 9-nov-2026, on 5.1.5: 61 MB idle against Vector's 94; it reads the
+journal itself and its counters never expire).
 
 - **Sources.** The journal's `ssh.service`, `sshd.service` and the
   identifiers `sshd`, `sshd-session`, `sshd-auth` (OpenSSH 9.8 and later)
@@ -1364,7 +1366,13 @@ project:
 | v0.55.1 | **54** | 69 |
 
 So no Docker downgrade and no daemon flag is needed: just a current
-cAdvisor. The playbook pins v0.55.1.
+cAdvisor. The playbook pins v0.61.1, from `ghcr.io/google/cadvisor` (the
+project's registry since v0.56, which supports Docker 25 or later). A
+server whose Docker daemon answers an API older than 1.44 (Docker 24 and
+earlier) gets v0.55.1 from `gcr.io/cadvisor/cadvisor` instead: the play
+reads `docker version` before it writes the compose file
+(`ic_cadvisor_min_docker_api`, 4-dec-2026), since a customer's server may
+run an older Docker.
 
 If per-instance panels are empty, check the version first:
 

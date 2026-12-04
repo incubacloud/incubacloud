@@ -12,6 +12,42 @@ The name of an instance, a server and a project is one text in every
 language. The update keeps the English name of each and logs every one
 whose languages disagreed, with all its values, to check by hand.
 
+### Security
+
+- **Traefik v2.11.64 on every server.** The proxy's compose file named
+  `traefik:v2.11`, so each server ran whichever 2.11 it pulled first.
+  Up to v2.11.56 a request whose path lacks its leading `/` gets past
+  the routers matched by path, and their middlewares
+  (GHSA-f52w-8j3h-j724, fixed in v2.11.57); later releases also fix
+  BasicAuth.
+  The template now pins `traefik:v2.11.64` by its digest, and the socket
+  proxy, untagged until now, `tecnativa/docker-socket-proxy:3.4` by its
+  digest (its HAProxy 3.4 line, with the same variables). The update moves the copy each server keeps: an `image:`
+  line naming exactly `traefik:v2.11`, `traefik:2.5` or the untagged
+  socket proxy takes the new pin, and any other image, one an operator
+  pinned, is left as it is. The servers run it from their next **Full
+  Setup**, which recreates the proxy (a few seconds without it): after
+  the update, run Full Setup (*Prepare server*) on the servers you
+  manage within the time your patch policy gives a security fix. A
+  server someone else manages shows *Changes not applied*
+  (`config_dirty`) until its owner runs it.
+  Matching the whole reference also stops each update from rewriting the
+  new pin, which begins with the old tag.
+
+### Changed
+
+- The monitoring agents run node-exporter v1.13.1, cAdvisor v0.61.1 and
+  Fluent Bit 5.2.1, and the central's Loki 2.9.17, the last release of
+  2.9. cAdvisor comes from `ghcr.io/google/cadvisor`, the project's
+  registry since v0.56 (`gcr.io` has no later tag), and supports Docker
+  25 or later; a server whose Docker is older (an API below 1.44) keeps
+  v0.55.1 from `gcr.io`. A server behind an egress list needs `ghcr.io`
+  where it had `gcr.io`. The agents' revision is 5 and the central's 7, so the
+  reconciliation cron installs them again, five servers per pass, and
+  deploys the central again. VictoriaMetrics, vmauth and vmagent stay on
+  v1.102.0: from v1.133 the storage changes its index with no way back
+  without a copy of the volume, a move of its own, as Loki 3 is.
+
 ### Fixed
 
 - The name of an instance, a server and a project is one text in every

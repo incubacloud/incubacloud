@@ -91,6 +91,9 @@
     # Traefik only keeps that header from the ranges it trusts, so a
     # caller reaching the host directly cannot hand it the address.
     ic_public_forwarded: false
+    # Not moved with the other images (4-dec-2026): from v1.133 the
+    # storage keeps an index per partition, with no way back without a
+    # copy of the volume. A move of its own, with vmauth and vmagent.
     ic_vm_image: "victoriametrics/victoria-metrics:v1.102.0"
     # Removed after the boundary answers: the volume of the Grafana the
     # central ran until 12-nov-2026, its provisioning and its image. The
@@ -104,7 +107,10 @@
     # user (measured on this release, 14-nov-2026): try that again before
     # moving to another.
     ic_vmauth_image: "victoriametrics/vmauth:v1.102.0"
-    ic_loki_image: "grafana/loki:2.9.8"
+    # The last release of 2.9 (2.9.17), with its dependencies' and Go's
+    # fixes. Loki 3 changes the schema and the configuration: a move of its
+    # own, with the stored logs.
+    ic_loki_image: "grafana/loki:2.9.17"
     # Anything that is not a security log: nothing new arrives since the
     # agents stopped sending the proxy's access log (12-nov-2026). Kept at
     # 30 days so the access lines already stored, which carry the

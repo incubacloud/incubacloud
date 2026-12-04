@@ -15,8 +15,8 @@
 
 bats_require_minimum_version 1.5.0
 
-FB_IMAGE=fluent/fluent-bit:5.1.5
-LOKI_IMAGE=grafana/loki:2.9.8
+FB_IMAGE=fluent/fluent-bit:5.2.1
+LOKI_IMAGE=grafana/loki:2.9.17
 
 setup_file() {
     [ "${IC_FLUENT_BIT_TEST:-}" = 1 ] || skip "IC_FLUENT_BIT_TEST=1 runs it (Docker)"

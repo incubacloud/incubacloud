@@ -98,7 +98,7 @@ class AgentsCase(ObservabilityExecutorCase):
         """Mark this test's host as installed by the agents, with *vals*."""
         self.host.sudo().write({
             "metrics_agents_state": "installed",
-            "metrics_agents_revision": 4,
+            "metrics_agents_revision": AGENTS_REVISION,
             "known_hosts_key": "ssh-ed25519 AAAA",
             "traefik_deployed": True,
         } | vals)
@@ -182,7 +182,7 @@ class TestTheAgentsAreAppliedAgain(AgentsCase):
         """Minted before the central knows it: applied when the list carries it."""
         self._install()
         self.settings.write({"metrics_agent_token": "agent-secret"})
-        self.assertEqual(self.host.metrics_agents_revision, 4)
+        self.assertEqual(self.host.metrics_agents_revision, AGENTS_REVISION)
         self.settings._metrics_record_deployed(self.settings._vmauth_users())
         self.assertEqual(self.host.metrics_agents_revision, 0)
         self.assertIn(AGENT, self.settings.metrics_accounts_deployed.split())

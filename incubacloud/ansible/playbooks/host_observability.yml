@@ -77,12 +77,13 @@
     # (plan #84, C1.9). Provisional: the rate F0 measured Fluent Bit's
     # memory at; fixed with step M (M-e).
     ic_weblogin_per_minute: 600
-    # Fluent Bit 5.1.5, chosen over Vector and promtail for its memory on
-    # small servers: 61 MB idle, 81-87 MB under 600 failed SSH attempts a
-    # minute (F0 of the observability plan, 9-nov-2026; the owner's choice
-    # the same day). It reads the journal itself and its counters never
-    # expire.
-    ic_fluent_bit_image: "fluent/fluent-bit:5.1.5"
+    # Fluent Bit, chosen over Vector and promtail for its memory on small
+    # servers: 61 MB idle, 81-87 MB under 600 failed SSH attempts a minute
+    # (F0 of the observability plan, 9-nov-2026, on 5.1.5; the owner's
+    # choice the same day). It reads the journal itself and its counters
+    # never expire. 5.2.1 since 4-dec-2026: no change to the inputs,
+    # filters and outputs used here (the release notes of 5.2.0 and 5.2.1).
+    ic_fluent_bit_image: "fluent/fluent-bit:5.2.1"
     # What Fluent Bit keeps on disk while the central does not answer:
     # about seven hours of an attack at 600 lines a minute. Full, it drops
     # the oldest (review of 12-nov-2026).
@@ -92,14 +93,29 @@
     # Replaced by Fluent Bit on 12-nov-2026 (end of life on 2-mar-2026):
     # named so a server that ran it loses its image.
     ic_promtail_image: "grafana/promtail:2.9.8"
-    ic_node_exporter_image: "quay.io/prometheus/node-exporter:v1.8.2"
+    # v1.13.1 since 4-dec-2026. The collectors its CHANGE notes touch since
+    # v1.8.2 (meminfo and netstat read through procfs, mdadm through
+    # sysfs, erofs left out of filesystem) keep the names the panel reads:
+    # node_memory_MemTotal/MemAvailable/SwapTotal/SwapFree_bytes, the
+    # filesystem, disk, network, load and pressure series.
+    ic_node_exporter_image: "quay.io/prometheus/node-exporter:v1.13.1"
     # v0.54.0+ is REQUIRED, not merely preferred: Docker 28/29 default to
     # the containerd image store, and older cAdvisor (v0.52 and below)
     # cannot resolve container metadata under it — it silently registers
     # zero containers, so per-instance metrics simply never appear.
     # Measured on Docker 29.6: v0.52.1 → 0 labelled series, v0.54.1 and
     # v0.55.1 → 54. Do not pin this back down.
-    ic_cadvisor_image: "gcr.io/cadvisor/cadvisor:v0.55.1"
+    # Since v0.56 the project publishes on ghcr.io only (gcr.io has no
+    # later tag) and supports Docker 25 or later; since v0.57
+    # ``container_start_time_seconds`` is the runtime's start time, which
+    # still changes at every restart (the restarts chart).
+    ic_cadvisor_image: "ghcr.io/google/cadvisor:v0.61.1"
+    # A daemon older than Docker 25 (Engine API 1.44) runs the last
+    # cAdvisor before v0.56 instead: the new one needs that API, and a
+    # customer's server may run an older Docker (review of 4-dec-2026).
+    # The play reads the daemon's API and chooses before writing compose.
+    ic_cadvisor_min_docker_api: "1.44"
+    ic_cadvisor_image_before_docker_25: "gcr.io/cadvisor/cadvisor:v0.55.1"
     ic_vmagent_image: "victoriametrics/vmagent:v1.102.0"
     # The database collector (``collect_pg.sh``), on unless the panel's
     # setting switches it off, which removes it. Root's, outside the
@@ -710,6 +726,24 @@
                     port: 2021
           no_log: true
           register: ic_fb_cfg
+
+    - name: Read the Docker daemon's API version
+      ansible.builtin.command:
+        cmd: docker version --format '{% raw %}{{.Server.APIVersion}}{% endraw %}'
+      register: ic_docker_api
+      changed_when: false
+      failed_when: false
+
+    - name: Choose the cAdvisor image the daemon can run
+      # Below ``ic_cadvisor_min_docker_api``, the one before v0.56. A
+      # daemon that does not answer keeps the current one: the bring-up
+      # below fails anyway, and says why.
+      ansible.builtin.set_fact:
+        ic_cadvisor_image: >-
+          {{ ic_cadvisor_image_before_docker_25
+             if (ic_docker_api.rc == 0 and ic_docker_api.stdout | length > 0
+                 and ic_docker_api.stdout is version(ic_cadvisor_min_docker_api, '<'))
+             else ic_cadvisor_image }}
 
     - name: Write the agents compose file
       ansible.builtin.copy:

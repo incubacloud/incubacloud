@@ -1066,6 +1066,70 @@ class TestTheAgentsReconnectToANewGateway(BaseCase):
         )
 
 
+class TestTheCadvisorFitsTheDockerDaemon(BaseCase):
+    """cAdvisor from v0.56 needs Docker 25 (API 1.44): an older daemon
+    gets the last release before it, a newer one the current release."""
+
+    _AGENTS = _ROOT / "ansible" / "playbooks" / "host_observability.yml"
+    _CHOOSE = "Choose the cAdvisor image the daemon can run"
+
+    def _play(self):
+        """Return the agents playbook's top-level tasks and its variables."""
+        play = yaml.safe_load(self._AGENTS.read_text())[0]
+        return play["tasks"], play["vars"]
+
+    def test_the_choice_comes_before_the_compose_file(self):
+        tasks, variables = self._play()
+        names = [t.get("name") for t in tasks]
+        read = tasks[names.index("Read the Docker daemon's API version")]
+        self.assertEqual(read["register"], "ic_docker_api")
+        self.assertIs(read["failed_when"], False)
+        self.assertIn(".Server.APIVersion", read["ansible.builtin.command"]["cmd"])
+        self.assertLess(names.index(read["name"]), names.index(self._CHOOSE))
+        self.assertLess(
+            names.index(self._CHOOSE), names.index("Write the agents compose file"),
+        )
+        self.assertEqual(variables["ic_cadvisor_min_docker_api"], "1.44")
+        self.assertTrue(
+            variables["ic_cadvisor_image"].startswith("ghcr.io/google/cadvisor:"),
+        )
+        self.assertEqual(
+            variables["ic_cadvisor_image_before_docker_25"],
+            "gcr.io/cadvisor/cadvisor:v0.55.1",
+        )
+
+    def test_the_image_as_ansible_chooses_it(self):
+        """The fact, rendered by Ansible's own templar for each daemon."""
+        try:
+            from ansible.parsing.dataloader import DataLoader  # noqa: PLC0415
+            from ansible.template import Templar, trust_as_template  # noqa: PLC0415
+        except ImportError:
+            self.skipTest("ansible-core is not importable here")
+        tasks, variables = self._play()
+        choose = next(t for t in tasks if t.get("name") == self._CHOOSE)
+        value = choose["ansible.builtin.set_fact"]["ic_cadvisor_image"]
+        current = variables["ic_cadvisor_image"]
+        before = variables["ic_cadvisor_image_before_docker_25"]
+        cases = (
+            ("Docker 24", 0, "1.43", before),
+            ("Docker 20.10", 0, "1.41", before),
+            ("Docker 25", 0, "1.44", current),
+            ("Docker 29", 0, "1.52", current),
+            ("no daemon", 1, "", current),
+        )
+        for label, rc, api, expected in cases:
+            with self.subTest(daemon=label):
+                rendered = Templar(loader=DataLoader(), variables={
+                    "ic_docker_api": {
+                        "rc": rc, "stdout": api, "failed": False, "changed": False,
+                    },
+                    "ic_cadvisor_image": current,
+                    "ic_cadvisor_image_before_docker_25": before,
+                    "ic_cadvisor_min_docker_api": variables["ic_cadvisor_min_docker_api"],
+                }).template(trust_as_template(value))
+                self.assertEqual(str(rendered).strip(), expected)
+
+
 class TestObservabilityCapabilities(TransactionCase):
     """The one definition of what a panel can do with observability.
 
