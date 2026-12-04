@@ -2736,8 +2736,8 @@ msgstr "Aplicando…"
 
 #. module: incubacloud
 #: model:ir.model.fields.selection,name:incubacloud.selection__cloud_instance_backup__kind__archive
-msgid "Archive"
-msgstr "Archivo"
+msgid "ZIP archive"
+msgstr "Archivo ZIP"
 
 #. module: incubacloud
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance__archive_copy_bytes
