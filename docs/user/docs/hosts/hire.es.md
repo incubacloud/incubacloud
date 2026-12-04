@@ -1,0 +1,122 @@
+# Contrate un VPS a través de la plataforma
+
+!!! info "IncubaCloud SaaS: planes de pago"
+    La contratación de VPS bajo demanda está disponible en el servicio
+    alojado, en planes de pago (Starter y superiores). Los despliegues
+    autoalojados y las cuentas del plan Free
+    [conectan su propio VPS](connect.md) en su lugar.
+
+Contrate un VPS de Hetzner Cloud sin salir de IncubaCloud. La plataforma crea
+el servidor, bloquea SSH solo para la plataforma, instala Docker y el proxy, y
+lo registra como un host listo para recibir instancias.
+
+## Precios
+
+El uso del VPS se factura **por horas con un tope mensual**: en un mes natural
+nunca paga más que el precio mensual que muestra el catálogo cuando lo contrata,
+y los servidores de corta vida solo cuestan las horas que funcionaron. El cargo
+aparece como una línea en la factura de su suscripción. El precio es el de
+lista de Hetzner sin IVA, más un margen de gestión, el mismo en todos los
+planes: por el servidor y su dirección IPv4, por horas a la tarifa horaria de
+Hetzner con el margen, y nunca más en un mes que el precio mensual. El IVA se
+añade en nuestra factura.
+
+Un VPS contratado no usa el cupo de hosts de su plan, que cuenta los
+servidores que conecta usted mismo, así que nunca añade un host extra (vea
+[Facturación → Extras](../billing/index.md#extras)).
+
+## Paso a paso
+
+### 1. Abra su panel de Hosts
+
+En su plano de control, vaya a `/cloud/hosts` y pulse **Contratar VPS**.
+
+### 2. Elija proveedor, ubicación y tamaño
+
+El formulario sigue ese orden. Primero el proveedor, con Hetzner elegido por
+defecto; cámbielo si aparece otro. Las ubicaciones y los tamaños son entonces
+los que el proveedor tiene en existencias ahora mismo, leídos de él al abrir el
+formulario y cada vez que cambia de proveedor, de modo que nada de lo que
+elija está ya agotado. Elija una ubicación en la región que quiera, cerca de
+sus usuarios. Cada tamaño muestra el precio exacto por hora y por mes para esa
+ubicación, antes de IVA, y eso es lo que pagará.
+
+Si el proveedor no tiene nada en existencias, el formulario lo dice con
+claridad y no contrata nada; inténtelo más tarde o elija otro proveedor.
+
+Cada tamaño indica también para cuántos usuarios a la vez está
+**recomendado**, o que es solo para pruebas. Escriba el número de personas que
+trabajarán en Odoo al mismo tiempo en **¿Cuántas personas usarán Odoo a la
+vez?** y, una vez elegida una ubicación, se marca por usted el tamaño más
+barato recomendado para ellas; uno menor lo dice bajo la lista. La cifra sigue
+la fórmula del propio Odoo, explicada en
+[De cero a Odoo](../getting-started/zero-to-odoo.md#2-choose-the-server).
+
+### 3. Elija el nombre de host
+
+Si la plataforma gestiona su DNS, el host nuevo recibe automáticamente un
+nombre como `vps1.<su-subdominio>.incubacloud.io`. Más adelante puede apuntar
+su propio DNS a él para dominios propios.
+
+### 4. Confirme
+
+Si el panel aún no tiene destino de copias, **Configurar el almacenamiento
+gestionado de copias a continuación** está marcado bajo el tamaño: una
+instancia de producción no se puede desplegar sin uno. Una vez contratado el
+servidor, la ventana siguiente ofrece el
+[almacenamiento gestionado de copias](../backups/index.md#managed-backup-storage)
+con el precio de cada nivel, y ninguno elegido. Elija uno y confírmelo para
+contratarlo, y pasa a ser el destino por defecto del panel; **Omitir** no
+contrata nada.
+
+El aprovisionamiento tarda un par de minutos de principio a fin:
+
+1. Crear el servidor en Hetzner.
+2. Generar un par de claves SSH y bloquear SSH a acceso solo con clave, con
+   cortafuegos hacia la plataforma.
+3. Endurecer el host y después instalar Docker y Traefik (Full Setup).
+4. Ejecutar la sonda de salud.
+
+Cuando la tarea termina en verde, el host aparece en su lista, listo para
+despliegues.
+
+**Monitorización.** El servidor envía sus métricas a la plataforma por el
+puerto 9443. Si restringe su tráfico saliente, permita ese puerto.
+
+## Cancelación
+
+Abra el host y elimínelo o libérelo desde las acciones del host. La
+facturación se detiene con el contador horario; la factura de la suscripción
+refleja solo las horas usadas (nunca más que el tope mensual).
+
+## Resolución de problemas
+
+??? note "El pedido se rechaza en mi plan"
+    El plan Free no puede contratar VPS bajo demanda. Pase a un plan de pago o
+    [conecte su propio servidor](connect.md). En un plan de pago, contratar
+    necesita una tarjeta guardada para su suscripción y ninguna factura sin
+    pagar: añada la tarjeta en `Mi cuenta → IncubaCloud → Método de pago`, o
+    pague la factura en `Mi cuenta → Facturas`, y vuelva a contratar.
+
+??? note "El pedido se rechaza: sin existencias"
+    El proveedor agotó un tamaño en esa ubicación después de que el formulario
+    leyera sus existencias. El formulario las lee de nuevo y ofrece solo lo que
+    queda; elija otra ubicación o tamaño y vuelva a contratar. Un
+    aprovisionamiento fallido ofrece **Reintentar en otra ubicación**, con
+    solo las ubicaciones con existencias para ese tamaño. Los
+    aprovisionamientos fallidos no se facturan.
+
+??? note "El aprovisionamiento falló: límite de frecuencia"
+    Hetzner aplica límites de frecuencia a la creación. Espere 5 minutos y
+    reintente.
+
+??? note "Quiero almacenamiento extra o un servicio de snapshots"
+    Fuera de alcance hoy. Use el disco local del host más
+    [destinos de copias](../backups/index.md) que apunten a almacenamiento
+    compatible con S3 o a un servidor SFTP: mismo resultado, portable entre
+    proveedores.
+
+## Véase también
+
+- [Conecte su propio VPS](connect.md) si ya tiene infraestructura.
+- [Resumen de hosts](index.md).
