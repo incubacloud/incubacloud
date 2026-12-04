@@ -753,7 +753,7 @@ msgstr "Mirando el panel"
 #. odoo-javascript
 #: code:addons/incubacloud_assistant/static/src/assistant_format.js:0
 msgid "Manager"
-msgstr "Gerente"
+msgstr "Administrador"
 
 #. module: incubacloud_assistant
 #. odoo-javascript
@@ -1255,7 +1255,7 @@ msgstr "Contaminada"
 #. odoo-python
 #: code:addons/incubacloud_assistant/models/assistant_engine.py:0
 msgid "Tell a manager of the panel."
-msgstr "Avise a un gerente del panel."
+msgstr "Avise a un administrador del panel."
 
 #. module: incubacloud_assistant
 #. odoo-python
@@ -1267,7 +1267,7 @@ msgid ""
 msgstr ""
 "El proveedor de IA respondió con otro modelo (%(answered)s) distinto del "
 "permitido (%(model)s). Su respuesta se apartó. Reintente o avise a un "
-"gerente del panel."
+"administrador del panel."
 
 #. module: incubacloud_assistant
 #. odoo-python
@@ -1310,7 +1310,7 @@ msgid ""
 "The AI provider's account has no credit left. A manager can check it on the "
 "provider's site."
 msgstr ""
-"La cuenta del proveedor de IA se ha quedado sin crédito. Un gerente puede "
+"La cuenta del proveedor de IA se ha quedado sin crédito. Un administrador puede "
 "comprobarlo en el sitio del proveedor."
 
 #. module: incubacloud_assistant
@@ -1440,7 +1440,7 @@ msgstr "El modelo predeterminado debe ser uno de los modelos permitidos."
 #. module: incubacloud_assistant
 #: model:ir.model.fields,help:incubacloud_assistant.field_cloud_settings__assistant_terms_accepted_by
 msgid "The manager who accepted them: name and login."
-msgstr "El gerente que los aceptó: nombre y login."
+msgstr "El administrador que los aceptó: nombre y login."
 
 #. module: incubacloud_assistant
 #. odoo-python
@@ -1451,7 +1451,7 @@ msgid ""
 "allow a model with a known price in Settings → Assistant."
 msgstr ""
 "El modelo %s no tiene un precio conocido y este panel tiene un límite "
-"mensual: el asistente no puede contar lo que cuesta. Un gerente puede quitar"
+"mensual: el asistente no puede contar lo que cuesta. Un administrador puede quitar"
 " el límite o permitir un modelo con precio conocido en Configuración → "
 "Asistente."
 
@@ -1648,7 +1648,7 @@ msgid ""
 "price."
 msgstr ""
 "Este modelo no tiene un precio conocido y este panel tiene un límite "
-"mensual: no se puede usar. Un gerente puede quitar el límite o permitir un "
+"mensual: no se puede usar. Un administrador puede quitar el límite o permitir un "
 "modelo con precio conocido."
 
 #. module: incubacloud_assistant
@@ -1840,7 +1840,7 @@ msgid ""
 "When a manager last switched the assistant on and ticked the box of its "
 "terms."
 msgstr ""
-"Cuándo un gerente encendió por última vez el asistente y marcó la casilla de"
+"Cuándo un administrador encendió por última vez el asistente y marcó la casilla de"
 " sus términos."
 
 #. module: incubacloud_assistant
@@ -1891,7 +1891,7 @@ msgid ""
 "month, or when a manager raises the limit."
 msgstr ""
 "Ha alcanzado su límite mensual de %(limit)s €. El asistente continúa el mes "
-"siguiente, o cuando un gerente suba el límite."
+"siguiente, o cuando un administrador suba el límite."
 
 #. module: incubacloud_assistant
 #. odoo-javascript

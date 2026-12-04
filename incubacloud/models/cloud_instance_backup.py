@@ -13,7 +13,7 @@ class CloudInstanceBackup(models.Model):
         'cloud.instance', required=True, ondelete='cascade', index=True,
     )
     kind = fields.Selection(
-        [('chain', 'Chain'), ('archive', 'Archive')],
+        [('chain', 'Chain'), ('archive', 'ZIP archive')],
         required=True, default='chain', index=True,
         help=(
             'Internal split of the two backup semantics that used to share '

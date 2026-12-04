@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-<template id="cloud_instance_logs" name="Cloud Instance Logs">&lt;!DOCTYPE html&gt;
+<template id="cloud_instance_logs" name="Cloud Instance Logs">
+<!-- The doctype comes from the controller: a doctype as the template's own
+     text makes Odoo skip the whole page when it collects translatable
+     terms, so none of the viewer's texts would reach the .po files. -->
+<t t-out="doctype"/>
 <html lang="en">
 <head>
     <meta charset="UTF-8"/>
@@ -208,7 +212,7 @@
         <div class="hdr-right">
             <button id="btn-download" class="btn" style="display: none;">⤓ Download</button>
             <button id="btn-live" class="btn btn-live-off">▶ Live</button>
-            <span class="line-count" id="line-count">0 lines</span>
+            <span class="line-count" id="line-count"></span>
         </div>
     </div>
 
@@ -217,13 +221,13 @@
     </div>
 
     <div class="footer">
-        <span id="status-text">Ready.</span>
+        <span id="status-text"></span>
         <span id="filter-info" style="display: none; color: #8a949c;"></span>
         <span id="search-hits" style="display: none;"></span>
     </div>
 
     <script type="text/javascript">
-        var odoo = <t t-out="json.dumps({'csrf_token': csrf_token, '__session_info__': session_info})"/>;
+        var odoo = <t t-out="json.dumps({'csrf_token': csrf_token, '__session_info__': session_info, 'i18n': i18n})"/>;
 
         (function () {
             var INSTANCE_ID = <t t-esc="instance_id"/>;
@@ -260,6 +264,18 @@
              * or one of the days logrotate archived on the host. */
             var LIVE = 'odoo.log';
             var archive = LIVE;
+
+            /* ── Texts ──
+             * The controller sends every text the script writes,
+             * already in the user's language; ``{name}`` marks where
+             * a value goes. */
+            function T(key, values) {
+                var text = odoo.i18n[key];
+                Object.keys(values || {}).forEach(function (name) {
+                    text = text.split('{' + name + '}').join(values[name]);
+                });
+                return text;
+            }
 
             /* ── RPC ── */
             function rpc(method, params) {
@@ -392,7 +408,7 @@
 
                 if (filtered.length === 0) {
                     emptyMsg.style.display = '';
-                    emptyMsg.textContent   = allLines.length ? 'No lines match the filter.' : 'No log output.';
+                    emptyMsg.textContent   = allLines.length ? T('no_match') : T('no_output');
                 } else {
                     emptyMsg.style.display = 'none';
                     var frag = document.createDocumentFragment();
@@ -405,13 +421,13 @@
                     terminal.appendChild(frag);
                 }
 
-                lineCountEl.textContent = (query
-                    ? filtered.length + ' / ' + allLines.length
-                    : allLines.length) + ' lines';
+                lineCountEl.textContent = query
+                    ? T('lines_filtered', { shown: filtered.length, total: allLines.length })
+                    : T('lines', { count: allLines.length });
 
                 if (query) {
                     filterInfo.style.display = '';
-                    filterInfo.textContent   = 'Filtering: "' + query + '"';
+                    filterInfo.textContent   = T('filtering', { q: query });
                 } else {
                     filterInfo.style.display = 'none';
                 }
@@ -424,22 +440,22 @@
             function fetchLogs() {
                 var svc = svcSelect.value;
                 if (!svc) return;
-                setStatus('loading', 'Loading…');
+                setStatus('loading', T('loading'));
                 fetchJson('/cloud/fetch_container_logs', {
                     instance_id: INSTANCE_ID,
                     service:     svc,
                     lines:       LINES,
                 }).then(function (result) {
-                    if (!result) { setStatus('error', 'No response.'); return; }
+                    if (!result) { setStatus('error', T('no_response')); return; }
                     if (result.ok) {
                         allLines = result.lines || [];
                         render();
                         setStatus('', svc + ' — ' + new Date().toLocaleTimeString());
                     } else {
-                        setStatus('error', result.error || 'Error.');
+                        setStatus('error', result.error || T('error'));
                     }
                 }).catch(function () {
-                    setStatus('error', 'Connection error.');
+                    setStatus('error', T('connection_error'));
                 });
             }
 
@@ -472,11 +488,11 @@
             }
 
             function archiveLabel(entry) {
-                if (entry.name === LIVE) return 'Today (live)';
+                if (entry.name === LIVE) return T('today_live');
                 var day = dayOf(entry.name);
                 var yesterday = new Date(Date.now() - 86400000)
                     .toISOString().slice(0, 10);
-                return day === yesterday ? day + ' (yesterday)' : day;
+                return day === yesterday ? T('yesterday', { day: day }) : day;
             }
 
             function showArchiveControls(show) {
@@ -514,7 +530,7 @@
                 if (!shown.length) {
                     var none = document.createElement('div');
                     none.className = 'day-empty';
-                    none.textContent = 'No day matches "' + q + '".';
+                    none.textContent = T('no_day_matches', { q: q });
                     dayMenu.appendChild(none);
                 } else {
                     shown.forEach(function (entry, i) {
@@ -529,7 +545,7 @@
                         if (hits[entry.name]) {
                             var hit = document.createElement('span');
                             hit.className = 'hits';
-                            hit.textContent = hits[entry.name] + ' hits';
+                            hit.textContent = T('hits', { count: hits[entry.name] });
                             label.appendChild(document.createTextNode(' '));
                             label.appendChild(hit);
                         }
@@ -588,7 +604,7 @@
             }
 
             function fetchArchive() {
-                setStatus('loading', 'Loading ' + archive + '…');
+                setStatus('loading', T('loading_file', { name: archive }));
                 fetchJson('/cloud/fetch_log_archive', {
                     instance_id: INSTANCE_ID,
                     name:        archive,
@@ -597,15 +613,15 @@
                      * the answer is usually a handful of lines. */
                     search:      query,
                 }).then(function (result) {
-                    if (!result) { setStatus('error', 'No response.'); return; }
+                    if (!result) { setStatus('error', T('no_response')); return; }
                     if (result.ok) {
                         allLines = result.lines || [];
                         render();
-                        setStatus('', archive + ' — last ' + allLines.length + ' matching lines');
+                        setStatus('', T('last_lines', { name: archive, count: allLines.length }));
                     } else {
-                        setStatus('error', result.error || 'Error.');
+                        setStatus('error', result.error || T('error'));
                     }
-                }).catch(function () { setStatus('error', 'Connection error.'); });
+                }).catch(function () { setStatus('error', T('connection_error')); });
             }
 
             /* ── Search every day at once ──
@@ -614,16 +630,16 @@
              * an incident does not depend on guessing its date. */
             function searchAllDays() {
                 if (!query || query.length &lt; 2) {
-                    setStatus('error', 'Type at least two characters to search all days.');
+                    setStatus('error', T('type_two'));
                     return;
                 }
-                setStatus('loading', 'Searching every day for "' + query + '"…');
+                setStatus('loading', T('searching', { q: query }));
                 fetchJson('/cloud/search_log_archives', {
                     instance_id: INSTANCE_ID,
                     term:        query,
                 }).then(function (res) {
                     if (!res || !res.ok) {
-                        setStatus('error', (res &amp;&amp; res.error) || 'Search failed.');
+                        setStatus('error', (res &amp;&amp; res.error) || T('search_failed'));
                         return;
                     }
                     hits = {};
@@ -632,22 +648,22 @@
                     if (!names.length) {
                         searchHits.style.display = 'none';
                         setStatus('', res.complete
-                            ? 'No day mentions "' + query + '".'
-                            : 'No match yet — the sweep timed out before finishing.');
+                            ? T('no_day_mentions', { q: query })
+                            : T('sweep_timed_out'));
                         return;
                     }
                     searchHits.style.display = '';
-                    searchHits.textContent = names.length + ' day(s) match "' + query
-                        + '"' + (res.complete ? '' : ' (sweep cut short)')
-                        + ' — click to open the newest';
+                    searchHits.textContent = T(
+                        res.complete ? 'days_match' : 'days_match_cut',
+                        { count: names.length, q: query });
                     searchHits.onclick = function () { selectDay(names[0]); };
-                    setStatus('', 'Matches: ' + names.map(function (n) {
-                        return (dayOf(n) || 'today') + ' (' + hits[n] + ')';
-                    }).join(', '));
+                    setStatus('', T('matches', { list: names.map(function (n) {
+                        return (dayOf(n) || T('today')) + ' (' + hits[n] + ')';
+                    }).join(', ') }));
                     /* Reopen the picker so the counts are visible on
                      * the days themselves. */
                     renderMenu('');
-                }).catch(function () { setStatus('error', 'Connection error.'); });
+                }).catch(function () { setStatus('error', T('connection_error')); });
             }
 
             dayInput.addEventListener('focus', function () { renderMenu(''); });
@@ -695,14 +711,14 @@
                 if (liveTimer) return;
                 fetchLogs();
                 liveTimer = setInterval(fetchLogs, POLL_MS);
-                btnLive.textContent = '⏸ Live';
+                btnLive.textContent = T('live_on');
                 btnLive.className   = 'btn btn-live-on';
             }
 
             function stopLive() {
                 clearInterval(liveTimer);
                 liveTimer = null;
-                btnLive.textContent = '▶ Live';
+                btnLive.textContent = T('live_off');
                 btnLive.className   = 'btn btn-live-off';
             }
 
@@ -750,6 +766,8 @@
             });
 
             /* ── Init ── */
+            lineCountEl.textContent = T('lines', { count: 0 });
+            setStatus('', T('ready'));
             if (svcSelect.options.length) {
                 loadArchives().then(fetchLogs);
             }

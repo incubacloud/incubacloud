@@ -212,6 +212,7 @@ from . import test_queue_notices
 from . import test_static_assets_present
 from . import test_owl_template_globals
 from . import test_console_pages_relay
+from . import test_log_viewer_texts
 from . import test_job_event_watchers
 from . import test_repo_branches_public
 from . import test_terminal_input_order
