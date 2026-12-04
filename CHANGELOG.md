@@ -73,6 +73,28 @@ Storage card of an instance's Overview reads these readings.
   installed apart. It reads no repository and says whether the reading
   is under 10 minutes old.
 
+- **Agents and the assistant read and measure the storage.** The MCP's
+  `get_instance_storage` (any role that reads the instance, read only,
+  its answer wrapped as untrusted data since table and module names come
+  from the customer's database) gives the Storage card's reading and
+  series; `details` adds the ten largest tables and the installed modules
+  with their repository, in pages, and `fit` the proposal of Fit to
+  installed (Consultant up). `measure_instance_storage` (Consultant up)
+  queues a reading and answers its `job_id`. The three routes
+  the catalogue left out until now are tools, and the assistant has them
+  as its own, labelled in the chat; the assistant asks the person
+  before measuring, as for any change. An agent fits the lines with
+  `update_instance`, which pass through the guard on the installed
+  modules: its refusal arrives with the modules named and `coverage`, and
+  no tool saves past it.
+- **Documentation of the storage reading and its limits.** The user guide
+  has a page, Storage and the repositories an instance needs, with the
+  card, when the panel measures, how long readings are kept (90 days
+  daily, 730 weekly), the limits of a reading (30 s a query, 5 s a lock,
+  120 s the filestore, ten tables, 5,000 modules and 512 KB) and the
+  3-day warning, each with its reason, and the guard and Fit to installed;
+  `docs/mcp.md` and `docs/api-endpoints.md` list the tools and routes.
+
 ## [1.0.242] — unreleased
 
 The name of an instance, a server and a project is one text in every
