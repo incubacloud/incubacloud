@@ -235,6 +235,8 @@ class CloudController(Controller):
             for s in (inst.compose_services or "odoo,db").split(",")
             if s.strip()
         ]
+        # The page's lang attribute, as HTML writes it (es-ES).
+        page_lang = (request.env.lang or "en_US").replace("_", "-")
         context = {
             "instance_id": instance_id,
             "instance_name": inst.name or "",
@@ -246,7 +248,7 @@ class CloudController(Controller):
             "doctype": Markup("<!DOCTYPE html>"),
             # Odoo does not translate <title>, so the text travels in.
             "logs_title": request.env._("Logs"),
-            "lang": (request.env.lang or "en_US").replace("_", "-"),
+            "lang": page_lang,
         }
         # One row per opened viewer — not per poll: the live tail
         # refreshes every 4 seconds, and a row for each would bury the
