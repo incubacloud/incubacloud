@@ -59,7 +59,7 @@ class TestOwnEmail(HttpCase):
             user['preferences_url'], self.user._cloud_preferences_url(),
         )
         self.assertIn(user['preferences_url'], (
-            '', f'/odoo/my-preferences/{self.user.id}',
+            '', f'/odoo/action-base.action_res_users_my/{self.user.id}',
         ))
 
     def test_the_address_set_in_odoo_is_the_one_served(self):
@@ -68,10 +68,10 @@ class TestOwnEmail(HttpCase):
 
     def test_the_link_opens_odoo_s_own_preferences_form(self):
         """The path is the one of the action Odoo's user menu opens."""
-        action = self.env.ref('mail.action_res_users_my_fullpage')
-        self.assertEqual(action.path, 'my-preferences')
+        action = self.env.ref('base.action_res_users_my')
+        self.assertEqual(self.env['res.users'].action_get()['id'], action.id)
         # Core's own method, whatever layer overrides it where installed.
         self.assertEqual(
             CoreResUsers._cloud_preferences_url(self.user),
-            f'/odoo/{action.path}/{self.user.id}',
+            f'/odoo/action-base.action_res_users_my/{self.user.id}',
         )

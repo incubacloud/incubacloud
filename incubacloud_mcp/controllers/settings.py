@@ -43,7 +43,8 @@ class McpSettingsController(http.Controller):
             # Where an internal user of a self-hosted panel creates an API
             # key: their own preferences form, Security tab. The action of
             # Odoo's dialog, opened by URL without the user's id, is a new
-            # user's form, which only a user administrator may create.
+            # user's form, which only a user administrator may create: the
+            # link carries their id (``_cloud_preferences_url``).
             "preferences_url": (
                 request.env.user._cloud_preferences_url() if api_keys else ""
             ),

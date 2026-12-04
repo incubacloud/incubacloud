@@ -213,8 +213,9 @@ class ResUsers(models.Model):
     def _cloud_preferences_url(self):
         """Return where this user edits their own Odoo preferences.
 
-        Odoo's full-page My Preferences form (``mail``'s
-        ``action_res_users_my_fullpage``), opened on this user: it holds
+        Odoo's My Preferences form (``base.action_res_users_my``, what
+        Odoo 18's user menu opens: 18 has no full-page one), opened on
+        this user: it holds
         the e-mail address alerts and test mails go to, which Odoo lets
         any internal user change on themselves. The panel links there
         when the address is missing. A layer whose users never reach
@@ -227,7 +228,7 @@ class ResUsers(models.Model):
         :rtype: str
         """
         self.ensure_one()
-        return f'/odoo/my-preferences/{self.id}'
+        return f'/odoo/action-base.action_res_users_my/{self.id}'
 
     def _cloud_project_muted(self, project):
         """Return True when *project* is in this user's muted list.

@@ -391,8 +391,9 @@ version the database was at.
   not say where to set it, so the relay's Send test mail was refused and
   alerts reached nobody. The address stays the Odoo user's: without one,
   a dot beside the avatar and a line in the user menu say so, and the
-  line opens Odoo's My Preferences (`/odoo/my-preferences/<uid>`) in the
-  same tab. Send test mail is not held back: the server's refusal names
+  line opens Odoo's My Preferences (`/odoo/my-preferences/<uid>`; on
+  Odoo 18, which has no full-page one, the dialog of its user menu,
+  `/odoo/action-base.action_res_users_my/<uid>`) in the same tab. Send test mail is not held back: the server's refusal names
   My Preferences, and its toast has an **Open My Preferences** button.
   `/cloud/get_config` serves the user's `email` and `preferences_url`
   (`res.users._cloud_preferences_url`). A module that extends the panel
@@ -515,8 +516,9 @@ version the database was at.
 - **Connect an agent's link to create an API key opens the user's own
   preferences.** It opened Odoo's preferences action without the user,
   which is a new user's form: anyone but a user administrator got an
-  Access Error. It now opens `/odoo/my-preferences/<uid>`, whose Security
-  tab holds the API keys.
+  Access Error. It now opens `/odoo/my-preferences/<uid>` (on Odoo 18,
+  `/odoo/action-base.action_res_users_my/<uid>`), whose Security tab
+  holds the API keys.
 - **What a backup says names the destination it went to.** A production's
   manual backup wrote *Backup created successfully in S3* in its job log
   whatever its destination; it now names the backup destination and its

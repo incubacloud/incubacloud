@@ -386,14 +386,14 @@ describe("AppHeader — the user's own e-mail address (issue #14)", () => {
     }
 
     test("a user without an address is warned, with the link to My Preferences", () => {
-        const header = standIn({ email: "", preferencesUrl: "/odoo/my-preferences/2" });
+        const header = standIn({ email: "", preferencesUrl: "/odoo/action-base.action_res_users_my/2" });
         expect(header.missingEmail).toBe(true);
-        expect(header.preferencesUrl).toBe("/odoo/my-preferences/2");
+        expect(header.preferencesUrl).toBe("/odoo/action-base.action_res_users_my/2");
         expect(header.userMenuLabel).toBe("User menu: no e-mail address");
     });
 
     test("a user with an address is not warned", () => {
-        const header = standIn({ email: "me@example.org", preferencesUrl: "/odoo/my-preferences/2" });
+        const header = standIn({ email: "me@example.org", preferencesUrl: "/odoo/action-base.action_res_users_my/2" });
         expect(header.missingEmail).toBe(false);
         expect(header.userMenuLabel).toBe("User menu");
     });

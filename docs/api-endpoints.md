@@ -32,7 +32,7 @@ Groups form a hierarchy (each implies the previous): `user` < `consultant` < `pr
 | Path | Gate | Description |
 |---|---|---|
 | `/cloud/ping` | none | Liveness check, returns `{response: "pong"}`. |
-| `/cloud/get_config` | none | Feature flags, permissions and global settings for the SPA, and the signed-in `user`: name, login, avatar, `email` (empty when the user has none) and `preferences_url`, where they set it (Odoo's My Preferences, `/odoo/my-preferences/<uid>`; empty where a module that extends the panel keeps its users out of the Odoo backend). |
+| `/cloud/get_config` | none | Feature flags, permissions and global settings for the SPA, and the signed-in `user`: name, login, avatar, `email` (empty when the user has none) and `preferences_url`, where they set it (Odoo's My Preferences, `/odoo/action-base.action_res_users_my/<uid>` on Odoo 18; empty where a module that extends the panel keeps its users out of the Odoo backend). |
 | `/cloud/get_dashboard` | record rules | Counts (hosts, projects, instances), active alerts, recent jobs. |
 | `/cloud/get_langs` | none | Available Odoo language codes and names. |
 | `/cloud/get_odoo_versions` | none | Offered Odoo versions the panel's template pin can render, with each one's PostgreSQL range; the last is a new project's default. |

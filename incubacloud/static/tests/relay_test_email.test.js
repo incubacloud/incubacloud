@@ -4,7 +4,7 @@ import { browser } from "@web/core/browser/browser";
 import { rpc } from "@web/core/network/rpc";
 import { InstanceDetail } from "@incubacloud/components/instance_detail/instance_detail";
 
-const PREFS = "/odoo/my-preferences/2";
+const PREFS = "/odoo/action-base.action_res_users_my/2";
 const REFUSAL = "Your user has no e-mail address to send the test to. "
     + "Add one under My Preferences, in Odoo.";
 
