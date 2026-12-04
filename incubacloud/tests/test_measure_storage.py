@@ -539,6 +539,42 @@ class TestTheMeasureStorageExecutor(_QueueCase):
         self._finish(later, _stdout())
         self.assertTrue(Storage.search([("instance_id", "=", self.inst.id)]))
 
+    def _readings_queued(self):
+        """The readings of the instance that have not ended."""
+        return self.env["cloud.job"].sudo().search([
+            ("instance_id", "=", self.inst.id),
+            ("job_type_id.code", "=", "measure_storage"),
+            ("state", "in", self.env["cloud.job"]._active_states),
+        ])
+
+    def test_a_dropped_reading_queues_another(self):
+        """Without it the modules would stay unlisted until the next cron."""
+        job = self._enqueue("measure_storage")
+        executor = self._executor(job)
+        executor._read_since = fields.Datetime.now() - timedelta(minutes=2)
+        self.inst.storage_forgotten_at = fields.Datetime.now() - timedelta(minutes=1)
+        before = self._readings_queued() - job
+        self._finish(executor, _stdout())
+        self.assertEqual(len(self._readings_queued() - job - before), 1)
+
+    def test_a_dropped_reading_of_a_stopped_instance_queues_none(self):
+        self.inst.write({"running": False})
+        job = self._enqueue("measure_storage")
+        executor = self._executor(job)
+        executor._read_since = fields.Datetime.now() - timedelta(minutes=2)
+        self.inst.storage_forgotten_at = fields.Datetime.now() - timedelta(minutes=1)
+        before = self._readings_queued() - job
+        self._finish(executor, _stdout())
+        self.assertEqual(self._readings_queued() - job, before)
+
+    def test_a_reading_stored_queues_no_other(self):
+        job = self._enqueue("measure_storage")
+        executor = self._executor(job)
+        executor._read_since = fields.Datetime.now()
+        before = self._readings_queued() - job
+        self._finish(executor, _stdout())
+        self.assertEqual(self._readings_queued() - job, before)
+
     def test_a_refused_reading_stores_nothing_and_keeps_the_log(self):
         job = self._enqueue("measure_storage")
         executor = self._executor(job)

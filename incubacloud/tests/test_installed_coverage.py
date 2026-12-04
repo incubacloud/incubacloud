@@ -495,8 +495,7 @@ class TestTheInstanceChecksItsLines(_CoverageCase):
             "fail. Uninstall them in Odoo first, or keep them in their "
             "repository. If you moved them to a repository this instance "
             "already lists with all its modules, rebuild it first and read "
-            "the modules again, or name them in that repository's list. "
-            "Installed modules read 3 hours ago.",
+            "the modules again. Installed modules read 3 hours ago.",
         )
 
     def test_with_no_line_of_all_left_the_refusal_does_not_speak_of_one(self):
