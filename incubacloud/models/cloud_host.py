@@ -3066,8 +3066,8 @@ class CloudHost(models.Model):
     # recreates the proxy (and pulls the new image).
     _TRAEFIK_IMAGE_MIGRATIONS = [
         ("traefik:2.5", "traefik:v2.11"),
-        # 4-dec-2026: v2.11.42 and earlier let a path without its leading
-        # ``/`` past the routers matched by path and their middlewares
+        # 4-dec-2026: up to v2.11.56 a path without its leading ``/``
+        # gets past the routers matched by path and their middlewares
         # (GHSA-f52w-8j3h-j724, fixed in v2.11.57). Image index digest
         # from Docker Hub.
         (
@@ -3376,7 +3376,7 @@ class CloudHost(models.Model):
         return re.sub(
             r"^(?P<lead>[ \t]*image:[ \t]*)(?P<q>[\"']?)"
             + re.escape(old_ref)
-            + r"(?P=q)(?P<tail>[ \t]*(?:#.*)?)$",
+            + r"(?P=q)(?P<tail>[ \t]*(?:#.*)?\r?)$",
             lambda m: f"{m['lead']}{m['q']}{new_ref}{m['q']}{m['tail']}",
             inverseproxy_yaml,
             flags=re.MULTILINE,
