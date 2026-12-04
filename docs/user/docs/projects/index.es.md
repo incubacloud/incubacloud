@@ -1,9 +1,12 @@
-# Proyectos
+---
+translates: c3128a7b24ae
+---
+# Proyectos { #projects }
 
 Un **proyecto** agrupa todo lo que pertenece a un cliente o a un producto: sus
 instancias, sus repositorios, sus entornos.
 
-## Conceptos
+## Conceptos { #concepts }
 
 - **Proyecto**: contenedor de nivel superior. Pertenece a su cuenta.
 - **Entorno**: producción o staging. Cada proyecto tiene una producción y
@@ -23,7 +26,7 @@ instancias, sus repositorios, sus entornos.
     («On-premise») de Odoo S.A. Vea
     [Software de terceros](../reference/third-party.md#odoo-enterprise).
 
-## Repositorios
+## Repositorios { #repositories }
 
 Los repositorios de un proyecto son repositorios de **GitHub**, escritos
 `https://github.com/<propietario>/<repo>`; otras formas de escribir una
@@ -31,7 +34,7 @@ dirección de GitHub se reescriben a esta, y cualquier otro host se rechaza. La
 lista del proyecto se copia a cada instancia creada en él; la lista propia de
 una instancia es la que usan sus despliegues.
 
-### Repositorios privados
+### Repositorios privados { #private-repositories }
 
 El panel lee un repositorio privado con credenciales de **Configuración →
 GitHub**: la **GitHub App** o un **Personal Access Token**, que además llega a
@@ -51,7 +54,7 @@ necesitan la **Reconstrucción automática al hacer push** y las
 y solo en un panel al que GitHub pueda llegar desde internet. Un token da
 acceso, con despliegues y reconstrucciones manuales.
 
-### Qué módulos aporta un repositorio
+### Qué módulos aporta un repositorio { #which-modules-a-repository-brings }
 
 Cada fila de repositorio tiene **Módulos** y **Excluir**:
 
@@ -80,7 +83,7 @@ Dos repositorios que aportan un módulo con el mismo nombre detienen el
 despliegue con una alerta de conflicto; **Excluir** en uno de ellos es la
 salida habitual.
 
-### Congelar un repositorio
+### Congelar un repositorio { #freezing-a-repository }
 
 **Congelar** (el candado de una fila de repositorio, o **Congelar todos**)
 fija el repositorio al commit al que apunta su rama en ese momento:
@@ -92,7 +95,7 @@ fija el repositorio al commit al que apunta su rama en ese momento:
 
 Descongele para volver a seguir la rama.
 
-### Paquetes de Python y del sistema
+### Paquetes de Python y del sistema { #python-and-system-packages }
 
 - El propio **`requirements.txt`** de un repositorio se lee en cada despliegue
   y reconstrucción (salvo en repositorios congelados), y lo que lista se
@@ -107,14 +110,14 @@ Un paquete listado en un `requirements.txt` y en la pestaña Dependencias con
 versiones distintas detiene la construcción con una alerta de conflicto de
 dependencias: ábrala y elija cuál gana.
 
-## Tareas habituales
+## Tareas habituales { #common-tasks }
 
 - [Cree su primer proyecto](../getting-started/first-project.md)
 - Añadir un repositorio a un proyecto existente (Detalle del proyecto → Configuración → Repositorio)
 - Promover un staging a producción (use el flujo de reconstrucción con la misma URL de repositorio)
 - Transferir un proyecto entre miembros del equipo (Detalle del proyecto → Configuración → Propietario)
 
-## Véase también
+## Véase también { #see-also }
 
 - [Instancias](../instances/index.md): lo que vive dentro de un proyecto.
 - [Copias de seguridad](../backups/index.md): configuración por proyecto o por instancia.

@@ -1,4 +1,7 @@
-# Registros de seguridad
+---
+translates: adafb4873fe2
+---
+# Registros de seguridad { #security-logs }
 
 Cada servidor que gestiona su panel puede enviar sus registros de seguridad a
 la central de métricas: quién inició sesión por SSH, quién usó `sudo`, qué
@@ -7,7 +10,7 @@ qué direcciones fallaron al iniciar sesión en sus instancias de Odoo. El panel
 los lee de vuelta para mostrarlos en la vista **Métricas → Seguridad** del
 servidor y para lanzar [alertas de seguridad](../reference/security-alerts.md).
 
-## Activarlos y desactivarlos
+## Activarlos y desactivarlos { #turning-them-on-and-off }
 
 **Enviar registros de seguridad**, en la pestaña **Conexión** del servidor, es
 el interruptor, uno por servidor. Está activado por defecto y necesita la
@@ -26,7 +29,7 @@ que lo haga sus servidores no envían ninguno. En el servicio alojado empiezan
 cuando entra en vigor la versión de los Términos del servicio que los
 describe.
 
-## Qué sale del servidor
+## Qué sale del servidor { #what-leaves-the-server }
 
 | Origen | Qué se envía | Qué no |
 | --- | --- | --- |
@@ -54,7 +57,7 @@ Algunos límites:
   `/var/log/journal`) no envía líneas de SSH ni de `sudo`; la instalación de
   los agentes lo dice.
 
-## Dónde se guardan y cuánto tiempo
+## Dónde se guardan y cuánto tiempo { #where-they-are-kept-and-for-how-long }
 
 En la central de métricas, en su almacén de registros, bajo la cuenta de su
 panel. Cada línea se **elimina automáticamente 90 días después de registrarse**;
@@ -66,7 +69,7 @@ El servidor escribe con una credencial que solo puede escribir: puede añadir
 líneas, no leerlas ni eliminarlas, y no puede leer los registros ni las
 métricas de sus otros servidores.
 
-## Quién ve qué
+## Quién ve qué { #who-sees-what }
 
 | Quién | Qué |
 | --- | --- |
@@ -86,7 +89,7 @@ los miembros de su proyecto. El texto llega tal cual a todos los canales que
 los lectores hayan configurado (correo, Telegram, un webhook). Una dirección
 de esa lista puede ser un usuario suyo que olvidó su contraseña.
 
-## El país de una dirección
+## El país de una dirección { #the-country-of-an-address }
 
 El panel averigua el país por sí mismo, a partir de una base de datos del
 panel: la base GeoIP del propio Odoo cuando el servidor en que se ejecuta tiene
@@ -97,7 +100,7 @@ alerta lo lleva. Cuando procede de DB-IP, la vista lo dice. El ajuste del
 panel `security_geoip` (*Mostrar el país de las direcciones*) desactiva tanto
 la consulta como la descarga.
 
-## La vista Seguridad
+## La vista Seguridad { #the-security-view }
 
 Abra el servidor y después **Métricas → Seguridad**.
 
@@ -129,7 +132,7 @@ Las tablas cuentan las últimas 5 000 líneas de su ventana y lo dicen cuando
 había más. La vista dice *Este servidor no envía sus registros de seguridad*
 cuando su interruptor está desactivado.
 
-## Claves conocidas {#known-keys}
+## Claves conocidas { #known-keys }
 
 Si inicia sesión en un servidor por SSH con una clave propia, cada inicio de
 sesión lanza la alerta crítica `security_ssh_login_foreign`. Añada esa clave a
@@ -165,7 +168,7 @@ su propia lista.
 - Un Desarrollador ve la lista sin sus direcciones, y no puede cambiarla. Los
   agentes y las claves de API no pueden añadir ni quitar claves.
 
-## Lo que los registros no pueden demostrar
+## Lo que los registros no pueden demostrar { #what-the-logs-cannot-prove }
 
 - **No se puede confiar en un servidor en el que pierde root, ni en lo que
   envía.** Su credencial escribe para toda su cuenta, así que quien sea root
@@ -190,7 +193,7 @@ su propia lista.
 - **Las direcciones que fail2ban nunca bloquea** (las del propio panel y los
   proxies en que confía el servidor) siguen contándose.
 
-## Véase también
+## Véase también { #see-also }
 
 - [Alertas de seguridad](../reference/security-alerts.md): qué significa cada
   una y qué hacer.

@@ -1,4 +1,7 @@
-# Cree su primer proyecto
+---
+translates: bd2f240cd1c8
+---
+# Cree su primer proyecto { #create-your-first-project }
 
 Un proyecto agrupa todo lo que pertenece a un cliente o a un producto: sus
 instancias, sus repositorios, sus entornos. Todo despliegue de Odoo en
@@ -9,18 +12,18 @@ IncubaCloud vive bajo un proyecto.
     facturación por cliente y la promoción entre entornos (staging →
     producción). También delimitan qué puede ver cada miembro del equipo.
 
-## 1. Abra el panel
+## 1. Abra el panel { #1-open-the-dashboard }
 
 Desde `/cloud`, pulse **Nuevo proyecto** arriba a la derecha. Se desliza un
 panel lateral con el formulario del proyecto.
 
-## 2. Rellene lo básico
+## 2. Rellene lo básico { #2-fill-in-the-basics }
 
 - **Nombre**: el nombre de su cliente o del producto. Aparece en listados y
   migas de pan.
 - **Descripción** (opcional): una nota breve para su equipo.
 
-## 3. Conecte un repositorio Git (opcional, recomendado)
+## 3. Conecte un repositorio Git (opcional, recomendado) { #3-connect-a-git-repository-optional-recommended }
 
 Pegue una URL HTTPS o SSH. Detectamos automáticamente la estructura del
 proyecto:
@@ -42,7 +45,7 @@ Si aún no tiene repositorio, omita este paso. Podrá añadirlo más tarde desde
     (`https://<token>@github.com/su-org/su-repo.git`) se rechaza: las
     credenciales nunca viajan en la URL.
 
-## 4. Elija un destino de copias
+## 4. Elija un destino de copias { #4-pick-a-backup-destination }
 
 El **Destino de copias** se aplica a toda instancia de producción del
 proyecto, salvo que una instancia fije el suyo. Una instancia de producción no
@@ -53,14 +56,14 @@ para el recorrido completo, y
 [Antes de crear la primera instancia](../instances/index.md) para lo que
 necesita el primer despliegue.
 
-## 5. Guarde
+## 5. Guarde { #5-save }
 
 Llega a la página de detalle del proyecto. La barra lateral lista los entornos
 (ninguno todavía) y un botón le invita a desplegar la primera instancia.
 
 [:octicons-arrow-right-24: Siguiente: despliegue su primera instancia](first-deploy.md)
 
-## Entornos
+## Entornos { #environments }
 
 Cada proyecto admite:
 
@@ -74,13 +77,13 @@ Cada proyecto admite:
 Puede clonar los datos de producción a una instancia de staging en cualquier
 momento (vea [Copias de seguridad → Restaurar](../backups/restore.md)).
 
-## Compruebe que funcionó
+## Compruebe que funcionó { #verify-it-worked }
 
 - [x] El nuevo proyecto aparece en la lista de su panel `/cloud`.
 - [x] Al abrirlo se ven la barra lateral y una llamada a `Desplegar instancia`.
 - [x] Si conectó un repositorio, el detalle del proyecto muestra la estructura detectada.
 
-## Resolución de problemas
+## Resolución de problemas { #troubleshooting }
 
 ??? note "La conexión al repositorio dice \"unable to authenticate\""
     Compruebe primero que la URL funciona desde su terminal:

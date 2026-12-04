@@ -1,4 +1,7 @@
-# Cree su cuenta
+---
+translates: 0ab77808f037
+---
+# Cree su cuenta { #create-your-account }
 
 !!! info "IncubaCloud SaaS"
     Esta página se aplica al servicio alojado en incubacloud.io. En un panel
@@ -8,7 +11,7 @@
 Esta guía le acompaña en el registro, la elección de un plan, el pago (si
 procede) y la llegada a su propio plano de control de IncubaCloud.
 
-## 1. Elija un plan
+## 1. Elija un plan { #1-pick-a-plan }
 
 Abra [la página de precios](https://www.incubacloud.io/pricing) y pulse el
 botón del plan que se ajuste a su etapa. Hay cinco:
@@ -40,7 +43,7 @@ no exige tarjeta.
     de cada paso: vea
     [Facturación](../billing/index.md#an-unused-free-control-plane).
 
-## 2. Elija su subdominio e inicie sesión
+## 2. Elija su subdominio e inicie sesión { #2-choose-your-subdomain-and-sign-in }
 
 Escriba el subdominio que quiere para su plano de control (por ejemplo `acme`
 → `acme.incubacloud.io`) y continúe con uno de los proveedores de identidad
@@ -52,7 +55,7 @@ Reglas del subdominio: de 3 a 63 caracteres, letras, dígitos y guiones (una
 etiqueta DNS). Los nombres reservados (`www`, `api`, `admin`, …) no están
 disponibles.
 
-## 3. Complete el pago (solo planes de pago)
+## 3. Complete el pago (solo planes de pago) { #3-complete-payment-paid-plans-only }
 
 Usamos [Stripe](https://stripe.com); el pago es con tarjeta, guardada para la
 suscripción recurrente. La plataforma aprovisiona su plano de control en
@@ -63,7 +66,7 @@ Las facturas se generan automáticamente y están disponibles en
 `Mi cuenta → Facturas` en incubacloud.io. Cumplen con el IVA para clientes de
 la UE.
 
-## 4. Abra su plano de control
+## 4. Abra su plano de control { #4-open-your-control-plane }
 
 Cuando termina el aprovisionamiento, tiene su propio IncubaCloud en
 `https://<su-subdominio>.incubacloud.io`. Inicie sesión con la misma cuenta
@@ -74,13 +77,13 @@ Su panel de control en `/cloud` está vacío. Es lo esperado.
 
 [:octicons-arrow-right-24: Siguiente: cree su primer proyecto](first-project.md)
 
-## Compruebe que funcionó
+## Compruebe que funcionó { #verify-it-worked }
 
 - [x] `https://<su-subdominio>.incubacloud.io` carga y puede iniciar sesión.
 - [x] El panel de control en `/cloud` se abre sin errores.
 - [x] `Mi cuenta` en incubacloud.io muestra su plan (y, en los planes de pago, la suscripción).
 
-## Resolución de problemas
+## Resolución de problemas { #troubleshooting }
 
 ??? note "El subdominio que quiero está ocupado o rechazado"
     Las etiquetas deben tener de 3 a 63 caracteres y ser únicas; algunos

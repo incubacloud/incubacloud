@@ -1,4 +1,7 @@
-# Memoria y recursos
+---
+translates: d2a90a8f72fa
+---
+# Memoria y recursos { #memory-and-resources }
 
 **Detalle de la instancia → Más → Recursos** fija cuánta memoria y CPU puede
 usar cada contenedor de la instancia: Odoo, la base de datos, las copias de
@@ -6,7 +9,7 @@ seguridad y el relé de correo. Cuando un contenedor alcanza su límite de
 memoria, el sistema mata un proceso, por lo que el panel dimensiona también
 Odoo y PostgreSQL para mantenerse dentro de esos límites.
 
-## Lo que el panel configura por usted
+## Lo que el panel configura por usted { #what-the-panel-sets-for-you }
 
 Cuando despliega o reconstruye una instancia, el panel deriva estos ajustes a
 partir de sus límites de memoria:
@@ -40,14 +43,14 @@ informes PDF se ejecutan dentro del límite duro. Los ajustes de PostgreSQL
 sustituyen un `work_mem` de 512 MB, que permitía que una sola consulta grande
 tomara más memoria de la que tiene el contenedor de la base de datos.
 
-## Cuándo se aplica
+## Cuándo se aplica { #when-it-applies }
 
 En el siguiente **Desplegar** o **Reconstruir**. Guardar un nuevo límite de
 memoria no cambia nada en el servidor hasta entonces. La reconstrucción
 reinicia Odoo, y la base de datos también cuando cambian sus ajustes: unos
 segundos, tras los cuales Odoo se reconecta solo.
 
-## Usar sus propios valores
+## Usar sus propios valores { #using-your-own-values }
 
 - **Odoo:** escriba `limit_memory_soft` o `limit_memory_hard`, en bytes, en
   **Detalle de la instancia → Configuración de Odoo**. Si hay alguno de los
@@ -61,7 +64,7 @@ segundos, tras los cuales Odoo se reconecta solo.
   la base de datos y no los ajustes de su servidor: vuelva a fijarlo allí.
   `ALTER SYSTEM RESET work_mem;` vuelve al valor del panel.
 
-## Alertas de memoria
+## Alertas de memoria { #alerts-about-memory }
 
 - **Memoria alta:** el contenedor de Odoo por encima del 95 % de su límite
   durante 30 minutos.

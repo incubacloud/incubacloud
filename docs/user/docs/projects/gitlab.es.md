@@ -1,10 +1,13 @@
-# Repositorios en GitLab
+---
+translates: 7343e8b63d46
+---
+# Repositorios en GitLab { #repositories-on-gitlab }
 
 Un proyecto puede desplegar y reconstruir desde repositorios de GitLab, en
 gitlab.com o en un servidor GitLab propio, solos o mezclados con repositorios
 de GitHub en el mismo proyecto.
 
-## Añada el servidor
+## Añada el servidor { #add-the-server }
 
 **Configuración → Proveedores Git → Añadir un servidor GitLab.**
 
@@ -35,7 +38,7 @@ cosas y dice qué falló en cada una:
 El panel tiene que llegar al servidor GitLab por la red. Un panel limitado a
 direcciones públicas rechaza un servidor con una privada.
 
-## Qué token
+## Qué token { #which-token }
 
 | Qué hace el panel | Permiso | Tipos de token |
 |---|---|---|
@@ -55,7 +58,7 @@ direcciones públicas rechaza un servidor con una privada.
 - En gitlab.com Free no hay tokens de proyecto ni de grupo: use un deploy
   token, o un token personal de un usuario bot.
 
-## URL de repositorios
+## URL de repositorios { #repository-urls }
 
 Escriba la dirección del repositorio en la lista de repositorios del proyecto
 o de la instancia, como `https://gitlab.com/acme/addons`,
@@ -68,7 +71,7 @@ Una dirección de un servidor que no está en Configuración → Proveedores Git
 rechaza, nombrando el servidor. Importar una instancia desde un host deja
 fuera esos repositorios y los lista: añada el servidor e importe de nuevo.
 
-## Odoo 8.0 a 10.0
+## Odoo 8.0 a 10.0 { #odoo-80-to-100 }
 
 Las imágenes de estas series llevan un git demasiado antiguo para confiarle un
 token. Para ellas, el panel descarga todos los repositorios de la instancia
@@ -76,7 +79,7 @@ antes de la construcción, con un git propio, y el git de la imagen no toca
 ninguno: ningún token llega a la imagen. Un repositorio cuya dirección
 redirige (un proyecto movido) falla: corrija su dirección.
 
-## Reconstruir al hacer push: webhooks
+## Reconstruir al hacer push: webhooks { #rebuild-on-push-webhooks }
 
 Un repositorio de GitLab reconstruye sus instancias en cada push mediante un
 webhook del panel. Tras guardar las líneas de GitLab, el editor de
@@ -115,7 +118,7 @@ construcción.
 Los webhooks que llegan mientras el panel está parado (los de GitLab y los de
 GitHub) se pierden: reconstruya a mano tras un push.
 
-## Vistas previas de merge requests
+## Vistas previas de merge requests { #merge-request-previews }
 
 Con **Instancias de vista previa para pull requests y merge requests**
 activado en los ajustes del proyecto, un merge request recibe una vista previa
@@ -150,7 +153,7 @@ webhook del repositorio, con **Merge request events**.
   dice por qué y la instancia de producción una alerta. Corrija la causa y
   cierre y reabra después el merge request.
 
-## Lo que el panel no hace con GitLab
+## Lo que el panel no hace con GitLab { #what-the-panel-does-not-do-with-gitlab }
 
 - Importar un proyecto desde Odoo.sh lee solo GitHub: Odoo.sh trabaja con
   GitHub.

@@ -1,4 +1,7 @@
-# Contrate un VPS a través de la plataforma
+---
+translates: 09915de1c0d0
+---
+# Contrate un VPS a través de la plataforma { #order-a-vps-through-the-platform }
 
 !!! info "IncubaCloud SaaS: planes de pago"
     La contratación de VPS bajo demanda está disponible en el servicio
@@ -10,7 +13,7 @@ Contrate un VPS de Hetzner Cloud sin salir de IncubaCloud. La plataforma crea
 el servidor, bloquea SSH solo para la plataforma, instala Docker y el proxy, y
 lo registra como un host listo para recibir instancias.
 
-## Precios
+## Precios { #pricing }
 
 El uso del VPS se factura **por horas con un tope mensual**: en un mes natural
 nunca paga más que el precio mensual que muestra el catálogo cuando lo contrata,
@@ -25,13 +28,13 @@ Un VPS contratado no usa el cupo de hosts de su plan, que cuenta los
 servidores que conecta usted mismo, así que nunca añade un host extra (vea
 [Facturación → Extras](../billing/index.md#extras)).
 
-## Paso a paso
+## Paso a paso { #walkthrough }
 
-### 1. Abra su panel de Hosts
+### 1. Abra su panel de Hosts { #1-open-your-hosts-dashboard }
 
 En su plano de control, vaya a `/cloud/hosts` y pulse **Contratar VPS**.
 
-### 2. Elija proveedor, ubicación y tamaño
+### 2. Elija proveedor, ubicación y tamaño { #2-pick-provider-location-and-size }
 
 El formulario sigue ese orden. Primero el proveedor, con Hetzner elegido por
 defecto; cámbielo si aparece otro. Las ubicaciones y los tamaños son entonces
@@ -52,13 +55,13 @@ barato recomendado para ellas; uno menor lo dice bajo la lista. La cifra sigue
 la fórmula del propio Odoo, explicada en
 [De cero a Odoo](../getting-started/zero-to-odoo.md#2-choose-the-server).
 
-### 3. Elija el nombre de host
+### 3. Elija el nombre de host { #3-choose-the-hostname }
 
 Si la plataforma gestiona su DNS, el host nuevo recibe automáticamente un
 nombre como `vps1.<su-subdominio>.incubacloud.io`. Más adelante puede apuntar
 su propio DNS a él para dominios propios.
 
-### 4. Confirme
+### 4. Confirme { #4-confirm }
 
 Si el panel aún no tiene destino de copias, **Configurar el almacenamiento
 gestionado de copias a continuación** está marcado bajo el tamaño: una
@@ -83,13 +86,13 @@ despliegues.
 **Monitorización.** El servidor envía sus métricas a la plataforma por el
 puerto 9443. Si restringe su tráfico saliente, permita ese puerto.
 
-## Cancelación
+## Cancelación { #cancellation }
 
 Abra el host y elimínelo o libérelo desde las acciones del host. La
 facturación se detiene con el contador horario; la factura de la suscripción
 refleja solo las horas usadas (nunca más que el tope mensual).
 
-## Resolución de problemas
+## Resolución de problemas { #troubleshooting }
 
 ??? note "El pedido se rechaza en mi plan"
     El plan Free no puede contratar VPS bajo demanda. Pase a un plan de pago o
@@ -116,7 +119,7 @@ refleja solo las horas usadas (nunca más que el tope mensual).
     compatible con S3 o a un servidor SFTP: mismo resultado, portable entre
     proveedores.
 
-## Véase también
+## Véase también { #see-also }
 
 - [Conecte su propio VPS](connect.md) si ya tiene infraestructura.
 - [Resumen de hosts](index.md).

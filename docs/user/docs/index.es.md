@@ -1,4 +1,7 @@
-# Documentación de IncubaCloud
+---
+translates: 4fb069c09bd2
+---
+# Documentación de IncubaCloud { #incubacloud-documentation }
 
 **IncubaCloud** es un PaaS para Odoo: le da un plano de control para desplegar,
 operar y facturar instancias de Odoo multi-tenant en su propia infraestructura
@@ -20,7 +23,7 @@ está aquí.
     ambos casos. Las páginas y secciones que solo existen en el servicio
     alojado llevan una admonición *IncubaCloud SaaS* como esta.
 
-## Por dónde empezar
+## Por dónde empezar { #where-to-start }
 
 <div class="grid cards" markdown>
 
@@ -58,7 +61,7 @@ está aquí.
 
 </div>
 
-## Código fuente
+## Código fuente { #source-code }
 
 El código está en GitHub, gratuito para instalar y usar:
 [github.com/incubacloud/incubacloud](https://github.com/incubacloud/incubacloud).
@@ -66,7 +69,7 @@ Para instalar el panel en su propio Odoo: [INSTALL.md](https://github.com/incuba
 Este sitio se construye a partir de [`docs/user/`](https://github.com/incubacloud/incubacloud/tree/19.0/docs/user)
 en el mismo repositorio.
 
-## ¿Necesita ayuda?
+## ¿Necesita ayuda? { #need-help }
 
 La forma más rápida de contactar con nosotros es el [formulario de contacto](https://www.incubacloud.io/contactus).
 Para informar de errores y proponer funciones, abra una incidencia en

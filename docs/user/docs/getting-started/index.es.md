@@ -1,4 +1,7 @@
-# Primeros pasos
+---
+translates: 6f6ad3c7d934
+---
+# Primeros pasos { #get-started }
 
 !!! tip "¿Nunca ha configurado un servidor ni un dominio?"
     [De cero a Odoo en producción](zero-to-odoo.md) avanza paso a paso, desde
@@ -16,7 +19,7 @@ Tres guías breves que le llevan de cero a una instancia de Odoo en marcha:
 
 Cada paso es independiente: si ya tiene cuenta, pase directamente al paso 2.
 
-## La lista de primeros pasos
+## La lista de primeros pasos { #the-first-steps-list }
 
 Mientras su panel aún no tenga lo necesario para ejecutar Odoo, **Proyectos**,
 su página de inicio, muestra **Primeros pasos**: conseguir un servidor,
@@ -41,7 +44,7 @@ Cuando todos los pasos están hechos, la lista desaparece para siempre. Un
 panel que ya tenía su primer despliegue cuando llegó la lista no la muestra
 para los pasos opcionales; aun así puede abrirla desde el menú bajo su nombre.
 
-## Lo que necesitará
+## Lo que necesitará { #what-youll-need }
 
 - Una cuenta de uno de los proveedores de identidad que aparecen en la página
   de alta, como GitHub, para iniciar sesión (SaaS alojado).
@@ -50,7 +53,7 @@ para los pasos opcionales; aun así puede abrirla desde el menú bajo su nombre.
 - Opcionalmente, un VPS que ya tenga (o [contratar uno a través de la plataforma](../hosts/hire.md)
   con un plan de pago).
 
-## Después de los primeros pasos
+## Después de los primeros pasos { #after-get-started }
 
 La mayoría de los usuarios continúan con:
 

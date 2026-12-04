@@ -1,4 +1,7 @@
-# De cero a Odoo en producción
+---
+translates: 770c0bf4a5f9
+---
+# De cero a Odoo en producción { #from-zero-to-odoo-in-production }
 
 Esta guía es para usted si quiere tener el Odoo de su empresa en internet, con
 su propio nombre, y nunca ha configurado un servidor, un dominio ni una cuenta
@@ -9,7 +12,7 @@ Las demás guías de **Primeros pasos** van más rápido y dan por sabidas estas
 cosas. Si ya tiene un servidor y un dominio, empiece por
 [Cree su primer proyecto](first-project.md).
 
-## Con qué terminará
+## Con qué terminará { #what-you-will-end-with }
 
 - **Un Odoo en producción**: la copia de Odoo en la que trabaja su empresa.
 - **Su dirección**: al principio un nombre bajo el dominio del propio panel y,
@@ -21,7 +24,7 @@ cosas. Si ya tiene un servidor y un dominio, empiece por
 Cuente con una hora, casi toda de espera: a que se cree el servidor, al primer
 despliegue y a que un cambio de DNS se vea en todas partes.
 
-## Términos que encontrará
+## Términos que encontrará { #words-you-will-meet }
 
 | Término | Qué es |
 |---|---|
@@ -33,7 +36,7 @@ despliegue y a que un cambio de DNS se vea en todas partes.
 | **Instancia** | Un Odoo en ejecución. **Producción** es la que usa su empresa; un **staging** es una copia para probar cosas sin riesgo. |
 | **Servidor SMTP** | El servicio que entrega el correo que envía Odoo. Su proveedor de correo tiene uno. |
 
-## 1. Consiga su panel
+## 1. Consiga su panel { #1-get-your-panel }
 
 !!! info "IncubaCloud SaaS"
     [Cree su cuenta](signup.md) en incubacloud.io y elija un plan de pago:
@@ -45,7 +48,7 @@ En un panel que instale usted mismo, siga
 [INSTALL.md](https://github.com/incubacloud/incubacloud/blob/19.0/INSTALL.md)
 y abra `/cloud`.
 
-## 2. Elija el servidor
+## 2. Elija el servidor { #2-choose-the-server }
 
 El tamaño del servidor depende de cuántas personas usarán Odoo al mismo
 tiempo. La [guía de despliegue](https://www.odoo.com/documentation/19.0/administration/on_premise/deploy.html#worker-number-calculation)
@@ -96,7 +99,7 @@ Con un servidor propio, alquile uno con Ubuntu 22.04 o posterior en cualquier
 proveedor, del tamaño indicado, y siga [Conecte su propio VPS](../hosts/connect.md).
 Necesita un registro DNS antes del primer despliegue: el paso 6 explica cómo.
 
-## 3. Configure las copias de seguridad
+## 3. Configure las copias de seguridad { #3-set-up-the-backups }
 
 Una instancia de producción no se despliega sin un destino de copias: las
 copias de los datos de su empresa tienen que tener adónde ir antes de que haya
@@ -126,14 +129,14 @@ escríbala al crearlo. Si la cambia más adelante, no se vuelve a cifrar nada:
 las copias hechas antes siguen necesitando la frase de paso con la que se
 hicieron.
 
-## 4. Cree el proyecto
+## 4. Cree el proyecto { #4-create-the-project }
 
 Un proyecto contiene el Odoo de su empresa: su producción y sus stagings. En
 **Proyectos**, pulse **Nuevo proyecto**, póngale un nombre y guarde. No
 necesita un repositorio Git: sin él, Odoo viene con los módulos que elija del
 catálogo. Vea [Cree su primer proyecto](first-project.md).
 
-## 5. Despliegue Odoo
+## 5. Despliegue Odoo { #5-deploy-odoo }
 
 1. En el menú lateral del proyecto, pulse **+** junto a **Producción**.
 2. Dé un nombre a la instancia, elija como host el servidor del paso 2 y
@@ -154,7 +157,7 @@ atienden a unos 12 usuarios a la vez. Por encima, súbalos: en la pestaña
 `workers` (regla práctica de Odoo: dos por cada CPU, más uno). Se aplican en el
 siguiente **Desplegar**. Vea [Memoria y recursos](../instances/resources.md).
 
-## 6. Su propio dominio
+## 6. Su propio dominio { #6-your-own-domain }
 
 Puede trabajar con la dirección que el panel dio a la instancia. Para usar la
 suya, por ejemplo `erp.example.com`:
@@ -191,7 +194,7 @@ suya, por ejemplo `erp.example.com`:
 Más opciones, como certificados que ya tenga, en
 [Dominios y certificados propios](../instances/index.md#custom-domains-and-certificates).
 
-## 7. Correo que sale de Odoo
+## 7. Correo que sale de Odoo { #7-mail-that-leaves-odoo }
 
 Odoo envía por correo facturas, presupuestos y restablecimientos de
 contraseña. En producción los entrega a través del servidor SMTP que usted
@@ -213,7 +216,7 @@ staging nunca envía correo a nadie
 4. **Pruébelo**: en Odoo, envíe un presupuesto a una dirección suya ajena a la
    empresa.
 
-## 8. Antes de abrirlo al equipo
+## 8. Antes de abrirlo al equipo { #8-before-you-open-it-to-the-team }
 
 - [x] La instancia muestra **En ejecución** y se abre en su dirección con HTTPS.
 - [x] La pestaña **Copias de seguridad** de la instancia muestra una primera
@@ -225,7 +228,7 @@ staging nunca envía correo a nadie
 - [x] Sus compañeros están invitados: los usuarios del propio Odoo se crean en
       Odoo, en *Ajustes → Usuarios*.
 
-## ¿Viene de otro Odoo?
+## ¿Viene de otro Odoo? { #coming-from-another-odoo }
 
 Si su empresa ya trabaja en Odoo en otro sitio, haga los pasos 1 a 4 y siga
 después [Migraciones](../migrations/index.md) en lugar del paso 5: el proyecto
