@@ -129,3 +129,23 @@ class TestTraefikImageMigrations(TransactionCase):
         self.assertIn(
             '- "note=was traefik:v2.11"\n', self.host.traefik_inverseproxy_yaml,
         )
+
+    def test_a_comment_after_the_reference_is_kept(self):
+        self._upgrade(
+            _proxy("traefik:v2.11  # x", "tecnativa/docker-socket-proxy"),
+        )
+        self.assertIn(
+            f"image: {self.shipped[0]}  # x\n",
+            self.host.traefik_inverseproxy_yaml,
+        )
+
+    def test_a_file_with_windows_line_ends_moves_too(self):
+        """A file saved with CRLF: ``$`` stops before the ``\\n``, so the
+        ``\\r`` belongs to the line's tail and is kept."""
+        stored = _proxy(
+            "traefik:v2.11", "tecnativa/docker-socket-proxy",
+        ).replace("\n", "\r\n")
+        self.assertEqual(self._upgrade(stored), self.shipped)
+        migrated = self.host.traefik_inverseproxy_yaml
+        self.assertIn(f"image: {self.shipped[0]}\r\n", migrated)
+        self.assertIn(f"image: {self.shipped[1]}\r\n", migrated)
