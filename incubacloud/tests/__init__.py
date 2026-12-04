@@ -241,6 +241,7 @@ from . import test_git_provider_routes
 from . import test_repo_pin
 from . import test_weblogin_jail
 from . import test_proxy_access_log_file
+from . import test_traefik_image_migrations
 from . import test_login_router
 from . import test_cdn_client_auth
 from . import test_blocked_and_aborted_jobs

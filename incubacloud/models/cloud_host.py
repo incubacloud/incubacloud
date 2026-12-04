@@ -3056,9 +3056,34 @@ class CloudHost(models.Model):
 
     # ── Traefik template initialization ────────────────────────────────────
 
-    # Image version migrations: old_tag → new_tag applied to stored templates
+    # Image migrations of the proxy's compose file stored per host, in
+    # order: (old reference, new reference). ``_migrate_proxy_images``
+    # rewrites an ``image:`` line naming exactly the old reference, so a
+    # chain walks to the last entry and an image an operator pinned
+    # themselves (another release, a digest) is kept. The last reference
+    # of each chain is the one ``data/traefik/inverseproxy.yaml`` ships.
+    # Reaches a host at its next Full Setup, whose ``proxy_start.sh``
+    # recreates the proxy (and pulls the new image).
     _TRAEFIK_IMAGE_MIGRATIONS = [
         ("traefik:2.5", "traefik:v2.11"),
+        # 4-dec-2026: v2.11.42 and earlier let a path without its leading
+        # ``/`` past the routers matched by path and their middlewares
+        # (GHSA-f52w-8j3h-j724, fixed in v2.11.57). Image index digest
+        # from Docker Hub.
+        (
+            "traefik:v2.11",
+            "traefik:v2.11.64@sha256:"
+            "0fd3d6997038331779393a8ca68cd9e7977a7808ae58978608e1be9870b83bf1",
+        ),
+        # Untagged, a host ran whichever release it pulled first. Since
+        # v0.6.0 the project publishes ``3.4`` (its HAProxy line), ``lts``
+        # and ``latest``; same variables. Image index digest from Docker
+        # Hub.
+        (
+            "tecnativa/docker-socket-proxy",
+            "tecnativa/docker-socket-proxy:3.4@sha256:"
+            "027f9fa5ee70be5836eeaa10ce889d7a83f34a8db16a7f412818b92997e0beab",
+        ),
     ]
 
     # ── Traefik metrics retrofit ───────────────────────────────────────────
@@ -3329,6 +3354,33 @@ class CloudHost(models.Model):
                 )
             offset += len(line)
         return inverseproxy_yaml
+
+    @staticmethod
+    def _migrate_proxy_images(inverseproxy_yaml, old_ref, new_ref):
+        """Return the compose file with ``old_ref`` images moved to ``new_ref``.
+
+        Only an ``image:`` line whose whole reference is ``old_ref``
+        (quoted or not, a comment after it kept) changes. Matched as
+        text, ``traefik:v2.11`` is also the start of the pin that replaces
+        it, and of any release an operator pinned by hand: every upgrade
+        rewrote them again.
+
+        :param str inverseproxy_yaml: the host's stored compose file.
+        :param str old_ref: the image reference to replace.
+        :param str new_ref: the image reference to write instead.
+        :return: the file with the new reference, or the input untouched.
+        :rtype: str
+        """
+        if not inverseproxy_yaml:
+            return inverseproxy_yaml
+        return re.sub(
+            r"^(?P<lead>[ \t]*image:[ \t]*)(?P<q>[\"']?)"
+            + re.escape(old_ref)
+            + r"(?P=q)(?P<tail>[ \t]*(?:#.*)?)$",
+            lambda m: f"{m['lead']}{m['q']}{new_ref}{m['q']}{m['tail']}",
+            inverseproxy_yaml,
+            flags=re.MULTILINE,
+        )
 
     @staticmethod
     def _add_proxy_protect_label(inverseproxy_yaml):
@@ -4695,8 +4747,9 @@ class CloudHost(models.Model):
                 or ""
             )
             for old_tag, new_tag in self._TRAEFIK_IMAGE_MIGRATIONS:
-                if old_tag in current:
-                    current = current.replace(old_tag, new_tag)
+                migrated = self._migrate_proxy_images(current, old_tag, new_tag)
+                if migrated != current:
+                    current = migrated
                     vals["traefik_inverseproxy_yaml"] = current
                     _logger.info(
                         "Migrated Traefik image %s → %s for host: %s",
