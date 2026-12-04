@@ -276,7 +276,7 @@ export class Chrome extends Component {
             alertCount: 0,
             navCounts: {},   // { projects, hosts, backups, ... } for sidebar badges
             projectName: "",
-            slideOver: null,  // { panel: "jobs"|"alerts", instanceId }
+            slideOver: null,  // { panel: "jobs"|"alerts"|"storage", instanceId }
             // Off-canvas navigation. Only meaningful under the mobile
             // breakpoint, where the sidebar leaves the flow; on desktop
             // the sidebar is docked and this stays false.
