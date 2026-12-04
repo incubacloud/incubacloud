@@ -129,7 +129,12 @@ class TestInventory(AnsibleExecutorCase):
 
     def test_a_host_that_never_answers_fails_within_a_minute(self):
         """Each attempt waits Ansible's 10 s connect timeout, then ssh
-        waits 1 s: four attempts give up after some 43 s, not 10."""
+        waits 1 s: four attempts give up after some 43 s, not 10.
+
+        This does not run ssh: it only pins the constant and the sum, so
+        that nobody raises ``_SSH_CONNECTION_ATTEMPTS`` without seeing
+        that a host that never answers would then take over a minute to
+        fail."""
         attempts = ansible_executor_module._SSH_CONNECTION_ATTEMPTS
         self.assertEqual(attempts, 4)
         self.assertLessEqual(attempts * 10 + (attempts - 1), 60)
