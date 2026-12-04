@@ -33,6 +33,7 @@ import {restoreForm, SaveBar, unsavedCount} from "../settings_form/save_bar";
 import {IcPager} from "../ic_pager/ic_pager";
 import {TabBar} from "../tab_bar/tab_bar";
 import {MetricsBoard} from "../metrics/metrics_board";
+import {InstanceStorageCard} from "../instance_storage/instance_storage";
 import {JobsMixin} from "./instance_detail_jobs";
 import {MoveMixin} from "./instance_detail_move";
 import {SyncMixin} from "./instance_detail_sync";
@@ -300,6 +301,7 @@ export class InstanceDetail extends JobsMixin(
     RlSelect,
     IcPager,
     MetricsBoard,
+    InstanceStorageCard,
     SaveBar,
     TabBar,
   };
