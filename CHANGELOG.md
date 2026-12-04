@@ -37,8 +37,9 @@ whose languages disagreed, with all its values, to check by hand.
   Fluent Bit 5.2.1, and the central's Loki 2.9.17, the last release of
   2.9. cAdvisor comes from `ghcr.io/google/cadvisor`, the project's
   registry since v0.56 (`gcr.io` has no later tag), and supports Docker
-  25 or later; a server behind an egress list needs `ghcr.io` where it
-  had `gcr.io`. The agents' revision is 5 and the central's 7, so the
+  25 or later; a server whose Docker is older (an API below 1.44) keeps
+  v0.55.1 from `gcr.io`. A server behind an egress list needs `ghcr.io`
+  where it had `gcr.io`. The agents' revision is 5 and the central's 7, so the
   reconciliation cron installs them again, five servers per pass, and
   deploys the central again. VictoriaMetrics, vmauth and vmagent stay on
   v1.102.0: from v1.133 the storage changes its index with no way back

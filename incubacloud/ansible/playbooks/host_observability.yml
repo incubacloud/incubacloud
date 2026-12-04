@@ -110,6 +110,12 @@
     # ``container_start_time_seconds`` is the runtime's start time, which
     # still changes at every restart (the restarts chart).
     ic_cadvisor_image: "ghcr.io/google/cadvisor:v0.61.1"
+    # A daemon older than Docker 25 (Engine API 1.44) runs the last
+    # cAdvisor before v0.56 instead: the new one needs that API, and a
+    # customer's server may run an older Docker (review of 4-dec-2026).
+    # The play reads the daemon's API and chooses before writing compose.
+    ic_cadvisor_min_docker_api: "1.44"
+    ic_cadvisor_image_before_docker_25: "gcr.io/cadvisor/cadvisor:v0.55.1"
     ic_vmagent_image: "victoriametrics/vmagent:v1.102.0"
     # The database collector (``collect_pg.sh``), on unless the panel's
     # setting switches it off, which removes it. Root's, outside the
@@ -720,6 +726,24 @@
                     port: 2021
           no_log: true
           register: ic_fb_cfg
+
+    - name: Read the Docker daemon's API version
+      ansible.builtin.command:
+        cmd: docker version --format '{% raw %}{{.Server.APIVersion}}{% endraw %}'
+      register: ic_docker_api
+      changed_when: false
+      failed_when: false
+
+    - name: Choose the cAdvisor image the daemon can run
+      # Below ``ic_cadvisor_min_docker_api``, the one before v0.56. A
+      # daemon that does not answer keeps the current one: the bring-up
+      # below fails anyway, and says why.
+      ansible.builtin.set_fact:
+        ic_cadvisor_image: >-
+          {{ ic_cadvisor_image_before_docker_25
+             if (ic_docker_api.rc == 0 and ic_docker_api.stdout | length > 0
+                 and ic_docker_api.stdout is version(ic_cadvisor_min_docker_api, '<'))
+             else ic_cadvisor_image }}
 
     - name: Write the agents compose file
       ansible.builtin.copy:
