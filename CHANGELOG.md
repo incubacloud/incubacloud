@@ -26,7 +26,11 @@ whose languages disagreed, with all its values, to check by hand.
   line naming exactly `traefik:v2.11`, `traefik:2.5` or the untagged
   socket proxy takes the new pin, and any other image, one an operator
   pinned, is left as it is. The servers run it from their next **Full
-  Setup**, which recreates the proxy (a few seconds without it).
+  Setup**, which recreates the proxy (a few seconds without it): after
+  the update, run Full Setup (*Prepare server*) on the servers you
+  manage within the time your patch policy gives a security fix. A
+  server someone else manages shows *Changes not applied*
+  (`config_dirty`) until its owner runs it.
   Matching the whole reference also stops each update from rewriting the
   new pin, which begins with the old tag.
 
