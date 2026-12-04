@@ -438,6 +438,34 @@ class TestHardeningPreflight(TransactionCase):
         self.assertEqual(stats["data"], {"ic_ssh_moved_port": "{{ ssh_port }}"})
         self.assertIs(stats["aggregate"], False)
 
+    def test_no_connection_is_tried_again_on_the_port_sshd_left(self):
+        """The inventory's connection attempts (QA, 4-dec-2026) cover the
+        preflight's first connection. Once sshd moved, a new one would go
+        to the old port, which no longer answers: it fails at once, as
+        before, instead of retrying there."""
+        import yaml
+
+        path = os.path.join(
+            get_module_path("incubacloud"),
+            "ansible", "playbooks", "host_hardening.yml",
+        )
+        with open(path, encoding="utf-8") as fh:
+            tasks = yaml.safe_load(fh)[0]["tasks"]
+        at = next(i for i, t in enumerate(tasks) if "block" in t and any(
+            b.get("name") == "Wait for sshd to listen on the new port"
+            for b in t["block"]
+        ))
+        self.assertEqual(
+            tasks[at + 2]["ansible.builtin.set_fact"],
+            {"ansible_ssh_extra_args": ""},
+        )
+        for task in tasks[:at] + (self._playbook().get("pre_tasks") or []):
+            self.assertNotIn(
+                "ansible_ssh_extra_args", str(task),
+                "the retries must stay on until sshd moves: %r"
+                % task.get("name"),
+            )
+
     def test_the_new_port_must_answer_as_sshd(self):
         """An open port is not enough: under socket activation systemd
         accepts the connection whether or not sshd starts. The wait reads
