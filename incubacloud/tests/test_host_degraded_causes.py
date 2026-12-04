@@ -29,7 +29,8 @@ class TestTheHostSaysWhyItIsDegraded(HostStateCase):
         super().setUp()
         # The Check files its alerts on a durable cursor of its own,
         # which rides on this transaction in test mode.
-        self.registry_enter_test_mode()
+        self.registry.enter_test_mode(self.cr)
+        self.addCleanup(self.registry.leave_test_mode)
         self.host = self._host()
 
     def _check(self, **facts_kw):

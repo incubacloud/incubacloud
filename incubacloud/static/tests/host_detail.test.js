@@ -95,7 +95,7 @@ describe("HostDetail — action bar", () => {
  * they read; the toasts are recorded.
  */
 describe("HostDetail — trusting the SSH key", () => {
-    beforeEach(() => allowTranslations());
+    beforeEach(() => patchTranslations());
 
     const KEY = "SHA256:Bv3dmk1l3kM2VbFZcQH0kKkC7a3Zz2gdq3P8xJ1n0Yc";
     const OLD = "SHA256:9zQk3mUu1d0cXr6Jv8pYb2nTqW4eLs7aHf5gKo1iCx0";
@@ -401,7 +401,7 @@ describe("HostDetail — hasMetrics helper", () => {
 });
 
 describe("HostDetail — formatRam and diskExtra", () => {
-    beforeEach(() => allowTranslations());
+    beforeEach(() => patchTranslations());
     const comp = Object.create(HostDetail.prototype);
     const withHost = (host) => {
         comp.state = { host };

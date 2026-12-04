@@ -74,7 +74,7 @@ describe("HostsDashboard — hasMetrics helper", () => {
 });
 
 describe("HostsDashboard — formatRam, diskExtra and formatNum", () => {
-    beforeEach(() => allowTranslations());
+    beforeEach(() => patchTranslations());
     const card = Object.create(HostsDashboard.prototype);
     const spanish = () => patchWithCleanup(user, { get lang() { return "es-ES"; } });
 
@@ -495,7 +495,7 @@ describe("HostsDashboard — what a card paints", () => {
  * where nothing hovers (``hosts_dashboard.scss``).
  */
 describe("HostsDashboard — the reason of a degraded host", () => {
-    beforeEach(() => allowTranslations());
+    beforeEach(() => patchTranslations());
 
     const base = {
         ip_address: "10.0.0.1", region: "", tags: [],

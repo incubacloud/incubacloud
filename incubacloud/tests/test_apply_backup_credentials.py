@@ -371,7 +371,8 @@ class TestDeleteResendsCredentialsOnUnauthorized(_CredentialsCase):
 
     def setUp(self):
         # The alert of the failure is written on a cursor of its own.
-        self.registry_enter_test_mode()
+        self.registry.enter_test_mode(self.cr)
+        self.addCleanup(self.registry.leave_test_mode)
         super().setUp()
 
     def _fail(self, exit_status):

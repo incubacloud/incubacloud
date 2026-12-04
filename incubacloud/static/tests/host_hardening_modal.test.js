@@ -275,7 +275,7 @@ describe("HostHardeningModal says who can open SSH", () => {
  * server's reason where the hardening cannot run there.
  */
 describe("HostHardeningModal prepares the server", () => {
-    beforeEach(() => allowTranslations());
+    beforeEach(() => patchTranslations());
 
     /**
      * An ORM stand-in recording each call; ``enqueue`` answers *jobId*.

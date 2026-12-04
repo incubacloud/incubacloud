@@ -1,5 +1,5 @@
 import { describe, expect, test } from "@odoo/hoot";
-import { allowTranslations, patchWithCleanup } from "@web/../tests/web_test_helpers";
+import { patchTranslations, patchWithCleanup } from "@web/../tests/web_test_helpers";
 import { browser } from "@web/core/browser/browser";
 import { rpc } from "@web/core/network/rpc";
 import { InstanceDetail } from "@incubacloud/components/instance_detail/instance_detail";
@@ -19,7 +19,7 @@ const REFUSAL = "Your user has no e-mail address to send the test to. "
  * @returns {object} the stand-in, with the error toasts it showed in ``errors``
  */
 function relay(userInfo, refusal = "") {
-    allowTranslations();
+    patchTranslations();
     const ctx = Object.create(InstanceDetail.prototype);
     ctx.props = { instance_id: 7 };
     ctx.state = { inst: { relay_test_refusal: refusal } };

@@ -131,7 +131,7 @@ describe("BackupBackendsList — a card with a long name", () => {
 });
 
 describe("BackupBackendsList — usage figures", () => {
-    beforeEach(() => allowTranslations());
+    beforeEach(() => patchTranslations());
 
     const BACKENDS = [
         { id: 1, name: "With quota", backend_type: "s3", backup_dst: "", instance_count: 1,

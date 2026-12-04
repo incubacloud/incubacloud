@@ -19,7 +19,7 @@
  * stack (same reasoning as ic_confirm_dialog.test.js).
  */
 import { describe, expect, test } from "@odoo/hoot";
-import { allowTranslations } from "@web/../tests/web_test_helpers";
+import { patchTranslations } from "@web/../tests/web_test_helpers";
 import { getTemplate } from "@web/core/templates";
 
 import { InstanceDetail } from "@incubacloud/components/instance_detail/instance_detail";
@@ -99,7 +99,7 @@ function removeNoteFor(instance) {
 
 describe("remove modal — what it says about the copy of the data", () => {
     test("an instance with the backup service promises the archive copy", () => {
-        allowTranslations();
+        patchTranslations();
         const note = removeNoteFor({
             renders_backup_service: true,
             effective_backup_backend_id: 3,
@@ -109,7 +109,7 @@ describe("remove modal — what it says about the copy of the data", () => {
     });
 
     test("one with a destination but no backup service keeps no copy", () => {
-        allowTranslations();
+        patchTranslations();
         const note = removeNoteFor({
             renders_backup_service: false,
             effective_backup_backend_id: 3,
@@ -120,7 +120,7 @@ describe("remove modal — what it says about the copy of the data", () => {
     });
 
     test("one with no destination at all says what is destroyed", () => {
-        allowTranslations();
+        patchTranslations();
         const note = removeNoteFor({
             renders_backup_service: false,
             effective_backup_backend_id: false,

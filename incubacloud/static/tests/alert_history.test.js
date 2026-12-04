@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "@odoo/hoot";
-import { allowTranslations, patchTranslations, patchWithCleanup } from "@web/../tests/web_test_helpers";
+import { patchTranslations, patchWithCleanup } from "@web/../tests/web_test_helpers";
 import { rpc } from "@web/core/network/rpc";
 import { getTemplate } from "@web/core/templates";
 import {
@@ -247,7 +247,7 @@ function list() {
 }
 
 describe("AlertHistory — dismissAlert", () => {
-    beforeEach(() => allowTranslations());
+    beforeEach(() => patchTranslations());
 
     test("the orphan VM alert asks first, and the dialog says to check the provider", async () => {
         const urls = [];
@@ -335,7 +335,7 @@ describe("AlertHistory — texts about orphan VM alerts", () => {
 });
 
 describe("AlertHistory — the words of the badge", () => {
-    beforeEach(() => allowTranslations());
+    beforeEach(() => patchTranslations());
 
     const label = (alert) => String(AlertHistory.prototype.badgeLabel.call(
         { badgeState: AlertHistory.prototype.badgeState }, alert

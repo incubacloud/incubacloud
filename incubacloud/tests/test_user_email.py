@@ -26,7 +26,7 @@ class TestOwnEmail(HttpCase):
             'login': 'issue14-user',
             'password': 'issue14-user',
             'email': False,
-            'group_ids': [(6, 0, [
+            'groups_id': [(6, 0, [
                 self.env.ref('base.group_user').id,
                 self.env.ref('incubacloud.group_cloud_user').id,
             ])],

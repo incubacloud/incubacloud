@@ -1,5 +1,5 @@
 import {beforeEach, Deferred, describe, expect, test} from "@odoo/hoot";
-import {allowTranslations, mountWithCleanup, patchWithCleanup} from "@web/../tests/web_test_helpers";
+import {patchTranslations, mountWithCleanup, patchWithCleanup} from "@web/../tests/web_test_helpers";
 import {animationFrame} from "@odoo/hoot-mock";
 import {user} from "@web/core/user";
 import {relayIcon} from "@incubacloud/utils/icons";
@@ -441,7 +441,7 @@ describe("BackupBackendDetail — SFTP", () => {
 });
 
 describe("BackupBackendDetail — GB figures", () => {
-  beforeEach(() => allowTranslations());
+  beforeEach(() => patchTranslations());
 
   /**
    * A saved destination mounted with its usage loaded.

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "@odoo/hoot";
-import { allowTranslations, patchWithCleanup } from "@web/../tests/web_test_helpers";
+import { patchTranslations, patchWithCleanup } from "@web/../tests/web_test_helpers";
 import { rpc } from "@web/core/network/rpc";
 import { AppHeader } from "@incubacloud/components/app_header/app_header";
 
@@ -379,7 +379,7 @@ describe("AppHeader — the user's own e-mail address (issue #14)", () => {
      * @returns {object} the stand-in
      */
     function standIn(userInfo) {
-        allowTranslations();
+        patchTranslations();
         const comp = Object.create(AppHeader.prototype);
         comp.env = { userInfo };
         return comp;

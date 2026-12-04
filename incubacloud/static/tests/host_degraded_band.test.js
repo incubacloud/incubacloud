@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from "@odoo/hoot";
 import { click } from "@odoo/hoot-dom";
 import {
-    allowTranslations,
+    patchTranslations,
     mountWithCleanup,
     patchWithCleanup,
 } from "@web/../tests/web_test_helpers";
@@ -18,7 +18,7 @@ import { HostDetail } from "@incubacloud/components/host_detail/host_detail";
  * short of room, Prepare server for missing tools. No cause, no band.
  */
 describe("HostDegradedBand — what it paints", () => {
-    beforeEach(() => allowTranslations());
+    beforeEach(() => patchTranslations());
 
     const LOW_DISK = {
         cause: "low_disk", free_gb: 3.1, needed_gb: 10, used_pct: 96, by_usage: false,
@@ -129,7 +129,7 @@ describe("HostDegradedBand — what it paints", () => {
 });
 
 describe("HostDetail — the degraded band", () => {
-    beforeEach(() => allowTranslations());
+    beforeEach(() => patchTranslations());
 
     test("sits under the header, before the tabs, fed by the host's causes", () => {
         const root = getTemplate("incubacloud.HostDetail");

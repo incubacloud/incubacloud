@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "@odoo/hoot";
-import { allowTranslations, patchWithCleanup } from "@web/../tests/web_test_helpers";
+import { patchTranslations, patchWithCleanup } from "@web/../tests/web_test_helpers";
 import { user } from "@web/core/user";
 import { InstanceDetail } from "@incubacloud/components/instance_detail/instance_detail";
 import { ProjectDetail } from "@incubacloud/components/project_detail/project_detail";
@@ -11,7 +11,7 @@ import { formatNumber } from "@incubacloud/components/metrics/formatters";
  * separator of the person's language: Spanish reads 3,1 GB, English 3.1 GB.
  */
 describe("number formats — the user's decimal separator", () => {
-    beforeEach(() => allowTranslations());
+    beforeEach(() => patchTranslations());
 
     const spanish = () => patchWithCleanup(user, { get lang() { return "es-ES"; } });
 
