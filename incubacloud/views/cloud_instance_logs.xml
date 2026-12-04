@@ -5,11 +5,11 @@
      text makes Odoo skip the whole page when it collects translatable
      terms, so none of the viewer's texts would reach the .po files. -->
 <t t-out="doctype"/>
-<html lang="en">
+<html t-att-lang="lang">
 <head>
     <meta charset="UTF-8"/>
     <meta name="viewport" content="width=device-width, initial-scale=1"/>
-    <title>Logs — <t t-esc="instance_name"/></title>
+    <title><t t-out="logs_title"/> — <t t-esc="instance_name"/></title>
     <link rel="icon" type="image/svg+xml" href="/incubacloud/static/src/img/icon-solid.svg"/>
     <link rel="stylesheet" href="/incubacloud/static/fonts/fonts.css"/>
     <link rel="preload" href="/incubacloud/static/fonts/jetbrains-mono-latin.woff2" as="font" type="font/woff2" crossorigin=""/>

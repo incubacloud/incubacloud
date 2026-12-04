@@ -31,7 +31,13 @@ class TestLogViewerTexts(TransactionCase):
                 self.assertIn(term, terms)
 
     def test_every_text_the_script_reads_is_sent(self):
-        keys = set(re.findall(r"\bT\('(\w+)'", _PAGE.read_text()))
+        # The first argument of T(...), which may be a ternary of two keys.
+        keys = {
+            key
+            for first in re.findall(r"\bT\(([^,)]*)", _PAGE.read_text())
+            for key in re.findall(r"'(\w+)'", first)
+        }
+        self.assertIn("days_match_cut", keys)
         self.assertTrue(keys)
         self.assertLessEqual(keys, set(CloudController._log_viewer_texts(self.env)))
 
