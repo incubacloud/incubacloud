@@ -2288,7 +2288,7 @@ msgstr "Contraseña de usuario administrador"
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
 msgid "Admin — requires Manager"
-msgstr "Administrador — requiere Gerente"
+msgstr "Admin — requiere el rol Administrador"
 
 #. module: incubacloud
 #: model:res.groups,name:incubacloud.group_cloud_manager
@@ -4459,7 +4459,7 @@ msgid ""
 " role."
 msgstr ""
 "Conectarse como administrador de una instancia de producción requiere el rol"
-" Gerente."
+" Administrador."
 
 #. module: incubacloud
 #. odoo-javascript

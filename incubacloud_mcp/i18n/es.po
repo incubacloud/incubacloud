@@ -3384,13 +3384,13 @@ msgstr "/min"
 #. odoo-javascript
 #: code:addons/incubacloud_mcp/static/src/connect_agent/connect_agent.xml:0
 msgid "A manager can correct it in Settings › Agents (MCP)."
-msgstr "Un gerente puede corregirla en Configuración › Agentes (MCP)."
+msgstr "Un administrador puede corregirla en Configuración › Agentes (MCP)."
 
 #. module: incubacloud_mcp
 #. odoo-javascript
 #: code:addons/incubacloud_mcp/static/src/connect_agent/connect_agent.xml:0
 msgid "A manager sets it in Settings › Agents (MCP)."
-msgstr "Un gerente la define en Configuración › Agentes (MCP)."
+msgstr "Un administrador la define en Configuración › Agentes (MCP)."
 
 #. module: incubacloud_mcp
 #. odoo-javascript
