@@ -16,11 +16,13 @@ setup() {
     mkdir -p "$IC_LOGROTATE_DIR"
 
     mkdir -p "$TMP/bin"
-    # sudo: run the command as-is (the test user cannot really escalate).
+    # sudo: run the command as-is (the test user cannot really escalate),
+    # marked as root's for the ``rm`` of deny_logs_removal.
     cat > "$TMP/bin/sudo" <<'STUB'
 #!/usr/bin/env bash
 echo "sudo $*" >> "$CALLS"
-exec "$@"
+[ "$1" != -n ] || shift
+IC_STUB_ROOT=1 exec "$@"
 STUB
     # logrotate: record the argv, succeed.
     cat > "$TMP/bin/logrotate" <<'STUB'
@@ -40,6 +42,39 @@ STUB
 
 teardown() {
     rm -rf "$TMP"
+    # The ``rm`` of deny_logs_removal went with $TMP: bats must not call it.
+    hash -r
+}
+
+# Make the account a VPS operator whose uid is not the container's, as on
+# Vultr or OVH, whatever account runs these tests: ``id -u`` says 1001 and
+# ``rm`` refuses a ``logs/`` directory (the Odoo container's, uid 1000),
+# or a directory holding one, unless the sudo stub runs it.
+deny_logs_removal() {
+    local real_rm real_id
+    real_rm="$(command -v rm)"
+    real_id="$(command -v id)"
+    cat > "$TMP/bin/rm" <<STUB
+#!/usr/bin/env bash
+if [ -z "\${IC_STUB_ROOT:-}" ]; then
+    for a in "\$@"; do
+        case "\$a" in
+            */logs|*/logs/*) echo "rm: cannot remove '\$a': Permission denied" >&2; exit 1 ;;
+        esac
+        if [ -d "\$a/logs" ] && [ ! -L "\$a/logs" ]; then
+            echo "rm: cannot remove '\$a/logs/odoo.log': Permission denied" >&2
+            exit 1
+        fi
+    done
+fi
+exec "$real_rm" "\$@"
+STUB
+    cat > "$TMP/bin/id" <<STUB
+#!/usr/bin/env bash
+[ "\${1:-}" != -u ] || { echo 1001; exit 0; }
+exec "$real_id" "\$@"
+STUB
+    chmod +x "$TMP/bin/rm" "$TMP/bin/id"
 }
 
 @test "install creates the log directory, expanding the tilde" {
@@ -206,3 +241,71 @@ STUB
     [ ! -e "$HOME/project/inst/.git" ]
 }
 
+
+# Delete Instance removed the directory as the operator, who cannot remove
+# the files of logs/ where the operator's uid is not 1000 (Vultr, OVH): the
+# teardown failed after the backups and the containers had gone (QA 41).
+@test "remove with the instance directory removes a logs/ the operator cannot, as root" {
+    deny_logs_removal
+    dir="$HOME/project/inst"
+    mkdir -p "$dir/logs"
+    echo line > "$dir/logs/odoo.log"
+    run bash "$SCRIPT" remove inst "~/project/inst"
+    [ "$status" -eq 0 ]
+    [ ! -e "$dir/logs" ]
+    grep -qxF "sudo -n rm -rf -- $dir/logs" "$CALLS"
+}
+
+@test "remove with the instance directory removes a logs/ of the operator's own without sudo" {
+    dir="$HOME/project/inst"
+    mkdir -p "$dir/logs"
+    echo line > "$dir/logs/odoo.log"
+    run bash "$SCRIPT" remove inst "$dir"
+    [ "$status" -eq 0 ]
+    [ ! -e "$dir/logs" ]
+    ! grep -q "rm -rf" "$CALLS"
+}
+
+@test "remove warns, and does not fail, when even root cannot remove logs/" {
+    deny_logs_removal
+    cat > "$TMP/bin/sudo" <<'STUB'
+#!/usr/bin/env bash
+echo "sudo $*" >> "$CALLS"
+exit 1
+STUB
+    dir="$HOME/project/inst"
+    mkdir -p "$dir/logs"
+    run bash "$SCRIPT" remove inst "$dir"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"WARNING: could not remove $dir/logs"* ]]
+}
+
+@test "remove without the instance directory leaves logs/ alone" {
+    run bash "$SCRIPT" install "$HOME/project/inst" inst 60
+    : > "$CALLS"
+    run bash "$SCRIPT" remove inst
+    [ "$status" -eq 0 ]
+    [ ! -f "$CONF" ]
+    [ -d "$HOME/project/inst/logs" ]
+    ! grep -q "rm -rf" "$CALLS"
+}
+
+@test "remove does not follow a logs link" {
+    deny_logs_removal
+    dir="$HOME/project/inst"
+    mkdir -p "$TMP/elsewhere"
+    echo keep > "$TMP/elsewhere/keep"
+    ln -s "$TMP/elsewhere" "$dir/logs"
+    run bash "$SCRIPT" remove inst "$dir"
+    [ "$status" -eq 0 ]
+    [ -f "$TMP/elsewhere/keep" ]
+    ! grep -q "rm -rf" "$CALLS"
+}
+
+@test "remove with the instance directory is idempotent" {
+    run bash "$SCRIPT" remove inst "$HOME/project/inst"
+    [ "$status" -eq 0 ]
+    run bash "$SCRIPT" remove inst "$HOME/project/gone"
+    [ "$status" -eq 0 ]
+    ! grep -q "rm -rf" "$CALLS"
+}

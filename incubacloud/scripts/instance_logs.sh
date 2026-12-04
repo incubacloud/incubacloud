@@ -3,12 +3,15 @@
 #
 # Usage:
 #   instance_logs.sh install <instance_dir> <name> <days>
-#   instance_logs.sh remove  <name>
+#   instance_logs.sh remove  <name> [<instance_dir>]
 #
 # ``install`` creates ``<instance_dir>/logs`` owned by the container's
 # uid and writes ``/etc/logrotate.d/incubacloud-<name>`` so the host's
 # daily logrotate run turns ``odoo.log`` into ``odoo.log.<date>(.gz)``.
-# ``remove`` drops that config when the instance is deleted.
+# ``remove`` drops that config when the instance is deleted and, given
+# the instance directory, its ``logs`` directory too, which belongs to the
+# container's uid and which the operator cannot remove where the
+# operator's uid is another (ic_remove_logs_dir).
 #
 # Both are idempotent: install doubles as a repair and runs on every
 # deploy and rebuild.
@@ -43,7 +46,7 @@ ic_root() {
 }
 
 ic_require_args 2 "$#" \
-    "instance_logs.sh install <instance_dir> <name> <days> | remove <name>"
+    "instance_logs.sh install <instance_dir> <name> <days> | remove <name> [<instance_dir>]"
 
 op="$1"
 
@@ -150,6 +153,9 @@ EOF
             ic_log "removed $conf"
         else
             ic_log "no logrotate config for $name; nothing to remove."
+        fi
+        if [ "$#" -ge 3 ]; then
+            ic_remove_logs_dir "$(ic_expand_home "$3")"
         fi
         ;;
     *)

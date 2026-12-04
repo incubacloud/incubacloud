@@ -268,6 +268,36 @@ class TestPurgeNeverTouchesALiveInstance(_PurgeBase):
         self.assertIn(PURGE_LABEL, self._labels(ex))
 
 
+class TestTeardownRemovesTheLogDirectory(_PurgeBase):
+    """The log step gets the instance directory, in every teardown.
+
+    ``logs/`` belongs to the Odoo container's uid, 1000. Removed with the
+    directory, as an operator with another uid (Vultr, OVH), it failed
+    the teardown after the backups and the containers had gone (QA 41);
+    ``instance_logs.sh remove`` removes it, as root when it must, given
+    the directory.
+    """
+
+    def test_every_teardown_hands_the_directory_to_the_log_step(self):
+        for code, cls in (
+            ("delete_instance", DeleteInstanceExecutor),
+            ("move_cleanup_source", MoveCleanupSourceExecutor),
+            ("move_rollback_cleanup", MoveRollbackCleanupExecutor),
+        ):
+            with self.subTest(executor=cls.__name__), patch.object(
+                cls, "_inst_dir", autospec=True, return_value="~/pg-proj/pg-inst",
+            ):
+                steps = self._executor(self._job(code=code), cls=cls).get_commands()
+                command = next(
+                    s[1] for s in steps if s[0] == "Remove log rotation config"
+                )
+                self.assertEqual(
+                    shlex.split(command)[-3:],
+                    ["remove", self.instance.doodba_project_name,
+                     "~/pg-proj/pg-inst"],
+                )
+
+
 class TestPurgeOutcomes(_PurgeBase):
 
     def _results(self, purge_exit, teardown_exit=0):

@@ -772,6 +772,8 @@ case "$op" in
             ic_log "tearing down the previous deploy at $dir"
             (cd "$dir" && docker compose down --volumes --rmi all \
                 --remove-orphans 2>/dev/null) || true
+            # The container's logs/, which the account may not remove.
+            ic_remove_logs_dir "$dir"
             rm -rf "$dir"
         else
             ic_log "no previous deploy found, clean slate."

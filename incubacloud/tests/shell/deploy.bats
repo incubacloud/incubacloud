@@ -30,6 +30,8 @@ STUB
 
 teardown() {
     rm -rf "$TMP"
+    # A test's own ``rm`` stub went with $TMP: bats must not call it.
+    hash -r
 }
 
 @test "teardown-previous tears down and removes an existing dir" {
@@ -37,6 +39,48 @@ teardown() {
     [ "$status" -eq 0 ]
     [[ "$(cat "$CALLS")" == *"docker compose down --volumes --rmi all --remove-orphans"* ]]
     [ ! -d "$DIR" ]
+}
+
+# A deploy retried after its log directory was prepared found a logs/ the
+# operator could not remove where the operator's uid is not the container's
+# (Vultr, OVH), and failed there. ``rm`` refuses that directory, or one
+# holding it, unless the sudo stub runs it; ``id -u`` says 1001.
+@test "teardown-previous removes a logs/ the operator cannot, as root" {
+    real_rm="$(command -v rm)"
+    real_id="$(command -v id)"
+    cat > "$TMP/bin/rm" <<STUB
+#!/usr/bin/env bash
+if [ -z "\${IC_STUB_ROOT:-}" ]; then
+    for a in "\$@"; do
+        case "\$a" in
+            */logs|*/logs/*) echo "rm: cannot remove '\$a': Permission denied" >&2; exit 1 ;;
+        esac
+        if [ -d "\$a/logs" ] && [ ! -L "\$a/logs" ]; then
+            echo "rm: cannot remove '\$a/logs/odoo.log': Permission denied" >&2
+            exit 1
+        fi
+    done
+fi
+exec "$real_rm" "\$@"
+STUB
+    cat > "$TMP/bin/id" <<STUB
+#!/usr/bin/env bash
+[ "\${1:-}" != -u ] || { echo 1001; exit 0; }
+exec "$real_id" "\$@"
+STUB
+    cat > "$TMP/bin/sudo" <<'STUB'
+#!/usr/bin/env bash
+echo "sudo $*" >> "$CALLS"
+[ "$1" != -n ] || shift
+IC_STUB_ROOT=1 exec "$@"
+STUB
+    chmod +x "$TMP/bin/rm" "$TMP/bin/id" "$TMP/bin/sudo"
+    mkdir -p "$DIR/logs"
+    echo line > "$DIR/logs/odoo.log"
+    run bash "$SCRIPT" teardown-previous "$DIR"
+    [ "$status" -eq 0 ]
+    [ ! -d "$DIR" ]
+    grep -qxF "sudo -n rm -rf -- $DIR/logs" "$CALLS"
 }
 
 @test "teardown-previous is a no-op on a clean slate" {
