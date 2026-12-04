@@ -245,8 +245,10 @@ ic_git_exclude_logs() {
 #
 # Usage: ic_remove_logs_dir <dir>
 # Returns 0, after a warning when the directory could not be removed: the
-# removal of the instance directory that follows says what is left.
+# removal of the instance directory that follows says what is left. An
+# empty <dir> removes nothing: it would name /logs.
 ic_remove_logs_dir() {
+    [ -n "${1-}" ] || return 0
     local logs="$1/logs"
     local -a root=()
     [ -d "$logs" ] && [ ! -L "$logs" ] || return 0
