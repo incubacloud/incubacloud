@@ -233,6 +233,32 @@ ic_git_exclude_logs() {
     ic_git_exclude "$1" logs/
 }
 
+# Remove the instance's Odoo log directory, ``<dir>/logs``.
+#
+# It belongs to the container's uid, 1000 (instance_logs.sh install), and
+# is not the operator's where the operator has another uid, as on a VPS
+# whose image brings its own user 1000 (Vultr, OVH): ``rm -rf`` of the
+# instance directory then failed on its files. Removed as the account
+# first, then as root (directly, or through ``sudo -n``). A link at that
+# name is left alone: ``rm -rf`` of the directory removes the link and
+# nothing it points to.
+#
+# Usage: ic_remove_logs_dir <dir>
+# Returns 0, after a warning when the directory could not be removed: the
+# removal of the instance directory that follows says what is left. An
+# empty <dir> removes nothing: it would name /logs.
+ic_remove_logs_dir() {
+    [ -n "${1-}" ] || return 0
+    local logs="$1/logs"
+    local -a root=()
+    [ -d "$logs" ] && [ ! -L "$logs" ] || return 0
+    rm -rf -- "$logs" 2>/dev/null && return 0
+    [ "$(id -u)" -eq 0 ] || root=(sudo -n)
+    "${root[@]}" rm -rf -- "$logs" \
+        || ic_warn "could not remove $logs: its files belong to the Odoo container's uid"
+    return 0
+}
+
 # Abort unless a script received the arguments it needs.
 # Usage: ic_require_args <needed> "$#" "<usage line>"
 ic_require_args() {

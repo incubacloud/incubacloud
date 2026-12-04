@@ -60,6 +60,15 @@ whose languages disagreed, with all its values, to check by hand.
   changed host key fails at the first attempt, as before. The hardening
   goes back to a single attempt once sshd has left the port the play
   connected to, so no new connection waits on that port.
+- Delete Instance works on a server whose operator's uid is not 1000, as
+  on Vultr or OVH, whose images bring their own user 1000. The instance's
+  `logs/` belongs to the Odoo container's uid, 1000, and the removal of the
+  instance directory, as the operator, failed on its files after the
+  backups and the containers had gone, leaving the instance deployed with
+  nothing running. `instance_logs.sh remove` now takes the instance
+  directory and removes `logs/`, as root when it must. The same teardown
+  clears a move's old and half-built copies, and a deploy that removes a
+  previous attempt's directory does the same.
 - The name of an instance, a server and a project is one text in every
   language. It was translatable: renamed by a user in Spanish, only the
   Spanish name changed. The jobs the cron dispatches read the English

@@ -350,14 +350,16 @@ class DeleteInstanceExecutor(HostBuildLockMixin, AbstractSSHExecutor):
                 "Stop and remove containers",
                 self.run_script("compose_op.sh", [d, "down"]),
             ),
-            # 2. Drop the host's logrotate config for this instance.
-            #    The logs themselves go with the directory below; a
-            #    leftover config would point at a path that no longer
-            #    exists and make logrotate complain nightly forever.
+            # 2. Drop the host's logrotate config for this instance (a
+            #    leftover would point at a path that no longer exists
+            #    and make logrotate complain nightly forever), and its
+            #    ``logs/``: it belongs to the container's uid, 1000, and
+            #    the ``rm -rf`` below, as an operator with another uid
+            #    (Vultr, OVH), failed on its files.
             (
                 "Remove log rotation config",
                 self.run_script("instance_logs.sh", [
-                    "remove", inst.doodba_project_name,
+                    "remove", inst.doodba_project_name, d,
                 ]),
             ),
             # 3. Remove the instance directory (idempotent). Left inline
