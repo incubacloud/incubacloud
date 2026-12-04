@@ -59,6 +59,18 @@ except ImportError:
 PLAYBOOK_LIMIT_MARGIN_S = 60
 PLAYBOOK_LIMIT_MARGIN_FRACTION = 4
 
+#: How many times ssh tries the TCP connection to the host before giving
+#: up (``-o ConnectionAttempts``, 4-dec-2026). In the QA a server just
+#: created at OVH answered on 22 and, twelve seconds later, right after its
+#: security group changed, let the hardening's only connection time out: a
+#: SYN lost, and the job failed. ssh waits Ansible's connect timeout of
+#: 10 s on each attempt and 1 s between them, so a host that never answers
+#: fails after some 43 s instead of 10. Only the TCP connection is tried
+#: again: a refused login or a changed host key fails at the first, as
+#: before. The hardening turns it off once sshd has left the port the play
+#: connects to, so no new connection waits there.
+_SSH_CONNECTION_ATTEMPTS = 4
+
 
 def playbook_limit_margin(limit):
     """Return the seconds a playbook leaves of a *limit* for closing the job.
@@ -147,6 +159,11 @@ class AnsibleExecutor(AbstractExecutor):
                 f"-o StrictHostKeyChecking=yes"
             ),
         }
+        # Apart from the common arguments, so that a playbook can turn it
+        # off: the hardening does once sshd has moved.
+        hostvars["ansible_ssh_extra_args"] = (
+            f"-o ConnectionAttempts={_SSH_CONNECTION_ATTEMPTS}"
+        )
         if key_path:
             hostvars["ansible_ssh_private_key_file"] = key_path
         else:

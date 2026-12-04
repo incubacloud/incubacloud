@@ -586,6 +586,14 @@
         data:
           ic_ssh_moved_port: "{{ ssh_port }}"
 
+    # The panel's inventory has ssh try a connection four times
+    # (``_SSH_CONNECTION_ATTEMPTS``, 4-dec-2026) for a host that drops the
+    # first. The play goes on over the connection it holds; a new one
+    # would go to the port sshd has left, where retrying only waits.
+    - name: Connect at most once from here on
+      ansible.builtin.set_fact:
+        ansible_ssh_extra_args: ""
+
     # ── Phase 4: nftables ─────────────────────────────────────────────
     - name: Determine the address this play is connecting from
       # The host is the only trustworthy source for this. A configured
