@@ -115,8 +115,8 @@ usuario que olvidó su contraseña. fail2ban ya bloquea una dirección tras diez
 fallos en diez minutos, así que una alerta significa muchas direcciones, o una
 que el servidor no bloquea. Compruebe que los usuarios de la instancia tienen
 contraseñas robustas o autenticación de dos factores. En un servidor detrás de
-un CDN la alerta no nombra ninguna dirección, ya que el servidor solo ve las
-del CDN.
+una CDN la alerta no nombra ninguna dirección, ya que el servidor solo ve las
+de la CDN.
 
 Los umbrales de estas tres son valores iniciales, que se ajustarán cuando se
 mida el tráfico real; un administrador puede afinarlos como cualquier regla de

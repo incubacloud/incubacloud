@@ -37,6 +37,10 @@ theme:
       toggle:
         icon: material/weather-night
         name: Switch to system preference
+  # navigation.instant is left out on purpose: the page swap it does without
+  # a reload does not rebuild the language selector or the search index of
+  # the other language, so switching between /es/ and English would show
+  # stale links.
   features:
     - announce.dismiss
     - content.action.edit
@@ -66,8 +70,10 @@ extra:
       name: Service status
   generator: false
 
-# Broken links and anchors fail the build (--strict): the Spanish headings
-# have their own anchors, so a link into one that does not exist must show.
+# Broken links fail the build; a missing anchor is only a warning in MkDocs,
+# and --strict (used locally and in CI) turns it into an error. The Spanish
+# headings have their own anchors, so a link into one that does not exist
+# must show.
 validation:
   links:
     anchors: warn
@@ -123,9 +129,9 @@ plugins:
             Home: Inicio
             Get started: Primeros pasos
             From zero to Odoo in production: De cero a Odoo en producción
-            Create your account: Cree su cuenta
-            Create your first project: Cree su primer proyecto
-            Deploy your first instance: Despliegue su primera instancia
+            Create your account: Crear su cuenta
+            Create your first project: Crear su primer proyecto
+            Deploy your first instance: Desplegar su primera instancia
             Projects: Proyectos
             Repositories on GitLab: Repositorios en GitLab
             Instances: Instancias
@@ -133,9 +139,9 @@ plugins:
             Memory and resources: Memoria y recursos
             Mail relay: Relé de correo
             Hosts: Hosts
-            Connect your own VPS: Conecte su propio VPS
+            Connect your own VPS: Conectar su propio VPS
             Panel on an internal network: Panel en una red interna
-            Order a VPS: Contrate un VPS
+            Order a VPS: Contratar un VPS
             Security logs: Registros de seguridad
             Access: Acceso
             Backups: Copias de seguridad

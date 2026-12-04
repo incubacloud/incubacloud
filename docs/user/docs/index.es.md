@@ -3,7 +3,7 @@ translates: 4fb069c09bd2
 ---
 # Documentación de IncubaCloud { #incubacloud-documentation }
 
-**IncubaCloud** es un PaaS para Odoo: le da un plano de control para desplegar,
+**IncubaCloud** es un PaaS para Odoo: le da un panel para desplegar,
 operar y facturar instancias de Odoo multi-tenant en su propia infraestructura
 o en VPS alojados, con inicio de sesión único, copias de seguridad
 automáticas, dominios propios y sin código de enlace por su parte.
@@ -19,9 +19,9 @@ está aquí.
     usar, y [INSTALL.md](https://github.com/incubacloud/incubacloud/blob/19.0/INSTALL.md)
     explica qué necesita. El mismo panel funciona también como **SaaS
     alojado** (incubacloud.io: alta, planes, VPS bajo demanda, almacenamiento
-    gestionado de copias). El plano de control que usa a diario es el mismo en
+    gestionado de copias). El panel que usa a diario es el mismo en
     ambos casos. Las páginas y secciones que solo existen en el servicio
-    alojado llevan una admonición *IncubaCloud SaaS* como esta.
+    alojado llevan un recuadro *IncubaCloud SaaS* como este.
 
 ## Por dónde empezar { #where-to-start }
 

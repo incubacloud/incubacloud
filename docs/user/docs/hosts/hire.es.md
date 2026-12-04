@@ -1,7 +1,7 @@
 ---
 translates: 09915de1c0d0
 ---
-# Contrate un VPS a través de la plataforma { #order-a-vps-through-the-platform }
+# Contratar un VPS a través de la plataforma { #order-a-vps-through-the-platform }
 
 !!! info "IncubaCloud SaaS: planes de pago"
     La contratación de VPS bajo demanda está disponible en el servicio
@@ -32,7 +32,7 @@ servidores que conecta usted mismo, así que nunca añade un host extra (vea
 
 ### 1. Abra su panel de Hosts { #1-open-your-hosts-dashboard }
 
-En su plano de control, vaya a `/cloud/hosts` y pulse **Contratar VPS**.
+En su panel, vaya a `/cloud/hosts` y pulse **Contratar VPS**.
 
 ### 2. Elija proveedor, ubicación y tamaño { #2-pick-provider-location-and-size }
 
@@ -50,7 +50,7 @@ claridad y no contrata nada; inténtelo más tarde o elija otro proveedor.
 Cada tamaño indica también para cuántos usuarios a la vez está
 **recomendado**, o que es solo para pruebas. Escriba el número de personas que
 trabajarán en Odoo al mismo tiempo en **¿Cuántas personas usarán Odoo a la
-vez?** y, una vez elegida una ubicación, se marca por usted el tamaño más
+vez?** y, una vez elegida una ubicación, se marca automáticamente el tamaño más
 barato recomendado para ellas; uno menor lo dice bajo la lista. La cifra sigue
 la fórmula del propio Odoo, explicada en
 [De cero a Odoo](../getting-started/zero-to-odoo.md#2-choose-the-server).
@@ -75,9 +75,9 @@ contrata nada.
 El aprovisionamiento tarda un par de minutos de principio a fin:
 
 1. Crear el servidor en Hetzner.
-2. Generar un par de claves SSH y bloquear SSH a acceso solo con clave, con
-   cortafuegos hacia la plataforma.
-3. Endurecer el host y después instalar Docker y Traefik (Full Setup).
+2. Generar un par de claves SSH y dejar SSH solo con clave, con
+   un cortafuegos que solo deja entrar a la plataforma.
+3. Endurecer el host y después instalar Docker y Traefik: la Configuración completa (Full Setup).
 4. Ejecutar la sonda de salud.
 
 Cuando la tarea termina en verde, el host aparece en su lista, listo para
@@ -113,13 +113,13 @@ refleja solo las horas usadas (nunca más que el tope mensual).
     Hetzner aplica límites de frecuencia a la creación. Espere 5 minutos y
     reintente.
 
-??? note "Quiero almacenamiento extra o un servicio de snapshots"
-    Fuera de alcance hoy. Use el disco local del host más
+??? note "Quiero almacenamiento extra o un servicio de instantáneas"
+    Por ahora no está disponible. Use el disco local del host más
     [destinos de copias](../backups/index.md) que apunten a almacenamiento
     compatible con S3 o a un servidor SFTP: mismo resultado, portable entre
     proveedores.
 
 ## Véase también { #see-also }
 
-- [Conecte su propio VPS](connect.md) si ya tiene infraestructura.
+- [Conectar su propio VPS](connect.md) si ya tiene infraestructura.
 - [Resumen de hosts](index.md).

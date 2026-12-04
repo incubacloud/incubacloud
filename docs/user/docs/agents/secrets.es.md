@@ -10,12 +10,12 @@ uno**.
 
 - Donde el panel muestra un secreto como *fijado* o *no fijado*, el agente ve
   lo mismo: si está fijado, nunca su valor.
-- Un agente que intenta fijar uno es rechazado: *Secrets are changed in the
-  panel*, nombrando el argumento que lo llevaba. Un servidor que añade un
+- Un agente que intenta fijar uno es rechazado: *Los secretos se cambian en
+  el panel*, nombrando el argumento que lo llevaba. Un servidor que añade un
   agente no tiene credenciales SSH hasta que usted las fija en el panel; un
   destino de copias necesita que su clave se fije en el panel.
 - Todo lo que lee un agente (registros, salida de comandos, registros de
-  tareas, alertas, correo recogido) tiene todos los secretos que guarda el
+  trabajos, alertas, correo recogido) tiene todos los secretos que guarda el
   panel sustituidos por `[secreto]`, igual que una contraseña o un token
   escritos en una dirección web. En el correo recogido, también se sustituyen
   los enlaces que inician sesión a alguien o restablecen una contraseña.

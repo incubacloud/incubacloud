@@ -18,7 +18,7 @@ sencillo.
 - La URL Git de su proyecto (la encuentra en el panel de Odoo.sh).
 - Un ZIP de copia de Odoo.sh.
 - Una cuenta de IncubaCloud: para uso en producción, un plan de pago (en Free
-  su plano de control se duerme cuando no se usa y no tiene copias
+  su panel se duerme cuando no se usa y no tiene copias
   automáticas).
 - Un host (suyo o contratado).
 
@@ -39,7 +39,7 @@ sencillo.
    que ofrece el panel.
 
 !!! warning "Los repositorios privados necesitan credenciales"
-    Conecte la GitHub App de la plataforma, o guarde un personal access token,
+    Conecte la GitHub App de la plataforma, o guarde un token de acceso personal,
     en **Configuración → GitHub** antes de importar. Una URL con un token dentro
     (`https://<token>@github.com/...`) se rechaza: las credenciales nunca viajan
     en la URL. No hay claves de despliegue (deploy keys); el acceso pasa por la
@@ -55,7 +55,7 @@ sencillo.
    Odoo. No se preocupe por los datos: está a punto de sobrescribirlos.
 3. Abra la instancia → **Restaurar base de datos**.
 4. Envíe el ZIP a través de su navegador y, para una base de datos grande, use
-   en su lugar la clave de subida temporal o pegue un enlace a ella (vea la
+   en su lugar la clave de subida temporal o pegue un enlace al ZIP (vea la
    [documentación de restauración](../backups/restore.md#restore-from-an-external-zip)).
 5. La tarea de restauración se ejecuta y sustituye la base de datos vacía por
    la real.
@@ -117,4 +117,4 @@ seguir funcionando hasta que esté seguro, y después la cancela.
 
 - [Resumen de migraciones](index.md)
 - [Copias de seguridad → Restaurar](../backups/restore.md)
-- [Despliegue su primera instancia](../getting-started/first-deploy.md)
+- [Desplegar su primera instancia](../getting-started/first-deploy.md)

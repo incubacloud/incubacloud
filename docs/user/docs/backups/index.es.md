@@ -206,7 +206,7 @@ nocturna, hacia el mismo destino, y caduca con las mismas reglas.
 !!! info "IncubaCloud SaaS: los días de copia de su plan"
     Los días de copia de su [plan](../billing/index.md#plans) (7 en Starter, 30
     en Professional, Business y Agency, ninguno en Free) son para las copias
-    que hacemos de su **plano de control**, el panel en
+    que hacemos de su **panel**, el que está en
     `<subdominio>.incubacloud.io`. No cambian cuánto tiempo se conservan las
     copias de sus instancias: eso es siempre la retención de su destino.
 
@@ -217,7 +217,7 @@ Las copias pertenecen a la instancia que las hizo, y nunca la sobreviven.
 | Usted elige | La instancia | Sus copias |
 | --- | --- | --- |
 | **Eliminar completamente** | eliminada del host y del panel | **todas destruidas**, antes de que bajen los contenedores |
-| **Archivo** | eliminada del host, conservada en el panel | **se conserva exactamente una copia**, hecha en ese momento |
+| **Archivar** | eliminada del host, conservada en el panel | **se conserva exactamente una copia**, hecha en ese momento |
 
 No hay una tercera opción, ni «eliminar la instancia pero dejar las copias»:
 una cadena que no es de nadie es una que nadie puede encontrar, restaurar ni

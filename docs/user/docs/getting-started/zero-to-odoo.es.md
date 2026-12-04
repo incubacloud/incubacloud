@@ -10,7 +10,7 @@ que entra su equipo, y explica cada término la primera vez que aparece.
 
 Las demás guías de **Primeros pasos** van más rápido y dan por sabidas estas
 cosas. Si ya tiene un servidor y un dominio, empiece por
-[Cree su primer proyecto](first-project.md).
+[Crear su primer proyecto](first-project.md).
 
 ## Con qué terminará { #what-you-will-end-with }
 
@@ -96,7 +96,7 @@ mover una instancia a un servidor mayor con **Mover a host** en la instancia.
     servidor: el paso 3 lo explica. Vea [Contratar un VPS](../hosts/hire.md).
 
 Con un servidor propio, alquile uno con Ubuntu 22.04 o posterior en cualquier
-proveedor, del tamaño indicado, y siga [Conecte su propio VPS](../hosts/connect.md).
+proveedor, del tamaño indicado, y siga [Conectar su propio VPS](../hosts/connect.md).
 Necesita un registro DNS antes del primer despliegue: el paso 6 explica cómo.
 
 ## 3. Configure las copias de seguridad { #3-set-up-the-backups }
@@ -134,7 +134,7 @@ hicieron.
 Un proyecto contiene el Odoo de su empresa: su producción y sus stagings. En
 **Proyectos**, pulse **Nuevo proyecto**, póngale un nombre y guarde. No
 necesita un repositorio Git: sin él, Odoo viene con los módulos que elija del
-catálogo. Vea [Cree su primer proyecto](first-project.md).
+catálogo. Vea [Crear su primer proyecto](first-project.md).
 
 ## 5. Despliegue Odoo { #5-deploy-odoo }
 
@@ -147,7 +147,7 @@ catálogo. Vea [Cree su primer proyecto](first-project.md).
 El primer despliegue tarda unos minutos; puede seguirlo en **Actividad
 reciente**. Cuando termina en verde, la dirección de la instancia, un nombre
 bajo el dominio del servidor, abre la página de inicio de sesión de Odoo.
-Detalles en [Despliegue su primera instancia](first-deploy.md).
+Detalles en [Desplegar su primera instancia](first-deploy.md).
 
 Toda instancia empieza con los límites de un equipo pequeño: Odoo con 2
 workers, 2 GB de memoria y 2 CPU, y su base de datos con 1 GB. Dos workers
@@ -155,7 +155,7 @@ atienden a unos 12 usuarios a la vez. Por encima, súbalos: en la pestaña
 **Recursos** de la instancia (bajo **Más**), el **Límite de memoria** y las
 **CPUs** de Odoo y de la base de datos, y en su pestaña **Configuración de Odoo**,
 `workers` (regla práctica de Odoo: dos por cada CPU, más uno). Se aplican en el
-siguiente **Desplegar**. Vea [Memoria y recursos](../instances/resources.md).
+siguiente despliegue. Vea [Memoria y recursos](../instances/resources.md).
 
 ## 6. Su propio dominio { #6-your-own-domain }
 
@@ -181,7 +181,7 @@ suya, por ejemplo `erp.example.com`:
    web de consulta de DNS, o `dig +short erp.example.com` en un terminal,
    muestra la dirección IP cuando ya se ve.
 5. **Añada el nombre a la instancia**: **Red → Dominios**, **+ Agregar
-   dominio**, `erp.example.com`, y **Desplegar** de nuevo. El certificado para
+   dominio**, `erp.example.com`, y pulse **Desplegar** de nuevo. El certificado para
    HTTPS se solicita solo, por eso el registro tiene que estar antes.
 
 !!! note "Su propio servidor"
@@ -209,7 +209,7 @@ staging nunca envía correo a nadie
    una cuenta de envío en lugar de su propia contraseña. Con Microsoft 365, el
    relé de correo puede iniciar sesión con OAuth2 en lugar de una contraseña:
    vea [OAuth2 con Microsoft 365](../instances/mail-relay.md#oauth2-with-microsoft-365).
-2. **Rellene los campos** y **Desplegar** de nuevo.
+2. **Rellene los campos** y pulse **Desplegar** de nuevo.
 3. **Añada los registros que le dé su proveedor** al DNS de su dominio, como
    en el paso 6: normalmente un registro **SPF** (TXT) y uno **DKIM** (TXT o
    CNAME). Sin ellos, buena parte de lo que envía Odoo acaba en el spam.

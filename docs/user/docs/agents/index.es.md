@@ -29,7 +29,7 @@ Lo que un agente **no** recibe:
   comando a la vez.
 
 Todo lo que cambia un agente queda en el registro de auditoría con su nombre,
-seguido de *via agent* y de cuál.
+seguido de *vía agente* y de cuál.
 
 - [Conectar un agente](connect.md)
 - [Aprobaciones](confirmations.md)

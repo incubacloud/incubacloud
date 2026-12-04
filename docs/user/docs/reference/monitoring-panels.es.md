@@ -38,7 +38,7 @@ Las cifras de arriba:
 | **Instancias en marcha** | Instancias con Odoo funcionando ahora mismo | Su número de instancias, menos las dormidas |
 | **Alertas activas** y **Alertas de seguridad activas** | Las alertas abiertas de este panel | `0` |
 
-**Servidores más ocupados.** Cuatro gráficos, los diez servidores más altos en
+**Servidores más cargados.** Cuatro gráficos, los diez servidores más altos en
 cada uno: **Carga por núcleo** (la carga media de 15 minutos sobre los núcleos:
 por debajo de `1` es cómoda, sostenida por encima de `2` es un servidor que no
 da abasto; *esto genera alerta*), **Memoria en uso** y **Disco raíz en uso**
@@ -89,7 +89,7 @@ Debajo, hace cuánto enviaron los agentes del servidor su última muestra, en
 ### Carga y memoria { #load-and-memory }
 
 **Carga por núcleo** durante el último minuto y los últimos 15 minutos.
-**Esperando recursos**: la parte del tiempo en que alguna tarea del servidor
+**Espera por recursos**: la parte del tiempo en que alguna tarea del servidor
 esperó CPU, memoria o disco, tal como lo cuenta el kernel; esto es lo que hace
 lentas a las instancias aunque ningún porcentaje parezca lleno. **Memoria en
 uso**, y la parte del swap en uso en un servidor que lo tiene.
@@ -114,7 +114,7 @@ qué.
 ### Disco { #disk }
 
 **Disco raíz en uso** (con alerta al 90 %), **Disco ocupado** por disco,
-**Rendimiento del disco** leído y escrito, y **Directorio por instancia**,
+**Caudal del disco** leído y escrito, y **Directorio por instancia**,
 medido cada diez minutos. Cuando el disco raíz sube, el último nombra al
 culpable, normalmente una base de datos que ha crecido o copias guardadas en
 local, vea [Copias de seguridad](../backups/index.md).
@@ -197,7 +197,7 @@ reinicios merece investigarse; una base de datos que se estabiliza en una meseta
 está haciendo su trabajo. En el rango de 7 días cada punto es el valor más alto
 de su intervalo, de modo que los picos cortos siguen viéndose.
 
-**Servidor: esperando recursos.** La parte del tiempo en que alguna tarea de
+**Servidor: espera por recursos.** La parte del tiempo en que alguna tarea de
 todo el servidor esperó CPU, memoria o disco (las cifras de presión del
 kernel). Cerca de cero es sano. Distingue un servidor al que le falta algo de
 una instancia que simplemente está ocupada.

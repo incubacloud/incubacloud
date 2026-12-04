@@ -82,5 +82,5 @@ La base de datos no tiene alerta por porcentaje: la mayor parte de lo que usa
 es caché, que se libera cuando hace falta, así que siempre marca cerca de su
 límite.
 
-Vea [Monitorización](../reference/monitoring.md) para saber dónde llegan las
+Vea [Monitorización](../reference/monitoring.md) para saber adónde llegan las
 alertas.

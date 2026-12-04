@@ -64,7 +64,7 @@ Escriba la dirección del repositorio en la lista de repositorios del proyecto
 o de la instancia, como `https://gitlab.com/acme/addons`,
 `gitlab.com/acme/addons` o `git@gitlab.com:acme/addons.git`. El panel la
 guarda como `https://gitlab.com/acme/addons.git`: GitLab responde con una
-redirección a una dirección sin `.git`, y el panel no sigue redirecciones.
+redirección a las direcciones sin `.git`, y el panel no sigue redirecciones.
 Una línea muestra su servidor como **GitLab · gitlab.com**.
 
 Una dirección de un servidor que no está en Configuración → Proveedores Git se

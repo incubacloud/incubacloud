@@ -16,12 +16,11 @@ fresh checkouts, which commit dates and hashes do not.
 Usage (from ``docs/user``):
 
     python3 check_translations.py          # check, exit 1 on any problem
-    python3 check_translations.py --stamp  # after reviewing the Spanish page,
-                                           # record the current English hash
-                                           # in every twin that lacks it or
-                                           # differs (only pass it for pages
-                                           # whose translation was updated)
-    python3 check_translations.py --stamp docs/a/b.md   # only those pages
+    python3 check_translations.py --stamp docs/a/b.md   # after updating the
+                                           # Spanish page, record the current
+                                           # English hash in its twin; it fails
+                                           # if a path matches no English page
+                                           # and stamps nothing without paths
 """
 import hashlib
 import re
@@ -74,37 +73,61 @@ def check():
                 f"{es.relative_to(DOCS)}: the English page changed after it was "
                 f"translated (marker {found.group(1)}, now {english_hash(page)})"
             )
-    english = {p.name for p in pages}
+    english = {p.relative_to(DOCS) for p in pages}
     for es in sorted(DOCS.rglob("*.es.md")):
-        if es.name[: -len(".es.md")] + ".md" not in english:
-            problems.append(f"{es.relative_to(DOCS)}: no English page")
+        rel = es.relative_to(DOCS)
+        if rel.with_name(es.name[: -len(".es.md")] + ".md") not in english:
+            problems.append(f"{rel}: no English page at the same path")
     for line in problems:
         print(line)
     return len(problems)
 
 
 def stamp(only):
-    """Write the current English hash into the Spanish twins.
+    """Write the current English hash into the given Spanish twins.
 
-    :param only: Optional list of English page paths to limit the stamp to;
-        empty means every page that has a twin.
+    :param only: English page paths (relative to the current directory or to
+        ``docs/``). Each must be an English page under ``docs/`` with a twin.
+    :return: Number of paths that matched nothing (nothing is stamped then).
     """
-    wanted = {Path(p).resolve() for p in only}
-    for page in english_pages():
-        if wanted and page.resolve() not in wanted:
-            continue
+    pages = {p.relative_to(DOCS): p for p in english_pages()}
+    chosen = []
+    bad = 0
+    for arg in only:
+        resolved = Path(arg).resolve()
+        rel = None
+        for candidate in (resolved, DOCS / arg):
+            try:
+                rel = candidate.resolve().relative_to(DOCS)
+            except ValueError:
+                continue
+            if rel in pages:
+                break
+            rel = None
+        if rel is None:
+            print(f"{arg}: not an English page under docs/ (the path must match exactly)")
+            bad += 1
+        elif not twin(pages[rel]).exists():
+            print(f"{arg}: no Spanish twin to stamp")
+            bad += 1
+        else:
+            chosen.append(pages[rel])
+    if bad:
+        return bad
+    for page in chosen:
         es = twin(page)
-        if not es.exists():
-            continue
         body = MARKER.sub("", es.read_text(encoding="utf-8"), count=1)
         es.write_text(f"---\ntranslates: {english_hash(page)}\n---\n{body}", encoding="utf-8")
+    return 0
 
 
 if __name__ == "__main__":
     args = sys.argv[1:]
     if args and args[0] == "--stamp":
-        stamp(args[1:])
-        sys.exit(0)
+        if len(args) == 1:
+            print("--stamp needs the English page paths to stamp; nothing was stamped.")
+            sys.exit(1)
+        sys.exit(1 if stamp(args[1:]) else 0)
     count = check()
     if count:
         print(f"{count} problem(s): update the Spanish page, then run --stamp on it.")

@@ -8,14 +8,14 @@ translates: b436c1eedb04
     instale usted mismo queda detrás de lo que usted ponga delante, así que
     ninguna de estas cifras se le aplica.
 
-Las instancias del servicio alojado se sirven a través de un CDN. Eso le da
+Las instancias del servicio alojado se sirven a través de una CDN. Eso le da
 TLS, caché y protección contra avalanchas, y trae dos límites con los que puede
 toparse desde su propio Odoo.
 
 ## Una petición puede llevar como máximo 100 MB { #one-request-may-carry-at-most-100-mb }
 
 Una sola petición HTTP no puede llevar más de **100 MB** de cuerpo. Por encima,
-el CDN responde `413 Request Entity Too Large` y su Odoo nunca ve la subida.
+la CDN responde `413 Request Entity Too Large` y su Odoo nunca ve la subida.
 
 En la práctica esto se nota cuando adjunta un archivo muy grande, o lo importa,
 desde el cliente web de Odoo.
@@ -24,14 +24,14 @@ desde el cliente web de Odoo.
 
 | Usted está… | Use |
 | --- | --- |
-| Restaurando un volcado de base de datos | [Restaurar una copia de seguridad](../backups/restore.md): la vía del navegador envía el archivo en trozos, de modo que el techo de 100 MB no se aplica. Para volcados muy grandes, las vías de SSH o de enlace se saltan el CDN por completo. |
+| Restaurando un volcado de base de datos | [Restaurar una copia de seguridad](../backups/restore.md): la vía del navegador envía el archivo en trozos, de modo que el techo de 100 MB no se aplica. Para volcados muy grandes, las vías de SSH o de enlace se saltan la CDN por completo. |
 | Adjuntando un documento grande | Guárdelo en un almacenamiento de objetos y adjunte el enlace, o divida el archivo. |
 | Importando un archivo de datos grande | Divida la importación en varios archivos. |
 
 ## Una petición puede tardar como máximo 100 segundos { #one-request-may-take-at-most-100-seconds }
 
-El CDN espera **100 segundos** a que su instancia empiece a responder. Si una
-petición tarda más en producir su primer byte, el CDN se rinde y devuelve
+La CDN espera **100 segundos** a que su instancia empiece a responder. Si una
+petición tarda más en producir su primer byte, la CDN se rinde y devuelve
 `524 A timeout occurred`, aunque su Odoo suele seguir funcionando y termina el
 trabajo en segundo plano.
 

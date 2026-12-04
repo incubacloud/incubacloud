@@ -59,7 +59,7 @@ El panel deja de protegerle de tres cosas:
    recuperación continua y quitar una copia congelada no se pueden deshacer.
 2. **Instrucciones ocultas en lo que lee el agente**: un registro, un correo
    recogido, un archivo de un repositorio, la salida de un comando, el final de
-   una tarea, una alerta, y todo lo que lee fuera del panel, como una incidencia
+   un trabajo, una alerta, y todo lo que lee fuera del panel, como una incidencia
    o una página web. Si el agente las sigue, se ejecutan, también en
    producción, y nadie las ve antes. Lo que busca una instrucción así es
    eliminar o restaurar, un comando en un servidor o sacar datos: un enlace de
@@ -111,8 +111,8 @@ agente puede conceder, ampliar ni revocar una.
    automática…**.
 3. Elija la **Persona**, su **Credencial** (cada una muestra su id y cuándo se
    conectó por última vez, para distinguir dos claves con el mismo nombre) y
-   cuánto tiempo: 7, 30 o 90 días, **Sin caducidad**, o hasta una fecha. No se
-   elige nada por usted; el panel recomienda 90 días, el período habitual de
+   cuánto tiempo: 7, 30 o 90 días, **Sin caducidad**, o hasta una fecha. El panel
+   no deja nada elegido de antemano y recomienda 90 días, el período habitual de
    rotación de una credencial. Una regla sin fecha de fin dura hasta que se
    revoca, se elimina la clave de API o se archiva a la persona: cuánto tiempo
    es decisión suya, y una fecha es más segura.
@@ -153,8 +153,8 @@ cubrir el rol nuevo.
 - **El registro de auditoría** de instancias y servidores: *aprobada
   automáticamente* tras el nombre del agente (la regla y quién la concedió, al
   pasar el cursor), y *aprobada* cuando la persona aprobó la acción.
-- **Las tareas**: el historial y la actividad de una instancia muestran *via
-  agent … · aprobada automáticamente* bajo el usuario.
+- **Los trabajos**: el historial y la actividad de una instancia muestran *vía
+  agente … · aprobada automáticamente* bajo el usuario.
 - **El chat del asistente**: cada acción muestra *se ejecutó sin preguntar*, y lo
   dice cuando el asistente había leído contenido que otras personas pueden
   escribir.

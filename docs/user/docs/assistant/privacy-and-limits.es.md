@@ -11,7 +11,7 @@ está en el aviso del primer uso y en la etiqueta junto al campo de mensaje):
 - sus mensajes y la pantalla que tiene abierta (el proyecto, la instancia o el
   servidor);
 - lo que leen sus herramientas: los ajustes de sus proyectos e instancias,
-  tareas, registros, correo que recogió un staging, archivos de su repositorio,
+  trabajos, registros, correo que recogió un staging, archivos de su repositorio,
   páginas de la documentación y del código público del panel.
 
 Con OpenRouter, el aviso lo dice: lo que envía va a OpenRouter y a la empresa
@@ -36,8 +36,8 @@ lee el asistente para entrenar modelos de IA.
   datos del panel sin cifrar: quien administre el servidor o la propia base de
   datos puede llegar a ellas. Las conversaciones de un usuario eliminado se van
   con él.
-- **Acciones**: en el registro de auditoría, con el nombre del usuario, *via
-  agent Assistant (conversation N)*.
+- **Acciones**: en el registro de auditoría, con el nombre del usuario, *vía
+  agente Assistant (conversation N)*.
 - **Uso**: tokens y coste aproximado por usuario y mes, para los
   administradores. No contiene ningún mensaje, así que se queda cuando se
   elimina una conversación: eliminar una no devuelve el límite del mes.
