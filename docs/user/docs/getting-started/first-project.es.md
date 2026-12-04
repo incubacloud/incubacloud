@@ -1,0 +1,95 @@
+# Cree su primer proyecto
+
+Un proyecto agrupa todo lo que pertenece a un cliente o a un producto: sus
+instancias, sus repositorios, sus entornos. Todo despliegue de Odoo en
+IncubaCloud vive bajo un proyecto.
+
+!!! info "¿Para qué sirven los proyectos?"
+    Los proyectos permiten razonar sobre la propiedad, el reparto de la
+    facturación por cliente y la promoción entre entornos (staging →
+    producción). También delimitan qué puede ver cada miembro del equipo.
+
+## 1. Abra el panel
+
+Desde `/cloud`, pulse **Nuevo proyecto** arriba a la derecha. Se desliza un
+panel lateral con el formulario del proyecto.
+
+## 2. Rellene lo básico
+
+- **Nombre**: el nombre de su cliente o del producto. Aparece en listados y
+  migas de pan.
+- **Descripción** (opcional): una nota breve para su equipo.
+
+## 3. Conecte un repositorio Git (opcional, recomendado)
+
+Pegue una URL HTTPS o SSH. Detectamos automáticamente la estructura del
+proyecto:
+
+- `.copier-answers.yml` → estructura **doodba**. Tomamos las respuestas
+  (versión de Odoo, versión de Postgres, repositorios, addons) y le rellenamos
+  los valores por defecto.
+- `.gitmodules` → estructura **Odoo.sh**. Registramos los módulos para que su
+  código propio esté disponible en el despliegue.
+
+Si aún no tiene repositorio, omita este paso. Podrá añadirlo más tarde desde
+`Detalle del proyecto → Configuración → Repositorio`.
+
+!!! warning "Repositorios privados"
+    Para repositorios privados de GitHub, instale la **GitHub App** de la
+    plataforma (`Configuración → GitHub`), que concede acceso al repositorio
+    sin compartir credenciales, o guarde un personal access token en
+    `Configuración → GitHub`. Una URL con un token dentro
+    (`https://<token>@github.com/su-org/su-repo.git`) se rechaza: las
+    credenciales nunca viajan en la URL.
+
+## 4. Elija un destino de copias
+
+El **Destino de copias** se aplica a toda instancia de producción del
+proyecto, salvo que una instancia fije el suyo. Una instancia de producción no
+puede desplegarse sin destino: elija uno aquí, en la instancia, o para todas
+las instancias de producción en **Configuración → General → Destino de copias
+por defecto**. Vea [Configure las copias de seguridad](../backups/index.md)
+para el recorrido completo, y
+[Antes de crear la primera instancia](../instances/index.md) para lo que
+necesita el primer despliegue.
+
+## 5. Guarde
+
+Llega a la página de detalle del proyecto. La barra lateral lista los entornos
+(ninguno todavía) y un botón le invita a desplegar la primera instancia.
+
+[:octicons-arrow-right-24: Siguiente: despliegue su primera instancia](first-deploy.md)
+
+## Entornos
+
+Cada proyecto admite:
+
+- **Una instancia de producción.** La que ve el cliente. Sus despliegues
+  siguen el flujo de reconstrucción segura (prueba de arranque antes del
+  cambio).
+- **Muchas instancias de staging.** Para copias de prueba. Comparten la
+  configuración con producción pero usan bases de datos independientes. Sus
+  despliegues pasan por la misma prueba de arranque.
+
+Puede clonar los datos de producción a una instancia de staging en cualquier
+momento (vea [Copias de seguridad → Restaurar](../backups/restore.md)).
+
+## Compruebe que funcionó
+
+- [x] El nuevo proyecto aparece en la lista de su panel `/cloud`.
+- [x] Al abrirlo se ven la barra lateral y una llamada a `Desplegar instancia`.
+- [x] Si conectó un repositorio, el detalle del proyecto muestra la estructura detectada.
+
+## Resolución de problemas
+
+??? note "La conexión al repositorio dice \"unable to authenticate\""
+    Compruebe primero que la URL funciona desde su terminal:
+    `git clone <su-url> /tmp/test-clone`. Si funciona, verifique que la
+    instalación de la GitHub App cubre este repositorio (o que el token está
+    activo).
+
+??? note "Estructura no detectada"
+    Buscamos `.copier-answers.yml` y `.gitmodules` en la raíz del
+    repositorio. Si no hay ninguno, tratamos el repositorio como un código
+    genérico: puede desplegar igualmente, pero pierde el autorrelleno de
+    versiones y de la lista de módulos.

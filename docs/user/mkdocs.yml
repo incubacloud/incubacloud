@@ -66,6 +66,12 @@ extra:
       name: Service status
   generator: false
 
+# Broken links and anchors fail the build (--strict): the Spanish headings
+# have their own anchors, so a link into one that does not exist must show.
+validation:
+  links:
+    anchors: warn
+
 extra_css:
   - stylesheets/extra.css
 

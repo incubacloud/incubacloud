@@ -1,0 +1,236 @@
+# Restaurar una copia de seguridad
+
+Tres modalidades:
+
+- **Descargar exacta**: base de datos completa con los usuarios, crons,
+  servidores de correo y credenciales originales. Para recuperación forense.
+- **Descargar neutralizada**: los mismos datos, pero con los crons apagados,
+  los servidores de correo archivados, las credenciales borradas y una cinta
+  roja encima. Segura para cargarla en un portátil de desarrollo.
+- **Restaurar en el sitio**: sustituye la base de datos en servicio de una
+  instancia por la copia elegida. Sirve para deshacer una actualización mala.
+
+## Elija el modo adecuado
+
+Si lleva datos a desarrollo o a staging, **descargue neutralizada**.
+Si revierte producción tras una versión rota, **restaure en el sitio**.
+Si necesita una copia forense con las credenciales y los crons originales,
+**descargue exacta**.
+
+## Descargar una copia
+
+1. Abra la instancia y vaya a **Copias de seguridad**. Verá una lista
+   cronológica de las copias disponibles en su destino de copias.
+2. Elija una copia y pulse **Descargar**.
+3. Elija **Exacta** o **Neutralizada**.
+4. La tarea se inicia y muestra una barra de progreso.
+5. Cuando esté lista, pulse el enlace de descarga. Obtiene un ZIP estándar
+   (`dump.sql + filestore/`), el mismo en toda versión de Odoo de la 8.0 a la
+   20.0, restaurable en cualquier Odoo de la misma versión.
+
+## Restaurar en el sitio
+
+1. Abra la instancia y vaya a **Copias de seguridad**.
+2. Elija la copia que quiere restaurar.
+3. Pulse **Restaurar**.
+4. En producción se le pedirá confirmar dos veces. Queremos estar muy seguros.
+5. Espere a que termine la restauración. La instancia no está disponible
+   brevemente mientras se sustituye la base de datos. Cuando la tarea termina
+   en verde, vuelve a estar en línea con los datos más antiguos.
+
+Antes de que arranque Odoo, la base de datos restaurada tiene sus módulos
+actualizados al código que ejecuta ahora la instancia, como hace una
+reconstrucción (salvo que **Auto-actualizar módulos al reconstruir** esté
+desactivado); el registro de la tarea nombra las ramas y los commits fijados.
+Una restauración no cambia el código: para deshacer un despliegue, revierta
+primero su código, o su migración se ejecutará de nuevo sobre la base de datos
+restaurada. Si la actualización falla, Odoo se queda parado y la tarea dice qué
+módulo falló: corríjalo, descarte la alerta de la tarea y reconstruya la
+instancia.
+
+!!! warning "La restauración en el sitio es destructiva"
+    La base de datos actual se sustituye por la copia. Todo lo creado o
+    modificado después de la marca de tiempo de esa copia se pierde. Haga antes
+    una copia manual nueva si tiene dudas.
+
+## Restaurar desde un ZIP externo
+
+Una copia que no salió de aquí (una exportación de su proveedor anterior, un
+volcado que le envió un compañero) se puede restaurar del mismo modo. Hay tres
+vías, y la adecuada depende de dónde esté el archivo y de su tamaño.
+
+### Desde su navegador
+
+Abra la instancia → **Restaurar base de datos** → **A través de su navegador**,
+y elija el ZIP. No hay nada que instalar: el archivo se envía en trozos, de
+modo que no está limitado por el tamaño que puede llevar una sola petición, y
+un trozo que falla se reenvía solo. Una cifra de progreso le dice por dónde va.
+
+El techo aquí es el disco, no la red: el archivo espera en el propio
+almacenamiento del panel hasta que se envía al host. 2 GB por defecto; su
+administrador puede subirlo.
+
+### Desde su ordenador, sin límite de tamaño
+
+Para una base de datos de 20 GB, o cuando prefiera no enviarla a través del
+panel, use **Por SSH**. No necesita una cuenta en la máquina ni tener una clave
+propia:
+
+1. Pulse **Deme una clave de subida**. Generamos un par de claves, instalamos
+   la mitad pública en el host y le mostramos la mitad privada **una sola vez**.
+2. Copie el comando que se muestra, ponga el nombre de su archivo en lugar de
+   `<su-copia.zip>` y ejecútelo. Escribe la clave con permisos privados, envía
+   su archivo como `restore.zip` y quita después la clave.
+3. Pulse **Comprobar qué llegó**. El host informa del nombre, el tamaño y el
+   SHA-256 del archivo que recibió realmente: compruebe que es el suyo.
+4. Pulse **Importar**.
+
+La clave solo puede escribir en un directorio del host, no puede abrir una
+terminal y deja de aceptarse pasadas doce horas, se acuerde o no alguien de
+quitarla. La restauración la quita en cuanto empieza.
+
+!!! note "Windows"
+    El comando usa `rsync`, que Windows no incluye. En Windows use la vía del
+    navegador, o **Desde un enlace** más abajo.
+
+### Desde un enlace
+
+Si la copia ya está en algún sitio accesible (la URL de descarga de su
+proveedor anterior, un servidor FTP o SFTP, un enlace prefirmado de un
+almacenamiento de objetos), use **Desde un enlace** y pegue la dirección. El
+propio host la descarga, así que nada pasa por su conexión ni por el panel, y
+no hay límite de tamaño. Se aceptan `https://`, `sftp://` y `ftp://`, y también
+funciona un enlace que lleve usuario y contraseña; la contraseña se guarda
+cifrada y no se vuelve a mostrar.
+
+### Traiga un Odoo que ejecuta en otro sitio
+
+Para llevar los datos de un Odoo instalado en otro lugar (una instalación por
+paquetes, un contenedor, otro proveedor) a una **nueva instancia de
+producción**:
+
+1. **Compruebe las tres cosas que necesita una restauración.**
+    - **La misma serie de Odoo** que la base de datos: una base de datos de
+      otra versión hay que actualizarla antes.
+    - **Todos los módulos que tiene instalados la base de datos**, disponibles
+      para la instancia: ponga en el proyecto los repositorios que los traen
+      ([qué módulos aporta un repositorio](../projects/index.md#which-modules-a-repository-brings)).
+    - **PostgreSQL** de la versión mayor del origen o de una más reciente,
+      elegida en la sección **Base de datos** del formulario de instancia
+      nueva (en una instancia guardada como borrador, su pestaña **Base de
+      datos**, bajo **Más**).
+2. **Haga el ZIP** en el origen.
+
+    === "Con el gestor de bases de datos de Odoo"
+
+        Abra `/web/database/manager`, haga **Backup** de la base de datos con el
+        formato **zip** (el otro deja fuera el filestore). Para bases de datos
+        pequeñas: la descarga pasa por el servidor web de Odoo.
+
+    === "A mano, en el servidor de origen"
+
+        ```bash
+        mkdir odoo-export && cd odoo-export
+        pg_dump --no-owner --format=plain --dbname=<database> > dump.sql
+        cp -r <data_dir>/filestore/<database> filestore
+        zip -r ../odoo-export.zip dump.sql filestore
+        ```
+
+        `<data_dir>` es el `data_dir` de la configuración de Odoo del origen
+        (`~/.local/share/Odoo` del usuario con el que se ejecuta Odoo, si no
+        está fijado). Ejecute `pg_dump` con el cliente del PostgreSQL del
+        servidor de origen.
+
+    En ambos casos, `unzip -l` muestra `dump.sql` y `filestore/…` en la raíz
+    del archivo, no dentro de otra carpeta.
+
+3. **Cree la instancia**: una instancia de producción en un proyecto con esos
+   repositorios y un [destino de copias](index.md#backup-destinations).
+   **Despliéguela**: arranca con una base de datos vacía, que la restauración
+   sustituye.
+4. **Restaurar base de datos**, por una de las tres vías de arriba. En un panel
+   o un host al que solo llega su red, use el navegador o SSH: un enlace solo se
+   descarga desde internet.
+
+La tarea detiene Odoo, sustituye la base de datos y el filestore, instala el
+módulo de inicio de sesión del panel si falta y vuelve a arrancar Odoo. El
+archivo se carga como una **copia**: la base de datos recibe un identificador
+único nuevo y un secreto nuevo, de modo que no se hace pasar por la base de
+datos de origen.
+
+!!! warning "No se apaga nada"
+    Los datos vuelven como estaban: acciones planificadas, servidores de correo
+    saliente, usuarios. Si la instalación de origen sigue funcionando, ambas
+    envían ahora correo y ejecutan las mismas acciones planificadas. Detenga
+    antes el origen, o apáguelas en uno de los dos lados.
+
+Antes de que arranque Odoo, los módulos cuyo código difiere de lo que la base
+de datos ejecutó por última vez se actualizan al código de la instancia, como
+hace una reconstrucción, salvo que **Auto-actualizar módulos al reconstruir**
+esté desactivado. Si esa actualización falla, Odoo se queda parado y la tarea
+nombra el módulo: corríjalo, descarte la alerta de la tarea y reconstruya la
+instancia. Inicie sesión con los usuarios y contraseñas de la base de datos de
+origen.
+
+## Compruebe que funcionó
+
+Para las descargas:
+
+- [x] El ZIP se abre y contiene `dump.sql` + `filestore/`.
+
+Para un Odoo traído de otro sitio:
+
+- [x] La instancia se abre con sus datos, adjuntos e imágenes incluidos.
+- [x] **Ajustes → Técnico → Automatización → Acciones planificadas**
+  muestra activas las que espera, y solo esas.
+
+Para la restauración en el sitio:
+
+- [x] La instancia vuelve a estar en marcha.
+- [x] Los datos coinciden con la marca de tiempo de la copia.
+- [x] El registro de la tarea termina en verde.
+
+## Resolución de problemas
+
+??? note "La restauración falló: la frase de paso no coincide"
+    La copia se cifró con una frase de paso distinta de la que está configurada
+    ahora en el destino. Compruebe `Detalle del destino → Frase de paso`. Si
+    ha rotado las frases de paso, necesita la original para leer las copias
+    más antiguas.
+
+??? note "La restauración de un archivo de otro sitio falla al cargarlo"
+    Compruebe primero la estructura del archivo: `dump.sql`, en SQL plano, en
+    la raíz del ZIP, con `filestore/` a su lado (`unzip -l`).
+
+??? note "La instancia arranca pero Odoo falla en un módulo"
+    Un módulo instalado en la base de datos no está disponible para la
+    instancia: falta su repositorio, o la lista **Módulos** del repositorio lo
+    deja fuera. Añádalo y reconstruya.
+
+??? note "La restauración falló: la versión del esquema no coincide"
+    La copia se hizo desde una versión de Odoo distinta de la de la instancia
+    en la que restaura. Despliegue una instancia nueva con la versión de Odoo
+    correspondiente y restaure allí.
+
+??? note "La clave de subida caducó antes de que terminara"
+    Pida otra: son de un solo uso y no cuestan nada. Cada clave escribe en un
+    directorio propio, así que el comando nuevo empieza la subida desde el
+    principio: lo que consiguió pasar la clave anterior no se reutiliza.
+
+??? note "Se rechazó el enlace"
+    Solo descargamos de `https`, `sftp` y `ftp`, y solo de una dirección
+    accesible desde internet público. Un enlace que apunta a una dirección
+    privada o interna se rechaza a propósito: de lo contrario, «restaurar desde
+    un enlace» sería una forma de hacer que nuestros hosts leyeran cosas que no
+    deben.
+
+??? note "Quiero restaurar en una instancia distinta, no en la de origen"
+    Despliegue una instancia nueva, configure su destino de copias para que
+    apunte al mismo bucket o carpeta SFTP, y la lista de copias incluirá las
+    del origen. Elija la que quiera y Restaure.
+
+## Véase también
+
+- [Resumen de copias de seguridad](index.md)
+- [Migrar desde Odoo.sh](../migrations/from-odoosh.md): usa el mismo flujo de
+  restauración.
