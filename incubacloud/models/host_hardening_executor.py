@@ -137,9 +137,14 @@ _EQUIVALENT_RECIPES = {
     # Each of those two changes was shipped on its own as well, with its
     # own fingerprint, so a host hardened by either is as one hardened by
     # the recipe with both.
-    "69b9d96e10cf": frozenset({
+    # 4-dic-2026: the inventory sets ``ConnectionAttempts=4`` for the
+    # playbook's own ssh connections, and a task empties it once the port
+    # has moved. Only the playbook's retries on connecting change: nothing
+    # left applied on a host differs, so one hardened before is as
+    # protected.
+    "e9de212eb581": frozenset({
         "261515794a0b", "0b5a14aa18f2", "3ab1139825de", "8adacaf2c002",
-        "3cd478950f3c", "40c2a81e770d",
+        "3cd478950f3c", "40c2a81e770d", "69b9d96e10cf",
     }),
 }
 

@@ -538,7 +538,8 @@ class TestHardeningCurrent(PostureCase):
         over it (16-nov-2026), admitting Ubuntu 26.04 (18-nov-2026),
         waiting longer for dpkg's lock (28-nov-2026), reading the facts as
         ``ansible_facts['...']`` (30-nov-2026), and stopping the ssh socket
-        before sshd (30-nov-2026) leave every host hardened before as the
+        before sshd (30-nov-2026), and connecting up to four times from the
+        playbook (4-dic-2026) leave every host hardened before as the
         new recipe would: the fleet is not asked to harden again."""
         from odoo.addons.incubacloud.models.host_hardening_executor import (
             _EQUIVALENT_RECIPES,
@@ -546,13 +547,13 @@ class TestHardeningCurrent(PostureCase):
         )
 
         self.assertEqual(
-            self.recipe, "69b9d96e10cf",
+            self.recipe, "e9de212eb581",
             "the recipe changed: decide whether _EQUIVALENT_RECIPES keeps an "
             "entry for it, and update this test",
         )
         for earlier in (
             "261515794a0b", "0b5a14aa18f2", "3ab1139825de", "8adacaf2c002",
-            "3cd478950f3c", "40c2a81e770d",
+            "3cd478950f3c", "40c2a81e770d", "69b9d96e10cf",
         ):
             with self.subTest(earlier=earlier):
                 self.assertIn(earlier, _EQUIVALENT_RECIPES[self.recipe])

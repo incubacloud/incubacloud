@@ -30520,3 +30520,9 @@ msgstr "Resuelta"
 #: code:addons/incubacloud/static/src/components/alert_history/alert_history.js:0
 msgid "last seen %s"
 msgstr "visto por última vez: %s"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/main.py:0
+msgid "en_US"
+msgstr "es_ES"

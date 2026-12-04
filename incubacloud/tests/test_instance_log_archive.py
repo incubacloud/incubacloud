@@ -785,7 +785,7 @@ class TestViewerAndDownloadAreAudited(TransactionCase):
         """The viewer's ``lang`` and ``<title>`` follow the user's language."""
         self.env["res.lang"]._activate_lang("es_ES")
         req_patch, gate_patch, run_patch, req = self._patches(b"")
-        req.env = self.env(context=dict(self.env.context, lang="es_ES"))
+        req.env = self.env(context=self.env.context | {"lang": "es_ES"})
         with req_patch, gate_patch, run_patch, patch.object(
             self.env.registry["ir.http"], "session_info", return_value={},
         ):

@@ -23,7 +23,7 @@ _PAGE = (
 class TestLogViewerTexts(TransactionCase):
 
     def test_the_markup_terms_are_found_for_translation(self):
-        body = re.search(r"<template[^>]*>(.*)</template>", _PAGE.read_text(), re.S)
+        body = re.search(r"<template[^>]*>(.*)</template>", _PAGE.read_text(), re.DOTALL)
         terms = []
         xml_translate(lambda term: terms.append(term) or term, f"<t>{body.group(1)}</t>")
         for term in ("Pick a day…", "Filter logs…", "⤓ Download", "▶ Live"):
@@ -43,7 +43,7 @@ class TestLogViewerTexts(TransactionCase):
 
     def test_the_texts_come_in_the_users_language(self):
         self.env["res.lang"]._activate_lang("es_ES")
-        env = self.env(context=dict(self.env.context, lang="es_ES"))
+        env = self.env(context=self.env.context | {"lang": "es_ES"})
         texts = CloudController._log_viewer_texts(env)
         self.assertEqual(texts["live_off"], "▶ En vivo")
         self.assertEqual(texts["today_live"], "Hoy (en vivo)")
