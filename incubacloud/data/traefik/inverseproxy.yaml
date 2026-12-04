@@ -2,7 +2,11 @@ version: "3.8"
 
 services:
   proxy:
-    image: traefik:v2.11
+    # Pinned by digest: the floating ``v2.11`` gave each host whichever
+    # release it pulled first, and never a later one. A bump goes with an
+    # entry in cloud.host's ``_TRAEFIK_IMAGE_MIGRATIONS``, which carries
+    # it to the copies stored per host.
+    image: traefik:v2.11.64@sha256:0fd3d6997038331779393a8ca68cd9e7977a7808ae58978608e1be9870b83bf1
     networks:
       shared:
         # A fixed, locally administered address: the host's guard on this
@@ -59,7 +63,8 @@ services:
       - "traefik.http.routers.api.middlewares=auth"
 
   dockersocket:
-    image: tecnativa/docker-socket-proxy
+    # The HAProxy 3.4 line, which stays on 3.4 when ``lts`` moves on.
+    image: tecnativa/docker-socket-proxy:3.4@sha256:027f9fa5ee70be5836eeaa10ce889d7a83f34a8db16a7f412818b92997e0beab
     networks:
       private:
     volumes:

@@ -12,6 +12,24 @@ The name of an instance, a server and a project is one text in every
 language. The update keeps the English name of each and logs every one
 whose languages disagreed, with all its values, to check by hand.
 
+### Security
+
+- **Traefik v2.11.64 on every server.** The proxy's compose file named
+  `traefik:v2.11`, so each server ran whichever 2.11 it pulled first.
+  Up to v2.11.56 a request whose path lacks its leading `/` gets past
+  the routers matched by path, and their middlewares
+  (GHSA-f52w-8j3h-j724, fixed in v2.11.57); later releases also fix
+  BasicAuth.
+  The template now pins `traefik:v2.11.64` by its digest, and the socket
+  proxy, untagged until now, `tecnativa/docker-socket-proxy:3.4` by its
+  digest (its HAProxy 3.4 line, with the same variables). The update moves the copy each server keeps: an `image:`
+  line naming exactly `traefik:v2.11`, `traefik:2.5` or the untagged
+  socket proxy takes the new pin, and any other image, one an operator
+  pinned, is left as it is. The servers run it from their next **Full
+  Setup**, which recreates the proxy (a few seconds without it).
+  Matching the whole reference also stops each update from rewriting the
+  new pin, which begins with the old tag.
+
 ### Fixed
 
 - The name of an instance, a server and a project is one text in every
