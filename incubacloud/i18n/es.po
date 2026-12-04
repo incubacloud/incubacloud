@@ -15872,7 +15872,7 @@ msgstr "Seleccionar todos los cambios"
 #. module: incubacloud
 #: model:ir.model.fields.selection,name:incubacloud.selection__cloud_host__type__self_hosted
 msgid "Self-hosted"
-msgstr "Auto-alojado"
+msgstr "Autoalojado"
 
 #. module: incubacloud
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_gitlab_event__semantic_key
