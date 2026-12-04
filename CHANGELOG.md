@@ -40,14 +40,18 @@ Storage card of an instance's Overview reads these readings.
   730 days; nothing older. The modules stay on an instance's latest
   reading alone, and the job's log keeps its verdict without the
   script's output. The names of tables and modules come from the
-  customer's database: a reading whose names or sizes are out of their
-  pattern, with over 5,000 modules or over 512 KB of output, is refused
-  whole.
+  customer's database: an entry whose name is out of its pattern is left
+  out, counted in the job's log, and the rest stored; a reading whose
+  sizes are out of their shape, with over 5,000 modules or over 512 KB of
+  output, is refused whole. The daily readings go after the probes of
+  their channel, and a reading that began before a restore replaced the
+  database is not stored.
 - **The repository lines keep serving what is installed.** A change of an
   instance's lines that leaves out a module installed in it, whose next
   rebuild would then fail, is refused: a module installed from a
   repository is left out when its line is removed, lists other modules or
-  excludes it, and no other line lists it. Only what the change leaves
+  excludes it, and no other line names it in its list (a pattern there
+  covers its own repository alone, and `*` alone lists all). Only what the change leaves
   out and was not before refuses it; the decision uses the latest reading
   of the modules, and nothing is refused without one (an instance never
   measured, or whose database was just replaced). Odoo's own modules,
@@ -62,7 +66,10 @@ Storage card of an instance's Overview reads these readings.
   name that lists all its modules is read, within the save's Git budget;
   one that cannot be read refuses the save, saying so. The refusal names
   the modules with their repository and how old the reading is, and the
-  answer carries them in `coverage`. The Resolve flow of an addon
+  ways out: for a private repository the panel cannot read, naming the
+  modules in its line; for a module moved to a repository already listed
+  with all its modules, a rebuild and a new reading first, or naming it.
+  The answer carries them in `coverage`. The Resolve flow of an addon
   conflict keeps each addon in the repository picked and is not checked.
 - `/cloud/get_instance_storage` names, in `uncovered_modules`, the
   installed modules no line serves now.

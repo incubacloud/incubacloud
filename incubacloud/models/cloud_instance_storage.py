@@ -7,12 +7,15 @@ and, on the latest row alone, the modules it has installed with the
 repository each comes from. The Overview's Storage card draws them, and
 the protection of the repository lines reads the modules.
 
-Nothing is added to ``cloud.instance``: the card reads the latest row,
-so a ``browse`` of an instance never carries the list of its modules.
+Nothing is added to ``cloud.instance`` but when its modules were last
+forgotten: the card reads the latest row, so a ``browse`` of an instance
+never carries the list of its modules.
 
 The names of tables and modules come from the customer's database, so
 they are untrusted data: checked against a pattern before they are
-stored (``parse_storage_reading``), escaped where they are shown.
+stored (``parse_storage_reading``), escaped where they are shown. An
+entry whose name is out of its pattern is left out, and counted in the
+job's log; the rest of the reading is kept.
 """
 import json
 import logging
@@ -21,6 +24,8 @@ from datetime import timedelta
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
+
+from .cloud_job import QUEUE_PRIORITY_CONTEXT
 
 _logger = logging.getLogger(__name__)
 
@@ -46,6 +51,13 @@ MAX_MODULES = 5000
 MAX_OUTPUT_BYTES = 512 * 1024
 #: The largest tables a reading lists (``TABLES`` in the script).
 MAX_TABLES = 10
+#: The queue_job priority of the readings the daily cron queues: after the
+#: probes of ``root.bg`` (``instance_health``, ``host_metrics``: 10, the
+#: ``low`` tier's). The cron queues one for every instance at once, and a
+#: probe that waited behind the whole batch would report an instance late.
+#: Measure now and Fit to installed keep the type's priority: a person waits
+#: for them (4-dec-2026).
+CRON_QUEUE_PRIORITY = 20
 
 #: The states of a module the reading lists: installed, or about to be.
 MODULE_STATES = ("installed", "to upgrade", "to remove", "to install")
@@ -73,18 +85,25 @@ def _size(value, what):
     return value
 
 
+class _OddName(Exception):
+    """An entry of a reading whose name is out of its pattern: left out."""
+
+
 def _table(row):
     """Return one table of a reading, checked.
 
     :param row: what the reading holds for the table
     :rtype: dict
-    :raises ValueError: when a value is not as the script prints it
+    :raises _OddName: when its name is no table name
+    :raises ValueError: when another value is not as the script prints it
     """
     if not isinstance(row, dict):
         raise ValueError("a table is not an object")
     name = row.get("name")
-    if not isinstance(name, str) or not _TABLE_RE.match(name):
-        raise ValueError("a table's name is not a table name")
+    if not isinstance(name, str):
+        raise ValueError("a table has no name")
+    if not _TABLE_RE.match(name):
+        raise _OddName
     rows = row.get("rows")
     return {
         "name": name,
@@ -95,38 +114,42 @@ def _table(row):
 
 
 def _module(row):
-    """Return one module of a reading, checked.
+    """Return one module of a reading, checked, and how many names it dropped.
+
+    A dependency whose name is no module name is dropped from its list.
 
     :param row: what the reading holds for the module
-    :rtype: dict
-    :raises ValueError: when a value is not as the script prints it
+    :return: ``(module, dropped)``
+    :rtype: tuple
+    :raises _OddName: when its name is no module name, or its origin no
+        repository's alias
+    :raises ValueError: when another value is not as the script prints it
     """
     if not isinstance(row, dict):
         raise ValueError("a module is not an object")
     name = row.get("name")
-    if not isinstance(name, str) or not _MODULE_RE.match(name):
-        raise ValueError("a module's name is not a module name")
+    origin = row.get("origin")
+    if not isinstance(name, str) or not isinstance(origin, str):
+        raise ValueError("a module has no name or no origin")
+    if not _MODULE_RE.match(name) or not (
+        origin in SPECIAL_ORIGINS or _ALIAS_RE.match(origin)
+    ):
+        raise _OddName
     if row.get("state") not in MODULE_STATES:
         raise ValueError(f"module {name} has an unknown state")
     if not isinstance(row.get("auto_install"), bool):
         raise ValueError(f"module {name} has no auto_install")
-    origin = row.get("origin")
-    if not isinstance(origin, str) or not (
-        origin in SPECIAL_ORIGINS or _ALIAS_RE.match(origin)
-    ):
-        raise ValueError(f"module {name} has no origin")
     depends = row.get("depends")
-    if not isinstance(depends, list) or not all(
-        isinstance(dep, str) and _MODULE_RE.match(dep) for dep in depends
-    ):
-        raise ValueError(f"module {name} has dependencies that are no modules")
+    if not isinstance(depends, list) or not all(isinstance(dep, str) for dep in depends):
+        raise ValueError(f"module {name} has no list of dependencies")
+    kept = [dep for dep in depends if _MODULE_RE.match(dep)]
     return {
         "name": name,
         "state": row["state"],
         "auto_install": row["auto_install"],
         "origin": origin,
-        "depends": depends,
-    }
+        "depends": kept,
+    }, len(depends) - len(kept)
 
 
 def parse_storage_reading(stdout):
@@ -134,13 +157,16 @@ def parse_storage_reading(stdout):
 
     Its last line that opens a JSON object; whatever came before it (a
     warning of the image's Python) is skipped. Every size must be a whole
-    number of bytes and every name match its pattern, or the whole
-    reading is refused: the names come from the customer's database.
+    number of bytes, or the whole reading is refused. The names come from
+    the customer's database: a table, a module or a dependency whose name
+    is out of its pattern is left out, and counted in ``dropped``, so that
+    one odd name does not cost the instance its reading (4-dec-2026).
 
     :param str stdout: the script's standard output
     :return: ``db_bytes``, ``filestore_bytes`` (0 unless measured),
         ``filestore_status`` (``measured``, ``timed_out`` or ``unread``),
-        ``tables`` and ``modules``
+        ``tables``, ``modules`` and ``dropped``, how many entries were
+        left out
     :rtype: dict
     :raises ValueError: when there is no reading, or one not as the
         script prints it, saying what is wrong
@@ -178,12 +204,29 @@ def parse_storage_reading(stdout):
     else:
         filestore_bytes = _size(data["filestore_bytes"], "filestore_bytes")
         status = "measured"
+    dropped = 0
+    kept_tables = []
+    for row in tables:
+        try:
+            kept_tables.append(_table(row))
+        except _OddName:
+            dropped += 1
+    kept_modules = []
+    for row in modules:
+        try:
+            module, odd_depends = _module(row)
+        except _OddName:
+            dropped += 1
+            continue
+        kept_modules.append(module)
+        dropped += odd_depends
     return {
         "db_bytes": _size(data.get("db_bytes"), "db_bytes"),
         "filestore_bytes": filestore_bytes,
         "filestore_status": status,
-        "tables": [_table(row) for row in tables],
-        "modules": [_module(row) for row in modules],
+        "tables": kept_tables,
+        "modules": kept_modules,
+        "dropped": dropped,
     }
 
 
@@ -399,6 +442,14 @@ class CloudInstanceStorage(models.Model):
 class CloudInstance(models.Model):
     _inherit = "cloud.instance"
 
+    storage_forgotten_at = fields.Datetime(
+        readonly=True,
+        copy=False,
+        help="When the modules read from this instance were last forgotten "
+             "because its database was replaced. A reading that began "
+             "before it read the old database, and is not stored.",
+    )
+
     # Private: ``ir.cron`` runs it as the platform; nothing calls it
     # through ``call_kw``.
     @api.private
@@ -412,7 +463,7 @@ class CloudInstance(models.Model):
         instance's jobs, and a second one would run after it
         (``_with_job_in_flight``). The cron only queues: each reading is a
         hidden job of the ``low`` channel, which bounds how many run at
-        once.
+        once, behind that channel's probes (:data:`CRON_QUEUE_PRIORITY`).
 
         :return: how many readings were queued
         :rtype: int
@@ -427,9 +478,12 @@ class CloudInstance(models.Model):
         )
         queued = 0
         waiting = instances._with_job_in_flight("measure_storage")
+        Job = self.env["cloud.job"].with_context(
+            **{QUEUE_PRIORITY_CONTEXT: CRON_QUEUE_PRIORITY},
+        )
         for inst in instances - waiting:
             try:
-                self.env["cloud.job"].enqueue(
+                Job.enqueue(
                     inst.host_id.id, inst.id, "measure_storage",
                 )
                 queued += 1
@@ -445,7 +499,9 @@ class CloudInstance(models.Model):
 
         The list of modules read before no longer describes the instance,
         and the protection of its repository lines must not decide with
-        it: it is emptied at once. A reading is queued, which waits for
+        it: it is emptied at once, and the moment noted
+        (``storage_forgotten_at``): a reading that began before it read
+        the old database and is not stored. A reading is queued, which waits for
         the instance's jobs to end, when the instance runs: a stopped one
         is not woken to be measured. Not in the middle of a move: its
         cutover calls this again, on the new server.
@@ -454,13 +510,17 @@ class CloudInstance(models.Model):
         """
         super()._after_restore_hook(kind)
         self.env["cloud.instance.storage"]._forget_modules(self)
+        self.sudo().storage_forgotten_at = fields.Datetime.now()
         self._queue_storage_after_restore()
 
     def _queue_storage_after_restore(self):
         """Queue a reading of this instance whose database was just replaced.
 
         Not while a move is in flight, on an instance that does not run, or
-        when a reading has not ended yet: that one reads the new database.
+        when a reading has not ended yet: that one reads the new database,
+        unless it began before the database was replaced; then it is not
+        stored (``storage_forgotten_at``) and the next reading lists the
+        modules.
 
         :return: the ``cloud.job`` id, or None when none was queued
         """

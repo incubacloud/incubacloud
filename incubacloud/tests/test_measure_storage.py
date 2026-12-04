@@ -19,6 +19,7 @@ from odoo.tests.common import BaseCase, HttpCase, TransactionCase
 
 from odoo.addons.queue_job.exception import RetryableJobError
 
+from ..models import cloud_instance_storage, cloud_job
 from ..models.abstract_executor import JobRefused
 from ..models.cloud_instance_storage import (
     DAILY_DAYS,
@@ -102,21 +103,36 @@ class TestParseTheReading(BaseCase):
         with self.assertRaises(ValueError):
             parse_storage_reading(_stdout(tables=[table]))
 
-    def test_names_out_of_their_pattern_are_refused(self):
-        """They come from the customer's database."""
+    def test_an_entry_whose_name_is_out_of_its_pattern_is_left_out(self):
+        """They come from the customer's database: one odd name drops its
+        own entry, counted, and the rest of the reading is kept."""
         bad_table = {"name": "<img src=x>", "bytes": 1, "index_bytes": 1, "rows": 0}
-        with self.assertRaises(ValueError):
-            parse_storage_reading(_stdout(tables=[bad_table]))
+        tables = [_reading()["tables"][0], bad_table]
+        reading = parse_storage_reading(_stdout(tables=tables))
+        self.assertEqual([t["name"] for t in reading["tables"]], ["mail_message"])
+        self.assertEqual(reading["dropped"], 1)
+        module = _reading()["modules"][1]
+        for change in ({"name": "web;rm"}, {"origin": "../etc"}):
+            with self.subTest(change=change):
+                reading = parse_storage_reading(
+                    _stdout(modules=[module, {**module, **change}]),
+                )
+                self.assertEqual(reading["modules"], [module])
+                self.assertEqual(reading["dropped"], 1)
+        reading = parse_storage_reading(
+            _stdout(modules=[{**module, "depends": ["web", "no way"]}]),
+        )
+        self.assertEqual(reading["modules"][0]["depends"], ["web"])
+        self.assertEqual(reading["dropped"], 1)
+        self.assertEqual(parse_storage_reading(_stdout())["dropped"], 0)
+
+    def test_values_out_of_their_shape_are_refused(self):
         module = _reading()["modules"][0]
-        for change in (
-            {"name": "web;rm"},
-            {"state": "uninstalled"},
-            {"origin": "../etc"},
-            {"auto_install": "yes"},
-            {"depends": ["ok", "no way"]},
-        ):
+        for change in ({"state": "uninstalled"}, {"auto_install": "yes"}, {"depends": "web"}):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 parse_storage_reading(_stdout(modules=[{**module, **change}]))
+        with self.assertRaises(ValueError):
+            parse_storage_reading(_stdout(tables=["mail_message"]))
 
     def test_the_caps_hold(self):
         module = _reading()["modules"][0]
@@ -322,6 +338,28 @@ class TestTheReadingsAreQueued(_QueueCase):
         self.assertFalse(self._readings(stopped))
         self.assertFalse(self._readings(draft))
 
+    def test_the_cron_s_readings_come_after_the_probes_of_their_channel(self):
+        """The cron queues one for every instance at once: they go to the
+        back of ``root.bg``, behind ``instance_health`` and ``host_metrics``.
+        Measure now keeps the type's own place."""
+        self.env["cloud.instance"].cron_measure_storage()
+        cron_priority = cloud_instance_storage.CRON_QUEUE_PRIORITY
+        queued = self._readings().queue_job_id
+        self.assertEqual(
+            (queued.channel, queued.priority), ("root.bg", cron_priority),
+        )
+        probe = self._enqueue("instance_health").queue_job_id
+        self.assertEqual(probe.channel, "root.bg")
+        self.assertGreater(cron_priority, probe.priority)
+        self._readings().state = "done"
+        now = self.Job.browse(self.inst._measure_storage_now()).queue_job_id
+        self.assertEqual((now.channel, now.priority), ("root.bg", probe.priority))
+
+    def test_a_priority_asked_in_the_context_can_only_lower_a_job(self):
+        Job = self.Job.with_context(**{cloud_job.QUEUE_PRIORITY_CONTEXT: 1})
+        job = Job.browse(Job.enqueue(self.host.id, self.inst.id, "measure_storage"))
+        self.assertEqual(job.queue_job_id.priority, 10)
+
     def test_the_cron_respects_the_periodic_maintenance_domain(self):
         Instance = type(self.env["cloud.instance"])
         with patch.object(
@@ -386,6 +424,11 @@ class TestTheReadingsAreQueued(_QueueCase):
         self._job("measure_storage", state="pending")
         self.inst._after_restore_hook("restore")
         self.assertEqual(len(self._readings()), 1)
+
+    def test_a_restore_notes_when_it_forgot_the_modules(self):
+        before = fields.Datetime.now()
+        self.inst._after_restore_hook("restore")
+        self.assertGreaterEqual(self.inst.storage_forgotten_at, before.replace(microsecond=0))
 
 
 @tagged("post_install", "-at_install")
@@ -467,6 +510,34 @@ class TestTheMeasureStorageExecutor(_QueueCase):
         self.assertEqual(len(log), 1)
         self.assertIn("Measured: database 3000000000 bytes", log[0])
         self.assertNotIn("web_responsive", "".join(log))
+
+    def test_an_entry_left_out_is_said_in_the_verdict(self):
+        job = self._enqueue("measure_storage")
+        executor = self._executor(job)
+        bad = {"name": "<img src=x>", "bytes": 1, "index_bytes": 1, "rows": 0}
+        self._finish(executor, _stdout(tables=[bad]))
+        executor._flush_logs()
+        self.assertTrue(self.env["cloud.instance.storage"].search([("instance_id", "=", self.inst.id)]))
+        log = "".join(self._log(job))
+        self.assertIn("1 entry left out: its name is not a table or module name.", log)
+        self.assertNotIn("<img", log)
+
+    def test_a_reading_begun_before_the_database_was_replaced_is_dropped(self):
+        """A restore ended while it read: what it read is the old
+        database's, and the restore has just forgotten its modules."""
+        job = self._enqueue("measure_storage")
+        executor = self._executor(job)
+        executor._read_since = fields.Datetime.now() - timedelta(minutes=2)
+        self.inst.storage_forgotten_at = fields.Datetime.now() - timedelta(minutes=1)
+        self._finish(executor, _stdout())
+        executor._flush_logs()
+        Storage = self.env["cloud.instance.storage"]
+        self.assertFalse(Storage.search([("instance_id", "=", self.inst.id)]))
+        self.assertIn("database was replaced while it was read", "".join(self._log(job)))
+        later = self._executor()
+        later._read_since = fields.Datetime.now()
+        self._finish(later, _stdout())
+        self.assertTrue(Storage.search([("instance_id", "=", self.inst.id)]))
 
     def test_a_refused_reading_stores_nothing_and_keeps_the_log(self):
         job = self._enqueue("measure_storage")

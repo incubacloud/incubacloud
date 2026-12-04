@@ -303,6 +303,7 @@ class CloudInstance(models.Model):
             "reason": "unverified" if result["unread"] else "left_out",
             "modules": result["modules"],
             "unread": result["unread"],
+            "unchecked": result["unchecked"],
             "measured_at": _iso(reading.measured_at),
             "measure_blocked": self._storage_measure_blocked(),
         }
@@ -314,7 +315,13 @@ class CloudInstance(models.Model):
         )
 
     def _coverage_refusal_message(self, coverage, measured_at):
-        """Return what the refusal of a save says.
+        """Return what the refusal of a save says, with its real ways out.
+
+        A repository renamed that the panel could not read may be a private
+        one it has no access to: trying again does not help, naming the
+        modules in its line does. A line that lists all and was there is not
+        read (``newly_uncovered``): a module moved into it shows only after
+        a rebuild and a new reading, or once its list names it.
 
         :param dict coverage: what ``_check_installed_coverage`` found
         :param datetime measured_at: when the modules were read
@@ -333,9 +340,22 @@ class CloudInstance(models.Model):
                 "These changes take modules installed in this instance out "
                 "of their repository, and the panel could not read "
                 "%(repositories)s to check that the new lines serve them: "
-                "%(modules)s. Try again in a moment, or keep them in their "
-                "repository. Installed modules read %(age)s.",
+                "%(modules)s. Try again in a moment. If the panel cannot read "
+                "it, as with a private repository it has no access to, name "
+                "these modules in its line, or keep them in their repository. "
+                "Installed modules read %(age)s.",
                 repositories=", ".join(coverage["unread"]),
+                modules=shown, age=age,
+            )
+        if coverage.get("unchecked"):
+            return _(
+                "These changes leave out modules installed in this instance: "
+                "%(modules)s. Its next rebuild would fail. Uninstall them in "
+                "Odoo first, or keep them in their repository. If you moved "
+                "them to a repository this instance already lists with all its "
+                "modules, rebuild it first and read the modules again, or name "
+                "them in that repository's list. Installed modules read "
+                "%(age)s.",
                 modules=shown, age=age,
             )
         return _(

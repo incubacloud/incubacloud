@@ -14,6 +14,7 @@ import {
   measuredText,
   measureBlockedText,
   missingModulesText,
+  uncoveredModulesText,
 } from "./storage_format";
 
 /** Milliseconds between two asks while a reading runs. */
@@ -146,7 +147,7 @@ export class InstanceStorageCard extends Component {
     return measureBlockedText(this.state.data?.measure_blocked);
   }
 
-  /** Open Fit to installed, offered beside the warning of missing modules. */
+  /** Open Fit to installed, offered beside the warning of modules no line serves. */
   openFit() {
     this.props.onFit?.();
   }
@@ -188,7 +189,12 @@ export class InstanceStorageCard extends Component {
       : "";
   }
 
-  /** @returns {string} the warning about modules no repository serves */
+  /** @returns {string} the warning about modules no repository line serves */
+  get uncoveredText() {
+    return uncoveredModulesText(this.latest?.uncovered_modules);
+  }
+
+  /** @returns {string} the warning about modules with no code in the instance */
   get missingText() {
     return missingModulesText(this.latest?.missing_modules);
   }

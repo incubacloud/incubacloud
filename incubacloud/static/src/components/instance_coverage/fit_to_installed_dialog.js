@@ -3,7 +3,7 @@ import {rpc} from "@web/core/network/rpc";
 import {_t} from "@web/core/l10n/translation";
 import {IcModal} from "../ic_modal/ic_modal";
 import {measureBlockedText} from "../instance_storage/storage_format";
-import {measureAndWait} from "./storage_reading";
+import {measureAndWait, readAfter} from "./storage_reading";
 
 /**
  * Modules shown by name before a repository's list folds behind a
@@ -63,7 +63,10 @@ export class FitToInstalledDialog extends Component {
 
   /**
    * Ask for the proposal, measuring first when the reading of the
-   * modules is not fresh, and set the boxes to their defaults.
+   * modules is not fresh, and set the boxes to their defaults. After a
+   * measurement the proposal must rest on a reading newer than the one
+   * before: a reading that failed ends quietly, and proposing from the old
+   * one would be proposing from what the measurement was meant to replace.
    *
    * @param {boolean} [force] measure even when the reading is fresh, as
    *   after a refusal that may rest on it
@@ -85,6 +88,7 @@ export class FitToInstalledDialog extends Component {
         return;
       }
       this.state.phase = "reading";
+      const before = answer.measured_at;
       const result = await measureAndWait(this.props.instanceId, () => this.alive);
       if (!this.alive) {
         return;
@@ -95,6 +99,10 @@ export class FitToInstalledDialog extends Component {
       }
       answer = await this._ask();
       if (!answer) {
+        return;
+      }
+      if (!readAfter(answer.measured_at, before)) {
+        this._fail(_t("The installed modules of this instance could not be read."));
         return;
       }
     }
@@ -177,12 +185,15 @@ export class FitToInstalledDialog extends Component {
    * What a line lists today.
    *
    * @param {Object} line a line of the proposal
-   * @returns {string} "All modules" or how many it names
+   * @returns {string} "All modules" (an empty list, or ``*`` alone) or how
+   *   many it names
    */
   nowText(line) {
     const saved = this.props.repos.find((r) => r.id === line.id);
     const names = (saved?.addons || "").split(",").map((n) => n.trim()).filter(Boolean);
-    return names.length ? modulesCount(names.length) : _t("All modules");
+    // ``*`` alone lists all, as ``addons.yaml`` reads it.
+    const all = !names.length || (names.length === 1 && names[0] === "*");
+    return all ? _t("All modules") : modulesCount(names.length);
   }
 
   /**

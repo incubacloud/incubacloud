@@ -217,29 +217,59 @@ describe("The Storage card", () => {
         expect(".ic-st-open").toHaveCount(1);
     });
 
-    test("installed modules no repository serves are a warning with their names", async () => {
+    test("installed modules no repository serves are a warning with their names and Fit", async () => {
         const answer = storage();
-        answer.latest.missing_modules = ["sale_foo", "<b>x</b>"];
+        answer.latest.uncovered_modules = ["sale_foo", "<b>x</b>"];
         serve({ get: answer });
-        await mountCard();
-        expect(".ic-st-missing").toHaveText(
+        let fitted = 0;
+        await mountCard({ onFit: () => { fitted += 1; } });
+        expect(".ic-st-uncovered span").toHaveText(
             "2 installed modules are not in the repositories: sale_foo, <b>x</b>. The next rebuild would fail."
         );
-        expect(".ic-st-missing b").toHaveCount(0);
+        expect(".ic-st-uncovered b").toHaveCount(0);
+        expect(".ic-st-missing").toHaveCount(0);
+        await click(".ic-st-uncovered .ic-st-fit");
+        expect(fitted).toBe(1);
     });
 
-    test("a long list of missing modules names five and an ellipsis", async () => {
+    test("a long list of modules no repository serves names five and an ellipsis", async () => {
         const answer = storage();
-        answer.latest.missing_modules = ["a", "b", "c", "d", "e", "f", "g"];
+        answer.latest.uncovered_modules = ["a", "b", "c", "d", "e", "f", "g"];
         serve({ get: answer });
         await mountCard();
-        expect(".ic-st-missing").toHaveText(/^7 installed modules are not in the repositories: a, b, c, d, e, …\./);
+        expect(".ic-st-uncovered").toHaveText(/^7 installed modules are not in the repositories: a, b, c, d, e, …\./);
+        expect(".ic-st-fit").toHaveCount(0);
     });
 
-    test("modules not covered, null for now, change nothing", async () => {
+    test("installed modules with no code in the instance are a warning of their own, with no Fit", async () => {
+        const answer = storage();
+        answer.latest.missing_modules = ["gone", "<b>x</b>"];
+        serve({ get: answer });
+        await mountCard({ onFit: () => {} });
+        expect(".ic-st-missing").toHaveText(
+            "2 installed modules have no code in this instance: gone, <b>x</b>. Add their repository, or uninstall them in Odoo."
+        );
+        expect(".ic-st-missing b").toHaveCount(0);
+        expect(".ic-st-missing .ic-st-fit").toHaveCount(0);
+        expect(".ic-st-uncovered").toHaveCount(0);
+    });
+
+    test("both warnings show when both lists hold modules", async () => {
+        const answer = storage();
+        answer.latest.missing_modules = ["gone"];
+        answer.latest.uncovered_modules = ["sale_foo"];
+        serve({ get: answer });
+        await mountCard({ onFit: () => {} });
+        expect(".ic-st-uncovered").toHaveCount(1);
+        expect(".ic-st-missing").toHaveCount(1);
+        expect(".ic-st-fit").toHaveCount(1);
+    });
+
+    test("modules not read, null, change nothing", async () => {
         serve({ get: storage() });
         await mountCard();
         expect(".ic-st-missing").toHaveCount(0);
+        expect(".ic-st-uncovered").toHaveCount(0);
     });
 
     test("a reading that waits for a job says so, and the card follows it until it ends", async () => {
@@ -423,13 +453,17 @@ describe("The details of the storage", () => {
         expect(".ic-st-details .ic-st-note").toHaveText("The installed modules have not been read yet.");
     });
 
-    test("repeats the warning of missing modules above the blocks", async () => {
+    test("repeats both warnings of the modules above the blocks", async () => {
         const answer = detailed();
         answer.latest.missing_modules = ["gone"];
+        answer.latest.uncovered_modules = ["sale_foo"];
         serve({ get: answer });
         await mountDetails();
+        expect(".ic-st-uncovered").toHaveText(
+            "1 installed modules are not in the repositories: sale_foo. The next rebuild would fail."
+        );
         expect(".ic-st-missing").toHaveText(
-            "1 installed modules are not in the repositories: gone. The next rebuild would fail."
+            "1 installed modules have no code in this instance: gone. Add their repository, or uninstall them in Odoo."
         );
     });
 
