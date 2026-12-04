@@ -28,7 +28,7 @@ The hosts still need **outbound** HTTPS:
 - during **Full Setup**, also `get.docker.com` and `download.docker.com`
   (Docker's install script and packages) and the distribution's apt mirrors;
 - with host monitoring, its agents' images from Docker Hub, `quay.io` and
-  `gcr.io`.
+  `ghcr.io`.
 
 ## Names: the wildcard domain
 

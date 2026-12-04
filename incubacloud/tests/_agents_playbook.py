@@ -132,7 +132,7 @@ def defaults(**overrides):
         "ic_fluent_bit": True,
         "ic_fluent_bit_buffer": "64M",
         "ic_fluent_bit_mem_limit": "128m",
-        "ic_fluent_bit_image": "fluent/fluent-bit:5.1.5",
+        "ic_fluent_bit_image": "fluent/fluent-bit:5.2.1",
         "ic_node_exporter_image": "node-exporter",
         "ic_cadvisor_image": "cadvisor",
         "ic_vmagent_image": "vmagent",

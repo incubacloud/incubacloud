@@ -64,7 +64,8 @@ _LOKI_URL = "http://loki:3100/"
 #:    single name) are a document of the proxy's file provider
 #:    (``ic_central_routers.yml``) instead of vmauth's labels, so they stay
 #:    while compose recreates vmauth.
-CENTRAL_REVISION = 6
+#: 7. 4-dec-2026: Loki 2.9.17, the last release of 2.9.
+CENTRAL_REVISION = 7
 
 #: Its existence keeps what Grafana left on the central through the
 #: deployments, for an operator who wants it before the update removes it

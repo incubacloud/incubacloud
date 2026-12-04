@@ -97,7 +97,9 @@ def _as_list(value):
 #:    the install reads the address and the uid the panel comes in with;
 #:    Fluent Bit counts the instances' failed web logins from the proxy's
 #:    access log (plan #84, C1).
-AGENTS_REVISION = 4
+#: 5. 4-dec-2026: node-exporter v1.13.1, cAdvisor v0.61.1 (from ghcr.io)
+#:    and Fluent Bit 5.2.1.
+AGENTS_REVISION = 5
 
 
 class ObservabilityAgentsExecutor(AnsibleExecutor):

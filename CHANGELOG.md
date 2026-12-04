@@ -30,6 +30,19 @@ whose languages disagreed, with all its values, to check by hand.
   Matching the whole reference also stops each update from rewriting the
   new pin, which begins with the old tag.
 
+### Changed
+
+- The monitoring agents run node-exporter v1.13.1, cAdvisor v0.61.1 and
+  Fluent Bit 5.2.1, and the central's Loki 2.9.17, the last release of
+  2.9. cAdvisor comes from `ghcr.io/google/cadvisor`, the project's
+  registry since v0.56 (`gcr.io` has no later tag), and supports Docker
+  25 or later; a server behind an egress list needs `ghcr.io` where it
+  had `gcr.io`. The agents' revision is 5 and the central's 7, so the
+  reconciliation cron installs them again, five servers per pass, and
+  deploys the central again. VictoriaMetrics, vmauth and vmagent stay on
+  v1.102.0: from v1.133 the storage changes its index with no way back
+  without a copy of the volume, a move of its own, as Loki 3 is.
+
 ### Fixed
 
 - The name of an instance, a server and a project is one text in every
