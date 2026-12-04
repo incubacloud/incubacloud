@@ -31051,15 +31051,14 @@ msgid ""
 "These changes leave out modules installed in this instance: %(modules)s. Its"
 " next rebuild would fail. Uninstall them in Odoo first, or keep them in "
 "their repository. If you moved them to a repository this instance already "
-"lists with all its modules, rebuild it first and read the modules again, or"
-" name them in that repository's list. Installed modules read %(age)s."
+"lists with all its modules, rebuild it first and read the modules again. "
+"Installed modules read %(age)s."
 msgstr ""
 "Estos cambios dejan fuera módulos instalados en esta instancia: %(modules)s."
 " Su siguiente reconstrucción fallaría. Desinstálelos antes en Odoo o "
 "manténgalos en su repositorio. Si los ha movido a un repositorio que esta "
 "instancia ya lista con todos sus módulos, reconstrúyala antes y vuelva a "
-"leer los módulos, o nómbrelos en la lista de ese repositorio. Módulos "
-"instalados leídos %(age)s."
+"leer los módulos. Módulos instalados leídos %(age)s."
 
 #. module: incubacloud
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance__storage_forgotten_at

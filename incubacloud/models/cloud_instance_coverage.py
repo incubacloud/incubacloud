@@ -353,9 +353,8 @@ class CloudInstance(models.Model):
                 "%(modules)s. Its next rebuild would fail. Uninstall them in "
                 "Odoo first, or keep them in their repository. If you moved "
                 "them to a repository this instance already lists with all its "
-                "modules, rebuild it first and read the modules again, or name "
-                "them in that repository's list. Installed modules read "
-                "%(age)s.",
+                "modules, rebuild it first and read the modules again. "
+                "Installed modules read %(age)s.",
                 modules=shown, age=age,
             )
         return _(

@@ -91,7 +91,9 @@ Nothing is written when it refuses. Three things to know:
 
 When you move a module to a repository the instance already lists with all its
 modules, the panel does not read that repository: rebuild first and read the
-modules again, or name the module in that repository's list. When the panel
+modules again. Naming the module in that repository's list does not do it,
+because that list serves all its modules and naming only some leaves the rest
+of those installed out. When the panel
 cannot read the repository that replaces another, a private one it has no
 access to for instance, name the modules in its line.
 

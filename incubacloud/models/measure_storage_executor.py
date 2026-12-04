@@ -142,6 +142,7 @@ class MeasureStorageExecutor(AbstractSSHExecutor):
                 "The instance's database was replaced while it was read: "
                 "nothing was stored."
             )
+            self._requeue_after_drop()
             return
         self.env["cloud.instance.storage"].sudo()._record_reading(
             self._inst(), reading,
@@ -167,6 +168,29 @@ class MeasureStorageExecutor(AbstractSSHExecutor):
                 "module name."
             )
         self._sys(self._verdict)
+
+    def _requeue_after_drop(self):
+        """Queue another reading in place of the one just dropped.
+
+        Without it the instance would have no list of modules until the
+        next day's cron. It goes through ``cloud.job.enqueue`` directly
+        (the type is hidden, so it has no admission), only while the
+        instance is still deployed and running. It cannot chain without
+        end: the new reading begins after the modules were forgotten, so
+        it is dropped only if another restore forgets them again.
+
+        Effects: queues a ``measure_storage`` job; a failure to queue is
+        logged in the job's log and swallowed.
+        """
+        inst = self._inst()
+        if not (inst.deployed and inst.running and inst.host_id):
+            return
+        try:
+            self.env["cloud.job"].sudo().enqueue(
+                inst.host_id.id, inst.id, "measure_storage",
+            )
+        except Exception as exc:  # noqa: BLE001 — the cron still reads it tomorrow
+            self._sys(f"Could not queue another reading: {exc}")
 
     async def on_failure(self, results, errors):
         """Store nothing and say why.
