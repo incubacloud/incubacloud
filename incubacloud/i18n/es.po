@@ -4482,6 +4482,8 @@ msgstr "Conexión exitosa"
 
 #. module: incubacloud
 #. odoo-javascript
+#. odoo-python
+#: code:addons/incubacloud/controllers/main.py:0
 #: code:addons/incubacloud/static/src/components/instance_detail/instance_detail_access.js:0
 msgid "Connection error."
 msgstr "Error de conexión."
@@ -6526,6 +6528,12 @@ msgid "Error message if processing failed."
 msgstr "Mensaje de error si el procesamiento falló."
 
 #. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/main.py:0
+msgid "Error."
+msgstr "Error."
+
+#. module: incubacloud
 #: model:ir.actions.server,name:incubacloud.cron_cloud_metric_rule_evaluate_ir_actions_server
 msgid "Evaluate metric rules"
 msgstr "Evaluar las reglas de métricas"
@@ -7157,6 +7165,11 @@ msgid "Filter by status"
 msgstr "Filtrar por estado"
 
 #. module: incubacloud
+#: model_terms:ir.ui.view,arch_db:incubacloud.cloud_instance_logs
+msgid "Filter logs…"
+msgstr "Filtrar registros…"
+
+#. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
 #: code:addons/incubacloud/static/src/components/project_detail/project_detail.xml:0
@@ -7169,6 +7182,12 @@ msgstr "Filtrar repositorios"
 #: code:addons/incubacloud/static/src/components/project_detail/project_detail.xml:0
 msgid "Filter repos…"
 msgstr "Filtrar repos…"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/main.py:0
+msgid "Filtering: \"{q}\""
+msgstr "Filtrando: \"{q}\""
 
 #. module: incubacloud
 #. odoo-javascript
@@ -7755,6 +7774,12 @@ msgid "No load readings from this server in this window."
 msgstr "No hay lecturas de carga de este servidor en este intervalo."
 
 #. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/main.py:0
+msgid "No log output."
+msgstr "No hay salida de registro."
+
+#. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/metrics/host_board.js:0
 msgid "No memory readings from this server in this window."
@@ -8262,6 +8287,12 @@ msgid ""
 msgstr ""
 "Ningún recurso parece saturado. Si una pantalla concreta va lenta, las rutas"
 " lentas la señalan."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/main.py:0
+msgid "No response."
+msgstr "Sin respuesta."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -11186,16 +11217,24 @@ msgid "Loading users…"
 msgstr "Cargando usuarios…"
 
 #. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/main.py:0
+msgid "Loading {name}…"
+msgstr "Cargando {name}…"
+
+#. module: incubacloud
 #. odoo-javascript
+#. odoo-python
+#: code:addons/incubacloud/controllers/main.py:0
 #: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.xml:0
 #: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backends_list.xml:0
-#: code:addons/incubacloud/static/src/components/core_rates_tab/core_rates_tab.xml:0
 #: code:addons/incubacloud/static/src/components/git_providers_tab/git_providers_tab.xml:0
+#: code:addons/incubacloud/static/src/components/host_access/host_access.xml:0
 #: code:addons/incubacloud/static/src/components/host_detail/host_detail.xml:0
 #: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
 #: code:addons/incubacloud/static/src/components/project_detail/project_detail.xml:0
-#: code:addons/incubacloud/static/src/components/settings/settings.xml:0
 #: code:addons/incubacloud/static/src/components/sessions_access/sessions_access.xml:0
+#: code:addons/incubacloud/static/src/components/settings/core_settings_block.xml:0
 msgid "Loading…"
 msgstr "Cargando…"
 
@@ -11409,6 +11448,12 @@ msgid ""
 msgstr ""
 "Interruptor general. Si está apagado no se instala ningún agente, no se "
 "evalúan las reglas de métricas y no se levanta ninguna alerta de métricas."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/main.py:0
+msgid "Matches: {list}"
+msgstr "Coincidencias: {list}"
 
 #. module: incubacloud
 #: model:ir.model.fields,help:incubacloud.field_cloud_settings__rate_limit_terminal_user_per_min
@@ -12086,6 +12131,18 @@ msgid "No data for this period."
 msgstr "Sin datos en este periodo."
 
 #. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/main.py:0
+msgid "No day matches \"{q}\"."
+msgstr "Ningún día coincide con \"{q}\"."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/main.py:0
+msgid "No day mentions \"{q}\"."
+msgstr "Ningún día menciona \"{q}\"."
+
+#. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/git_providers_tab/git_providers_tab.js:0
 msgid "No delivery yet"
@@ -12308,6 +12365,13 @@ msgstr "Sin licencia"
 #: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
 msgid "No mail captured yet"
 msgstr "Todavía no se ha capturado ningún correo"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/main.py:0
+msgid "No match yet — the sweep timed out before finishing."
+msgstr ""
+"Aún no hay coincidencias: la búsqueda agotó el tiempo antes de terminar."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -13853,6 +13917,11 @@ msgstr "Presente"
 #: code:addons/incubacloud/static/src/components/project_detail/project_detail.xml:0
 msgid "Preview instances for pull requests and merge requests"
 msgstr "Instancias de vista previa para pull requests y merge requests"
+
+#. module: incubacloud
+#: model_terms:ir.ui.view,arch_db:incubacloud.cloud_instance_logs
+msgid "Previous day"
+msgstr "Día anterior"
 
 #. module: incubacloud
 #. odoo-javascript
@@ -15759,6 +15828,12 @@ msgid "Search: days swept"
 msgstr "Búsqueda: días recorridos"
 
 #. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/main.py:0
+msgid "Searching every day for \"{q}\"…"
+msgstr "Buscando \"{q}\" en todos los días…"
+
+#. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/app_header/app_header.xml:0
 msgid "Searching…"
@@ -15856,6 +15931,11 @@ msgstr "Seleccionar"
 #: code:addons/incubacloud/static/src/components/monitoring/monitoring.xml:0
 msgid "Select a host"
 msgstr "Seleccione un host"
+
+#. module: incubacloud
+#: model_terms:ir.ui.view,arch_db:incubacloud.cloud_instance_logs
+msgid "Select a service to load logs."
+msgstr "Elija un servicio para cargar los registros."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -18719,6 +18799,12 @@ msgstr "Escriba `exit` cuando termine."
 
 #. module: incubacloud
 #. odoo-python
+#: code:addons/incubacloud/controllers/main.py:0
+msgid "Type at least two characters to search all days."
+msgstr "Escriba al menos dos caracteres para buscar en todos los días."
+
+#. module: incubacloud
+#. odoo-python
 #: code:addons/incubacloud/controllers/_data_load/_routes_ops.py:0
 msgid "Type at least two characters to search."
 msgstr "Escriba al menos dos caracteres para buscar."
@@ -18751,6 +18837,11 @@ msgstr "Escriba el nombre de la instancia para confirmar:"
 #: code:addons/incubacloud/controllers/github_setup.py:0
 msgid "Type the organization's name."
 msgstr "Escriba el nombre de la organización."
+
+#. module: incubacloud
+#: model_terms:ir.ui.view,arch_db:incubacloud.cloud_instance_logs
+msgid "Type to filter the days kept on the host"
+msgstr "Escriba para filtrar los días que conserva el servidor"
 
 #. module: incubacloud
 #. odoo-javascript
@@ -21469,6 +21560,12 @@ msgid "to push changes."
 msgstr "para enviar cambios."
 
 #. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/main.py:0
+msgid "today"
+msgstr "hoy"
+
+#. module: incubacloud
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_host__traefik_yml
 msgid "traefik.yml"
 msgstr "traefik.yml"
@@ -21685,6 +21782,19 @@ msgstr "→ enviar a proyecto"
 
 #. module: incubacloud
 #. odoo-python
+#: code:addons/incubacloud/controllers/main.py:0
+msgid "⏸ Live"
+msgstr "⏸ En vivo"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/main.py:0
+#: model_terms:ir.ui.view,arch_db:incubacloud.cloud_instance_logs
+msgid "▶ Live"
+msgstr "▶ En vivo"
+
+#. module: incubacloud
+#. odoo-python
 #: code:addons/incubacloud/models/cloud_job.py:0
 msgid "⚠ Could not undo what the job had prepared: %s"
 msgstr "⚠ No se pudo deshacer lo que el trabajo había preparado: %s"
@@ -21694,6 +21804,12 @@ msgstr "⚠ No se pudo deshacer lo que el trabajo había preparado: %s"
 #: code:addons/incubacloud/models/backup_create_executor.py:0
 msgid "✓ Backup created."
 msgstr "✓ Copia creada."
+
+#. module: incubacloud
+#: model_terms:ir.ui.view,arch_db:incubacloud.cloud_instance_logs
+msgid "⤓ Download"
+msgstr "⤓ Descargar"
+
 
 #. module: incubacloud
 #. odoo-python
@@ -22407,6 +22523,11 @@ msgid "Personal access token"
 msgstr "Token de acceso personal"
 
 #. module: incubacloud
+#: model_terms:ir.ui.view,arch_db:incubacloud.cloud_instance_logs
+msgid "Pick a day…"
+msgstr "Elija un día…"
+
+#. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/git_providers_tab/git_providers_tab.js:0
 #: model:ir.model.fields.selection,name:incubacloud.selection__cloud_git_credential__kind__project
@@ -22454,6 +22575,12 @@ msgstr "Requirements leídos el"
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_git_credential__scopes
 msgid "Scopes"
 msgstr "Scopes"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/main.py:0
+msgid "Search failed."
+msgstr "La búsqueda ha fallado."
 
 #. module: incubacloud
 #. odoo-python
@@ -23511,6 +23638,11 @@ msgstr "Sin contacto desde"
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_job_checkpoint__next_index
 msgid "Next Index"
 msgstr "Paso siguiente"
+
+#. module: incubacloud
+#: model_terms:ir.ui.view,arch_db:incubacloud.cloud_instance_logs
+msgid "Next day"
+msgstr "Día siguiente"
 
 #. module: incubacloud
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_job_checkpoint__overdue_noted
@@ -27248,6 +27380,12 @@ msgid "No line in this window."
 msgstr "Ninguna línea en este intervalo."
 
 #. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/main.py:0
+msgid "No lines match the filter."
+msgstr "Ninguna línea coincide con el filtro."
+
+#. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/metrics/host_security_board.js:0
 msgid "No security line arrived from this server in this window."
@@ -27675,6 +27813,52 @@ msgid "yes"
 msgstr "sí"
 
 #. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/main.py:0
+msgid ""
+"{count} day(s) match \"{q}\" (sweep cut short) — click to open the newest"
+msgstr ""
+"{count} día(s) coinciden con \"{q}\" (búsqueda interrumpida) — pulse para "
+"abrir el más reciente"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/main.py:0
+msgid "{count} day(s) match \"{q}\" — click to open the newest"
+msgstr ""
+"{count} día(s) coinciden con \"{q}\" — pulse para abrir el más reciente"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/main.py:0
+msgid "{count} hits"
+msgstr "{count} coincidencias"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/main.py:0
+msgid "{count} lines"
+msgstr "{count} líneas"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/main.py:0
+msgid "{day} (yesterday)"
+msgstr "{day} (ayer)"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/main.py:0
+msgid "{name} — last {count} matching lines"
+msgstr "{name} — últimas {count} líneas coincidentes"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/main.py:0
+msgid "{shown} / {total} lines"
+msgstr "{shown} / {total} líneas"
+
+#. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/metrics/host_security_board.js:0
 msgid "· %s different users"
@@ -28091,6 +28275,12 @@ msgstr ""
 "Lee si el servidor espera un reinicio para instalar sus actualizaciones y "
 "pone el reinicio en cola dentro de la ventana del servidor cuando no hay "
 "nada del panel en marcha en él."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/main.py:0
+msgid "Ready."
+msgstr "Listo."
 
 #. module: incubacloud
 #: model:cloud.job.type,name:incubacloud.host_reboot
@@ -28546,6 +28736,12 @@ msgstr "Guía"
 #: code:addons/incubacloud/static/src/components/first_steps/first_steps.js:0
 msgid "To do"
 msgstr "Por hacer"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/main.py:0
+msgid "Today (live)"
+msgstr "Hoy (en vivo)"
 
 #. module: incubacloud
 #. odoo-javascript
