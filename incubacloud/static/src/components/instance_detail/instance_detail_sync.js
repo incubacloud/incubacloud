@@ -251,12 +251,20 @@ export const SyncMixin = (Base) =>
           instance_id: this.props.instance_id,
           actions: payload,
         });
+        if (!result.ok && result.coverage) {
+          // The lines would leave out installed modules: the dialog says
+          // which, and Read again tries the same Sync once more.
+          modal.applying = false;
+          this.showCoverageRefusal(result, () => this.applySyncActions());
+          return;
+        }
         if (!result.ok) {
           modal.error = result.error || _t("Sync failed.");
           modal.applying = false;
           return;
         }
         this.state.syncModal = null;
+        this.closeCoverageRefusal();
         // Reload instance data to reflect changes
         await this.load();
       } catch (e) {

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <t t-name="incubacloud.CoverageRefusalDialog">
+        <IcModal title="dialogTitle" boxClass="'ic-sync-box ic-cov-box'" onClose="props.onClose" closeOnOverlay="!state.reading">
+            <div data-coverage-refusal="">
+                <h3 class="ic-confirm-title">Installed modules left out</h3>
+                <p class="ic-cov-message" role="alert" t-esc="props.refusal.error"/>
+                <t t-if="modules.length">
+                    <ul class="ic-cov-modules">
+                        <t t-foreach="modules" t-as="m" t-key="m.name">
+                            <li class="ic-cov-module">
+                                <code t-esc="m.name"/>
+                                <span class="ic-cov-origin" t-esc="m.origin"/>
+                            </li>
+                        </t>
+                    </ul>
+                </t>
+                <p class="ic-cov-note ic-cov-unread" t-if="unread.length" t-esc="unreadText"/>
+                <p class="ic-cov-note" t-if="blockedText" t-esc="blockedText"/>
+                <p class="ic-cov-note ic-cov-error" role="alert" t-if="state.error" t-esc="state.error"/>
+                <div class="ic-confirm-actions ic-cov-actions">
+                    <button type="button" class="ic-confirm-btn-cancel ic-cov-cancel" t-on-click="props.onClose" t-att-disabled="state.reading">Cancel</button>
+                    <button type="button" class="ic-confirm-btn-cancel ic-cov-fit" t-if="canFit" t-on-click="props.onFit" t-att-disabled="state.reading">Fit to installed</button>
+                    <button type="button" class="ic-confirm-btn-ok ic-cov-reread" t-on-click="readAgain" t-att-disabled="state.reading or blockedText">
+                        <t t-if="state.reading"><i class="fa fa-spinner fa-spin"/> Reading…</t>
+                        <t t-else="">Read again</t>
+                    </button>
+                </div>
+            </div>
+        </IcModal>
+    </t>
+
+</templates>

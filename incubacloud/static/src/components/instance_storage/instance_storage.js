@@ -12,6 +12,7 @@ import {
   formatDay,
   formatDelta,
   measuredText,
+  measureBlockedText,
   missingModulesText,
 } from "./storage_format";
 
@@ -38,6 +39,8 @@ export class InstanceStorageCard extends Component {
   static props = {
     instanceId: {type: Number},
     onDetails: {type: Function, optional: true},
+    // Offered beside the warning of modules no repository serves.
+    onFit: {type: Function, optional: true},
   };
 
   setup() {
@@ -140,14 +143,12 @@ export class InstanceStorageCard extends Component {
 
   /** @returns {string} why it cannot be measured now, "" when it can */
   get blockedText() {
-    const blocked = this.state.data?.measure_blocked;
-    if (blocked === "stopped") {
-      return _t("Start the instance to measure it.");
-    }
-    if (blocked === "not_deployed") {
-      return _t("This instance is not deployed, so there is nothing to measure yet.");
-    }
-    return "";
+    return measureBlockedText(this.state.data?.measure_blocked);
+  }
+
+  /** Open Fit to installed, offered beside the warning of missing modules. */
+  openFit() {
+    this.props.onFit?.();
   }
 
   /** @returns {boolean} whether Measure now is offered */

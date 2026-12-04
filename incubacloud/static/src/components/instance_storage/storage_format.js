@@ -127,3 +127,19 @@ export function missingModulesText(names) {
     {n: names.length, names: shown},
   );
 }
+
+/**
+ * Why a reading cannot be asked for now.
+ *
+ * @param {string|null} blocked the route's ``measure_blocked``
+ * @returns {string} "" when it can be asked for
+ */
+export function measureBlockedText(blocked) {
+  if (blocked === "stopped") {
+    return _t("Start the instance to measure it.");
+  }
+  if (blocked === "not_deployed") {
+    return _t("This instance is not deployed, so there is nothing to measure yet.");
+  }
+  return "";
+}
