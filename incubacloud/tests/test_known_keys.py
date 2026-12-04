@@ -449,15 +449,19 @@ class TestKnownKeyCron(SecurityEventsCase):
 
         The panel allows its servers' security logs, as in
         :class:`KnownKeysCase`: after every module, one that withholds them
-        (``_security_logs_available``) may be installed.
+        (``_security_logs_available``) may be installed. The patch ends
+        after Odoo 18's check of the models' attributes, a cleanup
+        ``super().setUp()`` registers, which would read it as left behind.
         """
         patcher = patch.object(
             type(self.env["cloud.host"]), "_security_logs_available",
             autospec=True, return_value=True,
         )
         patcher.start()
-        self.addCleanup(patcher.stop)
-        super().setUp()
+        try:
+            super().setUp()
+        finally:
+            self.addCleanup(patcher.stop)
         self.admin = self.env["res.users"].create({
             "name": "kk-cron", "login": "kk-cron",
             "groups_id": [(6, 0, [
