@@ -45,8 +45,6 @@ theme:
     - content.tooltips
     - navigation.footer
     - navigation.indexes
-    - navigation.instant
-    - navigation.instant.progress
     - navigation.sections
     - navigation.tabs
     - navigation.tabs.sticky
@@ -98,6 +96,67 @@ markdown_extensions:
 
 plugins:
   - search
+  # English pages are the source; each has a Spanish twin next to it
+  # (page.es.md). Spanish is served under /es/. A Spanish page records which
+  # revision of its English page it translates, and
+  # check_translations.py fails when the English one moves on.
+  - i18n:
+      docs_structure: suffix
+      reconfigure_material: true
+      reconfigure_search: true
+      languages:
+        - locale: en
+          default: true
+          name: English
+          build: true
+        - locale: es
+          name: Español
+          build: true
+          site_name: Documentación de IncubaCloud
+          nav_translations:
+            Home: Inicio
+            Get started: Primeros pasos
+            From zero to Odoo in production: De cero a Odoo en producción
+            Create your account: Cree su cuenta
+            Create your first project: Cree su primer proyecto
+            Deploy your first instance: Despliegue su primera instancia
+            Projects: Proyectos
+            Repositories on GitLab: Repositorios en GitLab
+            Instances: Instancias
+            Logs: Registros
+            Memory and resources: Memoria y recursos
+            Mail relay: Relé de correo
+            Hosts: Hosts
+            Connect your own VPS: Conecte su propio VPS
+            Panel on an internal network: Panel en una red interna
+            Order a VPS: Contrate un VPS
+            Security logs: Registros de seguridad
+            Access: Acceso
+            Backups: Copias de seguridad
+            Restore a backup: Restaurar una copia
+            Restore to any minute: Restaurar a cualquier minuto
+            Billing: Facturación
+            Agents: Agentes
+            Connect an agent: Conectar un agente
+            Approvals: Aprobaciones
+            Auto-approval: Aprobación automática
+            Secrets: Secretos
+            Revoke an agent: Revocar un agente
+            Limits: Límites
+            Troubleshooting: Resolución de problemas
+            Assistant: Asistente
+            Settings: Configuración
+            Privacy and limits: Privacidad y límites
+            Migrations: Migraciones
+            From Odoo.sh: Desde Odoo.sh
+            From another host: Desde otro proveedor
+            Reference: Referencia
+            Notifications: Notificaciones
+            Security alerts: Alertas de seguridad
+            Monitoring: Monitorización
+            Monitoring panels: Paneles de monitorización
+            Service limits: Límites del servicio
+            Third-party software: Software de terceros
   # Downloads the fonts and any external file at build time and serves them
   # from this site: a visitor's browser never contacts Google.
   - privacy
