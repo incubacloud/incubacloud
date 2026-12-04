@@ -432,6 +432,14 @@
             <field name="priority_tier">low</field>
         </record>
 
+        <record id="measure_storage" model="cloud.job.type">
+            <field name="name">Measure Storage</field>
+            <field name="code">measure_storage</field>
+            <field name="apply_to">instance</field>
+            <field name="description">Reads the size of an instance's database and filestore, its largest tables and its installed modules with the repository each comes from, for the Storage card. Changes nothing in the instance.</field>
+            <field name="priority_tier">low</field>
+        </record>
+
         <record id="check_admin_password" model="cloud.job.type">
             <field name="name">Check Admin Password</field>
             <field name="code">check_admin_password</field>

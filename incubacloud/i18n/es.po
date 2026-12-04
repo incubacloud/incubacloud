@@ -322,10 +322,21 @@ msgid "Copy"
 msgstr "Copiar"
 
 #. module: incubacloud
+#: model:ir.model.fields.selection,name:incubacloud.selection__cloud_instance_storage__filestore_status__unread
+msgid "Could not be read"
+msgstr "No se pudo leer"
+
+#. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.js:0
 msgid "Could not copy: select the text and copy it."
 msgstr "No se pudo copiar: seleccione el texto y cópielo."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/_data_load/_routes_storage.py:0
+msgid "Could not measure the storage of this instance"
+msgstr "No se pudo medir el almacenamiento de esta instancia"
 
 #. module: incubacloud
 #. odoo-python
@@ -352,6 +363,11 @@ msgid "Could not use the SFTP server: %(error)s"
 msgstr "No se pudo usar el servidor SFTP: %(error)s"
 
 #. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_storage__db_bytes
+msgid "Database Bytes"
+msgstr "Bytes de la base de datos"
+
+#. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.xml:0
 msgid "Encryption"
@@ -368,6 +384,16 @@ msgstr "Introduzca un nombre de host o una dirección IPv4"
 #: code:addons/incubacloud/models/cloud_backup_backend.py:0
 msgid "Enter the SFTP server as a host name or an IPv4 address."
 msgstr "Introduzca el servidor SFTP como nombre de host o dirección IPv4."
+
+#. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_storage__filestore_bytes
+msgid "Filestore Bytes"
+msgstr "Bytes del filestore"
+
+#. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_storage__filestore_status
+msgid "Filestore Status"
+msgstr "Estado del filestore"
 
 #. module: incubacloud
 #. odoo-javascript
@@ -409,6 +435,11 @@ msgstr ""
 "%(running)s."
 
 #. module: incubacloud
+#: model:ir.model,name:incubacloud.model_cloud_instance_storage
+msgid "Instance Storage Reading"
+msgstr "Lectura del almacenamiento de una instancia"
+
+#. module: incubacloud
 #: model:ir.model.fields.selection,name:incubacloud.selection__cloud_instance__admin_password_state__own
 msgid "Its own password"
 msgstr "Contraseña propia"
@@ -428,6 +459,26 @@ msgstr "Última comprobación de actualizaciones"
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_settings__update_latest_version
 msgid "Latest version"
 msgstr "Última versión"
+
+#. module: incubacloud
+#: model:cloud.job.type,name:incubacloud.measure_storage
+msgid "Measure Storage"
+msgstr "Medir el almacenamiento"
+
+#. module: incubacloud
+#: model:ir.actions.server,name:incubacloud.cron_measure_storage_ir_actions_server
+msgid "Measure instance storage"
+msgstr "Medir el almacenamiento de las instancias"
+
+#. module: incubacloud
+#: model:ir.model.fields.selection,name:incubacloud.selection__cloud_instance_storage__filestore_status__measured
+msgid "Measured"
+msgstr "Medido"
+
+#. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_storage__measured_at
+msgid "Measured At"
+msgstr "Medido el"
 
 #. module: incubacloud
 #. odoo-python
@@ -534,6 +585,17 @@ msgstr "Lea primero la clave del servidor SFTP y confíe en ella."
 #: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.xml:0
 msgid "Read the server key"
 msgstr "Leer la clave del servidor"
+
+#. module: incubacloud
+#: model:cloud.job.type,description:incubacloud.measure_storage
+msgid ""
+"Reads the size of an instance's database and filestore, its largest tables "
+"and its installed modules with the repository each comes from, for the "
+"Storage card. Changes nothing in the instance."
+msgstr ""
+"Lee el tamaño de la base de datos y del filestore de una instancia, sus "
+"tablas más grandes y sus módulos instalados con el repositorio del que viene"
+" cada uno, para la tarjeta Almacenamiento. No cambia nada en la instancia."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -652,6 +714,21 @@ msgid "Sftp Host Key Trusted By"
 msgstr "Clave del servidor confiada por"
 
 #. module: incubacloud
+#: model:ir.model.fields,help:incubacloud.field_cloud_instance_storage__filestore_bytes
+msgid ""
+"Size of the instance's filestore; 0 unless it was measured (Filestore "
+"Status)."
+msgstr ""
+"Tamaño del filestore de la instancia; 0 si no se midió (Estado del "
+"filestore)."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_instance_storage.py:0
+msgid "Start the instance to measure it."
+msgstr "Inicie la instancia para medirla."
+
+#. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/settings/github_settings_block.xml:0
 msgid ""
@@ -666,6 +743,11 @@ msgstr ""
 "y el webhook ya configurados. Usted elige si se crea en su cuenta de GitHub "
 "o en una organización, y después puede instalarla en cualquier organización "
 "que administre."
+
+#. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_storage__tables
+msgid "Tables"
+msgstr "Tablas"
 
 #. module: incubacloud
 #. odoo-python
@@ -817,6 +899,11 @@ msgid "The key was not trusted."
 msgstr "No se pudo confiar en la clave."
 
 #. module: incubacloud
+#: model:ir.model.fields,help:incubacloud.field_cloud_instance_storage__tables
+msgid "The largest tables: name, bytes, index_bytes, rows."
+msgstr "Las tablas más grandes: nombre, bytes, index_bytes, filas."
+
+#. module: incubacloud
 #: model:ir.model.fields,help:incubacloud.field_cloud_settings__update_latest_version
 msgid ""
 "The latest version the last check read, e.g. 1.0.240. Empty until a check "
@@ -825,6 +912,17 @@ msgstr ""
 "La última versión que leyó la última comprobación, p. ej. 1.0.240. Vacío "
 "hasta que una comprobación sale bien, y mientras la comprobación está "
 "desactivada."
+
+#. module: incubacloud
+#: model:ir.model.fields,help:incubacloud.field_cloud_instance_storage__modules
+msgid ""
+"The modules installed or about to be, with the repository each comes from. "
+"Kept on the latest reading of the instance alone, and emptied when its "
+"database is replaced."
+msgstr ""
+"Los módulos instalados o a punto de estarlo, con el repositorio del que "
+"viene cada uno. Se guardan solo en la última lectura de la instancia y se "
+"vacían cuando se sustituye su base de datos."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -942,6 +1040,12 @@ msgstr "Este destino no es SFTP."
 
 #. module: incubacloud
 #. odoo-python
+#: code:addons/incubacloud/models/cloud_instance_storage.py:0
+msgid "This instance is not deployed, so there is nothing to measure yet."
+msgstr "Esta instancia no está desplegada, así que aún no hay nada que medir."
+
+#. module: incubacloud
+#. odoo-python
 #: code:addons/incubacloud/controllers/github_setup.py:0
 msgid ""
 "This is not a GitHub organization name: use the name in the organization's "
@@ -971,6 +1075,11 @@ msgid ""
 msgstr ""
 "Demasiadas conexiones a servidores SFTP en la última hora. Vuelva a "
 "intentarlo más tarde."
+
+#. module: incubacloud
+#: model:ir.model.fields.selection,name:incubacloud.selection__cloud_instance_storage__filestore_status__timed_out
+msgid "Took too long"
+msgstr "Tardó demasiado"
 
 #. module: incubacloud
 #. odoo-javascript
@@ -5107,6 +5216,7 @@ msgstr "Creado"
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_domain__create_uid
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_repo__create_uid
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_session__create_uid
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_storage__create_uid
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_tag__create_uid
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_whitelist__create_uid
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_job__create_uid
@@ -5149,6 +5259,7 @@ msgstr "Creado por"
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_domain__create_date
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_repo__create_date
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_session__create_date
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_storage__create_date
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_tag__create_date
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_whitelist__create_date
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_job__create_date
@@ -6047,6 +6158,7 @@ msgstr ""
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_domain__display_name
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_repo__display_name
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_session__display_name
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_storage__display_name
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_tag__display_name
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_whitelist__display_name
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_job__display_name
@@ -6420,6 +6532,12 @@ msgstr ""
 "east-1."
 
 #. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_instance_storage.py:0
+msgid "Unknown window: choose 90 days or 2 years."
+msgstr "Periodo desconocido: elija 90 días o 2 años."
+
+#. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/app_header/app_header.js:0
 msgid "User menu: no e-mail address"
@@ -6449,6 +6567,15 @@ msgstr "Qué cambia"
 #: model:ir.model.fields,help:incubacloud.field_cloud_settings__update_checked_at
 msgid "When the latest version was last read."
 msgstr "Cuándo se leyó por última vez la última versión."
+
+#. module: incubacloud
+#: model:ir.model.fields,help:incubacloud.field_cloud_instance_storage__filestore_status
+msgid ""
+"Whether the filestore's size was read. A float field reads an empty value as"
+" 0, so the status says what 0 means."
+msgstr ""
+"Si se leyó el tamaño del filestore. Un campo decimal lee un valor vacío como"
+" 0, así que el estado indica qué significa ese 0."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -9618,6 +9745,7 @@ msgstr "Racha de fallos HTTP"
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_domain__id
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_repo__id
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_session__id
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_storage__id
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_tag__id
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_whitelist__id
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_job__id
@@ -10038,6 +10166,7 @@ msgstr ""
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_domain__instance_id
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_repo__instance_id
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_session__instance_id
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_storage__instance_id
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_whitelist__instance_id
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_job__instance_id
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_restore_upload_grant__instance_id
@@ -10277,6 +10406,7 @@ msgstr "Instancia no desplegada"
 #. odoo-python
 #: code:addons/incubacloud/controllers/_data_load/_routes_crud.py:0
 #: code:addons/incubacloud/controllers/_data_load/_routes_ops.py:0
+#: code:addons/incubacloud/controllers/_data_load/_routes_storage.py:0
 #: code:addons/incubacloud/controllers/connect.py:0
 #: code:addons/incubacloud/controllers/terminal.py:0
 msgid "Instance not found"
@@ -10843,6 +10973,7 @@ msgstr "Última actividad en el panel el"
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_domain__write_uid
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_repo__write_uid
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_session__write_uid
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_storage__write_uid
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_tag__write_uid
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_whitelist__write_uid
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_job__write_uid
@@ -10886,6 +11017,7 @@ msgstr "Última actualización por"
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_domain__write_date
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_repo__write_date
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_session__write_date
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_storage__write_date
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_tag__write_date
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_whitelist__write_date
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_job__write_date
@@ -11772,6 +11904,7 @@ msgstr "Ausente"
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/repo_editor/repo_editor.xml:0
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_storage__modules
 msgid "Modules"
 msgstr "Módulos"
 
@@ -21139,6 +21272,11 @@ msgstr "por segundo, y errores del servidor"
 #: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
 msgid "permanently destroy"
 msgstr "destruir permanentemente"
+
+#. module: incubacloud
+#: model:ir.model.fields,help:incubacloud.field_cloud_instance_storage__db_bytes
+msgid "pg_database_size of the instance's database."
+msgstr "pg_database_size de la base de datos de la instancia."
 
 #. module: incubacloud
 #. odoo-javascript

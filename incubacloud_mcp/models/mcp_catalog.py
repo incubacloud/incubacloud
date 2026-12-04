@@ -46,6 +46,11 @@ _METRICS_BOARD = (
     "an instance's by the hour, read_access_log its requests."
 )
 
+_STORAGE_CARD = (
+    "The Storage card of an instance's Overview and its Measure now; no "
+    "tool reads an instance's storage yet."
+)
+
 _SECURITY_LINES = (
     "A server's raw security lines, the Security view's \"see lines\": they "
     "carry addresses, users and commands, for whoever manages servers alone "
@@ -143,6 +148,8 @@ CORE_EXCLUDED = {
     "/cloud/host/access": _HOST_ACCESS,
     "/cloud/instance/db_activity": _METRICS_BOARD,
     "/cloud/instance/slow_routes": _METRICS_BOARD,
+    "/cloud/get_instance_storage": _STORAGE_CARD,
+    "/cloud/measure_instance_storage": _STORAGE_CARD,
     "/cloud/monitoring/empty_central": _CENTRAL_HISTORY,
     "/cloud/monitoring/retire_central": _CENTRAL_HISTORY,
     "/cloud/monitoring/check_central_name": (

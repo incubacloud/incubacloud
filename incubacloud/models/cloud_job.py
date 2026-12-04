@@ -1494,6 +1494,9 @@ class CloudJob(models.Model):
     _hidden_job_types = [
         "host_metrics", "docker_prune", "instance_health", "read_last_login",
         "capture_secret_key", "watch_restore_uploads",
+        # Reads what an instance stores, daily and when somebody asks;
+        # the Storage card shows it measuring.
+        "measure_storage",
         # Queued from the transaction that ends a restore, sometimes with
         # the queues' locks held: it must wait for nothing.
         "discard_handoff",
@@ -1617,6 +1620,9 @@ class CloudJob(models.Model):
         # one the health probe has, so it sits at the same level: only
         # the daily cron legitimately produces these.
         "read_last_login": "group_cloud_manager",
+        # Reads what an instance stores; a consultant, who may deploy it,
+        # asks for it with the Storage card's Measure now.
+        "measure_storage": "group_cloud_consultant",
         # Writes the password of the instance's admin user, when it is
         # still Odoo's default; only the platform's sweep queues it.
         "check_admin_password": "group_cloud_manager",

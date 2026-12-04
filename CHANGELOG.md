@@ -6,6 +6,44 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.243] — unreleased
+
+The panel measures what each instance stores. Nothing shows it yet: the
+Storage card of an instance's Overview reads these readings.
+
+### Added
+
+- **What an instance stores.** A hidden job, `measure_storage`, reads the
+  size of an instance's database and filestore, its ten largest tables
+  (with their indexes and estimated rows) and its installed modules, each
+  with the repository its code comes from (`odoo`, `private`, `imported`,
+  `missing`, or a repository line's alias), and stores them in
+  `cloud.instance.storage`. It runs every day on each deployed instance
+  that runs (`cron_measure_storage`), when somebody asks
+  (`/cloud/measure_instance_storage`, from Consultant up) and after its
+  database is replaced (a restore, a refresh, a move, a restore to a
+  moment), when the modules read before are forgotten at once. Like the
+  other hidden jobs that read an instance's stack, it waits while a
+  visible job runs on the instance, and a failed reading stores nothing
+  and raises no alert. `/cloud/get_instance_storage` answers the latest
+  reading, its change in 30 days and the series of 90 days or two years,
+  for whoever can see the instance.
+- The reading works on every Odoo from 7.0 and on PostgreSQL from 9.x:
+  it runs under the container's Python 2 or 3, sets `lock_timeout` only
+  where PostgreSQL has it, and asks whether `ir_module_module` has
+  `imported` instead of trusting the instance's Odoo version. It reads
+  the database in a read-only transaction whose queries give up after
+  30 s and after 5 s waiting for a lock, and the filestore with `du` at
+  the lowest priority, cut at 120 s: a filestore not measured in time
+  leaves the database's reading stored and says so.
+- Kept: every reading for 90 days, then the first of each ISO week up to
+  730 days; nothing older. The modules stay on an instance's latest
+  reading alone, and the job's log keeps its verdict without the
+  script's output. The names of tables and modules come from the
+  customer's database: a reading whose names or sizes are out of their
+  pattern, with over 5,000 modules or over 512 KB of output, is refused
+  whole.
+
 ## [1.0.242] — unreleased
 
 The name of an instance, a server and a project is one text in every

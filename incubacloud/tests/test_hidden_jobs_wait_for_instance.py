@@ -24,6 +24,7 @@ from ..models.capture_secret_key_executor import (
 )
 from ..models.cloud_host import CloudHost
 from ..models.instance_health_executor import InstanceHealthExecutor
+from ..models.measure_storage_executor import MeasureStorageExecutor
 from ..models.read_last_login_executor import ReadLastLoginExecutor
 from ..models.registry import executor_registry
 from ..models.transport import SSHTransport
@@ -182,6 +183,9 @@ class TestHiddenJobsWaitForTheInstance(_QueueCase):
         self.assertTrue(self._waits(
             self._reading("capture_secret_key"), CaptureSecretKeyExecutor,
         ))
+        self.assertTrue(self._waits(
+            self._reading("measure_storage"), MeasureStorageExecutor,
+        ))
 
     def test_a_type_that_does_not_ask_for_it_never_waits(self):
         self._job("rebuild_instance")
@@ -300,7 +304,7 @@ class TestEveryHiddenInstanceJobSaysWhetherItWaits(TransactionCase):
         found = hidden_instance_executors(self.env, "incubacloud")
         self.assertEqual(
             sorted(c for c, cls in found.items() if cls._waits_for_instance_jobs),
-            ["capture_secret_key", "read_last_login"],
+            ["capture_secret_key", "measure_storage", "read_last_login"],
         )
 
 

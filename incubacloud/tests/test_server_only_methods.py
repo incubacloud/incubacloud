@@ -53,6 +53,7 @@ CRONS = {
         "cron_instance_health",
         "cron_read_staging_logins",
         "cron_capture_secret_keys",
+        "cron_measure_storage",
         "cron_recover_stuck_moves",
     ),
 }
