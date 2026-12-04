@@ -114,7 +114,7 @@ class TestTheUpdateMakesTheNamesOneText(_NamesCase):
                 " USING jsonb_build_object('en_US', name)"
             )
         self.env.cr.execute(
-            "UPDATE ir_model_fields SET translate = 'standard'"
+            "UPDATE ir_model_fields SET translate = true"
             " WHERE model IN %s AND name = 'name'",
             (_MODELS,),
         )
@@ -135,7 +135,7 @@ class TestTheUpdateMakesTheNamesOneText(_NamesCase):
 
     def _migrate(self):
         """Run 1.0.242's pre-migrate, from 1.0.241, the only script it has."""
-        self._script().migrate(self.env.cr, "19.0.1.0.241")
+        self._script().migrate(self.env.cr, "18.0.1.0.241")
         self.env.invalidate_all()
 
     def _store(self, record, translations):
@@ -173,7 +173,7 @@ class TestTheUpdateMakesTheNamesOneText(_NamesCase):
             " WHERE model IN %s AND name = 'name'",
             (_MODELS,),
         )
-        self.assertEqual(dict(self.env.cr.fetchall()), dict.fromkeys(_MODELS))
+        self.assertEqual(dict(self.env.cr.fetchall()), dict.fromkeys(_MODELS, False))
         self.assertEqual(self.instance.name, "nm-inst")
         self.assertEqual(self.host.name, "nm-host")
         self.assertEqual(self.project.name, "nm-solo")
@@ -207,15 +207,12 @@ class TestTheUpdateMakesTheNamesOneText(_NamesCase):
         update that records 1.0.242: a cut later on leaves no ``jsonb``.
         The fields leave the registry's list of fields translated in the
         database, which Odoo reads when it sets the models up after it."""
-        translated = {
-            **{f"{model}.name": "standard" for model in _MODELS},
-            "res.partner.name": "standard",
-        }
-        with patch.dict(self.registry._database_translated_fields, translated):
+        translated = {f"{model}.name" for model in _MODELS} | {"res.partner.name"}
+        with patch.object(self.registry, "_database_translated_fields", translated):
             self._migrate()
-            left = dict(self.registry._database_translated_fields)
+            left = set(self.registry._database_translated_fields)
         self.assertEqual(self._types(), dict.fromkeys(_TABLES, "character varying"))
-        self.assertEqual(left, {"res.partner.name": "standard"})
+        self.assertEqual(left, {"res.partner.name"})
         self.assertEqual(self.instance.name, "nm-inst")
 
     def test_a_disagreement_is_logged_with_both_values_to_check(self):
@@ -296,16 +293,16 @@ class TestTheUpdateMakesTheNamesOneText(_NamesCase):
 
     def test_a_column_left_jsonb_becomes_text_on_the_next_update(self):
         """A column ``jsonb`` whose field is no longer translated
-        (``translate = NULL`` here): ``-u incubacloud`` sets the models'
+        (``translate = false`` here): ``-u incubacloud`` sets the models'
         tables up, and Odoo turns such a column into text, the English
-        value kept. A column left with ``'standard'`` recorded goes
+        value kept. A column left recorded as translated goes
         through the un-translation step of ``odoo/modules/loading.py``,
         which uses the same conversion function; this test does not run
         that step. The name field's own step of ``_auto_init``: the whole
         of it wants the queue of an update, which a test has not."""
         self._store(self.instance, {"en_US": "nm-inst", "es_ES": "nm-otro"})
         self.env.cr.execute(
-            "UPDATE ir_model_fields SET translate = NULL"
+            "UPDATE ir_model_fields SET translate = false"
             " WHERE model IN %s AND name = 'name'",
             (_MODELS,),
         )

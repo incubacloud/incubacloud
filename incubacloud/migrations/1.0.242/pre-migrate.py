@@ -220,8 +220,8 @@ def migrate(cr, version):
             convert_column_translatable(cr, table, "name", pg_varchar())
             _logger.info("1.0.242: %s.name is text, its English value kept", table)
         cr.execute(
-            "UPDATE ir_model_fields SET translate = NULL"
-            " WHERE model = %s AND name = 'name' AND translate IS NOT NULL",
+            "UPDATE ir_model_fields SET translate = false"
+            " WHERE model = %s AND name = 'name' AND translate",
             (model,),
         )
-        translated.pop(f"{model}.name", None)
+        translated.discard(f"{model}.name")
