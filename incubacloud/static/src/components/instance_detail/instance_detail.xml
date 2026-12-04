@@ -616,6 +616,12 @@
                       >not configured</span></t>
                                     </div>
                                 </div>
+
+                                <!-- Storage -->
+                                <InstanceStorageCard
+                                    t-if="props.instance_id"
+                                    instanceId="props.instance_id"
+                                    onDetails="() => env.toggleSlideOver('storage', props.instance_id)"/>
                             </div>
 
                             <!-- Recent Activity (Consultant+ only) -->

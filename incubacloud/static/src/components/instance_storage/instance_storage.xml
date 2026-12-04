@@ -1,0 +1,172 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <t t-name="incubacloud.InstanceStorageCard">
+        <div class="rl-ovcard ic-st-card" data-storage-card="">
+            <div class="rl-ovtitle">Storage</div>
+            <t t-if="!state.loaded">
+                <div class="ic-st-note">…</div>
+            </t>
+            <t t-elif="!state.data">
+                <div class="ic-st-note ic-st-error" role="alert" t-esc="state.error"/>
+            </t>
+            <t t-else="">
+                <t t-if="!latest">
+                    <div class="ic-st-note ic-st-empty">No measurement yet. The first one runs within a day.</div>
+                </t>
+                <t t-else="">
+                    <div class="rl-ovrow ic-st-db">
+                        <span class="rl-l">Database</span>
+                        <span class="rl-v">
+                            <span class="ic-st-size" t-esc="dbText"/>
+                            <span class="ic-st-delta" t-if="dbDelta" t-esc="dbDelta"/>
+                        </span>
+                    </div>
+                    <div class="rl-ovrow ic-st-fs">
+                        <span class="rl-l">Filestore</span>
+                        <span class="rl-v">
+                            <span class="ic-st-size" t-esc="filestoreText"/>
+                            <span class="ic-st-delta" t-if="filestoreDelta" t-esc="filestoreDelta"/>
+                        </span>
+                    </div>
+                    <t t-if="latest.filestore_timed_out">
+                        <div class="ic-st-note ic-st-warn ic-st-timeout">The filestore took too long to measure.</div>
+                    </t>
+                    <t t-if="chartLines.length">
+                        <div class="ic-st-chart" data-storage-chart="">
+                            <TimeSeriesChart
+                                series="chartLines"
+                                window="chartWindow"
+                                step="86400"
+                                unit="'bytes'"
+                                palette="'role'"
+                                compact="true"
+                                label="chartLabel"/>
+                        </div>
+                    </t>
+                    <t t-if="missingText">
+                        <div class="ic-st-note ic-st-warn ic-st-missing" role="alert" t-esc="missingText"/>
+                    </t>
+                    <t t-if="staleText">
+                        <div class="ic-st-note ic-st-warn ic-st-stale" t-esc="staleText"/>
+                    </t>
+                </t>
+                <div class="ic-st-foot">
+                    <span class="ic-st-when" t-if="latest" t-esc="measuredText"/>
+                    <span class="ic-st-actions">
+                        <t t-if="isMeasuring">
+                            <span class="ic-st-measuring" role="status" t-esc="measuringText"/>
+                        </t>
+                        <t t-elif="canMeasure">
+                            <button type="button" class="ic-st-link ic-st-measure" t-on-click="measure">Measure now</button>
+                        </t>
+                        <t t-elif="blockedText and state.data.can_measure">
+                            <span class="ic-st-blocked" t-esc="blockedText"/>
+                        </t>
+                        <button type="button" class="ic-st-link ic-st-open" t-if="latest" t-on-click="openDetails">Details</button>
+                    </span>
+                </div>
+                <div class="ic-st-note ic-st-error" role="alert" t-if="state.error" t-esc="state.error"/>
+            </t>
+        </div>
+    </t>
+
+    <t t-name="incubacloud.InstanceStorageDetails">
+        <div class="ic-st-details" data-storage-details="">
+            <t t-if="!state.loaded">
+                <div class="ic-st-note">…</div>
+            </t>
+            <t t-elif="!state.data">
+                <div class="ic-st-note ic-st-error" role="alert" t-esc="state.error"/>
+            </t>
+            <t t-elif="!latest">
+                <div class="ic-st-note ic-st-empty">No measurement yet. The first one runs within a day.</div>
+            </t>
+            <t t-else="">
+                <t t-if="missingText">
+                    <div class="ic-st-note ic-st-warn ic-st-missing" role="alert" t-esc="missingText"/>
+                </t>
+
+                <section class="ic-st-block">
+                    <div class="ic-st-blockhead">
+                        <h3 class="ic-st-h">Evolution</h3>
+                        <div class="ic-mb-seg" role="group" aria-label="Time range">
+                            <t t-foreach="windows" t-as="w" t-key="w.key">
+                                <button type="button"
+                                        t-att-class="'ic-mb-segbtn' + (state.window === w.key ? ' active' : '')"
+                                        t-att-data-window="w.key"
+                                        t-att-aria-pressed="state.window === w.key ? 'true' : 'false'"
+                                        t-on-click="() => this.setWindow(w.key)"
+                                        t-esc="w.label"/>
+                            </t>
+                        </div>
+                    </div>
+                    <t t-if="chartLines.length">
+                        <div class="ic-st-chart ic-st-chart-big">
+                            <TimeSeriesChart
+                                series="chartLines"
+                                window="chartWindow"
+                                step="chartStep"
+                                unit="'bytes'"
+                                palette="'role'"
+                                formats="chartFormats"
+                                label="chartLabel"/>
+                        </div>
+                    </t>
+                    <t t-else="">
+                        <div class="ic-st-note ic-st-nochart">Not enough readings to draw a chart yet.</div>
+                    </t>
+                </section>
+
+                <section class="ic-st-block">
+                    <h3 class="ic-st-h">Largest tables</h3>
+                    <t t-if="tables.length">
+                        <ul class="ic-st-tables">
+                            <t t-foreach="tables" t-as="t" t-key="t.name">
+                                <li class="ic-st-table">
+                                    <span class="ic-st-tname" t-esc="t.name"/>
+                                    <span class="ic-st-tsize" t-esc="t.size"/>
+                                    <span class="ic-st-tmeta">
+                                        <span class="ic-st-tidx" t-esc="t.indexes"/>
+                                        <span class="ic-st-trows" t-esc="t.rows"/>
+                                        <span class="ic-st-tdelta" t-if="t.delta" t-esc="t.delta"/>
+                                    </span>
+                                </li>
+                            </t>
+                        </ul>
+                    </t>
+                </section>
+
+                <section class="ic-st-block">
+                    <h3 class="ic-st-h">Installed modules</h3>
+                    <t t-if="latest.modules">
+                        <div class="ic-st-filters">
+                            <input type="search" class="ic-st-search" placeholder="Search modules"
+                                   aria-label="Search modules" t-model="state.search"/>
+                            <select class="ic-st-origin" aria-label="Repository" t-model="state.origin">
+                                <option value="">All repositories</option>
+                                <t t-foreach="origins" t-as="o" t-key="o">
+                                    <option t-att-value="o" t-esc="originLabel(o)"/>
+                                </t>
+                            </select>
+                        </div>
+                        <ul class="ic-st-modules">
+                            <t t-foreach="modules" t-as="m" t-key="m.name">
+                                <li class="ic-st-module">
+                                    <span class="ic-st-mname" t-esc="m.name"/>
+                                    <span class="ic-st-mauto" t-if="m.auto_install">installs on its own</span>
+                                    <span t-att-class="'ic-st-morigin' + (m.origin === 'missing' ? ' ic-st-bad' : '')"
+                                          t-esc="originLabel(m.origin)"/>
+                                </li>
+                            </t>
+                        </ul>
+                    </t>
+                    <t t-else="">
+                        <div class="ic-st-note">The installed modules have not been read yet.</div>
+                    </t>
+                </section>
+            </t>
+        </div>
+    </t>
+
+</templates>

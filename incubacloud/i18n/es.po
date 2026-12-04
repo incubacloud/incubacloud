@@ -35,6 +35,12 @@ msgstr ""
 "conecta a servidores SFTP con dirección pública."
 
 #. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_storage/storage_format.js:0
+msgid "%(n)s installed modules are not in the repositories: %(names)s. The next rebuild would fail."
+msgstr "%(n)s módulos instalados no están en los repositorios: %(names)s. La siguiente reconstrucción fallaría."
+
+#. module: incubacloud
 #. odoo-python
 #: code:addons/incubacloud/models/purge_archived_executor.py:0
 msgid ""
@@ -58,9 +64,39 @@ msgstr "%(what)s no admite destinos de tipo %(type)s."
 
 #. module: incubacloud
 #. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_storage/storage_format.js:0
+msgid "%s in 30 days"
+msgstr "%s en 30 días"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_storage/instance_storage_details.js:0
+msgid "%s indexes"
+msgstr "%s de índices"
+
+#. module: incubacloud
+#. odoo-javascript
 #: code:addons/incubacloud/static/src/components/settings/core_settings_block.js:0
 msgid "%s is available."
 msgstr "%s está disponible."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_storage/instance_storage_details.js:0
+msgid "%s rows"
+msgstr "%s filas"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_storage/instance_storage_details.js:0
+msgid "2 years"
+msgstr "2 años"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_storage/instance_storage_details.js:0
+msgid "90 days"
+msgstr "90 días"
 
 #. module: incubacloud
 #: model:mail.template,body_html:incubacloud.mail_template_backup_usage_alert
@@ -163,6 +199,12 @@ msgstr "Contraseña del administrador sustituida"
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance__admin_password_state
 msgid "Admin user's password"
 msgstr "Contraseña del usuario administrador"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_storage/instance_storage.xml:0
+msgid "All repositories"
+msgstr "Todos los repositorios"
 
 #. module: incubacloud
 #. odoo-python
@@ -333,8 +375,10 @@ msgid "Could not copy: select the text and copy it."
 msgstr "No se pudo copiar: seleccione el texto y cópielo."
 
 #. module: incubacloud
+#. odoo-javascript
 #. odoo-python
 #: code:addons/incubacloud/controllers/_data_load/_routes_storage.py:0
+#: code:addons/incubacloud/static/src/components/instance_storage/instance_storage.js:0
 msgid "Could not measure the storage of this instance"
 msgstr "No se pudo medir el almacenamiento de esta instancia"
 
@@ -349,6 +393,13 @@ msgstr "No se pudo leer la clave de %(host)s:%(port)s: %(error)s"
 #: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.js:0
 msgid "Could not read the server's key."
 msgstr "No se pudo leer la clave del servidor."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_storage/instance_storage.js:0
+#: code:addons/incubacloud/static/src/components/instance_storage/instance_storage_details.js:0
+msgid "Could not read the storage of this instance"
+msgstr "No se pudo leer el almacenamiento de esta instancia"
 
 #. module: incubacloud
 #. odoo-javascript
@@ -369,6 +420,12 @@ msgstr "Bytes de la base de datos"
 
 #. module: incubacloud
 #. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_storage/instance_storage_details.js:0
+msgid "Database and filestore over time"
+msgstr "Evolución de la base de datos y del filestore"
+
+#. module: incubacloud
+#. odoo-javascript
 #: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.xml:0
 msgid "Encryption"
 msgstr "Cifrado"
@@ -384,6 +441,12 @@ msgstr "Introduzca un nombre de host o una dirección IPv4"
 #: code:addons/incubacloud/models/cloud_backup_backend.py:0
 msgid "Enter the SFTP server as a host name or an IPv4 address."
 msgstr "Introduzca el servidor SFTP como nombre de host o dirección IPv4."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_storage/instance_storage.xml:0
+msgid "Evolution"
+msgstr "Evolución"
 
 #. module: incubacloud
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_storage__filestore_bytes
@@ -427,12 +490,24 @@ msgstr ""
 "host."
 
 #. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_storage/instance_storage_details.js:0
+msgid "Imported"
+msgstr "Importado"
+
+#. module: incubacloud
 #. odoo-python
 #: code:addons/incubacloud/models/panel_version.py:0
 msgid "IncubaCloud %(latest)s is available; this panel runs %(running)s."
 msgstr ""
 "IncubaCloud %(latest)s está disponible; este panel tiene la versión "
 "%(running)s."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_storage/instance_storage.xml:0
+msgid "Installed modules"
+msgstr "Módulos instalados"
 
 #. module: incubacloud
 #: model:ir.model,name:incubacloud.model_cloud_instance_storage
@@ -449,6 +524,12 @@ msgstr "Contraseña propia"
 #: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.xml:0
 msgid "Keys"
 msgstr "Claves"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_storage/instance_storage.xml:0
+msgid "Largest tables"
+msgstr "Tablas más grandes"
 
 #. module: incubacloud
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_settings__update_checked_at
@@ -471,14 +552,32 @@ msgid "Measure instance storage"
 msgstr "Medir el almacenamiento de las instancias"
 
 #. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_storage/instance_storage.xml:0
+msgid "Measure now"
+msgstr "Medir ahora"
+
+#. module: incubacloud
 #: model:ir.model.fields.selection,name:incubacloud.selection__cloud_instance_storage__filestore_status__measured
 msgid "Measured"
 msgstr "Medido"
 
 #. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_storage/storage_format.js:0
+msgid "Measured %s"
+msgstr "Medido %s"
+
+#. module: incubacloud
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_storage__measured_at
 msgid "Measured At"
 msgstr "Medido el"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_storage/instance_storage.js:0
+msgid "Measuring…"
+msgstr "Midiendo…"
 
 #. module: incubacloud
 #. odoo-python
@@ -499,9 +598,27 @@ msgstr "Sin usuario administrador"
 
 #. module: incubacloud
 #. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_storage/instance_storage.js:0
+msgid "No measurement since %s."
+msgstr "Sin mediciones desde %s."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_storage/instance_storage.xml:0
+msgid "No measurement yet. The first one runs within a day."
+msgstr "Aún no hay ninguna medición. La primera se hace en menos de un día."
+
+#. module: incubacloud
+#. odoo-javascript
 #: code:addons/incubacloud/static/src/components/settings/core_settings_block.js:0
 msgid "No newer version is published."
 msgstr "No hay ninguna versión más reciente publicada."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_storage/instance_storage.xml:0
+msgid "Not enough readings to draw a chart yet."
+msgstr "Aún no hay suficientes mediciones para dibujar el gráfico."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -565,6 +682,12 @@ msgstr "Nombre de la organización"
 
 #. module: incubacloud
 #. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_storage/instance_storage_details.js:0
+msgid "Private"
+msgstr "Privado"
+
+#. module: incubacloud
+#. odoo-javascript
 #: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.xml:0
 msgid "Public key for the server's authorized_keys"
 msgstr "Clave pública para el authorized_keys del servidor"
@@ -617,6 +740,12 @@ msgstr "Regenerar la clave SFTP"
 
 #. module: incubacloud
 #. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_storage/instance_storage.xml:0
+msgid "Repository"
+msgstr "Repositorio"
+
+#. module: incubacloud
+#. odoo-javascript
 #: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.js:0
 #: model:ir.model.fields.selection,name:incubacloud.selection__cloud_backup_backend__backend_type__sftp
 msgid "SFTP"
@@ -651,6 +780,12 @@ msgstr "Servidor SFTP"
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_backup_backend__sftp_user
 msgid "SFTP User"
 msgstr "Usuario SFTP"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_storage/instance_storage.xml:0
+msgid "Search modules"
+msgstr "Buscar módulos"
 
 #. module: incubacloud
 #. odoo-javascript
@@ -723,8 +858,10 @@ msgstr ""
 "filestore)."
 
 #. module: incubacloud
+#. odoo-javascript
 #. odoo-python
 #: code:addons/incubacloud/models/cloud_instance_storage.py:0
+#: code:addons/incubacloud/static/src/components/instance_storage/instance_storage.js:0
 msgid "Start the instance to measure it."
 msgstr "Inicie la instancia para medirla."
 
@@ -743,6 +880,12 @@ msgstr ""
 "y el webhook ya configurados. Usted elige si se crea en su cuenta de GitHub "
 "o en una organización, y después puede instalarla en cualquier organización "
 "que administre."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_storage/instance_storage.js:0
+msgid "Storage over the last 90 days"
+msgstr "Almacenamiento de los últimos 90 días"
 
 #. module: incubacloud
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_storage__tables
@@ -894,6 +1037,18 @@ msgstr ""
 
 #. module: incubacloud
 #. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_storage/instance_storage.xml:0
+msgid "The filestore took too long to measure."
+msgstr "El filestore tardó demasiado en medirse."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_storage/instance_storage.xml:0
+msgid "The installed modules have not been read yet."
+msgstr "Aún no se han leído los módulos instalados."
+
+#. module: incubacloud
+#. odoo-javascript
 #: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.js:0
 msgid "The key was not trusted."
 msgstr "No se pudo confiar en la clave."
@@ -1039,8 +1194,10 @@ msgid "This destination is not SFTP."
 msgstr "Este destino no es SFTP."
 
 #. module: incubacloud
+#. odoo-javascript
 #. odoo-python
 #: code:addons/incubacloud/models/cloud_instance_storage.py:0
+#: code:addons/incubacloud/static/src/components/instance_storage/instance_storage.js:0
 msgid "This instance is not deployed, so there is nothing to measure yet."
 msgstr "Esta instancia no está desplegada, así que aún no hay nada que medir."
 
@@ -5515,6 +5672,8 @@ msgstr ""
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.js:0
 #: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
+#: code:addons/incubacloud/static/src/components/instance_storage/instance_storage.xml:0
+#: code:addons/incubacloud/static/src/components/instance_storage/storage_format.js:0
 #: code:addons/incubacloud/static/src/components/metrics/host_board.xml:0
 msgid "Database"
 msgstr "Base de datos"
@@ -5895,6 +6054,7 @@ msgstr "Host de destino…"
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/host_detail/host_detail.xml:0
 #: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
+#: code:addons/incubacloud/static/src/components/instance_storage/instance_storage.xml:0
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_audit_log__details
 msgid "Details"
 msgstr "Detalles"
@@ -6573,6 +6733,12 @@ msgstr "Versión"
 #: code:addons/incubacloud/static/src/components/settings/core_sections.js:0
 msgid "Version running"
 msgstr "Versión en funcionamiento"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_storage/instance_storage.js:0
+msgid "Waiting for the running job to finish"
+msgstr "Esperando a que termine el trabajo en curso"
 
 #. module: incubacloud
 #. odoo-javascript
@@ -7291,6 +7457,8 @@ msgstr "El archivo supera los 2 GB: se cambió a subida por SSH."
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
+#: code:addons/incubacloud/static/src/components/instance_storage/instance_storage.xml:0
+#: code:addons/incubacloud/static/src/components/instance_storage/storage_format.js:0
 #: code:addons/incubacloud/static/src/components/metrics/host_board.xml:0
 msgid "Filestore"
 msgstr "Filestore"
@@ -11914,6 +12082,7 @@ msgstr "Trasladando desde"
 
 #. module: incubacloud
 #. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_storage/instance_storage_details.js:0
 #: code:addons/incubacloud/static/src/utils/archive_copy.js:0
 #: model:ir.model.fields.selection,name:incubacloud.selection__cloud_instance__archive_copy_state__missing
 msgid "Missing"
@@ -13005,6 +13174,7 @@ msgstr "Repeticiones"
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
+#: code:addons/incubacloud/static/src/components/instance_storage/instance_storage_details.js:0
 #: code:addons/incubacloud/static/src/components/project_detail/project_detail.xml:0
 #: code:addons/incubacloud/static/src/components/project_sidebar/project_sidebar.xml:0
 msgid "Odoo"
@@ -16703,6 +16873,9 @@ msgstr ""
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.xml:0
+#: code:addons/incubacloud/static/src/components/instance_storage/instance_storage.xml:0
+#: code:addons/incubacloud/static/src/components/instance_storage/storage_format.js:0
+#: code:addons/incubacloud/static/src/components/slide_over/slide_over.js:0
 msgid "Storage"
 msgstr "Almacenamiento"
 
@@ -18549,6 +18722,7 @@ msgstr "Hora"
 
 #. module: incubacloud
 #. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_storage/instance_storage.xml:0
 #: code:addons/incubacloud/static/src/components/metrics/chart_board.xml:0
 #: code:addons/incubacloud/static/src/components/metrics/metrics_board.xml:0
 msgid "Time range"
@@ -21035,6 +21209,12 @@ msgstr "en uso"
 
 #. module: incubacloud
 #. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_storage/instance_storage.xml:0
+msgid "installs on its own"
+msgstr "se instala solo"
+
+#. module: incubacloud
+#. odoo-javascript
 #: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backends_list.xml:0
 #: code:addons/incubacloud/static/src/components/host_detail/host_detail.xml:0
 #: code:addons/incubacloud/static/src/components/hosts_dashboard/hosts_dashboard.xml:0
@@ -21477,6 +21657,12 @@ msgstr "peticiones"
 #: code:addons/incubacloud/static/src/components/metrics/metrics_board.xml:0
 msgid "restart"
 msgstr "reinicio"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_storage/instance_storage_details.js:0
+msgid "rows unknown"
+msgstr "filas sin determinar"
 
 #. module: incubacloud
 #. odoo-javascript
