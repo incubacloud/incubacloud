@@ -177,6 +177,14 @@ class _PitrCase(TransactionCase):
         })
         self.Instance = type(self.inst)
         self.Job = type(self.env["cloud.job"])
+        # Core's reading of what a restored instance stores is core's job:
+        # these tests count what continuous recovery queues.
+        storage = patch.object(
+            self.Instance, "_queue_storage_after_restore", autospec=True,
+            return_value=None,
+        )
+        storage.start()
+        self.addCleanup(storage.stop)
         sys_log = patch.object(ex._PitrExecutor, "_sys", autospec=True)
         self.sys_log = sys_log.start()
         self.addCleanup(sys_log.stop)

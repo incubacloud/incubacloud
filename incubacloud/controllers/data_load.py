@@ -41,6 +41,7 @@ from ._data_load._routes_git_hooks import GitHooksMixin
 from ._data_load._routes_git_providers import GitProvidersMixin
 from ._data_load._routes_github import GitHubMixin
 from ._data_load._routes_ops import OpsMixin
+from ._data_load._routes_storage import StorageMixin
 
 
 class CloudDataLoadController(
@@ -49,6 +50,7 @@ class CloudDataLoadController(
     GitProvidersMixin,
     GitHooksMixin,
     OpsMixin,
+    StorageMixin,
     BackendsMixin,
     Controller,
 ):
