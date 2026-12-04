@@ -2336,7 +2336,7 @@ class TestTheRightsAJobRunsWith(_QueueCase):
         # Odoo refuses to deactivate a language users hold: as it stands
         # after an archived user's language was switched off underneath.
         self.env.cr.execute("UPDATE res_lang SET active = false WHERE code = 'es_ES'")
-        self.env.registry.clear_cache("stable")
+        self.env.registry.clear_cache()
         runner = self._as_creator(consultant)
         self.assertNotEqual(runner.env.context.get("lang"), "es_ES")
 

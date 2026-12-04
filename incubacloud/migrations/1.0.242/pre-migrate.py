@@ -224,4 +224,7 @@ def migrate(cr, version):
             " WHERE model = %s AND name = 'name' AND translate",
             (model,),
         )
-        translated.discard(f"{model}.name")
+        # A set while an update loads the modules; outside one (a test)
+        # Odoo 18 leaves it an empty tuple.
+        if isinstance(translated, set):
+            translated.discard(f"{model}.name")
