@@ -6,6 +6,7 @@ from contextlib import suppress
 from pathlib import Path
 
 import asyncssh
+from markupsafe import Markup
 
 from odoo import http
 from odoo.http import Controller, request
@@ -171,6 +172,55 @@ class CloudController(Controller):
             ],
         )
 
+    @staticmethod
+    def _log_viewer_texts(env):
+        """The texts the log viewer's script writes, in the user's language.
+
+        The page's own markup is translated by QWeb; the script builds
+        the rest at run time, so they travel with the page. ``{name}``
+        marks where the script puts a value.
+
+        :param env: the request's environment, which holds the user's language
+        :returns: ``{key: translated text}``, keyed as the script reads it
+        :rtype: dict
+        """
+        return {
+            "live_on": env._("⏸ Live"),
+            "live_off": env._("▶ Live"),
+            "today_live": env._("Today (live)"),
+            "today": env._("today"),
+            "yesterday": env._("{day} (yesterday)"),
+            "no_day_matches": env._('No day matches "{q}".'),
+            "hits": env._("{count} hits"),
+            "no_match": env._("No lines match the filter."),
+            "no_output": env._("No log output."),
+            "lines": env._("{count} lines"),
+            "lines_filtered": env._("{shown} / {total} lines"),
+            "filtering": env._('Filtering: "{q}"'),
+            "loading": env._("Loading…"),
+            "ready": env._("Ready."),
+            "loading_file": env._("Loading {name}…"),
+            "no_response": env._("No response."),
+            "error": env._("Error."),
+            "connection_error": env._("Connection error."),
+            "last_lines": env._("{name} — last {count} matching lines"),
+            "type_two": env._("Type at least two characters to search all days."),
+            "searching": env._('Searching every day for "{q}"…'),
+            "search_failed": env._("Search failed."),
+            "no_day_mentions": env._('No day mentions "{q}".'),
+            "sweep_timed_out": env._(
+                "No match yet — the sweep timed out before finishing."
+            ),
+            "days_match": env._(
+                '{count} day(s) match "{q}" — click to open the newest'
+            ),
+            "days_match_cut": env._(
+                '{count} day(s) match "{q}" (sweep cut short) — '
+                "click to open the newest"
+            ),
+            "matches": env._("Matches: {list}"),
+        }
+
     @http.route(["/cloud/instance/<int:instance_id>/logs"], auth="user", type="http")
     def cloud_instance_logs(self, instance_id, **k):
         """Render the standalone container log viewer for an instance."""
@@ -192,6 +242,8 @@ class CloudController(Controller):
             "services": services,
             "csrf_token": request.csrf_token(None),
             "session_info": request.env["ir.http"].session_info(),
+            "i18n": self._log_viewer_texts(request.env),
+            "doctype": Markup("<!DOCTYPE html>"),
         }
         # One row per opened viewer — not per poll: the live tail
         # refreshes every 4 seconds, and a row for each would bury the
