@@ -65,7 +65,8 @@ class TestStorageTools(PanelFixtureMixin, McpUsersMixin, McpHttpMixin, HttpCase)
         self.sale = Repo.create(
             {"instance_id": self.staging.id, "url": _SALE, "branch": "19.0"}
         )
-        self.staging.write({"state": "deployed", "running": True})
+        self.staging._transition("deployed")
+        self.staging.running = True
         self.env["cloud.instance.storage"]._record_reading(
             self.staging,
             {
