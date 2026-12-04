@@ -104,6 +104,17 @@ _ADMITTED_KEY = "cloud_job_admitted"
 #: The sweep passes every two minutes: this is one pass.
 CHANNEL_PROBE_PATIENCE_S = 120
 
+#: The context key with which a caller asks queue_job for a priority below
+#: its type's, a larger number, for the hidden jobs it queues: those are
+#: handed to queue_job in the call that queues them (``_dispatch_single``).
+#: A cron that queues one for every instance at once sets it, so its batch
+#: comes after the probes of the same channel (``instance_health``,
+#: ``host_metrics``) instead of among them. A value that is not a larger
+#: number than the type's own priority is ignored: it can lower a job,
+#: never raise it, so a caller over RPC gains nothing by sending it
+#: (4-dec-2026).
+QUEUE_PRIORITY_CONTEXT = "ic_queue_priority"
+
 #: How many entries may wait in one queue (an instance's, or a host's for
 #: host-level jobs). A chain is one entry. Follow-ups an executor queues
 #: from its own run, retries and pushes merged into a waiting rebuild
@@ -2991,6 +3002,10 @@ class CloudJob(models.Model):
         only transient connection errors consume those retries; any other
         exception still fails permanently via JobError on the first try.
 
+        The channel and priority are the type's (``_resolve_channel_priority``);
+        a caller may lower the priority through
+        :data:`QUEUE_PRIORITY_CONTEXT`, never raise it.
+
         The job runs as its creator, with superuser rights only when it
         was asked for with them (``asked_as_superuser``), as until
         1.0.197, when ``enqueue`` handed queue_job the caller's own
@@ -3029,6 +3044,9 @@ class CloudJob(models.Model):
             job_type,
             job.instance_id.id if job.instance_id else False,
         )
+        asked = self.env.context.get(QUEUE_PRIORITY_CONTEXT)
+        if isinstance(asked, int) and not isinstance(asked, bool) and asked > priority:
+            priority = asked
         delayed = runner.with_delay(
             max_retries=max_retries,
             channel=channel,

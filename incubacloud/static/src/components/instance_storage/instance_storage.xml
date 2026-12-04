@@ -44,11 +44,14 @@
                                 label="chartLabel"/>
                         </div>
                     </t>
-                    <t t-if="missingText">
-                        <div class="ic-st-note ic-st-warn ic-st-missing" role="alert">
-                            <span t-esc="missingText"/>
+                    <t t-if="uncoveredText">
+                        <div class="ic-st-note ic-st-warn ic-st-uncovered" role="alert">
+                            <span t-esc="uncoveredText"/>
                             <button type="button" class="ic-st-link ic-st-fit" t-if="props.onFit" t-on-click="openFit">Fit to installed</button>
                         </div>
+                    </t>
+                    <t t-if="missingText">
+                        <div class="ic-st-note ic-st-warn ic-st-missing" role="alert" t-esc="missingText"/>
                     </t>
                     <t t-if="staleText">
                         <div class="ic-st-note ic-st-warn ic-st-stale" t-esc="staleText"/>
@@ -86,6 +89,9 @@
                 <div class="ic-st-note ic-st-empty">No measurement yet. The first one runs within a day.</div>
             </t>
             <t t-else="">
+                <t t-if="uncoveredText">
+                    <div class="ic-st-note ic-st-warn ic-st-uncovered" role="alert" t-esc="uncoveredText"/>
+                </t>
                 <t t-if="missingText">
                     <div class="ic-st-note ic-st-warn ic-st-missing" role="alert" t-esc="missingText"/>
                 </t>

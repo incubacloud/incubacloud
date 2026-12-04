@@ -236,7 +236,10 @@ or cannot run (`measure_blocked`: `not_deployed` or `stopped`) and `stale`.
 installed modules with the repository each comes from, at the top under
 `modules`, in pages (`offset`, `limit`). `fit=true` adds, under `fit`, what
 Fit to installed proposes (`/cloud/get_fit_to_installed`, from consultant up:
-below it the answer carries `fit_error` and the rest as usual). The names of
+below it the answer carries `fit_error` and the rest as usual). With
+`fit.fresh` false the proposal rests on a reading over 10 minutes old: the
+agent measures first, waits for the reading and asks again before applying it.
+The names of
 tables and modules come from the customer's database, so the answer is
 wrapped as untrusted data. `measure_instance_storage` (consultant) queues
 the reading, as Measure now does, and answers the `job_id` with the job's
@@ -248,7 +251,7 @@ taking the proposal's `lines`: the guard of the panel applies to it as to
 the panel's own saves (a change that leaves out an installed module and was
 not left out before is refused), and the refusal reaches the agent as the
 panel's own text, which names the modules with their repository and the age
-of the reading, with `coverage` beside it (`reason`, `modules`, `unread`,
+of the reading, with `coverage` beside it (`reason`, `modules`, `unread`, `unchecked`,
 `measured_at`, `measure_blocked`). No tool saves past that refusal: the
 panel's "Save anyway" is a person's decision and is not exposed.
 

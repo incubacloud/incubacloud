@@ -238,6 +238,39 @@ class TestTheCoverageRule(BaseCase):
         result = self._refused([coverage_line(_WEB, "web_*"), *self.BEFORE[1:]])
         self.assertEqual(result["modules"], [])
 
+    def test_a_glob_of_another_repository_names_none_of_its_modules(self):
+        """In ``addons.yaml`` a pattern expands inside its own repository:
+        another line listing ``web_*`` serves no module of web."""
+        other = coverage_line("https://github.com/acme/web-extra", "web_*")
+        before = [*self.BEFORE, other]
+        result = self._refused(before[1:], before=before)
+        self.assertEqual(_names(result), ["web_notify (web)", "web_responsive (web)"])
+
+    def test_a_list_of_a_star_alone_is_every_module(self):
+        """``*`` alone is how ``addons.yaml`` says all: in another line it
+        names nothing of web, in its own it serves everything."""
+        self.assertIsNone(coverage_line(_SALE, "*")["addons"])
+        result = self._refused([
+            self.BEFORE[0], coverage_line(_SALE, "*"), *self.BEFORE[2:],
+        ])
+        self.assertEqual(result["modules"], [])
+        other = coverage_line("https://github.com/acme/web-extra", "*")
+        before = [*self.BEFORE, other]
+        self.assertEqual(
+            _names(self._refused(before[1:], before=before)),
+            ["web_notify (web)", "web_responsive (web)"],
+        )
+
+    def test_a_line_that_lists_all_and_was_there_is_named_unchecked(self):
+        """It may hold a module moved into it, which only a rebuild and a
+        new reading would show: the refusal says how out."""
+        result = self._refused(self.BEFORE[1:])
+        self.assertEqual(result["unchecked"], ["enterprise", "server-ux"])
+        narrow = [coverage_line(_SALE, "sale_order_type,sale_order_revision")]
+        result = newly_uncovered(self.MODULES, [*narrow, coverage_line(_WEB)], narrow)
+        self.assertEqual(_names(result), ["web_notify (web)", "web_responsive (web)"])
+        self.assertEqual(result["unchecked"], [])
+
     def test_a_list_split_by_lines_reads_as_one_split_by_commas(self):
         result = self._refused([
             coverage_line(_WEB, "web_responsive\nweb_notify"), *self.BEFORE[1:],
@@ -290,6 +323,13 @@ class TestTheFitProposal(BaseCase):
             coverage_line(_WEB, "web_responsive, web_notify", line_id=1),
         ])
         self.assertEqual(proposal["lines"][0]["action"], "fitted")
+
+    def test_a_star_alone_is_fitted_as_a_line_of_all(self):
+        modules = [_mod("web_responsive", "web")]
+        line = fit_proposal(modules, [coverage_line(_WEB, "*", line_id=1)])["lines"][0]
+        self.assertEqual(line["action"], "fit")
+        self.assertIsNone(line["added"])
+        self.assertIsNone(line["removed"])
 
     def test_excludes_are_dropped_by_the_fit(self):
         modules = [_mod("web_responsive", "web")]
@@ -447,6 +487,23 @@ class TestTheInstanceChecksItsLines(_CoverageCase):
             coverage["measured_at"],
             (self.now - timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%SZ"),
         )
+        self.assertEqual(coverage["unchecked"], ["server-ux"])
+        self.assertEqual(
+            caught.exception.args[0],
+            "These changes leave out modules installed in this instance: "
+            "web_notify (web), web_responsive (web). Its next rebuild would "
+            "fail. Uninstall them in Odoo first, or keep them in their "
+            "repository. If you moved them to a repository this instance "
+            "already lists with all its modules, rebuild it first and read "
+            "the modules again, or name them in that repository's list. "
+            "Installed modules read 3 hours ago.",
+        )
+
+    def test_with_no_line_of_all_left_the_refusal_does_not_speak_of_one(self):
+        after = [line for line in self.inst._coverage_lines() if line["alias"] == "sale-workflow"]
+        with self.assertRaises(InstalledModulesLeftOut) as caught:
+            self.inst._check_installed_coverage(after)
+        self.assertEqual(caught.exception.coverage["unchecked"], [])
         self.assertEqual(
             caught.exception.args[0],
             "These changes leave out modules installed in this instance: "
@@ -503,6 +560,14 @@ class TestTheInstanceChecksItsLines(_CoverageCase):
         self.assertEqual(caught.exception.coverage["reason"], "unverified")
         self.assertEqual(caught.exception.coverage["unread"], ["web-fork"])
         self.assertIn("could not read web-fork to check", caught.exception.args[0])
+        # A private fork the panel cannot read stays unread: the way out is
+        # to name the modules in its line.
+        self.assertIn(
+            "If the panel cannot read it, as with a private repository it has "
+            "no access to, name these modules in its line, or keep them in "
+            "their repository.",
+            caught.exception.args[0],
+        )
 
     def test_the_age_reads_in_minutes_hours_and_days(self):
         age = cloud_instance_coverage._reading_age

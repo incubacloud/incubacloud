@@ -19,7 +19,12 @@ repository's alias is left out when both hold:
 
 1. its repository no longer serves it: no line has its alias, or the line
    has a list that does not name it, or lists all and excludes it;
-2. no other line names it in its list.
+2. no other line names it in its list, by its very name: in
+   ``addons.yaml`` a pattern (``web_*``) expands inside its own
+   repository alone, so another line's pattern serves nothing of this one
+   (4-dec-2026).
+
+A list that is ``*`` alone lists all, as ``addons.yaml`` reads it.
 
 Two lines with one alias are read as the deploy reads them: the last one
 wins, as it does in ``repos.yaml`` and ``addons.yaml``.
@@ -48,7 +53,8 @@ def coverage_line(url, addons="", excludes="", branch=None, line_id=None):
     """Return a repository line as the rule reads it.
 
     :param str url: the line's repository, as it is stored (canonical)
-    :param str addons: its ``addons``; empty means every module
+    :param str addons: its ``addons``; empty, or ``*`` alone, means every
+        module
     :param str excludes: its ``excludes``
     :param str branch: its branch, for a read of a repository that lists
         all (:func:`newly_uncovered`)
@@ -59,6 +65,8 @@ def coverage_line(url, addons="", excludes="", branch=None, line_id=None):
     :rtype: dict
     """
     listed = _names(addons)
+    if listed == ["*"]:
+        listed = []
     return {
         "id": line_id,
         "alias": _repo_alias(url),
@@ -84,11 +92,11 @@ def _effective(lines):
 
 
 def _lists(line, name):
-    """Return whether *line* names module *name* in its list.
+    """Return whether *line*, its module's own repository, lists *name*.
 
     A name of the list may be a glob, as Doodba's ``addons.yaml`` reads it
-    (``web_*``); a module's name holds no glob character, so a plain name
-    matches itself alone.
+    (``web_*``), within the line's own repository; a module's name holds
+    no glob character, so a plain name matches itself alone.
 
     :param dict line: a line of :func:`coverage_line`
     :param str name: a module's technical name
@@ -97,6 +105,22 @@ def _lists(line, name):
     if line["addons"] is None or name in line["excludes"]:
         return False
     return any(fnmatch.fnmatchcase(name, pattern) for pattern in line["addons"])
+
+
+def _names_it(line, name):
+    """Return whether *line*, of another repository, names *name* in its list.
+
+    By its very name: a pattern of the list expands inside the line's own
+    repository, which does not hold the module (condition 2 of the rule).
+
+    :param dict line: a line of :func:`coverage_line`
+    :param str name: a module's technical name
+    :rtype: bool
+    """
+    return (
+        line["addons"] is not None and name in line["addons"]
+        and name not in line["excludes"]
+    )
 
 
 def _serves(line, name):
@@ -142,7 +166,7 @@ def uncovered_modules(modules, lines):
         if own is not None and _serves(own, name):
             continue
         if any(
-            _lists(line, name)
+            _names_it(line, name)
             for alias, line in effective.items() if alias != origin
         ):
             continue
@@ -171,9 +195,13 @@ def newly_uncovered(modules, before, after, read_modules=None):
         line's repository and branch, or None when it cannot be read;
         None reads nothing, and such a line serves no module of another
         alias
-    :return: ``{"modules": [{name, origin}], "unread": [alias]}``:
-        ``unread`` the lines that could not be read while a module is still
-        left out, which the refusal says it could not check
+    :return: ``{"modules": [{name, origin}], "unread": [alias],
+        "unchecked": [alias]}``: ``unread`` the lines that could not be
+        read while a module is still left out, which the refusal says it
+        could not check; ``unchecked`` the lines that list all, were there
+        and so were not read, while a module is still left out: one may
+        hold a module moved into it, which only a rebuild and a new reading
+        would show, and the refusal says so
     :rtype: dict
     """
     already = {module["name"] for module in uncovered_modules(modules, before)}
@@ -202,9 +230,16 @@ def newly_uncovered(modules, before, after, read_modules=None):
                 for names, line in held.values()
             )
         ]
+    origins = {module["origin"] for module in left}
+    known = {line["alias"] for line in before}
+    unchecked = sorted(
+        alias for alias, line in _effective(after).items()
+        if line["addons"] is None and alias in known and alias not in origins
+    ) if left else []
     return {
         "modules": left,
         "unread": sorted(unread) if left else [],
+        "unchecked": unchecked,
     }
 
 

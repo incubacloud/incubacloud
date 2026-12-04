@@ -16,6 +16,8 @@ output carries the list of modules, up to 512 KB, and one job a day per
 instance kept for the history's 180 days would make the job log the
 heaviest thing of the panel.
 """
+from odoo import fields
+
 from .abstract_executor import AbstractSSHExecutor
 from .cloud_instance_storage import parse_storage_reading
 
@@ -35,6 +37,10 @@ class MeasureStorageExecutor(AbstractSSHExecutor):
     # its verdict; any other keeps its whole log.
     _log_settled = True
     _verdict = None
+    # When the reading began to read the database (``run``): one that began
+    # before its modules were last forgotten read the database a restore
+    # has since replaced (``on_success``).
+    _read_since = None
 
     def _inst(self):
         """Return the instance this job measures."""
@@ -54,9 +60,13 @@ class MeasureStorageExecutor(AbstractSSHExecutor):
     def run(self):
         """Run the reading holding its log until it ends (``_async_entry``).
 
+        Notes when it began (``_read_since``), on the panel's clock as
+        ``storage_forgotten_at`` is.
+
         :returns: what ``AbstractExecutor.run`` returns
         """
         self._log_settled = False
+        self._read_since = fields.Datetime.now()
         return super().run()
 
     async def _async_entry(self):
@@ -110,17 +120,28 @@ class MeasureStorageExecutor(AbstractSSHExecutor):
         ]
 
     async def on_success(self, results):
-        """Store the reading, or say why it was refused.
+        """Store the reading, or say why it was refused or dropped.
 
         A refused reading stores nothing and keeps the whole log: the
         names in it come from the customer's database, and one that does
-        not match its pattern is not shown anywhere.
+        not match its pattern is not shown anywhere; an entry left out for
+        its name is counted in the verdict, never named. A reading that
+        began before the instance's modules were last forgotten read the
+        database a restore has replaced since: it is dropped, so that the
+        protection of the repository lines does not decide with it.
         """
         stdout = results.get(_LABEL, {}).get("stdout", "")
         try:
             reading = parse_storage_reading(stdout)
         except ValueError as exc:
             self._sys(f"✗ The reading was refused: {exc}. Nothing was stored.")
+            return
+        forgotten = self._inst().storage_forgotten_at
+        if self._read_since and forgotten and self._read_since < forgotten:
+            self._sys(
+                "The instance's database was replaced while it was read: "
+                "nothing was stored."
+            )
             return
         self.env["cloud.instance.storage"].sudo()._record_reading(
             self._inst(), reading,
@@ -135,6 +156,16 @@ class MeasureStorageExecutor(AbstractSSHExecutor):
             f"Measured: database {reading['db_bytes']} bytes, filestore "
             f"{filestore}, {len(reading['modules'])} modules."
         )
+        dropped = reading["dropped"]
+        if dropped == 1:
+            self._verdict += (
+                " 1 entry left out: its name is not a table or module name."
+            )
+        elif dropped:
+            self._verdict += (
+                f" {dropped} entries left out: their name is not a table or "
+                "module name."
+            )
         self._sys(self._verdict)
 
     async def on_failure(self, results, errors):

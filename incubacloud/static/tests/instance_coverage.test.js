@@ -145,7 +145,7 @@ describe("The refusal of a save", () => {
             "/cloud/get_instance_storage": [
                 { ok: true, measuring: { job_id: 5, waiting: false } },
                 { ok: true, measuring: { job_id: 5, waiting: false } },
-                { ok: true, measuring: null },
+                { ok: true, measuring: null, latest: { measured_at: "2026-12-04T12:01:00Z" } },
             ],
         });
         const { calls } = seen;
@@ -160,6 +160,20 @@ describe("The refusal of a save", () => {
         expect(count(calls, "/cloud/measure_instance_storage")).toBe(1);
         expect(count(calls, "/cloud/get_instance_storage")).toBe(3);
         expect(seen.retried).toBe(1);
+        expect(".ic-cov-reread").toHaveText("Read again");
+    });
+
+    test("a reading that ends without a new one says so and does not retry the save", async () => {
+        const seen = await mountRefusal({}, {
+            "/cloud/measure_instance_storage": { ok: true, job_id: 5 },
+            "/cloud/get_instance_storage": {
+                ok: true, measuring: null, latest: { measured_at: REFUSAL.coverage.measured_at },
+            },
+        });
+        await click(".ic-cov-reread");
+        await animationFrame();
+        expect(".ic-cov-error").toHaveText("The installed modules of this instance could not be read.");
+        expect(seen.retried).toBe(0);
         expect(".ic-cov-reread").toHaveText("Read again");
     });
 
@@ -224,17 +238,21 @@ function proposal(over = {}) {
     };
 }
 
+/** A reading taken after the one ``proposal`` rests on. */
+const NEWER = "2026-12-04T12:01:00Z";
+
 /**
  * Mount the Fit to installed dialog.
  *
+ * @param {Array<object>} [repos] the repositories as saved
  * @returns {Promise<{applied: Array<object>, closed: number}>}
  */
-async function mountFit() {
+async function mountFit(repos = SAVED) {
     const seen = { applied: [], closed: 0 };
     await mountWithCleanup(FitToInstalledDialog, {
         props: {
             instanceId: 7,
-            repos: SAVED,
+            repos,
             onApplied: (result) => { seen.applied.push(result); },
             onClose: () => { seen.closed += 1; },
         },
@@ -333,9 +351,18 @@ describe("The Fit to installed dialog", () => {
         expect(".ic-fit-closed").toHaveCount(0);
     });
 
+    test("a list of a star alone is all modules now", async () => {
+        serve({ "/cloud/get_fit_to_installed": proposal() });
+        await mountFit([{ ...SAVED[0], addons: "*" }, SAVED[1], SAVED[2]]);
+        expect("[data-line='11'] .ic-fit-now").toHaveText("All modules");
+    });
+
     test("a reading that is not fresh is made first, then the proposal is asked again", async () => {
         const { calls } = serve({
-            "/cloud/get_fit_to_installed": [proposal({ fresh: false }), proposal()],
+            "/cloud/get_fit_to_installed": [
+                proposal({ fresh: false, measured_at: "2026-12-03T02:00:00Z" }),
+                proposal(),
+            ],
             "/cloud/measure_instance_storage": { ok: true, job_id: 5 },
             "/cloud/get_instance_storage": { ok: true, measuring: null },
         });
@@ -347,6 +374,18 @@ describe("The Fit to installed dialog", () => {
             "/cloud/get_fit_to_installed",
         ]);
         expect("[data-line='11']").toHaveCount(1);
+    });
+
+    test("a reading that ends without a new one says the modules could not be read and proposes nothing", async () => {
+        serve({
+            "/cloud/get_fit_to_installed": proposal({ fresh: false, measured_at: "2026-12-03T02:00:00Z" }),
+            "/cloud/measure_instance_storage": { ok: true, job_id: 5 },
+            "/cloud/get_instance_storage": { ok: true, measuring: null },
+        });
+        await mountFit();
+        expect(".ic-fit-error").toHaveText("The installed modules of this instance could not be read.");
+        expect("[data-line='11']").toHaveCount(0);
+        expect(".ic-fit-apply").toHaveCount(0);
     });
 
     test("with no reading of the modules it measures, and waits while it runs", async () => {
@@ -378,7 +417,7 @@ describe("The Fit to installed dialog", () => {
 
     test("a new refusal stays in the dialog with its modules, and Read again measures anew", async () => {
         const { calls } = serve({
-            "/cloud/get_fit_to_installed": proposal(),
+            "/cloud/get_fit_to_installed": [proposal(), proposal(), proposal({ measured_at: NEWER })],
             "/cloud/save_instance": REFUSAL_ANSWER(),
             "/cloud/measure_instance_storage": { ok: true, job_id: 6 },
             "/cloud/get_instance_storage": { ok: true, measuring: null },
@@ -393,6 +432,23 @@ describe("The Fit to installed dialog", () => {
         await animationFrame();
         expect(count(calls, "/cloud/measure_instance_storage")).toBe(1);
         expect(".ic-fit-refusal").toHaveCount(0);
+        expect("[data-line='11']").toHaveCount(1);
+    });
+
+    test("Read again after a refusal does not propose again from the same reading", async () => {
+        serve({
+            "/cloud/get_fit_to_installed": proposal(),
+            "/cloud/save_instance": REFUSAL_ANSWER(),
+            "/cloud/measure_instance_storage": { ok: true, job_id: 6 },
+            "/cloud/get_instance_storage": { ok: true, measuring: null },
+        });
+        await mountFit();
+        await click(".ic-fit-apply");
+        await animationFrame();
+        await click(".ic-fit-reread");
+        await animationFrame();
+        expect(".ic-fit-error").toHaveText("The installed modules of this instance could not be read.");
+        expect(".ic-fit-apply").toHaveCount(0);
     });
 });
 

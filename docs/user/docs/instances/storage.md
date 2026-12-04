@@ -45,7 +45,7 @@ unnoticeable in the server.
 | Filestore | 120 seconds, at the lowest CPU and disk priority | Counting files is the only costly step. With hundreds of thousands of files it may not finish: the database's size is still stored, and the card says the filestore took too long. |
 | Tables listed | the 10 largest | The card is a pointer to what grows, not a catalogue. |
 | Modules read | up to 5,000, and 512 KB of output in all | A bound so that a damaged or hostile database cannot fill the panel. A reading over the bound is refused as a whole. |
-| Names | letters, digits and a few signs | Table and module names come from your database; a reading with any other name is refused. |
+| Names | letters, digits and a few signs | Table and module names come from your database; an entry with any other name is left out, and the rest of the reading is stored. |
 
 A reading that fails stores nothing and raises no alert. The card warns you
 when the instance runs and its last reading is older than **3 days**, which is
@@ -55,9 +55,15 @@ three failed days in a row.
 
 Each module installed in the instance comes from the Odoo core, from the
 instance's own private code or from one of its repository lines. The card
-warns, with the list, when modules are installed that no line serves: after
-**Refresh from production**, for example, when production has more modules
-than the staging's repositories. The next rebuild of that instance would fail.
+has two warnings about them, each with the list:
+
+- **Not in the repositories.** Modules installed from a repository that the
+  lines no longer serve: after **Refresh from production**, for example, when
+  production has more modules than the staging's repositories. The next
+  rebuild of that instance would fail. **Fit to installed** sits beside it.
+- **No code in this instance.** Modules installed in the database whose code
+  the instance does not have at all. No change of the lines can fit them: add
+  the repository that holds them, or uninstall them in Odoo.
 
 ### The panel refuses a change that would cause it
 
@@ -79,6 +85,15 @@ Nothing is written when it refuses. Three things to know:
 - Odoo's own modules, private ones, those that exist only in the database and
   those with no code are never part of the rule. Enterprise is a line like any
   other.
+- Another line serves a module only if its list names it. A pattern such as
+  `web_*` covers modules of its own repository alone, as in `addons.yaml`, and
+  a list that is `*` alone means all its modules.
+
+When you move a module to a repository the instance already lists with all its
+modules, the panel does not read that repository: rebuild first and read the
+modules again, or name the module in that repository's list. When the panel
+cannot read the repository that replaces another, a private one it has no
+access to for instance, name the modules in its line.
 
 An agent that tries it with `update_instance` gets the same message and a
 `coverage` field with the modules, the age of the reading and whether the

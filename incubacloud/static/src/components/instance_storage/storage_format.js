@@ -8,7 +8,7 @@ export const DAY_S = 86400;
 /** Days each window of the chart reaches back, as the route names them. */
 export const WINDOW_DAYS = {"90d": 90, "2y": 730};
 
-/** The most names the missing-modules warning spells out. */
+/** The most names a warning about modules spells out. */
 const MAX_NAMES = 5;
 
 /**
@@ -112,7 +112,35 @@ export function chartSeries(series, total) {
 }
 
 /**
- * The warning about installed modules no repository serves.
+ * The first names of a list, and an ellipsis when there are more.
+ *
+ * @param {Array<string>} names
+ * @returns {string}
+ */
+function shownNames(names) {
+  return names.slice(0, MAX_NAMES).join(", ") + (names.length > MAX_NAMES ? ", …" : "");
+}
+
+/**
+ * The warning about installed modules no repository line serves: the next
+ * rebuild would fail, and Fit to installed proposes the lines.
+ *
+ * @param {Array<string>|null} names the route's ``uncovered_modules``
+ * @returns {string} "" when there are none
+ */
+export function uncoveredModulesText(names) {
+  if (!names || !names.length) {
+    return "";
+  }
+  return _t(
+    "%(n)s installed modules are not in the repositories: %(names)s. The next rebuild would fail.",
+    {n: names.length, names: shownNames(names)},
+  );
+}
+
+/**
+ * The warning about installed modules whose code the instance does not
+ * have at all: no line change fits them, so it offers no Fit.
  *
  * @param {Array<string>|null} names the route's ``missing_modules``
  * @returns {string} "" when there are none
@@ -121,10 +149,9 @@ export function missingModulesText(names) {
   if (!names || !names.length) {
     return "";
   }
-  const shown = names.slice(0, MAX_NAMES).join(", ") + (names.length > MAX_NAMES ? ", …" : "");
   return _t(
-    "%(n)s installed modules are not in the repositories: %(names)s. The next rebuild would fail.",
-    {n: names.length, names: shown},
+    "%(n)s installed modules have no code in this instance: %(names)s. Add their repository, or uninstall them in Odoo.",
+    {n: names.length, names: shownNames(names)},
   );
 }
 

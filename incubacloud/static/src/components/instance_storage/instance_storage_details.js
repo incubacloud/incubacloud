@@ -10,6 +10,7 @@ import {
   chartWindow,
   formatDelta,
   missingModulesText,
+  uncoveredModulesText,
 } from "./storage_format";
 
 /** Value of the repository filter that lets every module through. */
@@ -157,7 +158,12 @@ export class InstanceStorageDetails extends Component {
     );
   }
 
-  /** @returns {string} the warning about modules no repository serves */
+  /** @returns {string} the warning about modules no repository line serves */
+  get uncoveredText() {
+    return uncoveredModulesText(this.latest?.uncovered_modules);
+  }
+
+  /** @returns {string} the warning about modules with no code in the instance */
   get missingText() {
     return missingModulesText(this.latest?.missing_modules);
   }

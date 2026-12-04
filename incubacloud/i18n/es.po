@@ -18112,13 +18112,17 @@ msgstr ""
 msgid ""
 "These changes take modules installed in this instance out of their "
 "repository, and the panel could not read %(repositories)s to check that the "
-"new lines serve them: %(modules)s. Try again in a moment, or keep them in "
-"their repository. Installed modules read %(age)s."
+"new lines serve them: %(modules)s. Try again in a moment. If the panel "
+"cannot read it, as with a private repository it has no access to, name "
+"these modules in its line, or keep them in their repository. Installed "
+"modules read %(age)s."
 msgstr ""
 "Estos cambios sacan de su repositorio módulos instalados en esta instancia, "
 "y el panel no pudo leer %(repositories)s para comprobar que las líneas "
-"nuevas los sirven: %(modules)s. Vuelva a intentarlo en un momento o "
-"manténgalos en su repositorio. Módulos instalados leídos %(age)s."
+"nuevas los sirven: %(modules)s. Vuelva a intentarlo en un momento. Si el "
+"panel no puede leerlo, como ocurre con un repositorio privado al que no "
+"tiene acceso, nombre estos módulos en su línea o manténgalos en su "
+"repositorio. Módulos instalados leídos %(age)s."
 
 #. module: incubacloud
 #. odoo-python
@@ -30748,6 +30752,7 @@ msgstr "Ajustar a lo instalado"
 
 #. module: incubacloud
 #. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_coverage/coverage_refusal_dialog.js:0
 #: code:addons/incubacloud/static/src/components/instance_coverage/fit_to_installed_dialog.js:0
 msgid "The installed modules of this instance could not be read."
 msgstr "No se pudieron leer los módulos instalados de esta instancia."
@@ -30841,3 +30846,42 @@ msgstr "Algunos módulos instalados necesitan módulos que no están instalados:
 #: code:addons/incubacloud/static/src/components/instance_coverage/fit_to_installed_dialog.xml:0
 msgid "Odoo will only see the modules listed. To install another one later, add it to its repository here first and rebuild. Bridge modules that install on their own will no longer appear unless you list them. A new dependency in a repository can also break the next rebuild."
 msgstr "Odoo solo verá los módulos de la lista. Para instalar otro más adelante, añádalo antes aquí a su repositorio y reconstruya. Los módulos puente que se instalan solos dejarán de aparecer salvo que los añada. Además, una dependencia nueva en un repositorio puede romper la siguiente reconstrucción."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_storage/storage_format.js:0
+msgid "%(n)s installed modules have no code in this instance: %(names)s. Add their repository, or uninstall them in Odoo."
+msgstr "%(n)s módulos instalados no tienen código en esta instancia: %(names)s. Añada su repositorio o desinstálelos en Odoo."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_instance_coverage.py:0
+msgid ""
+"These changes leave out modules installed in this instance: %(modules)s. Its"
+" next rebuild would fail. Uninstall them in Odoo first, or keep them in "
+"their repository. If you moved them to a repository this instance already "
+"lists with all its modules, rebuild it first and read the modules again, or"
+" name them in that repository's list. Installed modules read %(age)s."
+msgstr ""
+"Estos cambios dejan fuera módulos instalados en esta instancia: %(modules)s."
+" Su siguiente reconstrucción fallaría. Desinstálelos antes en Odoo o "
+"manténgalos en su repositorio. Si los ha movido a un repositorio que esta "
+"instancia ya lista con todos sus módulos, reconstrúyala antes y vuelva a "
+"leer los módulos, o nómbrelos en la lista de ese repositorio. Módulos "
+"instalados leídos %(age)s."
+
+#. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_instance__storage_forgotten_at
+msgid "Storage Forgotten At"
+msgstr "Módulos olvidados el"
+
+#. module: incubacloud
+#: model:ir.model.fields,help:incubacloud.field_cloud_instance__storage_forgotten_at
+msgid ""
+"When the modules read from this instance were last forgotten because its "
+"database was replaced. A reading that began before it read the old "
+"database, and is not stored."
+msgstr ""
+"Cuándo se olvidaron por última vez los módulos leídos de esta instancia "
+"porque se sustituyó su base de datos. Una lectura que empezó antes leyó la "
+"base de datos anterior y no se guarda."

@@ -2,7 +2,7 @@ import {Component, onWillUnmount, useState} from "@odoo/owl";
 import {_t} from "@web/core/l10n/translation";
 import {IcModal} from "../ic_modal/ic_modal";
 import {measureBlockedText} from "../instance_storage/storage_format";
-import {measureAndWait} from "./storage_reading";
+import {measureAndWait, readAfter} from "./storage_reading";
 
 /**
  * The refusal of a save of repositories that would leave out modules
@@ -68,7 +68,8 @@ export class CoverageRefusalDialog extends Component {
   /**
    * Read the installed modules again, wait for it, and try the save
    * again: the caller's ``onRetry`` either closes this dialog (saved) or
-   * replaces the refusal.
+   * replaces the refusal. A reading that ended without a new one (it
+   * failed quietly) says so instead: the save would meet the same refusal.
    */
   async readAgain() {
     if (this.state.reading || this.blockedText) {
@@ -80,9 +81,11 @@ export class CoverageRefusalDialog extends Component {
     if (!this.alive) {
       return;
     }
-    if (!result.ok) {
+    if (!result.ok || !readAfter(result.measuredAt, this.props.refusal.coverage?.measured_at)) {
       this.state.reading = false;
-      this.state.error = result.error;
+      this.state.error = result.ok
+        ? _t("The installed modules of this instance could not be read.")
+        : result.error;
       return;
     }
     try {
