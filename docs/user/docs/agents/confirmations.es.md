@@ -24,11 +24,11 @@ Algunas acciones esperan su aprobación, pida lo que pida el agente:
   uno a un proyecto;
 - un comando en una instancia de **producción**, y todo comando en un
   servidor: ve el comando exacto;
-- purgar el registro de auditoría y cambiar un ajuste de seguridad (la
+- purgar el registro de auditoría y cambiar un ajuste de seguridad: la
   retención de la auditoría, los proxies de confianza (los del panel o los de
   un servidor), un límite de peticiones (también el de los agentes), el emisor
-  de los agentes o la dirección MCP y, en IncubaCloud SaaS, los ajustes de
-  observabilidad): ve cada valor antes y después.
+  de los agentes, la dirección MCP y, en IncubaCloud SaaS, los ajustes de
+  observabilidad. Ve cada valor antes y después.
 
 Una acción que el panel rechazaría de todos modos (su rol no la permite, la
 instancia de producción no se puede refrescar) se rechaza antes de preguntarle.

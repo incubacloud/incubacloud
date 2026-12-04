@@ -69,7 +69,7 @@ Elija el caso que corresponda a dónde se ejecuta su Odoo.
        para desplegar.
 
     Un repositorio privado necesita antes la GitHub App del panel o un token:
-    [Cree su primer proyecto](../getting-started/first-project.md#3-connect-a-git-repository-optional-recommended).
+    [Crear su primer proyecto](../getting-started/first-project.md#3-connect-a-git-repository-optional-recommended).
 
 === "Sin código propio"
 
@@ -79,7 +79,7 @@ Elija el caso que corresponda a dónde se ejecuta su Odoo.
     1. En **Proyectos**, pulse **Nuevo proyecto**, y elija la **Versión de
        Odoo** de su base de datos.
     2. Añada la instancia de producción con los mismos módulos, como en
-       [Despliegue su primera instancia](../getting-started/first-deploy.md).
+       [Desplegar su primera instancia](../getting-started/first-deploy.md).
 
     Los módulos de la tienda de aplicaciones van en un repositorio Git suyo,
     para que el proyecto los lea.

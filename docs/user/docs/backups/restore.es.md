@@ -230,7 +230,7 @@ Para la restauración en el sitio:
 ??? note "Quiero restaurar en una instancia distinta, no en la de origen"
     Despliegue una instancia nueva, configure su destino de copias para que
     apunte al mismo bucket o carpeta SFTP, y la lista de copias incluirá las
-    del origen. Elija la que quiera y Restaure.
+    del origen. Elija la que quiera y pulse **Restaurar**.
 
 ## Véase también { #see-also }
 

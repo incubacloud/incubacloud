@@ -12,7 +12,7 @@ vía de entrada desde internet.
 La instalación del propio panel está en el
 [INSTALL.md](https://github.com/incubacloud/incubacloud/blob/19.0/INSTALL.md)
 del repositorio; la preparación de un host, en
-[Conecte su propio VPS](connect.md).
+[Conectar su propio VPS](connect.md).
 
 ## Qué necesita internet { #what-needs-the-internet }
 
@@ -31,7 +31,7 @@ Los hosts siguen necesitando HTTPS **saliente**:
   `pkg-containers.githubusercontent.com`;
 - código de GitHub (sus repositorios, los de OCA y la plantilla de doodba) y
   paquetes de Python de PyPI;
-- durante **Full Setup**, también `get.docker.com` y `download.docker.com` (el
+- durante **Configuración completa** (Full Setup), también `get.docker.com` y `download.docker.com` (el
   script de instalación y los paquetes de Docker) y los espejos apt de la
   distribución;
 - con la monitorización del host, las imágenes de sus agentes de Docker Hub,
@@ -68,7 +68,7 @@ En un host al que internet no puede llegar:
 
 | Certificado | En una red interna |
 |---|---|
-| **Automático** (por defecto) | Se resuelve a Let's Encrypt, ya que el host no está detrás de un CDN, y no obtiene certificado. |
+| **Automático** (por defecto) | Se resuelve a Let's Encrypt, ya que el host no está detrás de una CDN, y no obtiene certificado. |
 | **Let's Encrypt** | No obtiene certificado. |
 | **Certificado existente** | Sirve el certificado que tiene el host, su [certificado por defecto](index.md#the-hosts-default-certificate). **El que hay que usar.** |
 | **Sin TLS** | No es HTTP sin cifrar: el proxy sigue redirigiendo a HTTPS, y los visitantes reciben un certificado autofirmado. |
@@ -149,7 +149,7 @@ cliente que se ejecute en su propio ordenador, con una clave de API.
 dirección que la página *Conectar un agente* pone en sus comandos. Si se deja
 vacía, es la propia dirección del panel (`web.base.url`) seguida de
 `/cloud/mcp`, y Odoo reescribe esa dirección cada vez que inicia sesión un
-usuario con acceso a la Configuración de Odoo: pasa a ser la del navegador de
+usuario con acceso a los Ajustes de Odoo: pasa a ser la del navegador de
 ese usuario, `http://localhost:8069` tras un inicio de sesión a través de un
 túnel SSH, por ejemplo. Fije la dirección que usan sus ordenadores, por
 ejemplo `http://192.0.2.10/cloud/mcp`; o fije `web.base.url` a la dirección

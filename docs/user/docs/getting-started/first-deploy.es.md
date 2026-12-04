@@ -1,7 +1,7 @@
 ---
 translates: 23d800f2abc2
 ---
-# Despliegue su primera instancia { #deploy-your-first-instance }
+# Desplegar su primera instancia { #deploy-your-first-instance }
 
 Esta guía le acompaña en el despliegue de su primera instancia de Odoo: elegir
 un host, una versión de Postgres y los módulos, y ver el registro del
@@ -20,7 +20,7 @@ despliegue en tiempo real.
       después **Clonar a staging**, junto a ella en el menú lateral del
       proyecto, para obtener un staging con los datos de producción.
     - **Producción necesita un destino de copias.** Desplegarla sin ninguno se
-      rechaza (*No backup destination configured for this instance*). Registre
+      rechaza (*No hay destino de copias configurado para esta instancia*). Registre
       antes un destino ([Copias de seguridad](../backups/index.md#backup-destinations))
       y elíjalo en la instancia, en su proyecto, o para todas las instancias
       de producción en **Configuración → General → Destino de copias por
@@ -134,8 +134,8 @@ funcionando: [vea el vídeo de 98 segundos](https://youtu.be/E5u5PfTSKeo).
 
 !!! note "¿Ya hay otra acción en curso?"
     Una instancia ejecuta una acción a la vez. Si hay otra en curso, el
-    despliegue no se rechaza: espera su turno (el panel dice *Queued behind
-    …*, y Actividad reciente lo muestra como *Queued · N ahead*) y empieza
+    despliegue no se rechaza: espera su turno (el panel dice *En cola detrás de
+    …*, y Actividad reciente lo muestra como *En cola · N por delante*) y empieza
     solo. Puede cancelarlo mientras espera. Si la acción que va delante falla,
     la cola espera hasta que reintente esa acción o descarte su alerta. Vea
     [Una acción a la vez](../instances/index.md#one-action-at-a-time).

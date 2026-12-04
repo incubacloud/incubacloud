@@ -1,15 +1,15 @@
 ---
 translates: bd2f240cd1c8
 ---
-# Cree su primer proyecto { #create-your-first-project }
+# Crear su primer proyecto { #create-your-first-project }
 
 Un proyecto agrupa todo lo que pertenece a un cliente o a un producto: sus
 instancias, sus repositorios, sus entornos. Todo despliegue de Odoo en
 IncubaCloud vive bajo un proyecto.
 
 !!! info "¿Para qué sirven los proyectos?"
-    Los proyectos permiten razonar sobre la propiedad, el reparto de la
-    facturación por cliente y la promoción entre entornos (staging →
+    Un proyecto reúne lo que pertenece a un mismo cliente, reparte la
+    facturación por cliente y gestiona la promoción entre entornos (staging →
     producción). También delimitan qué puede ver cada miembro del equipo.
 
 ## 1. Abra el panel { #1-open-the-dashboard }
@@ -40,7 +40,7 @@ Si aún no tiene repositorio, omita este paso. Podrá añadirlo más tarde desde
 !!! warning "Repositorios privados"
     Para repositorios privados de GitHub, instale la **GitHub App** de la
     plataforma (`Configuración → GitHub`), que concede acceso al repositorio
-    sin compartir credenciales, o guarde un personal access token en
+    sin compartir credenciales, o guarde un token de acceso personal en
     `Configuración → GitHub`. Una URL con un token dentro
     (`https://<token>@github.com/su-org/su-repo.git`) se rechaza: las
     credenciales nunca viajan en la URL.

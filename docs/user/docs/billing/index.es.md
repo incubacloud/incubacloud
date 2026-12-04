@@ -9,7 +9,7 @@ translates: f4342fc9dce0
 
 ## Planes { #plans }
 
-| Plan | Mensual | Anual (al mes) | Hosts | Instancias de producción | Copias del plano de control |
+| Plan | Mensual | Anual (al mes) | Hosts | Instancias de producción | Copias del panel |
 | --- | --- | --- | --- | --- | --- |
 | Free | 0 € | 0 € | 1 | 1 | — |
 | Starter | 19 € | 15,83 € | 3 | 5 | 7 días |
@@ -22,14 +22,14 @@ Los precios no incluyen IVA.
 - Los **hosts** son los servidores que conecta usted mismo. Un VPS que
   [contrate a través de la plataforma](../hosts/hire.md) se factura por horas y
   no usa este cupo.
-- Las **copias del plano de control** son las copias automáticas que hacemos de
-  su plano de control. Las copias de sus instancias conservan la retención de
+- Las **copias del panel** son las copias automáticas que hacemos de
+  su panel. Las copias de sus instancias conservan la retención de
   su destino de copias: vea
   [Copias de seguridad](../backups/index.md#how-long-backups-are-kept).
-- En Free, el plano de control se duerme cuando no se usa y se despierta con la
+- En Free, el panel se duerme cuando no se usa y se despierta con la
   siguiente petición.
-- **Agency** incluye un servidor propio para su plano de control: un servidor
-  que ejecuta solo su plano de control, listo en 1 día hábil desde que se
+- **Agency** incluye un servidor propio para su panel: un servidor
+  que ejecuta solo su panel, listo en 1 día hábil desde que se
   suscribe a Agency o pasa a él. Se conserva mientras su suscripción siga en
   Agency.
 
@@ -83,7 +83,7 @@ precio mensual que le mostró el catálogo cuando lo contrató, y los servidores
 de corta vida solo cuestan las horas que funcionaron. El precio es el de lista
 de Hetzner sin IVA, más un margen de gestión, el mismo en todos los planes: por
 el servidor y su dirección IPv4, por horas a la tarifa horaria de Hetzner con
-el margen, y nunca más en un mes que el precio mensual. Su plano de control
+el margen, y nunca más en un mes que el precio mensual. Su panel
 muestra el precio exacto por hora y por mes antes de contratar. El IVA se añade
 en nuestra factura. El uso aparece como una línea en la factura de su
 suscripción. Un VPS contratado no usa el cupo de hosts de su plan, así que
@@ -137,10 +137,10 @@ nuestra primera respuesta:
 
 ## Cambiar de plan { #changing-plans }
 
-`Mi cuenta → IncubaCloud → Cambiar plan`, o desde su plano de control.
+`Mi cuenta → IncubaCloud → Cambiar plan`, o desde su panel.
 
-- **Mejorar**: surte efecto de inmediato: los límites se suben en el acto, y su
-  plano de control puede no estar disponible brevemente mientras se aplica el
+- **Subir de plan**: surte efecto de inmediato: los límites se suben en el acto, y su
+  panel puede no estar disponible brevemente mientras se aplica el
   plan nuevo. Antes de aplicarlo le mostramos lo que cuesta, y a su tarjeta
   guardada se le cobra la diferencia de precio entre los dos planes por los
   días que quedan de su período de facturación actual: (precio nuevo − precio
@@ -154,7 +154,7 @@ nuestra primera respuesta:
   `Mi cuenta → IncubaCloud → Método de pago` e inténtelo de nuevo. El precio de
   los extras sigue a su plan: tras un cambio de plan, sus extras se renuevan al
   precio del plan nuevo.
-- **Desde Free**: pasar de Free a un plan de pago pasa por el pago: el plan
+- **Desde Free**: pasar de Free a un plan de pago se hace en la página de pago: el plan
   nuevo se aplica cuando ese pago se completa.
 - **Bajar de plan**: se programa para el inicio de su próximo ciclo de
   facturación; conserva el nivel superior hasta entonces. Puede cancelar una
@@ -179,24 +179,24 @@ detectó el impago:
   gestionado de copias. Un VPS se destruye una vez hecha una instantánea de su
   disco; el almacenamiento gestionado de copias conserva su bucket, pero se le
   revoca su acceso a él.
-- **Tras unos 14 días**: su plano de control se suspende: detenido, con sus
+- **Tras unos 14 días**: su panel se suspende: detenido, con sus
   datos conservados.
-- **Tras unos 30 días**: su plano de control se elimina, junto con esas
+- **Tras unos 30 días**: su panel se elimina, junto con esas
   instantáneas de VPS y los buckets de almacenamiento. Conservamos una copia
-  del plano de control durante 30 días: vea [Volver](#coming-back).
+  del panel durante 30 días: vea [Volver](#coming-back).
 
-Pagar antes de la eliminación recupera su plano de control y le devuelve el
-acceso a su almacenamiento gestionado de copias. Un VPS liberado no se
-reconstruye por usted: una vez pagado, ábralo en su panel y use **Restaurar
+Pagar antes de la eliminación recupera su panel y le devuelve el
+acceso a su almacenamiento gestionado de copias. No reconstruimos el VPS
+liberado: una vez pagado, ábralo en su panel y use **Restaurar
 servidor** para recuperar su disco desde la instantánea. Los servidores que
 conectó usted mismo no se tocan en ningún paso.
 
-## Un plano de control Free sin uso { #an-unused-free-control-plane }
+## Un panel Free sin uso { #an-unused-free-control-plane }
 
-Un plano de control Free que nadie usa durante 14 días se suspende; le
+Un panel Free que nadie usa durante 14 días se suspende; le
 escribimos tres días antes. Puede reactivarlo con un clic desde
 `Mi cuenta → IncubaCloud`. Si sigue suspendido 30 días se elimina, con un
-recordatorio una semana antes. Free no hace copias del plano de control, así
+recordatorio una semana antes. Free no hace copias del panel, así
 que no se conserva nada.
 
 ## Cancelación { #cancellation }
@@ -211,7 +211,7 @@ que necesite.
   renueva: conserva el servicio hasta el último día que pagó, y no se reembolsa
   nada. Hasta entonces puede deshacer la cancelación desde la misma página;
   mientras está programada no puede cambiar su plan ni comprar nada. Al día
-  siguiente eliminamos su plano de control y sus instancias, todo VPS que
+  siguiente eliminamos su panel y sus instancias, todo VPS que
   [contratara a través de la plataforma](../hosts/hire.md) (sin instantánea),
   su almacenamiento gestionado de copias y toda copia que conservemos de ellos,
   y no guardamos ninguna copia. Las horas de VPS y el almacenamiento por
@@ -222,7 +222,7 @@ que necesite.
   escriba su subdominio para confirmar. Renuncia al resto del período que
   pagó y no se reembolsa nada; se facturan las horas de VPS hasta entonces y
   cualquier importe trasladado a su próxima renovación.
-- **Free, un período sin pagar o un plano de control que aún no funciona**: no
+- **Free, un período sin pagar o un panel que aún no funciona**: no
   hay período pagado que conservar, así que su cuenta se cierra y se elimina
   al instante. Cualquier factura sin pagar sigue pendiente.
 
@@ -233,24 +233,24 @@ deshacer, y no se puede recuperar nada después. Le escribimos cuando termina.
 ### Volver { #coming-back }
 
 Tras una cancelación que usted pidió, no se conserva nada: inicie sesión y
-elija un plan cuando quiera para empezar de nuevo con un plano de control
+elija un plan cuando quiera para empezar de nuevo con un panel
 nuevo y vacío.
 
-Cuando eliminamos el plano de control de un plan de pago por otro motivo (por
+Cuando eliminamos el panel de un plan de pago por otro motivo (por
 ejemplo, por impago), conservamos **una copia durante 30 días**. La
 instantánea del disco de un VPS liberado con él, la dirección IPv4 del
 servidor (cuando se pudo conservar) y su cortafuegos se conservan los mismos 30
 días, y después se eliminan. Si vuelve dentro de esa ventana, iniciar sesión y
 elegir un plan le ofrece dos caminos:
 
-- **Recuperar mis datos**: volvemos a desplegar su plano de control y
+- **Recuperar mis datos**: volvemos a desplegar su panel y
   restauramos esa copia en él. Su subdominio, sus datos y sus ajustes vuelven
   como estaban en el momento de la eliminación. Recuperar necesita un plan de
-  pago: Free no tiene servicio de copias con el que restaurar la copia. Un VPS
-  liberado con la eliminación no se reconstruye por usted: ábralo en su panel y
+  pago: Free no tiene servicio de copias con el que restaurar la copia. No
+  reconstruimos el VPS liberado con la eliminación: ábralo en su panel y
   use **Restaurar servidor** para recuperarlo desde la instantánea de su disco,
   con la misma dirección IP cuando se pudo conservar.
-- **Empezar de cero**: un plano de control nuevo y vacío en el mismo
+- **Empezar de cero**: un panel nuevo y vacío en el mismo
   subdominio. La copia se elimina, así que esta opción le pide que escriba su
   subdominio para confirmar.
 

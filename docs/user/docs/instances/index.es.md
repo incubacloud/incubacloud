@@ -13,7 +13,7 @@ base de datos, un filestore. Pertenece a un proyecto y se ejecuta en un host.
       después **Clonar a staging**, junto a ella en el menú lateral del
       proyecto, para obtener un staging con los datos de producción.
     - **Producción necesita un destino de copias.** Desplegarla sin ninguno se
-      rechaza (*No backup destination configured for this instance*). Registre
+      rechaza (*No hay destino de copias configurado para esta instancia*). Registre
       antes un destino ([Copias de seguridad](../backups/index.md#backup-destinations))
       y elíjalo en la instancia, en su proyecto, o para todas las instancias
       de producción en **Configuración → General → Destino de copias por
@@ -37,13 +37,13 @@ base de datos, un filestore. Pertenece a un proyecto y se ejecuta en un host.
   18; de la 13.0 a la 15.0, con 12 hasta 16 o 17; 11.0 y 12.0, con 12 a 13; de
   la 8.0 a la 10.0, solo con 12.
 - **Durmiendo** (plan SaaS Free): en Free lo que se suspende tras unos 30
-  minutos sin tráfico para ahorrar recursos es su plano de control, no sus
+  minutos sin tráfico para ahorrar recursos es su panel, no sus
   instancias. Se despierta con la siguiente petición (la primera después de
   dormir tarda unos segundos). Las instancias que despliegue siguen
   funcionando.
 
 !!! info "IncubaCloud SaaS"
-    Las instancias del servicio alojado se sirven a través de un CDN, que
+    Las instancias del servicio alojado se sirven a través de una CDN, que
     limita una sola petición a **100 MB** y a **100 segundos** hasta el primer
     byte. Vea [Límites del servicio](../reference/limits.md) para saber qué
     usar en su lugar cuando alcance cualquiera de los dos.
@@ -65,14 +65,14 @@ mientras otra acción está en curso, la nueva no se rechaza: **espera en la col
 de la instancia** y empieza sola cuando termina la que va delante, en el orden
 en que se pidieron.
 
-- El panel le dice cuál: *Started: Rebuild Instance* o *Queued behind Deploy
-  Instance*.
-- **Actividad reciente** lista una acción en espera como *Queued · N ahead*:
+- El panel le dice cuál: *Iniciado: Reconstruir instancia* o *En cola detrás de Desplegar
+  instancia*.
+- **Actividad reciente** lista una acción en espera como *En cola · N por delante*:
   cuántas acciones empiezan antes que ella.
-- *Queued · waiting for a free slot (root.user 1/1)* significa que no se
+- *En cola · esperando hueco (root.user 1/1)* significa que no se
   ejecuta nada en la instancia, pero el panel ya ejecuta tantas acciones como
   puede a la vez (aquí una de una). Empieza en cuanto termina una de ellas.
-- *Running · on the server, reconnecting at 12:03:05* significa que un paso
+- *En ejecución · en el servidor, reconecta a las 12:03:05* significa que un paso
   largo, como construir la imagen de una reconstrucción, continúa en el
   servidor mientras el panel se aparta y vuelve a por él a esa hora. No hay
   nada que hacer: la acción está en marcha, y **Cancelar** aún la detiene.
@@ -115,7 +115,7 @@ archivos. Se diferencian en lo que ocurre con las **copias de seguridad**.
     Como no se puede deshacer, el panel le pide que escriba el nombre de la
     instancia.
 
-**Archivo** conserva una copia restaurable. En ese momento se hace una copia
+**Archivar** conserva una copia restaurable. En ese momento se hace una copia
 completa nueva (no la última nocturna, para no perder nada desde entonces) y
 se depura todo lo anterior, de modo que queda exactamente una copia. La
 instancia pasa a la pestaña **Archivadas** de su proyecto, donde puede ver el
@@ -138,7 +138,7 @@ de copias y escribiría en la copia que se conserva.
 
 ## Tareas habituales { #common-tasks }
 
-- [Despliegue su primera instancia](../getting-started/first-deploy.md)
+- [Desplegar su primera instancia](../getting-started/first-deploy.md)
 - Reconstruir tras hacer push de cambios a su repositorio (Detalle de la instancia → Reconstruir)
 - [Ver los registros](logs.md) (Detalle de la instancia → Registros). El registro de Odoo se guarda en un archivo por día y sobrevive a las reconstrucciones: elija un día, busque en todos los días a la vez o descargue uno
 - Abrir una terminal en el contenedor (Detalle de la instancia → Terminal)
@@ -158,7 +158,7 @@ dominio comodín del host. Cada fila tiene un destino de redirección opcional
 
 | Certificado | Qué ocurre |
 |---|---|
-| **Automático** (por defecto) | Lo decide el host. Si un CDN responde por el nombre *y* el certificado que tiene el host lo cubre, el host sirve ese; si no, lo pide a Let's Encrypt. Elíjalo salvo que tenga un motivo para no hacerlo. |
+| **Automático** (por defecto) | Lo decide el host. Si una CDN responde por el nombre *y* el certificado que tiene el host lo cubre, el host sirve ese; si no, lo pide a Let's Encrypt. Elíjalo salvo que tenga un motivo para no hacerlo. |
 | **Let's Encrypt** | Pide siempre a Let's Encrypt, sea cual sea el host. El DNS del dominio debe apuntar directamente al host cuando se despliega. |
 | **Certificado existente** | Sirve un certificado que ya está en el host: su certificado por defecto (Detalle del host → Traefik) o uno cargado a mano. Úselo para un comodín comprado o un certificado de su propia CA. |
 | **Sin TLS** | Sin TLS para este nombre. El host sigue redirigiendo HTTP a HTTPS, así que en la práctica los visitantes reciben un certificado autofirmado. |
@@ -242,10 +242,10 @@ de push de GitHub, que llegan al panel a través de la
 que el panel debe ser accesible desde internet.
 
 !!! info "IncubaCloud SaaS"
-    En el plan Free el plano de control se duerme tras 30 minutos sin uso, y
+    En el plan Free el panel se duerme tras 30 minutos sin uso, y
     una notificación de push de GitHub o de GitLab que llega mientras duerme
     solo lo despierta: no se actúa sobre el push. Reconstruir al hacer push
-    requiere un plan de pago, cuyo plano de control nunca se duerme; en Free,
+    requiere un plan de pago, cuyo panel nunca se duerme; en Free,
     reconstruya a mano.
 
 ### La prueba de arranque { #the-boot-test }

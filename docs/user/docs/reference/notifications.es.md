@@ -32,7 +32,7 @@ canales, a todos aquellos cuyo nivel cubre las alertas críticas.
     | `Todos` | todos los resultados | críticas y advertencias |
     | `Fallos y advertencias` (por defecto) | solo las fallidas | críticas y advertencias |
     | `Solo fallos` | solo las fallidas | solo críticas |
-    | `Ninguna` | ninguna | ninguna |
+    | `Ninguno` | ninguna | ninguna |
 
     El resumen diario sigue el mismo nivel. Una cuenta creada antes de la
     versión 1.0.193 conserva el nivel que tenía (`Solo fallos` era el valor por

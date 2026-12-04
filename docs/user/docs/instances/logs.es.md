@@ -12,7 +12,7 @@ Odoo escribe su registro en un archivo del host de la instancia, y ese archivo
 se rota cada noche en un archivo con fecha por día. Dispone de:
 
 - **Hoy (en vivo)**: el registro tal como se está escribiendo, actualizado
-  cada pocos segundos mientras *En vivo* está activado.
+  cada pocos segundos mientras **▶ En vivo** está activado.
 - **Un archivo por cada día anterior**, durante el tiempo que permita su
   ventana de retención (60 días por defecto).
 
@@ -23,11 +23,11 @@ guarda dentro de un contenedor se va con ellos.
 
 ## Encontrar el día { #finding-the-day }
 
-El selector de día filtra mientras escribe: escriba `08-17` y solo quedan los
+El selector de día (**Elija un día…**) filtra mientras escribe: escriba `08-17` y solo quedan los
 días que coinciden. **◀** y **▶** avanzan de día en día, que es la forma más
 rápida de mirar alrededor de un incidente.
 
-Cuando no sabe la fecha, escriba lo que busca en el cuadro de filtro y pulse
+Cuando no sabe la fecha, escriba lo que busca en el cuadro **Filtrar registros…** y pulse
 **Intro**. El panel busca en *todos* los días archivados del host y le dice
 cuáles lo mencionan, con el número de coincidencias, y los marca en el
 selector de día. Pulse el mensaje del pie para saltar directamente a la
@@ -38,7 +38,7 @@ así que un filtro sobre un día grande devuelve solo las líneas que coinciden.
 
 ## Descargar un día { #downloading-a-day }
 
-**Descargar** le entrega el día seleccionado como un archivo comprimido, listo
+**⤓ Descargar** le entrega el día seleccionado como un archivo comprimido, listo
 para buscar con grep en local o para adjuntar a una incidencia. Los archivos
 muy grandes se truncan en el tope de descarga de la plataforma.
 
@@ -51,7 +51,7 @@ muestran su salida más reciente, no un archivo por día.
 
 ## Quién puede leer los registros y qué se registra { #who-can-read-logs-and-what-is-recorded }
 
-Leer los registros requiere el rol de **Desarrollador** o superior, y solo ve
+Leer los registros requiere el rol de desarrollador o superior, y solo ve
 las instancias a las que ya tiene acceso.
 
 El acceso a los registros se anota en el registro de auditoría de la instancia

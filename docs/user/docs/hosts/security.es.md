@@ -50,8 +50,8 @@ Algunos límites:
 - **Se envían hasta 600 inicios de sesión web fallidos por minuto y
   servidor**; por encima se cuentan y no se envían, de modo que un ataque al
   puerto web no pueda desplazar las líneas de SSH y de `sudo`.
-- **Detrás de un CDN**, el proxy ve las direcciones del CDN, no las de los
-  visitantes, así que las líneas de inicio de sesión web llevan las del CDN.
+- **Detrás de una CDN**, el proxy ve las direcciones de la CDN, no las de los
+  visitantes, así que las líneas de inicio de sesión web llevan las de la CDN.
   Las cifras por instancia siguen contando.
 - **Un servidor que guarda su journal solo en memoria** (sin
   `/var/log/journal`) no envía líneas de SSH ni de `sudo`; la instalación de
@@ -78,7 +78,7 @@ métricas de sus otros servidores.
 | Quien ve una alerta | Su texto, dondequiera que se lea |
 
 Lo decide el panel al responder, no la pantalla: el navegador de un
-Desarrollador nunca recibe una dirección.
+desarrollador nunca recibe una dirección.
 
 **El texto de una alerta puede llevar direcciones** que sus lectores no verían
 en las tablas. Las alertas de un inicio de sesión por SSH nombran la dirección
@@ -107,7 +107,7 @@ Abra el servidor y después **Métricas → Seguridad**.
 - **¿Qué está pasando?** Un veredicto sobre los últimos minutos y cuántas
   alertas de seguridad hay abiertas.
 - **¿Funciona la defensa?** Cuántas direcciones pueden llegar a SSH (nunca
-  cuáles), si el servidor está endurecido y al día, si está detrás de un CDN y
+  cuáles), si el servidor está endurecido y al día, si está detrás de una CDN y
   su origen cerrado, si llegan sus registros de seguridad y si su recolector
   escribe con una credencial que solo puede escribir.
 - **Gráficos:** conexiones SSH fallidas y bloqueos, inicios de sesión, `sudo`,
@@ -165,7 +165,7 @@ su propia lista.
   cualquiera, porque los registros no dicen de qué inicio de sesión vienen.
 - El gráfico *Inicios de sesión por SSH* sigue contando una clave conocida como
   *otra clave*; la tabla la nombra.
-- Un Desarrollador ve la lista sin sus direcciones, y no puede cambiarla. Los
+- Un desarrollador ve la lista sin sus direcciones, y no puede cambiarla. Los
   agentes y las claves de API no pueden añadir ni quitar claves.
 
 ## Lo que los registros no pueden demostrar { #what-the-logs-cannot-prove }

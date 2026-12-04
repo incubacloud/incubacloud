@@ -109,7 +109,7 @@ Sin un proveedor OAuth para agentes, la página dice *Este panel solo acepta
 claves API*, y todos los comandos que muestra llevan la clave.
 
 1. Abra sus preferencias (la página las enlaza), pestaña **Seguridad**, **Claves
-   API**, y elija **Agregar clave API**.
+   API**, y elija **Add API Key**.
 2. Odoo le pide antes que confirme quién es: su contraseña o, con autenticación
    de dos factores, el código de su aplicación de autenticación (o una passkey,
    cuando su cuenta tiene una).
@@ -143,7 +143,7 @@ aprobación, con el comando exacto a la vista: vea
 Un servidor con varias bases de datos debe seleccionar la base de datos del
 panel por nombre, con `db_name` o `dbfilter = ^<nombre>$`; sin ello, la
 dirección MCP responde 404. Un filtro por nombre de host (`%h`, `%d`) detiene
-además las tareas del panel:
+además los trabajos del panel:
 [INSTALL.md](https://github.com/incubacloud/incubacloud/blob/19.0/INSTALL.md#the-odoo-settings-that-matter).
 
 La dirección que la página pone en cada comando es **Configuración → Agentes
@@ -151,7 +151,7 @@ La dirección que la página pone en cada comando es **Configuración → Agente
 (`web.base.url`) seguida de `/cloud/mcp`. Una que termine en `/mcp`, como la
 guardaban los paneles antes, se entrega con `/cloud/mcp` en su lugar. Odoo
 reescribe `web.base.url` con la dirección del navegador cada vez que inicia
-sesión un usuario con acceso a la Configuración de Odoo, así que el valor por
+sesión un usuario con acceso a los Ajustes de Odoo, así que el valor por
 defecto sigue a quien inició sesión por última vez. Fije la dirección MCP a la
 dirección con la que sus ordenadores llegan al panel, o fije `web.base.url`
 con el parámetro de sistema `web.base.url.freeze` en `True`. Un panel al que

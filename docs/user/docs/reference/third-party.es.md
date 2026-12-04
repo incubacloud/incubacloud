@@ -39,6 +39,6 @@ aporta su código en sus propios repositorios y necesita su propia
 
 ## Marcas registradas { #trademarks }
 
-Odoo es una marca registrada de Odoo S.A. IncubaCloud no está afiliada a
+Odoo es una marca de Odoo S.A. IncubaCloud no está afiliada a
 Odoo S.A. Doodba es un nombre de Tecnativa, usado aquí solo para describir en
 qué se basa IncubaCloud.

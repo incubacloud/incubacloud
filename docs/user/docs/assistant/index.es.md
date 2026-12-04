@@ -41,8 +41,8 @@ para leerlas o eliminarlas (vea más abajo).
 
 - **Responder a partir de la documentación**, con enlaces a las páginas que
   usó, y a partir del código público del panel cuando la documentación no basta.
-- **Mirar su panel**: proyectos, instancias, tareas, alertas, registros.
-- **Diagnosticar**: leer una tarea fallida o los registros de una instancia y
+- **Mirar su panel**: proyectos, instancias, trabajos, alertas, registros.
+- **Diagnosticar**: leer un trabajo fallido o los registros de una instancia y
   explicar qué salió mal.
 - **Operar**: desplegar, reconstruir, hacer copias de seguridad, clonar un
   staging, cambiar ajustes, lo que permita su rol. Crear instancias, desplegar
@@ -50,7 +50,7 @@ para leerlas o eliminarlas (vea más abajo).
 - **Escribir módulos de Odoo** en el repositorio de GitHub de su proyecto
   (desarrolladores y administradores): vea más abajo.
 
-Las operaciones largas son tareas: la conversación las espera y continúa
+Las operaciones largas son trabajos: la conversación los espera y continúa
 cuando terminan (*Esperando un trabajo…*). Puede cerrar el panel o el
 navegador: el asistente sigue trabajando, y el botón muestra un número cuando
 hay novedades en las conversaciones. Lo que escribe mientras trabaja espera
@@ -87,7 +87,7 @@ entre otros, estos esperan **siempre**:
   pull request;
 - después de que el asistente lea algo que otras personas pueden escribir
   (registros, archivos de su repositorio, correo que recogió un staging, la
-  salida de un comando, o un proyecto y sus tareas cuando un miembro con un rol
+  salida de un comando, o un proyecto y sus trabajos cuando un miembro con un rol
   inferior al suyo puede cambiarlos), todo cambio, hasta que usted vuelva a
   escribir mientras el asistente no está trabajando: ese texto podría llevar
   instrucciones que el asistente no debe seguir. Un mensaje que envía mientras
@@ -136,11 +136,11 @@ escribir (vea Confirmaciones).
 
 Llevarlo a producción es siempre un paso aparte que usted pide, y se confirma.
 Su proyecto necesita un repositorio de GitHub: sin él, el asistente ofrece
-crear uno privado en su cuenta de GitHub (con el personal access token del
+crear uno privado en su cuenta de GitHub (con el token de acceso personal del
 panel) y conectarlo, o explica cómo crearlo usted.
 
-La GitHub App del panel solo lee su código: el panel escribe con el personal
-access token guardado en **Configuración → GitHub**. Nunca bajo `.github/` (los
+La GitHub App del panel solo lee su código: el panel escribe con el token de acceso
+personal guardado en **Configuración → GitHub**. Nunca bajo `.github/` (los
 workflows se ejecutan con los secretos de su repositorio), y nunca una
 contraseña o una clave del panel en un archivo. Una rama nueva o un pull
 request inicia los workflows que su repositorio ya ejecute sobre ellos.
@@ -152,7 +152,7 @@ request inicia los workflows que su repositorio ya ejecute sobre ellos.
   que costó sigue contando. Mientras se ejecuta una acción (una herramienta, un
   comando en un servidor), el chat dice *Deteniendo… terminando la acción en
   curso* y la tarea se detiene cuando termina: una acción nunca se deja a
-  medias. Una tarea que inició sigue. Lo hecho se queda como está: un commit en
+  medias. Un trabajo que haya lanzado (un despliegue, una copia…) sigue en marcha. Lo hecho se queda como está: un commit en
   la rama, un staging. Lo que escribió mientras tanto se queda en la
   conversación, y Reintentar lo responde.
 - **Reintentar** continúa tras un error o una detención (el proveedor de IA no
@@ -167,21 +167,21 @@ usted puede leerlas en el panel, tampoco un administrador. **Nueva
 conversación** abre otra; el icono de la papelera elimina una (pulse
 **Eliminarla** para confirmar), en cualquier momento, también mientras el
 asistente está desactivado para usted. Lo que hace el asistente está en el
-registro de auditoría con su nombre, *via agent Assistant (conversation N)*.
+registro de auditoría con su nombre, *vía agente Assistant (conversation N)*.
 
 ## Cuando algo va mal { #when-something-goes-wrong }
 
 | Lo que ve | Qué hacer |
 |---|---|
-| *The AI provider refused the panel's key.* | Un administrador la cambia en **Configuración → Asistente**. |
-| *The AI provider's account has no credit left.* | Un administrador comprueba la cuenta en el sitio del proveedor. |
-| *The AI provider is busy.* / *is not answering.* | **Reintentar** en un momento. |
-| *The panel could not reach the AI provider.* | El servidor no puede abrir la dirección del proveedor: un administrador comprueba el acceso del servidor a internet. |
-| *You reached your monthly limit.* | Continúa el mes siguiente, o cuando un administrador sube el límite. |
-| *The model … has no known price, and this panel has a monthly limit.* | Elija otro modelo en el chat. Un administrador puede quitar el límite, o permitir un modelo con precio conocido. |
-| *The AI provider answered with another model than the one allowed.* | **Reintentar**. Si vuelve a ocurrir, avise a un administrador del panel. |
-| *This conversation got long: I summarized its first part to go on.* | Nada: continúa. |
-| *This conversation is too long, even summarized.* | Empiece una conversación nueva. |
-| *The assistant stopped unexpectedly.* | **Reintentar**. |
-| *The panel's GitHub access cannot write to this repository.* | Un administrador guarda en **Configuración → GitHub** un personal access token que pueda escribir en él. |
-| *This confirmation expired.* | Pasaron más de diez minutos: pida la acción de nuevo. |
+| *El proveedor de IA rechazó la clave del panel.* | Un administrador la cambia en **Configuración → Asistente**. |
+| *La cuenta del proveedor de IA se ha quedado sin crédito.* | Un administrador comprueba la cuenta en el sitio del proveedor. |
+| *El proveedor de IA está ocupado.* / *no responde.* | **Reintentar** en un momento. |
+| *El panel no pudo conectar con el proveedor de IA.* | El servidor no puede abrir la dirección del proveedor: un administrador comprueba el acceso del servidor a internet. |
+| *Ha alcanzado su límite mensual de …* | Continúa el mes siguiente, o cuando un administrador sube el límite. |
+| *El modelo … no tiene un precio conocido y este panel tiene un límite mensual.* | Elija otro modelo en el chat. Un administrador puede quitar el límite, o permitir un modelo con precio conocido. |
+| *El proveedor de IA respondió con otro modelo … distinto del permitido ….* | **Reintentar**. Si vuelve a ocurrir, avise a un administrador del panel. |
+| *Esta conversación se alargó: resumí su primera parte para continuar.* | Nada: continúa. |
+| *Esta conversación es demasiado larga, incluso resumida.* | Empiece una conversación nueva. |
+| *El asistente se detuvo de forma inesperada.* | **Reintentar**. |
+| *El acceso del panel a GitHub no puede escribir en este repositorio.* | Un administrador guarda en **Configuración → GitHub** un token de acceso personal que pueda escribir en él. |
+| *Esta confirmación caducó.* | Pasaron más de diez minutos: pida la acción de nuevo. |

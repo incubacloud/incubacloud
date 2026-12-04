@@ -98,7 +98,7 @@ Dé a la aplicación solo este buzón: quien tenga su secreto puede enviar como
 En **Detalle de la instancia → Correo electrónico**:
 
 1. **Autenticación SMTP**: *OAuth2 – Microsoft 365*. El host, el puerto y el
-   cifrado se fijan por usted.
+   cifrado se rellenan solos.
 2. **Buzón remitente**: el buzón del paso 2.
 3. **ID de directorio** e **ID de la aplicación (cliente)**: los dos
    identificadores del paso 1.

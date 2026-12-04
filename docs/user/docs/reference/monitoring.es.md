@@ -87,27 +87,27 @@ ello cada noche enseñaría a todos a ignorar la alerta que importa.
 
 ## Qué necesita para que funcione { #what-you-need-for-it-to-work }
 
-**En el SaaS de IncubaCloud**: nada. Las métricas se configuran por usted
-cuando se crea su panel, y los hosts que añada después se inscriben solos.
+**En el SaaS de IncubaCloud**: nada. Las métricas se configuran solas
+al crear su panel, y los hosts que añada después se inscriben solos.
 
 **Autoalojado**: una decisión: cuál de sus hosts ejecuta la pila central.
 Configuración → Monitorización, elija el host en *Dónde corre la central* y
-pulse *Activar la observabilidad*. Los endpoints y credenciales se rellenan por
-usted.
+pulse *Activar la observabilidad*. Los endpoints y credenciales se rellenan
+solos.
 
 ### Dónde ejecutar la central { #where-to-run-the-central }
 
 La central se instala siempre en un servidor que gestiona el panel: añadido al
-panel, con Full Setup ejecutado en él. **Recomendamos un servidor propio**: se
+panel, con la Configuración completa (Full Setup) ya ejecutada en él. **Recomendamos un servidor propio**: se
 puede endurecer sin tocar nada más, y no compite con Odoo por los recursos.
 Un servidor compartido con instancias de Odoo que gestiona el panel también
 sirve. El servidor en el que se ejecuta el propio panel no se admite.
 
 Añada el servidor al panel como cualquier otro, ejecute **Preparar servidor** en
 él y active después la observabilidad sobre él. La central no instala ningún
-proxy propio: cuando la publica con un nombre público, usa el que Full Setup
+proxy propio: cuando la publica con un nombre público, usa el que Configuración completa
 deja en todo servidor gestionado, de modo que un servidor que no ha pasado por
-Full Setup rechaza la tarea y lo dice.
+Configuración completa rechaza la tarea y lo dice.
 
 Cuando elige un servidor, una nota bajo él dice si la central cabe allí: disco
 libre para su número de servidores y su retención, memoria y núcleos, a partir
@@ -139,7 +139,7 @@ Cuando escriben en la central servidores distintos del suyo, la central
 necesita un nombre público, por ejemplo `metrics.example.com`:
 
 1. Dé al servidor de la central un puerto directo (9443, por ejemplo) y
-   ejecute Full Setup en él.
+   ejecute Configuración completa en él.
 2. Cree un registro A para el nombre que apunte a ese servidor, **sin proxy de
    CDN y sin registro AAAA**.
 3. En Configuración → Monitorización → *Avanzado…*, escriba el nombre en

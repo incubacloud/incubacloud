@@ -14,5 +14,5 @@ translates: d401d391ab7c
 | El acceso de un agente (IncubaCloud SaaS) | Renovado por el cliente cada pocos minutos mientras no lo revoque; desconectado tras 30 días sin usar |
 
 Las operaciones largas (desplegar, reconstruir, copias de seguridad, clones,
-restauraciones, traslados) responden al instante con una tarea, que el agente
+restauraciones, traslados) responden al instante con un trabajo, que el agente
 sigue hasta que termina.

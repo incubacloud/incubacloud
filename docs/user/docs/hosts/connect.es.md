@@ -1,7 +1,7 @@
 ---
 translates: 88d585b9e54b
 ---
-# Conecte su propio VPS { #connect-your-own-vps }
+# Conectar su propio VPS { #connect-your-own-vps }
 
 Traiga cualquier VPS (Hetzner, OVH, un servidor propio) por SSH. Desplegamos el
 proxy y solicitamos HTTPS automáticamente.
@@ -12,15 +12,15 @@ proxy y solicitamos HTTPS automáticamente.
 - Acceso SSH de un usuario con `sudo` sin contraseña que pueda usar Docker:
   `root`, o un usuario preparado como en
   [El usuario con el que se conecta el panel](#the-user-the-panel-connects-as).
-- Los puertos **80 y 443 libres**: Full Setup pone allí el proxy
+- Los puertos **80 y 443 libres**: Configuración completa (Full Setup) pone allí el proxy
   ([qué cambia](#what-full-setup-changes-on-the-host)).
 - `cron`, que ejecuta los recolectores de métricas. Debian 13 ya no lo
-  instala: Full Setup lo instala, y también la instalación de los agentes de
+  instala: Configuración completa lo instala, y también la instalación de los agentes de
   métricas, cuando puede; cuando no puede, esa instalación falla diciéndolo.
   Instálelo usted con `sudo apt install cron` si `sudo` o `apt` no están
   disponibles para el panel.
 - HTTPS saliente desde el VPS a Docker Hub, `ghcr.io`, GitHub y PyPI, y
-  durante Full Setup a los servidores de paquetes de Docker y de la
+  durante Configuración completa a los servidores de paquetes de Docker y de la
   distribución: [la lista completa](internal-network.md#what-needs-the-internet).
 
 !!! info "Un servidor al que solo llega su red"
@@ -32,7 +32,7 @@ proxy y solicitamos HTTPS automáticamente.
 
 El panel necesita un usuario que pueda:
 
-- **ejecutar `sudo` sin contraseña**: Full Setup instala paquetes y escribe
+- **ejecutar `sudo` sin contraseña**: Configuración completa instala paquetes y escribe
   bajo `/etc`, y el endurecimiento comprueba `sudo -n` antes de empezar;
 - **usar Docker sin `sudo`**: los despliegues ejecutan `docker compose`
   directamente, así que el usuario debe estar en el grupo `docker`.
@@ -58,7 +58,7 @@ sudo chown incubacloud:incubacloud /home/incubacloud/.ssh/authorized_keys
 sudo chmod 600 /home/incubacloud/.ssh/authorized_keys
 ```
 
-Full Setup también añade al usuario al grupo `docker`, pero un grupo cuenta
+Configuración completa también añade al usuario al grupo `docker`, pero un grupo cuenta
 desde el siguiente inicio de sesión del usuario: añádalo antes, como arriba.
 
 ## Paso a paso { #walkthrough }
@@ -143,7 +143,7 @@ La verificación termina con un veredicto sobre el estado del host:
 
 La tarea falla solo cuando la verificación no pudo medir el host. Cuando hay
 11 GB libres, la alerta de poco disco se cierra sola en unos minutos; una
-verificación la cierra desde 10 GB. **Full Setup** en un disco de menos de
+verificación la cierra desde 10 GB. **Configuración completa** en un disco de menos de
 10 GB falla y deja el host `Degradado` con la misma alerta.
 
 ### 5. Ejecute `Preparar servidor` { #5-run-prepare-server }
@@ -153,19 +153,19 @@ abre un diálogo que dice qué va a hacer, en este orden:
 
 1. **Endurecimiento**: la receta de seguridad descrita en
    [Endurecimiento](#hardening).
-2. **Full Setup**: comprueba el sistema y el disco libre, instala git, Docker,
+2. **Configuración completa**: comprueba el sistema y el disco libre, instala git, Docker,
    Docker Compose, copier, invoke y pre-commit, despliega el proxy Traefik,
    configura la renovación de certificados y escribe la lista blanca (vea
-   [Qué cambia Full Setup en el host](#what-full-setup-changes-on-the-host)).
+   [Qué cambia Configuración completa en el host](#what-full-setup-changes-on-the-host)).
 
 **Endurecer el servidor (recomendado)** está marcado por defecto, y ambos
-pasos se ejecutan uno tras otro. Desmárquelo para ejecutar solo Full Setup.
+pasos se ejecutan uno tras otro. Desmárquelo para ejecutar solo Configuración completa.
 Cuando el servidor no admite el endurecimiento (un sistema distinto de
 Ubuntu 22.04+ o Debian 12+, o un usuario sin root ni `sudo` sin contraseña), el
-diálogo dice por qué y la casilla se queda desmarcada: Full Setup se ejecuta
+diálogo dice por qué y la casilla se queda desmarcada: Configuración completa se ejecuta
 solo. Siga el registro para ver cada paso.
 
-Full Setup se ejecuta solo donde el servidor lo necesita: aún no preparado, no
+Configuración completa se ejecuta solo donde el servidor lo necesita: aún no preparado, no
 `Compatible`, con cambios guardados que aún no ha aplicado, o endurecido por
 primera vez (el endurecimiento traslada el inicio de sesión del panel al
 usuario operador, cuyo directorio personal carece de las herramientas). Full
@@ -177,9 +177,9 @@ con la casilla desmarcada no hay nada que ejecutar. Así que es también la
 forma de reparar un host `Degradado` o de aplicar cambios guardados. Cuando
 termina en verde, el host está listo para recibir instancias.
 
-## Qué cambia Full Setup en el host { #what-full-setup-changes-on-the-host }
+## Qué cambia Configuración completa en el host { #what-full-setup-changes-on-the-host }
 
-Cada paso comprueba antes de cambiar nada, así que ejecutar Full Setup de nuevo
+Cada paso comprueba antes de cambiar nada, así que ejecutar Configuración completa de nuevo
 es una reparación, no una reinstalación.
 
 | Dónde | Qué |
@@ -205,7 +205,7 @@ Cada instancia que despliegue después vive en
     Las redes de Docker del host salen de 172.17.0.0/16 y 10.200.0.0/14, y el
     host enruta esos rangos a sus contenedores. Si máquinas de su red tienen
     direcciones allí, el host no puede alcanzarlas. Compruébelo antes de
-    ejecutar Full Setup: el panel no tiene ajuste para estos rangos.
+    ejecutar Configuración completa: el panel no tiene ajuste para estos rangos.
 
 ## Endurecimiento { #hardening }
 
@@ -226,7 +226,7 @@ El endurecimiento aplica una receta de seguridad en el host:
   host);
 - fail2ban: una dirección que falla SSH tres veces, o el formulario de inicio
   de sesión de Odoo diez veces en diez minutos, queda bloqueada una hora (el
-  bloqueo por inicio de sesión está desactivado en un host detrás de un CDN);
+  bloqueo por inicio de sesión está desactivado en un host detrás de una CDN);
 - endurecimiento del kernel con `sysctl`, actualizaciones de seguridad
   automáticas (cuando una necesita reinicio, el panel reinicia el servidor
   dentro de su ventana de reinicio, desde las 04:00 UTC por defecto, cuando
@@ -248,7 +248,7 @@ Antes de aplicarlo:
   HTTP y HTTPS.
 - La primera ejecución reinicia Docker, una interrupción de 5 a 10 segundos
   para las instancias que ya se ejecutan allí.
-- El endurecimiento se ejecuta antes que Full Setup, así que Full Setup
+- El endurecimiento se ejecuta antes que Configuración completa, así que Configuración completa
   instala sus herramientas en el directorio personal del usuario nuevo en lugar
   del de root. Un host preparado primero y endurecido después no las tiene:
   ejecute **Preparar servidor** de nuevo.
@@ -272,8 +272,8 @@ nada.
 Eliminar un host sin instancias detiene los agentes y el proxy del panel en él
 y quita después el propio acceso del panel al servidor. Lo hace en cualquier
 servidor en el que el panel haya iniciado sesión y pueda seguir haciéndolo,
-también en uno cuyo Full Setup no terminó, como tras un endurecimiento cuyo
-Full Setup falló:
+también en uno cuya Configuración completa no terminó, como tras un endurecimiento cuyo
+Configuración completa falló:
 
 - la clave del panel sale del `authorized_keys` de todos los usuarios del
   servidor (`root`, el usuario con el que se conecta el panel, el usuario
@@ -292,7 +292,7 @@ Full Setup falló:
 La cuenta de root, sus demás usuarios y claves, y los ajustes de SSH,
 cortafuegos y actualizaciones que aplicó el endurecimiento se quedan como
 están. El registro de la tarea lista lo que se quitó y lo que se conservó. Un
-host cuyo Full Setup nunca terminó sale del panel aunque no se pueda llegar al
+host cuya Configuración completa nunca terminó sale del panel aunque no se pueda llegar al
 servidor; el registro de la tarea dice entonces qué quitar a mano.
 
 ## Registros de seguridad { #security-logs }
@@ -335,22 +335,22 @@ internet no puede llegar nunca obtiene uno así: vea
     actual. Actualice Ubuntu a 22.04+ o Debian a 12+. No admitimos kernels
     más antiguos.
 
-??? note "Full Setup se queda atascado en Traefik"
+??? note "Configuración completa se queda atascada en Traefik"
     Compruebe que los puertos 80 y 443 están libres en el host (sin nginx,
     apache ni otro servidor web en marcha): `sudo ss -tulpn | grep -E ':80|:443'`.
     Si algo los ocupa, deténgalo primero.
 
-??? note "Full Setup falla en Docker con *permission denied* en su socket"
+??? note "Configuración completa falla en Docker con *permission denied* en su socket"
     El usuario aún no está en el grupo `docker` para esta conexión: añádalo
     como en [El usuario con el que se conecta el panel](#the-user-the-panel-connects-as),
-    y ejecute Full Setup de nuevo.
+    y ejecute Configuración completa de nuevo.
 
 ??? note "El endurecimiento se niega a empezar: sudo pide una contraseña"
     El usuario necesita `NOPASSWD` en su línea de sudoers.
 
 ### La dirección del panel cambió { #the-panels-address-changed }
 
-La alerta *This panel's outgoing address changed* nombra los hosts cuya lista
+La alerta *La dirección de salida de este panel cambió de … a …* nombra los hosts cuya lista
 de direcciones SSH permitidas no incluye la nueva dirección del panel. Primero
 compruebe la nueva dirección con el correo de Odoo.sh o con la página de su
 proyecto en Odoo.sh: el aviso no prueba nada por sí mismo, y cuando la alerta

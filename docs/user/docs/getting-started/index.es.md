@@ -11,10 +11,10 @@ translates: 6f6ad3c7d934
 
 Tres guías breves que le llevan de cero a una instancia de Odoo en marcha:
 
-1. [Cree su cuenta](signup.md): regístrese, elija un plan, inicie sesión.
-2. [Cree su primer proyecto](first-project.md): agrupe instancias bajo un
+1. [Crear su cuenta](signup.md): regístrese, elija un plan, inicie sesión.
+2. [Crear su primer proyecto](first-project.md): agrupe instancias bajo un
    cliente o un producto y, si quiere, conecte un repositorio Git.
-3. [Despliegue su primera instancia](first-deploy.md): elija un host, una
+3. [Desplegar su primera instancia](first-deploy.md): elija un host, una
    versión de Odoo y los módulos, y vea cómo arranca.
 
 Cada paso es independiente: si ya tiene cuenta, pase directamente al paso 2.

@@ -37,7 +37,7 @@ una instancia es la que usan sus despliegues.
 ### Repositorios privados { #private-repositories }
 
 El panel lee un repositorio privado con credenciales de **Configuración →
-GitHub**: la **GitHub App** o un **Personal Access Token**, que además llega a
+GitHub**: la **GitHub App** o un **Token de acceso personal**, que además llega a
 repositorios que la App no alcanza (`odoo/enterprise`, por ejemplo). Un token
 escrito dentro de la URL del repositorio se rechaza.
 
@@ -112,7 +112,7 @@ dependencias: ábrala y elija cuál gana.
 
 ## Tareas habituales { #common-tasks }
 
-- [Cree su primer proyecto](../getting-started/first-project.md)
+- [Crear su primer proyecto](../getting-started/first-project.md)
 - Añadir un repositorio a un proyecto existente (Detalle del proyecto → Configuración → Repositorio)
 - Promover un staging a producción (use el flujo de reconstrucción con la misma URL de repositorio)
 - Transferir un proyecto entre miembros del equipo (Detalle del proyecto → Configuración → Propietario)
@@ -121,4 +121,4 @@ dependencias: ábrala y elija cuál gana.
 
 - [Instancias](../instances/index.md): lo que vive dentro de un proyecto.
 - [Copias de seguridad](../backups/index.md): configuración por proyecto o por instancia.
-- [Cree su primer proyecto](https://www.incubacloud.io/docs/first-project): el flujo más habitual, paso a paso.
+- [Crear su primer proyecto](https://www.incubacloud.io/docs/first-project): el flujo más habitual, paso a paso.
