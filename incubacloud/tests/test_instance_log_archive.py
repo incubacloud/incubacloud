@@ -781,6 +781,19 @@ class TestViewerAndDownloadAreAudited(TransactionCase):
             self.controller.cloud_instance_logs(self.instance.id)
         self.assertEqual(len(self._audit("Viewed instance logs")), 1)
 
+    def test_the_page_carries_the_users_language_and_title(self):
+        """The viewer's ``lang`` and ``<title>`` follow the user's language."""
+        self.env["res.lang"]._activate_lang("es_ES")
+        req_patch, gate_patch, run_patch, req = self._patches(b"")
+        req.env = self.env(context=dict(self.env.context, lang="es_ES"))
+        with req_patch, gate_patch, run_patch, patch.object(
+            self.env.registry["ir.http"], "session_info", return_value={},
+        ):
+            self.controller.cloud_instance_logs(self.instance.id)
+        context = req.render.call_args.args[1]
+        self.assertEqual(context["lang"], "es-ES")
+        self.assertEqual(context["logs_title"], "Registros")
+
     def test_a_download_is_audited_once_the_file_arrived(self):
         req_patch, gate_patch, run_patch, req = self._patches(b"\x1f\x8b-bytes")
         with req_patch, gate_patch, run_patch:

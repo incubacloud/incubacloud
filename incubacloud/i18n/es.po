@@ -11340,6 +11340,7 @@ msgstr "El método de login es obligatorio"
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
+#: code:addons/incubacloud/controllers/main.py:0
 msgid "Logs"
 msgstr "Registros"
 
@@ -21809,7 +21810,6 @@ msgstr "✓ Copia creada."
 #: model_terms:ir.ui.view,arch_db:incubacloud.cloud_instance_logs
 msgid "⤓ Download"
 msgstr "⤓ Descargar"
-
 
 #. module: incubacloud
 #. odoo-python

@@ -244,6 +244,9 @@ class CloudController(Controller):
             "session_info": request.env["ir.http"].session_info(),
             "i18n": self._log_viewer_texts(request.env),
             "doctype": Markup("<!DOCTYPE html>"),
+            # Odoo does not translate <title>, so the text travels in.
+            "logs_title": request.env._("Logs"),
+            "lang": (request.env.lang or "en_US").replace("_", "-"),
         }
         # One row per opened viewer — not per poll: the live tail
         # refreshes every 4 seconds, and a row for each would bury the
