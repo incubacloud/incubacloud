@@ -1231,16 +1231,26 @@ class TestDeleteCommandsWhenInstanceIsGone(TransactionCase):
             job_record=self.job, host_record=self.host,
         )
 
+    def _labels(self):
+        """Return the labels of the teardown's steps, in order."""
+        return [c[0] for c in self._executor().get_commands()]
+
     def test_live_instance_still_gets_torn_down(self):
-        # compose down · drop the logrotate config · remove the directory
-        # · empty the build cache
-        self.assertEqual(len(self._executor().get_commands()), 4)
+        # check the Docker project · compose down · drop the logrotate
+        # config · remove the directory · empty the build cache
+        labels = self._labels()
+        self.assertEqual(len(labels), 5, labels)
+        self.assertEqual(labels[0], "Check the Docker project")
+        self.assertEqual(labels[1], "Stop and remove containers")
 
     def test_archived_instance_still_gets_torn_down(self):
         """Archived is not gone: the directory is still on the host."""
         self.instance.write({'active': False})
         self.job.invalidate_recordset(['instance_id'])
-        self.assertEqual(len(self._executor().get_commands()), 4)
+        labels = self._labels()
+        self.assertEqual(len(labels), 5, labels)
+        self.assertEqual(labels[0], "Check the Docker project")
+        self.assertEqual(labels[1], "Stop and remove containers")
 
     def test_unlinked_instance_yields_no_commands(self):
         self.instance.unlink()
