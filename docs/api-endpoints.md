@@ -132,8 +132,8 @@ Two JSON-RPC routes cover the archives that never pass through the panel: `cloud
 | Path | Gate | Description |
 |---|---|---|
 | `/cloud/get_backup_backends` | manager; below, names only | List backup destinations, S3-compatible and SFTP (no secrets, truncation-capped). Below a manager, the destinations' ids and names alone, for the forms that choose one; their bucket or server, path and endpoint stay a manager's. |
-| `/cloud/get_backup_backend` | manage settings | Backend detail (never returns `s3_secret_access_key` / `passphrase`). |
-| `/cloud/create_backup_backend` | manage settings | Create backend; passphrase and secret auto-generated if omitted. |
+| `/cloud/get_backup_backend` | manage settings | Backend detail (never returns `s3_secret_access_key`). A destination has no passphrase: each instance encrypts with its own (`cloud.instance.backup_passphrase`), which no route returns. |
+| `/cloud/create_backup_backend` | manage settings | Create backend. |
 | `/cloud/save_backup_backend` | manage settings | Update backend; empty secret fields preserve the stored value. |
 | `/cloud/delete_backup_backend` | manage settings | Delete backend. |
 | `/cloud/test_backup_backend` | manage settings | Test the destination: an S3-compatible one via boto3, an SFTP one by signing in and writing to its folder. |
@@ -151,7 +151,7 @@ Allowed `(model, field)` pairs (`_SECRET_FIELDS`):
 |---|---|
 | `cloud.host` | `password`, `traefik_panel_password` |
 | `cloud.instance` | `odoo_admin_password`, `postgres_password`, `smtp_relay_password` |
-| `cloud.backup.backend` | `s3_secret_access_key`, `passphrase` |
+| `cloud.backup.backend` | `s3_secret_access_key` |
 | `res.users` | `cloud_telegram_bot_token`, `cloud_webhook_secret` |
 
 The OAuth2 relay's `smtp_relay_oauth_client_secret` is deliberately absent: once saved it is never read back, `get_instance` answers only `has_smtp_relay_oauth_client_secret`.

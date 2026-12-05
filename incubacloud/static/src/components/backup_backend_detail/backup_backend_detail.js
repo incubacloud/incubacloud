@@ -27,7 +27,6 @@ const EMPTY_FORM = () => ({
   sftp_path: "backups",
   sftp_auth_method: "key",
   sftp_password: "",
-  passphrase: "",
   backup_image_version: "latest",
   email_from: "",
   email_to: "",
@@ -75,7 +74,6 @@ export class BackupBackendDetail extends Component {
       backend: this.isNew ? {name: _t("New backup destination")} : null,
       form: this.isNew ? EMPTY_FORM() : {},
       has_s3_secret_access_key: false,
-      has_passphrase: false,
       has_sftp_password: false,
       retention_owner_declared: true,
       // Usage display (separate from form because not editable here)
@@ -187,7 +185,6 @@ export class BackupBackendDetail extends Component {
       }
       this.state.backend = b;
       this.state.has_s3_secret_access_key = b.has_s3_secret_access_key || false;
-      this.state.has_passphrase = b.has_passphrase || false;
       this.state.has_sftp_password = b.has_sftp_password || false;
       this.state.last_measured_gb = b.last_measured_gb || 0;
       this.state.last_measured_at = b.last_measured_at || "";
@@ -208,7 +205,6 @@ export class BackupBackendDetail extends Component {
         sftp_path: b.sftp_path || "",
         sftp_auth_method: b.sftp_auth_method || "key",
         sftp_password: "",
-        passphrase: "",
         backup_image_version: b.backup_image_version || "latest",
         email_from: b.email_from || "",
         email_to: b.email_to || "",

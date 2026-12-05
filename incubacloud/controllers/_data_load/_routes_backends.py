@@ -32,7 +32,6 @@ class BackendsMixin:
         "s3_region",
         "s3_access_key_id",
         "s3_secret_access_key",
-        "passphrase",
         "backup_image_version",
         "email_from",
         "email_to",
@@ -146,7 +145,6 @@ class BackendsMixin:
             "s3_region": b.s3_region or "",
             "s3_access_key_id": b.s3_access_key_id or "",
             "has_s3_secret_access_key": _has_encrypted(b, "s3_secret_access_key"),
-            "has_passphrase": _has_encrypted(b, "passphrase"),
             # SFTP: the public half and the trusted server key's
             # fingerprint. Never the private key nor the password: no
             # route reads them.

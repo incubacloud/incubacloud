@@ -70,6 +70,15 @@ DO $$ BEGIN
     UPDATE cloud_backup_backend SET sftp_password = NULL;
 EXCEPTION WHEN undefined_column THEN NULL;
 END $$;
+-- Each instance's backup passphrase and the one it kept for a way back
+-- (1.0.243): with them, a copy reads production's backups. An instance of
+-- the copy gets a new one before its first job is queued
+-- (cloud.instance._backup_ensure_passphrase).
+DO $$ BEGIN
+    UPDATE cloud_instance SET backup_passphrase = NULL,
+        backup_prev_passphrase = NULL;
+EXCEPTION WHEN undefined_column THEN NULL;
+END $$;
 
 -- 2. Clear known_hosts fingerprints (prod-specific)
 UPDATE cloud_host SET known_hosts_key = NULL;
