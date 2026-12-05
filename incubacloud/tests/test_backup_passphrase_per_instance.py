@@ -12,7 +12,7 @@ copy gets new ones before its first job.
 import importlib.util
 
 from odoo.exceptions import AccessError, ValidationError
-from odoo.tests.common import TransactionCase, new_test_user
+from odoo.tests.common import TransactionCase, new_test_user, tagged
 from odoo.tools import SQL
 from odoo.tools.misc import file_path
 
@@ -85,6 +85,9 @@ class _PassphraseCase(TransactionCase):
         })
 
 
+# post_install: it creates users, whose partners other modules extend with
+# required columns.
+@tagged("post_install", "-at_install")
 class TestEachInstanceHasItsOwn(_PassphraseCase):
 
     def test_every_instance_is_born_with_one_compose_reads_as_written(self):
