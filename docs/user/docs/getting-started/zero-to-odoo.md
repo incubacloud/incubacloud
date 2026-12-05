@@ -111,14 +111,10 @@ under **Backup destinations → New destination**, as
 [Backup destinations](../backups/index.md#backup-destinations) explains, and
 choose it in **Settings → General → Default backup destination**.
 
-Either way, the backups are encrypted with the destination's **passphrase**,
-and without it nobody can read them ([why](../backups/index.md#encryption)).
-The managed backup storage comes with one the panel generated and never shows.
-Before the first deploy, open it in **Backup destinations**, and on its
-**Storage** tab type a passphrase of your own in **Passphrase**, keep a copy in
-your password manager, and save. On a destination of your own, type it when you
-create it. Changed later, it re-encrypts nothing: the backups made before still
-need the passphrase they were made with.
+Either way, each instance encrypts its backups with a **passphrase** of its
+own, which the panel generates and never shows: there is nothing to type.
+Without it nobody can read them; [Encryption](../backups/index.md#encryption)
+says where it is kept and how to read the backups without the panel.
 
 ## 4. Create the project
 
@@ -209,8 +205,9 @@ fields **SMTP host**, **SMTP port**, **SMTP encryption**, **SMTP user** and
 - [x] The instance's **Backups** tab shows a first backup the morning after
       the deploy; **Create Backup** takes one at once
       ([Set up backups](../backups/index.md)).
-- [x] The passphrase you typed on the backup destination is in your password
-      manager.
+- [x] You know how your backups are read without the panel
+      ([Encryption](../backups/index.md#encryption)): on a self-hosted panel,
+      its own backups and a copy of its encryption key are kept away from it.
 - [x] A test mail arrived, and not in spam.
 - [x] Your colleagues are invited: Odoo's own users are created in Odoo,
       under *Settings → Users*.
