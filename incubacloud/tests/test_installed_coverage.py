@@ -14,7 +14,7 @@ from unittest.mock import MagicMock, create_autospec, patch
 from odoo import fields
 from odoo.exceptions import AccessError
 from odoo.http import Request
-from odoo.tests import new_test_user
+from odoo.tests import new_test_user, tagged
 from odoo.tests.common import BaseCase, HttpCase, TransactionCase
 
 from ..controllers._data_load import _routes_crud
@@ -384,6 +384,10 @@ class TestTheFitProposal(BaseCase):
         self.assertEqual(newly_uncovered(modules, lines, fitted)["modules"], [])
 
 
+# After the install: these cases create users, and at install time a base
+# with more modules installed (accounting) refuses a partner without their
+# columns.
+@tagged("post_install", "-at_install")
 class _CoverageCase(TransactionCase):
     """A deployed production with three lines and a reading of its modules."""
 
@@ -1353,6 +1357,7 @@ class TestTheProtectionIsOff(_CoverageCase):
         self.assertEqual(latest["uncovered_modules"], ["web_notify", "web_responsive"])
 
 
+@tagged("post_install", "-at_install")
 class TestFitToInstalledRoute(HttpCase):
     """``/cloud/get_fit_to_installed`` and a refused save, over HTTP."""
 
@@ -1592,6 +1597,7 @@ class TestFitToInstalledRoute(HttpCase):
         self.assertFalse(self.ux.exists())
 
 
+@tagged("post_install", "-at_install")
 class TestWhatAnAlertFoundIsThePanels(HttpCase):
     """What an alert found is the panel's to write; a user may only close it.
 
