@@ -205,8 +205,9 @@ to it once the name answers ([operations guide](docs/observability-operations.md
 
 > **Keep a copy of the encryption key somewhere else.** Every secret the
 > panel stores is encrypted with it: the hosts' SSH keys and passwords, GitHub
-> tokens, the backup destinations' keys and passphrases. A copy of the panel's
-> database without this key opens none of them. To change it later, follow
+> tokens, the backup destinations' keys and each instance's backup
+> passphrase. A copy of the panel's database without this key opens none of
+> them. To change it later, follow
 > [RB-01](docs/runbooks/RB-01-rotate-secret-key.md).
 
 ### Verify it worked

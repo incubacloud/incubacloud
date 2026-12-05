@@ -77,7 +77,7 @@ Architecture
 | `cloud.host` | Server with IP, port, SSH credentials (key or password) |
 | `cloud.project` | Project grouping instances, repos and members |
 | `cloud.instance` | Odoo instance (production/staging/development) |
-| `cloud.backup.backend` | S3-compatible or SFTP backup destination (passphrase and secrets are encrypted) |
+| `cloud.backup.backend` | S3-compatible or SFTP backup destination (its secrets are encrypted; each instance encrypts its backups with a passphrase of its own) |
 | `cloud.job` | Async SSH job (uses `queue_job`) |
 | `cloud.job.type` | Job type registry (deploy, rebuild, probe, backup, etc.) |
 | `cloud.job.log.chunk` | SSH output line (stdout/stderr/system) |
