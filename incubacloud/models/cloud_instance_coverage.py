@@ -8,11 +8,11 @@ here are its three callers and what the panel answers:
    be, before it writes any (``_coverage_lines_from_form``);
 2. ``apply_sync`` checks the lines the project's would leave
    (``_coverage_lines_after_sync``);
-3. ``cloud.instance.repo``'s ``write`` and ``unlink`` check a line written
-   on its own, the net for whatever writes one without those two routes (a
-   module on top, a direct call). The routes, which checked the whole
-   set, write inside :func:`coverage_checked`, so the net does not see
-   the states in between of a save that writes line by line.
+3. ``cloud.instance.repo``'s ``create``, ``write`` and ``unlink`` check a
+   line written on its own, the net for whatever writes one without those
+   routes (a module on top, a direct call). The routes, which checked the
+   whole set, write inside :func:`coverage_checked`, so the net does not
+   see the states in between of a save that writes line by line.
 
 Superuser writes are not checked, as ``_check_url_unchanged`` does not
 check them: the platform changes the lines of the tenants' panels in its
@@ -37,10 +37,12 @@ import time
 from contextlib import contextmanager
 from datetime import timedelta
 
-from odoo import _, fields, models
+from odoo import _, api, fields, models
 from odoo.exceptions import UserError
 
 from ._installed_coverage import (
+    _effective,
+    _serves,
     coverage_line,
     fit_proposal,
     newly_uncovered,
@@ -79,12 +81,15 @@ _NEW_LINE_SEQUENCE = 10
 def coverage_checked():
     """Run the block as a caller that checked the whole set of lines it writes.
 
-    The writes and removals of ``cloud.instance.repo`` inside it are not
-    checked again (``CloudInstanceRepo._coverage_net_applies``). Only the
-    server's own code enters it, after ``_check_installed_coverage``: the
-    save and Sync routes, ``apply_sync`` and the Resolve flow of an addon
-    conflict. It holds for the thread or task that entered it, until it
-    leaves, however it leaves.
+    The creations, writes and removals of ``cloud.instance.repo`` inside
+    it are not checked again (``CloudInstanceRepo._coverage_net_applies``).
+    Only the server's own code enters it, and only once
+    ``_check_installed_coverage`` has run on the set it writes (or, in
+    Save anyway, once its route checked who may and audits what is left
+    out): ``/cloud/save_instance`` and ``/cloud/resolve_addon_conflict``
+    in their routes, and ``apply_sync`` for the lines it pulls. It holds
+    for the thread or task that entered it, until it leaves, however it
+    leaves.
     """
     token = _COVERAGE_CHECKED.set(True)
     try:
@@ -172,6 +177,28 @@ class CloudInstance(models.Model):
             )
             for repo in self.repo_ids
         ]
+
+    @api.model
+    def _repeated_line_ids(self, repos):
+        """Return the ids a ``/cloud/save_instance`` sends for more than one line.
+
+        Only the lines that are written count (those with a URL): the route
+        keeps the last of two lines with one id, which the check, reading
+        both, would not see.
+
+        :param list repos: the ``repos`` the route was sent
+        :return: the repeated ids, in the order they first repeat
+        :rtype: list
+        """
+        seen, repeated = set(), []
+        for repo in repos or ():
+            line_id = repo.get("id")
+            if not line_id or not (repo.get("url") or "").strip():
+                continue
+            if line_id in seen and line_id not in repeated:
+                repeated.append(line_id)
+            seen.add(line_id)
+        return repeated
 
     def _coverage_lines_from_form(self, repos):
         """Return the lines a ``/cloud/save_instance`` would leave.
@@ -343,6 +370,46 @@ class CloudInstance(models.Model):
             coverage,
         )
 
+    def _check_conflict_resolution(self, after, kept):
+        """Refuse the lines a Resolve of an addon conflict would leave when
+        they leave out an installed module.
+
+        The conflict found each addon in both repositories, so an addon
+        kept in the winner the person picked is served there, though the
+        rule alone does not trust a line that lists all and was already in
+        the instance (``newly_uncovered``): it counts as served when the
+        winner's line, as it would be, serves it. An addon whose winner's
+        line does not (the lines changed since the alert was raised) is left
+        out, and refuses the resolution.
+
+        :param list after: the lines as they would be (``coverage_line``)
+        :param dict kept: addon name -> the alias of the winner picked, of
+            each addon the resolution keeps in a winner that the conflict
+            found holding it
+        :raises InstalledModulesLeftOut: when a module is left out
+        """
+        self.ensure_one()
+        coverage = self._check_installed_coverage(after, accept_uncovered=True)
+        if not coverage:
+            return
+        effective = _effective(after)
+        left = [
+            module for module in coverage["modules"]
+            if not (
+                kept.get(module["name"]) in effective
+                and _serves(effective[kept[module["name"]]], module["name"])
+            )
+        ]
+        if not left:
+            return
+        coverage = {**coverage, "modules": left}
+        raise InstalledModulesLeftOut(
+            self._coverage_refusal_message(
+                coverage, self._installed_reading().measured_at,
+            ),
+            coverage,
+        )
+
     def _audit_saved_anyway(self, coverage):
         """Write in the audit log that lines were saved past the protection.
 
@@ -479,7 +546,7 @@ class CloudInstanceRepo(models.Model):
     _inherit = "cloud.instance.repo"
 
     def _coverage_net_applies(self):
-        """Return whether a write or removal of these lines is checked here.
+        """Return whether a creation, write or removal of lines is checked here.
 
         Not as the superuser, nor inside :func:`coverage_checked`, where
         the caller checked the whole set. A key in the context does not
@@ -535,6 +602,58 @@ class CloudInstanceRepo(models.Model):
                     repo.branch, repo.id,
                 )))
             inst._check_installed_coverage(_ordered(rows))
+
+    def _check_coverage_of_create(self, vals_list):
+        """Refuse new lines that leave out an installed module.
+
+        A line created after another of the same repository takes its
+        place (the deploy builds an alias from the last line), so a new
+        line with an ``addons`` or ``excludes`` that serves less leaves
+        modules out. Each instance the lines are for is checked with its
+        lines as they would be; a line with no instance or no URL is left
+        to the ORM to refuse.
+
+        :param list vals_list: the values of the lines being created
+        :raises InstalledModulesLeftOut: when a module is left out
+        """
+        added = {}
+        for vals in vals_list:
+            instance_id = vals.get("instance_id")
+            if isinstance(instance_id, models.BaseModel):
+                instance_id = instance_id.id
+            url = (vals.get("url") or "").strip()
+            if instance_id and url:
+                added.setdefault(instance_id, []).append(vals)
+        for instance_id, lines in added.items():
+            inst = self.env["cloud.instance"].browse(instance_id)
+            if not inst.exists():
+                continue
+            rows = [
+                (repo.sequence, repo.id, coverage_line(
+                    repo.url, repo.addons, repo.excludes, repo.branch, repo.id,
+                ))
+                for repo in inst.repo_ids
+            ]
+            for vals in lines:
+                rows.append((
+                    vals.get("sequence", _NEW_LINE_SEQUENCE), None,
+                    coverage_line(
+                        _with_canonical_url(
+                            self.env, {"url": vals["url"].strip()},
+                        )["url"],
+                        (vals.get("addons") or "").strip(),
+                        (vals.get("excludes") or "").strip(),
+                        (vals.get("branch") or "main").strip(),
+                    ),
+                ))
+            inst._check_installed_coverage(_ordered(rows))
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        """Create the lines, refusing them first when they leave out an installed module."""
+        if self._coverage_net_applies():
+            self._check_coverage_of_create(vals_list)
+        return super().create(vals_list)
 
     def write(self, vals):
         """Write *vals*, refusing it first when it leaves out an installed module."""

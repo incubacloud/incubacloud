@@ -227,6 +227,76 @@ class TestStorageTools(PanelFixtureMixin, McpUsersMixin, McpHttpMixin, HttpCase)
         self.env.invalidate_all()
         self.assertCountEqual(self.staging.repo_ids.mapped("url"), before)
 
+    def test_a_line_sent_twice_is_refused_by_update_instance(self):
+        """Two lines with one id would be written as the last, though the
+        check read both: the save is refused and writes nothing."""
+        before = self.staging.repo_ids.mapped("excludes")
+        with patch.object(
+            type(self.env["cloud.instance"]), "_check_addon_conflicts", autospec=True
+        ):
+            result = self._call_tool(
+                self.developer_key,
+                "update_instance",
+                {
+                    "instance_id": self.staging.id,
+                    "vals": {
+                        "repos": [
+                            {"id": self.web.id, "url": _WEB, "branch": "19.0"},
+                            {
+                                "id": self.web.id, "url": _WEB, "branch": "19.0",
+                                "excludes": "web_responsive",
+                            },
+                            {"id": self.sale.id, "url": _SALE, "branch": "19.0"},
+                        ]
+                    },
+                },
+            )
+        self.assertTrue(result["isError"], result)
+        self.assertIn("more than once", result["content"][0]["text"])
+        self.env.invalidate_all()
+        self.assertEqual(self.staging.repo_ids.mapped("excludes"), before)
+
+    def _conflict(self):
+        """Raise the conflict of web_responsive between two repositories."""
+        return self.staging._raise_addon_conflict_alert(
+            [{"addon": "web_responsive", "repos": ["sale-workflow", "web"]}]
+        )
+
+    def test_resolve_conflict_refuses_a_winner_the_conflict_did_not_find(self):
+        """The tool leaves no installed module out by naming a winner that
+        holds none: the answer says which repositories to pick from."""
+        alert = self._conflict()
+        result = self._call_tool(
+            self.consultant_key,
+            "resolve_conflict",
+            {
+                "alert_id": alert.id,
+                "kind": "addon",
+                "resolutions": {"web_responsive": "nowhere"},
+            },
+        )
+        self.assertTrue(result["isError"], result)
+        self.assertIn("sale-workflow, web", result["content"][0]["text"])
+        self.env.invalidate_all()
+        self.assertEqual(alert.state, "active")
+        self.assertFalse(self.web.excludes or self.sale.excludes)
+
+    def test_resolve_conflict_with_a_winner_that_holds_it_goes(self):
+        alert = self._conflict()
+        result = self._call_tool(
+            self.consultant_key,
+            "resolve_conflict",
+            {
+                "alert_id": alert.id,
+                "kind": "addon",
+                "resolutions": {"web_responsive": "web"},
+            },
+        )
+        self.assertFalse(result["isError"], result["content"][-1]["text"][:500])
+        self.env.invalidate_all()
+        self.assertEqual(self.sale.excludes, "web_responsive")
+        self.assertEqual(alert.state, "dismissed")
+
     def test_an_agent_is_not_offered_save_anyway(self):
         """A developer's agent gets the refusal without the panel's way past it.
 

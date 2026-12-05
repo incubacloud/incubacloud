@@ -1046,6 +1046,12 @@ class TestTheRepoLineNet(_CoverageCase):
         self.web.with_context(skip_apply_requirements=True).write({"addons": "x"})
         self.sale.unlink()
         self.assertFalse(self.sale.exists())
+        self.env["cloud.instance.repo"].with_context(
+            skip_apply_requirements=True,
+        ).create({
+            "instance_id": self.inst.id, "url": _WEB, "branch": "19.0",
+            "addons": "web_notify",
+        })
 
     def test_a_caller_that_checked_the_set_is_not_checked_again(self):
         with coverage_checked():
@@ -1053,6 +1059,48 @@ class TestTheRepoLineNet(_CoverageCase):
         self.assertEqual(self.web.excludes, "web_notify")
         with self.assertRaises(InstalledModulesLeftOut):
             self._mine(self.sale).write({"addons": "x_other"})
+
+    def test_a_later_line_of_the_same_repository_that_serves_less_is_refused(self):
+        """The deploy builds an alias from its last line: a new one with a
+        shorter list leaves the rest out."""
+        Repo = self.env["cloud.instance.repo"].with_user(
+            self.developer,
+        ).with_context(skip_apply_requirements=True)
+        with self.assertRaises(InstalledModulesLeftOut):
+            Repo.create({
+                "instance_id": self.inst.id, "url": _WEB, "branch": "19.0",
+                "addons": "web_notify",
+            })
+        with self.assertRaises(InstalledModulesLeftOut):
+            Repo.create({
+                "instance_id": self.inst.id, "url": _WEB, "branch": "19.0",
+                "excludes": "web_notify",
+            })
+        self.assertEqual(len(self.inst.repo_ids), 3)
+
+    def test_a_new_line_that_leaves_nothing_out_goes(self):
+        Repo = self.env["cloud.instance.repo"].with_user(
+            self.developer,
+        ).with_context(skip_apply_requirements=True)
+        Repo.create({
+            "instance_id": self.inst.id, "url": "https://github.com/OCA/crm",
+            "branch": "19.0",
+        })
+        Repo.create({
+            "instance_id": self.inst.id, "url": _WEB, "branch": "19.0",
+            "addons": "web_notify,web_responsive",
+        })
+        self.assertEqual(len(self.inst.repo_ids), 5)
+
+    def test_a_new_line_the_set_was_checked_for_is_not_checked_again(self):
+        with coverage_checked():
+            self.env["cloud.instance.repo"].with_user(
+                self.developer,
+            ).with_context(skip_apply_requirements=True).create({
+                "instance_id": self.inst.id, "url": _WEB, "branch": "19.0",
+                "addons": "web_notify",
+            })
+        self.assertEqual(len(self.inst.repo_ids), 4)
 
     def test_the_context_key_of_a_client_is_not_accepted(self):
         """The owner's decision of 5-dec-2026: a client of the RPC sends any
@@ -1080,6 +1128,92 @@ class TestTheRepoLineNet(_CoverageCase):
         self.assertEqual(self.web.excludes, "web_notify")
 
 
+class TestResolveAddonConflict(_CoverageCase):
+    """Resolve of an addon conflict keeps the installed modules served."""
+
+    def setUp(self):
+        super().setUp()
+        self.consultant = new_test_user(
+            self.env, login="cov-resolver",
+            groups="base.group_user,incubacloud.group_cloud_consultant",
+        )
+        self.project.member_ids = [(4, self.consultant.id)]
+        self.alert = self.env["cloud.alert"].raise_alert(
+            "addon_conflict", "Addon conflict: web_notify",
+            level="critical", instance=self.inst,
+        )
+        self.alert.conflict_data = [
+            {"addon": "web_notify", "repos": ["server-ux", "web"]},
+        ]
+
+    def _resolve(self, winner, user=None):
+        """Resolve the alert with *winner* for web_notify, as *user*."""
+        return self._route(
+            "cloud_resolve_addon_conflict", self.alert.id,
+            {"web_notify": winner}, user=user or self.consultant,
+        )
+
+    def test_a_winner_the_conflict_did_not_find_is_refused(self):
+        """A Consultant could name any: the module would stay in no line
+        and the installed one would be left out, with no audit."""
+        before = self._lines()
+        answer = self._resolve("nowhere")
+        self.assertFalse(answer["ok"], answer)
+        self.assertIn("nowhere is not one of the repositories", answer["error"])
+        self.assertIn("server-ux, web", answer["error"])
+        self.assertEqual(self._lines(), before)
+        self.assertEqual(self.alert.state, "active")
+
+    def test_a_valid_winner_resolves_it(self):
+        answer = self._resolve("server-ux")
+        self.assertTrue(answer["ok"], answer)
+        self.assertEqual(self.web.excludes, "web_notify")
+        self.assertEqual(self.alert.state, "dismissed")
+
+    def test_a_winner_that_does_not_serve_the_module_is_refused(self):
+        """The winner holds the addon in the conflict, but its list names
+        other modules, so excluding it elsewhere leaves it out."""
+        self.ux.addons = "other_module"
+        before = self._lines()
+        answer = self._resolve("server-ux")
+        self.assertFalse(answer["ok"], answer)
+        self.assertEqual(
+            answer["coverage"]["modules"], [{"name": "web_notify", "origin": "web"}],
+        )
+        self.assertEqual(self._lines(), before)
+        self.assertEqual(self.alert.state, "active")
+
+
+class TestSaveInstanceLineIds(_CoverageCase):
+    """``/cloud/save_instance`` takes each line id once."""
+
+    def test_the_same_id_twice_is_refused_and_nothing_is_written(self):
+        before = self._lines()
+        answer = self._route(
+            "cloud_save_instance", self.inst.id, {"repos": self._form(
+                self._as_form(self.web),
+                (self.web, _WEB, "web_responsive", "web_notify"),
+                self._as_form(self.sale), self._as_form(self.ux),
+            )},
+        )
+        self.assertFalse(answer["ok"], answer)
+        self.assertIn(str(self.web.id), answer["error"])
+        self.assertEqual(self._lines(), before)
+
+    def test_new_lines_and_lines_with_no_url_may_repeat(self):
+        answer = self._route(
+            "cloud_save_instance", self.inst.id, {"repos": self._form(
+                self._as_form(self.web), self._as_form(self.sale),
+                self._as_form(self.ux),
+                (None, "https://github.com/OCA/crm", "", ""),
+                (None, "https://github.com/OCA/hr", "", ""),
+                (self.web, "", "", ""),
+            )},
+        )
+        self.assertTrue(answer["ok"], answer)
+        self.assertEqual(len(self._lines()), 5)
+
+
 class TestFitToInstalledRoute(HttpCase):
     """``/cloud/get_fit_to_installed`` and a refused save, over HTTP."""
 
@@ -1103,6 +1237,8 @@ class TestFitToInstalledRoute(HttpCase):
         for login, group in (
             ("fit-user", "group_cloud_user"),
             ("fit-consultant", "group_cloud_consultant"),
+            ("fit-pm", "group_cloud_project_manager"),
+            ("fit-developer", "group_cloud_developer"),
             ("fit-outsider", "group_cloud_consultant"),
         ):
             user = new_test_user(
@@ -1239,3 +1375,67 @@ class TestFitToInstalledRoute(HttpCase):
         self.assertEqual(res["coverage"]["modules"], [{"name": "web_notify", "origin": "web"}])
         self.assertEqual(res["coverage"]["unread"], [])
         self.assertIn("Installed modules read 2 minutes ago.", res["error"])
+
+    def _refused_as_left_out(self, answer):
+        """Assert a ``call_kw`` answer is the refusal of installed modules left out."""
+        self.assertIn("error", answer, answer)
+        self.assertTrue(
+            answer["error"]["data"]["name"].endswith(".InstalledModulesLeftOut"),
+            answer["error"],
+        )
+
+    def test_a_line_created_through_call_kw_that_leaves_out_is_refused(self):
+        """A Developer creates a later line of web that lists one module only:
+        the net of ``create`` refuses it as it does a write."""
+        self._read(minutes_ago=2)
+        self.authenticate("fit-developer", "fit-developer")
+        answer = self._call(
+            "/web/dataset/call_kw/cloud.instance.repo/create",
+            model="cloud.instance.repo", method="create",
+            args=[{
+                "instance_id": self.inst.id, "url": _WEB, "branch": "19.0",
+                "addons": "web_notify",
+            }],
+            kwargs={"context": {"skip_apply_requirements": True}},
+        )
+        self._refused_as_left_out(answer)
+        self.assertEqual(len(self.inst.repo_ids), 2)
+
+    def test_a_line_created_through_call_kw_that_leaves_nothing_out_goes(self):
+        self._read(minutes_ago=2)
+        self.authenticate("fit-developer", "fit-developer")
+        answer = self._call(
+            "/web/dataset/call_kw/cloud.instance.repo/create",
+            model="cloud.instance.repo", method="create",
+            args=[{
+                "instance_id": self.inst.id,
+                "url": "https://github.com/OCA/crm", "branch": "19.0",
+            }],
+            kwargs={"context": {"skip_apply_requirements": True}},
+        )
+        self.assertNotIn("error", answer, answer)
+        self.assertEqual(len(self.inst.repo_ids), 3)
+
+    def test_a_project_manager_removing_a_line_through_call_kw_is_checked(self):
+        """The role may remove a line (the owner's decision of 5-dec-2026);
+        the check of the modules it serves is the same as for a write."""
+        self._read(minutes_ago=2)
+        self.authenticate("fit-pm", "fit-pm")
+        answer = self._call(
+            "/web/dataset/call_kw/cloud.instance.repo/unlink",
+            model="cloud.instance.repo", method="unlink",
+            args=[[self.web.id]], kwargs={},
+        )
+        self._refused_as_left_out(answer)
+        self.assertTrue(self.web.exists())
+
+    def test_a_project_manager_removing_a_line_that_serves_nothing_goes(self):
+        self._read(minutes_ago=2)
+        self.authenticate("fit-pm", "fit-pm")
+        answer = self._call(
+            "/web/dataset/call_kw/cloud.instance.repo/unlink",
+            model="cloud.instance.repo", method="unlink",
+            args=[[self.ux.id]], kwargs={},
+        )
+        self.assertNotIn("error", answer, answer)
+        self.assertFalse(self.ux.exists())
