@@ -4,8 +4,7 @@ The duplicity passphrase was a field of the backup destination
 (``cloud.backup.backend.passphrase``): every instance that backed up to a
 destination encrypted with the same one, so whoever read one instance's
 ``backup.env`` could read the copies of the others. It is now the
-instance's (``cloud.instance.backup_passphrase``,
-``planes-mejoras/plan-frase-copia-por-instancia.md`` §2.2).
+instance's (``cloud.instance.backup_passphrase``).
 
 Every instance, archived ones included, gets the passphrase of the
 destination it resolves to (its own, its project's, the global one): its
