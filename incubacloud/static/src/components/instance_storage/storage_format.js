@@ -1,5 +1,5 @@
 import {_t} from "@web/core/l10n/translation";
-import {parseUTC, userLocale} from "../../utils/dates";
+import {agoText, parseUTC, userLocale} from "../../utils/dates";
 import {formatBytes} from "../metrics/formatters";
 
 /** Seconds in a day: the step of the daily readings. */
@@ -32,10 +32,9 @@ export function formatDelta(delta) {
  * @param {string} measuredAt ISO instant of the reading
  * @param {string} readAt ISO instant the server answered at: the clock
  *   of the age, so a browser with a wrong clock does not skew it
- * @param {Function} agoText turns seconds into "3h ago"
  * @returns {string}
  */
-export function measuredText(measuredAt, readAt, agoText) {
+export function measuredText(measuredAt, readAt) {
   const secs = Math.max(0, Math.floor((parseUTC(readAt) - parseUTC(measuredAt)) / 1000));
   return _t("Measured %s", agoText(secs));
 }

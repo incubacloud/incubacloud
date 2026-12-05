@@ -397,7 +397,7 @@ class CloudInstanceStorage(models.Model):
         ], limit=1)
         filestore = self._storage_filestore()
         filestore_before = before._storage_filestore() if before else None
-        modules = self.modules if self.modules else None
+        modules = self.modules or None
         answer = {
             "measured_at": _iso(self.measured_at),
             "db_bytes": int(self.db_bytes),

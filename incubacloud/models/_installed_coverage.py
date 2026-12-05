@@ -31,6 +31,7 @@ wins, as it does in ``repos.yaml`` and ``addons.yaml``.
 """
 import fnmatch
 import re
+from operator import itemgetter
 
 from ._repo_requirements import _repo_alias
 from .cloud_instance_storage import SPECIAL_ORIGINS
@@ -171,7 +172,7 @@ def uncovered_modules(modules, lines):
         ):
             continue
         left.append({"name": name, "origin": origin})
-    return sorted(left, key=lambda module: (module["name"], module["origin"]))
+    return sorted(left, key=itemgetter("name", "origin"))
 
 
 def newly_uncovered(modules, before, after, read_modules=None):
