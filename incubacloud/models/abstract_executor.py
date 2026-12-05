@@ -124,6 +124,11 @@ COMPOSE_OP_EXIT_UNAPPLIED = 26
 #: instead of recreating them from what a rebuild left unapplied. Start and
 #: Restart take it for done, with a warning.
 COMPOSE_OP_EXIT_PREVIOUS_BUILD = 27
+#: ``compose_op.sh`` (``down`` of the whole stack, ``check-project``) found
+#: containers of the instance's compose project started from another
+#: directory: a ``down`` would remove them and their volumes too. Nothing
+#: was run. The teardowns stop on it (the step option ``stop_on``).
+COMPOSE_OP_EXIT_SHARED_PROJECT = 28
 #: Where the way out of the mark by hand is written down, for the messages.
 UNAPPLIED_RUNBOOK = "docs/runbooks/RB-42-rebuild-left-unapplied.md"
 
@@ -1487,6 +1492,9 @@ class AbstractExecutor(ABC):
         transport's default. Two options shape what a non-zero exit does:
 
         - ``stop_on_failure`` — the remaining steps are not run.
+        - ``stop_on`` — exit codes that stop the run as
+          ``stop_on_failure`` would, for a step whose other failures let
+          the run go on.
         - ``continue_on`` — exit codes the step uses to say something
           other than "failed" (e.g. "nothing to do"). They never stop the
           run, whatever ``stop_on_failure`` says; whether they count as an
@@ -1510,8 +1518,8 @@ class AbstractExecutor(ABC):
         :return: ``(results, skipped)``. ``results`` maps each label that
             ran to ``{'stdout': str, 'exit_status': int, 'seconds': float}``;
             ``skipped``
-            lists, in order, the labels a ``stop_on_failure`` step cut
-            off (empty when everything ran).
+            lists, in order, the labels a ``stop_on_failure`` or
+            ``stop_on`` step cut off (empty when everything ran).
         """
         logger = logging.getLogger("AbstractExecutor")
         # Shared with ``_step_results``: a cancellation halfway hands
@@ -1575,7 +1583,10 @@ class AbstractExecutor(ABC):
             stops = (
                 status != 0
                 and status not in opts.get('continue_on', ())
-                and opts.get('stop_on_failure')
+                and (
+                    opts.get('stop_on_failure')
+                    or status in opts.get('stop_on', ())
+                )
             )
             skipped = [step[0] for step in commands[index + 1:]] if stops else None
             if self._checkpoint:

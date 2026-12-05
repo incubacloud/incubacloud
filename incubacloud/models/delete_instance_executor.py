@@ -1,7 +1,11 @@
 import logging
 import shlex
 
-from .abstract_executor import AbstractSSHExecutor, JobRefused
+from .abstract_executor import (
+    COMPOSE_OP_EXIT_SHARED_PROJECT,
+    AbstractSSHExecutor,
+    JobRefused,
+)
 from .docker_prune_executor import build_cache_prune
 from .host_build_lock import HostBuildLockMixin
 
@@ -88,6 +92,30 @@ ARCHIVE_ALERT_BY_EXIT = {
         "is usually transient: archive again.",
     ),
 }
+
+
+#: Label of the step that checks, before anything is removed, that no
+#: other directory's containers share the instance's Docker project.
+PROJECT_CHECK_LABEL = "Check the Docker project"
+
+#: Label of the teardown's ``docker compose down``.
+DOWN_LABEL = "Stop and remove containers"
+
+#: Raised when a teardown stopped on a Docker project another directory's
+#: containers share (``COMPOSE_OP_EXIT_SHARED_PROJECT``): a ``down`` would
+#: remove them, and their database and filestore volumes, with this
+#: copy's. The job log names the project and the other directory. The
+#: cron that removes a move's frozen copies does not queue it again while
+#: this alert is active (``cron_clean_frozen_move_sources``).
+SHARED_PROJECT_ALERT_CODE = "instance_compose_project_shared"
+SHARED_PROJECT_ALERT_MESSAGE = (
+    "The Docker project of %(name)s on %(host)s also has containers "
+    "started from another directory: removing its containers would have "
+    "removed those too, with their volumes. Its containers, volumes and "
+    "directory were left as they were; the job log names the project and "
+    "the other directory. Rename one of the instances, or remove the "
+    "other's containers by hand, then try again."
+)
 
 
 class BackupPrefixRefused(JobRefused):
@@ -333,22 +361,41 @@ class DeleteInstanceExecutor(HostBuildLockMixin, AbstractSSHExecutor):
     def _teardown_commands(self, inst):
         """Return the teardown of the instance's copy on this job's host.
 
-        Backups and addon steps first when this run ends the instance's
-        life (``_owns_instance_lifecycle``), then the containers, the log
+        The check of the Docker project first, then backups and addon
+        steps when this run ends the instance's life
+        (``_owns_instance_lifecycle``), then the containers, the log
         rotation and the directory.
 
         :param inst: the ``cloud.instance``, which exists
         :return: the commands, as ``get_commands`` returns them
         """
         d = self._inst_dir(inst)
+        # Only a Docker project another directory's containers share
+        # stops the teardown: the ``down`` would take them with it, and
+        # the ``rm -rf`` after a refused one would remove this directory
+        # with its containers still on the host, which a retry, finding
+        # no directory, would call done. Any other failure of the
+        # ``down`` lets the teardown go on, as it always did.
+        shared = {"stop_on": (COMPOSE_OP_EXIT_SHARED_PROJECT,)}
         return [
+            # 0. Before the archive and the purge, which cannot be undone:
+            #    refused only at the ``down``, the delete had emptied the
+            #    backups of an instance it then left running.
+            (
+                PROJECT_CHECK_LABEL,
+                self.run_script("compose_op.sh", [d, "check-project"]),
+                shared,
+            ),
             *self._archive_step(inst, d),
             *self._purge_step(inst, d),
             *self._addon_teardown_steps(inst, d),
-            # 1. Shut down containers (the script skips a missing dir)
+            # 1. Shut down containers (the script skips a missing dir,
+            #    and one whose compose cannot be read that has none).
+            #    Checks the project again: containers may have come since.
             (
-                "Stop and remove containers",
+                DOWN_LABEL,
                 self.run_script("compose_op.sh", [d, "down"]),
+                shared,
             ),
             # 2. Drop the host's logrotate config for this instance (a
             #    leftover would point at a path that no longer exists
@@ -399,15 +446,48 @@ class DeleteInstanceExecutor(HostBuildLockMixin, AbstractSSHExecutor):
     def _purge_alert_targets(self):
         """Alert codes this executor owns, for raising and resolving.
 
-        Both families are cleared on any clean run: an instance that
-        failed to archive and is later deleted (or the reverse) should
-        not keep the older complaint lit.
+        All are cleared on any clean run: an instance that failed to
+        archive and is later deleted (or the reverse), or whose Docker
+        project another directory shared until then, should not keep the
+        older complaint lit.
         """
         return [
             code
             for table in (PURGE_ALERT_BY_EXIT, ARCHIVE_ALERT_BY_EXIT)
             for code, _msg in table.values()
-        ]
+        ] + [SHARED_PROJECT_ALERT_CODE]
+
+    def _alert_on_shared_project(self, results, inst):
+        """Raise ``SHARED_PROJECT_ALERT_CODE`` when a step stopped on it.
+
+        The check before anything is removed, or the ``down`` itself,
+        exited ``COMPOSE_OP_EXIT_SHARED_PROJECT``: the teardown stopped
+        there, and nothing but a person can untangle the two instances.
+        For every teardown, the move cleanups' included: their copy is
+        left on the host as the delete's is.
+
+        :param dict results: what the steps answered
+        :param inst: the ``cloud.instance`` the teardown is about
+        :return: whether the alert was raised
+        :rtype: bool
+        """
+        if COMPOSE_OP_EXIT_SHARED_PROJECT not in (
+            self._step_exit_status(results, PROJECT_CHECK_LABEL),
+            self._step_exit_status(results, DOWN_LABEL),
+        ):
+            return False
+        host = self._host()
+        self.env["cloud.alert"].sudo().raise_alert(
+            SHARED_PROJECT_ALERT_CODE,
+            SHARED_PROJECT_ALERT_MESSAGE % {
+                "name": inst.name, "host": host.name,
+            },
+            level="warning",
+            host=host,
+            instance=inst,
+            job=self.job,
+        )
+        return True
 
     async def on_success(self, results):
         inst = self._inst()
@@ -493,9 +573,12 @@ class DeleteInstanceExecutor(HostBuildLockMixin, AbstractSSHExecutor):
         destination of a rolled-back move — moved nothing, and its record
         is the live instance's, which must not be marked in error for it.
         Its ``parse_results`` never fails, but it reaches this hook all
-        the same: cancelled during its teardown, and through ``on_abort``
-        — it gave up because the cutover already completed, or its
-        ``on_success`` raised — while the instance is in 'deleting'.
+        the same: stopped on a Docker project another directory shares,
+        cancelled during its teardown, and through ``on_abort`` — it gave
+        up because the cutover already completed, or its ``on_success``
+        raised — while the instance is in 'deleting'. The alert of a
+        shared Docker project goes up for every teardown
+        (``_alert_on_shared_project``).
 
         :param dict results: what the steps answered
         :param list errors: why the run failed
@@ -503,6 +586,8 @@ class DeleteInstanceExecutor(HostBuildLockMixin, AbstractSSHExecutor):
         for err in errors:
             self._sys(f"✗ {err}")
         inst = self._inst()
+        if inst:
+            self._alert_on_shared_project(results, inst)
         if inst and self._owns_instance_lifecycle:
             self._alert_on_purge_failure(results, inst)
             inst.write({"status": "error"})
