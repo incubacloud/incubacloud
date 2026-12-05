@@ -173,7 +173,8 @@ included, the passphrase of the destination it backs up to: its chain goes
 on, its `backup.env` does not change and nothing needs a rebuild. The
 instances that existed before keep their destination's, so the passphrase
 saved from it still reads their backups; only the ones created afterwards
-have one of their own.
+have one of their own. A backup configuration without a passphrase is no
+longer written to a server: `backup.env` refuses it with a message.
 
 ### Security
 

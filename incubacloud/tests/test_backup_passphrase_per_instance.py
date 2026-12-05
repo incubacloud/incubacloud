@@ -11,7 +11,7 @@ copy gets new ones before its first job.
 """
 import importlib.util
 
-from odoo.exceptions import AccessError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests.common import TransactionCase, new_test_user, tagged
 from odoo.tools import SQL
 from odoo.tools.misc import file_path
@@ -117,6 +117,21 @@ class TestEachInstanceHasItsOwn(_PassphraseCase):
                 self.assertEqual(
                     inst._render_copier_answers()["backup_passphrase"], phrase,
                 )
+
+    def test_an_instance_that_backs_up_without_one_is_not_written_an_empty_one(self):
+        """backup.env refuses to name an empty PASSPHRASE; without copies it is None."""
+        backed = self._instance("ppempty", backend=self.backend)
+        _clear(self.env, backed)
+        with self.assertRaises(UserError) as caught:
+            backed._backup_env_content()
+        self.assertIn("ppempty", str(caught.exception))
+        # The same instance, given one, is written as before.
+        backed.sudo().backup_passphrase = "a-passphrase-of-its-own-1"
+        self.assertIn("PASSPHRASE=a-passphrase-of-its-own-1\n", backed._backup_env_content())
+        # Without copies there is no file to write and nothing to refuse.
+        plain = self._instance("ppnone")
+        _clear(self.env, plain)
+        self.assertIsNone(plain._backup_env_content())
 
     def test_a_copy_of_the_record_does_not_carry_it(self):
         """A clone, a staging made from production: a new record, a new one."""
