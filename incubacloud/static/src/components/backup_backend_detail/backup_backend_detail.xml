@@ -558,18 +558,16 @@
                                 </div>
                             </div>
 
-                            <!-- The key that reaches the bucket, and the
-                                 passphrase the backups are encrypted with -->
-                            <section class="ic-set-block" aria-labelledby="bbd-g-access">
+                            <!-- The key that reaches the bucket. Each
+                                 instance encrypts its backups with a
+                                 passphrase of its own, which the panel
+                                 generates and nobody reads here. -->
+                            <section t-if="!isSftp" class="ic-set-block" aria-labelledby="bbd-g-access">
                                 <div class="ic-set-block__head">
-                                    <h3 class="ic-set-block__title" id="bbd-g-access">
-                                        <t t-if="isSftp">Encryption</t>
-                                        <t t-else="">Access and encryption</t>
-                                    </h3>
+                                    <h3 class="ic-set-block__title" id="bbd-g-access">Access</h3>
                                 </div>
                                 <div class="ic-set-block__body">
                                     <div class="ic-rgrid">
-                                        <t t-if="!isSftp">
                                         <div class="rl-frow ic-w-m">
                                             <label for="bbd-access_key">Access key ID</label>
                                             <input
@@ -586,17 +584,6 @@
                     value="state.form.s3_secret_access_key"
                     hasValue="state.has_s3_secret_access_key"
                     onChange="(val) => this.onPasswordChange('s3_secret_access_key', val)"
-                  />
-                                        </div>
-                                        </t>
-                                        <div class="rl-frow ic-w-m">
-                                            <label for="bbd-passphrase" id="bbd-passphrase-label">Passphrase</label>
-                                            <PasswordInput
-                    id="'bbd-passphrase'"
-                    value="state.form.passphrase"
-                    autoGenerate="true"
-                    hasValue="state.has_passphrase"
-                    onChange="(val) => this.onPasswordChange('passphrase', val)"
                   />
                                         </div>
                                     </div>

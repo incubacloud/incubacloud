@@ -56,8 +56,8 @@ for you instead of you bringing your own), the bucket lives on **Cloudflare R2
 in the European Union** — the endpoint is `eu.r2.cloudflarestorage.com`, and the
 data does not leave that jurisdiction.
 
-Backups are encrypted with your passphrase before they leave the host, so the
-storage provider holds ciphertext only. See [Backups](../backups/index.md).
+Backups are encrypted with a passphrase of each instance's own before they
+leave the host, so the storage provider holds ciphertext only. See [Backups](../backups/index.md).
 
 If you bring your own destination, backups live wherever it lives and this
 does not apply.

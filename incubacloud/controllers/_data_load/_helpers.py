@@ -55,8 +55,9 @@ _SECRET_FIELDS = {
     'cloud.instance': {
         'odoo_admin_password', 'postgres_password', 'smtp_relay_password',
     },
+    # Never a backup passphrase: each instance's is the panel's alone.
     'cloud.backup.backend': {
-        's3_secret_access_key', 'passphrase',
+        's3_secret_access_key',
     },
     'res.users': {
         'cloud_telegram_bot_token', 'cloud_webhook_secret',

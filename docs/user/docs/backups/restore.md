@@ -182,9 +182,13 @@ For in-place restore:
 ## Troubleshooting
 
 ??? note "Restore failed: passphrase mismatch"
-    The backup was encrypted with a different passphrase than the one currently
-    configured on the destination. Check `Destination detail → Passphrase`. If you've
-    rotated passphrases, you need the original to read older backups.
+    The backups in the instance's path were encrypted with a passphrase other
+    than the instance's: an import that could not take its server's (the import
+    said so), or a panel whose database was restored without its encryption key.
+    The passphrase they were made with is the `PASSPHRASE` line of the
+    `.docker/backup.env` the server had: an administrator of the panel writes it
+    back on the instance from Odoo's shell. On IncubaCloud SaaS a tenant has no
+    shell: write to us and we do it.
 
 ??? note "The restore of an archive from elsewhere fails while loading it"
     Check the archive's layout first: `dump.sql`, in plain SQL, at the top of

@@ -1240,7 +1240,7 @@ class CloudSettings(models.Model):
                 "The panel's encryption key is missing or invalid (the "
                 "error above says where it was looked for). Any write to "
                 "cloud.host.password, cloud.instance.*_password, "
-                "cloud.backup.backend.passphrase, cloud.settings.github_pat "
+                "cloud.instance.backup_passphrase, cloud.settings.github_pat "
                 "and similar fields will raise. Set INCUBACLOUD_SECRET_KEY, "
                 "INCUBACLOUD_SECRET_KEY_FILE, or secret_key_file or "
                 "secret_key in odoo.conf's [incubacloud] section before "

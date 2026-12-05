@@ -407,10 +407,10 @@ class BackupListExecutor(AbstractSSHExecutor):
         size is decorative metadata that defaults to 0 if unavailable.
         """
         inst = self._inst()
-        # ``s3_secret_access_key``/``passphrase`` are EncryptedChar fields
+        # ``s3_secret_access_key`` is an EncryptedChar field
         # restricted to ``group_cloud_manager``. The executor runs as
         # the queue worker (already privileged for SSH), so ``sudo()``
-        # is needed to read them. The decrypted secret is passed into
+        # is needed to read it. The decrypted secret is passed into
         # boto3.client() and never logged.
         backend = inst.effective_backup_backend.sudo()
         if not backend or backend.backend_type != 's3':

@@ -355,3 +355,4 @@ from . import test_terminal_labels
 from . import test_hidden_jobs_wait_for_instance
 from . import test_db_host_label
 from . import test_compose_project_check
+from . import test_backup_passphrase_per_instance

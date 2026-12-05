@@ -14,25 +14,10 @@ class TestCloudBackupBackendPassphrase(TransactionCase):
     def _create(self, **kw):
         return self.Backend.create({"name": "Test Backend", "backend_type": "s3"} | kw)
 
-    def test_create_auto_generates_passphrase(self):
+    def test_create_generates_no_passphrase(self):
+        """Each instance encrypts with its own (``backup_passphrase``)."""
         b = self._create(s3_bucket="my-bucket")
-        self.assertTrue(b.passphrase)
-        self.assertGreater(len(b.passphrase), 8)
-
-    def test_create_explicit_passphrase_preserved(self):
-        b = self._create(s3_bucket="my-bucket", passphrase="explicit-pass")
-        self.assertEqual(b.passphrase, "explicit-pass")
-
-    def test_write_empty_passphrase_keeps_existing(self):
-        b = self._create(s3_bucket="my-bucket")
-        original = b.passphrase
-        b.write({"passphrase": ""})
-        self.assertEqual(b.passphrase, original)
-
-    def test_write_new_passphrase_updates(self):
-        b = self._create(s3_bucket="my-bucket")
-        b.write({"passphrase": "new-passphrase"})
-        self.assertEqual(b.passphrase, "new-passphrase")
+        self.assertFalse(b.sudo().passphrase)
 
     def test_write_empty_secret_key_keeps_existing(self):
         b = self._create(
