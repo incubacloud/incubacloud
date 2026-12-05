@@ -225,7 +225,14 @@ export const SyncMixin = (Base) =>
       return false;
     }
 
-    async applySyncActions() {
+    /**
+     * Apply the ticked actions of the Sync dialog.
+     *
+     * @param {{saveAnyway: boolean}|Event} [options] ``saveAnyway`` sends
+     *   ``save_anyway`` (from the refusal's Save anyway); a click passes its
+     *   event, which says nothing of it
+     */
+    async applySyncActions(options) {
       const modal = this.state.syncModal;
       if (!modal || modal.applying) return;
       modal.applying = true;
@@ -247,15 +254,16 @@ export const SyncMixin = (Base) =>
             ),
           };
         }
-        const result = await rpc("/cloud/apply_sync", {
-          instance_id: this.props.instance_id,
-          actions: payload,
-        });
+        const params = {instance_id: this.props.instance_id, actions: payload};
+        if (options?.saveAnyway === true) {
+          params.save_anyway = true;
+        }
+        const result = await rpc("/cloud/apply_sync", params);
         if (!result.ok && result.coverage) {
           // The lines would leave out installed modules: the dialog says
-          // which, and Read again tries the same Sync once more.
+          // which, and Read again (or Save anyway) tries the same Sync once more.
           modal.applying = false;
-          this.showCoverageRefusal(result, () => this.applySyncActions());
+          this.showCoverageRefusal(result, (opts) => this.applySyncActions(opts));
           return;
         }
         if (!result.ok) {

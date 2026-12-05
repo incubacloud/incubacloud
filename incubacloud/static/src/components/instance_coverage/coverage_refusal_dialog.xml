@@ -2,7 +2,7 @@
 <templates xml:space="preserve">
 
     <t t-name="incubacloud.CoverageRefusalDialog">
-        <IcModal title="dialogTitle" boxClass="'ic-sync-box ic-cov-box'" onClose="props.onClose" closeOnOverlay="!state.reading">
+        <IcModal title="dialogTitle" boxClass="'ic-sync-box ic-cov-box'" onClose="props.onClose" closeOnOverlay="!busy">
             <div data-coverage-refusal="">
                 <h3 class="ic-confirm-title">Installed modules left out</h3>
                 <p class="ic-cov-message" role="alert" t-esc="props.refusal.error"/>
@@ -19,10 +19,24 @@
                 <p class="ic-cov-note ic-cov-unread" t-if="unread.length" t-esc="unreadText"/>
                 <p class="ic-cov-note" t-if="blockedText" t-esc="blockedText"/>
                 <p class="ic-cov-note ic-cov-error" role="alert" t-if="state.error" t-esc="state.error"/>
-                <div class="ic-confirm-actions ic-cov-actions">
-                    <button type="button" class="ic-confirm-btn-cancel ic-cov-cancel" t-on-click="props.onClose" t-att-disabled="state.reading">Cancel</button>
-                    <button type="button" class="ic-confirm-btn-cancel ic-cov-fit" t-if="canFit" t-on-click="props.onFit" t-att-disabled="state.reading">Fit to installed</button>
-                    <button type="button" class="ic-confirm-btn-ok ic-cov-reread" t-on-click="readAgain" t-att-disabled="state.reading or blockedText">
+                <t t-if="state.confirmAnyway">
+                    <div class="ic-cov-anyway-confirm">
+                        <p class="ic-cov-anyway-title">Save anyway?</p>
+                        <p class="ic-cov-anyway-text">No repository will serve the modules above. They stay installed, and the next rebuild of this instance will fail until you uninstall them in Odoo or serve them again. The audit log records who saved anyway.</p>
+                    </div>
+                    <div class="ic-confirm-actions ic-cov-actions">
+                        <button type="button" class="ic-confirm-btn-cancel ic-cov-anyway-back" t-on-click="backFromSaveAnyway" t-att-disabled="state.savingAnyway">Back</button>
+                        <button type="button" class="ic-confirm-btn-ok danger ic-cov-anyway-ok" t-on-click="saveAnyway" t-att-disabled="state.savingAnyway">
+                            <t t-if="state.savingAnyway"><i class="fa fa-spinner fa-spin"/> Saving…</t>
+                            <t t-else="">Save anyway</t>
+                        </button>
+                    </div>
+                </t>
+                <div class="ic-confirm-actions ic-cov-actions" t-else="">
+                    <button type="button" class="ic-confirm-btn-cancel ic-cov-cancel" t-on-click="props.onClose" t-att-disabled="busy">Cancel</button>
+                    <button type="button" class="ic-confirm-btn-cancel ic-cov-anyway" t-if="canSaveAnyway" t-on-click="askSaveAnyway" t-att-disabled="busy">Save anyway</button>
+                    <button type="button" class="ic-confirm-btn-cancel ic-cov-fit" t-if="canFit" t-on-click="props.onFit" t-att-disabled="busy">Fit to installed</button>
+                    <button type="button" class="ic-confirm-btn-ok ic-cov-reread" t-on-click="readAgain" t-att-disabled="busy or blockedText">
                         <t t-if="state.reading"><i class="fa fa-spinner fa-spin"/> Reading…</t>
                         <t t-else="">Read again</t>
                     </button>

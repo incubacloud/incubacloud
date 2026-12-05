@@ -568,12 +568,18 @@ class CrudMixin:
         return {'ok': True, 'diff': diff}
 
     @http.route(['/cloud/apply_sync'], type='json', auth='user')
-    def cloud_apply_sync(self, instance_id, actions):
-        """Apply user-selected sync actions between instance and project."""
+    def cloud_apply_sync(self, instance_id, actions, save_anyway=False):
+        """Apply user-selected sync actions between instance and project.
+
+        *save_anyway* applies lines that leave out installed modules, as
+        ``/cloud/save_instance`` takes it.
+        """
         # Consultant+ only: ``apply_sync`` mutates the instance's
         # ``pip_dependencies`` and ``repo_ids`` (same blast radius as
         # ``cloud_save_instance``), so the gate must match.
         self._sec()._check_cloud_group('group_cloud_consultant')
+        if save_anyway:
+            self._sec()._check_can_save_anyway()
         try:
             instance_id = int(instance_id)
         except (TypeError, ValueError):
@@ -583,15 +589,31 @@ class CrudMixin:
             return {'ok': False, 'error': _('Instance or project not found')}
         inst.check_access('write')
         try:
-            apply_sync(inst, actions)
+            left_out = apply_sync(inst, actions, accept_uncovered=bool(save_anyway))
         except InstalledModulesLeftOut as exc:
-            return {
-                'ok': False, 'error': exc.args[0], 'coverage': exc.coverage,
-            }
+            return self._coverage_refusal(exc)
         except Exception:
             _logger.exception("apply_sync failed for instance %s", instance_id)
             return {'ok': False, 'error': _('An internal error occurred. Check server logs.')}
+        if left_out:
+            inst._audit_saved_anyway(left_out)
         return {'ok': True}
+
+    def _coverage_refusal(self, exc):
+        """Return the answer of a save the protection of installed modules refused.
+
+        With ``can_save_anyway`` when the user may save past it
+        (``cloud.security.mixin._can_save_anyway``): the dialog then offers
+        Save anyway, which sends the same save again with ``save_anyway``.
+        An agent is never offered it.
+
+        :param InstalledModulesLeftOut exc: the refusal
+        :rtype: dict
+        """
+        answer = {'ok': False, 'error': exc.args[0], 'coverage': exc.coverage}
+        if self._sec()._can_save_anyway():
+            answer['can_save_anyway'] = True
+        return answer
 
     @http.route(['/cloud/get_job_brief'], type='json', auth='user')
     def cloud_get_job_brief(self, job_id):
@@ -2979,8 +3001,13 @@ class CrudMixin:
     }
 
     @http.route(['/cloud/save_instance'], type='json', auth='user')
-    def cloud_save_instance(self, instance_id, vals):
+    def cloud_save_instance(self, instance_id, vals, save_anyway=False):
         self._sec()._check_cloud_group('group_cloud_consultant')
+        # Save anyway: the repositories are saved though they leave out
+        # installed modules, and the audit log says so. From Project
+        # Manager up, in the panel alone (5-dec-2026).
+        if save_anyway:
+            self._sec()._check_can_save_anyway()
         inst = request.env['cloud.instance'].browse(instance_id)
         if not inst.exists():
             return {'ok': False, 'error': _('Instance not found')}
@@ -3017,20 +3044,19 @@ class CrudMixin:
         # again in their states in between (COVERAGE_CHECKED). A
         # repository renamed is read within the Git budget the check of
         # conflicts then spends.
+        left_out = None
         if repos is not None:
             git_budget = GitReadBudget(
                 request.env, seconds=ADDON_CHECK_SECONDS,
             )
             try:
-                inst._check_installed_coverage(
+                left_out = inst._check_installed_coverage(
                     inst._coverage_lines_from_form(repos),
                     git_budget=git_budget,
+                    accept_uncovered=bool(save_anyway),
                 )
             except InstalledModulesLeftOut as exc:
-                return {
-                    'ok': False, 'error': exc.args[0],
-                    'coverage': exc.coverage,
-                }
+                return self._coverage_refusal(exc)
         # Track whether host_id is changing (auto-domain may fire in write)
         host_changed = 'host_id' in safe and safe['host_id'] != (
             inst.host_id.id if inst.host_id else None
@@ -3128,6 +3154,8 @@ class CrudMixin:
         # What the pill "Changes not deployed" shows, as it is after this
         # save: the form lights it without a reload.
         inst.invalidate_recordset(['config_dirty'])
+        if left_out:
+            inst._audit_saved_anyway(left_out)
         answer = {'ok': True, 'config_dirty': inst.config_dirty}
         warning = git_budget and git_budget.addons_warning()
         if warning:

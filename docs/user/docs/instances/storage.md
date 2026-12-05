@@ -97,6 +97,11 @@ of those installed out. When the panel
 cannot read the repository that replaces another, a private one it has no
 access to for instance, name the modules in its line.
 
+In the panel, from Project Manager up, the refusal also offers **Save anyway**
+for an instance that cannot be read again: it asks once more, saves the lines
+and records in the audit log who saved, the instance, the modules left out and
+the reading it went by.
+
 An agent that tries it with `update_instance` gets the same message and a
 `coverage` field with the modules, the age of the reading and whether the
 instance can be read again. Agents cannot save past it.

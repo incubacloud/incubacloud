@@ -71,6 +71,15 @@ Storage card of an instance's Overview reads these readings.
   with all its modules, a rebuild and a new reading first, or naming it.
   The answer carries them in `coverage`. The Resolve flow of an addon
   conflict keeps each addon in the repository picked and is not checked.
+- **Save anyway.** From Project Manager up, the refusal also offers Save
+  anyway (`can_save_anyway` in the answer), for an instance stopped or
+  broken that cannot be read again: the dialog asks a second time, then
+  `/cloud/save_instance` or `/cloud/apply_sync` with `save_anyway` write
+  the lines and an audit row, `Save anyway`, with the user, the instance,
+  the modules left out and the reading the check went by. The server
+  checks the role again, and refuses it to an agent (the MCP or the
+  assistant) whatever the role behind it: their refusal does not offer it
+  and no tool takes it.
 - `/cloud/get_instance_storage` names, in `uncovered_modules`, the
   installed modules no line serves now.
 - **Fit to installed.** `/cloud/get_fit_to_installed`, from Consultant
