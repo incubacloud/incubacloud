@@ -17,7 +17,10 @@ nobody types it or reads it in the panel.
 The update adds two encrypted columns to the instances, `backup_passphrase`
 and `backup_prev_passphrase`, and gives every instance, archived ones
 included, the passphrase of the destination it backs up to: its chain goes
-on, its `backup.env` does not change and nothing needs a rebuild.
+on, its `backup.env` does not change and nothing needs a rebuild. The
+instances that existed before keep their destination's, so the passphrase
+saved from it still reads their backups; only the ones created afterwards
+have one of their own.
 
 ### Security
 

@@ -114,7 +114,10 @@ choose it in **Settings → General → Default backup destination**.
 Either way, each instance encrypts its backups with a **passphrase** of its
 own, which the panel generates and never shows: there is nothing to type.
 Without it nobody can read them; [Encryption](../backups/index.md#encryption)
-says where it is kept and how to read the backups without the panel.
+says where it is kept and how to read the backups without the panel. Instances
+that existed before the update keep their destination's passphrase, so the
+copy you saved still reads their backups; the ones created afterwards have a
+passphrase of their own.
 
 ## 4. Create the project
 
