@@ -470,16 +470,20 @@ class FullSetupExecutor(
                 "Remove the direct list for Traefik",
                 f"rm -f {DIRECT_DYNAMIC_FILE}",
             )]
-            # A host never hardened has no firewall of ours to clear:
-            # no ruleset and, on a minimal image, no ``nft``.
-            if host.hardened:
-                direct_steps.append((
-                    "Clear the direct path",
-                    self.run_script(
-                        "direct_allowlist.sh",
-                        ["clear", str(host.direct_port_shipped)],
-                    ),
-                ))
+            # A host never hardened has a firewall of ours to clear only
+            # when it was set up by hand with the direct set (Cloud1, the
+            # metrics central): ``clear-if-present`` leaves one without
+            # the set, the ruleset or, on a minimal image, ``nft`` alone.
+            direct_steps.append((
+                "Clear the direct path",
+                self.run_script(
+                    "direct_allowlist.sh",
+                    [
+                        "clear" if host.hardened else "clear-if-present",
+                        str(host.direct_port_shipped),
+                    ],
+                ),
+            ))
         else:
             direct_steps = []
         install_opts = {"detached": True}

@@ -282,3 +282,75 @@ live_rules() {
     [ "$status" -ne 0 ]
     [[ "$output" != *"IC_DIRECT_SKIPPED"* ]]
 }
+
+# clear-if-present: the Full Setup's operation when the port is removed from
+# a host that was never hardened. The firewall of such a host may hold the
+# direct rules (one set up by hand); without the set there is nothing to do.
+
+@test "clear-if-present without the set, nft or the ruleset touches nothing" {
+    current_conf
+    cp "$IC_NFT_CONF" "$TMP/before"
+    run bash "$SCRIPT" clear-if-present 9443
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"IC_DIRECT_SKIPPED"* ]]
+    [[ "$output" != *"IC_DIRECT_CLEARED"* ]]
+    [ ! -e "$APPLIED" ] && [ ! -e "$CHECKED" ]
+    cmp -s "$TMP/before" "$IC_NFT_CONF"
+    rm -f "$IC_NFT_CONF"
+    STUB_NO_NFT=1 run bash "$SCRIPT" clear-if-present 9443
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"IC_DIRECT_SKIPPED"* ]]
+    [ ! -e "$IC_NFT_CONF" ] && [ ! -e "$APPLIED" ]
+}
+
+@test "clear-if-present with the set live removes the set and the rules as clear does" {
+    current_conf
+    bash "$SCRIPT" set 9443 10.0.0.0/8
+    rm -f "$APPLIED"
+    export STUB_LIVE_SET=0 STUB_LIVE_METER=0 STUB_FORWARD="$(live_rules 9443)"
+    run bash "$SCRIPT" clear-if-present 9443
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"IC_DIRECT_CLEARED"* ]]
+    [[ "$output" != *"IC_DIRECT_SKIPPED"* ]]
+    [ "$(grep -c 'ic_direct\|ic-direct' "$IC_NFT_CONF" || true)" -eq 0 ]
+    grep -q '^delete rule inet filter forward handle 12$' "$APPLIED"
+    grep -q '^delete set inet filter ic_direct_conn4$' "$APPLIED"
+    grep -q '^delete set inet filter ic_direct_v4$' "$APPLIED"
+}
+
+@test "clear-if-present with the set only in the ruleset file clears it too" {
+    current_conf
+    bash "$SCRIPT" set 9443 10.0.0.0/8
+    rm -f "$APPLIED"
+    run bash "$SCRIPT" clear-if-present 9443
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"IC_DIRECT_CLEARED"* ]]
+    [ "$(grep -c 'ic_direct\|ic-direct' "$IC_NFT_CONF" || true)" -eq 0 ]
+}
+
+@test "clear-if-present fails, not skips, when the set is there and cannot be cleared" {
+    current_conf
+    bash "$SCRIPT" set 9443 10.0.0.0/8
+    rm -f "$APPLIED"
+    export STUB_LIVE_SET=0
+    STUB_CHECK_STATUS=1 run bash "$SCRIPT" clear-if-present 9443
+    [ "$status" -ne 0 ]
+    [[ "$output" != *"IC_DIRECT_SKIPPED"* ]]
+    [ ! -e "$APPLIED" ]
+    STUB_APPLY_STATUS=1 run bash "$SCRIPT" clear-if-present 9443
+    [ "$status" -ne 0 ]
+    [[ "$output" != *"IC_DIRECT_CLEARED"* ]]
+    rm -f "$IC_NFT_CONF"
+    run bash "$SCRIPT" clear-if-present 9443
+    [ "$status" -ne 0 ]
+    [[ "$output" != *"IC_DIRECT_SKIPPED"* ]]
+}
+
+@test "clear-if-present checks its port and arguments before anything else" {
+    run bash "$SCRIPT" clear-if-present 80
+    [ "$status" -ne 0 ]
+    [[ "$output" != *"IC_DIRECT_SKIPPED"* ]]
+    run bash "$SCRIPT" clear-if-present 9443 '1.2.3.4;flush ruleset'
+    [ "$status" -ne 0 ]
+    [[ "$output" != *"IC_DIRECT_SKIPPED"* ]]
+}
