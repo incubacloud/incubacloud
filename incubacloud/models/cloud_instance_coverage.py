@@ -15,7 +15,7 @@ here are its three callers and what the panel answers:
    see the states in between of a save that writes line by line.
 
 Superuser writes are not checked, as ``_check_url_unchanged`` does not
-check them: the platform changes the lines of the tenants' panels in its
+check them: the platform changes the lines of the panels it runs in its
 deploys, which the QA covers, not a refusal halfway through a cron. The
 mark of a caller that checked the set is the server's own, a context
 variable no call can set: a key in the context, which a client of the RPC
