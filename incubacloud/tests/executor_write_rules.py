@@ -107,6 +107,8 @@ HOOK_HELPERS = {
                              "which the job's rollback must not take back",
     "_forget_received": "clears what an earlier check of an upload door "
                         "recorded, and says why",
+    "_requeue_after_drop": "queues another reading in place of one a "
+                           "restore made stale",
 }
 
 #: Calls named like a write that do not touch the database, keyed by
