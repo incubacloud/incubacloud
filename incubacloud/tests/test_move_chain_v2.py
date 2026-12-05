@@ -944,6 +944,26 @@ class TestTheOldCopyIsFrozen(_MoveCase):
         asyncio.run(self._executor(retry).on_success({}))
         self.assertEqual(alert.state, "dismissed")
 
+    def test_the_cron_forgets_a_copy_on_a_retired_host_whose_alert_is_active(self):
+        """The alert makes the cron wait for a person to untangle the
+        projects, but a host that is gone will never run the cleanup:
+        the copy is forgotten as on any other retired host."""
+        self._frozen()
+        self.env["cloud.alert"].sudo().raise_alert(
+            SHARED_PROJECT_ALERT_CODE, "shared", level="warning",
+            host=self.source, instance=self.inst,
+        )
+        self.source.active = False
+        self.assertEqual(
+            self.env["cloud.instance"].cron_clean_frozen_move_sources(), 0,
+        )
+        self.assertFalse(self._cleanup_jobs())
+        self.assertFalse(self.inst.move_frozen_source_host_id)
+        self.assertTrue(self.env["cloud.audit.log"].search([
+            ("action", "=", "Frozen copy forgotten"),
+            ("instance_id", "=", self.inst.id),
+        ]))
+
     def test_the_cleanup_removes_an_archived_instances_copy(self):
         self._frozen()
         self.inst.write({"active": False, "removal_finalized": True})

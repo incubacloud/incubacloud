@@ -34,7 +34,17 @@ whose languages disagreed, with all its values, to check by hand.
   deploy or a move that stopped while it was written, is taken down by
   the labels of the containers started from it, or found with nothing
   to take down: its delete and the cleanup of a rolled-back move end
-  instead of failing on it.
+  instead of failing on it. When such a directory has no container left
+  either, the volumes of the project its `.env` names (the database, the
+  filestore) are removed with it, after the same check, so a new
+  instance of the same folder and name does not take them up with the
+  old data; the check of the project reads that name too. A frozen copy
+  on a server that was archived or retired is forgotten even while the
+  alert of its shared project is active, as on any other such server.
+  The alert's message says to dismiss it and try again once the
+  collision is sorted out, and the "rollback cleanup failed" alert of a
+  move closes when a later rollback cleanup of that same target ends
+  well (it is now one alert per target).
 - Delete Instance works on a server whose operator's uid is not 1000, as
   on Vultr or OVH, whose images bring their own user 1000. The instance's
   `logs/` belongs to the Odoo container's uid, 1000, and the removal of the

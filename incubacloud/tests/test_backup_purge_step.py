@@ -542,6 +542,8 @@ class TestTheMoveCleanupsAndTheDown(_PurgeBase):
                         ("state", "=", "active"),
                     ])
                     self.assertEqual(alert.host_id, self.host)
+                    # What to do once the collision is sorted out.
+                    self.assertIn("dismiss this alert and try again", alert.message)
                     # The live instance is not marked for its copy.
                     self.assertEqual(self.instance.state, "deployed")
                     self.assertNotEqual(self.instance.status, "error")
