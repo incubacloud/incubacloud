@@ -2,7 +2,6 @@ import {Component, onMounted, onWillStart, useState} from "@odoo/owl";
 import {rpc} from "@web/core/network/rpc";
 import {loadBundle} from "@web/core/assets";
 import {_t} from "@web/core/l10n/translation";
-import {agoText} from "../../utils/dates";
 import {useSafePoll} from "../../utils/use_safe_poll";
 import {formatBytes} from "../metrics/formatters";
 import {TimeSeriesChart} from "../metrics/time_series_chart";
@@ -179,7 +178,7 @@ export class InstanceStorageCard extends Component {
 
   /** @returns {string} how long ago the last reading was taken */
   get measuredText() {
-    return measuredText(this.latest.measured_at, this.state.data.read_at, agoText);
+    return measuredText(this.latest.measured_at, this.state.data.read_at);
   }
 
   /** @returns {string} the warning of a reading that is too old, or "" */
