@@ -61,10 +61,14 @@ Storage card of an instance's Overview reads these readings.
   repository are read as the deploy reads them, the last one. Checked by
   `/cloud/save_instance` on the lines it was sent, before it writes any,
   by the project's configuration applied to an instance (`apply_sync`),
-  and by `cloud.instance.repo`'s `write` and `unlink` for a line written
-  alone, except as the superuser. The routes, which checked the whole set,
-  mark their own writes on the server; a key in the context of an RPC
-  call, which any client sends, does not skip the check. A repository replaced by one of another
+  and by `cloud.instance.repo`'s `create`, `write` and `unlink` for a line
+  written alone, except as the superuser: a new line of a repository the
+  instance already has takes its place, so it is checked as a change. The
+  routes, which checked the whole set, mark their own writes on the
+  server; a key in the context of an RPC call, which any client sends,
+  does not skip the check. `/cloud/save_instance` (and `update_instance`
+  through it) refuses one line id sent twice, which the write would keep
+  once and the check read twice. A repository replaced by one of another
   name that lists all its modules is read, within the save's Git budget;
   one that cannot be read refuses the save, saying so. The refusal names
   the modules with their repository and how old the reading is, and the
@@ -72,7 +76,10 @@ Storage card of an instance's Overview reads these readings.
   modules in its line; for a module moved to a repository already listed
   with all its modules, a rebuild and a new reading first, or naming it.
   The answer carries them in `coverage`. The Resolve flow of an addon
-  conflict keeps each addon in the repository picked and is not checked.
+  conflict (`/cloud/resolve_addon_conflict`, and `resolve_conflict` of the
+  MCP) refuses a winner that is not one of the repositories the conflict
+  found holding the addon, and checks the lines it would leave before it
+  writes any; its refusal is final, with no Save anyway.
 - **Save anyway.** From Project Manager up, the refusal also offers Save
   anyway (`can_save_anyway` in the answer), for an instance stopped or
   broken that cannot be read again: the dialog asks a second time, then

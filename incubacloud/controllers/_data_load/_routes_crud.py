@@ -30,6 +30,7 @@ from ...models._repo_requirements import (
     resolved_pip_source,
 )
 from ...models._central_sizing import central_sizing
+from ...models._installed_coverage import coverage_line
 from ...models._odoo_versions import (
     offered_versions,
     picker_facts,
@@ -868,22 +869,55 @@ class CrudMixin:
         if not inst:
             return {'ok': False, 'error': _('No instance linked to this alert')}
 
+        # The winner of an addon is one of the repositories the conflict
+        # found holding it: another would leave the addon in none, and with
+        # it an installed module out with no role and no audit.
+        conflicts = alert.conflict_data or []
+        for conflict in conflicts:
+            winner = resolutions.get(conflict['addon'])
+            if winner and winner not in conflict.get('repos', []):
+                return {'ok': False, 'error': _(
+                    "%(winner)s is not one of the repositories that hold "
+                    "%(addon)s: pick one of %(repos)s.",
+                    winner=winner, addon=conflict['addon'],
+                    repos=', '.join(conflict.get('repos', [])),
+                )}
+
         # For each repo, compute what modules need to be added to its excludes.
-        # Each addon stays in the repository the person picks, which the
-        # conflict found holding it: no installed module is left out, and
-        # the net of the lines, which reads no repository that was there
-        # before, is not asked (R-DBSIZE, 4-dec-2026).
+        new_excludes = {}
+        for repo in inst.repo_ids:
+            alias = _repo_alias(repo.url)
+            existing = {m.strip() for m in (repo.excludes or '').split(',') if m.strip()}
+            for conflict in conflicts:
+                addon = conflict['addon']
+                winner = resolutions.get(addon)
+                # Add to excludes if this repo is a loser and involved in the conflict
+                if winner and alias != winner and alias in conflict.get('repos', []):
+                    existing.add(addon)
+            new_excludes[repo] = ','.join(sorted(existing)) if existing else ''
+
+        # The lines as they would be must still serve the modules installed
+        # in the instance (R-DBSIZE, 4-dec-2026): checked on the whole set
+        # before anything is written, with each addon kept in its winner as
+        # the conflict found it. Resolve is no Save anyway: a refusal is
+        # final here.
+        kept = {
+            conflict['addon']: resolutions[conflict['addon']]
+            for conflict in conflicts
+            if resolutions.get(conflict['addon'])
+        }
+        try:
+            inst._check_conflict_resolution([
+                coverage_line(
+                    repo.url, repo.addons, excludes, repo.branch, repo.id,
+                )
+                for repo, excludes in new_excludes.items()
+            ], kept)
+        except InstalledModulesLeftOut as exc:
+            return {'ok': False, 'error': exc.args[0], 'coverage': exc.coverage}
         with coverage_checked():
-            for repo in inst.repo_ids:
-                alias = _repo_alias(repo.url)
-                existing = {m.strip() for m in (repo.excludes or '').split(',') if m.strip()}
-                for conflict in (alert.conflict_data or []):
-                    addon = conflict['addon']
-                    winner = resolutions.get(addon)
-                    # Add to excludes if this repo is a loser and involved in the conflict
-                    if winner and alias != winner and alias in conflict.get('repos', []):
-                        existing.add(addon)
-                repo.excludes = ','.join(sorted(existing)) if existing else ''
+            for repo, excludes in new_excludes.items():
+                repo.excludes = excludes
 
         alert.write({'state': 'dismissed', 'resolution': 'manual'})
         blocked_job = request.env['cloud.job'].search(
@@ -3053,6 +3087,16 @@ class CrudMixin:
         # conflicts then spends.
         left_out = None
         if repos is not None:
+            # One line sent twice: the write keeps the last and the check
+            # reads both, so a save would be checked on lines it does not
+            # write.
+            repeated = inst._repeated_line_ids(repos)
+            if repeated:
+                return {'ok': False, 'error': _(
+                    "The repository lines %s are sent more than once; "
+                    "send each line once.",
+                    ', '.join(str(line_id) for line_id in repeated),
+                )}
             git_budget = GitReadBudget(
                 request.env, seconds=ADDON_CHECK_SECONDS,
             )

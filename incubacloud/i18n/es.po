@@ -31108,3 +31108,22 @@ msgid "Only a Project Manager or above may save anyway, and only in the panel."
 msgstr ""
 "Solo un Jefe de proyecto o superior puede guardar igualmente, y solo en el "
 "panel."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/_data_load/_routes_crud.py:0
+msgid ""
+"%(winner)s is not one of the repositories that hold %(addon)s: pick one of "
+"%(repos)s."
+msgstr ""
+"%(winner)s no es uno de los repositorios que contienen %(addon)s: elija uno "
+"de %(repos)s."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/_data_load/_routes_crud.py:0
+msgid ""
+"The repository lines %s are sent more than once; send each line once."
+msgstr ""
+"Las líneas de repositorio %s se envían más de una vez; envíe cada línea una "
+"sola vez."
