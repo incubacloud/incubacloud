@@ -458,6 +458,11 @@ msgid "Cloud Audit Log"
 msgstr "Log de auditoría de Cloud"
 
 #. module: incubacloud_mcp
+#: model:ir.model,name:incubacloud_mcp.model_cloud_security_mixin
+msgid "Cloud Security Mixin"
+msgstr "Mixin de seguridad Cloud"
+
+#. module: incubacloud_mcp
 #. odoo-javascript
 #: code:addons/incubacloud_mcp/static/src/connect_agent/connect_agent.xml:0
 msgid "Codex"

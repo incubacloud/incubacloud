@@ -38,6 +38,7 @@ import contextvars
 import time
 from contextlib import contextmanager
 from datetime import timedelta
+from operator import itemgetter
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
@@ -165,7 +166,7 @@ def _ordered(rows):
         ((sequence, line_id, 0) if line_id else (sequence, float("inf"), index), line)
         for index, (sequence, line_id, line) in enumerate(rows)
     ]
-    return [line for _key, line in sorted(keyed, key=lambda pair: pair[0])]
+    return [line for _key, line in sorted(keyed, key=itemgetter(0))]
 
 
 class CloudInstance(models.Model):

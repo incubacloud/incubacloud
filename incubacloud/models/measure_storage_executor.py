@@ -179,7 +179,9 @@ class MeasureStorageExecutor(AbstractSSHExecutor):
         end: the new reading begins after the modules were forgotten, so
         it is dropped only if another restore forgets them again. Called
         from ``on_success`` alone, so it queues on the hook's durable
-        cursor (a hook helper of the executors' write rule).
+        cursor (a hook helper of the executors' write rule), and as part
+        of the reading still running (``bypass_running_check``), as every
+        job chained from a callback is.
 
         Effects: queues a ``measure_storage`` job; a failure to queue is
         logged in the job's log and swallowed.
@@ -190,6 +192,7 @@ class MeasureStorageExecutor(AbstractSSHExecutor):
         try:
             self.env["cloud.job"].sudo().enqueue(
                 inst.host_id.id, inst.id, "measure_storage",
+                bypass_running_check=True,
             )
         except Exception as exc:  # noqa: BLE001 — the cron still reads it tomorrow
             self._sys(f"Could not queue another reading: {exc}")
