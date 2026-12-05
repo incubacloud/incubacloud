@@ -137,6 +137,7 @@ plugins:
             Instances: Instancias
             Logs: Registros
             Memory and resources: Memoria y recursos
+            Storage and repositories: Almacenamiento y repositorios
             Mail relay: Relé de correo
             Hosts: Hosts
             Connect your own VPS: Conectar su propio VPS
