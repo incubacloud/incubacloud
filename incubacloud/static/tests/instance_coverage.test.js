@@ -520,7 +520,7 @@ describe("The page of the instance", () => {
         ctx.props = { instance_id: 7, ...(over.props || {}) };
         ctx.env = { permissions: { can_edit_instance: true }, ...(over.env || {}) };
         ctx.state = {
-            inst: { deployed: true },
+            inst: { deployed: true, protect_installed_modules: true },
             form: { repos: [] },
             coverageRefusal: null,
             fitOpen: false,
@@ -534,8 +534,15 @@ describe("The page of the instance", () => {
     test("Fit to installed is for a deployed instance and whoever can edit it", () => {
         expect(page().canFit).toBe(true);
         expect(page({ env: { permissions: { can_edit_instance: false } } }).canFit).toBe(false);
-        expect(page({ state: { inst: { deployed: false } } }).canFit).toBe(false);
+        expect(page({ state: { inst: { deployed: false, protect_installed_modules: true } } }).canFit).toBe(false);
         expect(page({ props: { instance_id: undefined } }).canFit).toBe(false);
+    });
+
+    test("with the protection of the installed modules off, Fit to installed is not offered", () => {
+        const ctx = page({ state: { inst: { deployed: true, protect_installed_modules: false } } });
+        expect(ctx.canFit).toBe(false);
+        ctx.openFit();
+        expect(ctx.state.fitOpen).toBe(false);
     });
 
     test("without permission openFit does nothing", () => {

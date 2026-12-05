@@ -43,6 +43,9 @@ class TestStorageTools(PanelFixtureMixin, McpUsersMixin, McpHttpMixin, HttpCase)
     def setUp(self):
         """A stakeholder, a consultant and a developer on a project with a reading."""
         super().setUp()
+        # The protection of the installed modules, off by default while
+        # the readings build up (the owner's decision of 5-dec-2026).
+        self.env["cloud.settings"]._get_system().protect_installed_modules = True
         self._resource_here()
         self._panel_fixture()
         self.stakeholder = self._cloud_user(
@@ -226,6 +229,29 @@ class TestStorageTools(PanelFixtureMixin, McpUsersMixin, McpHttpMixin, HttpCase)
         self.assertIn('"left_out"', text)
         self.env.invalidate_all()
         self.assertCountEqual(self.staging.repo_ids.mapped("url"), before)
+
+    def test_with_the_protection_off_nothing_is_fitted_or_refused(self):
+        """Off, as by default: the reading is there, fit=true answers why it
+        is not offered, and update_instance saves what leaves a module out."""
+        self.env["cloud.settings"]._get_system().protect_installed_modules = False
+        payload = self._payload(self._storage(self.consultant_key, fit=True))
+        self.assertNotIn("fit", payload)
+        self.assertIn("off in this panel", payload["fit_error"])
+        self.assertEqual(payload["latest"]["db_bytes"], 5_000)
+        with patch.object(
+            type(self.env["cloud.instance"]), "_check_addon_conflicts", autospec=True
+        ):
+            result = self._call_tool(
+                self.developer_key,
+                "update_instance",
+                {
+                    "instance_id": self.staging.id,
+                    "vals": {"repos": [{"id": self.sale.id, "url": _SALE, "branch": "19.0"}]},
+                },
+            )
+        self.assertFalse(result["isError"], result["content"][-1]["text"][:500])
+        self.env.invalidate_all()
+        self.assertEqual(self.staging.repo_ids.mapped("url"), [_SALE])
 
     def test_a_line_sent_twice_is_refused_by_update_instance(self):
         """Two lines with one id would be written as the last, though the

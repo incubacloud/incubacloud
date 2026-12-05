@@ -30936,3 +30936,44 @@ msgid ""
 msgstr ""
 "Las líneas de repositorio %s se envían más de una vez; envíe cada línea una "
 "sola vez."
+
+#. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_settings__protect_installed_modules
+msgid "Protect the installed modules"
+msgstr "Proteger los módulos instalados"
+
+#. module: incubacloud
+#: model:ir.model.fields,help:incubacloud.field_cloud_settings__protect_installed_modules
+msgid ""
+"Refuse a change of an instance's repositories that leaves out modules "
+"installed in it, from the latest reading of its storage, and offer Fit to "
+"installed. Off: the readings are taken and shown, and nothing is refused."
+msgstr ""
+"Rechazar un cambio de los repositorios de una instancia que deje fuera "
+"módulos instalados en ella, según la última lectura de su almacenamiento, y "
+"ofrecer «Ajustar a lo instalado». Desactivado: las lecturas se toman y se "
+"muestran, y no se rechaza nada."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/_data_load/_routes_storage.py:0
+msgid ""
+"Fit to installed is off in this panel, as is the protection of the installed "
+"modules."
+msgstr ""
+"«Ajustar a lo instalado» está desactivado en este panel, como la protección "
+"de los módulos instalados."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_alert.py:0
+msgid "Alerts are raised by the panel alone."
+msgstr "Las alertas solo las genera el panel."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_alert.py:0
+msgid "What an alert found is the panel's to write: you may only dismiss it."
+msgstr ""
+"Lo que detectó una alerta solo lo escribe el panel: usted solo puede "
+"descartarla."
