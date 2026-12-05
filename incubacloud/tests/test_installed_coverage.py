@@ -1684,9 +1684,8 @@ class TestWhatAnAlertFoundIsThePanels(HttpCase):
         )["result"]
         self.assertFalse(answer["ok"], answer)
         self.down.invalidate_recordset()
-        self.assertEqual(
-            (self.down.code, self.down.conflict_data), ("ev_down", None),
-        )
+        self.assertEqual(self.down.code, "ev_down")
+        self.assertFalse(self.down.conflict_data)
         self.web.invalidate_recordset()
         self.assertFalse(self.web.excludes)
 
