@@ -45,7 +45,7 @@ EXEMPT = {
         "docker_prune", "export_instance", "full_setup",
         "grant_restore_upload_key", "host_hardening", "host_metrics",
         "host_probe", "host_reboot", "host_reboot_check",
-        "install_observability", "instance_health",
+        "install_observability", "instance_health", "measure_storage",
         "move_cleanup_source", "move_cutover", "move_fingerprint",
         "move_freeze_source", "move_quiet_check", "move_rollback_cleanup",
         "pitr_base_backup", "pitr_disable", "pitr_enable", "pitr_purge",

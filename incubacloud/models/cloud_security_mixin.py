@@ -124,7 +124,44 @@ class CloudSecurityMixin(models.AbstractModel):
             for grp in _GROUP_HIERARCHY[idx:]
         )
 
+    def _acting_through_agent(self):
+        """Return whether the current request runs an agent's call.
+
+        The core has no agents: False. ``incubacloud_mcp`` answers from the
+        mark its endpoint and the assistant leave on the request, which a
+        panel user cannot send.
+
+        :rtype: bool
+        """
+        return False
+
     # ── Semantic checks (used by models AND controllers) ────────────────
+
+    def _can_save_anyway(self):
+        """Return whether the user may save repository lines that leave out
+        installed modules, past the refusal of the protection (R-DBSIZE).
+
+        From Project Manager up, in the panel alone: never through an agent,
+        the MCP or the assistant, whatever the role behind it (the owner's
+        decision of 5-dec-2026). An instance stopped or broken cannot be
+        read again, and whoever must take a repository out of it had no
+        way out.
+
+        :rtype: bool
+        """
+        return (
+            self._has_cloud_group('group_cloud_project_manager')
+            and not self._acting_through_agent()
+        )
+
+    def _check_can_save_anyway(self):
+        """Raise ``AccessError`` unless the user may save anyway
+        (``_can_save_anyway``)."""
+        if not self._can_save_anyway():
+            raise AccessError(_(
+                "Only a Project Manager or above may save anyway, and only "
+                "in the panel."
+            ))
 
     def _check_can_create_project(self):
         self._check_cloud_group('group_cloud_project_manager')

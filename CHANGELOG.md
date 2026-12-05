@@ -6,6 +6,144 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.243] — unreleased
+
+The panel measures what each instance stores. Nothing shows it yet: the
+Storage card of an instance's Overview reads these readings.
+
+The protection of the installed modules ships switched off, and Fit to
+installed and Save anyway with it (`cloud.settings.protect_installed_modules`,
+off by default): this release measures, and the next one turns it on with a
+migration, once there are days of readings from every series (the owner's
+decision of 5-dec-2026; a new default alone would leave the saved settings
+off). Off, no save, Sync, repository line or Resolve is refused for the
+installed modules and nothing is audited as saved anyway,
+`/cloud/get_fit_to_installed` answers that it is off, and the instance's
+page offers no Fit to installed (`protect_installed_modules` of the
+instance's data); the Storage card still names the installed modules no
+line serves.
+
+### Security
+
+- **What an alert found is the panel's to write.** Below the superuser an
+  alert may only be closed: `state` set to `dismissed`, with its
+  `resolution`, as Dismiss, Dismiss all and the Resolve flows write it. Its
+  other fields, `conflict_data` among them, and the creation of an alert are
+  the platform's. A Consultant, who writes alerts to dismiss them, could make
+  an addon conflict up through `call_kw`, or bring a dismissed one back, and
+  with Resolve leave an installed module out with no role and no audit.
+
+### Added
+
+- **What an instance stores.** A hidden job, `measure_storage`, reads the
+  size of an instance's database and filestore, its ten largest tables
+  (with their indexes and estimated rows) and its installed modules, each
+  with the repository its code comes from (`odoo`, `private`, `imported`,
+  `missing`, or a repository line's alias), and stores them in
+  `cloud.instance.storage`. It runs every day on each deployed instance
+  that runs (`cron_measure_storage`), when somebody asks
+  (`/cloud/measure_instance_storage`, from Consultant up) and after its
+  database is replaced (a restore, a refresh, a move, a restore to a
+  moment), when the modules read before are forgotten at once. Like the
+  other hidden jobs that read an instance's stack, it waits while a
+  visible job runs on the instance, and a failed reading stores nothing
+  and raises no alert. `/cloud/get_instance_storage` answers the latest
+  reading, its change in 30 days and the series of 90 days or two years,
+  for whoever can see the instance.
+- The reading works on every Odoo from 7.0 and on PostgreSQL from 9.x:
+  it runs under the container's Python 2 or 3, sets `lock_timeout` only
+  where PostgreSQL has it, and asks whether `ir_module_module` has
+  `imported` instead of trusting the instance's Odoo version. It reads
+  the database in a read-only transaction whose queries give up after
+  30 s and after 5 s waiting for a lock, and the filestore with `du` at
+  the lowest priority, cut at 120 s: a filestore not measured in time
+  leaves the database's reading stored and says so.
+- Kept: every reading for 90 days, then the first of each ISO week up to
+  730 days; nothing older. The modules stay on an instance's latest
+  reading alone, and the job's log keeps its verdict without the
+  script's output. The names of tables and modules come from the
+  customer's database: an entry whose name is out of its pattern is left
+  out, counted in the job's log, and the rest stored; a reading whose
+  sizes are out of their shape, with over 5,000 modules or over 512 KB of
+  output, is refused whole. The daily readings go after the probes of
+  their channel, and a reading that began before a restore replaced the
+  database is not stored.
+- **The repository lines keep serving what is installed.** A change of an
+  instance's lines that leaves out a module installed in it, whose next
+  rebuild would then fail, is refused: a module installed from a
+  repository is left out when its line is removed, lists other modules or
+  excludes it, and no other line names it in its list (a pattern there
+  covers its own repository alone, and `*` alone lists all). Only what the change leaves
+  out and was not before refuses it; the decision uses the latest reading
+  of the modules, and nothing is refused without one (an instance never
+  measured, or whose database was just replaced). Odoo's own modules,
+  Doodba's private ones, those only the database has and those with no
+  code are out of the rule; Enterprise is a line as any other, and a
+  module that installed on its own counts as installed. Two lines of one
+  repository are read as the deploy reads them, the last one. Checked by
+  `/cloud/save_instance` on the lines it was sent, before it writes any,
+  by the project's configuration applied to an instance (`apply_sync`),
+  and by `cloud.instance.repo`'s `create`, `write` and `unlink` for a line
+  written alone, except as the superuser: a new line of a repository the
+  instance already has takes its place, so it is checked as a change. The
+  routes, which checked the whole set, mark their own writes on the
+  server; a key in the context of an RPC call, which any client sends,
+  does not skip the check. `/cloud/save_instance` (and `update_instance`
+  through it) refuses one line id sent twice, which the write would keep
+  once and the check read twice. A repository replaced by one of another
+  name that lists all its modules is read, within the save's Git budget;
+  one that cannot be read refuses the save, saying so. The refusal names
+  the modules with their repository and how old the reading is, and the
+  ways out: for a private repository the panel cannot read, naming the
+  modules in its line; for a module moved to a repository already listed
+  with all its modules, a rebuild and a new reading first, or naming it.
+  The answer carries them in `coverage`. The Resolve flow of an addon
+  conflict (`/cloud/resolve_addon_conflict`, and `resolve_conflict` of the
+  MCP) refuses a winner that is not one of the repositories the conflict
+  found holding the addon, and checks the lines it would leave before it
+  writes any; its refusal is final, with no Save anyway.
+- **Save anyway.** From Project Manager up, the refusal also offers Save
+  anyway (`can_save_anyway` in the answer), for an instance stopped or
+  broken that cannot be read again: the dialog asks a second time, then
+  `/cloud/save_instance` or `/cloud/apply_sync` with `save_anyway` write
+  the lines and an audit row, `Save anyway`, with the user, the instance,
+  the modules left out and the reading the check went by. The server
+  checks the role again, and refuses it to an agent (the MCP or the
+  assistant) whatever the role behind it: their refusal does not offer it
+  and no tool takes it. A Project Manager may now remove a repository line
+  of an instance, with Save anyway or without it; adding one is still
+  Developer's.
+- `/cloud/get_instance_storage` names, in `uncovered_modules`, the
+  installed modules no line serves now.
+- **Fit to installed.** `/cloud/get_fit_to_installed`, from Consultant
+  up, proposes for each line the installed modules whose code comes from
+  it, in alphabetical order and with no exclusions, the removal of a
+  line from which nothing is installed, and the dependencies not
+  installed apart. It reads no repository and says whether the reading
+  is under 10 minutes old.
+
+- **Agents and the assistant read and measure the storage.** The MCP's
+  `get_instance_storage` (any role that reads the instance, read only,
+  its answer wrapped as untrusted data since table and module names come
+  from the customer's database) gives the Storage card's reading and
+  series; `details` adds the ten largest tables and the installed modules
+  with their repository, in pages, and `fit` the proposal of Fit to
+  installed (Consultant up). `measure_instance_storage` (Consultant up)
+  queues a reading and answers its `job_id`. The three routes
+  the catalogue left out until now are tools, and the assistant has them
+  as its own, labelled in the chat; the assistant asks the person
+  before measuring, as for any change. An agent fits the lines with
+  `update_instance`, which pass through the guard on the installed
+  modules: its refusal arrives with the modules named and `coverage`, and
+  no tool saves past it.
+- **Documentation of the storage reading and its limits.** The user guide
+  has a page, Storage and the repositories an instance needs, with the
+  card, when the panel measures, how long readings are kept (90 days
+  daily, 730 weekly), the limits of a reading (30 s a query, 5 s a lock,
+  120 s the filestore, ten tables, 5,000 modules and 512 KB) and the
+  3-day warning, each with its reason, and the guard and Fit to installed;
+  `docs/mcp.md` and `docs/api-endpoints.md` list the tools and routes.
+
 ## [1.0.242] — unreleased
 
 The name of an instance, a server and a project is one text in every

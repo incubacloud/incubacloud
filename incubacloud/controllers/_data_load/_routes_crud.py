@@ -30,12 +30,18 @@ from ...models._repo_requirements import (
     resolved_pip_source,
 )
 from ...models._central_sizing import central_sizing
+from ...models._installed_coverage import coverage_line
 from ...models._odoo_versions import (
     offered_versions,
     picker_facts,
     pinned_template_ref,
 )
 from ...models.cloud_instance import ADDON_CHECK_SECONDS
+from ...models.cloud_instance_coverage import (
+    InstalledModulesLeftOut,
+    coverage_checked,
+    protection_on,
+)
 from ...models.cloud_settings import (
     CONTAINER_LOG_MAX_FILE_DEFAULT,
     LOG_DOWNLOAD_MAX_MB_DEFAULT,
@@ -564,12 +570,18 @@ class CrudMixin:
         return {'ok': True, 'diff': diff}
 
     @http.route(['/cloud/apply_sync'], type='jsonrpc', auth='user')
-    def cloud_apply_sync(self, instance_id, actions):
-        """Apply user-selected sync actions between instance and project."""
+    def cloud_apply_sync(self, instance_id, actions, save_anyway=False):
+        """Apply user-selected sync actions between instance and project.
+
+        *save_anyway* applies lines that leave out installed modules, as
+        ``/cloud/save_instance`` takes it.
+        """
         # Consultant+ only: ``apply_sync`` mutates the instance's
         # ``pip_dependencies`` and ``repo_ids`` (same blast radius as
         # ``cloud_save_instance``), so the gate must match.
         self._sec()._check_cloud_group('group_cloud_consultant')
+        if save_anyway:
+            self._sec()._check_can_save_anyway()
         try:
             instance_id = int(instance_id)
         except (TypeError, ValueError):
@@ -579,11 +591,37 @@ class CrudMixin:
             return {'ok': False, 'error': _('Instance or project not found')}
         inst.check_access('write')
         try:
-            apply_sync(inst, actions)
+            # One savepoint for the writes and the audit row: a Sync that
+            # fails half-way leaves no lines saved without it, since the
+            # answer below does not roll the request back.
+            with inst.env.cr.savepoint():
+                left_out = apply_sync(
+                    inst, actions, accept_uncovered=bool(save_anyway),
+                )
+                if left_out:
+                    inst._audit_saved_anyway(left_out)
+        except InstalledModulesLeftOut as exc:
+            return self._coverage_refusal(exc)
         except Exception:
             _logger.exception("apply_sync failed for instance %s", instance_id)
             return {'ok': False, 'error': _('An internal error occurred. Check server logs.')}
         return {'ok': True}
+
+    def _coverage_refusal(self, exc):
+        """Return the answer of a save the protection of installed modules refused.
+
+        With ``can_save_anyway`` when the user may save past it
+        (``cloud.security.mixin._can_save_anyway``): the dialog then offers
+        Save anyway, which sends the same save again with ``save_anyway``.
+        An agent is never offered it.
+
+        :param InstalledModulesLeftOut exc: the refusal
+        :rtype: dict
+        """
+        answer = {'ok': False, 'error': exc.args[0], 'coverage': exc.coverage}
+        if self._sec()._can_save_anyway():
+            answer['can_save_anyway'] = True
+        return answer
 
     @http.route(['/cloud/get_job_brief'], type='jsonrpc', auth='user')
     def cloud_get_job_brief(self, job_id):
@@ -832,17 +870,55 @@ class CrudMixin:
         if not inst:
             return {'ok': False, 'error': _('No instance linked to this alert')}
 
+        # The winner of an addon is one of the repositories the conflict
+        # found holding it: another would leave the addon in none, and with
+        # it an installed module out with no role and no audit.
+        conflicts = alert.conflict_data or []
+        for conflict in conflicts:
+            winner = resolutions.get(conflict['addon'])
+            if winner and winner not in conflict.get('repos', []):
+                return {'ok': False, 'error': _(
+                    "%(winner)s is not one of the repositories that hold "
+                    "%(addon)s: pick one of %(repos)s.",
+                    winner=winner, addon=conflict['addon'],
+                    repos=', '.join(conflict.get('repos', [])),
+                )}
+
         # For each repo, compute what modules need to be added to its excludes.
+        new_excludes = {}
         for repo in inst.repo_ids:
             alias = _repo_alias(repo.url)
             existing = {m.strip() for m in (repo.excludes or '').split(',') if m.strip()}
-            for conflict in (alert.conflict_data or []):
+            for conflict in conflicts:
                 addon = conflict['addon']
                 winner = resolutions.get(addon)
                 # Add to excludes if this repo is a loser and involved in the conflict
                 if winner and alias != winner and alias in conflict.get('repos', []):
                     existing.add(addon)
-            repo.excludes = ','.join(sorted(existing)) if existing else ''
+            new_excludes[repo] = ','.join(sorted(existing)) if existing else ''
+
+        # The lines as they would be must still serve the modules installed
+        # in the instance (R-DBSIZE, 4-dec-2026): checked on the whole set
+        # before anything is written, with each addon kept in its winner as
+        # the conflict found it. Resolve is no Save anyway: a refusal is
+        # final here.
+        kept = {
+            conflict['addon']: resolutions[conflict['addon']]
+            for conflict in conflicts
+            if resolutions.get(conflict['addon'])
+        }
+        try:
+            inst._check_conflict_resolution([
+                coverage_line(
+                    repo.url, repo.addons, excludes, repo.branch, repo.id,
+                )
+                for repo, excludes in new_excludes.items()
+            ], kept)
+        except InstalledModulesLeftOut as exc:
+            return {'ok': False, 'error': exc.args[0], 'coverage': exc.coverage}
+        with coverage_checked():
+            for repo, excludes in new_excludes.items():
+                repo.excludes = excludes
 
         alert.write({'state': 'dismissed', 'resolution': 'manual'})
         blocked_job = request.env['cloud.job'].search(
@@ -2733,6 +2809,9 @@ class CrudMixin:
             'state': inst.state,
             'deployed': inst.deployed,
             'running': inst.running,
+            # Whether the page offers Fit to installed: off, the panel
+            # refuses no save for the installed modules (R-DBSIZE).
+            'protect_installed_modules': protection_on(request.env),
             'service_states': inst.service_states or {},
             'stop_is_expected': inst.stop_is_expected,
             'auto_rebuild': inst.auto_rebuild,
@@ -2967,8 +3046,13 @@ class CrudMixin:
     }
 
     @http.route(['/cloud/save_instance'], type='jsonrpc', auth='user')
-    def cloud_save_instance(self, instance_id, vals):
+    def cloud_save_instance(self, instance_id, vals, save_anyway=False):
         self._sec()._check_cloud_group('group_cloud_consultant')
+        # Save anyway: the repositories are saved though they leave out
+        # installed modules, and the audit log says so. From Project
+        # Manager up, in the panel alone (5-dec-2026).
+        if save_anyway:
+            self._sec()._check_can_save_anyway()
         inst = request.env['cloud.instance'].browse(instance_id)
         if not inst.exists():
             return {'ok': False, 'error': _('Instance not found')}
@@ -2998,6 +3082,36 @@ class CrudMixin:
                 safe['odoo_version'] = f"{float(v):.1f}"
         if 'tag_ids' in safe:
             safe['tag_ids'] = [fields.Command.set(safe['tag_ids'] or [])]
+        # The repository lines as they would be must still serve the
+        # modules installed in the instance (R-DBSIZE, 4-dec-2026): checked
+        # on the whole set before anything is written, so a refusal undoes
+        # nothing, and the lines written one by one below are not checked
+        # again in their states in between (coverage_checked). A
+        # repository renamed is read within the Git budget the check of
+        # conflicts then spends.
+        left_out = None
+        if repos is not None:
+            # One line sent twice: the write keeps the last and the check
+            # reads both, so a save would be checked on lines it does not
+            # write.
+            repeated = inst._repeated_line_ids(repos)
+            if repeated:
+                return {'ok': False, 'error': _(
+                    "The repository lines %s are sent more than once; "
+                    "send each line once.",
+                    ', '.join(str(line_id) for line_id in repeated),
+                )}
+            git_budget = GitReadBudget(
+                request.env, seconds=ADDON_CHECK_SECONDS,
+            )
+            try:
+                left_out = inst._check_installed_coverage(
+                    inst._coverage_lines_from_form(repos),
+                    git_budget=git_budget,
+                    accept_uncovered=bool(save_anyway),
+                )
+            except InstalledModulesLeftOut as exc:
+                return self._coverage_refusal(exc)
         # Track whether host_id is changing (auto-domain may fire in write)
         host_changed = 'host_id' in safe and safe['host_id'] != (
             inst.host_id.id if inst.host_id else None
@@ -3035,46 +3149,44 @@ class CrudMixin:
                 skip_apply_requirements=True,
             )
             repos_before = _repo_lines(inst)
-            existing_ids = set(inst.repo_ids.ids)
-            kept_ids = set()
-            for repo in repos:
-                rid = repo.get('id')
-                url = (repo.get('url') or '').strip()
-                if not url:
-                    continue
-                branch = (repo.get('branch') or 'main').strip() or 'main'
-                addons = (repo.get('addons') or '').strip()
-                excludes = (repo.get('excludes') or '').strip()
-                commit_sha = (repo.get('commit_sha') or '').strip()
-                if rid and rid in existing_ids:
-                    Repo.browse(rid).write({
-                        'url': url,
-                        'branch': branch,
-                        'addons': addons,
-                        'excludes': excludes,
-                        'commit_sha': commit_sha,
-                    })
-                    kept_ids.add(rid)
-                else:
-                    Repo.create({
-                        'instance_id': inst.id,
-                        'url': url,
-                        'branch': branch,
-                        'addons': addons,
-                        'excludes': excludes,
-                        'commit_sha': commit_sha,
-                    })
-            to_unlink = existing_ids - kept_ids
-            if to_unlink:
-                Repo.browse(list(to_unlink)).unlink()
+            with coverage_checked():
+                existing_ids = set(inst.repo_ids.ids)
+                kept_ids = set()
+                for repo in repos:
+                    rid = repo.get('id')
+                    url = (repo.get('url') or '').strip()
+                    if not url:
+                        continue
+                    branch = (repo.get('branch') or 'main').strip() or 'main'
+                    addons = (repo.get('addons') or '').strip()
+                    excludes = (repo.get('excludes') or '').strip()
+                    commit_sha = (repo.get('commit_sha') or '').strip()
+                    if rid and rid in existing_ids:
+                        Repo.browse(rid).write({
+                            'url': url,
+                            'branch': branch,
+                            'addons': addons,
+                            'excludes': excludes,
+                            'commit_sha': commit_sha,
+                        })
+                        kept_ids.add(rid)
+                    else:
+                        Repo.create({
+                            'instance_id': inst.id,
+                            'url': url,
+                            'branch': branch,
+                            'addons': addons,
+                            'excludes': excludes,
+                            'commit_sha': commit_sha,
+                        })
+                to_unlink = existing_ids - kept_ids
+                if to_unlink:
+                    Repo.browse(list(to_unlink)).unlink()
             inst.invalidate_recordset(['repo_ids'])
             # Only when they changed: the check asks GitHub for every
             # repository listed with "all its modules", and an instance
             # saved for its domains or its notes must not wait on that.
             if _repo_lines(inst) != repos_before:
-                git_budget = GitReadBudget(
-                    request.env, seconds=ADDON_CHECK_SECONDS,
-                )
                 inst._check_addon_conflicts(
                     seconds=ADDON_CHECK_SECONDS, git_budget=git_budget,
                 )
@@ -3098,6 +3210,8 @@ class CrudMixin:
         # What the pill "Changes not deployed" shows, as it is after this
         # save: the form lights it without a reload.
         inst.invalidate_recordset(['config_dirty'])
+        if left_out:
+            inst._audit_saved_anyway(left_out)
         answer = {'ok': True, 'config_dirty': inst.config_dirty}
         warning = git_budget and git_budget.addons_warning()
         if warning:

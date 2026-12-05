@@ -182,9 +182,10 @@ N+1 starts where page N ended.
 
 | Tools | Minimum role | Destructive | Approval |
 |---|---|---|---|
-| `panel_overview`, `search`, `list_projects`, `get_project`, `list_instances`, `get_instance`, `list_hosts`, `get_job`, `list_alerts`, `get_pitr` (bridge) | stakeholder | | |
+| `panel_overview`, `search`, `list_projects`, `get_project`, `list_instances`, `get_instance`, `get_instance_storage`, `list_hosts`, `get_job`, `list_alerts`, `get_pitr` (bridge) | stakeholder | | |
 | `instance_login_link` | stakeholder (the connect route decides per instance and user) | | for the link |
 | `compare_config`, `github_repo_info` | consultant | | |
+| `measure_instance_storage` | consultant (queues one hidden reading, like Measure now) | | |
 | `update_project`, `create_instance`, `keep_staging`, `deploy_instance`, `rebuild_instance`, `resolve_conflict`, `dismiss_alerts`, `manage_tags` | consultant (a repository line's URL: project manager). `dismiss_alerts` with `all` leaves `vps_orphan_vm` alerts, which a manager closes one by one, by `alert_id`, after checking the server at the provider | | |
 | `send_relay_test_mail` | consultant (one mail to the user's own address, five an hour per instance) | | |
 | `update_instance` | consultant (a repository line's URL: project manager) | | a repository, branch or pinned commit a production does not deploy from yet |
@@ -213,7 +214,7 @@ N+1 starts where page N ended.
 | `trust_host_key`, `run_host_command` | manager | | always |
 | `delete_project`, `delete_archived_instance`, `delete_host`, `delete_backup_backend`, `move_instance`, `rollback_move`, `reset_github_app`, `purge_audit_logs`, `pitr_restore` (bridge) | manager | yes | always |
 
-Seventy-five tools with the bridge's three. Security settings of
+Seventy-seven tools with the bridge's three. Security settings of
 `update_settings` (D2): the audit retention, the trusted proxy ranges, every
 rate limit (the agents' included), the agents' issuer and the MCP address,
 and whatever `get_config` hides on that panel (observability, on a panel whose
@@ -223,6 +224,36 @@ the password.
 The approval says each value before and after; a value equal to the one held
 once normalised asks nothing. A setting the section does not have is refused
 before anyone is asked.
+
+**Storage.** `get_instance_storage` (stakeholder, read only) answers the
+Storage card of an instance's Overview through `/cloud/get_instance_storage`:
+the latest reading (`db_bytes`, `filestore_bytes`, their change in 30 days,
+`filestore_timed_out`, `missing_modules` and `uncovered_modules`, the
+installed modules no repository line serves), the `series` of `window`
+(`90d`, daily, or `2y`, weekly), whether a reading is running (`measuring`)
+or cannot run (`measure_blocked`: `not_deployed` or `stopped`) and `stale`.
+`details=true` adds the ten largest tables, under `latest`, and the
+installed modules with the repository each comes from, at the top under
+`modules`, in pages (`offset`, `limit`). `fit=true` adds, under `fit`, what
+Fit to installed proposes (`/cloud/get_fit_to_installed`, from consultant up:
+below it the answer carries `fit_error` and the rest as usual). With
+`fit.fresh` false the proposal rests on a reading over 10 minutes old: the
+agent measures first, waits for the reading and asks again before applying it.
+The names of
+tables and modules come from the customer's database, so the answer is
+wrapped as untrusted data. `measure_instance_storage` (consultant) queues
+the reading, as Measure now does, and answers the `job_id` with the job's
+state; a reading that has not ended is answered instead of a second one, and
+a stopped or undeployed instance is refused with the reason. It asks no
+approval: it only reads, at the lowest priority, and the assistant asks
+the person as for every change. An agent fits the lines with `update_instance`,
+taking the proposal's `lines`: the guard of the panel applies to it as to
+the panel's own saves (a change that leaves out an installed module and was
+not left out before is refused), and the refusal reaches the agent as the
+panel's own text, which names the modules with their repository and the age
+of the reading, with `coverage` beside it (`reason`, `modules`, `unread`, `unchecked`,
+`measured_at`, `measure_blocked`). No tool saves past that refusal: the
+panel's "Save anyway" is a person's decision and is not exposed.
 
 **Metrics.** `read_metrics` (developer) reads an instance's metrics by the
 hour from the metrics central, over the last `hours` (24 by default, 168 at

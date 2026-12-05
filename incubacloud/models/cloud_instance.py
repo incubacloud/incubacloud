@@ -199,6 +199,7 @@ _PLATFORM_FIELDS = frozenset({
     "removal_finalized",
     "smtp_relay_state", "smtp_relay_checked_at", "smtp_relay_error",
     "backup_path_suffix",
+    "storage_forgotten_at",
 })
 
 #: When an instance was archived and up to when its purge deletes: set by

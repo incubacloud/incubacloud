@@ -188,6 +188,7 @@ nav:
     - instances/index.md
     - Logs: instances/logs.md
     - Memory and resources: instances/resources.md
+    - Storage and repositories: instances/storage.md
     - Mail relay: instances/mail-relay.md
   - Hosts:
     - hosts/index.md

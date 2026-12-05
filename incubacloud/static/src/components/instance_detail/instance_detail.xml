@@ -616,6 +616,14 @@
                       >not configured</span></t>
                                     </div>
                                 </div>
+
+                                <!-- Storage -->
+                                <InstanceStorageCard
+                                    t-if="props.instance_id"
+                                    t-key="state.storageVersion"
+                                    instanceId="props.instance_id"
+                                    onFit="canFit ? () => this.openFit() : undefined"
+                                    onDetails="() => env.toggleSlideOver('storage', props.instance_id)"/>
                             </div>
 
                             <!-- Recent Activity (Consultant+ only) -->
@@ -2114,6 +2122,24 @@
                         </div>
             </IcModal>
 
+            <!-- Installed modules left out by a save, and Fit to installed -->
+            <CoverageRefusalDialog
+        t-if="state.coverageRefusal"
+        instanceId="props.instance_id"
+        refusal="state.coverageRefusal"
+        onRetry="() => this.retryCoverageSave()"
+        onFit="canFit ? () => this.fitFromRefusal() : undefined"
+        onSaveAnyway="() => this.saveCoverageAnyway()"
+        onClose="() => this.closeCoverageRefusal()"
+      />
+            <FitToInstalledDialog
+        t-if="state.fitOpen"
+        instanceId="props.instance_id"
+        repos="savedRepos"
+        onApplied="(result) => this.onFitApplied(result)"
+        onClose="() => this.closeFit()"
+      />
+
             <!-- Blocked deploy dialog -->
             <IcModal
         t-if="state.conflictBlocked"
@@ -3603,6 +3629,15 @@
             title="Unpin all repos — rebuilds will use branch tips"
           >
                         <t t-out="env.icon('unlock', 15)" /> Unfreeze all
+                    </button>
+                    <button
+            class="rl-btn rl-btn-ghost rl-btn-sm ic-fit-open"
+            t-if="canFit"
+            t-on-click="openFit"
+            t-att-disabled="hasUnsavedChanges"
+            t-att-title="fitTitle"
+          >
+                        <t t-out="env.icon('check', 15)" /> Fit to installed
                     </button>
                     <input
             class="ic-repos-search"

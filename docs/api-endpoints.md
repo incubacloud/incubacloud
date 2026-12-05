@@ -80,7 +80,7 @@ Groups form a hierarchy (each implies the previous): `user` < `consultant` < `pr
 |---|---|---|
 | `/cloud/get_instance` | record rules | Full instance detail (Odoo config, DB, SMTP, repos, domains). |
 | `/cloud/create_instance` | create instance | Create instance with repos. May return `{blocked: true, reason}` (`pip_conflict`, `host_required`, `no_host`), and `warning` when GitLab repositories were left out of the module check (below). Each domain's `cert_resolver` is clamped to the field's options; anything else becomes the field's default (`auto`). |
-| `/cloud/save_instance` | consultant | Update instance (field whitelist enforced); `warning` as in `create_instance`. Rewrites the domain list from the request, with `cert_resolver` clamped as in `create_instance`. |
+| `/cloud/save_instance` | consultant | Update instance (field whitelist enforced); `warning` as in `create_instance`. Rewrites the domain list from the request, with `cert_resolver` clamped as in `create_instance`. A set of repository lines that leaves out a module installed in the instance (from its latest reading) is refused before anything is written, with `{ok: false, error, coverage}`, and `can_save_anyway: true` when the user may save past it (Project Manager up, never through an agent); `save_anyway: true` then writes the lines and an audit row (`Save anyway`), and is an `AccessError` for anyone else. `apply_sync` takes the same `save_anyway`, and it and the lines' own `write` and `unlink` hold the same rule. |
 | `/cloud/keep_instance` | consultant | Reset a staging's autopurge window and clear its expiry warnings. |
 | `/cloud/delete_instance` | delete instance | Tear down and delete/archive the instance. |
 | `/cloud/deploy_instance` | deploy | Enqueue `deploy_instance` job. |
@@ -90,6 +90,9 @@ Groups form a hierarchy (each implies the previous): `user` < `consultant` < `pr
 | `/cloud/rollback_move` | manage hosts | Recover a move that failed before cutover (restarts the source). |
 | `/cloud/resolve_pip_conflict` | consultant | Apply the chosen resolution for a Python dependency conflict. Answers `{ok, job_id}`: the job that waited on the alert and is back in its queue, or `false`. |
 | `/cloud/resolve_addon_conflict` | consultant | Apply the chosen resolution for an addon conflict. Answers `{ok, job_id}` like the pip one. |
+| `/cloud/get_instance_storage` | record rules | The Storage card of an instance, for whoever can read it: `latest` (sizes, change in 30 days, `uncovered_modules`; with `details`, the ten largest tables and the installed modules with their repository), `series` of `window` (`90d` daily or `2y` weekly), `can_measure`, `measure_blocked`, `measuring`, `stale`. An instance the caller cannot read answers as not found. Read only. MCP: `get_instance_storage`. |
+| `/cloud/measure_instance_storage` | consultant | Queue the hidden `measure_storage` job (Measure now). A reading that has not ended is answered instead of a second one; refused for an instance not deployed or stopped. MCP: `measure_instance_storage`. |
+| `/cloud/get_fit_to_installed` | consultant | What Fit to installed proposes for an instance's repository lines: per line the installed modules it should list, the lines to remove, the dependencies not installed apart, `fresh` (the reading is under 10 minutes old). Reads no repository and queues nothing. MCP: `get_instance_storage` with `fit`. |
 | `/cloud/compare_sync` | consultant | Diff instance config vs. what is deployed on the host. |
 | `/cloud/apply_sync` | consultant | Apply the config diff to the host. |
 | `/cloud/fetch_container_logs` | view logs | Tail container logs for the log viewer page. |

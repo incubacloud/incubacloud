@@ -16,6 +16,9 @@ export const ROLE_TOKENS = {
   memory: "--rl-amber",
   io: "--rl-cyan",
   directory: "--rl-green",
+  total: "--rl-green",
+  database: "--rl-green",
+  filestore: "--rl-cyan",
   load1: "--rl-cyan",
   load15: "--rl-green",
   used: "--rl-green",
@@ -199,7 +202,10 @@ const overlayPlugin = {
  * about in green and thicker. A ``limit`` role is the dashed ceiling of
  * the line of the same name. Dates follow the reader's language and time
  * zone; values the panel's unit. Dragging across it (mouse, pen or a
- * finger moving sideways) asks ``onZoom`` for that window.
+ * finger moving sideways) asks ``onZoom`` for that window. ``compact``
+ * draws the lines alone, with no axes or legend, for a card's sparkline;
+ * ``formats`` (``{day, tooltip}``, luxon formats) writes a chart of whole
+ * days with their month, where "Sun 6" would not say which one.
  */
 export class TimeSeriesChart extends Component {
   static template = "incubacloud.TimeSeriesChart";
@@ -214,8 +220,10 @@ export class TimeSeriesChart extends Component {
     stacked: {type: Boolean, optional: true},
     label: {type: String},
     onZoom: {type: Function, optional: true},
+    compact: {type: Boolean, optional: true},
+    formats: {type: Object, optional: true},
   };
-  static defaultProps = {markers: [], palette: "service", highlightId: "", stacked: false};
+  static defaultProps = {markers: [], palette: "service", highlightId: "", stacked: false, compact: false, formats: {}};
 
   setup() {
     this.canvasRef = useRef("canvas");
@@ -348,21 +356,23 @@ export class TimeSeriesChart extends Component {
         icMarkers: this.props.markers,
         scales: {
           x: {
+            display: !this.props.compact,
             type: "time",
             min: start * 1000,
             max: end * 1000,
             adapters: {date: {locale: chartLocale(), zone: user.tz || undefined}},
             time: {
               unit: timeUnit(span),
-              tooltipFormat: "ccc d LLL, t",
-              displayFormats: {minute: "t", hour: "t", day: "ccc d"},
+              tooltipFormat: this.props.formats.tooltip || "ccc d LLL, t",
+              displayFormats: {minute: "t", hour: "t", day: this.props.formats.day || "ccc d"},
             },
             ticks: {maxRotation: 0, autoSkipPadding: 24, maxTicksLimit: 8},
             grid: {drawTicks: false},
             border: {display: false},
           },
           y: {
-            beginAtZero: true,
+            display: !this.props.compact,
+            beginAtZero: !this.props.compact,
             stacked: this.props.stacked,
             ticks: {callback: fmt, maxTicksLimit: 5, padding: 8},
             border: {display: false},
@@ -370,6 +380,7 @@ export class TimeSeriesChart extends Component {
         },
         plugins: {
           legend: {
+            display: !this.props.compact,
             position: "bottom",
             align: "start",
             labels: {

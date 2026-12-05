@@ -225,7 +225,18 @@ export const SyncMixin = (Base) =>
       return false;
     }
 
-    async applySyncActions() {
+    /**
+     * Apply the ticked actions of the Sync dialog.
+     *
+     * @param {{saveAnyway: boolean}|Event} [options] ``saveAnyway`` sends
+     *   ``save_anyway`` (from the refusal's Save anyway); a click passes its
+     *   event, which says nothing of it
+     * @throws when it was from Save anyway and the Sync did not apply: the
+     *   refusal's dialog stays open and says so (the Sync dialog's own
+     *   error sits behind it)
+     */
+    async applySyncActions(options) {
+      const anyway = options?.saveAnyway === true;
       const modal = this.state.syncModal;
       if (!modal || modal.applying) return;
       modal.applying = true;
@@ -247,21 +258,32 @@ export const SyncMixin = (Base) =>
             ),
           };
         }
-        const result = await rpc("/cloud/apply_sync", {
-          instance_id: this.props.instance_id,
-          actions: payload,
-        });
+        const params = {instance_id: this.props.instance_id, actions: payload};
+        if (anyway) {
+          params.save_anyway = true;
+        }
+        const result = await rpc("/cloud/apply_sync", params);
+        if (!result.ok && result.coverage) {
+          // The lines would leave out installed modules: the dialog says
+          // which, and Read again (or Save anyway) tries the same Sync once more.
+          modal.applying = false;
+          this.showCoverageRefusal(result, (opts) => this.applySyncActions(opts));
+          return;
+        }
         if (!result.ok) {
           modal.error = result.error || _t("Sync failed.");
           modal.applying = false;
+          if (anyway) throw new Error(modal.error);
           return;
         }
         this.state.syncModal = null;
+        this.closeCoverageRefusal();
         // Reload instance data to reflect changes
         await this.load();
       } catch (e) {
         modal.error = e.data?.message || e.message || _t("Sync failed.");
         modal.applying = false;
+        if (anyway) throw e;
       }
     }
 

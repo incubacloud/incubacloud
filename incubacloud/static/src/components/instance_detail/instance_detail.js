@@ -33,9 +33,13 @@ import {restoreForm, SaveBar, unsavedCount} from "../settings_form/save_bar";
 import {IcPager} from "../ic_pager/ic_pager";
 import {TabBar} from "../tab_bar/tab_bar";
 import {MetricsBoard} from "../metrics/metrics_board";
+import {InstanceStorageCard} from "../instance_storage/instance_storage";
 import {JobsMixin} from "./instance_detail_jobs";
 import {MoveMixin} from "./instance_detail_move";
 import {SyncMixin} from "./instance_detail_sync";
+import {CoverageMixin} from "./instance_detail_coverage";
+import {CoverageRefusalDialog} from "../instance_coverage/coverage_refusal_dialog";
+import {FitToInstalledDialog} from "../instance_coverage/fit_to_installed_dialog";
 import {BackupsMixin} from "./instance_detail_backups";
 import {AccessMixin} from "./instance_detail_access";
 import {RestoreUploadMixin} from "./instance_detail_restore";
@@ -276,7 +280,8 @@ export class InstanceDetail extends JobsMixin(
   AuditMixin(
   MailsMixin(
   RelayMixin(
-  Component)))))))))) {
+  CoverageMixin(
+  Component))))))))))) {
   static props = {
     instance_id: {type: Number, optional: true},
     project_id: {type: Number},
@@ -300,6 +305,9 @@ export class InstanceDetail extends JobsMixin(
     RlSelect,
     IcPager,
     MetricsBoard,
+    InstanceStorageCard,
+    CoverageRefusalDialog,
+    FitToInstalledDialog,
     SaveBar,
     TabBar,
   };
@@ -514,6 +522,9 @@ export class InstanceDetail extends JobsMixin(
       relayTestLoading: false,
       // sync modal
       syncModal: null, // { diff, actions, loading, applying, error }
+      coverageRefusal: null, // { error, coverage } of a refused save
+      fitOpen: false, // the Fit to installed dialog
+      storageVersion: 0, // keys the Storage card, to ask it again
       // action-related state
       actionLoading: false,
       confirmDialog: null,
@@ -1612,7 +1623,18 @@ export class InstanceDetail extends JobsMixin(
     }
   }
 
-  async save() {
+  /**
+   * Save the form.
+   *
+   * @param {{saveAnyway: boolean}|Event} [options] ``saveAnyway`` sends
+   *   ``save_anyway`` (from the refusal's Save anyway); a click passes its
+   *   event, which says nothing of it
+   * @throws when it was from Save anyway and the save did not happen: the
+   *   refusal's dialog stays open and says so (the toast alone would sit
+   *   behind it)
+   */
+  async save(options) {
+    const anyway = options?.saveAnyway === true;
     if (this.state.saving) return;
     const {isValid, firstError} = this.validator.validate(this.state.form);
     if (!isValid) {
@@ -1620,6 +1642,7 @@ export class InstanceDetail extends JobsMixin(
       // focus to the field, which names it; a toast would say it again.
       if (this.isCreate) this.state.focusErrorAsk += 1;
       else this.env.toast?.error(firstError);
+      if (anyway) throw new Error(firstError);
       return;
     }
     this.state.saving = true;
@@ -1673,10 +1696,24 @@ export class InstanceDetail extends JobsMixin(
         // What was sent is what is saved; an edit made while the save
         // was out stays unsaved.
         const sent = JSON.stringify(this._editedValues());
-        const saved = await rpc("/cloud/save_instance", {
-          instance_id: this.props.instance_id,
-          vals,
-        });
+        const params = {instance_id: this.props.instance_id, vals};
+        if (anyway) {
+          params.save_anyway = true;
+        }
+        const saved = await rpc("/cloud/save_instance", params);
+        // The protection refused the lines: the dialog says why, and
+        // Read again (or Save anyway) tries this same save once more.
+        if (saved && saved.ok === false) {
+          if (saved.coverage) {
+            this.showCoverageRefusal(saved, (opts) => this.save(opts));
+          } else if (anyway) {
+            throw new Error(saved.error || _t("Failed to save instance."));
+          } else {
+            this.env.toast?.error(saved.error || _t("Failed to save instance."));
+          }
+          return;
+        }
+        this.closeCoverageRefusal();
         this.state.inst.name = vals.name;
         // The pill "Changes not deployed" follows what was just saved,
         // with no reload: the route says whether the saved configuration
@@ -1694,6 +1731,9 @@ export class InstanceDetail extends JobsMixin(
       // The server's reason only when Odoo refused the save on purpose
       // (a UserError, a ValidationError, an AccessError).
       const refused = e.data?.name?.startsWith?.("odoo.exceptions.");
+      if (anyway) {
+        throw e;
+      }
       this.env.toast?.error(
         (refused && e.data.message) ||
           (this.isCreate

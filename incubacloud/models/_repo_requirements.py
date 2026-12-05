@@ -1670,14 +1670,34 @@ def _compare_repos(inst_repos, proj_repos):
     }
 
 
-def apply_sync(instance, actions):
+def apply_sync(instance, actions, accept_uncovered=False):
     """Apply user-selected sync actions between instance and project.
 
     ``actions`` is a dict with keys: ``pip``, ``apt``, ``repos``.
     Each has ``push`` (list of lines/urls to copy instance→project),
     ``pull`` (list to copy project→instance), and ``conflicts``
     (dict of {name: 'instance'|'project'} for conflict resolution).
+
+    The instance's lines it would leave must still serve the modules
+    installed in the instance (R-DBSIZE, 4-dec-2026): checked on the whole
+    set before anything is written, and the lines then written one by one
+    are not checked again in their states in between.
+
+    :param bool accept_uncovered: Save anyway: apply what leaves modules
+        out instead of refusing it; its caller checked who may
+    :return: with *accept_uncovered*, what the lines leave out, for the
+        audit (``cloud.instance._check_installed_coverage``); else None
+    :rtype: dict | None
+    :raises InstalledModulesLeftOut: when they would leave one out; nothing
+        is written
     """
+    # ``cloud_instance_coverage`` imports this module.
+    from .cloud_instance_coverage import coverage_checked
+
+    left_out = instance._check_installed_coverage(
+        instance._coverage_lines_after_sync(actions),
+        accept_uncovered=accept_uncovered,
+    )
     project = instance.project_id
 
     # ── Dependencies ──────────────────────────────────────────────────
@@ -1729,6 +1749,8 @@ def apply_sync(instance, actions):
     ProjectRepo = instance.env['cloud.project.repo'].with_context(
         skip_apply_requirements=True,
     )
+    # The lines it writes, whose whole set was checked above, are not
+    # checked again in their states in between (``coverage_checked``).
     InstanceRepo = instance.env['cloud.instance.repo'].with_context(
         skip_apply_requirements=True,
     )
@@ -1758,14 +1780,15 @@ def apply_sync(instance, actions):
             None,
         )
         if src:
-            InstanceRepo.create({
-                'instance_id': instance.id,
-                'url': src.url,
-                'branch': src.branch or 'main',
-                'addons': src.addons or '',
-                'excludes': src.excludes or '',
-                'commit_sha': src.commit_sha or '',
-            })
+            with coverage_checked():
+                InstanceRepo.create({
+                    'instance_id': instance.id,
+                    'url': src.url,
+                    'branch': src.branch or 'main',
+                    'addons': src.addons or '',
+                    'excludes': src.excludes or '',
+                    'commit_sha': src.commit_sha or '',
+                })
 
     # Resolve repo conflicts (update losing side with winning values)
     for url, winner in repo_conflicts.items():
@@ -1788,12 +1811,14 @@ def apply_sync(instance, actions):
                 'commit_sha': inst_repo.commit_sha or '',
             })
         else:
-            inst_repo.with_context(skip_apply_requirements=True).write({
-                'branch': proj_repo.branch,
-                'addons': proj_repo.addons or '',
-                'excludes': proj_repo.excludes or '',
-                'commit_sha': proj_repo.commit_sha or '',
-            })
+            with coverage_checked():
+                inst_repo.with_context(skip_apply_requirements=True).write({
+                    'branch': proj_repo.branch,
+                    'addons': proj_repo.addons or '',
+                    'excludes': proj_repo.excludes or '',
+                    'commit_sha': proj_repo.commit_sha or '',
+                })
+    return left_out
 
 
 # GitHub cuts a recursive tree at 7 MB; one answer is read at most this.
