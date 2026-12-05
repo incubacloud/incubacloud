@@ -81,8 +81,7 @@ class _PassphraseCase(TransactionCase):
             "name": name, "project_id": project.id, "environment": "production",
             "host_id": self.host.id,
             "backup_backend_id": backend.id if backend else False,
-            **vals,
-        })
+        } | vals)
 
 
 # post_install: it creates users, whose partners other modules extend with

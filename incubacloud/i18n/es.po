@@ -17562,6 +17562,19 @@ msgstr "El host tiene %(count)d trabajos en cola."
 
 #. module: incubacloud
 #. odoo-python
+#: code:addons/incubacloud/models/cloud_instance.py:0
+msgid ""
+"The instance %(name)s has no backup passphrase: its copies would not be "
+"encrypted with one. Nothing was written to its server. Contact support so "
+"that it is given one before it is built again."
+msgstr ""
+"La instancia %(name)s no tiene frase de paso de cifrado de las copias: sus "
+"copias no se cifrarían con ninguna. No se ha escrito nada en su servidor. "
+"Contacte con soporte para que se le asigne una antes de volver a "
+"construirla."
+
+#. module: incubacloud
+#. odoo-python
 #: code:addons/incubacloud/models/cloud_job.py:0
 msgid "The instance has %(count)d jobs waiting in its queue."
 msgstr "La instancia tiene %(count)d trabajos en cola."
