@@ -70,6 +70,14 @@
 # (default .walg and .docker/pitr.env) for a second stack in the same
 # directory: the platform's QA copy of its manager.
 #
+# IC_PITR_NO_RESTART_ON_FAILURE=1, in ``restore-start``'s environment,
+# keeps Odoo stopped when the restore did not replace the database: the
+# database starts as it was (``failed``), or nothing does
+# (``failed-unknown``), and the caller decides what runs on it. The
+# platform's way back from a failed release of its manager moves the
+# image tag before restoring, and the previous image must never start on
+# the database of the release it leaves (5-dec-2026).
+#
 # Nothing secret is ever an argument here.
 set -euo pipefail
 # Uploaded next to core's scripts, whose lib/ it shares.
@@ -109,6 +117,10 @@ UPDATE_TIMEOUT_S="${IC_PITR_UPDATE_TIMEOUT_S:-3600}"
 # Once its container is gone, how long the guard has to put the crons back
 # and end before it is killed (11-nov-2026).
 UPDATE_GRACE_S=120
+# Inherited by restore-run from restore-start (see the header).
+NO_RESTART_ON_FAILURE="${IC_PITR_NO_RESTART_ON_FAILURE:-0}"
+[[ "$NO_RESTART_ON_FAILURE" =~ ^[01]$ ]] \
+    || ic_die "bad IC_PITR_NO_RESTART_ON_FAILURE: $NO_RESTART_ON_FAILURE"
 
 # ``psql`` in the db container, as the instance's database owner.
 #   $1     database user
@@ -810,8 +822,17 @@ EOF
             if [ "$promoted" -eq 1 ] && [ -f "$here/admin_password.sh" ]; then
                 replace_default_admin_password
             fi
-            # Whatever happened, the instance runs again.
-            docker compose up -d
+            # Whatever happened, the instance runs again, unless its
+            # caller keeps Odoo stopped on a database that was not
+            # replaced (IC_PITR_NO_RESTART_ON_FAILURE).
+            if [ "$promoted" -eq 1 ] || [ "$NO_RESTART_ON_FAILURE" = 0 ]; then
+                docker compose up -d
+            elif [ "$state" = failed ]; then
+                say "the database was not replaced: it starts as it was, and Odoo stays stopped for the caller"
+                docker compose up -d db
+            else
+                say "the data could not be put back: nothing starts; see .pre-pitr-$stamp and .pitr-failed-$stamp in the data directory"
+            fi
             # A cancel that came during the update went unheard: said too.
             if [ "$(cat "$RESTORE/cancel" 2>/dev/null)" = "$job" ]; then
                 cancelled=1

@@ -702,6 +702,67 @@ STUB
     grep -qx "state=failed" "$DIR/.walg/restore/result"
     grep -qx "modules=skipped" "$DIR/.walg/restore/result"
     ! grep -q "click-odoo-update" "$CALLS"
+    # Without being asked otherwise, the instance runs again.
+    grep -q "docker compose up -d$" "$CALLS"
+}
+
+# A docker whose recovery stops at once (nothing promoted); with $1 set,
+# putting the previous data back fails too (``failed-unknown``).
+failing_docker() {
+    cat > "$TMP/bin/docker" <<STUB
+#!/usr/bin/env bash
+echo "docker \$*" >> "\$CALLS"
+case "\$*" in
+    *"grep -c"*) echo 0 ;;
+    *"PG_VERSION"*) echo 17 ;;
+    *"inspect -f {{.State.Running}}"*) echo false ;;
+    *"pitr-failed-"*) exit ${1:-0} ;;
+esac
+exit 0
+STUB
+    chmod +x "$TMP/bin/docker"
+}
+
+@test "a restore kept stopped on failure starts the database as it was, and Odoo stays stopped" {
+    failing_docker
+    IC_PITR_NO_RESTART_ON_FAILURE=1 run_restore 1
+    grep -qx "state=failed" "$DIR/.walg/restore/result"
+    grep -q "docker compose up -d db$" "$CALLS"
+    ! grep -qE "docker compose (up -d$|up -d odoo|start)" "$CALLS"
+    [[ "$output" == *"Odoo stays stopped for the caller"* ]]
+}
+
+@test "a restore kept stopped on failure whose data could not be put back starts nothing" {
+    failing_docker 1
+    IC_PITR_NO_RESTART_ON_FAILURE=1 run_restore 1
+    grep -qx "state=failed-unknown" "$DIR/.walg/restore/result"
+    ! grep -qE "docker compose (up|start)" "$CALLS"
+    [[ "$output" == *"nothing starts; see .pre-pitr-"* ]]
+}
+
+@test "a restore kept stopped on failure that replaced the database starts the instance all the same" {
+    promoting_docker
+    IC_PITR_NO_RESTART_ON_FAILURE=1 run_restore 1
+    grep -qx "state=done" "$DIR/.walg/restore/result"
+    grep -q "docker compose up -d$" "$CALLS"
+}
+
+@test "keeping a failed restore stopped is asked with 0 or 1" {
+    IC_PITR_NO_RESTART_ON_FAILURE='yes;id' run bash "$SCRIPT" status "$DIR" odoo
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"bad IC_PITR_NO_RESTART_ON_FAILURE"* ]]
+}
+
+@test "restore-start hands keeping a failed restore stopped to its process" {
+    install -m 755 /dev/null "$DIR/.walg/run"
+    cat > "$TMP/bin/setsid" <<'STUB'
+#!/usr/bin/env bash
+echo "setsid IC_PITR_NO_RESTART_ON_FAILURE=${IC_PITR_NO_RESTART_ON_FAILURE:-unset}" >> "$CALLS"
+STUB
+    IC_PITR_NO_RESTART_ON_FAILURE=1 run bash "$SCRIPT" restore-start "$DIR" odoo 9 7698 \
+        base_000000010000000000000005 1 '2026-10-18 22:30:48+00' 2026-10-18 prod 1
+    [ "$status" -eq 0 ]
+    wait_call "setsid IC_PITR_NO_RESTART_ON_FAILURE=1$"
 }
 
 @test "installing again forgets the marks of a cluster that may be gone" {
