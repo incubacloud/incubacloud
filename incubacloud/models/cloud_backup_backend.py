@@ -35,7 +35,6 @@ from ._backup_dst import (
 from ._backup_retention import valid_backup_retention
 from .cloud_instance import _GLOBAL_BACKUP_PARAM
 from .encrypted_char import EncryptedChar, EncryptedText
-from .password_utils import generate_password
 
 _logger = logging.getLogger(__name__)
 
@@ -207,10 +206,17 @@ class CloudBackupBackend(models.Model):
 
     # ── Encryption ─────────────────────────────────────────────────────────
 
+    # Read by nothing since each instance has its own
+    # (``cloud.instance.backup_passphrase``, 1.0.243, which seeded each
+    # instance with its destination's): kept one version as the seeding's
+    # fallback, then emptied (plan-frase-copia-por-instancia §4).
     passphrase = EncryptedChar(
-        string="Encryption Passphrase",
-        groups="incubacloud.group_cloud_manager",
-        help="Auto-generated if left blank. Used as PASSPHRASE inside the backup container.",
+        string="Encryption Passphrase (before 1.0.243)",
+        groups="base.group_system",
+        readonly=True,
+        copy=False,
+        help="The passphrase the instances of this destination shared "
+        "before each had its own. Neither generated nor read any more.",
     )
 
     # ── Docker image ────────────────────────────────────────────────────────
@@ -967,8 +973,8 @@ class CloudBackupBackend(models.Model):
         It reaches the backup container as a line of ``backup.env``
         (``BACKEND_PASSWORD``), which compose reads: a value that holds
         what compose reads as more than the value would log in with
-        something else, so it is refused here, as the passphrase is
-        (``compose_env_breaks``).
+        something else, so it is refused here, as an instance's backup
+        passphrase is (``compose_env_breaks``).
 
         It is at least ``SFTP_PASSWORD_MIN_LEN`` characters long, so the
         agents' scrubber, which masks secrets of that length or more,
@@ -1030,7 +1036,7 @@ class CloudBackupBackend(models.Model):
 
     @api.constrains(
         "s3_endpoint_url", "s3_region", "s3_access_key_id",
-        "s3_secret_access_key", "passphrase",
+        "s3_secret_access_key",
     )
     def _check_s3_access_shape(self):
         """Keep the endpoint and the secrets to one line of an environment file.
@@ -1041,16 +1047,14 @@ class CloudBackupBackend(models.Model):
         could name another ``DST``. ``backup.env`` and ``pitr.env`` are
         read by compose, which also closes a value that opens with a quote
         and reads the rest of the line as another variable, interpolates
-        ``$`` and cuts at `` #`` (``_backup_dst.compose_env_line``): a
-        passphrase would be another one, and lost to a restore. The
+        ``$`` and cuts at `` #`` (``_backup_dst.compose_env_line``). The
         endpoint is an ``http``/``https`` URL of a host
         (``endpoint_url_is_valid``), the region a provider's name of one
-        (``region_is_valid``), the keys hold letters, digits and
-        ``/ + = . _ -`` only (``access_key_is_valid``), and the passphrase
-        none of what compose reads as more (``compose_env_breaks``); the
-        one the panel generates holds none. Checked when they are written;
-        one saved before is refused by the file it would break, before the
-        host is reached.
+        (``region_is_valid``) and the keys hold letters, digits and
+        ``/ + = . _ -`` only (``access_key_is_valid``). The passphrase is
+        the instance's (``cloud.instance._check_backup_passphrase_shape``).
+        Checked when they are written; one saved before is refused by the
+        file it would break, before the host is reached.
 
         :raises ValidationError: for a value outside that shape
         """
@@ -1079,13 +1083,6 @@ class CloudBackupBackend(models.Model):
                         "digits and the characters / + = . _ -.",
                         name=rec.name,
                     ))
-            if secrets.passphrase and compose_env_breaks(secrets.passphrase):
-                raise ValidationError(_(
-                    "The encryption passphrase of %(name)s may not hold "
-                    "quotes, backquotes, $, \\, #, line breaks or control "
-                    "characters, nor start or end with a space.",
-                    name=rec.name,
-                ))
 
     @api.constrains("backup_image_version", "backup_tz", "email_from", "email_to")
     def _check_backup_answers_shape(self):
@@ -1233,7 +1230,7 @@ class CloudBackupBackend(models.Model):
     # ── Password handling ───────────────────────────────────────────────────
 
     _PASSWORD_FIELDS = (
-        "s3_secret_access_key", "passphrase", "sftp_private_key", "sftp_password",
+        "s3_secret_access_key", "sftp_private_key", "sftp_password",
     )
 
     def _check_server_fields(self, vals):
@@ -1404,8 +1401,6 @@ class CloudBackupBackend(models.Model):
         for vals in vals_list:
             self._check_server_fields(vals)
             self._normalize_sftp_vals(vals)
-            if not vals.get("passphrase"):
-                vals["passphrase"] = generate_password()
             if vals.get("s3_endpoint_url"):
                 vals["s3_endpoint_url"] = normalize_endpoint_url(
                     vals["s3_endpoint_url"],
@@ -1563,10 +1558,14 @@ class CloudBackupBackend(models.Model):
 
         Refused for what a module refuses (``_check_secrets_recipient``).
 
+        The passphrase is *instance*'s own (``backup_passphrase``), not the
+        destination's: two instances that back up here do not read each
+        other's copies.
+
         :param instance: the ``cloud.instance`` whose server is given them
-        :return: the S3 keys and endpoint, the passphrase, the SFTP key
-            files and the SFTP password, each ``""`` when the destination
-            has none or it cannot be read, all of them
+        :return: the S3 keys and endpoint, the instance's passphrase, the
+            SFTP key files and the SFTP password, each ``""`` when there is
+            none or the SFTP ones cannot be read, all of them
             on an empty recordset (no destination: nothing to give)
         :rtype: BackupServerSecrets
         :raise UserError: when the destination may not reach that server
@@ -1592,7 +1591,7 @@ class CloudBackupBackend(models.Model):
             access_key_id=backend.s3_access_key_id or "",
             secret_access_key=backend.s3_secret_access_key or "",
             endpoint_url=backend.s3_endpoint_url or "",
-            passphrase=backend.passphrase or "",
+            passphrase=instance.sudo().backup_passphrase or "",
             sftp_private_key=sftp_key,
             sftp_known_hosts=backend.sftp_known_hosts or "",
             sftp_password=sftp_password,

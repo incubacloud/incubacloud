@@ -4,7 +4,7 @@
 **Typical trigger:** scheduled rotation (quarterly), or suspected key leak.
 **Who runs it:** ops + security.
 
-Encrypted secrets (`s3_secret_access_key`, `passphrase`, SSH
+Encrypted secrets (`s3_secret_access_key`, `backup_passphrase`, SSH
 credentials, SMTP passwords, …) are encrypted with Fernet. The
 panel's encryption key is a comma-separated list of Fernet keys; the
 first entry is the **primary** (used for encryption), the rest are
@@ -231,7 +231,12 @@ critical `cloud.alert` with code
 The value cannot be recovered without the original key. Resolution:
 put the old key back in the encryption key's list (as a trailing entry)
 if you still have it, or set the secret again from source — regenerate
-the host password, re-enter the backup passphrase, re-issue the token.
+the host password, re-issue the token. An instance's backup passphrase
+is not set again but read back: it is the `PASSPHRASE` line of
+`.docker/backup.env` on the instance's server, written to the instance
+from `odoo shell` as the platform
+(`instance.sudo().backup_passphrase = "…"`); another one would not
+open its backups.
 The alert closes by itself once the value reads again: an hourly pass,
 and one at every start (`_cron_resolve_readable_secrets`), decrypts it
 again and dismisses the alert. There is nothing to dismiss by hand.

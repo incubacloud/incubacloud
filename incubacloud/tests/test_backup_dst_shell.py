@@ -169,6 +169,23 @@ def _compose_env(content):
     return env
 
 
+def _passphrase_saved_before(case, value):
+    """Store *value* as the instance's backup passphrase, past its check.
+
+    A secret stored as plain text reads back as it is
+    (``decrypt_value``), as one saved before encryption does.
+
+    :param case: the test, whose ``instance`` gets it
+    :param str value: the passphrase
+    """
+    case.env.flush_all()
+    case.env.cr.execute(
+        "UPDATE cloud_instance SET backup_passphrase = %s WHERE id = %s",
+        (value, case.instance.id),
+    )
+    case.env.invalidate_all()
+
+
 class _BackupDstCase(TransactionCase):
 
     def setUp(self):
@@ -630,11 +647,15 @@ class TestTheEnvironmentFilesKeepEveryLine(_BackupDstCase):
             {"s3_access_key_id": self._KEY_PAYLOAD},
             {"s3_access_key_id": "AKIA BD"},
             {"s3_secret_access_key": "bd\rJOB_900_WHAT=id"},
-            {"passphrase": "bd\nJOB_900_WHAT=id"},
             {"backup_retention": "3M; touch /tmp/bd-injected"},
         ):
             with self.subTest(vals=vals), self.assertRaises(ValidationError):
                 self.backend.write(vals)
+
+    def test_an_instance_refuses_a_passphrase_that_breaks_its_line(self):
+        """The instance's own, as the platform writes it (an import)."""
+        with self.assertRaises(ValidationError):
+            self.instance.sudo().write({"backup_passphrase": "bd\nJOB_900_WHAT=id"})
 
     def test_the_endpoints_and_keys_destinations_have_are_accepted(self):
         for url in (
@@ -649,8 +670,8 @@ class TestTheEnvironmentFilesKeepEveryLine(_BackupDstCase):
         self.backend.write({
             "s3_access_key_id": "AKIA/BD+x=",
             "s3_secret_access_key": "wJalr/K7MDENG+bPxRfiCY=",
-            "passphrase": "a passphrase with spaces",
         })
+        self.instance.sudo().write({"backup_passphrase": "a passphrase with spaces"})
 
     def _saved_before(self, column, value):
         """Store *value* in the destination's *column*, past its checks.
@@ -711,13 +732,16 @@ class TestTheEnvironmentFilesKeepEveryLine(_BackupDstCase):
     def test_backup_env_refuses_a_value_saved_before_that_adds_a_job(self):
         """``JOB_900_WHAT`` would run in the backup container's shell."""
         executor = self._deploy()
-        for column in ("s3_access_key_id", "s3_secret_access_key", "passphrase",
-                       "s3_endpoint_url"):
+        for column in ("s3_access_key_id", "s3_secret_access_key", "s3_endpoint_url"):
             with self.subTest(column=column):
                 self._saved_before(column, self._KEY_PAYLOAD)
                 with self.assertRaises(ValueError):
                     executor._backup_env_content()
                 self._saved_before(column, "bd-clean")
+        # The passphrase is the instance's.
+        _passphrase_saved_before(self, self._KEY_PAYLOAD)
+        with self.assertRaises(ValueError):
+            executor._backup_env_content()
 
     def test_backup_env_names_each_variable_once(self):
         content = self._deploy()._backup_env_content()
@@ -848,14 +872,19 @@ class TestTheComposeAnswersKeepTheirShape(_BackupDstCase):
     def test_a_key_saved_before_that_breaks_backup_env_is_refused(self):
         """The template writes each key as a line of backup.env too."""
         executor = self._deploy()
-        for column in ("s3_access_key_id", "s3_secret_access_key", "passphrase"):
+        payload = "bd\nJOB_900_WHAT=touch /tmp/bd-injected"
+        for column in ("s3_access_key_id", "s3_secret_access_key"):
             with self.subTest(column=column):
-                self._saved_before(column, "bd\nJOB_900_WHAT=touch /tmp/bd-injected")
+                self._saved_before(column, payload)
                 with self.assertRaises(ValueError):
                     executor._check_backup_dst_renders(
                         self.instance._render_copier_answers(),
                     )
                 self._saved_before(column, "bd-clean")
+        # The passphrase is the instance's.
+        _passphrase_saved_before(self, payload)
+        with self.assertRaises(ValueError):
+            executor._check_backup_dst_renders(self.instance._render_copier_answers())
 
     def test_the_answers_a_destination_holds_render(self):
         self._deploy()._check_backup_dst_renders(self.instance._render_copier_answers())
@@ -1070,6 +1099,8 @@ class TestComposeReadsTheEnvironmentFilesAsWritten(_BackupDstCase):
     """
 
     #: ``(column, value)``: what compose would read as more than the value.
+    #: ``passphrase`` is the instance's ``backup_passphrase``; the others
+    #: the destination's columns.
     _PAYLOADS = (
         ("passphrase", '"x" JOB_900_WHAT=touch /tmp/bd-injected'),
         ("s3_access_key_id", '"AKIA"JOB_901_WHAT=id'),
@@ -1094,27 +1125,34 @@ class TestComposeReadsTheEnvironmentFilesAsWritten(_BackupDstCase):
         self.assertEqual(_compose_env("PASSPHRASE=pa$X\n"), {"PASSPHRASE": "pa"})
 
     def test_a_destination_refuses_a_value_compose_would_read_as_more(self):
+        """And an instance, its passphrase."""
         for column, value in self._PAYLOADS:
             with self.subTest(column=column, value=value), \
                     self.assertRaises(ValidationError):
-                self.backend.write({column: value})
+                if column == "passphrase":
+                    self.instance.sudo().write({"backup_passphrase": value})
+                else:
+                    self.backend.write({column: value})
 
     def test_the_passphrase_the_panel_generates_and_inner_spaces_are_accepted(self):
-        generated = self.env["cloud.backup.backend"].create({
-            "name": "bd-generated", "backend_type": "s3", "s3_bucket": "bd-gen",
-        })
-        self.assertTrue(generated.sudo().passphrase)
-        self.assertFalse(compose_env_breaks(generated.sudo().passphrase))
+        generated = self.instance.sudo().backup_passphrase
+        self.assertTrue(generated)
+        self.assertFalse(compose_env_breaks(generated))
         for _n in range(200):
             self.assertFalse(compose_env_breaks(secrets.token_urlsafe(20)))
-        self.backend.write({"passphrase": "a passphrase with spaces"})
+        self.instance.sudo().write({"backup_passphrase": "a passphrase with spaces"})
 
     def _saved_before(self, column, value):
         """Store *value* in the destination's *column*, past its checks.
 
+        ``passphrase`` is the instance's (``_passphrase_saved_before``).
+
         :param str column: the column
         :param str value: the value
         """
+        if column == "passphrase":
+            _passphrase_saved_before(self, value)
+            return
         self.env.flush_all()
         self.env.cr.execute(
             f"UPDATE cloud_backup_backend SET {column} = %s WHERE id = %s",  # noqa: S608
@@ -1155,13 +1193,18 @@ class TestComposeReadsTheEnvironmentFilesAsWritten(_BackupDstCase):
             "AWS_ACCESS_KEY_ID": secret.s3_access_key_id,
             "AWS_SECRET_ACCESS_KEY": secret.s3_secret_access_key,
             "AWS_ENDPOINT_URL": secret.s3_endpoint_url,
-            "PASSPHRASE": secret.passphrase,
+            "PASSPHRASE": self.instance.sudo().backup_passphrase,
             "JOB_800_WHAT": "dup --force remove-older-than 7D $DST",
         })
 
     def test_the_update_names_a_passphrase_compose_would_read_otherwise(self):
-        """Without its value, and kept."""
-        self._saved_before("passphrase", "pass$word")
+        """Without its value, and kept: the destination's, before 1.0.243."""
+        self.env.flush_all()
+        self.env.cr.execute(
+            "UPDATE cloud_backup_backend SET passphrase = %s WHERE id = %s",
+            ("pass$word", self.backend.id),
+        )
+        self.env.invalidate_all()
         spec = importlib.util.spec_from_file_location(_MIGRATION_LOGGER, _MIGRATION)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)

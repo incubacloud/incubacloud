@@ -40,7 +40,6 @@ describe("BackupBackendDetail — EMPTY_FORM defaults", () => {
     s3_endpoint_url: "",
     s3_access_key_id: "",
     s3_secret_access_key: "",
-    passphrase: "",
     backup_image_version: "latest",
     email_from: "",
     email_to: "",
@@ -151,7 +150,6 @@ describe("BackupBackendDetail — form population from backend data", () => {
       s3_endpoint_url: b.s3_endpoint_url || "",
       s3_access_key_id: b.s3_access_key_id || "",
       s3_secret_access_key: "",
-      passphrase: "",
       backup_image_version: b.backup_image_version || "latest",
       email_from: b.email_from || "",
       email_to: b.email_to || "",
@@ -166,10 +164,10 @@ describe("BackupBackendDetail — form population from backend data", () => {
     const form = populateForm({
       name: "test",
       s3_secret_access_key: "SUPERSECRET",
-      passphrase: "SECRETPASS",
     });
     expect(form.s3_secret_access_key).toBe("");
-    expect(form.passphrase).toBe("");
+    // No passphrase: each instance's is the panel's, never the form's.
+    expect("passphrase" in form).toBe(false);
   });
 
   test("smtp_report_success defaults to true when undefined", () => {

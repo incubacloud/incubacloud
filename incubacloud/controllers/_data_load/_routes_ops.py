@@ -1547,6 +1547,12 @@ class OpsMixin:
                     "error": _("An internal error occurred. Check server logs."),
                 }
 
+        # The passphrase its copies were made with, whatever the destination.
+        if backup_env.get("PASSPHRASE"):
+            self._import_backup_passphrase(
+                instance, backup_env["PASSPHRASE"], warnings,
+            )
+
         # Handle backup backend from backup.env + copier backup fields
         if backup_env.get("AWS_ACCESS_KEY_ID"):
             try:
@@ -1608,6 +1614,35 @@ class OpsMixin:
         ))
         return instance
 
+    def _import_backup_passphrase(self, instance, phrase, warnings):
+        """Give the imported instance the passphrase its host encrypts with.
+
+        The one way a passphrase the panel did not generate reaches an
+        instance: its copies were made with it, and the next build would
+        otherwise write the one the instance was created with, which
+        they do not accept. Taken whether or not a destination of that
+        name exists already, as each instance has its own. One compose
+        would not read as it is written
+        (``cloud.instance._check_backup_passphrase_shape``) is left out,
+        and the reason goes to *warnings*.
+
+        :param instance: the imported ``cloud.instance``
+        :param str phrase: ``PASSPHRASE`` as ``backup.env`` holds it
+        :param list warnings: what the answer tells the person; appended to
+        """
+        try:
+            with request.env.cr.savepoint():
+                # sudo: only the platform writes an instance's passphrase.
+                instance.sudo().backup_passphrase = phrase
+                instance.flush_recordset(["backup_passphrase"])
+        except ValidationError as exc:
+            warnings.append(_(
+                "The backup encryption passphrase of backup.env was not "
+                "imported: %s The instance's next rebuild writes another "
+                "one, which its existing backups do not accept.",
+                exc.args[0],
+            ))
+
     def _import_backup_backend(self, instance, copier, backup_env):
         """Give the imported instance the backup destination its host's files name.
 
@@ -1657,7 +1692,6 @@ class OpsMixin:
                             "",
                         ),
                         "s3_region": backup_env.get("AWS_DEFAULT_REGION", ""),
-                        "passphrase": backup_env.get("PASSPHRASE", ""),
                         "email_from": copier.get(
                             "backup_email_from",
                             "",

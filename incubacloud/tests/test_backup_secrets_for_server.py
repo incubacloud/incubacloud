@@ -80,7 +80,6 @@ class _SecretsCase(TransactionCase):
             "s3_endpoint_url": "https://s3.example.net",
             "s3_access_key_id": "AKSEC",
             "s3_secret_access_key": "sk-sec",
-            "passphrase": "pp-sec",
         })
         self.instance = self.env["cloud.instance"].create({
             "name": "secinst",
@@ -149,7 +148,7 @@ class TestTheOneMethod(_SecretsCase):
         self.assertEqual(keys.access_key_id, "AKSEC")
         self.assertEqual(keys.secret_access_key, "sk-sec")
         self.assertEqual(keys.endpoint_url, "https://s3.example.net")
-        self.assertEqual(keys.passphrase, "pp-sec")
+        self.assertEqual(keys.passphrase, self.instance.sudo().backup_passphrase)
         self.assertEqual(keys.sftp_private_key, "")
 
     def test_it_gives_the_sftp_password(self):
@@ -193,7 +192,8 @@ class TestTheOneMethod(_SecretsCase):
             "host_id": self.host.id,
         })
         self.assertEqual(
-            self.backend._secrets_for_server(other).passphrase, "pp-sec",
+            self.backend._secrets_for_server(other).passphrase,
+            other.sudo().backup_passphrase,
         )
 
 
@@ -207,7 +207,9 @@ class TestEveryPathAsksIt(_SecretsCase):
     def test_copier_answers_are_refused(self):
         answers = self.instance._render_copier_answers()
         self.assertEqual(answers["backup_aws_secret_access_key"], "sk-sec")
-        self.assertEqual(answers["backup_passphrase"], "pp-sec")
+        self.assertEqual(
+            answers["backup_passphrase"], self.instance.sudo().backup_passphrase,
+        )
         self.instance.invalidate_recordset()
         with self._refused(), self.assertRaisesRegex(UserError, "refused by the hook"):
             self.instance._render_copier_answers()

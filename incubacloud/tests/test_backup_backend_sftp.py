@@ -100,7 +100,6 @@ class TestSftpBackendModel(_SftpBase):
         kind, _data, comment = b.sftp_public_key.split()
         self.assertEqual(kind, "ssh-ed25519")
         self.assertEqual(comment, "incubacloud-backup")
-        self.assertTrue(b.passphrase)
 
     def test_backup_dst(self):
         self.assertEqual(

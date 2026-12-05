@@ -38,7 +38,6 @@ class _CredentialsCase(TransactionCase):
             "name": "keys-r2", "backend_type": "s3", "s3_bucket": "keys-bucket",
             "s3_endpoint_url": "https://r2.example.net",
             "s3_access_key_id": "AKOLD", "s3_secret_access_key": "sk-old",
-            "passphrase": "pp-keys",
         })
         self.instance = self._instance("keysinst")
 
@@ -124,7 +123,9 @@ class TestApplyBackupCredentialsSteps(_CredentialsCase):
         ])
         self.assertIn("AWS_ACCESS_KEY_ID=AKOLD\n", content)
         self.assertIn("AWS_SECRET_ACCESS_KEY=sk-old\n", content)
-        self.assertIn("PASSPHRASE=pp-keys\n", content)
+        self.assertIn(
+            f"PASSPHRASE={self.instance.sudo().backup_passphrase}\n", content,
+        )
         # The keys never travel in the command.
         self.assertNotIn("sk-old", commands[0][1])
 

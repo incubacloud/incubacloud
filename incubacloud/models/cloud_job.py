@@ -567,6 +567,11 @@ class CloudJob(models.Model):
             if not head:
                 self._check_queue_cap(scope)
 
+        # As in ``enqueue``: a neutralized copy's instances get their
+        # backup passphrase before a build reads it.
+        self.env["cloud.instance"].browse(sorted({
+            int(step["instance_id"]) for step in steps if step.get("instance_id")
+        }))._backup_ensure_passphrase()
         # Create every step as a waiting record of one chain. The
         # ``__chain_job_N__`` references stay in the payloads until the
         # chain is dispatched (``_dispatch_chain``).
@@ -768,6 +773,12 @@ class CloudJob(models.Model):
             )
             if existing:
                 return existing.id
+        if instance_id and not hidden:
+            # An instance of a neutralized copy gets its backup passphrase
+            # here, before a build reads it from an executor.
+            self.env["cloud.instance"].browse(
+                int(instance_id),
+            )._backup_ensure_passphrase()
         # The name and the audit action are stored in English whoever
         # asks: one row per language would split the audit's filter of
         # actions in two, and the mails and alerts that name the job are
