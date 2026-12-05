@@ -1,5 +1,5 @@
 ---
-translates: 770c0bf4a5f9
+translates: b4d1d9c56845
 ---
 # De cero a Odoo en producción { #from-zero-to-odoo-in-production }
 
@@ -119,15 +119,12 @@ con S3, o una carpeta en un servidor SFTP, y regístrelo en **Destinos de copias
 como explica [Destinos de copias](../backups/index.md#backup-destinations), y
 elíjalo en **Configuración → General → Destino de copias por defecto**.
 
-En ambos casos, las copias se cifran con la **frase de paso** del destino, y
-sin ella nadie puede leerlas ([por qué](../backups/index.md#encryption)).
-El almacenamiento gestionado de copias trae una que el panel generó y nunca
-muestra. Antes del primer despliegue, ábralo en **Destinos de copias**, escriba
-en su pestaña **Almacenamiento** una frase de paso propia en **Frase de paso**,
-guarde una copia en su gestor de contraseñas y guarde. En un destino propio,
-escríbala al crearlo. Si la cambia más adelante, no se vuelve a cifrar nada:
-las copias hechas antes siguen necesitando la frase de paso con la que se
-hicieron.
+En ambos casos, cada instancia cifra sus copias con una **frase de paso**
+propia, que el panel genera y nunca muestra: no hay nada que escribir. Sin ella
+nadie puede leerlas; [Cifrado](../backups/index.md#encryption) explica dónde se
+guarda y cómo leer las copias sin el panel. Las instancias que existían antes
+de la actualización conservan la frase de paso de su destino, así que la que
+usted guardó sigue leyendo sus copias; las creadas después tienen una propia.
 
 ## 4. Cree el proyecto { #4-create-the-project }
 
@@ -222,8 +219,9 @@ staging nunca envía correo a nadie
 - [x] La pestaña **Copias de seguridad** de la instancia muestra una primera
       copia la mañana después del despliegue; **Crear backup** hace una en el
       acto ([Configure las copias de seguridad](../backups/index.md)).
-- [x] La frase de paso que escribió en el destino de copias está en su gestor
-      de contraseñas.
+- [x] Sabe cómo se leen sus copias sin el panel
+      ([Cifrado](../backups/index.md#encryption)): en un panel autoalojado, sus
+      propias copias y una copia de su clave de cifrado se guardan lejos de él.
 - [x] Llegó un correo de prueba, y no al spam.
 - [x] Sus compañeros están invitados: los usuarios del propio Odoo se crean en
       Odoo, en *Ajustes → Usuarios*.

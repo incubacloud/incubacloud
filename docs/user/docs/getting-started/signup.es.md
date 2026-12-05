@@ -1,5 +1,5 @@
 ---
-translates: 0ab77808f037
+translates: e65159256ced
 ---
 # Crear su cuenta { #create-your-account }
 
@@ -14,15 +14,14 @@ procede) y la llegada a su propio panel de IncubaCloud.
 ## 1. Elija un plan { #1-pick-a-plan }
 
 Abra [la página de precios](https://www.incubacloud.io/pricing) y pulse el
-botón del plan que se ajuste a su etapa. Hay cinco:
+botón del plan que se ajuste a su etapa. Hay cuatro:
 
 | Plan | Ideal para | Qué incluye |
 | --- | --- | --- |
-| **Free** | Echar un vistazo | 1 host, 1 instancia; el panel se duerme cuando no se usa y no tiene copias de seguridad automáticas |
-| **Starter** | Autónomos y desarrolladores en solitario | 3 hosts, 5 instancias, copias del panel de 7 días |
-| **Professional** | Pequeñas empresas | 10 hosts, 20 instancias, copias del panel de 30 días |
-| **Business** | Empresas medianas y equipos en crecimiento | 25 hosts, 50 instancias, copias del panel de 30 días |
-| **Agency** | Agencias que operan Odoo para muchos clientes | 100 hosts, 150 instancias, copias del panel de 30 días, servidor propio para su panel (listo en 1 día hábil) |
+| **Free** | Echar un vistazo | 1 Odoo de producción; el panel se duerme cuando no se usa y no tiene copias de seguridad automáticas |
+| **Starter** | Autónomos y desarrolladores en solitario | 5 Odoo de producción, copias del panel de 7 días |
+| **Pro** | Pequeñas y medianas empresas | 50 Odoo de producción, copias del panel de 30 días |
+| **Agency** | Agencias que operan Odoo para muchos clientes | 150 Odoo de producción, copias del panel de 30 días, servidor propio para su panel (listo en 1 día hábil) |
 
 Los días de copia son para las copias que hacemos de su panel. Las
 copias de sus instancias van al destino de copias que configure y conservan su
@@ -51,9 +50,9 @@ que aparecen en la página, como **GitHub**. No hay formulario de correo y
 contraseña ni un correo de verificación aparte: su identidad viene del
 proveedor que elija.
 
-Reglas del subdominio: de 3 a 63 caracteres, letras, dígitos y guiones (una
-etiqueta DNS). Los nombres reservados (`www`, `api`, `admin`, …) no están
-disponibles.
+Reglas del subdominio: de 3 a 50 caracteres, letras, dígitos y guiones (una
+etiqueta DNS). Los nombres reservados (`www`, `api`, `admin`, …) y los que se
+repiten a ambos lados de un guion (`acme-acme`) no están disponibles.
 
 ## 3. Complete el pago (solo planes de pago) { #3-complete-payment-paid-plans-only }
 
@@ -86,7 +85,7 @@ Su panel en `/cloud` está vacío. Es lo esperado.
 ## Resolución de problemas { #troubleshooting }
 
 ??? note "El subdominio que quiero está ocupado o rechazado"
-    Las etiquetas deben tener de 3 a 63 caracteres y ser únicas; algunos
+    Las etiquetas deben tener de 3 a 50 caracteres y ser únicas; algunos
     nombres están reservados. Elija una variante (por ejemplo `acme-erp`).
 
 ??? note "El pago se realizó pero mi panel aún no está listo"
