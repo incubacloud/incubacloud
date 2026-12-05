@@ -231,8 +231,12 @@ export const SyncMixin = (Base) =>
      * @param {{saveAnyway: boolean}|Event} [options] ``saveAnyway`` sends
      *   ``save_anyway`` (from the refusal's Save anyway); a click passes its
      *   event, which says nothing of it
+     * @throws when it was from Save anyway and the Sync did not apply: the
+     *   refusal's dialog stays open and says so (the Sync dialog's own
+     *   error sits behind it)
      */
     async applySyncActions(options) {
+      const anyway = options?.saveAnyway === true;
       const modal = this.state.syncModal;
       if (!modal || modal.applying) return;
       modal.applying = true;
@@ -255,7 +259,7 @@ export const SyncMixin = (Base) =>
           };
         }
         const params = {instance_id: this.props.instance_id, actions: payload};
-        if (options?.saveAnyway === true) {
+        if (anyway) {
           params.save_anyway = true;
         }
         const result = await rpc("/cloud/apply_sync", params);
@@ -269,6 +273,7 @@ export const SyncMixin = (Base) =>
         if (!result.ok) {
           modal.error = result.error || _t("Sync failed.");
           modal.applying = false;
+          if (anyway) throw new Error(modal.error);
           return;
         }
         this.state.syncModal = null;
@@ -278,6 +283,7 @@ export const SyncMixin = (Base) =>
       } catch (e) {
         modal.error = e.data?.message || e.message || _t("Sync failed.");
         modal.applying = false;
+        if (anyway) throw e;
       }
     }
 

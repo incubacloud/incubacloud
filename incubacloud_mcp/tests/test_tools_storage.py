@@ -9,12 +9,16 @@ it. Nothing of the guard is switched off for an agent.
 """
 
 from datetime import timedelta
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from odoo import fields
+from odoo.exceptions import AccessError
+from odoo.http import Request
 from odoo.tests import tagged
 from odoo.tests.common import HttpCase
 
+from ..models import cloud_audit_log
+from ..protocol.context import VIA_REQUEST_ATTR
 from .common import McpHttpMixin, McpUsersMixin, PanelFixtureMixin
 
 _WEB = "https://github.com/OCA/web"
@@ -270,3 +274,20 @@ class TestStorageTools(PanelFixtureMixin, McpUsersMixin, McpHttpMixin, HttpCase)
         self.assertFalse(
             self.env["cloud.audit.log"].search([("action", "=", "Save anyway")])
         )
+
+    def test_a_request_marked_as_an_agent_may_not_save_anyway(self):
+        """The mark the endpoint leaves on the request, as ``agent_mark`` reads
+        it, takes Save anyway from a user who has the role for it."""
+        manager = self._cloud_user(
+            "mcp-st-manager", group="group_cloud_project_manager"
+        )
+        security = self.env["cloud.security.mixin"].with_user(manager)
+        security._check_can_save_anyway()
+        self.assertTrue(security._can_save_anyway())
+        marked = MagicMock(spec=Request)
+        setattr(marked, VIA_REQUEST_ATTR, "API key ci (test-agent)")
+        with patch.object(cloud_audit_log, "request", marked):
+            self.assertTrue(security._acting_through_agent())
+            self.assertFalse(security._can_save_anyway())
+            with self.assertRaises(AccessError):
+                security._check_can_save_anyway()

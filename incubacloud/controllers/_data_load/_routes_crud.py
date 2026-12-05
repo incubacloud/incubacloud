@@ -589,14 +589,20 @@ class CrudMixin:
             return {'ok': False, 'error': _('Instance or project not found')}
         inst.check_access('write')
         try:
-            left_out = apply_sync(inst, actions, accept_uncovered=bool(save_anyway))
+            # One savepoint for the writes and the audit row: a Sync that
+            # fails half-way leaves no lines saved without it, since the
+            # answer below does not roll the request back.
+            with inst.env.cr.savepoint():
+                left_out = apply_sync(
+                    inst, actions, accept_uncovered=bool(save_anyway),
+                )
+                if left_out:
+                    inst._audit_saved_anyway(left_out)
         except InstalledModulesLeftOut as exc:
             return self._coverage_refusal(exc)
         except Exception:
             _logger.exception("apply_sync failed for instance %s", instance_id)
             return {'ok': False, 'error': _('An internal error occurred. Check server logs.')}
-        if left_out:
-            inst._audit_saved_anyway(left_out)
         return {'ok': True}
 
     def _coverage_refusal(self, exc):

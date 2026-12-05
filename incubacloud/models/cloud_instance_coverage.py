@@ -322,14 +322,20 @@ class CloudInstance(models.Model):
 
         Save anyway: the row names who (its user), the instance, the
         modules left out with their repository, those of a repository the
-        panel could not read, and the reading the check went by.
+        panel could not read, and the reading the check went by. When the
+        panel could only not check (``reason`` ``unverified``), it says so
+        instead of saying the modules were left out.
 
         :param dict coverage: what ``_check_installed_coverage`` answered
         """
         self.ensure_one()
         names = ", ".join(f"{m['name']} ({m['origin']})" for m in coverage["modules"])
+        if coverage.get("reason") == "unverified":
+            what = f"saved without being able to check that it still serves {names}"
+        else:
+            what = f"saved leaving out {names}"
         details = (
-            f"'{self.name}' saved leaving out {names}; installed modules "
+            f"'{self.name}' {what}; installed modules "
             f"read {coverage['measured_at']}"
         )
         if coverage.get("unread"):
