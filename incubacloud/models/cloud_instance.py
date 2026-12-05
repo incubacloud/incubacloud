@@ -1996,6 +1996,9 @@ class CloudInstance(models.Model):
         :raises ValueError: when compose would not read a value as it is
             written (``compose_env_line``), before anything reaches the
             host
+        :raises UserError: when the instance backs up but has no passphrase
+            (``backup_passphrase``): duplicity would encrypt with an empty
+            one, or refuse to, and nobody could tell until a restore
         """
         self.ensure_one()
         if not self._backup_enabled():
@@ -2003,6 +2006,14 @@ class CloudInstance(models.Model):
         # sudo: executor is trusted; secret fields are restricted to managers.
         bb = self.effective_backup_backend.sudo()
         keys = bb._secrets_for_server(self)
+        if not keys.passphrase:
+            raise UserError(_(
+                "The instance %(name)s has no backup passphrase: its copies "
+                "would not be encrypted with one. Nothing was written to its "
+                "server. Contact support so that it is given one before it "
+                "is built again.",
+                name=self.name,
+            ))
         # Each line through ``compose_env_line``: the backup service reads
         # this file as its ``env_file``, where a line break, or a value
         # that opens with a quote, would start a variable of its own.
