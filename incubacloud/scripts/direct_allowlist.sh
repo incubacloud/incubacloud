@@ -2,7 +2,7 @@
 # Admit the platform's addresses on this host's direct port, live and for
 # the next boot.
 #
-# Usage: direct_allowlist.sh <set|clear> <port> [<ipv4[/len]>...]
+# Usage: direct_allowlist.sh <set|set-if-present|clear> <port> [<ipv4[/len]>...]
 #
 # The direct port (cloud.host.direct_port) is a second Traefik entrypoint
 # for the platform's own traffic. nftables admits on it only the named set
@@ -17,20 +17,26 @@
 #
 # ``set`` replaces the whole set in one nft transaction (``flush`` + ``add
 # element``) and adds the rules when they are missing or on another port;
+# ``set-if-present`` is ``set`` on a host whose firewall has the set, live
+# or in the ruleset file, and nothing at all on one without it (never
+# hardened: no ruleset of ours and, on a minimal image, no ``nft``); it
+# prints ``IC_DIRECT_SKIPPED <why>`` then. A set that is there and cannot
+# be applied fails as ``set`` does.
 # ``clear`` removes rules and set. Then /etc/nftables.conf gets the same
 # shape, parsed with ``nft -c`` before it is installed, as ssh_allowlist.sh
 # does. Every argument is checked before anything is touched: this is the
 # panel's data reaching a root ruleset. An empty list is refused.
 #
 # Prints the live set as ``IC_DIRECT_ALLOW <a, b, ...>`` (auto-merge may
-# show neighbouring addresses as one range), or ``IC_DIRECT_CLEARED``.
+# show neighbouring addresses as one range), ``IC_DIRECT_SKIPPED <why>``
+# or ``IC_DIRECT_CLEARED``.
 #
 # IC_NFT_CONF overrides the ruleset path (tests).
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=lib/common.sh
 source "$(dirname "$0")/lib/common.sh"
 
-ic_require_args 2 "$#" "direct_allowlist.sh <set|clear> <port> [<ipv4[/len]>...]"
+ic_require_args 2 "$#" "direct_allowlist.sh <set|set-if-present|clear> <port> [<ipv4[/len]>...]"
 
 op="$1"
 port="$2"
@@ -41,7 +47,7 @@ SUDO=""
 MARK='comment "ic-direct"'
 
 case "$op" in
-    set|clear) ;;
+    set|set-if-present|clear) ;;
     *) ic_die "unknown operation: $op" ;;
 esac
 if ! [[ "$port" =~ ^[0-9]{4,5}$ ]] || [ "$port" -lt 1024 ] || [ "$port" -gt 65535 ]; then
@@ -58,8 +64,17 @@ for cidr in "$@"; do
         ic_die "not an IPv4 address or network: $cidr"
     fi
 done
-if [ "$op" = set ] && [ "$#" -eq 0 ]; then
+if [ "$op" != clear ] && [ "$#" -eq 0 ]; then
     ic_die "refusing an empty direct list: the port would admit nobody"
+fi
+if [ "$op" = set-if-present ]; then
+    if ! $SUDO nft list set inet filter ic_direct_v4 >/dev/null 2>&1 \
+        && ! grep -qs 'set ic_direct_v4 {' "$conf"; then
+        ic_log "no ic_direct_v4 set in the live ruleset or $conf: firewall left alone"
+        echo "IC_DIRECT_SKIPPED no ic_direct_v4 set on this host"
+        exit 0
+    fi
+    op="set"
 fi
 [ -f "$conf" ] || ic_die "no ruleset at $conf"
 
