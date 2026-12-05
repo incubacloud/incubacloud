@@ -239,14 +239,58 @@ teardown() {
     [ ! -s "$VOLUME_READS" ]
 }
 
-@test "down leaves the volumes of a project another directory shares" {
+@test "down refuses a project another directory shares, before any down" {
+    # ``docker compose down`` finds its containers by the project's label:
+    # it would take the other instance's, and its database, with them.
     export STUB_ELSEWHERE="c1|$HOME/project/other\n"
     export STUB_VOLUMES="ic-inst_backup_cache\n"
     run bash "$SCRIPT" "$HOME/project/inst" down
-    [ "$status" -eq 0 ]
-    [[ "$output" == *"also has containers of $HOME/project/other"* ]]
-    [ "$(cat "$DOCKER_CALLS")" = "docker compose down --rmi all -v --remove-orphans" ]
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"compose project ic-inst of $HOME/project/inst also has containers of $HOME/project/other"* ]]
+    [[ "$output" == *"Nothing was removed"* ]]
+    [ ! -s "$DOCKER_CALLS" ]
     [ ! -s "$VOLUME_READS" ]
+}
+
+@test "down refuses a project with a container that has no working directory" {
+    export STUB_ELSEWHERE="c1|\nc2|$HOME/project/inst\n"
+    export STUB_VOLUMES="ic-inst_backup_cache\n"
+    run bash "$SCRIPT" "$HOME/project/inst" down
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"also has containers of a container with no working-directory label"* ]]
+    [ ! -s "$DOCKER_CALLS" ]
+    [ ! -s "$VOLUME_READS" ]
+}
+
+@test "down with services named does not refuse a shared project" {
+    export STUB_ELSEWHERE="c1|$HOME/project/other\n"
+    run bash "$SCRIPT" "$HOME/project/inst" down odoo
+    [ "$status" -eq 0 ]
+    [ "$(cat "$DOCKER_CALLS")" = "docker compose down --rmi all -v --remove-orphans odoo" ]
+}
+
+@test "down from a relative path tells the directory from itself" {
+    export STUB_ELSEWHERE="c1|$HOME/project/inst\n"
+    export STUB_VOLUMES="ic-inst_backup_cache\n"
+    cd "$HOME/project"
+    run bash "$SCRIPT" inst down
+    [ "$status" -eq 0 ]
+    [[ "$(cat "$DOCKER_CALLS")" == *"docker volume rm ic-inst_backup_cache"* ]]
+}
+
+@test "a project name compose writes in quotes is read without them" {
+    export STUB_PROJECT_NAME='"2026-12-05"'
+    export STUB_VOLUMES="2026-12-05_backup_cache\n"
+    run bash "$SCRIPT" "$HOME/project/inst" down
+    [ "$status" -eq 0 ]
+    [ "$(cat "$VOLUME_READS")" = \
+        "docker volume ls -q --filter label=com.docker.compose.project=2026-12-05" ]
+    export STUB_PROJECT_NAME="'123'"
+    : > "$VOLUME_READS"
+    run bash "$SCRIPT" "$HOME/project/inst" down
+    [ "$status" -eq 0 ]
+    [ "$(cat "$VOLUME_READS")" = \
+        "docker volume ls -q --filter label=com.docker.compose.project=123" ]
 }
 
 @test "down leaves the volumes when whose project they are cannot be told" {

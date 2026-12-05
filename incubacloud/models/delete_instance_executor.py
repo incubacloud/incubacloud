@@ -345,10 +345,17 @@ class DeleteInstanceExecutor(HostBuildLockMixin, AbstractSSHExecutor):
             *self._archive_step(inst, d),
             *self._purge_step(inst, d),
             *self._addon_teardown_steps(inst, d),
-            # 1. Shut down containers (the script skips a missing dir)
+            # 1. Shut down containers (the script skips a missing dir).
+            #    ``stop_on_failure``: the script refuses a ``down`` that
+            #    would take another instance's containers with it (the
+            #    same Docker project name), and the ``rm -rf`` below must
+            #    not follow: it would remove this directory with its
+            #    containers still on the host, and a retry, finding no
+            #    directory, would call it done.
             (
                 "Stop and remove containers",
                 self.run_script("compose_op.sh", [d, "down"]),
+                {"stop_on_failure": True},
             ),
             # 2. Drop the host's logrotate config for this instance (a
             #    leftover would point at a path that no longer exists

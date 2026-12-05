@@ -242,10 +242,13 @@ rejoin_gatekeeper() {
 # Print the name of the compose project in the current directory, as
 # ``docker compose`` resolves it (COMPOSE_PROJECT_NAME in .env, the
 # compose's ``name:``, the folder's name): the first line of
-# ``docker compose config``. Returns 1 when it cannot be read.
+# ``docker compose config``, without the quotes it writes around a name
+# that reads as a YAML scalar (``name: "2026-12-05"``). Returns 1 when it
+# cannot be read.
 compose_project_name() {
     local name
-    name="$(docker compose config 2>/dev/null | sed -n '1s/^name: *//p')" \
+    name="$(docker compose config 2>/dev/null \
+        | sed -n '1s/^name: *//p' | sed "s/^[\"']//; s/[\"']\$//")" \
         || return 1
     [ -n "$name" ] || return 1
     printf '%s\n' "$name"
@@ -261,7 +264,7 @@ compose_project_name() {
 project_elsewhere() {
     local project="$1" resolved listed id wd
     local label=com.docker.compose.project.working_dir
-    resolved="$(readlink -m "$dir")"
+    resolved="$(readlink -m .)"
     # The id first, so a container without the label is a line too.
     listed="$(docker ps -a --filter "label=com.docker.compose.project=$project" \
         --format "{{.ID}}|{{.Label \"$label\"}}")" || return 1
@@ -277,11 +280,16 @@ project_elsewhere() {
 }
 
 # Print the name of the compose project whose leftover volumes a whole
-# ``down`` may remove: nothing when another directory's containers share
-# the name, or it cannot be told, with a warning saying why. Read before
-# the ``down``, which takes this directory's containers away.
+# ``down`` may remove: nothing when it cannot be told, with a warning
+# saying why. Read before the ``down``, which takes this directory's
+# containers away. Dies when another directory's containers share the
+# name, or one has no working-directory label to tell: ``docker compose
+# down`` finds its containers by the project's label, so it would remove
+# that other instance's containers and its declared volumes (the
+# database, the filestore) along with this one's. Nothing has been
+# removed by then.
 leftover_volumes_project() {
-    local project others
+    local project others where wd
     if ! project="$(compose_project_name)"; then
         ic_warn "could not read the compose project's name in $dir: volumes its compose no longer declares stay"
         return 0
@@ -291,8 +299,12 @@ leftover_volumes_project() {
         return 0
     fi
     if [ -n "$others" ]; then
-        ic_warn "compose project $project also has containers of $(paste -sd ' ' - <<<"$others"): volumes its compose no longer declares stay"
-        return 0
+        where=""
+        while IFS= read -r wd; do
+            [ "$wd" != "?" ] || wd="a container with no working-directory label"
+            where+="${where:+ }$wd"
+        done <<<"$others"
+        ic_die "compose project $project of $dir also has containers of $where: a down would remove them and their volumes too. Nothing was removed; rename one of the instances, or remove the other's containers by hand, and delete again"
     fi
     printf '%s\n' "$project"
 }
@@ -358,7 +370,7 @@ case "$op" in
         # The whole stack's: with services named, the project stays.
         leftover_project=""
         if [ "$#" -eq 0 ]; then
-            leftover_project="$(leftover_volumes_project)"
+            leftover_project="$(leftover_volumes_project)" || exit 1
         fi
         docker compose down --rmi all -v --remove-orphans "$@"
         remove_leftover_volumes "$leftover_project"
