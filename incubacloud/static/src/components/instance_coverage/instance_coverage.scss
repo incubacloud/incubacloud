@@ -69,6 +69,29 @@
     flex-wrap: wrap;
   }
 
+  // Save anyway's second question, in the dialog itself.
+  .ic-cov-anyway-confirm {
+    margin: 0 0 12px;
+    padding-block: 10px;
+    padding-inline: 12px;
+    border: 1px solid var(--rl-red);
+    border-radius: 8px;
+  }
+
+  .ic-cov-anyway-title {
+    margin: 0 0 4px;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--rl-fg);
+  }
+
+  .ic-cov-anyway-text {
+    margin: 0;
+    font-size: 0.75rem;
+    line-height: 1.5;
+    color: var(--rl-fg);
+  }
+
   .ic-fit-row {
     display: flex;
     flex-direction: column;

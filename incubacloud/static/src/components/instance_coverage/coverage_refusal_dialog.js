@@ -12,7 +12,10 @@ import {measureAndWait, readAfter} from "./storage_reading";
  * and offers three ways out: Read again (which reads the installed
  * modules anew and tries the save once more), Fit to installed (the
  * proposal of lines that serve what is installed) and Cancel. A fourth,
- * Save anyway, is not offered: it waits for the owner's decision.
+ * Save anyway, when the server offers it (``can_save_anyway``: from
+ * Project Manager up, never to an agent): it asks a second time in the
+ * dialog itself, then sends the same save with ``save_anyway``, which the
+ * server checks again and writes in the audit log (5-dec-2026).
  */
 export class CoverageRefusalDialog extends Component {
   static template = "incubacloud.CoverageRefusalDialog";
@@ -22,12 +25,13 @@ export class CoverageRefusalDialog extends Component {
     refusal: {type: Object},
     onRetry: {type: Function},
     onFit: {type: Function, optional: true},
+    onSaveAnyway: {type: Function, optional: true},
     onClose: {type: Function},
   };
 
   setup() {
     this.alive = true;
-    this.state = useState({reading: false, error: ""});
+    this.state = useState({reading: false, error: "", confirmAnyway: false, savingAnyway: false});
     onWillUnmount(() => {
       this.alive = false;
     });
@@ -65,6 +69,55 @@ export class CoverageRefusalDialog extends Component {
     return !!this.props.onFit;
   }
 
+  /** @returns {boolean} whether Save anyway is offered: the server says so, and the page can */
+  get canSaveAnyway() {
+    return !!this.props.refusal.can_save_anyway && !!this.props.onSaveAnyway;
+  }
+
+  /** @returns {boolean} whether a reading or a save is under way */
+  get busy() {
+    return this.state.reading || this.state.savingAnyway;
+  }
+
+  /** Ask the second time, in the dialog, before saving anyway. */
+  askSaveAnyway() {
+    if (!this.canSaveAnyway || this.busy) {
+      return;
+    }
+    this.state.error = "";
+    this.state.confirmAnyway = true;
+  }
+
+  /** Leave the second question: back to the refusal's ways out. */
+  backFromSaveAnyway() {
+    if (!this.state.savingAnyway) {
+      this.state.confirmAnyway = false;
+    }
+  }
+
+  /**
+   * Save anyway, once confirmed: the caller's ``onSaveAnyway`` sends the
+   * same save with ``save_anyway`` and closes this dialog when it is
+   * saved. A save that throws says so and stays here.
+   */
+  async saveAnyway() {
+    if (!this.canSaveAnyway || this.busy) {
+      return;
+    }
+    this.state.savingAnyway = true;
+    this.state.error = "";
+    try {
+      await this.props.onSaveAnyway();
+    } catch {
+      if (this.alive) {
+        this.state.error = _t("Failed to save instance.");
+      }
+    }
+    if (this.alive) {
+      this.state.savingAnyway = false;
+    }
+  }
+
   /**
    * Read the installed modules again, wait for it, and try the save
    * again: the caller's ``onRetry`` either closes this dialog (saved) or
@@ -72,7 +125,7 @@ export class CoverageRefusalDialog extends Component {
    * failed quietly) says so instead: the save would meet the same refusal.
    */
   async readAgain() {
-    if (this.state.reading || this.blockedText) {
+    if (this.busy || this.blockedText) {
       return;
     }
     this.state.reading = true;

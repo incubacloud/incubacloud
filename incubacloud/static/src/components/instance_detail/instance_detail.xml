@@ -2129,6 +2129,7 @@
         refusal="state.coverageRefusal"
         onRetry="() => this.retryCoverageSave()"
         onFit="canFit ? () => this.fitFromRefusal() : undefined"
+        onSaveAnyway="() => this.saveCoverageAnyway()"
         onClose="() => this.closeCoverageRefusal()"
       />
             <FitToInstalledDialog

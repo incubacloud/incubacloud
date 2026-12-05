@@ -30884,3 +30884,36 @@ msgstr ""
 "Cuándo se olvidaron por última vez los módulos leídos de esta instancia "
 "porque se sustituyó su base de datos. Una lectura que empezó antes leyó la "
 "base de datos anterior y no se guarda."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_coverage/coverage_refusal_dialog.xml:0
+msgid "Save anyway"
+msgstr "Guardar igualmente"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_coverage/coverage_refusal_dialog.xml:0
+msgid "Save anyway?"
+msgstr "¿Guardar igualmente?"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_coverage/coverage_refusal_dialog.xml:0
+msgid ""
+"No repository will serve the modules above. They stay installed, and the "
+"next rebuild of this instance will fail until you uninstall them in Odoo or "
+"serve them again. The audit log records who saved anyway."
+msgstr ""
+"Ningún repositorio servirá los módulos de arriba. Siguen instalados, y la "
+"siguiente reconstrucción de esta instancia fallará hasta que los desinstale "
+"en Odoo o vuelva a servirlos. El registro de auditoría anota quién guardó "
+"igualmente."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_security_mixin.py:0
+msgid "Only a Project Manager or above may save anyway, and only in the panel."
+msgstr ""
+"Solo un Gerente de proyecto o superior puede guardar igualmente, y solo en el "
+"panel."

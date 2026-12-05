@@ -12,6 +12,7 @@ from datetime import timedelta
 from unittest.mock import MagicMock, create_autospec, patch
 
 from odoo import fields
+from odoo.exceptions import AccessError
 from odoo.http import Request
 from odoo.tests import new_test_user
 from odoo.tests.common import BaseCase, HttpCase, TransactionCase
@@ -450,14 +451,14 @@ class _CoverageCase(TransactionCase):
         """A line of the instance, as the form sends it back unchanged."""
         return (repo, repo.url, repo.addons or "", repo.excludes or "")
 
-    def _route(self, route, *args):
-        """Call a route of ``CrudMixin`` as the developer."""
+    def _route(self, route, *args, user=None, **kwargs):
+        """Call a route of ``CrudMixin`` as *user*, the developer by default."""
         fake = MagicMock(spec=Request)
-        fake.env = self.env(user=self.developer)
+        fake.env = self.env(user=user or self.developer)
         controller = _routes_crud.CrudMixin()
         controller._sec = lambda: fake.env["cloud.security.mixin"]
         with patch.object(_routes_crud, "request", fake):
-            return getattr(controller, route)(*args)
+            return getattr(controller, route)(*args, **kwargs)
 
     def _lines(self):
         """The instance's lines, as ``(url, addons, excludes)``."""
@@ -577,9 +578,9 @@ class TestTheInstanceChecksItsLines(_CoverageCase):
         self.assertEqual(age(self.env, now - timedelta(hours=47), now), "47 hours ago")
         self.assertEqual(age(self.env, now - timedelta(days=3), now), "3 days ago")
 
-    def test_save_anyway_is_prepared_and_unused(self):
-        """``accept_uncovered`` answers what is left out instead of refusing
-        it; no route passes it while the owner decides (§11, question 1)."""
+    def test_accept_uncovered_answers_what_is_left_out(self):
+        """``accept_uncovered``, which Save anyway passes, answers what is
+        left out instead of refusing it."""
         coverage = self.inst._check_installed_coverage([], accept_uncovered=True)
         self.assertEqual(
             [m["name"] for m in coverage["modules"]],
@@ -725,6 +726,164 @@ class TestApplySyncKeepsTheInstalled(_CoverageCase):
                 self.inst.with_user(self.developer),
                 {"repos": {"conflicts": {_WEB: "project"}}},
             )
+
+
+class TestSaveAnyway(_CoverageCase):
+    """Save anyway: from Project Manager up, audited, never through an agent.
+
+    The owner's decision of 5-dec-2026 (design §11, question 1): an
+    instance stopped or broken cannot be read again, and whoever must take
+    a repository out of it was left with no way out.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.manager = new_test_user(
+            self.env, login="cov-pm",
+            groups="base.group_user,incubacloud.group_cloud_project_manager",
+        )
+        self.consultant = new_test_user(
+            self.env, login="cov-consultant",
+            groups="base.group_user,incubacloud.group_cloud_consultant",
+        )
+        self.project.member_ids = [(4, self.manager.id), (4, self.consultant.id)]
+        ProjectRepo = self.env["cloud.project.repo"].with_context(
+            skip_apply_requirements=True,
+        )
+        ProjectRepo.create({
+            "project_id": self.project.id, "url": _WEB, "branch": "19.0",
+            "addons": "web_responsive",
+        })
+
+    def _without_web(self):
+        """The ``repos`` of a save that takes the web line out."""
+        return {"repos": self._form(self._as_form(self.sale), self._as_form(self.ux))}
+
+    def _audit_rows(self):
+        """The audit rows of a save anyway on the instance."""
+        return self.env["cloud.audit.log"].search([
+            ("action", "=", "Save anyway"), ("instance_id", "=", self.inst.id),
+        ])
+
+    def _as_agent(self):
+        """Patch the request as an agent's (the MCP or the assistant)."""
+        return patch.object(
+            type(self.env["cloud.security.mixin"]), "_acting_through_agent",
+            autospec=True, return_value=True,
+        )
+
+    def test_the_refusal_offers_it_from_project_manager_up(self):
+        for user in (self.manager, self.developer):
+            answer = self._route(
+                "cloud_save_instance", self.inst.id, self._without_web(), user=user,
+            )
+            self.assertFalse(answer["ok"])
+            self.assertIs(answer["can_save_anyway"], True, user.login)
+
+    def test_the_refusal_does_not_offer_it_to_a_consultant(self):
+        answer = self._route(
+            "cloud_save_instance", self.inst.id, self._without_web(),
+            user=self.consultant,
+        )
+        self.assertFalse(answer["ok"])
+        self.assertIn("coverage", answer)
+        self.assertNotIn("can_save_anyway", answer)
+
+    def test_a_project_manager_saves_anyway_and_it_is_audited(self):
+        """A list narrowed to one module: removing a line is Developer's
+        (the ACL of ``cloud.instance.repo``), Save anyway or not."""
+        answer = self._route(
+            "cloud_save_instance", self.inst.id,
+            {"repos": self._form(
+                (self.web, _WEB, "web_responsive", ""),
+                self._as_form(self.sale), self._as_form(self.ux),
+            )},
+            user=self.manager, save_anyway=True,
+        )
+        self.assertTrue(answer["ok"], answer)
+        self.assertEqual(self._lines()[0], (_WEB, "web_responsive", ""))
+        row = self._audit_rows()
+        self.assertEqual(len(row), 1)
+        self.assertEqual(row.user_id, self.manager)
+        self.assertIn("'cov-inst' saved leaving out web_notify (web);", row.details)
+
+    def test_a_developer_removes_a_line_anyway(self):
+        answer = self._route(
+            "cloud_save_instance", self.inst.id, self._without_web(),
+            save_anyway=True,
+        )
+        self.assertTrue(answer["ok"], answer)
+        self.assertEqual([url for url, _a, _e in self._lines()], [_SALE, _UX])
+        row = self._audit_rows()
+        self.assertEqual(row.user_id, self.developer)
+        self.assertIn("web_notify (web), web_responsive (web)", row.details)
+        self.assertIn(
+            (self.now - timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            row.details,
+        )
+
+    def test_a_consultant_is_refused_on_the_server(self):
+        before = self._lines()
+        with self.assertRaises(AccessError):
+            self._route(
+                "cloud_save_instance", self.inst.id, self._without_web(),
+                user=self.consultant, save_anyway=True,
+            )
+        self.assertEqual(self._lines(), before)
+        self.assertFalse(self._audit_rows())
+
+    def test_an_agent_is_neither_offered_it_nor_let_use_it(self):
+        before = self._lines()
+        with self._as_agent():
+            answer = self._route(
+                "cloud_save_instance", self.inst.id, self._without_web(),
+            )
+            self.assertFalse(answer["ok"])
+            self.assertNotIn("can_save_anyway", answer)
+            with self.assertRaises(AccessError):
+                self._route(
+                    "cloud_save_instance", self.inst.id, self._without_web(),
+                    save_anyway=True,
+                )
+        self.assertEqual(self._lines(), before)
+        self.assertFalse(self._audit_rows())
+
+    def test_a_save_that_leaves_nothing_out_writes_no_audit_row(self):
+        answer = self._route(
+            "cloud_save_instance", self.inst.id,
+            {"repos": self._form(
+                self._as_form(self.web), self._as_form(self.sale),
+                self._as_form(self.ux),
+            )},
+            user=self.manager, save_anyway=True,
+        )
+        self.assertTrue(answer["ok"], answer)
+        self.assertFalse(self._audit_rows())
+
+    def test_a_sync_is_applied_anyway_and_audited(self):
+        sync = {"repos": {"conflicts": {_WEB: "project"}}}
+        refused = self._route("cloud_apply_sync", self.inst.id, sync, user=self.manager)
+        self.assertIs(refused["can_save_anyway"], True)
+        answer = self._route(
+            "cloud_apply_sync", self.inst.id, sync,
+            user=self.manager, save_anyway=True,
+        )
+        self.assertTrue(answer["ok"], answer)
+        self.assertIn((_WEB, "web_responsive", ""), self._lines())
+        self.assertIn("web_notify (web)", self._audit_rows().details)
+
+    def test_a_consultant_cannot_apply_a_sync_anyway(self):
+        sync = {"repos": {"conflicts": {_WEB: "project"}}}
+        refused = self._route(
+            "cloud_apply_sync", self.inst.id, sync, user=self.consultant,
+        )
+        self.assertNotIn("can_save_anyway", refused)
+        with self.assertRaises(AccessError):
+            self._route(
+                "cloud_apply_sync", self.inst.id, sync,
+                user=self.consultant, save_anyway=True,
+            )
+        self.assertFalse(self._audit_rows())
 
 
 class TestTheRepoLineNet(_CoverageCase):

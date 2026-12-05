@@ -1670,7 +1670,7 @@ def _compare_repos(inst_repos, proj_repos):
     }
 
 
-def apply_sync(instance, actions):
+def apply_sync(instance, actions, accept_uncovered=False):
     """Apply user-selected sync actions between instance and project.
 
     ``actions`` is a dict with keys: ``pip``, ``apt``, ``repos``.
@@ -1683,11 +1683,17 @@ def apply_sync(instance, actions):
     set before anything is written, and the lines then written one by one
     are not checked again in their states in between.
 
+    :param bool accept_uncovered: Save anyway: apply what leaves modules
+        out instead of refusing it; its caller checked who may
+    :return: with *accept_uncovered*, what the lines leave out, for the
+        audit (``cloud.instance._check_installed_coverage``); else None
+    :rtype: dict | None
     :raises InstalledModulesLeftOut: when they would leave one out; nothing
         is written
     """
-    instance._check_installed_coverage(
+    left_out = instance._check_installed_coverage(
         instance._coverage_lines_after_sync(actions),
+        accept_uncovered=accept_uncovered,
     )
     project = instance.project_id
 
@@ -1809,6 +1815,7 @@ def apply_sync(instance, actions):
                 'excludes': proj_repo.excludes or '',
                 'commit_sha': proj_repo.commit_sha or '',
             })
+    return left_out
 
 
 # GitHub cuts a recursive tree at 7 MB; one answer is read at most this.

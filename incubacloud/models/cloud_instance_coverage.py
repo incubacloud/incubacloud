@@ -23,6 +23,11 @@ this protects from an oversight and is no security boundary (4-dec-2026).
 Without a reading of the installed modules nothing is refused: an
 instance not deployed, just created, or whose list was emptied when its
 database was replaced (``_after_restore_hook``).
+
+The two routes take Save anyway (the owner's decision of 5-dec-2026): from
+Project Manager up, in the panel alone and never through an agent
+(``cloud.security.mixin._can_save_anyway``), they write what leaves
+modules out and the audit log says so (``_audit_saved_anyway``).
 """
 import time
 from datetime import timedelta
@@ -274,12 +279,10 @@ class CloudInstance(models.Model):
         :param GitReadBudget git_budget: the request's, when a repository
             renamed must be read; one of ``ADDON_CHECK_SECONDS`` otherwise
         :param bool accept_uncovered: answer what is left out instead of
-            refusing it. No caller passes it: it is the place of "Save
-            anyway", which waits on the owner's decision (design §11,
-            question 1): its route would pass it from Project Manager up
-            alone, with a second confirmation and an entry in the audit
-            log, and never through the MCP, then write with
-            :data:`COVERAGE_CHECKED` (4-dec-2026)
+            refusing it: Save anyway, whose route checked who may
+            (``cloud.security.mixin._check_can_save_anyway``), writes with
+            :data:`COVERAGE_CHECKED` and audits what this answers
+            (``_audit_saved_anyway``)
         :return: None when nothing is left out; with *accept_uncovered*,
             what is, as the refusal carries it
         :rtype: dict | None
@@ -313,6 +316,29 @@ class CloudInstance(models.Model):
             self._coverage_refusal_message(coverage, reading.measured_at),
             coverage,
         )
+
+    def _audit_saved_anyway(self, coverage):
+        """Write in the audit log that lines were saved past the protection.
+
+        Save anyway: the row names who (its user), the instance, the
+        modules left out with their repository, those of a repository the
+        panel could not read, and the reading the check went by.
+
+        :param dict coverage: what ``_check_installed_coverage`` answered
+        """
+        self.ensure_one()
+        names = ", ".join(f"{m['name']} ({m['origin']})" for m in coverage["modules"])
+        details = (
+            f"'{self.name}' saved leaving out {names}; installed modules "
+            f"read {coverage['measured_at']}"
+        )
+        if coverage.get("unread"):
+            details += f"; repositories not read: {', '.join(coverage['unread'])}"
+        self.env["cloud.audit.log"].sudo().create({
+            "action": "Save anyway",
+            "details": details,
+            **self._audit_target_vals(),
+        })
 
     def _coverage_refusal_message(self, coverage, measured_at):
         """Return what the refusal of a save says, with its real ways out.

@@ -110,9 +110,58 @@ describe("The refusal of a save", () => {
         expect(".ic-cov-unread").toHaveCount(0);
     });
 
-    test("its ways out are Read again, Fit to installed and Cancel, and no Save anyway", async () => {
-        await mountRefusal();
+    test("below Project Manager its ways out are Read again, Fit to installed and Cancel", async () => {
+        // The server offers Save anyway with ``can_save_anyway``; without it
+        // the dialog does not, even with a handler.
+        await mountRefusal({ onSaveAnyway: async () => {} });
         expect(queryAllTexts(".ic-confirm-actions button")).toEqual(["Cancel", "Fit to installed", "Read again"]);
+        expect(".ic-cov-anyway").toHaveCount(0);
+    });
+
+    test("from Project Manager up it also offers Save anyway", async () => {
+        await mountRefusal({
+            refusal: { ...REFUSAL, can_save_anyway: true },
+            onSaveAnyway: async () => {},
+        });
+        expect(queryAllTexts(".ic-confirm-actions button")).toEqual([
+            "Cancel", "Save anyway", "Fit to installed", "Read again",
+        ]);
+    });
+
+    test("Save anyway asks again inside the dialog and saves only when confirmed", async () => {
+        let saved = 0;
+        await mountRefusal({
+            refusal: { ...REFUSAL, can_save_anyway: true },
+            onSaveAnyway: async () => { saved += 1; },
+        });
+        await click(".ic-cov-anyway");
+        await animationFrame();
+        expect(saved).toBe(0);
+        expect(".ic-cov-anyway-confirm").toHaveText(/next rebuild of this instance will fail/);
+        expect(".ic-cov-anyway-confirm").toHaveText(/audit log/);
+        expect(queryAllTexts(".ic-confirm-actions button")).toEqual(["Back", "Save anyway"]);
+        await click(".ic-cov-anyway-back");
+        await animationFrame();
+        expect(".ic-cov-anyway-confirm").toHaveCount(0);
+        expect(saved).toBe(0);
+        await click(".ic-cov-anyway");
+        await animationFrame();
+        await click(".ic-cov-anyway-ok");
+        await animationFrame();
+        expect(saved).toBe(1);
+    });
+
+    test("a Save anyway that fails says so and stays in the dialog", async () => {
+        await mountRefusal({
+            refusal: { ...REFUSAL, can_save_anyway: true },
+            onSaveAnyway: async () => { throw new Error("refused"); },
+        });
+        await click(".ic-cov-anyway");
+        await animationFrame();
+        await click(".ic-cov-anyway-ok");
+        await animationFrame();
+        expect(".ic-cov-error").toHaveText("Failed to save instance.");
+        expect(".ic-cov-anyway-ok").not.toHaveAttribute("disabled");
     });
 
     test("unverified names the repositories the panel could not read", async () => {
@@ -509,6 +558,33 @@ describe("The page of the instance", () => {
         expect(ctx.state.syncModal.applying).toBe(false);
         expect(ctx.state.syncModal.error).toBe(null);
         expect(typeof ctx._coverageRetry).toBe("function");
+    });
+
+    test("Save anyway tries the same Sync again with save_anyway, and the refusal keeps the offer", async () => {
+        const sent = [];
+        const answers = [{ ...REFUSAL_ANSWER(), can_save_anyway: true }, { ok: true }];
+        patchWithCleanup(rpc, {
+            _rpc: (url, params) => {
+                sent.push([url, params]);
+                return Promise.resolve(answers.shift());
+            },
+        });
+        const ctx = page({
+            state: { syncModal: { diff: {}, actions: {
+                pip: { push: {}, pull: {}, conflicts: {} },
+                apt: { push: {}, pull: {}, conflicts: {} },
+                repos: { push: {}, pull: {}, conflicts: { "https://github.com/OCA/web": "project" } },
+            }, applying: false, error: null } },
+        });
+        ctx.load = async () => {};
+        await ctx.applySyncActions();
+        expect(ctx.state.coverageRefusal.can_save_anyway).toBe(true);
+        expect(sent[0][1].save_anyway).toBe(undefined);
+        await ctx.saveCoverageAnyway();
+        expect(sent[1][0]).toBe("/cloud/apply_sync");
+        expect(sent[1][1].save_anyway).toBe(true);
+        expect(sent[1][1].actions).toEqual(sent[0][1].actions);
+        expect(ctx.state.coverageRefusal).toBe(null);
     });
 
     test("what Fit saved enters the page as saved, and a removed line leaves it", () => {

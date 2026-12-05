@@ -8,7 +8,8 @@ import {_t} from "@web/core/l10n/translation";
  * ``/cloud/apply_sync``) answer ``{ok: false, error, coverage}`` when
  * the lines would leave out modules installed in the instance. The page
  * keeps that answer and the way to try again, and the dialog offers
- * Read again, Fit to installed and Cancel.
+ * Read again, Fit to installed and Cancel, and Save anyway when the
+ * answer says ``can_save_anyway``.
  *
  * @param {typeof import('@odoo/owl').Component} Base
  */
@@ -17,12 +18,18 @@ export const CoverageMixin = (Base) =>
     /**
      * Show the refusal of a save.
      *
-     * @param {{error: string, coverage: Object}} answer the route's answer
-     * @param {function(): Promise} retry runs the same save again
+     * @param {{error: string, coverage: Object, can_save_anyway: boolean|undefined}} answer
+     *   the route's answer
+     * @param {function({saveAnyway: boolean}=): Promise} retry runs the same
+     *   save again; with ``saveAnyway``, past the protection
      */
     showCoverageRefusal(answer, retry) {
       this._coverageRetry = retry;
-      this.state.coverageRefusal = {error: answer.error, coverage: answer.coverage};
+      this.state.coverageRefusal = {
+        error: answer.error,
+        coverage: answer.coverage,
+        can_save_anyway: !!answer.can_save_anyway,
+      };
     }
 
     /** Close the refusal, and forget how to try again. */
@@ -34,6 +41,11 @@ export const CoverageMixin = (Base) =>
     /** Try the refused save again, after the modules were read anew. */
     async retryCoverageSave() {
       await this._coverageRetry?.();
+    }
+
+    /** Send the refused save again with ``save_anyway``, once confirmed in the dialog. */
+    async saveCoverageAnyway() {
+      await this._coverageRetry?.({saveAnyway: true});
     }
 
     /** From the refusal: leave the save and open the proposal of lines. */

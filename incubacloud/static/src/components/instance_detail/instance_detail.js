@@ -1623,7 +1623,14 @@ export class InstanceDetail extends JobsMixin(
     }
   }
 
-  async save() {
+  /**
+   * Save the form.
+   *
+   * @param {{saveAnyway: boolean}|Event} [options] ``saveAnyway`` sends
+   *   ``save_anyway`` (from the refusal's Save anyway); a click passes its
+   *   event, which says nothing of it
+   */
+  async save(options) {
     if (this.state.saving) return;
     const {isValid, firstError} = this.validator.validate(this.state.form);
     if (!isValid) {
@@ -1684,15 +1691,16 @@ export class InstanceDetail extends JobsMixin(
         // What was sent is what is saved; an edit made while the save
         // was out stays unsaved.
         const sent = JSON.stringify(this._editedValues());
-        const saved = await rpc("/cloud/save_instance", {
-          instance_id: this.props.instance_id,
-          vals,
-        });
+        const params = {instance_id: this.props.instance_id, vals};
+        if (options?.saveAnyway === true) {
+          params.save_anyway = true;
+        }
+        const saved = await rpc("/cloud/save_instance", params);
         // The protection refused the lines: the dialog says why, and
-        // Read again tries this same save once more.
+        // Read again (or Save anyway) tries this same save once more.
         if (saved && saved.ok === false) {
           if (saved.coverage) {
-            this.showCoverageRefusal(saved, () => this.save());
+            this.showCoverageRefusal(saved, (opts) => this.save(opts));
           } else {
             this.env.toast?.error(saved.error || _t("Failed to save instance."));
           }

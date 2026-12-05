@@ -222,3 +222,51 @@ class TestStorageTools(PanelFixtureMixin, McpUsersMixin, McpHttpMixin, HttpCase)
         self.assertIn('"left_out"', text)
         self.env.invalidate_all()
         self.assertCountEqual(self.staging.repo_ids.mapped("url"), before)
+
+    def test_an_agent_is_not_offered_save_anyway(self):
+        """A developer's agent gets the refusal without the panel's way past it.
+
+        Save anyway is the panel's alone, from Project Manager up (decision
+        of 5-dec-2026): the refusal an agent reads does not offer it, though
+        the same developer is offered it in the panel.
+        """
+        with patch.object(
+            type(self.env["cloud.instance"]), "_check_addon_conflicts", autospec=True
+        ):
+            result = self._call_tool(
+                self.developer_key,
+                "update_instance",
+                {
+                    "instance_id": self.staging.id,
+                    "vals": {"repos": [{"url": _SALE, "branch": "19.0"}]},
+                },
+            )
+        self.assertTrue(result["isError"], result)
+        text = result["content"][0]["text"]
+        self.assertIn('"left_out"', text)
+        self.assertNotIn("can_save_anyway", text)
+
+    def test_no_tool_takes_save_anyway(self):
+        """Neither update_instance nor apply_config accepts it: their schemas refuse it."""
+        before = self.staging.repo_ids.mapped("url")
+        Dispatch = type(self.env["incubacloud.mcp.dispatch"])
+        with patch.object(Dispatch, "_call", autospec=True, return_value={}) as call:
+            for name, arguments in (
+                ("update_instance", {"vals": {"repos": [{"url": _SALE}]}}),
+                ("apply_config", {"actions": {"repos": {"pull": []}}}),
+            ):
+                result = self._call_tool(
+                    self.developer_key,
+                    name,
+                    {"instance_id": self.staging.id, "save_anyway": True} | arguments,
+                )
+                self.assertTrue(result["isError"], result)
+                self.assertIn(
+                    "unknown argument(s): save_anyway", result["content"][0]["text"]
+                )
+        call.assert_not_called()
+        self.env.invalidate_all()
+        self.assertCountEqual(self.staging.repo_ids.mapped("url"), before)
+        self.assertFalse(
+            self.env["cloud.audit.log"].search([("action", "=", "Save anyway")])
+        )
