@@ -13065,7 +13065,7 @@ msgid ""
 "Only a Project Manager or higher can add the repository %s, which is not one"
 " of the project's."
 msgstr ""
-"Solo un Gerente de proyecto o superior puede añadir el repositorio %s, que "
+"Solo un Jefe de proyecto o superior puede añadir el repositorio %s, que "
 "no es uno de los del proyecto."
 
 #. module: incubacloud
@@ -14041,7 +14041,7 @@ msgstr "Autor del proyecto"
 #. module: incubacloud
 #: model:res.groups,name:incubacloud.group_cloud_project_manager
 msgid "Project Manager"
-msgstr "Gerente de proyecto"
+msgstr "Jefe de proyecto"
 
 #. module: incubacloud
 #. odoo-python
@@ -23040,7 +23040,7 @@ msgid ""
 "Only a Project Manager or higher can change the URL of the repository %s; "
 "you can still change its branch."
 msgstr ""
-"Solo un Gerente de proyecto o superior puede cambiar la URL del repositorio "
+"Solo un Jefe de proyecto o superior puede cambiar la URL del repositorio "
 "%s; usted sí puede cambiar su rama."
 
 #. module: incubacloud
@@ -23048,7 +23048,7 @@ msgstr ""
 #: code:addons/incubacloud/static/src/components/repo_editor/repo_editor.js:0
 msgid "Only a Project Manager or higher can change the repository URL."
 msgstr ""
-"Solo un Gerente de proyecto o superior puede cambiar la URL del repositorio."
+"Solo un Jefe de proyecto o superior puede cambiar la URL del repositorio."
 
 #. module: incubacloud
 #. odoo-python
@@ -23067,7 +23067,7 @@ msgid ""
 "Only a Project Manager or higher can move the repository %s to another "
 "project or instance."
 msgstr ""
-"Solo un Gerente de proyecto o superior puede mover el repositorio %s a otro "
+"Solo un Jefe de proyecto o superior puede mover el repositorio %s a otro "
 "proyecto o instancia."
 
 #. module: incubacloud

@@ -2955,7 +2955,7 @@ msgstr "Persona"
 #. module: incubacloud_mcp
 #: model:ir.model.fields.selection,name:incubacloud_mcp.selection__incubacloud_mcp_auto_approval__role_at_grant__project_manager
 msgid "Project Manager"
-msgstr "Gerente de proyecto"
+msgstr "Jefe de proyecto"
 
 #. module: incubacloud_mcp
 #. odoo-python
