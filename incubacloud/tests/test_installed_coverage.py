@@ -872,6 +872,80 @@ class TestSaveAnyway(_CoverageCase):
         self.assertIn((_WEB, "web_responsive", ""), self._lines())
         self.assertIn("web_notify (web)", self._audit_rows().details)
 
+    def test_the_audit_row_says_which_repositories_it_could_not_read(self):
+        """A line the panel could not read: the row names it, and says the
+        modules could not be checked rather than that they were left out."""
+        fork = "https://github.com/acme/web-fork"
+        with patch.object(
+            cloud_instance_coverage, "fetch_repo_addons", autospec=True,
+            return_value=None,
+        ):
+            answer = self._route(
+                "cloud_save_instance", self.inst.id,
+                {"repos": self._form(
+                    self._as_form(self.sale), self._as_form(self.ux),
+                    (None, fork, "", ""),
+                )},
+                save_anyway=True,
+            )
+        self.assertTrue(answer["ok"], answer)
+        row = self._audit_rows()
+        self.assertEqual(len(row), 1)
+        self.assertIn("saved without being able to check that it still serves", row.details)
+        self.assertNotIn("leaving out", row.details)
+        self.assertIn("web_notify (web), web_responsive (web)", row.details)
+        self.assertIn("; repositories not read: web-fork", row.details)
+
+    def test_a_sync_that_fails_half_way_saves_no_line_and_no_audit(self):
+        """The second write of the Sync fails: the first one is undone, and
+        no audit row says a save anyway happened."""
+        self.env["cloud.project.repo"].with_context(
+            skip_apply_requirements=True,
+        ).create({
+            "project_id": self.project.id, "url": _UX, "branch": "19.0",
+            "addons": "web_responsive",
+        })
+        before = self._lines()
+        sync = {"repos": {"conflicts": {_WEB: "project", _UX: "project"}}}
+        Line = type(self.env["cloud.instance.repo"])
+        real_write = Line.write
+        calls = []
+
+        def write(lines, vals):
+            """Write the first line really, fail on the second."""
+            calls.append(lines)
+            if len(calls) == 2:
+                raise ValueError("the second write fails")
+            return real_write(lines, vals)
+
+        with patch.object(Line, "write", autospec=True, side_effect=write):
+            answer = self._route(
+                "cloud_apply_sync", self.inst.id, sync,
+                user=self.manager, save_anyway=True,
+            )
+        self.assertEqual(len(calls), 2)
+        self.assertFalse(answer["ok"])
+        self.env.invalidate_all()
+        self.assertEqual(self._lines(), before)
+        self.assertFalse(self._audit_rows())
+
+    def test_a_sync_whose_audit_fails_saves_no_line(self):
+        """No line is saved anyway without the row that records it."""
+        before = self._lines()
+        sync = {"repos": {"conflicts": {_WEB: "project"}}}
+        with patch.object(
+            type(self.env["cloud.instance"]), "_audit_saved_anyway", autospec=True,
+            side_effect=ValueError("no audit"),
+        ):
+            answer = self._route(
+                "cloud_apply_sync", self.inst.id, sync,
+                user=self.manager, save_anyway=True,
+            )
+        self.assertFalse(answer["ok"])
+        self.env.invalidate_all()
+        self.assertEqual(self._lines(), before)
+        self.assertFalse(self._audit_rows())
+
     def test_a_consultant_cannot_apply_a_sync_anyway(self):
         sync = {"repos": {"conflicts": {_WEB: "project"}}}
         refused = self._route(

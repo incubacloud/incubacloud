@@ -902,7 +902,7 @@ msgstr "Producción"
 #. odoo-javascript
 #: code:addons/incubacloud_assistant/static/src/assistant_format.js:0
 msgid "Project manager"
-msgstr "Gerente de proyecto"
+msgstr "Jefe de proyecto"
 
 #. module: incubacloud_assistant
 #: model:ir.model.fields,field_description:incubacloud_assistant.field_incubacloud_assistant_conversation__provider

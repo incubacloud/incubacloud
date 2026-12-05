@@ -1629,8 +1629,12 @@ export class InstanceDetail extends JobsMixin(
    * @param {{saveAnyway: boolean}|Event} [options] ``saveAnyway`` sends
    *   ``save_anyway`` (from the refusal's Save anyway); a click passes its
    *   event, which says nothing of it
+   * @throws when it was from Save anyway and the save did not happen: the
+   *   refusal's dialog stays open and says so (the toast alone would sit
+   *   behind it)
    */
   async save(options) {
+    const anyway = options?.saveAnyway === true;
     if (this.state.saving) return;
     const {isValid, firstError} = this.validator.validate(this.state.form);
     if (!isValid) {
@@ -1638,6 +1642,7 @@ export class InstanceDetail extends JobsMixin(
       // focus to the field, which names it; a toast would say it again.
       if (this.isCreate) this.state.focusErrorAsk += 1;
       else this.env.toast?.error(firstError);
+      if (anyway) throw new Error(firstError);
       return;
     }
     this.state.saving = true;
@@ -1692,7 +1697,7 @@ export class InstanceDetail extends JobsMixin(
         // was out stays unsaved.
         const sent = JSON.stringify(this._editedValues());
         const params = {instance_id: this.props.instance_id, vals};
-        if (options?.saveAnyway === true) {
+        if (anyway) {
           params.save_anyway = true;
         }
         const saved = await rpc("/cloud/save_instance", params);
@@ -1701,6 +1706,8 @@ export class InstanceDetail extends JobsMixin(
         if (saved && saved.ok === false) {
           if (saved.coverage) {
             this.showCoverageRefusal(saved, (opts) => this.save(opts));
+          } else if (anyway) {
+            throw new Error(saved.error || _t("Failed to save instance."));
           } else {
             this.env.toast?.error(saved.error || _t("Failed to save instance."));
           }
@@ -1724,6 +1731,9 @@ export class InstanceDetail extends JobsMixin(
       // The server's reason only when Odoo refused the save on purpose
       // (a UserError, a ValidationError, an AccessError).
       const refused = e.data?.name?.startsWith?.("odoo.exceptions.");
+      if (anyway) {
+        throw e;
+      }
       this.env.toast?.error(
         (refused && e.data.message) ||
           (this.isCreate

@@ -163,7 +163,6 @@ class CloudSecurityMixin(models.AbstractModel):
                 "in the panel."
             ))
 
-
     def _check_can_create_project(self):
         self._check_cloud_group('group_cloud_project_manager')
 

@@ -587,6 +587,145 @@ describe("The page of the instance", () => {
         expect(ctx.state.coverageRefusal).toBe(null);
     });
 
+    /**
+     * Mount the refusal's dialog over the real page *ctx*, as the page's
+     * template wires it (``onSaveAnyway`` is the page's own method).
+     *
+     * @param {object} ctx the page
+     */
+    async function mountOverPage(ctx) {
+        await mountWithCleanup(CoverageRefusalDialog, {
+            props: {
+                instanceId: 7,
+                refusal: ctx.state.coverageRefusal,
+                onRetry: () => ctx.retryCoverageSave(),
+                onSaveAnyway: () => ctx.saveCoverageAnyway(),
+                onClose: () => ctx.closeCoverageRefusal(),
+            },
+            noMainContainer: true,
+        });
+        await animationFrame();
+    }
+
+    /**
+     * Answer the panel's routes one by one from *answers*; other calls (the
+     * mounted dialog's own store) get an empty answer. A turn that is an
+     * ``Error`` rejects. Keeps every call of the panel in ``sent``.
+     *
+     * @param {Array<object|Error>} answers
+     * @returns {Array<[string, object]>} the calls
+     */
+    function answerRoutes(answers) {
+        const sent = [];
+        patchWithCleanup(rpc, {
+            _rpc: (url, params) => {
+                if (!url.startsWith("/cloud/")) {
+                    return Promise.resolve({});
+                }
+                sent.push([url, params]);
+                const answer = answers.shift();
+                return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer);
+            },
+        });
+        return sent;
+    }
+
+    /** Click Save anyway and its second question's button. */
+    async function confirmSaveAnyway() {
+        await click(".ic-cov-anyway");
+        await animationFrame();
+        await click(".ic-cov-anyway-ok");
+        await animationFrame();
+    }
+
+    test("a Save anyway of the lines that fails says so in the dialog, which stays open", async () => {
+        const toasts = [];
+        const sent = answerRoutes([
+            { ...REFUSAL_ANSWER(), can_save_anyway: true },
+            { ok: false, error: "Something refused it." },
+        ]);
+        const ctx = page({
+            props: { instance_id: 7 },
+            env: { toast: { error: (m) => toasts.push(m), success: () => {}, warning: () => {} } },
+            state: {
+                saving: false,
+                form: { name: "web", repos: [] },
+                selectedTags: [], pipDeps: "", aptDeps: "", langs: [],
+            },
+        });
+        ctx.validator = { validate: () => ({ isValid: true, firstError: "" }) };
+        await ctx.save();
+        expect(ctx.state.coverageRefusal.can_save_anyway).toBe(true);
+        await mountOverPage(ctx);
+        await confirmSaveAnyway();
+        expect(sent[1][0]).toBe("/cloud/save_instance");
+        expect(sent[1][1].save_anyway).toBe(true);
+        expect(".ic-cov-error").toHaveText("Failed to save instance.");
+        expect(toasts).toEqual([]);
+        expect(ctx.state.coverageRefusal).not.toBe(null);
+        expect(ctx.state.saving).toBe(false);
+    });
+
+    test("a Save anyway of the lines whose call fails says so in the dialog, which stays open", async () => {
+        answerRoutes([{ ...REFUSAL_ANSWER(), can_save_anyway: true }, new Error("offline")]);
+        const ctx = page({
+            props: { instance_id: 7 },
+            env: { toast: { error: () => {}, success: () => {}, warning: () => {} } },
+            state: {
+                saving: false,
+                form: { name: "web", repos: [] },
+                selectedTags: [], pipDeps: "", aptDeps: "", langs: [],
+            },
+        });
+        ctx.validator = { validate: () => ({ isValid: true, firstError: "" }) };
+        await ctx.save();
+        await mountOverPage(ctx);
+        await confirmSaveAnyway();
+        expect(".ic-cov-error").toHaveText("Failed to save instance.");
+        expect(ctx.state.coverageRefusal).not.toBe(null);
+    });
+
+    test("a Save anyway of a Sync that fails says so in the dialog, which stays open", async () => {
+        answerRoutes([
+            { ...REFUSAL_ANSWER(), can_save_anyway: true },
+            { ok: false, error: "An internal error occurred. Check server logs." },
+        ]);
+        const ctx = page({
+            state: { syncModal: { diff: {}, actions: {
+                pip: { push: {}, pull: {}, conflicts: {} },
+                apt: { push: {}, pull: {}, conflicts: {} },
+                repos: { push: {}, pull: {}, conflicts: { "https://github.com/OCA/web": "project" } },
+            }, applying: false, error: null } },
+        });
+        ctx.load = async () => {};
+        await ctx.applySyncActions();
+        await mountOverPage(ctx);
+        await confirmSaveAnyway();
+        expect(".ic-cov-error").toHaveText("Failed to save instance.");
+        expect(ctx.state.coverageRefusal).not.toBe(null);
+        expect(ctx.state.syncModal.applying).toBe(false);
+        expect(ctx.state.syncModal.error).toBe("An internal error occurred. Check server logs.");
+    });
+
+    test("a Save anyway that is saved closes the dialog without an error", async () => {
+        answerRoutes([{ ...REFUSAL_ANSWER(), can_save_anyway: true }, { ok: true, config_dirty: true }]);
+        const ctx = page({
+            props: { instance_id: 7 },
+            env: { toast: { error: () => {}, success: () => {}, warning: () => {} } },
+            state: {
+                saving: false,
+                form: { name: "web", repos: [] },
+                selectedTags: [], pipDeps: "", aptDeps: "", langs: [],
+            },
+        });
+        ctx.validator = { validate: () => ({ isValid: true, firstError: "" }) };
+        await ctx.save();
+        await mountOverPage(ctx);
+        await confirmSaveAnyway();
+        expect(ctx.state.coverageRefusal).toBe(null);
+        expect(ctx.state.inst.config_dirty).toBe(true);
+    });
+
     test("what Fit saved enters the page as saved, and a removed line leaves it", () => {
         const form = { repos: [{ id: 11, addons: "", excludes: "" }, { id: 12, addons: "", excludes: "" }, { id: null, addons: "" }] };
         const ctx = page({ state: { form, inst: { deployed: true, config_dirty: false } } });
