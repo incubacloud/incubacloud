@@ -19,8 +19,13 @@ whose languages disagreed, with all its values, to check by hand.
   removes only the declared ones, so the backup service's cache stayed
   on the server, about 40 MB each, once a rebuild without backups had
   taken the service out of the compose. Only volumes labelled with the
-  instance's project go, and none while another directory's containers
-  share that project name; one that will not go is left with a warning.
+  instance's project go; one that will not go is left with a warning.
+  When another directory's containers share that project name (an
+  instance `a-b/c` and another `a/b-c`), the delete stops before the
+  `down`, which would have removed that instance's containers and its
+  database and filestore volumes with this one's, and fails with a
+  message naming the project and the other directory; the directory is
+  not removed either.
 - Delete Instance works on a server whose operator's uid is not 1000, as
   on Vultr or OVH, whose images bring their own user 1000. The instance's
   `logs/` belongs to the Odoo container's uid, 1000, and the removal of the

@@ -363,6 +363,26 @@ class TestPurgeThroughTheRealLoop(_PurgeBase):
         self.assertTrue(ex._outcome_errors(results, skipped))
 
 
+class TestAFailedDownSparesTheDirectory(_PurgeBase):
+    """``compose_op.sh`` refuses a ``down`` that would take another
+    instance's containers (the same Docker project name): the delete
+    must stop there, not remove the directory with the containers still
+    on the host, which a retry would then take for done."""
+
+    def test_the_down_step_aborts_the_teardown(self):
+        steps = self._executor(self._job()).get_commands()
+        down = next(s for s in steps if s[0] == _TEARDOWN_FIRST_STEP)
+        self.assertEqual(len(down), 3, "down step carries no options")
+        self.assertTrue(down[2].get("stop_on_failure"))
+
+    def test_a_refused_down_keeps_the_directory_and_fails_the_job(self):
+        ex = self._executor(self._job())
+        results, skipped = run_delete_steps(ex, {_TEARDOWN_FIRST_STEP: 1})
+        self.assertIn("Remove instance directory", skipped)
+        self.assertNotIn("Remove instance directory", results)
+        self.assertTrue(ex._outcome_errors(results, skipped))
+
+
 class TestPurgeAlerts(_PurgeBase):
 
     def _active(self, code):
