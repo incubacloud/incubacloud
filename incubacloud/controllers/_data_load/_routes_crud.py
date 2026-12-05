@@ -40,6 +40,7 @@ from ...models.cloud_instance import ADDON_CHECK_SECONDS
 from ...models.cloud_instance_coverage import (
     InstalledModulesLeftOut,
     coverage_checked,
+    protection_on,
 )
 from ...models.cloud_settings import (
     CONTAINER_LOG_MAX_FILE_DEFAULT,
@@ -2808,6 +2809,9 @@ class CrudMixin:
             'state': inst.state,
             'deployed': inst.deployed,
             'running': inst.running,
+            # Whether the page offers Fit to installed: off, the panel
+            # refuses no save for the installed modules (R-DBSIZE).
+            'protect_installed_modules': protection_on(request.env),
             'service_states': inst.service_states or {},
             'stop_is_expected': inst.stop_is_expected,
             'auto_rebuild': inst.auto_rebuild,

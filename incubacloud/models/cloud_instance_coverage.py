@@ -25,7 +25,9 @@ sends as it likes, let a Consultant leave modules out through
 
 Without a reading of the installed modules nothing is refused: an
 instance not deployed, just created, or whose list was emptied when its
-database was replaced (``_after_restore_hook``).
+database was replaced (``_after_restore_hook``). Nor while the panel's
+protection is off, as it is by default (:func:`protection_on`): the
+readings go out in one release and the protection in the next.
 
 The two routes take Save anyway (the owner's decision of 5-dec-2026): from
 Project Manager up, in the panel alone and never through an agent
@@ -75,6 +77,22 @@ FIT_FRESH_SECONDS = 600
 MESSAGE_MODULES = 10
 #: A line's ``sequence`` when the form creates it: the field's default.
 _NEW_LINE_SEQUENCE = 10
+
+
+def protection_on(env):
+    """Return whether the protection of the installed modules is on in this panel.
+
+    ``cloud.settings.protect_installed_modules``, off by default: the
+    readings go out in one release and the protection in the next (the
+    owner's decision of 5-dec-2026). Off, ``_check_installed_coverage``
+    finds nothing left out, so no save, Sync, line or Resolve is refused
+    and nothing is audited as saved anyway, and Fit to installed is not
+    offered.
+
+    :param env: an Odoo environment
+    :rtype: bool
+    """
+    return bool(env["cloud.settings"]._get_system().protect_installed_modules)
 
 
 @contextmanager
@@ -325,7 +343,7 @@ class CloudInstance(models.Model):
 
         Only the modules *after* leaves out and *before* did not
         (``newly_uncovered``). Without a reading of the modules nothing is
-        refused.
+        refused, nor with the protection off (:func:`protection_on`).
 
         :param list after: the lines as they would be (``coverage_line``)
         :param list before: the lines as they are; this instance's by default
@@ -342,6 +360,8 @@ class CloudInstance(models.Model):
         :raises InstalledModulesLeftOut: when a module is left out
         """
         self.ensure_one()
+        if not protection_on(self.env):
+            return None
         reading = self._installed_reading()
         if not reading:
             return None

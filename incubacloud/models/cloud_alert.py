@@ -45,6 +45,18 @@ PROVIDER_ALERT_CODES = frozenset({
 })
 
 
+#: What a user may write on an alert: that it is closed, as Dismiss,
+#: Dismiss all and the Resolve flows write it. The rest is what the panel
+#: found, and the panel acts on it: Resolve of an addon conflict keeps each
+#: addon in a repository its ``conflict_data`` says holds it, and the code,
+#: the state and the targets say which flow applies to what. A Consultant
+#: writes alerts to dismiss them, and through ``call_kw`` could make a
+#: conflict up and leave an installed module out with no role and no audit
+#: (the review of 5-dec-2026), so only the platform, as the superuser,
+#: writes the rest and raises an alert.
+USER_WRITABLE_FIELDS = frozenset({"state", "resolution"})
+
+
 class CloudAlert(models.Model):
     _name = "cloud.alert"
     _description = "Cloud Infrastructure Alert"
@@ -190,6 +202,12 @@ class CloudAlert(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
+        """Create alerts, as the platform alone (``USER_WRITABLE_FIELDS``).
+
+        :raises AccessError: below the superuser
+        """
+        if not self.env.su:
+            raise AccessError(_("Alerts are raised by the panel alone."))
         for vals in vals_list:
             if vals.get("level") == "critical":
                 vals["was_critical"] = True
@@ -644,7 +662,29 @@ class CloudAlert(models.Model):
         """
         return frozenset()
 
+    def _check_user_write(self, vals):
+        """Refuse a user's write of what an alert found.
+
+        Below the superuser, an alert may only be closed: ``state`` set to
+        ``dismissed``, with its ``resolution`` (``USER_WRITABLE_FIELDS``).
+
+        :param dict vals: the values being written
+        :raises AccessError: for any other field, or another state
+        """
+        if self.env.su:
+            return
+        if set(vals) - USER_WRITABLE_FIELDS or vals.get("state", "dismissed") != "dismissed":
+            raise AccessError(_(
+                "What an alert found is the panel's to write: you may only "
+                "dismiss it."
+            ))
+
     def write(self, vals):
+        """Write *vals*; below the superuser, only the close of the alerts.
+
+        :raises AccessError: see ``_check_user_write``
+        """
+        self._check_user_write(vals)
         # The alerts this write closes, to stamp how and when. A close
         # that does not say how is the platform's (an executor, a cron,
         # a condition that cleared); the panel's own buttons say

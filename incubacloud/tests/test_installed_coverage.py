@@ -64,6 +64,19 @@ def _names(result):
     return [f"{m['name']} ({m['origin']})" for m in result["modules"]]
 
 
+def _protection(env, on):
+    """Turn the protection of the installed modules on or off in the panel.
+
+    ``cloud.settings.protect_installed_modules``, off by default while the
+    readings build up: the owner's decision of 5-dec-2026, measure first and
+    protect in the release after.
+
+    :param env: the test's environment
+    :param bool on: whether the protection is on
+    """
+    env["cloud.settings"]._get_system().protect_installed_modules = on
+
+
 class TestTheCoverageRule(BaseCase):
     """The rule of §5 on plain data, each edge case of its table."""
 
@@ -384,6 +397,7 @@ class _CoverageCase(TransactionCase):
 
     def setUp(self):
         super().setUp()
+        _protection(self.env, True)
         self.developer = new_test_user(
             self.env, login="cov-developer",
             groups="base.group_user,incubacloud.group_cloud_developer",
@@ -1214,11 +1228,137 @@ class TestSaveInstanceLineIds(_CoverageCase):
         self.assertEqual(len(self._lines()), 5)
 
 
+class TestTheProtectionIsOff(_CoverageCase):
+    """Off, as it is by default, the panel measures and refuses nothing.
+
+    The owner's decision of 5-dec-2026: the readings go out in one release
+    and the protection in the next, once it has days of them to decide
+    with. Off, no save, Sync, line or Resolve is refused for the installed
+    modules, nothing is audited as saved anyway and Fit to installed is not
+    offered; the Storage card still names the modules no line serves.
+    """
+
+    def setUp(self):
+        super().setUp()
+        _protection(self.env, False)
+        self.manager = new_test_user(
+            self.env, login="cov-off-pm",
+            groups="base.group_user,incubacloud.group_cloud_project_manager",
+        )
+        self.consultant = new_test_user(
+            self.env, login="cov-off-consultant",
+            groups="base.group_user,incubacloud.group_cloud_consultant",
+        )
+        self.project.member_ids = [(4, self.manager.id), (4, self.consultant.id)]
+
+    def _saved_anyway(self):
+        """How many rows of the audit log say lines were saved anyway."""
+        return self.env["cloud.audit.log"].sudo().search_count(
+            [("action", "=", "Save anyway")],
+        )
+
+    def _urls(self):
+        """The URLs of the instance's lines."""
+        return [url for url, _addons, _excludes in self._lines()]
+
+    def test_a_new_panel_has_it_off(self):
+        settings = self.env["cloud.settings"].sudo().create({})
+        self.assertIs(settings.protect_installed_modules, False)
+
+    def test_the_check_refuses_nothing(self):
+        inst = self.inst.with_user(self.developer)
+        after = [line for line in inst._coverage_lines() if line["alias"] != "web"]
+        self.assertIsNone(inst._check_installed_coverage(after))
+        self.assertIsNone(inst._check_installed_coverage(after, accept_uncovered=True))
+
+    def test_a_save_that_leaves_out_is_written_with_no_audit(self):
+        answer = self._route("cloud_save_instance", self.inst.id, {
+            "repos": self._form(self._as_form(self.sale), self._as_form(self.ux)),
+        })
+        self.assertTrue(answer["ok"], answer)
+        self.assertNotIn("coverage", answer)
+        self.assertNotIn(_WEB, self._urls())
+        self.assertEqual(self._saved_anyway(), 0)
+
+    def test_save_anyway_has_nothing_to_audit(self):
+        answer = self._route("cloud_save_instance", self.inst.id, {
+            "repos": self._form(self._as_form(self.sale), self._as_form(self.ux)),
+        }, save_anyway=True, user=self.manager)
+        self.assertTrue(answer["ok"], answer)
+        self.assertNotIn(_WEB, self._urls())
+        self.assertEqual(self._saved_anyway(), 0)
+
+    def test_a_sync_that_leaves_out_is_applied(self):
+        self.env["cloud.project.repo"].with_context(
+            skip_apply_requirements=True,
+        ).create({
+            "project_id": self.project.id, "url": _WEB, "branch": "19.0",
+            "addons": "web_responsive",
+        })
+        answer = self._route("cloud_apply_sync", self.inst.id, {
+            "repos": {"conflicts": {_WEB: "project"}},
+        })
+        self.assertTrue(answer["ok"], answer)
+        self.assertIn((_WEB, "web_responsive", ""), self._lines())
+        self.assertEqual(self._saved_anyway(), 0)
+
+    def test_the_net_refuses_no_line(self):
+        Repo = self.env["cloud.instance.repo"].with_user(self.developer).with_context(
+            skip_apply_requirements=True,
+        )
+        Repo.create({
+            "instance_id": self.inst.id, "url": _WEB, "branch": "19.0",
+            "addons": "web_notify",
+        })
+        self.sale.with_user(self.developer).write({"addons": "other_module"})
+        self.web.with_user(self.developer).unlink()
+        self.assertFalse(self.web.exists())
+        self.assertIn((_SALE, "other_module", ""), self._lines())
+
+    def test_a_resolve_is_not_checked_for_the_installed_modules(self):
+        """The winner still has to be one the conflict found holding the addon."""
+        alert = self.env["cloud.alert"].raise_alert(
+            "addon_conflict", "Addon conflict: web_notify",
+            level="critical", instance=self.inst,
+        )
+        alert.conflict_data = [{"addon": "web_notify", "repos": ["server-ux", "web"]}]
+        self.ux.addons = "other_module"
+        refused = self._route(
+            "cloud_resolve_addon_conflict", alert.id, {"web_notify": "nowhere"},
+            user=self.consultant,
+        )
+        self.assertFalse(refused["ok"], refused)
+        self.assertIn("nowhere is not one of the repositories", refused["error"])
+        answer = self._route(
+            "cloud_resolve_addon_conflict", alert.id, {"web_notify": "server-ux"},
+            user=self.consultant,
+        )
+        self.assertTrue(answer["ok"], answer)
+        self.assertEqual(self.web.excludes, "web_notify")
+
+    def test_the_page_is_told_fit_is_not_offered(self):
+        self.assertIs(
+            self._route("_serialize_instance", self.inst)["protect_installed_modules"],
+            False,
+        )
+        _protection(self.env, True)
+        self.assertIs(
+            self._route("_serialize_instance", self.inst)["protect_installed_modules"],
+            True,
+        )
+
+    def test_the_card_still_names_the_modules_no_line_serves(self):
+        self.web.unlink()
+        latest = self.inst._storage_answer()["latest"]
+        self.assertEqual(latest["uncovered_modules"], ["web_notify", "web_responsive"])
+
+
 class TestFitToInstalledRoute(HttpCase):
     """``/cloud/get_fit_to_installed`` and a refused save, over HTTP."""
 
     def setUp(self):
         super().setUp()
+        _protection(self.env, True)
         self.host = self.env["cloud.host"].create({
             "name": "fit-host", "ip_address": "203.0.113.72", "user": "root",
             "wildcard_domain": "fit.example.com",
@@ -1285,6 +1425,17 @@ class TestFitToInstalledRoute(HttpCase):
         self.assertEqual(by_id[self.web.id]["addons"], "web_notify,web_responsive")
         self.assertEqual(by_id[self.ux.id]["action"], "remove")
         self.assertFalse(self.env["cloud.job"].search([("instance_id", "=", self.inst.id)]))
+
+    def test_with_the_protection_off_it_is_not_offered(self):
+        self._read(minutes_ago=2)
+        _protection(self.env, False)
+        self.authenticate("fit-consultant", "fit-consultant")
+        res = self._call("/cloud/get_fit_to_installed", instance_id=self.inst.id)["result"]
+        self.assertEqual(res, {
+            "ok": False,
+            "error": "Fit to installed is off in this panel, as is the "
+                     "protection of the installed modules.",
+        })
 
     def test_a_reading_older_than_ten_minutes_is_not_fresh(self):
         self._read(minutes_ago=FIT_FRESH_SECONDS // 60 + 1)
@@ -1439,3 +1590,150 @@ class TestFitToInstalledRoute(HttpCase):
         )
         self.assertNotIn("error", answer, answer)
         self.assertFalse(self.ux.exists())
+
+
+class TestWhatAnAlertFoundIsThePanels(HttpCase):
+    """What an alert found is the panel's to write; a user may only close it.
+
+    Resolve of an addon conflict takes the alert's ``conflict_data`` as the
+    repositories that hold each addon, and a Consultant writes alerts, to
+    dismiss them: through ``call_kw`` it could make a conflict up, or bring
+    a dismissed one back, and leave an installed module out with no role
+    and no audit (the review of 5-dec-2026).
+    """
+
+    def setUp(self):
+        super().setUp()
+        _protection(self.env, True)
+        host = self.env["cloud.host"].create({
+            "name": "ev-host", "ip_address": "203.0.113.73", "user": "root",
+            "wildcard_domain": "ev.example.com",
+        })
+        self.project = self.env["cloud.project"].create({"name": "ev-proj"})
+        self.inst = self.env["cloud.instance"].create({
+            "name": "ev-inst", "project_id": self.project.id,
+            "environment": "staging", "host_id": host.id,
+            "state": "deployed", "running": True,
+        })
+        Repo = self.env["cloud.instance.repo"].with_context(
+            skip_apply_requirements=True,
+        )
+        self.web = Repo.create({"instance_id": self.inst.id, "url": _WEB, "branch": "19.0"})
+        # server-ux serves all its modules: a conflict made up that names
+        # it would keep web_notify there, where it is not.
+        self.ux = Repo.create({"instance_id": self.inst.id, "url": _UX, "branch": "19.0"})
+        self.consultant = new_test_user(
+            self.env, login="ev-consultant", password="ev-consultant",
+            groups="base.group_user,incubacloud.group_cloud_consultant",
+        )
+        self.project.member_ids = [(4, self.consultant.id)]
+        new_test_user(
+            self.env, login="ev-manager", password="ev-manager",
+            groups="base.group_user,incubacloud.group_cloud_manager",
+        )
+        self.env["cloud.instance.storage"]._record_reading(
+            self.inst,
+            {
+                "db_bytes": 1, "filestore_bytes": 0, "filestore_status": "unread",
+                "tables": [], "modules": [_mod("web_notify", "web")],
+            },
+            measured_at=fields.Datetime.now() - timedelta(minutes=2),
+        )
+        self.down = self.env["cloud.alert"].raise_alert(
+            "ev_down", "ev-inst is down", instance=self.inst,
+        )
+        self.made_up = [{"addon": "web_notify", "repos": ["server-ux", "web"]}]
+
+    def _call(self, route, **params):
+        """POST *route* on the current session and return the JSON body."""
+        payload = {"jsonrpc": "2.0", "method": "call", "id": 1, "params": params}
+        return self.url_open(
+            route, data=json.dumps(payload),
+            headers={"Content-Type": "application/json"},
+        ).json()
+
+    def _call_kw(self, method, *args):
+        """Call *method* of ``cloud.alert`` through ``call_kw``."""
+        return self._call(
+            f"/web/dataset/call_kw/cloud.alert/{method}",
+            model="cloud.alert", method=method, args=list(args), kwargs={},
+        )
+
+    def _refused(self, answer):
+        """Assert a ``call_kw`` answer is an access error."""
+        self.assertIn("error", answer, answer)
+        self.assertEqual(
+            answer["error"]["data"]["name"], "odoo.exceptions.AccessError",
+            answer["error"],
+        )
+
+    def test_a_consultant_cannot_make_an_alert_a_conflict_and_resolve_it(self):
+        self.authenticate("ev-consultant", "ev-consultant")
+        self._refused(self._call_kw("write", [self.down.id], {
+            "code": "addon_conflict", "conflict_data": self.made_up,
+        }))
+        answer = self._call(
+            "/cloud/resolve_addon_conflict", alert_id=self.down.id,
+            resolutions={"web_notify": "server-ux"},
+        )["result"]
+        self.assertFalse(answer["ok"], answer)
+        self.down.invalidate_recordset()
+        self.assertEqual(
+            (self.down.code, self.down.conflict_data), ("ev_down", None),
+        )
+        self.web.invalidate_recordset()
+        self.assertFalse(self.web.excludes)
+
+    def test_a_consultant_cannot_change_what_a_conflict_found(self):
+        found = [{"addon": "web_notify", "repos": ["web", "web-more"]}]
+        conflict = self.inst._raise_addon_conflict_alert(found)
+        self.authenticate("ev-consultant", "ev-consultant")
+        for vals in (
+            {"conflict_data": self.made_up},
+            {"instance_id": self.inst.id, "message": "edited"},
+            {"state": "dismissed", "payload": {"x": 1}},
+        ):
+            self._refused(self._call_kw("write", [conflict.id], vals))
+        conflict.invalidate_recordset()
+        self.assertEqual((conflict.conflict_data, conflict.state), (found, "active"))
+
+    def test_a_dismissed_alert_cannot_be_brought_back(self):
+        self.authenticate("ev-consultant", "ev-consultant")
+        answer = self._call("/cloud/dismiss_alert", alert_id=self.down.id)["result"]
+        self.assertTrue(answer["ok"], answer)
+        self._refused(self._call_kw("write", [self.down.id], {"state": "active"}))
+        self.down.invalidate_recordset()
+        self.assertEqual(self.down.state, "dismissed")
+
+    def test_a_manager_cannot_raise_an_alert(self):
+        self.authenticate("ev-manager", "ev-manager")
+        self._refused(self._call_kw("create", {
+            "code": "addon_conflict", "message": "made up", "level": "critical",
+            "instance_id": self.inst.id, "conflict_data": self.made_up,
+        }))
+        self.assertFalse(self.env["cloud.alert"].search([("message", "=", "made up")]))
+
+    def test_a_consultant_still_closes_alerts(self):
+        other = self.env["cloud.alert"].raise_alert(
+            "ev_other", "ev-inst backup failed", instance=self.inst,
+        )
+        third = self.env["cloud.alert"].raise_alert(
+            "ev_third", "ev-inst disk", instance=self.inst,
+        )
+        self.authenticate("ev-consultant", "ev-consultant")
+        answer = self._call_kw(
+            "write", [other.id], {"state": "dismissed", "resolution": "manual"},
+        )
+        self.assertNotIn("error", answer, answer)
+        self.assertTrue(self._call("/cloud/dismiss_alert", alert_id=self.down.id)["result"]["ok"])
+        self.assertTrue(self._call("/cloud/dismiss_all_alerts")["result"]["ok"])
+        for alert in (other, self.down, third):
+            alert.invalidate_recordset()
+            self.assertEqual((alert.state, alert.resolution), ("dismissed", "manual"))
+
+    def test_a_conflict_found_in_a_consultant_s_request_is_filed(self):
+        """The panel files what it finds as the platform, whoever asked."""
+        conflict = self.inst.with_user(self.consultant)._raise_addon_conflict_alert(
+            self.made_up,
+        )
+        self.assertEqual(conflict.sudo().conflict_data, self.made_up)

@@ -10,6 +10,7 @@ from odoo import _, http
 from odoo.exceptions import AccessError, UserError
 from odoo.http import request
 
+from ...models.cloud_instance_coverage import protection_on
 from .._safe_error import safe_error_response
 from ._helpers import _job_response
 
@@ -97,13 +98,19 @@ class StorageMixin:
         :return: ``{"ok": True, "read_at", "measured_at", "fresh",
             "measuring", "measure_blocked", "lines", "unplaced_dependencies",
             "uncovered"}``; ``lines`` None while there is no reading of the
-            modules. Or ``{"ok": False, "error"}``
+            modules. Or ``{"ok": False, "error"}``, also while the
+            protection of the installed modules is off (``protection_on``)
         :rtype: dict
         """
         self._sec()._check_cloud_group("group_cloud_consultant")
         instance = self._storage_instance(instance_id)
         if not instance:
             return {"ok": False, "error": _("Instance not found")}
+        if not protection_on(request.env):
+            return {"ok": False, "error": _(
+                "Fit to installed is off in this panel, as is the protection "
+                "of the installed modules."
+            )}
         return {
             "ok": True,
             "read_at": instance._now_iso(),

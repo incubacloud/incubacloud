@@ -11,6 +11,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 The panel measures what each instance stores. Nothing shows it yet: the
 Storage card of an instance's Overview reads these readings.
 
+The protection of the installed modules ships switched off, and Fit to
+installed and Save anyway with it (`cloud.settings.protect_installed_modules`,
+off by default): this release measures, and the next one turns it on with a
+migration, once there are days of readings from every series (the owner's
+decision of 5-dec-2026; a new default alone would leave the saved settings
+off). Off, no save, Sync, repository line or Resolve is refused for the
+installed modules and nothing is audited as saved anyway,
+`/cloud/get_fit_to_installed` answers that it is off, and the instance's
+page offers no Fit to installed (`protect_installed_modules` of the
+instance's data); the Storage card still names the installed modules no
+line serves.
+
+### Security
+
+- **What an alert found is the panel's to write.** Below the superuser an
+  alert may only be closed: `state` set to `dismissed`, with its
+  `resolution`, as Dismiss, Dismiss all and the Resolve flows write it. Its
+  other fields, `conflict_data` among them, and the creation of an alert are
+  the platform's. A Consultant, who writes alerts to dismiss them, could make
+  an addon conflict up through `call_kw`, or bring a dismissed one back, and
+  with Resolve leave an installed module out with no role and no audit.
+
 ### Added
 
 - **What an instance stores.** A hidden job, `measure_storage`, reads the

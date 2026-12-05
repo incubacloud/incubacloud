@@ -56,14 +56,18 @@ export const CoverageMixin = (Base) =>
     }
 
     /**
-     * Whether Fit to installed is offered on the Repos tab.
+     * Whether Fit to installed is offered on the Repos tab and beside the
+     * Storage card's warning.
      *
-     * @returns {boolean} on a deployed instance, from Consultant up
+     * @returns {boolean} on a deployed instance, from Consultant up, while
+     *   the panel protects the installed modules (off by default: the
+     *   readings go out first)
      */
     get canFit() {
       return (
         !this.isCreate &&
         !!this.state.inst?.deployed &&
+        !!this.state.inst?.protect_installed_modules &&
         !!this.env.permissions?.can_edit_instance
       );
     }

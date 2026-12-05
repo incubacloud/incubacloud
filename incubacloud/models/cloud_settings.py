@@ -796,6 +796,25 @@ class CloudSettings(models.Model):
              "downloaded.",
     )
 
+    # ── Installed modules (R-DBSIZE) ──────────────────────────────────────
+    # Two releases, the owner's decision of 5-dec-2026: the readings of
+    # each instance's storage and modules go out first, and the protection
+    # that decides with them is switched on in the release after, once
+    # there are days of readings from every series. That release turns it
+    # on with a migration (a new default does not change a saved row).
+    # Off, the panel measures and shows its readings, and refuses no save
+    # of repository lines, offers no Fit to installed and no Save anyway
+    # (``cloud_instance_coverage.protection_on``).
+
+    protect_installed_modules = fields.Boolean(
+        string="Protect the installed modules",
+        default=False,
+        help="Refuse a change of an instance's repositories that leaves out "
+             "modules installed in it, from the latest reading of its "
+             "storage, and offer Fit to installed. Off: the readings are "
+             "taken and shown, and nothing is refused.",
+    )
+
     # ── Metrics account helpers ────────────────────────────────────────────
 
     def _ensure_metrics_account(self):
