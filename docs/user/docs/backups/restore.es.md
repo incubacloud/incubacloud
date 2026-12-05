@@ -1,5 +1,5 @@
 ---
-translates: 0b1249c0ae7e
+translates: 62952f8bc35a
 ---
 # Restaurar una copia de seguridad { #restore-a-backup }
 
@@ -196,10 +196,14 @@ Para la restauración en el sitio:
 ## Resolución de problemas { #troubleshooting }
 
 ??? note "La restauración falló: la frase de paso no coincide"
-    La copia se cifró con una frase de paso distinta de la que está configurada
-    ahora en el destino. Compruebe `Detalle del destino → Frase de paso`. Si
-    ha rotado las frases de paso, necesita la original para leer las copias
-    más antiguas.
+    Las copias de la ruta de la instancia se cifraron con una frase de paso
+    distinta de la de la instancia: una importación que no pudo tomar la de su
+    servidor (la importación lo indicó), o un panel cuya base de datos se
+    restauró sin su clave de cifrado. La frase de paso con la que se hicieron
+    es la línea `PASSPHRASE` del `.docker/backup.env` que tenía el servidor:
+    un administrador del panel la vuelve a escribir en la instancia desde el
+    shell de Odoo. En IncubaCloud SaaS un tenant no tiene shell: escríbanos y
+    lo hacemos nosotros.
 
 ??? note "La restauración de un archivo de otro sitio falla al cargarlo"
     Compruebe primero la estructura del archivo: `dump.sql`, en SQL plano, en

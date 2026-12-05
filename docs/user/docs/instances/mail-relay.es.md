@@ -1,5 +1,5 @@
 ---
-translates: d4ade97a6f56
+translates: e482bc5ba1a9
 ---
 # Relé de correo { #mail-relay }
 
@@ -52,6 +52,14 @@ Conéctese con `Connect-ExchangeOnline` como administrador y después:
    aparece en **Enterprise applications** (busque allí el nombre de la
    aplicación), no el de App registrations: el equivocado hace que falle el
    inicio de sesión.
+
+    !!! tip
+        Una aplicación recién registrada no aparece al principio en
+        **Enterprise applications**: la lista está filtrada por *Application
+        type: Enterprise Applications*. Cambie el filtro a **All applications**.
+
+        Con el Object ID de App registrations, `New-ServicePrincipal` falla con
+        `AADServicePrincipalNotFound`.
 
     ```powershell
     New-ServicePrincipal -AppId <Application (client) ID> -ObjectId <Object ID from Enterprise applications>
@@ -112,6 +120,27 @@ como otra dirección, dé al buzón *Send As* sobre ella
 sin ello, Microsoft rechaza el correo con `5.2.252 SendAsDenied`.
 
 La contraseña que tenía se conserva: al volver a **Contraseña** la encuentra.
+
+### 4. En Odoo { #4-on-the-odoo-side }
+
+Odoo usa el relé solo cuando no tiene un servidor de correo saliente propio que
+usar. Un servidor de correo saliente **activo** en Odoo (**Ajustes → Técnico →
+Servidores de correo saliente**) se elige antes que el relé, así que mientras
+uno coincida con el remitente, el relé no cambia nada. En Odoo:
+
+1. **Archive** los servidores de correo saliente que enviaban como el buzón
+   remitente, como un antiguo servidor SMTP o de Outlook. Los servidores
+   archivados nunca se usan.
+2. Ponga en el parámetro del sistema `mail.default.from_filter` (**Ajustes →
+   Técnico → Parámetros del sistema**) el buzón remitente. Un mensaje desde
+   otra dirección, como un usuario sin conexión propia con Microsoft, no
+   coincide con él, y Odoo lo envía como la dirección de notificaciones en
+   lugar de entregar al relé una dirección como la que no puede enviar, que
+   Microsoft rechaza con `5.2.252 SendAsDenied`. La dirección de
+   notificaciones tiene que ser la del buzón remitente.
+
+Los usuarios que conectaron su propia cuenta de Outlook en Odoo siguen
+enviando a través de ella.
 
 ## Enviar correo de prueba { #send-test-mail }
 

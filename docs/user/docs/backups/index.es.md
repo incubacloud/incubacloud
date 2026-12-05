@@ -1,5 +1,5 @@
 ---
-translates: a5bdaf6b7b0f
+translates: 2102f54e063b
 ---
 # Copias de seguridad { #backups }
 
@@ -10,8 +10,8 @@ cifrado.
 
 ## Cómo funciona { #how-it-works }
 
-1. Usted registra un **destino de copias** (su bucket S3 o servidor SFTP, su
-   acceso y una frase de paso).
+1. Usted registra un **destino de copias** (su bucket S3 o servidor SFTP, y su
+   acceso).
 2. Asocia el destino a un proyecto (o lo fija como predeterminado global).
 3. La plataforma ejecuta una copia nocturna en cada instancia de producción y
    sube el paquete cifrado a su destino.
@@ -53,7 +53,6 @@ accesible **desde los hosts y desde el panel**.
     | **URL del endpoint** | Vacío para AWS S3; el endpoint S3 del proveedor en otro caso (más abajo). |
     | **Región** | La región del bucket tal como la nombra el proveedor, por ejemplo `eu-west-par`: la recuperación continua firma sus peticiones con ella. Vacía para Cloudflare R2, y para AWS S3 en `us-east-1`. |
     | **ID de clave de acceso**, **Clave de acceso secreta** | La clave del paso 2. |
-    | **Frase de paso** | Lea antes [la frase de paso](#encryption). |
 
 4. **Probar conexión**. Nombra lo que falla: la clave (*403*), un bucket que no
    existe (*404*) o un endpoint distinto del del bucket (*301*).
@@ -184,8 +183,8 @@ proveedor. Si el servicio no acepta opciones en `authorized_keys`, quite
 La retención funciona como en S3, salvo que un servidor no tiene bucket para
 una regla de ciclo de vida: en **Quién borra las copias antiguas**, elija **El
 servicio de copias (Duplicity)** o **Nadie: se guarda todo**. Las copias se
-cifran con la frase de paso del destino antes de salir del host, así que el
-servidor SFTP solo guarda archivos cifrados.
+cifran con la frase de paso de su instancia antes de salir del host, así que
+el servidor SFTP solo guarda archivos cifrados.
 
 ## Cuánto tiempo se conservan las copias { #how-long-backups-are-kept }
 
@@ -205,7 +204,7 @@ nocturna, hacia el mismo destino, y caduca con las mismas reglas.
 
 !!! info "IncubaCloud SaaS: los días de copia de su plan"
     Los días de copia de su [plan](../billing/index.md#plans) (7 en Starter, 30
-    en Professional, Business y Agency, ninguno en Free) son para las copias
+    en Pro y Agency, ninguno en Free) son para las copias
     que hacemos de su **panel**, el que está en
     `<subdominio>.incubacloud.io`. No cambian cuánto tiempo se conservan las
     copias de sus instancias: eso es siempre la retención de su destino.
@@ -249,7 +248,8 @@ entrega como un destino de copias listo para usar. Tres niveles:
 | Pro | 500 GB | 29,99 € | 0,03 €/GB |
 
 El bucket está en **Cloudflare R2 en la Unión Europea**, y las copias que hay
-en él se cifran con su frase de paso antes de salir del host: vea
+en él se cifran con la frase de paso de su instancia antes de salir del host:
+vea
 [Límites del servicio](../reference/limits.md#where-managed-backups-are-stored).
 
 El uso se mide periódicamente; el almacenamiento por encima de lo incluido se
@@ -266,30 +266,47 @@ cabe en él para entonces; si no, se queda en su nivel actual y se lo decimos.
 
 ## Cifrado { #encryption }
 
-Toda copia se cifra con la **frase de paso** que fija en el destino antes de
-salir del host. No guardamos la frase de paso en claro y no podemos
-recuperarla. Trátela como una clave maestra: guarde una copia en su gestor de
-contraseñas.
+Toda copia se cifra antes de salir del host con una **frase de paso propia de
+su instancia**: dos instancias que hacen copias en el mismo destino no pueden
+leer las copias de la otra. El panel la genera al crear la instancia, y nadie
+la escribe ni la ve en el panel. No la guardamos en claro y no podemos
+recuperarla.
 
-- **Escriba la suya** cuando cree el destino, y cópiela a su gestor de
-  contraseñas antes de guardar. Si la deja vacía, el panel genera una y, como
-  todo secreto que guarda, no vuelve a mostrarla: el campo solo dice que hay un
-  valor fijado.
-- **Por qué una copia fuera del panel.** Sin la frase de paso nadie puede leer
-  las copias: ni usted, ni el panel, ni su proveedor de almacenamiento. El día
-  en que más las necesite (cuando el panel o el host ya no existan), las copias
-  que guardan el panel y el host han desaparecido con ellos.
-- **Cambiarla más tarde** no vuelve a cifrar nada: las copias hechas antes
-  siguen necesitando la frase de paso con la que se hicieron (vea
-  [La restauración falló: la frase de paso no coincide](restore.md#troubleshooting)).
+- **Dónde se guarda.** En dos sitios: la base de datos del panel, cifrada con
+  la clave de cifrado del panel, y el servidor de la instancia, como la línea
+  `PASSPHRASE` de `.docker/backup.env` en la carpeta de la instancia.
+- **Leer las copias sin el panel.** Necesita una de las dos: una copia de la
+  base de datos del panel junto con su clave de cifrado
+  (`INCUBACLOUD_SECRET_KEY` en un panel autoalojado), o el
+  `.docker/backup.env` de la instancia, tomado de su servidor. Sin ninguna de
+  ellas, nadie puede leer las copias: ni usted, ni el panel, ni su proveedor de
+  almacenamiento. En un panel autoalojado, guarde las copias del propio panel y
+  una copia de su clave lejos del servidor del panel: el día en que más
+  necesite las copias, puede que el panel o el host ya no existan.
+- **Una instancia importada** conserva la frase de paso que ya usaba su
+  servidor, así que las copias que hizo antes siguen en la misma cadena.
+- **Las instancias que existían antes de la actualización** conservan la frase
+  de paso de su destino, así que sus copias siguen en la misma cadena y la que
+  usted tenía guardada sigue leyéndolas. Solo las instancias creadas después
+  tienen una frase de paso propia, generada por el panel y que se lee como
+  explica esta sección.
+
+!!! info "IncubaCloud SaaS"
+    Las copias que hacemos de su panel contienen su base de datos, y la
+    plataforma guarda su clave de cifrado: restaurar su panel recupera las
+    frases de paso de sus instancias. En un plan sin copias del panel (Free),
+    el `.docker/backup.env` de la instancia solo hace falta si pierde a la vez
+    el panel y el servidor: mientras el panel exista, vuelve a desplegar y
+    restaura por usted.
 
 ## Qué vive dónde { #what-lives-where }
 
 - **Destino de copias**: su bucket o servidor SFTP, paquetes cifrados. Nunca
   vemos los datos en bruto.
 - **Base de datos de IncubaCloud**: metadatos del destino (endpoint o
-  servidor, bucket, ruta). Las credenciales se cifran en reposo con la clave
-  del panel (`INCUBACLOUD_SECRET_KEY` en un panel autoalojado).
+  servidor, bucket, ruta) y la frase de paso de cada instancia. Las
+  credenciales y las frases de paso se cifran en reposo con la clave del panel
+  (`INCUBACLOUD_SECRET_KEY` en un panel autoalojado).
 
 ## Tareas habituales { #common-tasks }
 

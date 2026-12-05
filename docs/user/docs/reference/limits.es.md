@@ -1,5 +1,5 @@
 ---
-translates: b436c1eedb04
+translates: 31770c4752d0
 ---
 # Límites del servicio { #service-limits }
 
@@ -59,8 +59,9 @@ aprovisiona un bucket por usted en lugar de que usted traiga el suyo), el
 bucket está en **Cloudflare R2 en la Unión Europea**: el endpoint es
 `eu.r2.cloudflarestorage.com`, y los datos no salen de esa jurisdicción.
 
-Las copias se cifran con su frase de paso antes de salir del host, así que el
-proveedor de almacenamiento solo guarda texto cifrado. Vea
+Las copias se cifran con una frase de paso propia de cada instancia antes de
+salir del host, así que el proveedor de almacenamiento solo guarda texto
+cifrado. Vea
 [Copias de seguridad](../backups/index.md).
 
 Si trae su propio destino, las copias viven donde viva este y esto no se

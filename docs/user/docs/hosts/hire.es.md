@@ -1,5 +1,5 @@
 ---
-translates: 09915de1c0d0
+translates: 6b0ae3f6e072
 ---
 # Contratar un VPS a través de la plataforma { #order-a-vps-through-the-platform }
 
@@ -24,8 +24,7 @@ planes: por el servidor y su dirección IPv4, por horas a la tarifa horaria de
 Hetzner con el margen, y nunca más en un mes que el precio mensual. El IVA se
 añade en nuestra factura.
 
-Un VPS contratado no usa el cupo de hosts de su plan, que cuenta los
-servidores que conecta usted mismo, así que nunca añade un host extra (vea
+Un VPS contratado no cuenta en su plan, así que nunca añade un extra (vea
 [Facturación → Extras](../billing/index.md#extras)).
 
 ## Paso a paso { #walkthrough }

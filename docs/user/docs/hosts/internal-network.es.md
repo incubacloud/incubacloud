@@ -1,5 +1,5 @@
 ---
-translates: fec50f6dc1d9
+translates: 2866d3fc02d7
 ---
 # Panel en una red interna { #panel-on-an-internal-network }
 
@@ -35,7 +35,7 @@ Los hosts siguen necesitando HTTPS **saliente**:
   script de instalación y los paquetes de Docker) y los espejos apt de la
   distribución;
 - con la monitorización del host, las imágenes de sus agentes de Docker Hub,
-  `quay.io` y `gcr.io`.
+  `ghcr.io` (`gcr.io` en su lugar en un servidor con Docker 24 o anterior).
 
 ## Nombres: el dominio comodín { #names-the-wildcard-domain }
 

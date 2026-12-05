@@ -1,5 +1,5 @@
 ---
-translates: f4342fc9dce0
+translates: f2d38d5e2cf4
 ---
 # Facturación { #billing }
 
@@ -9,19 +9,18 @@ translates: f4342fc9dce0
 
 ## Planes { #plans }
 
-| Plan | Mensual | Anual (al mes) | Hosts | Instancias de producción | Copias del panel |
-| --- | --- | --- | --- | --- | --- |
-| Free | 0 € | 0 € | 1 | 1 | — |
-| Starter | 19 € | 15,83 € | 3 | 5 | 7 días |
-| Professional | 39 € | 32,50 € | 10 | 20 | 30 días |
-| Business | 49 € | 40,83 € | 25 | 50 | 30 días |
-| Agency | 149 € | 124,17 € | 100 | 150 | 30 días |
+| Plan | Mensual | Anual (al mes) | Odoo de producción | Copias del panel |
+| --- | --- | --- | --- | --- |
+| Free | 0 € | 0 € | 1 | — |
+| Starter | 19 € | 15,83 € | 5 | 7 días |
+| Pro | 49 € | 40,83 € | 50 | 30 días |
+| Agency | 149 € | 124,17 € | 150 | 30 días |
 
 Los precios no incluyen IVA.
 
-- Los **hosts** son los servidores que conecta usted mismo. Un VPS que
-  [contrate a través de la plataforma](../hosts/hire.md) se factura por horas y
-  no usa este cupo.
+- Los **Odoo de producción** son lo que cuenta su plan: las instancias de Odoo
+  que ejecuta en producción. Los servidores que conecta o
+  [contrata a través de la plataforma](../hosts/hire.md) no cuentan.
 - Las **copias del panel** son las copias automáticas que hacemos de
   su panel. Las copias de sus instancias conservan la retención de
   su destino de copias: vea
@@ -33,13 +32,13 @@ Los precios no incluyen IVA.
   suscribe a Agency o pasa a él. Se conserva mientras su suscripción siga en
   Agency.
 
-!!! tip "Las instancias de staging no cuentan"
+!!! tip "Los stagings y las vistas previas no cuentan"
 
-    Solo las instancias de **producción** consumen el cupo. Los stagings (las
-    copias de prueba que clona de producción, una por pull request o las que
-    quiera conservar) se ejecutan en servidores que ya paga, así que no
-    cobramos una plaza por ellos. Tampoco cuentan para el límite de instancias
-    extra de más abajo.
+    Solo los Odoo de **producción** consumen el cupo. Los stagings (las copias
+    de prueba que clona de producción) y las vistas previas de las pull
+    requests se ejecutan en servidores que ya paga, así que no cobramos una
+    plaza por ellos. Tampoco cuentan para el límite de Odoo extra de más
+    abajo.
 
 La facturación anual se paga una vez al año y cuesta diez pagos mensuales: dos
 meses gratis. Usted elige facturación mensual o anual al pagar. Cambiar de plan
@@ -48,30 +47,28 @@ pasar de mensual a anual ni al revés.
 
 ## Extras { #extras }
 
-Si necesita más capacidad sin saltar de nivel, añada hosts o instancias extra
+Si necesita más capacidad sin saltar de nivel, añada Odoo de producción extra
 desde `Mi cuenta → IncubaCloud → Extras`. Por unidad y mes:
 
-| Plan | Host extra | Instancia extra |
-| --- | --- | --- |
-| Starter | 3 € | 1,50 € |
-| Professional | 2,50 € | 1 € |
-| Business | 2 € | 0,75 € |
-| Agency | 1,50 € | 0,50 € |
+| Plan | Odoo extra |
+| --- | --- |
+| Starter | 1,50 € |
+| Pro | 1 € |
 
 Los precios no incluyen IVA.
 
-Free no tiene extras.
+Free no tiene extras, ni tampoco Agency: sus 150 Odoo de producción son fijos.
 
 - **Añadir uno** cobra de inmediato a su tarjeta guardada los días que quedan
   de su período de facturación actual: el precio por unidad de su período de
-  facturación × días restantes ÷ días del período. Por ejemplo, un host extra en
+  facturación × días restantes ÷ días del período. Por ejemplo, un Odoo extra en
   una suscripción mensual Starter con 12 de sus 31 días restantes cuesta
-  3 € × 12 ÷ 31 = 1,16 €, más IVA. Un importe inferior a 0,50 € no se cobra al
+  1,50 € × 12 ÷ 31 = 0,58 €, más IVA. Un importe inferior a 0,50 € no se cobra al
   instante: se añade a su próxima factura de renovación. A partir de entonces se
   renueva con su plan.
 - **Quitar uno** surte efecto en su próxima renovación: lo conserva hasta
   entonces, y no se vuelve a facturar. No se reembolsa nada. Uno que sigue
-  usando no se puede quitar; libere antes el host o la instancia.
+  usando no se puede quitar; libere antes el Odoo.
 - El precio de los extras sigue a su plan: tras un cambio de plan, sus extras
   se renuevan al precio del plan nuevo.
 
@@ -86,11 +83,11 @@ el servidor y su dirección IPv4, por horas a la tarifa horaria de Hetzner con
 el margen, y nunca más en un mes que el precio mensual. Su panel
 muestra el precio exacto por hora y por mes antes de contratar. El IVA se añade
 en nuestra factura. El uso aparece como una línea en la factura de su
-suscripción. Un VPS contratado no usa el cupo de hosts de su plan, así que
-nunca añade una línea de host extra.
+suscripción. Un VPS contratado no cuenta en su plan, así que nunca añade una
+línea de extra.
 
-Si [trae su propio VPS](../hosts/connect.md), no facturamos nada por él: ocupa
-un host del cupo de su plan, o un host extra.
+Si [trae su propio VPS](../hosts/connect.md), no facturamos nada por él: no
+cuenta en su plan.
 
 ## Pago { #payment }
 
@@ -126,11 +123,10 @@ nuestra primera respuesta:
 | --- | --- |
 | Free | Documentación |
 | Starter | Correo, primera respuesta en 3 días hábiles |
-| Professional | Correo prioritario, primera respuesta en 1 día hábil |
-| Business | Correo, primera respuesta el mismo día hábil, y chat en vivo |
+| Pro | Correo prioritario, primera respuesta en 1 día hábil |
 | Agency | Correo, primera respuesta el mismo día hábil, y chat en vivo |
 
-- El **chat en vivo** (Business y Agency) se abre desde su portal de cliente,
+- El **chat en vivo** (Agency) se abre desde su portal de cliente,
   `Mi cuenta`, en horario laboral.
 - Los **días hábiles** son de lunes a viernes, salvo los festivos de Barcelona
   (España). El **horario laboral** es de 9:00 a 18:00, hora de Madrid.
@@ -145,9 +141,9 @@ nuestra primera respuesta:
   guardada se le cobra la diferencia de precio entre los dos planes por los
   días que quedan de su período de facturación actual: (precio nuevo − precio
   actual) × días restantes ÷ días del período, con los mismos impuestos que
-  las facturas de su suscripción. Por ejemplo, pasar de Starter a Professional
+  las facturas de su suscripción. Por ejemplo, pasar de Starter a Pro
   en una suscripción mensual con 12 de sus 31 días restantes cuesta
-  (39 € − 19 €) × 12 ÷ 31 = 7,74 €. Un importe inferior a 0,50 € no se cobra al
+  (49 € − 19 €) × 12 ÷ 31 = 11,61 €. Un importe inferior a 0,50 € no se cobra al
   instante: se añade a su próxima factura de renovación. Desde su próxima
   renovación la suscripción factura el precio del plan nuevo. Si el pago falla,
   su plan no cambia y se le avisa; actualice su tarjeta en
@@ -163,7 +159,7 @@ nuestra primera respuesta:
   próxima renovación, y el cambio se aplica entonces.
 
 !!! warning "Bajar de plan con demasiados recursos"
-    Una bajada se rechaza mientras use más hosts o instancias de los que
+    Una bajada se rechaza mientras use más Odoo de producción de los que
     permite el plan de destino; hacia un plan de pago puede elegir en su lugar
     conservar el exceso como extras de pago. Un paso a Free también se
     rechaza mientras tenga aún un VPS bajo demanda, almacenamiento gestionado de
