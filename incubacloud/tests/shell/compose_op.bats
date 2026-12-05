@@ -18,6 +18,13 @@
 # The project's containers, one-offs included, are ``STUB_PROJECT``'s
 # ``service|oneoff`` lines (those of ``STUB_SERVICES`` unless set), and
 # with ``STUB_PS_A_FAILS`` set they cannot be listed.
+# The compose project is named ``STUB_PROJECT_NAME`` (ic-inst unless set),
+# and with ``STUB_NAME_FAILS`` set its name cannot be read. The containers
+# of that name are ``STUB_ELSEWHERE``'s ``id|working_dir`` lines (none
+# unless set), which ``STUB_ELSEWHERE_FAILS`` makes unlistable. Its
+# volumes are ``STUB_VOLUMES``'s lines, which ``STUB_VOLUME_LS_FAILS``
+# makes unlistable, and ``VOLUME_READS`` records their listing; the
+# removal of ``STUB_VOLUME_RM_FAILS`` fails.
 
 setup() {
     SCRIPT="${BATS_TEST_DIRNAME}/../../scripts/compose_op.sh"
@@ -78,6 +85,24 @@ case "$*" in
             printf '%b' "${STUB_SERVICES:-}" | awk 'NF { print $0 "|False" }'
         fi
         exit 0 ;;
+    "compose config")
+        [ -z "${STUB_NAME_FAILS:-}" ] || exit 1
+        printf 'name: %s\nservices:\n' "${STUB_PROJECT_NAME-ic-inst}"
+        exit 0 ;;
+    "ps -a --filter label=com.docker.compose.project="*)
+        if [ -n "${STUB_ELSEWHERE_FAILS:-}" ]; then
+            echo "stub: cannot list the project's containers" >&2
+            exit 1
+        fi
+        printf '%b' "${STUB_ELSEWHERE:-}"; exit 0 ;;
+    "volume ls -q --filter label=com.docker.compose.project="*)
+        echo "docker $*" >> "$VOLUME_READS"
+        [ -z "${STUB_VOLUME_LS_FAILS:-}" ] || exit 1
+        printf '%b' "${STUB_VOLUMES:-}"; exit 0 ;;
+    "volume rm "*)
+        echo "docker $*" >> "$DOCKER_CALLS"
+        [ "$3" != "${STUB_VOLUME_RM_FAILS:-}" ] || exit 1
+        exit 0 ;;
     "compose stop")
         echo "docker $*" >> "$DOCKER_CALLS"
         [ -z "${STUB_STOP_FAILS:-}" ] || exit 5
@@ -98,6 +123,8 @@ STUB
     : > "$DOCKER_CALLS"
     export CONFIG_READS="$TMP/config_reads"
     echo 0 > "$CONFIG_READS"
+    export VOLUME_READS="$TMP/volume_reads"
+    : > "$VOLUME_READS"
     # The pause before a retried read is not what these tests wait for.
     printf '#!/usr/bin/env bash\n' > "$TMP/bin/sleep"
     chmod +x "$TMP/bin/sleep"
@@ -188,6 +215,70 @@ teardown() {
     [ "$status" -eq 0 ]
     [[ "$output" == *"nothing to shut down"* ]]
     [ ! -s "$DOCKER_CALLS" ]
+}
+
+@test "down removes the project's volumes its compose no longer declares" {
+    # The backup service's cache, left when a rebuild without backups
+    # took the service out of the compose (5-dec-2026).
+    export STUB_ELSEWHERE="c1|$HOME/project/inst\n"
+    export STUB_VOLUMES="ic-inst_backup_cache\n"
+    run bash "$SCRIPT" "$HOME/project/inst" down
+    [ "$status" -eq 0 ]
+    [ "$(cat "$DOCKER_CALLS")" = "$(printf '%s\n%s' \
+        'docker compose down --rmi all -v --remove-orphans' \
+        'docker volume rm ic-inst_backup_cache')" ]
+    [ "$(cat "$VOLUME_READS")" = \
+        "docker volume ls -q --filter label=com.docker.compose.project=ic-inst" ]
+}
+
+@test "down with services named leaves the project's volumes" {
+    export STUB_VOLUMES="ic-inst_backup_cache\n"
+    run bash "$SCRIPT" "$HOME/project/inst" down odoo
+    [ "$status" -eq 0 ]
+    [ "$(cat "$DOCKER_CALLS")" = "docker compose down --rmi all -v --remove-orphans odoo" ]
+    [ ! -s "$VOLUME_READS" ]
+}
+
+@test "down leaves the volumes of a project another directory shares" {
+    export STUB_ELSEWHERE="c1|$HOME/project/other\n"
+    export STUB_VOLUMES="ic-inst_backup_cache\n"
+    run bash "$SCRIPT" "$HOME/project/inst" down
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"also has containers of $HOME/project/other"* ]]
+    [ "$(cat "$DOCKER_CALLS")" = "docker compose down --rmi all -v --remove-orphans" ]
+    [ ! -s "$VOLUME_READS" ]
+}
+
+@test "down leaves the volumes when whose project they are cannot be told" {
+    export STUB_VOLUMES="ic-inst_backup_cache\n"
+    export STUB_NAME_FAILS=1
+    run bash "$SCRIPT" "$HOME/project/inst" down
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"could not read the compose project's name"* ]]
+    [ ! -s "$VOLUME_READS" ]
+    unset STUB_NAME_FAILS
+    export STUB_ELSEWHERE_FAILS=1
+    run bash "$SCRIPT" "$HOME/project/inst" down
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"could not list the containers of compose project ic-inst"* ]]
+    [ ! -s "$VOLUME_READS" ]
+    [ "$(cat "$DOCKER_CALLS")" = "$(printf '%s\n%s' \
+        'docker compose down --rmi all -v --remove-orphans' \
+        'docker compose down --rmi all -v --remove-orphans')" ]
+}
+
+@test "a leftover volume that will not go fails nothing" {
+    export STUB_VOLUMES="ic-inst_backup_cache\nic-inst_old\n"
+    export STUB_VOLUME_RM_FAILS=ic-inst_backup_cache
+    run bash "$SCRIPT" "$HOME/project/inst" down
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"could not remove volume ic-inst_backup_cache"* ]]
+    [[ "$(cat "$DOCKER_CALLS")" == *"docker volume rm ic-inst_old"* ]]
+    unset STUB_VOLUME_RM_FAILS
+    export STUB_VOLUME_LS_FAILS=1
+    run bash "$SCRIPT" "$HOME/project/inst" down
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"could not list the volumes of compose project ic-inst"* ]]
 }
 
 @test "up on a missing directory fails loudly" {

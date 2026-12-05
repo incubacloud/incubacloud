@@ -14,6 +14,13 @@ whose languages disagreed, with all its values, to check by hand.
 
 ### Fixed
 
+- Delete Instance removes every volume of the instance's Docker project,
+  also those its compose no longer declares. `docker compose down -v`
+  removes only the declared ones, so the backup service's cache stayed
+  on the server, about 40 MB each, once a rebuild without backups had
+  taken the service out of the compose. Only volumes labelled with the
+  instance's project go, and none while another directory's containers
+  share that project name; one that will not go is left with a warning.
 - Delete Instance works on a server whose operator's uid is not 1000, as
   on Vultr or OVH, whose images bring their own user 1000. The instance's
   `logs/` belongs to the Odoo container's uid, 1000, and the removal of the

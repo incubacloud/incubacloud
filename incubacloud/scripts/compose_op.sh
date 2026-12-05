@@ -7,6 +7,9 @@
 # move flow passes an explicit list to quiesce ``odoo`` while ``db`` and
 # ``backup`` keep running.
 #
+# A ``down`` of the whole stack also removes the volumes of its compose
+# project that the compose no longer declares (``remove_leftover_volumes``).
+#
 # ``down`` tolerates a missing directory: tearing down an instance whose
 # folder is already gone is a success, not a failure. The other
 # operations require it — a missing directory there means the caller is
@@ -236,6 +239,88 @@ rejoin_gatekeeper() {
     docker compose restart odoo
 }
 
+# Print the name of the compose project in the current directory, as
+# ``docker compose`` resolves it (COMPOSE_PROJECT_NAME in .env, the
+# compose's ``name:``, the folder's name): the first line of
+# ``docker compose config``. Returns 1 when it cannot be read.
+compose_project_name() {
+    local name
+    name="$(docker compose config 2>/dev/null | sed -n '1s/^name: *//p')" \
+        || return 1
+    [ -n "$name" ] || return 1
+    printf '%s\n' "$name"
+}
+
+# Print the working directories of compose project <project>'s
+# containers, running or not, one-offs included, that are not this
+# directory, one per line; ``?`` for a container without the label.
+# Nothing when every container is this directory's or there are none.
+# Both sides are resolved (``readlink -m``), so a symlink does not tell
+# this directory from itself. Returns 1 when docker cannot list them.
+# Usage: project_elsewhere <project>
+project_elsewhere() {
+    local project="$1" resolved listed id wd
+    local label=com.docker.compose.project.working_dir
+    resolved="$(readlink -m "$dir")"
+    # The id first, so a container without the label is a line too.
+    listed="$(docker ps -a --filter "label=com.docker.compose.project=$project" \
+        --format "{{.ID}}|{{.Label \"$label\"}}")" || return 1
+    [ -n "$listed" ] || return 0
+    # shellcheck disable=SC2034  # the id only marks the line
+    while IFS='|' read -r id wd; do
+        if [ -z "$wd" ]; then
+            printf '?\n'
+        elif [ "$(readlink -m "$wd")" != "$resolved" ]; then
+            printf '%s\n' "$wd"
+        fi
+    done <<<"$listed" | sort -u
+}
+
+# Print the name of the compose project whose leftover volumes a whole
+# ``down`` may remove: nothing when another directory's containers share
+# the name, or it cannot be told, with a warning saying why. Read before
+# the ``down``, which takes this directory's containers away.
+leftover_volumes_project() {
+    local project others
+    if ! project="$(compose_project_name)"; then
+        ic_warn "could not read the compose project's name in $dir: volumes its compose no longer declares stay"
+        return 0
+    fi
+    if ! others="$(project_elsewhere "$project")"; then
+        ic_warn "could not list the containers of compose project $project: volumes its compose no longer declares stay"
+        return 0
+    fi
+    if [ -n "$others" ]; then
+        ic_warn "compose project $project also has containers of $(paste -sd ' ' - <<<"$others"): volumes its compose no longer declares stay"
+        return 0
+    fi
+    printf '%s\n' "$project"
+}
+
+# Remove the volumes of compose project <project> that are left after a
+# ``down -v``, which removes only those the compose declares now. One a
+# compose stopped declaring stays otherwise: the backup service's cache,
+# after a rebuild without backups took the service out of the compose
+# (5-dec-2026). Only volumes labelled with the project, which
+# compose made for it; an external one carries no label. A volume that
+# will not go is left, with a warning, and fails nothing: the stack is
+# already down.
+# Usage: remove_leftover_volumes <project>
+remove_leftover_volumes() {
+    local project="$1" vols vol
+    [ -n "$project" ] || return 0
+    if ! vols="$(docker volume ls -q \
+        --filter "label=com.docker.compose.project=$project")"; then
+        ic_warn "could not list the volumes of compose project $project: those its compose no longer declares stay"
+        return 0
+    fi
+    for vol in $vols; do
+        ic_log "removing volume $vol, which the compose no longer declares"
+        docker volume rm "$vol" >/dev/null \
+            || ic_warn "could not remove volume $vol of compose project $project; it stays"
+    done
+}
+
 case "$op" in
     up)
         ic_log "starting containers in $dir"
@@ -270,7 +355,13 @@ case "$op" in
         ;;
     down)
         ic_log "removing containers, images and volumes in $dir"
+        # The whole stack's: with services named, the project stays.
+        leftover_project=""
+        if [ "$#" -eq 0 ]; then
+            leftover_project="$(leftover_volumes_project)"
+        fi
         docker compose down --rmi all -v --remove-orphans "$@"
+        remove_leftover_volumes "$leftover_project"
         ;;
     *)
         ic_die "unknown operation: $op (expected up, start, stop, restart or down)"
