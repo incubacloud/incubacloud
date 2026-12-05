@@ -1,7 +1,7 @@
 """Each instance encrypts its backups with a passphrase of its own.
 
 The duplicity passphrase was the destination's: every instance that backed
-up to one shared it (``planes-mejoras/plan-frase-copia-por-instancia.md``).
+up to one shared it.
 It is now ``cloud.instance.backup_passphrase``: born with the instance,
 written by the platform alone, read by no page, route nor RPC, and given to
 the instance's server by ``cloud.backup.backend._secrets_for_server``. The
