@@ -21,11 +21,20 @@ whose languages disagreed, with all its values, to check by hand.
   taken the service out of the compose. Only volumes labelled with the
   instance's project go; one that will not go is left with a warning.
   When another directory's containers share that project name (an
-  instance `a-b/c` and another `a/b-c`), the delete stops before the
-  `down`, which would have removed that instance's containers and its
-  database and filestore volumes with this one's, and fails with a
-  message naming the project and the other directory; the directory is
-  not removed either.
+  instance `a-b/c` and another `a/b-c`), the delete stops before
+  anything is removed, before the archive and the purge of its backups,
+  since the `down` would have removed that instance's containers and its
+  database and filestore volumes with this one's. It fails with a
+  message naming the project and the other directory, and raises an
+  alert; the instance stays deployed. A move's cleanups stop the same
+  way, with the same alert, and the hourly removal of a move's frozen
+  copies leaves one while its alert is active instead of queueing it
+  again every pass. Any other failure of the `down` lets the teardown go
+  on, as before. A directory whose compose cannot be read, left by a
+  deploy or a move that stopped while it was written, is taken down by
+  the labels of the containers started from it, or found with nothing
+  to take down: its delete and the cleanup of a rolled-back move end
+  instead of failing on it.
 - Delete Instance works on a server whose operator's uid is not 1000, as
   on Vultr or OVH, whose images bring their own user 1000. The instance's
   `logs/` belongs to the Odoo container's uid, 1000, and the removal of the

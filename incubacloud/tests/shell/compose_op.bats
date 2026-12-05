@@ -24,7 +24,10 @@
 # unless set), which ``STUB_ELSEWHERE_FAILS`` makes unlistable. Its
 # volumes are ``STUB_VOLUMES``'s lines, which ``STUB_VOLUME_LS_FAILS``
 # makes unlistable, and ``VOLUME_READS`` records their listing; the
-# removal of ``STUB_VOLUME_RM_FAILS`` fails.
+# removal of ``STUB_VOLUME_RM_FAILS`` fails. Every container with a
+# working-directory label is a ``STUB_LABELLED`` ``id|working_dir|project``
+# line (none unless set), which ``STUB_LABELLED_FAILS`` makes
+# unlistable, and the project's networks are ``STUB_NETWORKS``'s lines.
 
 setup() {
     SCRIPT="${BATS_TEST_DIRNAME}/../../scripts/compose_op.sh"
@@ -95,6 +98,14 @@ case "$*" in
             exit 1
         fi
         printf '%b' "${STUB_ELSEWHERE:-}"; exit 0 ;;
+    "ps -a --filter label=com.docker.compose.project.working_dir --format "*)
+        if [ -n "${STUB_LABELLED_FAILS:-}" ]; then
+            echo "stub: cannot list the labelled containers" >&2
+            exit 1
+        fi
+        printf '%b' "${STUB_LABELLED:-}"; exit 0 ;;
+    "network ls -q --filter label=com.docker.compose.project="*)
+        printf '%b' "${STUB_NETWORKS:-}"; exit 0 ;;
     "volume ls -q --filter label=com.docker.compose.project="*)
         echo "docker $*" >> "$VOLUME_READS"
         [ -z "${STUB_VOLUME_LS_FAILS:-}" ] || exit 1
@@ -245,9 +256,9 @@ teardown() {
     export STUB_ELSEWHERE="c1|$HOME/project/other\n"
     export STUB_VOLUMES="ic-inst_backup_cache\n"
     run bash "$SCRIPT" "$HOME/project/inst" down
-    [ "$status" -eq 1 ]
+    [ "$status" -eq 28 ]
     [[ "$output" == *"compose project ic-inst of $HOME/project/inst also has containers of $HOME/project/other"* ]]
-    [[ "$output" == *"Nothing was removed"* ]]
+    [[ "$output" == *"The down removed nothing"* ]]
     [ ! -s "$DOCKER_CALLS" ]
     [ ! -s "$VOLUME_READS" ]
 }
@@ -256,7 +267,7 @@ teardown() {
     export STUB_ELSEWHERE="c1|\nc2|$HOME/project/inst\n"
     export STUB_VOLUMES="ic-inst_backup_cache\n"
     run bash "$SCRIPT" "$HOME/project/inst" down
-    [ "$status" -eq 1 ]
+    [ "$status" -eq 28 ]
     [[ "$output" == *"also has containers of a container with no working-directory label"* ]]
     [ ! -s "$DOCKER_CALLS" ]
     [ ! -s "$VOLUME_READS" ]
@@ -295,20 +306,96 @@ teardown() {
 
 @test "down leaves the volumes when whose project they are cannot be told" {
     export STUB_VOLUMES="ic-inst_backup_cache\n"
-    export STUB_NAME_FAILS=1
-    run bash "$SCRIPT" "$HOME/project/inst" down
-    [ "$status" -eq 0 ]
-    [[ "$output" == *"could not read the compose project's name"* ]]
-    [ ! -s "$VOLUME_READS" ]
-    unset STUB_NAME_FAILS
     export STUB_ELSEWHERE_FAILS=1
     run bash "$SCRIPT" "$HOME/project/inst" down
     [ "$status" -eq 0 ]
     [[ "$output" == *"could not list the containers of compose project ic-inst"* ]]
     [ ! -s "$VOLUME_READS" ]
-    [ "$(cat "$DOCKER_CALLS")" = "$(printf '%s\n%s' \
-        'docker compose down --rmi all -v --remove-orphans' \
-        'docker compose down --rmi all -v --remove-orphans')" ]
+    [ "$(cat "$DOCKER_CALLS")" = "docker compose down --rmi all -v --remove-orphans" ]
+}
+
+@test "down without a compose to read and nothing started from it does nothing" {
+    # A deploy that failed while copier wrote the compose, or a move
+    # cancelled then: the delete and the move's cleanup must end.
+    export STUB_NAME_FAILS=1
+    export STUB_LABELLED="c9|$HOME/project/other|other\n"
+    export STUB_VOLUMES="other_db\n"
+    run bash "$SCRIPT" "$HOME/project/inst" down
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"nothing to shut down"* ]]
+    [ ! -s "$DOCKER_CALLS" ]
+    [ ! -s "$VOLUME_READS" ]
+}
+
+@test "down without a compose to read removes what was started from it by its labels" {
+    export STUB_NAME_FAILS=1
+    export STUB_LABELLED="c1|$HOME/project/inst|ic-inst\nc2|$HOME/project/inst|ic-inst\nc9|$HOME/project/other|other\n"
+    export STUB_ELSEWHERE="c1|$HOME/project/inst\nc2|$HOME/project/inst\n"
+    export STUB_VOLUMES="ic-inst_db\n"
+    export STUB_NETWORKS="n1\n"
+    run bash "$SCRIPT" "$HOME/project/inst" down
+    [ "$status" -eq 0 ]
+    [ "$(cat "$DOCKER_CALLS")" = "$(printf '%s\n%s\n%s' \
+        'docker rm -f -v c1 c2' \
+        'docker volume rm ic-inst_db' \
+        'docker network rm n1')" ]
+    [ "$(cat "$VOLUME_READS")" = \
+        "docker volume ls -q --filter label=com.docker.compose.project=ic-inst" ]
+}
+
+@test "down without a compose to read refuses a project another directory shares" {
+    export STUB_NAME_FAILS=1
+    export STUB_LABELLED="c1|$HOME/project/inst|ic-inst\n"
+    export STUB_ELSEWHERE="c1|$HOME/project/inst\nc9|$HOME/project/other\n"
+    run bash "$SCRIPT" "$HOME/project/inst" down
+    [ "$status" -eq 28 ]
+    [[ "$output" == *"also has containers of $HOME/project/other"* ]]
+    [ ! -s "$DOCKER_CALLS" ]
+    [ ! -s "$VOLUME_READS" ]
+}
+
+@test "down without a compose to read fails when what it started cannot be listed" {
+    export STUB_NAME_FAILS=1
+    export STUB_LABELLED_FAILS=1
+    run bash "$SCRIPT" "$HOME/project/inst" down
+    [ "$status" -eq 1 ]
+    [ ! -s "$DOCKER_CALLS" ]
+}
+
+@test "check-project passes a project only this directory has, removing nothing" {
+    export STUB_ELSEWHERE="c1|$HOME/project/inst\n"
+    export STUB_VOLUMES="ic-inst_backup_cache\n"
+    run bash "$SCRIPT" "$HOME/project/inst" check-project
+    [ "$status" -eq 0 ]
+    [ ! -s "$DOCKER_CALLS" ]
+    [ ! -s "$VOLUME_READS" ]
+}
+
+@test "check-project refuses a project another directory shares" {
+    export STUB_ELSEWHERE="c1|$HOME/project/inst\nc9|$HOME/project/other\n"
+    run bash "$SCRIPT" "$HOME/project/inst" check-project
+    [ "$status" -eq 28 ]
+    [[ "$output" == *"also has containers of $HOME/project/other"* ]]
+    [[ "$output" == *"Nothing was removed"* ]]
+    [ ! -s "$DOCKER_CALLS" ]
+}
+
+@test "check-project without a compose to read checks what was started from it" {
+    export STUB_NAME_FAILS=1
+    export STUB_LABELLED="c1|$HOME/project/inst|ic-inst\n"
+    export STUB_ELSEWHERE="c1|$HOME/project/inst\nc9|\n"
+    run bash "$SCRIPT" "$HOME/project/inst" check-project
+    [ "$status" -eq 28 ]
+    unset STUB_LABELLED
+    run bash "$SCRIPT" "$HOME/project/inst" check-project
+    [ "$status" -eq 0 ]
+    [ ! -s "$DOCKER_CALLS" ]
+}
+
+@test "check-project on a missing directory passes" {
+    run bash "$SCRIPT" "$HOME/project/gone" check-project
+    [ "$status" -eq 0 ]
+    [ ! -s "$DOCKER_CALLS" ]
 }
 
 @test "a leftover volume that will not go fails nothing" {

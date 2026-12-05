@@ -2,7 +2,10 @@ import asyncio
 import time
 
 from .abstract_executor import JobRefused
-from .delete_instance_executor import DeleteInstanceExecutor
+from .delete_instance_executor import (
+    SHARED_PROJECT_ALERT_CODE,
+    DeleteInstanceExecutor,
+)
 
 
 class MoveRollbackCleanupExecutor(DeleteInstanceExecutor):
@@ -13,10 +16,15 @@ class MoveRollbackCleanupExecutor(DeleteInstanceExecutor):
     back, or one the instance lives on (``_refusal``). Waits for all
     move-chain jobs to reach a terminal state (cooperative cancel
     propagation), then tears down whatever the deploy step built (docker
-    compose down -v + rm -rf). Short of that refusal, never fails the
-    job — connection errors or partial cleanup are logged as warnings,
-    not failures, so the ``start_instance`` on the source is never
-    blocked by a cleanup problem on the target.
+    compose down -v + rm -rf; a directory whose compose copier had not
+    finished writing is taken down by its containers' labels, or is
+    only removed when it has none). Short of that refusal, and of a
+    Docker project another directory's containers share on the target
+    (``COMPOSE_OP_EXIT_SHARED_PROJECT``: the teardown stops before the
+    ``down`` would take them, with its alert), never fails the job —
+    connection errors or partial cleanup are logged as warnings, not
+    failures, so the ``start_instance`` on the source is never blocked
+    by a cleanup problem on the target.
 
     On success clears all move-related markers so the instance returns
     to a clean state with ``host_id`` still pointing at the source, and
@@ -206,6 +214,10 @@ class MoveRollbackCleanupExecutor(DeleteInstanceExecutor):
                 ('code', '=', 'move_stuck'),
                 ('state', '=', 'active'),
             ]).write({'state': 'dismissed'})
+            # One an earlier attempt raised on this host.
+            self.env['cloud.alert'].sudo().resolve_alert(
+                SHARED_PROJECT_ALERT_CODE, host=self._host(), instance=inst,
+            )
             inst._on_move_rolled_back(target_host=target, outcome=outcome)
         if (self.job.payload or {}).get("move_postponed"):
             self._sys("✓ Postponed move: destination taken down. Markers cleared.")

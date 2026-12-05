@@ -5,7 +5,10 @@ import time
 from odoo import fields
 
 from .abstract_executor import AbstractSSHExecutor, JobRefused
-from .delete_instance_executor import DeleteInstanceExecutor
+from .delete_instance_executor import (
+    SHARED_PROJECT_ALERT_CODE,
+    DeleteInstanceExecutor,
+)
 
 
 def _takes_keyword(method, name):
@@ -430,6 +433,10 @@ class MoveCleanupSourceExecutor(DeleteInstanceExecutor):
             self.env["cloud.alert"].sudo().resolve_alert(
                 "move_freeze_failed", instance=inst,
             )
+            # An earlier attempt that stopped on a shared Docker project.
+            self.env["cloud.alert"].sudo().resolve_alert(
+                SHARED_PROJECT_ALERT_CODE, host=host, instance=inst,
+            )
         # The old host no longer holds the instance: drop it from that
         # host's label map.
         host.refresh_observability_labels(reason="move cleanup")
@@ -438,5 +445,12 @@ class MoveCleanupSourceExecutor(DeleteInstanceExecutor):
         # A cleanup failure must NOT flip the instance to error: the move
         # already succeeded and the instance is live on the destination.
         # Just log; the frozen copy stays recorded for the next attempt.
+        # Stopped on a Docker project another directory shares, it
+        # alerts, and the cron leaves it until the alert is gone
+        # (``cron_clean_frozen_move_sources``): a person has to sort the
+        # two instances out first.
         for err in errors:
             self._sys(f"✗ Source cleanup: {err}")
+        inst = self._inst()
+        if inst:
+            self._alert_on_shared_project(results, inst)
