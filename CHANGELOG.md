@@ -62,7 +62,9 @@ Storage card of an instance's Overview reads these readings.
   `/cloud/save_instance` on the lines it was sent, before it writes any,
   by the project's configuration applied to an instance (`apply_sync`),
   and by `cloud.instance.repo`'s `write` and `unlink` for a line written
-  alone, except as the superuser. A repository replaced by one of another
+  alone, except as the superuser. The routes, which checked the whole set,
+  mark their own writes on the server; a key in the context of an RPC
+  call, which any client sends, does not skip the check. A repository replaced by one of another
   name that lists all its modules is read, within the save's Git budget;
   one that cannot be read refuses the save, saying so. The refusal names
   the modules with their repository and how old the reading is, and the
@@ -79,7 +81,9 @@ Storage card of an instance's Overview reads these readings.
   the modules left out and the reading the check went by. The server
   checks the role again, and refuses it to an agent (the MCP or the
   assistant) whatever the role behind it: their refusal does not offer it
-  and no tool takes it.
+  and no tool takes it. A Project Manager may now remove a repository line
+  of an instance, with Save anyway or without it; adding one is still
+  Developer's.
 - `/cloud/get_instance_storage` names, in `uncovered_modules`, the
   installed modules no line serves now.
 - **Fit to installed.** `/cloud/get_fit_to_installed`, from Consultant

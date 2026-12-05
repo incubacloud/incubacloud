@@ -865,7 +865,9 @@ class TestWhoAddsMayRemove(CloudSecurityBase):
     The panel shows the remove button to the role that adds the row;
     saving used to fail with an access error because the ACL had no
     unlink for that role. Checked on the models and through the two
-    save routes, the way every panel calls them.
+    save routes, the way every panel calls them. A Project Manager also
+    removes an instance's repository, which only a Developer adds: the
+    owner's decision of 5-dec-2026 (R-DBSIZE), with Save anyway.
     """
 
     REPO_URL = 'https://github.com/OCA/server-tools.git'
@@ -930,6 +932,14 @@ class TestWhoAddsMayRemove(CloudSecurityBase):
         repo.with_user(self.developer).unlink()
         self.assertFalse(repo.exists())
 
+    def test_pm_removes_an_instance_repo(self):
+        """The owner's decision of 5-dec-2026 (R-DBSIZE): a Project Manager,
+        who may Save anyway, takes a repository out of an instance, though
+        only a Developer adds one."""
+        repo = self._instance_repo(self.project, 'rm-repo-pm')
+        repo.with_user(self.pm).unlink()
+        self.assertFalse(repo.exists())
+
     def test_pm_removes_a_project_repo(self):
         repo = self._project_repo(self.project)
         repo.with_user(self.pm).unlink()
@@ -985,6 +995,15 @@ class TestWhoAddsMayRemove(CloudSecurityBase):
         repo = self._instance_repo(self.project, 'rm-route-repo')
         answer = self._route(
             self.developer, 'cloud_save_instance',
+            repo.instance_id.id, {'repos': []},
+        )
+        self.assertTrue(answer.get('ok'), answer)
+        self.assertFalse(repo.exists())
+
+    def test_pm_saving_an_instance_removes_its_repo(self):
+        repo = self._instance_repo(self.project, 'rm-route-repo-pm')
+        answer = self._route(
+            self.pm, 'cloud_save_instance',
             repo.instance_id.id, {'repos': []},
         )
         self.assertTrue(answer.get('ok'), answer)

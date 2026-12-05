@@ -1691,6 +1691,9 @@ def apply_sync(instance, actions, accept_uncovered=False):
     :raises InstalledModulesLeftOut: when they would leave one out; nothing
         is written
     """
+    # ``cloud_instance_coverage`` imports this module.
+    from .cloud_instance_coverage import coverage_checked
+
     left_out = instance._check_installed_coverage(
         instance._coverage_lines_after_sync(actions),
         accept_uncovered=accept_uncovered,
@@ -1746,10 +1749,10 @@ def apply_sync(instance, actions, accept_uncovered=False):
     ProjectRepo = instance.env['cloud.project.repo'].with_context(
         skip_apply_requirements=True,
     )
-    # ``installed_coverage_checked``: ``COVERAGE_CHECKED`` of
-    # ``cloud_instance_coverage``, which imports this module.
+    # The lines it writes, whose whole set was checked above, are not
+    # checked again in their states in between (``coverage_checked``).
     InstanceRepo = instance.env['cloud.instance.repo'].with_context(
-        skip_apply_requirements=True, installed_coverage_checked=True,
+        skip_apply_requirements=True,
     )
 
     # Push repos from instance to project
@@ -1777,14 +1780,15 @@ def apply_sync(instance, actions, accept_uncovered=False):
             None,
         )
         if src:
-            InstanceRepo.create({
-                'instance_id': instance.id,
-                'url': src.url,
-                'branch': src.branch or 'main',
-                'addons': src.addons or '',
-                'excludes': src.excludes or '',
-                'commit_sha': src.commit_sha or '',
-            })
+            with coverage_checked():
+                InstanceRepo.create({
+                    'instance_id': instance.id,
+                    'url': src.url,
+                    'branch': src.branch or 'main',
+                    'addons': src.addons or '',
+                    'excludes': src.excludes or '',
+                    'commit_sha': src.commit_sha or '',
+                })
 
     # Resolve repo conflicts (update losing side with winning values)
     for url, winner in repo_conflicts.items():
@@ -1807,14 +1811,13 @@ def apply_sync(instance, actions, accept_uncovered=False):
                 'commit_sha': inst_repo.commit_sha or '',
             })
         else:
-            inst_repo.with_context(
-                skip_apply_requirements=True, installed_coverage_checked=True,
-            ).write({
-                'branch': proj_repo.branch,
-                'addons': proj_repo.addons or '',
-                'excludes': proj_repo.excludes or '',
-                'commit_sha': proj_repo.commit_sha or '',
-            })
+            with coverage_checked():
+                inst_repo.with_context(skip_apply_requirements=True).write({
+                    'branch': proj_repo.branch,
+                    'addons': proj_repo.addons or '',
+                    'excludes': proj_repo.excludes or '',
+                    'commit_sha': proj_repo.commit_sha or '',
+                })
     return left_out
 
 

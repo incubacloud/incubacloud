@@ -11,14 +11,17 @@ here are its three callers and what the panel answers:
 3. ``cloud.instance.repo``'s ``write`` and ``unlink`` check a line written
    on its own, the net for whatever writes one without those two routes (a
    module on top, a direct call). The routes, which checked the whole
-   set, say so in the context (:data:`COVERAGE_CHECKED`), so the net does
-   not see the states in between of a save that writes line by line.
+   set, write inside :func:`coverage_checked`, so the net does not see
+   the states in between of a save that writes line by line.
 
 Superuser writes are not checked, as ``_check_url_unchanged`` does not
 check them: the platform changes the lines of the tenants' panels in its
-deploys, which the QA covers, not a refusal halfway through a cron. A
-client of the RPC may send the context key too; it is accepted, because
-this protects from an oversight and is no security boundary (4-dec-2026).
+deploys, which the QA covers, not a refusal halfway through a cron. The
+mark of a caller that checked the set is the server's own, a context
+variable no call can set: a key in the context, which a client of the RPC
+sends as it likes, let a Consultant leave modules out through
+``call_kw``, with no role and no audit (the owner's decision of
+5-dec-2026).
 
 Without a reading of the installed modules nothing is refused: an
 instance not deployed, just created, or whose list was emptied when its
@@ -29,7 +32,9 @@ Project Manager up, in the panel alone and never through an agent
 (``cloud.security.mixin._can_save_anyway``), they write what leaves
 modules out and the audit log says so (``_audit_saved_anyway``).
 """
+import contextvars
 import time
+from contextlib import contextmanager
 from datetime import timedelta
 
 from odoo import _, fields, models
@@ -51,9 +56,12 @@ from .cloud_instance import ADDON_CHECK_SECONDS
 from .cloud_instance_storage import _iso
 from .cloud_repo_mixin import _with_canonical_url
 
-#: The context key of a write whose caller checked the whole set of lines
-#: it leaves: the net of ``cloud.instance.repo`` skips it.
-COVERAGE_CHECKED = "installed_coverage_checked"
+#: Whether the code running now checked the whole set of lines it writes:
+#: the net of ``cloud.instance.repo`` then skips its writes. Only
+#: :func:`coverage_checked` sets it, never the context of a call.
+_COVERAGE_CHECKED = contextvars.ContextVar(
+    "installed_coverage_checked", default=False,
+)
 #: Fields of a line whose change may leave an installed module out.
 COVERAGE_FIELDS = ("addons", "excludes", "url", "instance_id")
 #: How old a reading Fit to installed proposes from without reading again:
@@ -65,6 +73,24 @@ FIT_FRESH_SECONDS = 600
 MESSAGE_MODULES = 10
 #: A line's ``sequence`` when the form creates it: the field's default.
 _NEW_LINE_SEQUENCE = 10
+
+
+@contextmanager
+def coverage_checked():
+    """Run the block as a caller that checked the whole set of lines it writes.
+
+    The writes and removals of ``cloud.instance.repo`` inside it are not
+    checked again (``CloudInstanceRepo._coverage_net_applies``). Only the
+    server's own code enters it, after ``_check_installed_coverage``: the
+    save and Sync routes, ``apply_sync`` and the Resolve flow of an addon
+    conflict. It holds for the thread or task that entered it, until it
+    leaves, however it leaves.
+    """
+    token = _COVERAGE_CHECKED.set(True)
+    try:
+        yield
+    finally:
+        _COVERAGE_CHECKED.reset(token)
 
 
 class InstalledModulesLeftOut(UserError):
@@ -280,8 +306,8 @@ class CloudInstance(models.Model):
             renamed must be read; one of ``ADDON_CHECK_SECONDS`` otherwise
         :param bool accept_uncovered: answer what is left out instead of
             refusing it: Save anyway, whose route checked who may
-            (``cloud.security.mixin._check_can_save_anyway``), writes with
-            :data:`COVERAGE_CHECKED` and audits what this answers
+            (``cloud.security.mixin._check_can_save_anyway``), writes inside
+            :func:`coverage_checked` and audits what this answers
             (``_audit_saved_anyway``)
         :return: None when nothing is left out; with *accept_uncovered*,
             what is, as the refusal carries it
@@ -455,11 +481,13 @@ class CloudInstanceRepo(models.Model):
     def _coverage_net_applies(self):
         """Return whether a write or removal of these lines is checked here.
 
-        Not as the superuser, nor when the caller checked the whole set.
+        Not as the superuser, nor inside :func:`coverage_checked`, where
+        the caller checked the whole set. A key in the context does not
+        count: a client of the RPC sends any.
 
         :rtype: bool
         """
-        return not (self.env.su or self.env.context.get(COVERAGE_CHECKED))
+        return not (self.env.su or _COVERAGE_CHECKED.get())
 
     def _check_coverage_of_write(self, vals):
         """Refuse *vals* on these lines when it leaves out an installed module.

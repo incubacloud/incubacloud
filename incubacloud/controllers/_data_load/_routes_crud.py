@@ -37,8 +37,8 @@ from ...models._odoo_versions import (
 )
 from ...models.cloud_instance import ADDON_CHECK_SECONDS
 from ...models.cloud_instance_coverage import (
-    COVERAGE_CHECKED,
     InstalledModulesLeftOut,
+    coverage_checked,
 )
 from ...models.cloud_settings import (
     CONTAINER_LOG_MAX_FILE_DEFAULT,
@@ -873,16 +873,17 @@ class CrudMixin:
         # conflict found holding it: no installed module is left out, and
         # the net of the lines, which reads no repository that was there
         # before, is not asked (R-DBSIZE, 4-dec-2026).
-        for repo in inst.repo_ids.with_context(**{COVERAGE_CHECKED: True}):
-            alias = _repo_alias(repo.url)
-            existing = {m.strip() for m in (repo.excludes or '').split(',') if m.strip()}
-            for conflict in (alert.conflict_data or []):
-                addon = conflict['addon']
-                winner = resolutions.get(addon)
-                # Add to excludes if this repo is a loser and involved in the conflict
-                if winner and alias != winner and alias in conflict.get('repos', []):
-                    existing.add(addon)
-            repo.excludes = ','.join(sorted(existing)) if existing else ''
+        with coverage_checked():
+            for repo in inst.repo_ids:
+                alias = _repo_alias(repo.url)
+                existing = {m.strip() for m in (repo.excludes or '').split(',') if m.strip()}
+                for conflict in (alert.conflict_data or []):
+                    addon = conflict['addon']
+                    winner = resolutions.get(addon)
+                    # Add to excludes if this repo is a loser and involved in the conflict
+                    if winner and alias != winner and alias in conflict.get('repos', []):
+                        existing.add(addon)
+                repo.excludes = ','.join(sorted(existing)) if existing else ''
 
         alert.write({'state': 'dismissed', 'resolution': 'manual'})
         blocked_job = request.env['cloud.job'].search(
@@ -3047,7 +3048,7 @@ class CrudMixin:
         # modules installed in the instance (R-DBSIZE, 4-dec-2026): checked
         # on the whole set before anything is written, so a refusal undoes
         # nothing, and the lines written one by one below are not checked
-        # again in their states in between (COVERAGE_CHECKED). A
+        # again in their states in between (coverage_checked). A
         # repository renamed is read within the Git budget the check of
         # conflicts then spends.
         left_out = None
@@ -3097,41 +3098,42 @@ class CrudMixin:
             # Skip GitHub fetches: pip_dependencies is already merged by the
             # frontend before saving (via /cloud/get_repo_requirements).
             Repo = request.env['cloud.instance.repo'].with_context(
-                skip_apply_requirements=True, **{COVERAGE_CHECKED: True},
+                skip_apply_requirements=True,
             )
             repos_before = _repo_lines(inst)
-            existing_ids = set(inst.repo_ids.ids)
-            kept_ids = set()
-            for repo in repos:
-                rid = repo.get('id')
-                url = (repo.get('url') or '').strip()
-                if not url:
-                    continue
-                branch = (repo.get('branch') or 'main').strip() or 'main'
-                addons = (repo.get('addons') or '').strip()
-                excludes = (repo.get('excludes') or '').strip()
-                commit_sha = (repo.get('commit_sha') or '').strip()
-                if rid and rid in existing_ids:
-                    Repo.browse(rid).write({
-                        'url': url,
-                        'branch': branch,
-                        'addons': addons,
-                        'excludes': excludes,
-                        'commit_sha': commit_sha,
-                    })
-                    kept_ids.add(rid)
-                else:
-                    Repo.create({
-                        'instance_id': inst.id,
-                        'url': url,
-                        'branch': branch,
-                        'addons': addons,
-                        'excludes': excludes,
-                        'commit_sha': commit_sha,
-                    })
-            to_unlink = existing_ids - kept_ids
-            if to_unlink:
-                Repo.browse(list(to_unlink)).unlink()
+            with coverage_checked():
+                existing_ids = set(inst.repo_ids.ids)
+                kept_ids = set()
+                for repo in repos:
+                    rid = repo.get('id')
+                    url = (repo.get('url') or '').strip()
+                    if not url:
+                        continue
+                    branch = (repo.get('branch') or 'main').strip() or 'main'
+                    addons = (repo.get('addons') or '').strip()
+                    excludes = (repo.get('excludes') or '').strip()
+                    commit_sha = (repo.get('commit_sha') or '').strip()
+                    if rid and rid in existing_ids:
+                        Repo.browse(rid).write({
+                            'url': url,
+                            'branch': branch,
+                            'addons': addons,
+                            'excludes': excludes,
+                            'commit_sha': commit_sha,
+                        })
+                        kept_ids.add(rid)
+                    else:
+                        Repo.create({
+                            'instance_id': inst.id,
+                            'url': url,
+                            'branch': branch,
+                            'addons': addons,
+                            'excludes': excludes,
+                            'commit_sha': commit_sha,
+                        })
+                to_unlink = existing_ids - kept_ids
+                if to_unlink:
+                    Repo.browse(list(to_unlink)).unlink()
             inst.invalidate_recordset(['repo_ids'])
             # Only when they changed: the check asks GitHub for every
             # repository listed with "all its modules", and an instance
