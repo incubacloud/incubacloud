@@ -32,6 +32,10 @@ jobs:
       - name: Install mkdocs and theme
         run: pip install -r docs/user/requirements.txt
 
+      - name: Check the Spanish pages are up to date
+        working-directory: docs/user
+        run: python3 check_translations.py
+
       - name: Build site
         working-directory: docs/user
         run: mkdocs build --strict

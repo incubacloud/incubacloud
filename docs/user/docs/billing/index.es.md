@@ -1,0 +1,259 @@
+---
+translates: f4342fc9dce0
+---
+# Facturación { #billing }
+
+!!! info "IncubaCloud SaaS"
+    La facturación se aplica al servicio alojado. Un panel que instale usted
+    mismo no tiene planes ni facturas.
+
+## Planes { #plans }
+
+| Plan | Mensual | Anual (al mes) | Hosts | Instancias de producción | Copias del panel |
+| --- | --- | --- | --- | --- | --- |
+| Free | 0 € | 0 € | 1 | 1 | — |
+| Starter | 19 € | 15,83 € | 3 | 5 | 7 días |
+| Professional | 39 € | 32,50 € | 10 | 20 | 30 días |
+| Business | 49 € | 40,83 € | 25 | 50 | 30 días |
+| Agency | 149 € | 124,17 € | 100 | 150 | 30 días |
+
+Los precios no incluyen IVA.
+
+- Los **hosts** son los servidores que conecta usted mismo. Un VPS que
+  [contrate a través de la plataforma](../hosts/hire.md) se factura por horas y
+  no usa este cupo.
+- Las **copias del panel** son las copias automáticas que hacemos de
+  su panel. Las copias de sus instancias conservan la retención de
+  su destino de copias: vea
+  [Copias de seguridad](../backups/index.md#how-long-backups-are-kept).
+- En Free, el panel se duerme cuando no se usa y se despierta con la
+  siguiente petición.
+- **Agency** incluye un servidor propio para su panel: un servidor
+  que ejecuta solo su panel, listo en 1 día hábil desde que se
+  suscribe a Agency o pasa a él. Se conserva mientras su suscripción siga en
+  Agency.
+
+!!! tip "Las instancias de staging no cuentan"
+
+    Solo las instancias de **producción** consumen el cupo. Los stagings (las
+    copias de prueba que clona de producción, una por pull request o las que
+    quiera conservar) se ejecutan en servidores que ya paga, así que no
+    cobramos una plaza por ellos. Tampoco cuentan para el límite de instancias
+    extra de más abajo.
+
+La facturación anual se paga una vez al año y cuesta diez pagos mensuales: dos
+meses gratis. Usted elige facturación mensual o anual al pagar. Cambiar de plan
+mantiene ese período de facturación: una suscripción existente no se puede
+pasar de mensual a anual ni al revés.
+
+## Extras { #extras }
+
+Si necesita más capacidad sin saltar de nivel, añada hosts o instancias extra
+desde `Mi cuenta → IncubaCloud → Extras`. Por unidad y mes:
+
+| Plan | Host extra | Instancia extra |
+| --- | --- | --- |
+| Starter | 3 € | 1,50 € |
+| Professional | 2,50 € | 1 € |
+| Business | 2 € | 0,75 € |
+| Agency | 1,50 € | 0,50 € |
+
+Los precios no incluyen IVA.
+
+Free no tiene extras.
+
+- **Añadir uno** cobra de inmediato a su tarjeta guardada los días que quedan
+  de su período de facturación actual: el precio por unidad de su período de
+  facturación × días restantes ÷ días del período. Por ejemplo, un host extra en
+  una suscripción mensual Starter con 12 de sus 31 días restantes cuesta
+  3 € × 12 ÷ 31 = 1,16 €, más IVA. Un importe inferior a 0,50 € no se cobra al
+  instante: se añade a su próxima factura de renovación. A partir de entonces se
+  renueva con su plan.
+- **Quitar uno** surte efecto en su próxima renovación: lo conserva hasta
+  entonces, y no se vuelve a facturar. No se reembolsa nada. Uno que sigue
+  usando no se puede quitar; libere antes el host o la instancia.
+- El precio de los extras sigue a su plan: tras un cambio de plan, sus extras
+  se renuevan al precio del plan nuevo.
+
+## Facturación de VPS { #vps-billing }
+
+Si [contrata un VPS](../hosts/hire.md) a través de la plataforma, se factura
+**por horas con un tope mensual**: en un mes natural nunca paga más que el
+precio mensual que le mostró el catálogo cuando lo contrató, y los servidores
+de corta vida solo cuestan las horas que funcionaron. El precio es el de lista
+de Hetzner sin IVA, más un margen de gestión, el mismo en todos los planes: por
+el servidor y su dirección IPv4, por horas a la tarifa horaria de Hetzner con
+el margen, y nunca más en un mes que el precio mensual. Su panel
+muestra el precio exacto por hora y por mes antes de contratar. El IVA se añade
+en nuestra factura. El uso aparece como una línea en la factura de su
+suscripción. Un VPS contratado no usa el cupo de hosts de su plan, así que
+nunca añade una línea de host extra.
+
+Si [trae su propio VPS](../hosts/connect.md), no facturamos nada por él: ocupa
+un host del cupo de su plan, o un host extra.
+
+## Pago { #payment }
+
+Usamos [Stripe](https://stripe.com). El pago es con tarjeta; la tarjeta se
+guarda (tokenizada por Stripe) para cobrar la suscripción recurrente.
+
+## Facturas { #invoices }
+
+Las facturas se generan automáticamente y se guardan en `Mi cuenta → Facturas`.
+Cumplen con el IVA para clientes de la UE. Lo que se cobra en el acto (una
+mejora de plan, un extra, o un almacenamiento gestionado de copias contratado,
+reactivado o pasado a un nivel mayor) recibe allí su propia factura, con los
+mismos impuestos que las facturas de su suscripción.
+
+Los precios se muestran sin IVA. A los clientes de España, y a los de otros
+lugares de la UE sin un número de IVA de la UE validado en VIES, se les cobra
+el IVA español (21 %); a las empresas de otros lugares de la UE con un número
+de IVA validado en VIES se les factura con inversión del sujeto pasivo; a los
+clientes de fuera de la UE no se les cobra IVA. Introduzca su número de IVA en
+la dirección de facturación al pagar; lo comprobamos en VIES, y mientras la
+comprobación está pendiente se le cobra IVA. Tras su primer pedido solo
+podemos cambiarlo nosotros: contacte con nosotros, y el cambio se aplica desde
+su próxima renovación.
+
+## Soporte { #support }
+
+El soporte cubre solo la plataforma de gestión, no la consultoría funcional de
+Odoo ni el soporte de código a medida. El soporte por correo está en
+[support@incubacloud.io](mailto:support@incubacloud.io), y los plazos son hasta
+nuestra primera respuesta:
+
+| Plan | Soporte |
+| --- | --- |
+| Free | Documentación |
+| Starter | Correo, primera respuesta en 3 días hábiles |
+| Professional | Correo prioritario, primera respuesta en 1 día hábil |
+| Business | Correo, primera respuesta el mismo día hábil, y chat en vivo |
+| Agency | Correo, primera respuesta el mismo día hábil, y chat en vivo |
+
+- El **chat en vivo** (Business y Agency) se abre desde su portal de cliente,
+  `Mi cuenta`, en horario laboral.
+- Los **días hábiles** son de lunes a viernes, salvo los festivos de Barcelona
+  (España). El **horario laboral** es de 9:00 a 18:00, hora de Madrid.
+
+## Cambiar de plan { #changing-plans }
+
+`Mi cuenta → IncubaCloud → Cambiar plan`, o desde su panel.
+
+- **Subir de plan**: surte efecto de inmediato: los límites se suben en el acto, y su
+  panel puede no estar disponible brevemente mientras se aplica el
+  plan nuevo. Antes de aplicarlo le mostramos lo que cuesta, y a su tarjeta
+  guardada se le cobra la diferencia de precio entre los dos planes por los
+  días que quedan de su período de facturación actual: (precio nuevo − precio
+  actual) × días restantes ÷ días del período, con los mismos impuestos que
+  las facturas de su suscripción. Por ejemplo, pasar de Starter a Professional
+  en una suscripción mensual con 12 de sus 31 días restantes cuesta
+  (39 € − 19 €) × 12 ÷ 31 = 7,74 €. Un importe inferior a 0,50 € no se cobra al
+  instante: se añade a su próxima factura de renovación. Desde su próxima
+  renovación la suscripción factura el precio del plan nuevo. Si el pago falla,
+  su plan no cambia y se le avisa; actualice su tarjeta en
+  `Mi cuenta → IncubaCloud → Método de pago` e inténtelo de nuevo. El precio de
+  los extras sigue a su plan: tras un cambio de plan, sus extras se renuevan al
+  precio del plan nuevo.
+- **Desde Free**: pasar de Free a un plan de pago se hace en la página de pago: el plan
+  nuevo se aplica cuando ese pago se completa.
+- **Bajar de plan**: se programa para el inicio de su próximo ciclo de
+  facturación; conserva el nivel superior hasta entonces. Puede cancelar una
+  bajada pendiente en cualquier momento antes de que se aplique. No se reembolsa
+  nada cuando baja de plan, quita o cancela algo: conserva lo que pagó hasta su
+  próxima renovación, y el cambio se aplica entonces.
+
+!!! warning "Bajar de plan con demasiados recursos"
+    Una bajada se rechaza mientras use más hosts o instancias de los que
+    permite el plan de destino; hacia un plan de pago puede elegir en su lugar
+    conservar el exceso como extras de pago. Un paso a Free también se
+    rechaza mientras tenga aún un VPS bajo demanda, almacenamiento gestionado de
+    copias activo o extras: libérelos, cancélelos o quítelos primero.
+
+## Si falla un pago { #if-a-payment-fails }
+
+Reintentamos y se lo notificamos. Si la suscripción sigue sin pagarse, la
+plataforma interviene de forma progresiva, contando desde el día en que se
+detectó el impago:
+
+- **Tras unos 7 días**: se liberan los VPS bajo demanda y el almacenamiento
+  gestionado de copias. Un VPS se destruye una vez hecha una instantánea de su
+  disco; el almacenamiento gestionado de copias conserva su bucket, pero se le
+  revoca su acceso a él.
+- **Tras unos 14 días**: su panel se suspende: detenido, con sus
+  datos conservados.
+- **Tras unos 30 días**: su panel se elimina, junto con esas
+  instantáneas de VPS y los buckets de almacenamiento. Conservamos una copia
+  del panel durante 30 días: vea [Volver](#coming-back).
+
+Pagar antes de la eliminación recupera su panel y le devuelve el
+acceso a su almacenamiento gestionado de copias. No reconstruimos el VPS
+liberado: una vez pagado, ábralo en su panel y use **Restaurar
+servidor** para recuperar su disco desde la instantánea. Los servidores que
+conectó usted mismo no se tocan en ningún paso.
+
+## Un panel Free sin uso { #an-unused-free-control-plane }
+
+Un panel Free que nadie usa durante 14 días se suspende; le
+escribimos tres días antes. Puede reactivarlo con un clic desde
+`Mi cuenta → IncubaCloud`. Si sigue suspendido 30 días se elimina, con un
+recordatorio una semana antes. Free no hace copias del panel, así
+que no se conserva nada.
+
+## Cancelación { #cancellation }
+
+Puede cancelar en cualquier momento desde `Mi cuenta → IncubaCloud → Cancelar
+suscripción`; solo puede hacerlo el propietario de la cuenta. Antes de que
+confirme, la página lista lo que tiene su cuenta (instancias, servidores,
+almacenamiento gestionado de copias y extras) para que pueda descargar antes lo
+que necesite.
+
+- **Un plan de pago cuyo período actual está pagado**: su suscripción no se
+  renueva: conserva el servicio hasta el último día que pagó, y no se reembolsa
+  nada. Hasta entonces puede deshacer la cancelación desde la misma página;
+  mientras está programada no puede cambiar su plan ni comprar nada. Al día
+  siguiente eliminamos su panel y sus instancias, todo VPS que
+  [contratara a través de la plataforma](../hosts/hire.md) (sin instantánea),
+  su almacenamiento gestionado de copias y toda copia que conservemos de ellos,
+  y no guardamos ninguna copia. Las horas de VPS y el almacenamiento por
+  encima de su nivel hasta ese día, y cualquier importe trasladado a su próxima
+  renovación, se facturan entonces y se cobran a su tarjeta guardada; esa
+  factura sigue pendiente si el cobro falla.
+- **Eliminar ahora**: la misma página puede eliminarlo todo de inmediato;
+  escriba su subdominio para confirmar. Renuncia al resto del período que
+  pagó y no se reembolsa nada; se facturan las horas de VPS hasta entonces y
+  cualquier importe trasladado a su próxima renovación.
+- **Free, un período sin pagar o un panel que aún no funciona**: no
+  hay período pagado que conservar, así que su cuenta se cierra y se elimina
+  al instante. Cualquier factura sin pagar sigue pendiente.
+
+Los servidores que conectó usted mismo, y las copias que envía a un
+almacenamiento propio, no se tocan. Una eliminación que usted pide no se puede
+deshacer, y no se puede recuperar nada después. Le escribimos cuando termina.
+
+### Volver { #coming-back }
+
+Tras una cancelación que usted pidió, no se conserva nada: inicie sesión y
+elija un plan cuando quiera para empezar de nuevo con un panel
+nuevo y vacío.
+
+Cuando eliminamos el panel de un plan de pago por otro motivo (por
+ejemplo, por impago), conservamos **una copia durante 30 días**. La
+instantánea del disco de un VPS liberado con él, la dirección IPv4 del
+servidor (cuando se pudo conservar) y su cortafuegos se conservan los mismos 30
+días, y después se eliminan. Si vuelve dentro de esa ventana, iniciar sesión y
+elegir un plan le ofrece dos caminos:
+
+- **Recuperar mis datos**: volvemos a desplegar su panel y
+  restauramos esa copia en él. Su subdominio, sus datos y sus ajustes vuelven
+  como estaban en el momento de la eliminación. Recuperar necesita un plan de
+  pago: Free no tiene servicio de copias con el que restaurar la copia. No
+  reconstruimos el VPS liberado con la eliminación: ábralo en su panel y
+  use **Restaurar servidor** para recuperarlo desde la instantánea de su disco,
+  con la misma dirección IP cuando se pudo conservar.
+- **Empezar de cero**: un panel nuevo y vacío en el mismo
+  subdominio. La copia se elimina, así que esta opción le pide que escriba su
+  subdominio para confirmar.
+
+Pasados los 30 días la copia se destruye y no se puede recuperar. Los planes sin
+copias automáticas (Free) no tienen copia que conservar, así que volver
+significa siempre empezar de cero.
