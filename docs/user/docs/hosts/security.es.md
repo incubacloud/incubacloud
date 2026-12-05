@@ -82,7 +82,7 @@ desarrollador nunca recibe una dirección.
 
 **El texto de una alerta puede llevar direcciones** que sus lectores no verían
 en las tablas. Las alertas de un inicio de sesión por SSH nombran la dirección
-y el usuario; las alertas de un servidor las ven los Gerentes de proyecto y
+y el usuario; las alertas de un servidor las ven los Jefes de proyecto y
 superiores. La alerta de inicio de sesión web de una instancia nombra las tres
 direcciones con más intentos y su número; es de la instancia, así que la ven
 los miembros de su proyecto. El texto llega tal cual a todos los canales que
