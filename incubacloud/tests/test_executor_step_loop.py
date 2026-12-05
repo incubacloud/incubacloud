@@ -95,6 +95,17 @@ class TestRunSteps(BaseCase):
         self.assertEqual(list(results), ["A"])
         self.assertEqual(skipped, ["B"])
 
+    def test_stop_on_stops_on_its_codes_alone(self):
+        """A teardown's ``down`` stops on a shared project, 28, and goes
+        on after any other failure."""
+        steps = [("A", "a", {"stop_on": (28,)}), ("B", "b")]
+        results, skipped = _run(_executor(), steps, {"a": 28})
+        self.assertEqual(list(results), ["A"])
+        self.assertEqual(skipped, ["B"])
+        results, skipped = _run(_executor(), steps, {"a": 1})
+        self.assertEqual(list(results), ["A", "B"])
+        self.assertEqual(skipped, [])
+
 
 class TestOutcomeErrors(BaseCase):
 

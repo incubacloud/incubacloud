@@ -25,7 +25,16 @@ from odoo import fields
 from odoo.tests.common import BaseCase, TransactionCase
 from odoo.tools.misc import file_path
 
-from ..models.abstract_executor import CANCELLED_WHILE_RUNNING, JobCancelled, JobRefused
+from ..models.abstract_executor import (
+    CANCELLED_WHILE_RUNNING,
+    COMPOSE_OP_EXIT_SHARED_PROJECT,
+    JobCancelled,
+    JobRefused,
+)
+from ..models.delete_instance_executor import (
+    PROJECT_CHECK_LABEL,
+    SHARED_PROJECT_ALERT_CODE,
+)
 from ..models.deploy_instance_executor import DeployInstanceExecutor, _half_memory
 from ..models.move_steps_executor import parse_fingerprint
 from ..models.registry import executor_registry
@@ -907,6 +916,37 @@ class TestTheOldCopyIsFrozen(_MoveCase):
             ("instance_id", "=", self.inst.id),
         ])
         self.assertIn(f"Frozen copy on host {self.source.name} forgotten", note.details)
+
+    def test_the_cron_leaves_a_copy_whose_cleanup_met_a_shared_project(self):
+        """Its cleanup stopped on a Docker project another directory's
+        containers share, and alerted: queued again every pass, it would
+        stop the same way, with nobody told. It goes again once the
+        alert is gone."""
+        self._frozen()
+        cleanup = self._job("move_cleanup_source", self.source)
+        asyncio.run(self._executor(cleanup).on_failure(
+            {PROJECT_CHECK_LABEL: {
+                "stdout": "", "exit_status": COMPOSE_OP_EXIT_SHARED_PROJECT,
+            }},
+            ["stopped"],
+        ))
+        cleanup.write({"state": "failed"})
+        alert = self.env["cloud.alert"].search([
+            ("instance_id", "=", self.inst.id),
+            ("code", "=", SHARED_PROJECT_ALERT_CODE),
+            ("state", "=", "active"),
+        ])
+        self.assertEqual(alert.host_id, self.source)
+        Instance = self.env["cloud.instance"]
+        self.assertEqual(Instance.cron_clean_frozen_move_sources(), 0)
+        self.assertEqual(self._cleanup_jobs(), cleanup)
+        alert.write({"state": "dismissed"})
+        self.assertEqual(Instance.cron_clean_frozen_move_sources(), 1)
+        # Removed at last: an alert raised again meanwhile goes with it.
+        retry = self._cleanup_jobs() - cleanup
+        alert.write({"state": "active"})
+        asyncio.run(self._executor(retry).on_success({}))
+        self.assertEqual(alert.state, "dismissed")
 
     def test_the_cleanup_removes_an_archived_instances_copy(self):
         self._frozen()

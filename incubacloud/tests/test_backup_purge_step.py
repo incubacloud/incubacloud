@@ -28,12 +28,15 @@ from unittest.mock import MagicMock, patch
 
 from odoo.tests.common import TransactionCase
 
+from ..models.abstract_executor import COMPOSE_OP_EXIT_SHARED_PROJECT
 from ..models.delete_instance_executor import (
     ARCHIVE_ALERT_BY_EXIT,
     ARCHIVE_LABEL,
+    PROJECT_CHECK_LABEL,
     PURGE_ALERT_BY_EXIT,
     PURGE_EXIT_ALREADY_EMPTY,
     PURGE_LABEL,
+    SHARED_PROJECT_ALERT_CODE,
     DeleteInstanceExecutor,
 )
 from ..models.move_cutover_executor import MoveCleanupSourceExecutor
@@ -366,22 +369,184 @@ class TestPurgeThroughTheRealLoop(_PurgeBase):
 
 class TestAFailedDownSparesTheDirectory(_PurgeBase):
     """``compose_op.sh`` refuses a ``down`` that would take another
-    instance's containers (the same Docker project name): the delete
-    must stop there, not remove the directory with the containers still
-    on the host, which a retry would then take for done."""
+    instance's containers (the same Docker project name), with its own
+    exit code: the delete must stop there, not remove the directory with
+    the containers still on the host, which a retry would then take for
+    done. Any other failure of the ``down`` lets it go on, as before."""
 
-    def test_the_down_step_aborts_the_teardown(self):
+    def test_only_a_shared_project_stops_the_down(self):
         steps = self._executor(self._job()).get_commands()
         down = next(s for s in steps if s[0] == _TEARDOWN_FIRST_STEP)
         self.assertEqual(len(down), 3, "down step carries no options")
-        self.assertTrue(down[2].get("stop_on_failure"))
+        self.assertEqual(
+            down[2], {"stop_on": (COMPOSE_OP_EXIT_SHARED_PROJECT,)},
+        )
 
     def test_a_refused_down_keeps_the_directory_and_fails_the_job(self):
         ex = self._executor(self._job())
-        results, skipped = run_delete_steps(ex, {_TEARDOWN_FIRST_STEP: 1})
+        results, skipped = run_delete_steps(
+            ex, {_TEARDOWN_FIRST_STEP: COMPOSE_OP_EXIT_SHARED_PROJECT},
+        )
         self.assertIn("Remove instance directory", skipped)
         self.assertNotIn("Remove instance directory", results)
         self.assertTrue(ex._outcome_errors(results, skipped))
+
+    def test_another_failed_down_still_removes_the_directory(self):
+        """A directory whose compose cannot be read failed its ``down``
+        before the script took it as nothing to take down: a delete
+        stopped there never ended."""
+        ex = self._executor(self._job())
+        results, skipped = run_delete_steps(ex, {_TEARDOWN_FIRST_STEP: 1})
+        self.assertEqual(skipped, [])
+        self.assertIn("Remove instance directory", results)
+
+
+class TestASharedProjectStopsBeforeAnything(_PurgeBase):
+    """The check of the Docker project goes before the archive and the
+    purge, which cannot be undone: refused only at the ``down``, the
+    delete had emptied the backups of an instance it left running."""
+
+    def test_the_check_is_the_first_step(self):
+        for payload in ({}, {"keep_in_panel": True}):
+            with self.subTest(payload=payload):
+                steps = self._executor(self._job(payload=payload)).get_commands()
+                self.assertEqual(steps[0][0], PROJECT_CHECK_LABEL)
+                self.assertEqual(
+                    shlex.split(steps[0][1])[-1], "check-project",
+                )
+                self.assertEqual(
+                    steps[0][2],
+                    {"stop_on": (COMPOSE_OP_EXIT_SHARED_PROJECT,)},
+                )
+
+    def test_a_shared_project_touches_neither_archive_nor_purge(self):
+        for payload, first in (
+            ({}, PURGE_LABEL), ({"keep_in_panel": True}, ARCHIVE_LABEL),
+        ):
+            with self.subTest(payload=payload):
+                ex = self._executor(self._job(payload=payload))
+                results, skipped = run_delete_steps(
+                    ex, {PROJECT_CHECK_LABEL: COMPOSE_OP_EXIT_SHARED_PROJECT},
+                )
+                self.assertEqual(list(results), [PROJECT_CHECK_LABEL])
+                self.assertIn(first, skipped)
+                for label in _TEARDOWN_STEPS:
+                    self.assertIn(label, skipped)
+                self.assertTrue(ex._outcome_errors(results, skipped))
+
+    def test_any_other_failure_of_the_check_goes_on(self):
+        ex = self._executor(self._job())
+        results, skipped = run_delete_steps(ex, {PROJECT_CHECK_LABEL: 1})
+        self.assertEqual(skipped, [])
+        self.assertIn(PURGE_LABEL, results)
+
+    def _active(self):
+        return self.env["cloud.alert"].sudo().search([
+            ("code", "=", SHARED_PROJECT_ALERT_CODE),
+            ("instance_id", "=", self.instance.id),
+            ("host_id", "=", self.host.id),
+            ("state", "=", "active"),
+        ])
+
+    def test_the_refusal_alerts_and_leaves_the_instance_deployed(self):
+        for label in (PROJECT_CHECK_LABEL, _TEARDOWN_FIRST_STEP):
+            with self.subTest(step=label):
+                self.instance.status = "ok"
+                self.instance._transition("deleting")
+                ex = self._executor(self._job())
+                results = {label: {
+                    "stdout": "", "exit_status": COMPOSE_OP_EXIT_SHARED_PROJECT,
+                }}
+                asyncio.run(ex.on_failure(results, ["stopped"]))
+                alert = self._active()
+                self.assertTrue(alert)
+                self.assertIn(self.instance.name, alert.message)
+                self.assertIn(self.host.name, alert.message)
+                self.assertEqual(self.instance.state, "deployed")
+                self.assertEqual(self.instance.status, "error")
+                for alert_code, _msg in PURGE_ALERT_BY_EXIT.values():
+                    self.assertFalse(self.env["cloud.alert"].search([
+                        ("code", "=", alert_code),
+                        ("instance_id", "=", self.instance.id),
+                        ("state", "=", "active"),
+                    ]))
+                alert.write({"state": "dismissed"})
+
+    def test_another_failure_raises_no_shared_project_alert(self):
+        ex = self._executor(self._job())
+        asyncio.run(ex.on_failure(
+            {_TEARDOWN_FIRST_STEP: {"stdout": "", "exit_status": 1}},
+            ["down failed"],
+        ))
+        self.assertFalse(self._active())
+
+    def test_a_clean_delete_closes_it(self):
+        ex = self._executor(self._job())
+        ex._alert_on_shared_project(
+            {PROJECT_CHECK_LABEL: {
+                "stdout": "", "exit_status": COMPOSE_OP_EXIT_SHARED_PROJECT,
+            }},
+            self.instance,
+        )
+        self.assertTrue(self._active(), "fixture raised nothing")
+        with patch.object(
+            type(self.host), "refresh_observability_labels", autospec=True,
+        ):
+            asyncio.run(self._executor(self._job()).on_success({}))
+        self.assertFalse(self._active())
+
+
+class TestTheMoveCleanupsAndTheDown(_PurgeBase):
+    """The move cleanups run the delete's teardown on a host the instance
+    has left. A rolled-back move's never fails the job but for a refusal:
+    a destination whose compose copier had not finished writing failed
+    its ``down`` with stop_on_failure, and stayed there. Only a Docker
+    project another directory shares stops them, with its alert."""
+
+    def _cleanup(self, code, cls):
+        return self._executor(self._job(code=code), cls=cls)
+
+    def test_a_rollback_cleanup_whose_down_failed_removes_the_directory(self):
+        ex = self._cleanup("move_rollback_cleanup", MoveRollbackCleanupExecutor)
+        results, skipped = run_delete_steps(ex, {_TEARDOWN_FIRST_STEP: 1})
+        self.assertEqual(skipped, [])
+        self.assertIn("Remove instance directory", results)
+        self.assertEqual(ex._outcome_errors(results, skipped), [])
+
+    def test_each_cleanup_checks_the_project_first(self):
+        for code, cls in (
+            ("move_cleanup_source", MoveCleanupSourceExecutor),
+            ("move_rollback_cleanup", MoveRollbackCleanupExecutor),
+        ):
+            with self.subTest(executor=cls.__name__):
+                labels = self._labels(self._cleanup(code, cls))
+                self.assertEqual(labels[0], PROJECT_CHECK_LABEL)
+
+    def test_a_shared_project_stops_each_cleanup_and_alerts(self):
+        for code, cls in (
+            ("move_cleanup_source", MoveCleanupSourceExecutor),
+            ("move_rollback_cleanup", MoveRollbackCleanupExecutor),
+        ):
+            for label in (PROJECT_CHECK_LABEL, _TEARDOWN_FIRST_STEP):
+                with self.subTest(executor=cls.__name__, step=label):
+                    ex = self._cleanup(code, cls)
+                    results, skipped = run_delete_steps(
+                        ex, {label: COMPOSE_OP_EXIT_SHARED_PROJECT},
+                    )
+                    self.assertIn("Remove instance directory", skipped)
+                    errors = ex._outcome_errors(results, skipped)
+                    self.assertTrue(errors)
+                    asyncio.run(ex.on_failure(results, errors))
+                    alert = self.env["cloud.alert"].sudo().search([
+                        ("code", "=", SHARED_PROJECT_ALERT_CODE),
+                        ("instance_id", "=", self.instance.id),
+                        ("state", "=", "active"),
+                    ])
+                    self.assertEqual(alert.host_id, self.host)
+                    # The live instance is not marked for its copy.
+                    self.assertEqual(self.instance.state, "deployed")
+                    self.assertNotEqual(self.instance.status, "error")
+                    alert.write({"state": "dismissed"})
 
 
 class TestPurgeAlerts(_PurgeBase):

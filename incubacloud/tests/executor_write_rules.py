@@ -92,6 +92,8 @@ HOOK_HELPERS = {
     "_check_backup_freshness": "raises or closes backup_stale after a "
                                "successful listing",
     "_alert_on_purge_failure": "alerts on a failed teardown",
+    "_alert_on_shared_project": "alerts on a teardown stopped by a Docker "
+                                "project another directory shares",
     "_resend_backup_credentials": "queues the panel's backup keys after a "
                                   "purge the storage refused them for",
     "_stamp_core_commit": "stamps the core release a run shipped",
