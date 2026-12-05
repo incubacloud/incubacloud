@@ -177,7 +177,9 @@ class MeasureStorageExecutor(AbstractSSHExecutor):
         (the type is hidden, so it has no admission), only while the
         instance is still deployed and running. It cannot chain without
         end: the new reading begins after the modules were forgotten, so
-        it is dropped only if another restore forgets them again.
+        it is dropped only if another restore forgets them again. Called
+        from ``on_success`` alone, so it queues on the hook's durable
+        cursor (a hook helper of the executors' write rule).
 
         Effects: queues a ``measure_storage`` job; a failure to queue is
         logged in the job's log and swallowed.

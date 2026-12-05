@@ -1056,7 +1056,7 @@ class TestTheRepoLineNet(_CoverageCase):
             self._mine(self.web).write({"instance_id": other.id})
 
     def test_the_superuser_is_not_checked(self):
-        """The platform changes the lines of tenants' panels in its deploys."""
+        """The platform changes the lines of the panels it runs in its deploys."""
         self.web.with_context(skip_apply_requirements=True).write({"addons": "x"})
         self.sale.unlink()
         self.assertFalse(self.sale.exists())
