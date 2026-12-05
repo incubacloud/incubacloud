@@ -20,6 +20,10 @@ exec "$@"
 STUB
     cat > "$TMP/bin/nft" <<'STUB'
 #!/usr/bin/env bash
+if [ -n "${STUB_NO_NFT:-}" ]; then
+    echo "nft: command not found" >&2
+    exit 127
+fi
 case "$*" in
     "-c -f "*) cat "$3" > "$CHECKED"; exit "${STUB_CHECK_STATUS:-0}" ;;
     "list set inet filter ic_direct_v4")
@@ -213,4 +217,68 @@ live_rules() {
     run bash "$SCRIPT" set 9443 10.0.0.0/8 46.4.0.20/32 46.4.0.21/32 127.0.0.0/8
     [ "$status" -eq 0 ]
     [[ "$output" == *"IC_DIRECT_ALLOW 10.0.0.0/8, 46.4.0.20-46.4.0.21, 127.0.0.0/8"* ]]
+}
+
+# set-if-present: the sync's operation on a host that was never hardened.
+# Such a host may still have the set (one set up by hand, as the central's
+# was) and then must get the list; without it there is nothing to touch.
+
+@test "set-if-present without the set, nft or the ruleset touches nothing" {
+    current_conf
+    cp "$IC_NFT_CONF" "$TMP/before"
+    run bash "$SCRIPT" set-if-present 9443 10.0.0.0/8 46.4.0.20/32
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"IC_DIRECT_SKIPPED"* ]]
+    [[ "$output" != *"IC_DIRECT_ALLOW"* ]]
+    [ ! -e "$APPLIED" ] && [ ! -e "$CHECKED" ]
+    cmp -s "$TMP/before" "$IC_NFT_CONF"
+    rm -f "$IC_NFT_CONF"
+    STUB_NO_NFT=1 run bash "$SCRIPT" set-if-present 9443 10.0.0.0/8
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"IC_DIRECT_SKIPPED"* ]]
+    [ ! -e "$IC_NFT_CONF" ] && [ ! -e "$APPLIED" ]
+}
+
+@test "set-if-present with the set live applies the list as set does" {
+    current_conf
+    export STUB_LIVE_SET=0
+    run bash "$SCRIPT" set-if-present 9443 10.0.0.0/8 46.4.0.20/32
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"IC_DIRECT_ALLOW "* ]]
+    [[ "$output" != *"IC_DIRECT_SKIPPED"* ]]
+    [ "$(sed -n 1p "$APPLIED")" = "flush set inet filter ic_direct_v4" ]
+    grep -q '^add element inet filter ic_direct_v4 { 10.0.0.0/8, 46.4.0.20/32 }$' "$APPLIED"
+    grep -q 'elements = { 10.0.0.0/8, 46.4.0.20/32 }' "$IC_NFT_CONF"
+    [ "$(grep -c 'comment "ic-direct"' "$IC_NFT_CONF")" -eq 3 ]
+}
+
+@test "set-if-present with the set only in the ruleset file applies it too" {
+    current_conf
+    bash "$SCRIPT" set 9443 10.0.0.0/8
+    rm -f "$APPLIED"
+    run bash "$SCRIPT" set-if-present 9443 10.0.0.0/8 46.4.0.21/32
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"IC_DIRECT_ALLOW "* ]]
+    grep -q '^add element inet filter ic_direct_v4 { 10.0.0.0/8, 46.4.0.21/32 }$' "$APPLIED"
+}
+
+@test "set-if-present fails, not skips, when the set is there and cannot be applied" {
+    current_conf
+    export STUB_LIVE_SET=0
+    STUB_CHECK_STATUS=1 run bash "$SCRIPT" set-if-present 9443 10.0.0.0/8
+    [ "$status" -ne 0 ]
+    [[ "$output" != *"IC_DIRECT_SKIPPED"* ]]
+    [ ! -e "$APPLIED" ]
+    rm -f "$IC_NFT_CONF"
+    run bash "$SCRIPT" set-if-present 9443 10.0.0.0/8
+    [ "$status" -ne 0 ]
+    [[ "$output" != *"IC_DIRECT_SKIPPED"* ]]
+}
+
+@test "set-if-present checks its arguments before anything else" {
+    run bash "$SCRIPT" set-if-present 9443
+    [ "$status" -ne 0 ]
+    run bash "$SCRIPT" set-if-present 9443 '1.2.3.4;flush ruleset'
+    [ "$status" -ne 0 ]
+    [[ "$output" != *"IC_DIRECT_SKIPPED"* ]]
 }

@@ -6,6 +6,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- **The direct port of a server that was never hardened but whose firewall
+  has the direct set admits new addresses again.** Since 1.0.242 the
+  direct list's sync left the firewall of every server not marked as
+  hardened alone. A server whose firewall was set up by hand with the
+  direct set, as the metrics central was, kept its old set: each address
+  that entered the list afterwards, such as a new server's, was admitted
+  by Traefik and dropped by `nftables`, its metrics never arrived, and
+  the sync said done. The sync now runs `direct_allowlist.sh
+  set-if-present` on every server: where the firewall has the set it
+  gets the list and the sync checks it, failing when it is not the one
+  sent; where there is no set, no ruleset or no `nft`, as on a minimal
+  Debian 13 image, the firewall is left alone, the job log says Traefik
+  alone admits the list, and the sync passes. On a hardened server a
+  missing set is still an error.
+
 ## [1.0.242] — unreleased
 
 The name of an instance, a server and a project is one text in every

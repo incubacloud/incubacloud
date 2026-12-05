@@ -7,10 +7,15 @@ Both are written here and both are read back; a job that cannot confirm
 them fails, and nothing is recorded. The proxy is never restarted: its
 file provider reloads the document on its own.
 
-A host that was never hardened has no firewall of ours: no ruleset for
-the set to live in and, on a minimal image, no ``nft``. There the list
-is Traefik's alone and the firewall is left as it is; the hardening,
-when it runs, renders the set from the list this job recorded.
+A host that was never hardened usually has no firewall of ours: no
+ruleset for the set to live in and, on a minimal image, no ``nft``.
+``direct_allowlist.sh set-if-present`` leaves such a firewall alone and
+says so, and the list is Traefik's alone; the hardening, when it runs,
+renders the set from the list this job recorded. A host never hardened
+whose firewall has the set all the same (one set up by hand, as the
+metrics central was) gets the list there too, checked as on any other:
+Traefik admitting an address that nftables drops is a direct port that
+answers nobody new.
 
 Then each direct name the host publishes is probed from the host itself
 (``direct_probe.sh``), and the outcome moves the name's state
@@ -33,6 +38,9 @@ _STAGED = _DIRECT_STAGED
 _INSTALL = "Install the direct list for Traefik"
 _APPLY = "Apply the direct list in the firewall"
 _READ_BACK = "Read back the direct list"
+#: What ``direct_allowlist.sh set-if-present`` prints when the host's
+#: firewall has no set to apply the list to.
+_SKIPPED = "IC_DIRECT_SKIPPED"
 
 
 class SyncDirectPathExecutor(AbstractSSHExecutor):
@@ -88,17 +96,12 @@ class SyncDirectPathExecutor(AbstractSSHExecutor):
             f"{'y' if len(self._peers) == 1 else 'ies'}, "
             f"{len(self._names)} direct name(s) to probe."
         )
-        if not host.hardened:
-            self._sys(
-                f"{host.name} is not hardened: it has no firewall of ours, so "
-                "Traefik alone admits the list. Hardening the host adds it "
-                "to the firewall."
-            )
 
     def get_commands(self):
         """Install the document, apply the list, read it back, probe.
 
-        The list goes to the firewall only on a hardened host.
+        The list goes to the firewall wherever the firewall has the set;
+        ``parse_results`` decides whether a host may lack it.
         """
         host = self._host()
         port = str(host.direct_port_shipped)
@@ -109,12 +112,13 @@ class SyncDirectPathExecutor(AbstractSSHExecutor):
                 {"stop_on_failure": True},
             ),
         ]
-        if host.hardened:
-            commands.append((
-                _APPLY,
-                self.run_script("direct_allowlist.sh", ["set", port, *self._peers]),
-                {"stop_on_failure": True},
-            ))
+        commands.append((
+            _APPLY,
+            self.run_script(
+                "direct_allowlist.sh", ["set-if-present", port, *self._peers],
+            ),
+            {"stop_on_failure": True},
+        ))
         commands.append((_READ_BACK, f"cat {DIRECT_DYNAMIC_FILE}"))
         for name in self._names:
             cacert = ["--cacert", name["ca_path"]] if name.get("ca_path") else []
@@ -127,8 +131,23 @@ class SyncDirectPathExecutor(AbstractSSHExecutor):
             ))
         return commands
 
+    @staticmethod
+    def _firewall_skipped(results):
+        """Return whether the firewall step found no set and touched nothing.
+
+        :param dict results: ``{label: {'stdout': str, 'exit_status': int}}``
+        :return: True when ``direct_allowlist.sh`` printed its skip line.
+        :rtype: bool
+        """
+        output = results.get(_APPLY, {}).get("stdout") or ""
+        return any(line.startswith(_SKIPPED) for line in output.splitlines())
+
     def parse_results(self, results):
-        """Fail unless the host holds exactly what was sent."""
+        """Fail unless the host holds exactly what was sent.
+
+        A firewall without the set is accepted only on a host never
+        hardened; one with it must hold the list sent, hardened or not.
+        """
         errors = super().parse_results(results)
         read_back = (results.get(_READ_BACK, {}).get("stdout") or "").strip()
         if read_back != self._document.strip():
@@ -142,8 +161,13 @@ class SyncDirectPathExecutor(AbstractSSHExecutor):
             )
         except ValueError:
             same = False
-        # A host never hardened is not given the list in nftables.
-        if not same and self._host().hardened:
+        if self._firewall_skipped(results):
+            if self._host().hardened:
+                errors.append(
+                    "The firewall of this hardened host has no direct set, so "
+                    "nftables holds no direct list: harden the host again."
+                )
+        elif not same:
             errors.append(
                 "The direct list nftables holds is not the one this job sent."
             )
@@ -179,6 +203,12 @@ class SyncDirectPathExecutor(AbstractSSHExecutor):
         if left:
             summary += f"; out: {', '.join(left)}"
         self._sys(summary + ".")
+        if self._firewall_skipped(results):
+            self._sys(
+                f"{host.name} is not hardened and its firewall has no direct "
+                "set: Traefik alone admits the list. Hardening the host adds "
+                "it to the firewall."
+            )
         if self._left_out:
             self._sys(
                 "Left out although active (absent from the metrics over a day, "
