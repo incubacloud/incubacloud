@@ -89,7 +89,7 @@ class TestTheSyncJob(_SyncJobCase):
         )
         commands = {c[0]: c[1] for c in executor.get_commands()}
         apply_ = commands["Apply the direct list in the firewall"]
-        self.assertIn("direct_allowlist.sh set 9443 ", apply_)
+        self.assertIn("direct_allowlist.sh set-if-present 9443 ", apply_)
         self.assertIn("46.4.0.70/32", apply_)
         self.assertIn(
             "direct_probe.sh direct.metrics.example.test 46.4.0.70 9443 "
@@ -227,14 +227,31 @@ class TestTheSyncJob(_SyncJobCase):
         ]))
 
 
-class TestAHostThatWasNeverHardened(_SyncJobCase):
-    """A host set up without the hardening has no firewall of its own.
+_SKIPPED = "IC_DIRECT_SKIPPED no ic_direct_v4 set on this host"
 
-    Its ruleset, the ``inet filter`` table the hardening writes, is not
-    there, and on a minimal Debian 13 image neither is ``nft``:
-    ``direct_allowlist.sh`` could only fail, and the cron queued the job
-    again every hour. Traefik admits the list alone there; the hardening,
-    when it runs, puts the list in the firewall too.
+
+class TestAHardenedHostWithoutTheSet(_SyncJobCase):
+    """The hardening always writes the set: a hardened host without it
+    has lost its firewall's direct rules, and the job says so."""
+
+    def test_a_skipped_firewall_fails_the_job(self):
+        executor, _transport = self._executor()
+        results = self._results(executor)
+        results["Apply the direct list in the firewall"]["stdout"] = _SKIPPED
+        errors = executor.parse_results(results)
+        self.assertTrue([e for e in errors if "nftables" in e])
+
+
+class TestAHostThatWasNeverHardened(_SyncJobCase):
+    """A host set up without the hardening may or may not have the set.
+
+    On a minimal Debian 13 image there is no ``nft`` and no ruleset of
+    ours: the script says so and touches nothing, and Traefik admits the
+    list alone. A host whose firewall was set up by hand with the set,
+    as the metrics central's was, keeps getting the list: since the sync
+    stopped running the script there, every address that entered the
+    list was admitted by Traefik and dropped by nftables, and the job
+    said done (W2'', 5-dic-2026).
     """
 
     def setUp(self):
@@ -242,36 +259,56 @@ class TestAHostThatWasNeverHardened(_SyncJobCase):
         super().setUp()
         self.host.hardened = False
 
-    def _results(self, executor, allow=None, readback=None, probe=_GOOD_PROBE):
-        """What a good run printed: no firewall step on this host."""
-        results = super()._results(executor, allow, readback, probe)
-        del results["Apply the direct list in the firewall"]
-        return results
-
-    def test_the_firewall_is_not_touched(self):
-        """No firewall step; the document, the probes and a word on why."""
-        with patch.object(SyncDirectPathExecutor, "_sys", autospec=True) as sys_:
-            executor, _transport = self._executor()
+    def test_the_script_runs_and_only_applies_a_set_that_is_there(self):
+        executor, _transport = self._executor()
         commands = {c[0]: c[1] for c in executor.get_commands()}
-        self.assertNotIn("Apply the direct list in the firewall", commands)
-        self.assertNotIn("direct_allowlist.sh", " ".join(commands.values()))
+        self.assertIn(
+            "direct_allowlist.sh set-if-present 9443 ",
+            commands["Apply the direct list in the firewall"],
+        )
         self.assertIn("Install the direct list for Traefik", commands)
         self.assertIn("Probe direct.metrics.example.test", commands)
-        said = " ".join(c.args[1] for c in sys_.call_args_list)
-        self.assertIn("not hardened", said)
 
-    def test_a_good_run_is_good_and_records_the_list(self):
-        """Without the firewall step the run passes and keeps the list."""
+    def test_without_the_set_the_run_is_good_and_says_traefik_admits_it(self):
         executor, _transport = self._executor()
         results = self._results(executor)
+        results["Apply the direct list in the firewall"]["stdout"] = _SKIPPED
         self.assertEqual(executor.parse_results(results), [])
-        asyncio.run(executor.on_success(results))
+        with patch.object(SyncDirectPathExecutor, "_sys", autospec=True) as sys_:
+            asyncio.run(executor.on_success(results))
         self.assertEqual(self.host.direct_allowlist_shipped.split(), executor._peers)
+        said = " ".join(c.args[1] for c in sys_.call_args_list)
+        self.assertIn("Traefik alone", said)
+
+    def test_with_the_set_the_list_applied_is_good(self):
+        executor, _transport = self._executor()
+        with patch.object(SyncDirectPathExecutor, "_sys", autospec=True) as sys_:
+            results = self._results(executor)
+            self.assertEqual(executor.parse_results(results), [])
+            asyncio.run(executor.on_success(results))
+        self.assertEqual(self.host.direct_allowlist_shipped.split(), executor._peers)
+        said = " ".join(c.args[1] for c in sys_.call_args_list)
+        self.assertNotIn("Traefik alone", said)
+
+    def test_with_the_set_a_list_that_is_not_the_one_sent_fails(self):
+        executor, _transport = self._executor()
+        errors = executor.parse_results(self._results(executor, allow="10.0.0.0/8"))
+        self.assertTrue([e for e in errors if "nftables" in e])
+
+    def test_with_the_set_a_script_that_failed_fails_the_job(self):
+        executor, _transport = self._executor()
+        results = self._results(executor)
+        results["Apply the direct list in the firewall"] = {
+            "stdout": "", "exit_status": 1,
+        }
+        self.assertTrue(executor.parse_results(results))
 
     def test_a_traefik_list_that_is_not_the_one_sent_still_fails(self):
         """Traefik's copy is still read back and compared."""
         executor, _transport = self._executor()
-        errors = executor.parse_results(self._results(executor, readback="other"))
+        results = self._results(executor, readback="other")
+        results["Apply the direct list in the firewall"]["stdout"] = _SKIPPED
+        errors = executor.parse_results(results)
         self.assertTrue([e for e in errors if "Traefik" in e])
 
 
