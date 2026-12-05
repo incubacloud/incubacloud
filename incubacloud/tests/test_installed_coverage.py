@@ -27,9 +27,9 @@ from ..models._installed_coverage import (
 )
 from ..models.cloud_instance import CloudInstance
 from ..models.cloud_instance_coverage import (
-    COVERAGE_CHECKED,
     FIT_FRESH_SECONDS,
     InstalledModulesLeftOut,
+    coverage_checked,
 )
 
 _WEB = "https://github.com/OCA/web"
@@ -590,7 +590,8 @@ class TestTheInstanceChecksItsLines(_CoverageCase):
     def test_the_card_names_the_modules_no_line_serves(self):
         answer = self.inst._storage_answer()
         self.assertEqual(answer["latest"]["uncovered_modules"], [])
-        self.sale.with_context(**{COVERAGE_CHECKED: True}).addons = "x_other"
+        with coverage_checked():
+            self.sale.addons = "x_other"
         answer = self.inst._storage_answer()
         self.assertEqual(answer["latest"]["uncovered_modules"], ["sale_order_type"])
         self.env["cloud.instance.storage"]._forget_modules(self.inst)
@@ -790,8 +791,7 @@ class TestSaveAnyway(_CoverageCase):
         self.assertNotIn("can_save_anyway", answer)
 
     def test_a_project_manager_saves_anyway_and_it_is_audited(self):
-        """A list narrowed to one module: removing a line is Developer's
-        (the ACL of ``cloud.instance.repo``), Save anyway or not."""
+        """A list narrowed to one module."""
         answer = self._route(
             "cloud_save_instance", self.inst.id,
             {"repos": self._form(
@@ -806,6 +806,39 @@ class TestSaveAnyway(_CoverageCase):
         self.assertEqual(len(row), 1)
         self.assertEqual(row.user_id, self.manager)
         self.assertIn("'cov-inst' saved leaving out web_notify (web);", row.details)
+
+    def test_a_project_manager_removes_a_line_anyway(self):
+        """The owner's decision of 5-dec-2026: a Project Manager takes a
+        repository out of an instance (the ACL of ``cloud.instance.repo``)."""
+        answer = self._route(
+            "cloud_save_instance", self.inst.id, self._without_web(),
+            user=self.manager, save_anyway=True,
+        )
+        self.assertTrue(answer["ok"], answer)
+        self.assertEqual([url for url, _a, _e in self._lines()], [_SALE, _UX])
+        self.assertEqual(self._audit_rows().user_id, self.manager)
+
+    def test_a_project_manager_removes_a_line_that_serves_nothing_installed(self):
+        answer = self._route(
+            "cloud_save_instance", self.inst.id,
+            {"repos": self._form(self._as_form(self.web), self._as_form(self.sale))},
+            user=self.manager,
+        )
+        self.assertTrue(answer["ok"], answer)
+        self.assertEqual([url for url, _a, _e in self._lines()], [_WEB, _SALE])
+        self.assertFalse(self._audit_rows())
+
+    def test_a_consultant_cannot_remove_a_line(self):
+        before = self._lines()
+        with self.assertRaises(AccessError):
+            self._route(
+                "cloud_save_instance", self.inst.id,
+                {"repos": self._form(
+                    self._as_form(self.web), self._as_form(self.sale),
+                )},
+                user=self.consultant,
+            )
+        self.assertEqual(self._lines(), before)
 
     def test_a_developer_removes_a_line_anyway(self):
         answer = self._route(
@@ -1015,10 +1048,22 @@ class TestTheRepoLineNet(_CoverageCase):
         self.assertFalse(self.sale.exists())
 
     def test_a_caller_that_checked_the_set_is_not_checked_again(self):
-        self._mine(self.web).with_context(**{COVERAGE_CHECKED: True}).write(
-            {"excludes": "web_notify"},
-        )
+        with coverage_checked():
+            self._mine(self.web).write({"excludes": "web_notify"})
         self.assertEqual(self.web.excludes, "web_notify")
+        with self.assertRaises(InstalledModulesLeftOut):
+            self._mine(self.sale).write({"addons": "x_other"})
+
+    def test_the_context_key_of_a_client_is_not_accepted(self):
+        """The owner's decision of 5-dec-2026: a client of the RPC sends any
+        context it likes, so a key in it does not skip the net."""
+        Line = self._mine(self.web).with_context(installed_coverage_checked=True)
+        with self.assertRaises(InstalledModulesLeftOut):
+            Line.write({"excludes": "web_notify"})
+        with self.assertRaises(InstalledModulesLeftOut):
+            Line.unlink()
+        self.assertTrue(self.web.exists())
+        self.assertFalse(self.web.excludes)
 
     def test_resolving_an_addon_conflict_is_not_refused(self):
         """The Resolve flow keeps each addon in the repository picked, which
@@ -1131,6 +1176,52 @@ class TestFitToInstalledRoute(HttpCase):
         self.authenticate("fit-outsider", "fit-outsider")
         res = self._call("/cloud/get_fit_to_installed", instance_id=self.inst.id)["result"]
         self.assertEqual(res, {"ok": False, "error": "Instance not found"})
+
+    def test_a_context_key_sent_over_rpc_does_not_skip_the_net(self):
+        """A Consultant writes a line through ``call_kw`` with the key the
+        routes once marked their writes with: refused, as without it."""
+        self._read(minutes_ago=2)
+        self.authenticate("fit-consultant", "fit-consultant")
+        answer = self._call(
+            "/web/dataset/call_kw/cloud.instance.repo/write",
+            model="cloud.instance.repo", method="write",
+            args=[[self.web.id], {"excludes": "web_notify"}],
+            kwargs={"context": {
+                "installed_coverage_checked": True,
+                "skip_apply_requirements": True,
+            }},
+        )
+        self.assertIn("error", answer, answer)
+        self.assertTrue(
+            answer["error"]["data"]["name"].endswith(".InstalledModulesLeftOut"),
+            answer["error"],
+        )
+        self.web.invalidate_recordset()
+        self.assertFalse(self.web.excludes)
+
+    def test_a_save_over_http_writes_its_lines_past_the_net(self):
+        """``/cloud/save_instance`` checked the whole set and marks its own
+        writes: a module moved from one line to another, which the net would
+        refuse between the two writes, goes through."""
+        self._read(minutes_ago=2)
+        self.authenticate("fit-consultant", "fit-consultant")
+        with patch.object(
+            CloudInstance, "_check_addon_conflicts", autospec=True,
+            return_value=[],
+        ):
+            res = self._call("/cloud/save_instance", instance_id=self.inst.id, vals={
+                "repos": [{
+                    "id": self.web.id, "url": _WEB, "branch": "19.0",
+                    "addons": "web_responsive", "excludes": "", "commit_sha": "",
+                }, {
+                    "id": self.ux.id, "url": _UX, "branch": "19.0",
+                    "addons": "web_notify", "excludes": "", "commit_sha": "",
+                }],
+            })["result"]
+        self.assertTrue(res["ok"], res)
+        self.web.invalidate_recordset()
+        self.ux.invalidate_recordset()
+        self.assertEqual((self.web.addons, self.ux.addons), ("web_responsive", "web_notify"))
 
     def test_a_refused_save_answers_its_coverage(self):
         self._read(minutes_ago=2)
