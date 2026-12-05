@@ -114,7 +114,10 @@ SHARED_PROJECT_ALERT_MESSAGE = (
     "removed those too, with their volumes. Its containers, volumes and "
     "directory were left as they were; the job log names the project and "
     "the other directory. Rename one of the instances, or remove the "
-    "other's containers by hand, then try again."
+    "other's containers by hand, then dismiss this alert and try again: "
+    "a delete or a move is asked again, and the cleanup of a frozen "
+    "copy, which waits while this alert is active, runs on the next "
+    "hourly pass."
 )
 
 

@@ -218,6 +218,14 @@ class MoveRollbackCleanupExecutor(DeleteInstanceExecutor):
             self.env['cloud.alert'].sudo().resolve_alert(
                 SHARED_PROJECT_ALERT_CODE, host=self._host(), instance=inst,
             )
+            # And the one the watchdog raised for an earlier cleanup of
+            # this same target that failed, as this one did not
+            # (``cloud.instance.cron_recover_stuck_moves``).
+            if target:
+                self.env['cloud.alert'].sudo().resolve_alert(
+                    "move_rollback_failed", instance=inst,
+                    key=f"target:{target.id}",
+                )
             inst._on_move_rolled_back(target_host=target, outcome=outcome)
         if (self.job.payload or {}).get("move_postponed"):
             self._sys("✓ Postponed move: destination taken down. Markers cleared.")

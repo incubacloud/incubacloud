@@ -540,6 +540,47 @@ class TestInstanceMove(TransactionCase):
         self.assertEqual(len(alert), 1)
         self.assertEqual(alert.level, 'warning')
 
+    def _rollback_failed_alerts(self):
+        """The active ``move_rollback_failed`` alerts of the instance."""
+        return self.env['cloud.alert'].sudo().search([
+            ('instance_id', '=', self.inst.id),
+            ('code', '=', 'move_rollback_failed'),
+            ('state', '=', 'active'),
+        ])
+
+    def test_a_rollback_cleanup_that_ends_well_closes_the_failed_one_of_its_target(self):
+        """The watchdog's alert says the target may need cleaning by hand;
+        a cleanup of that same target that ends well, for a later move
+        rolled back there, is the proof it does not. The shared-project
+        alert of the failed attempt goes with it."""
+        self._rolling_back()
+        with self._patch_enqueue():
+            self.env['cloud.instance'].cron_recover_stuck_moves()
+        self.assertEqual(len(self._rollback_failed_alerts()), 1)
+        shared = self.env['cloud.alert'].sudo().raise_alert(
+            'instance_compose_project_shared', 'shared', level='warning',
+            host=self.target, instance=self.inst,
+        )
+        self._rolling_back()
+        asyncio.run(self._rollback_cleanup(self.target).on_success({}))
+        self.assertFalse(self._rollback_failed_alerts())
+        self.assertEqual(shared.state, 'dismissed')
+
+    def test_a_rollback_cleanup_of_another_target_leaves_the_failed_one(self):
+        """What it cleaned is not what the alert names."""
+        self._rolling_back()
+        with self._patch_enqueue():
+            self.env['cloud.instance'].cron_recover_stuck_moves()
+        other = self._third_host()
+        self.inst.write({
+            'move_origin_host_id': self.source.id,
+            'move_target_host_id': other.id,
+            'move_chain_job_ids': '1,2,3',
+            'move_rollback_in_progress': True,
+        })
+        asyncio.run(self._rollback_cleanup(other).on_success({}))
+        self.assertEqual(len(self._rollback_failed_alerts()), 1)
+
     def test_cron_skips_rollback_in_progress_with_active_jobs(self):
         """When rollback is in progress AND there are active jobs,
         the cron leaves everything alone."""
