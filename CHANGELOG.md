@@ -183,6 +183,14 @@ longer written to a server: `backup.env` refuses it with a message.
   says so.
 - A neutralized copy of the panel clears each instance's passphrase; an
   instance of the copy gets a new one before its first job is queued.
+- `pitr.sh restore-start` keeps Odoo stopped when the restore did not
+  replace the database if its environment has
+  `IC_PITR_NO_RESTART_ON_FAILURE=1`: the database starts as it was
+  (`failed`), or nothing starts (`failed-unknown`), and the caller decides
+  what runs on it. The platform's way back from a failed release of its
+  manager moves the image tag before restoring, and the previous image must
+  never start on the database of the release it leaves. Without it, or
+  when the database was replaced, the instance starts as before.
 
 ### Fixed
 
