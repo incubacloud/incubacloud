@@ -211,6 +211,11 @@ longer written to a server: `backup.env` refuses it with a message.
   missing: Prepare server hardens a server before its Full Setup
   publishes the direct port, so the hardening writes no set there and
   the first sync is what adds it.
+- **A new server gets copier, invoke and pre-commit again.** pipx 1.19.3,
+  out on 6-dec-2026, creates each tool's environment and then stops with
+  "Cannot write the shared pip path" while it exits 0, so the Full Setup of
+  every new server failed at "Verifying installed tools". The Full Setup
+  installs pipx 1.18.0, and puts it back on a server that got a 1.19.
 - **A restore to a moment works after the backup destination or prefix
   changed on a later timeline.** A restore to a moment starts a new
   timeline, and PostgreSQL archives that timeline's history file once,

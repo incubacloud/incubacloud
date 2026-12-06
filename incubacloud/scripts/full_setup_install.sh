@@ -570,10 +570,15 @@ dpkg -s python3-pip python3-venv >/dev/null 2>&1 \
     || apt_install python3-pip python3-venv \
     || ic_die "python3-pip/venv install failed"
 
-ic_log "Installing pipx..."
-command -v pipx >/dev/null 2>&1 \
-    || python3 -m pip install --break-system-packages --user pipx 2>/dev/null \
-    || python3 -m pip install --user pipx \
+# pipx pinned: 1.19.3 (6-dec-2026) creates each tool's venv and then fails
+# with "Cannot write the shared pip path" while exiting 0, so copier, invoke
+# and pre-commit were never installed on a new server.
+IC_PIPX_VERSION="1.18.0"
+ic_log "Installing pipx ${IC_PIPX_VERSION}..."
+# A server set up while 1.19 was the latest has it: put the pinned one back.
+{ command -v pipx >/dev/null 2>&1 && ! pipx --version 2>/dev/null | grep -q '^1\.19\.'; } \
+    || python3 -m pip install --break-system-packages --user "pipx==${IC_PIPX_VERSION}" 2>/dev/null \
+    || python3 -m pip install --user "pipx==${IC_PIPX_VERSION}" \
     || ic_die "pipx install failed"
 
 ic_log "Ensuring ~/.local/bin on PATH in ~/.bashrc..."
