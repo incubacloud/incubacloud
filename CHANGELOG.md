@@ -27,8 +27,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Removing the direct port from a server that was never hardened but
   whose firewall has the direct set removes its `ic-direct` rules.** The
   Full Setup skipped the firewall step on every server not marked as
-  hardened, so a server such as Cloud1 kept the set and the three rules
-  after its direct port was removed. The step now runs
+  hardened, so a server set up by hand with it kept the set and the
+  three rules after its direct port was removed. The step now runs
   `direct_allowlist.sh clear-if-present` there: where the firewall has the
   set it is cleared as `clear` does and a failure fails the setup; where
   there is no set, no ruleset or no `nft` the firewall is left alone, the
