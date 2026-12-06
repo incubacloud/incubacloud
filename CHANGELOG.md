@@ -6,6 +6,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.244] — unreleased
+
+The protection of the installed modules is on
+(`cloud.settings.protect_installed_modules`, on by default). Saving an
+instance's repositories, Sync, a repository line or Resolve is refused when it
+would leave out a module that is installed and that the current lines serve;
+the panel offers Fit to installed and, from Project Manager up, Save anyway
+(the owner's decision of 5-dec-2026: 1.0.243 measured, this release decides
+with the readings). The update sets it to True in the panel's settings,
+whatever they held; a panel that turns it off afterwards keeps it off. The
+storage page of the user documentation describes the refusal and Fit to
+installed again.
+
 ## [1.0.243] — unreleased
 
 The panel measures what each instance stores. Nothing shows it yet: the

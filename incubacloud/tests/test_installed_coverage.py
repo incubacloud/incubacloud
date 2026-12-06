@@ -7,6 +7,7 @@ it would leave, and the net of ``cloud.instance.repo``'s ``write`` and
 ``unlink``. GitHub is never reached: the one read the rule makes, of a
 repository renamed, is patched.
 """
+import importlib.util
 import json
 from datetime import timedelta
 from unittest.mock import MagicMock, create_autospec, patch
@@ -16,6 +17,7 @@ from odoo.exceptions import AccessError
 from odoo.http import Request
 from odoo.tests import new_test_user, tagged
 from odoo.tests.common import BaseCase, HttpCase, TransactionCase
+from odoo.tools.misc import file_path
 
 from ..controllers._data_load import _routes_crud
 from ..models import _repo_requirements, cloud_instance_coverage
@@ -67,8 +69,8 @@ def _names(result):
 def _protection(env, on):
     """Turn the protection of the installed modules on or off in the panel.
 
-    ``cloud.settings.protect_installed_modules``, off by default while the
-    readings build up: the owner's decision of 5-dec-2026, measure first and
+    ``cloud.settings.protect_installed_modules``, on by default since the
+    readings built up: the owner's decision of 5-dec-2026, measure first and
     protect in the release after.
 
     :param env: the test's environment
@@ -1233,7 +1235,7 @@ class TestSaveInstanceLineIds(_CoverageCase):
 
 
 class TestTheProtectionIsOff(_CoverageCase):
-    """Off, as it is by default, the panel measures and refuses nothing.
+    """Off, as a panel can turn it, the panel measures and refuses nothing.
 
     The owner's decision of 5-dec-2026: the readings go out in one release
     and the protection in the next, once it has days of them to decide
@@ -1265,9 +1267,29 @@ class TestTheProtectionIsOff(_CoverageCase):
         """The URLs of the instance's lines."""
         return [url for url, _addons, _excludes in self._lines()]
 
-    def test_a_new_panel_has_it_off(self):
+    def test_a_new_panel_has_it_on(self):
         settings = self.env["cloud.settings"].sudo().create({})
-        self.assertIs(settings.protect_installed_modules, False)
+        self.assertIs(settings.protect_installed_modules, True)
+
+    def test_the_migration_turns_it_on_where_it_is_empty_or_off(self):
+        """1.0.244's migration sets True on rows that held False or NULL."""
+        spec = importlib.util.spec_from_file_location(
+            "post_migrate_1_0_244",
+            file_path("incubacloud/migrations/1.0.244/post-migrate.py"),
+        )
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        settings = self.env["cloud.settings"].sudo().create({})
+        for stored in ("FALSE", "NULL"):
+            self.env.cr.execute(
+                f"UPDATE cloud_settings SET protect_installed_modules = {stored} "
+                "WHERE id = %s", (settings.id,),
+            )
+            settings.invalidate_recordset()
+            self.assertFalse(settings.protect_installed_modules)
+            module.migrate(self.env.cr, "1.0.243")
+            settings.invalidate_recordset()
+            self.assertIs(settings.protect_installed_modules, True, stored)
 
     def test_the_check_refuses_nothing(self):
         inst = self.inst.with_user(self.developer)

@@ -231,7 +231,7 @@ class TestStorageTools(PanelFixtureMixin, McpUsersMixin, McpHttpMixin, HttpCase)
         self.assertCountEqual(self.staging.repo_ids.mapped("url"), before)
 
     def test_with_the_protection_off_nothing_is_fitted_or_refused(self):
-        """Off, as by default: the reading is there, fit=true answers why it
+        """Off, as a panel can set it: the reading is there, fit=true answers why it
         is not offered, and update_instance saves what leaves a module out."""
         self.env["cloud.settings"]._get_system().protect_installed_modules = False
         payload = self._payload(self._storage(self.consultant_key, fit=True))
