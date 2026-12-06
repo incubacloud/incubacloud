@@ -36,6 +36,20 @@ The archive protects only the rollbacks to a version that already carries it:
 rolling back to an older one, whose `unlink` is the plain one, meets the
 foreign key again when the older version retires a type that jobs still use.
 
+### Added
+
+- **A managed destination hears that its keys were refused.** A delete
+  whose purge the storage refused for its keys (exit 21) queues
+  `apply_backup_credentials` as before, and now also calls
+  `cloud.backup.backend._on_managed_keys_refused()` on a destination with
+  `managed_reservation_id`. Core does nothing there; the module that
+  manages the destination may hold keys issued again that the panel has
+  not collected yet, and collects them at once instead of at its next
+  scheduled run, but only if the master's notice with the keys issued
+  again has already reached the panel; if not, the wait is still the
+  cron's. A hook that fails is written to the server log and the keys job
+  still goes.
+
 ### Fixed
 
 - **Removing the direct port from a server that was never hardened but

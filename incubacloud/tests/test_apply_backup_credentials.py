@@ -420,6 +420,50 @@ class TestDeleteResendsCredentialsOnUnauthorized(_CredentialsCase):
         self.assertIn("settle any pending payment", self.log)
         self.assertIn("delete again once the keys job finishes", self.log)
 
+    def _told(self, **hook):
+        """Fail a delete whose purge the storage refused the keys for.
+
+        :param hook: ``side_effect`` for the managing module's hook
+        :return: the hook's calls, and enqueue's
+        :rtype: tuple
+        """
+        Backend = type(self.env["cloud.backup.backend"])
+        with patch.object(
+            Backend, "_on_managed_keys_refused", autospec=True, **hook,
+        ) as told:
+            queued = self._fail(21)
+        return told.call_args_list, queued
+
+    def test_a_managed_destination_s_module_is_told(self):
+        """It may hold keys issued again the panel has not collected, and
+        collects them now rather than at its next run (review of the walk
+        41 fixes, 5-dec-2026)."""
+        self.backend.sudo().write({"managed_reservation_id": "41"})
+        told, queued = self._told()
+        self.assertEqual([c.args[0] for c in told], [self.backend])
+        self.assertTrue(queued)
+
+    def test_a_destination_of_its_own_tells_no_module(self):
+        told, queued = self._told()
+        self.assertEqual(told, [])
+        self.assertTrue(queued)
+
+    def test_a_module_that_fails_still_gets_the_keys_sent(self):
+        self.backend.sudo().write({"managed_reservation_id": "41"})
+        told, queued = self._told(side_effect=ValueError("no platform"))
+        self.assertEqual(len(told), 1)
+        self.assertTrue(queued)
+        self.assertNotIn("not sent again", self.log)
+
+    def test_no_other_purge_failure_tells_it(self):
+        self.backend.sudo().write({"managed_reservation_id": "41"})
+        Backend = type(self.env["cloud.backup.backend"])
+        with patch.object(
+            Backend, "_on_managed_keys_refused", autospec=True,
+        ) as told:
+            self._fail(22)
+        told.assert_not_called()
+
 
 class TestApplyPassesTheHoldOfAFailedDelete(_QueueCase):
     """Through the dispatcher: the keys go before the delete asked again."""

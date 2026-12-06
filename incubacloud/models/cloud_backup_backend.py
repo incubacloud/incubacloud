@@ -1206,7 +1206,8 @@ class CloudBackupBackend(models.Model):
 
     # ── Externally-managed backend association (opaque hook field) ────────
     # When non-empty, this backend is managed by an external module that
-    # sets this opaque id and overrides ``_on_managed_backend_delete``.
+    # sets this opaque id and overrides ``_on_managed_backend_delete`` and
+    # ``_on_managed_keys_refused``.
     # Core stores the id but never interprets it and knows nothing about
     # the managing module — empty for self-managed (BYO) backends.
 
@@ -1393,6 +1394,18 @@ class CloudBackupBackend(models.Model):
             "ok": False,
             "error": _("This managed destination cannot be deleted from this database."),
         }
+
+    def _on_managed_keys_refused(self):
+        """Hook: the storage refused the keys of an externally-managed backend.
+
+        Called when a delete's purge was refused for its keys
+        (``DeleteInstanceExecutor._resend_backup_credentials``), with
+        ``managed_reservation_id`` set. The managing module may have
+        issued keys again that this database has not collected yet, and
+        overrides this to collect them now rather than at its next
+        scheduled run. Core manages no destination: nothing to do.
+        """
+        self.ensure_one()
 
     @api.model_create_multi
     def create(self, vals_list):
