@@ -202,6 +202,15 @@ longer written to a server: `backup.env` refuses it with a message.
   says so.
 - A neutralized copy of the panel clears each instance's passphrase; an
   instance of the copy gets a new one before its first job is queued.
+  set-if-present` on a server not marked as hardened: where the firewall
+  has the set it gets the list and the sync checks it, failing when it is
+  not the one sent; where there is no set, no ruleset or no `nft`, as on
+  a minimal Debian 13 image, the firewall is left alone, the job log says
+  Traefik alone admits the list, and the sync passes. A hardened server
+  still gets `set`, which adds the set and its rules when they are
+  missing: Prepare server hardens a server before its Full Setup
+  publishes the direct port, so the hardening writes no set there and
+  the first sync is what adds it.
 
 ### Documentation
 
