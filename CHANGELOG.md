@@ -19,6 +19,46 @@ whatever they held; a panel that turns it off afterwards keeps it off. The
 storage page of the user documentation describes the refusal and Fit to
 installed again.
 
+A job type that a release retires while jobs still point at it is archived
+instead of deleted (`cloud.job.type.active`): the delete that ends a module
+update used to hit the foreign key of `cloud.job.job_type_id` and abort the
+update half way. Types without jobs are deleted as before.
+
+Every record of the job type files (`incubacloud`, `incubacloud_pitr` and the
+SaaS manager's) declares `active` as true, so a type that a later version
+declares again comes back from the archive: the data loader writes only the
+fields a record declares. A job of an archived type cannot be retried (a
+clear message says why), and one still queued or running when its type is
+retired fails for good after the wait for an executor
+(`NO_EXECUTOR_WAIT_SECONDS`), as any job whose code is missing.
+
+The archive protects only the rollbacks to a version that already carries it:
+rolling back to an older one, whose `unlink` is the plain one, meets the
+foreign key again when the older version retires a type that jobs still use.
+
+### Fixed
+
+- **Removing the direct port from a server that was never hardened but
+  whose firewall has the direct set removes its `ic-direct` rules.** The
+  Full Setup skipped the firewall step on every server not marked as
+  hardened, so a server such as Cloud1 kept the set and the three rules
+  after its direct port was removed. The step now runs
+  `direct_allowlist.sh clear-if-present` there: where the firewall has the
+  set it is cleared as `clear` does and a failure fails the setup; where
+  there is no set, no ruleset or no `nft` the firewall is left alone, the
+  log says so and the step passes. A hardened server still runs `clear`.
+- **A directory whose compose cannot be read and that has no container
+  left has its volumes removed with it.** The volumes of the project its
+  `.env` names (the database, the filestore) are removed after the same
+  check of the project, which reads that name too, so a new instance of
+  the same folder and name does not take them up with the old data. A
+  frozen copy on a server that was archived or retired is forgotten even
+  while the alert of its shared project is active, as on any other such
+  server. The alert's message says to dismiss it and try again once the
+  collision is sorted out, and the "rollback cleanup failed" alert of a
+  move closes when a later rollback cleanup of that same target ends
+  well (it is now one alert per target).
+
 ## [1.0.243] — unreleased
 
 The panel measures what each instance stores. Nothing shows it yet: the
@@ -50,23 +90,6 @@ instances that existed before keep their destination's, so the passphrase
 saved from it still reads their backups; only the ones created afterwards
 have one of their own. A backup configuration without a passphrase is no
 longer written to a server: `backup.env` refuses it with a message.
-
-A job type that a release retires while jobs still point at it is archived
-instead of deleted (`cloud.job.type.active`): the delete that ends a module
-update used to hit the foreign key of `cloud.job.job_type_id` and abort the
-update half way. Types without jobs are deleted as before.
-
-Every record of the job type files (`incubacloud`, `incubacloud_pitr` and the
-SaaS manager's) declares `active` as true, so a type that a later version
-declares again comes back from the archive: the data loader writes only the
-fields a record declares. A job of an archived type cannot be retried (a
-clear message says why), and one still queued or running when its type is
-retired fails for good after the wait for an executor
-(`NO_EXECUTOR_WAIT_SECONDS`), as any job whose code is missing.
-
-The archive protects only the rollbacks to a version that already carries it:
-rolling back to an older one, whose `unlink` is the plain one, meets the
-foreign key again when the older version retires a type that jobs still use.
 
 ### Security
 
@@ -238,15 +261,6 @@ foreign key again when the older version retires a type that jobs still use.
   Debian 13 image, the firewall is left alone, the job log says Traefik
   alone admits the list, and the sync passes. On a hardened server a
   missing set is still an error.
-- **Removing the direct port from a server that was never hardened but
-  whose firewall has the direct set removes its `ic-direct` rules.** The
-  Full Setup skipped the firewall step on every server not marked as
-  hardened, so a server such as Cloud1 kept the set and the three rules
-  after its direct port was removed. The step now runs
-  `direct_allowlist.sh clear-if-present` there: where the firewall has the
-  set it is cleared as `clear` does and a failure fails the setup; where
-  there is no set, no ruleset or no `nft` the firewall is left alone, the
-  log says so and the step passes. A hardened server still runs `clear`.
 
 ### Documentation
 
@@ -340,17 +354,7 @@ whose languages disagreed, with all its values, to check by hand.
   deploy or a move that stopped while it was written, is taken down by
   the labels of the containers started from it, or found with nothing
   to take down: its delete and the cleanup of a rolled-back move end
-  instead of failing on it. When such a directory has no container left
-  either, the volumes of the project its `.env` names (the database, the
-  filestore) are removed with it, after the same check, so a new
-  instance of the same folder and name does not take them up with the
-  old data; the check of the project reads that name too. A frozen copy
-  on a server that was archived or retired is forgotten even while the
-  alert of its shared project is active, as on any other such server.
-  The alert's message says to dismiss it and try again once the
-  collision is sorted out, and the "rollback cleanup failed" alert of a
-  move closes when a later rollback cleanup of that same target ends
-  well (it is now one alert per target).
+  instead of failing on it.
 - Delete Instance works on a server whose operator's uid is not 1000, as
   on Vultr or OVH, whose images bring their own user 1000. The instance's
   `logs/` belongs to the Odoo container's uid, 1000, and the removal of the
