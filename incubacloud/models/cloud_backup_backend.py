@@ -1206,7 +1206,8 @@ class CloudBackupBackend(models.Model):
 
     # ── Externally-managed backend association (opaque hook field) ────────
     # When non-empty, this backend is managed by an external module that
-    # sets this opaque id and overrides ``_on_managed_backend_delete``.
+    # sets this opaque id and overrides ``_on_managed_backend_delete`` and
+    # ``_on_managed_keys_refused``.
     # Core stores the id but never interprets it and knows nothing about
     # the managing module — empty for self-managed (BYO) backends.
 
