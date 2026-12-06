@@ -1394,6 +1394,18 @@ class CloudBackupBackend(models.Model):
             "error": _("This managed destination cannot be deleted from this database."),
         }
 
+    def _on_managed_keys_refused(self):
+        """Hook: the storage refused the keys of an externally-managed backend.
+
+        Called when a delete's purge was refused for its keys
+        (``DeleteInstanceExecutor._resend_backup_credentials``), with
+        ``managed_reservation_id`` set. The managing module may have
+        issued keys again that this database has not collected yet, and
+        overrides this to collect them now rather than at its next
+        scheduled run. Core manages no destination: nothing to do.
+        """
+        self.ensure_one()
+
     @api.model_create_multi
     def create(self, vals_list):
         self._check_can_manage_settings()

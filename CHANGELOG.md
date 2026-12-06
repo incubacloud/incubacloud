@@ -8,56 +8,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [1.0.244] — unreleased
 
-The protection of the installed modules is on
-(`cloud.settings.protect_installed_modules`, on by default). Saving an
-instance's repositories, Sync, a repository line or Resolve is refused when it
-would leave out a module that is installed and that the current lines serve;
-the panel offers Fit to installed and, from Project Manager up, Save anyway
-(the owner's decision of 5-dec-2026: 1.0.243 measured, this release decides
-with the readings). The update sets it to True in the panel's settings,
-whatever they held; a panel that turns it off afterwards keeps it off. The
-storage page of the user documentation describes the refusal and Fit to
-installed again.
+### Added
 
-A job type that a release retires while jobs still point at it is archived
-instead of deleted (`cloud.job.type.active`): the delete that ends a module
-update used to hit the foreign key of `cloud.job.job_type_id` and abort the
-update half way. Types without jobs are deleted as before.
-
-Every record of the job type files (`incubacloud`, `incubacloud_pitr` and the
-SaaS manager's) declares `active` as true, so a type that a later version
-declares again comes back from the archive: the data loader writes only the
-fields a record declares. A job of an archived type cannot be retried (a
-clear message says why), and one still queued or running when its type is
-retired fails for good after the wait for an executor
-(`NO_EXECUTOR_WAIT_SECONDS`), as any job whose code is missing.
-
-The archive protects only the rollbacks to a version that already carries it:
-rolling back to an older one, whose `unlink` is the plain one, meets the
-foreign key again when the older version retires a type that jobs still use.
-
-### Fixed
-
-- **Removing the direct port from a server that was never hardened but
-  whose firewall has the direct set removes its `ic-direct` rules.** The
-  Full Setup skipped the firewall step on every server not marked as
-  hardened, so a server such as Cloud1 kept the set and the three rules
-  after its direct port was removed. The step now runs
-  `direct_allowlist.sh clear-if-present` there: where the firewall has the
-  set it is cleared as `clear` does and a failure fails the setup; where
-  there is no set, no ruleset or no `nft` the firewall is left alone, the
-  log says so and the step passes. A hardened server still runs `clear`.
-- **A directory whose compose cannot be read and that has no container
-  left has its volumes removed with it.** The volumes of the project its
-  `.env` names (the database, the filestore) are removed after the same
-  check of the project, which reads that name too, so a new instance of
-  the same folder and name does not take them up with the old data. A
-  frozen copy on a server that was archived or retired is forgotten even
-  while the alert of its shared project is active, as on any other such
-  server. The alert's message says to dismiss it and try again once the
-  collision is sorted out, and the "rollback cleanup failed" alert of a
-  move closes when a later rollback cleanup of that same target ends
-  well (it is now one alert per target).
+- **A managed destination hears that its keys were refused.** A delete
+  whose purge the storage refused for its keys (exit 21) queues
+  `apply_backup_credentials` as before, and now also calls
+  `cloud.backup.backend._on_managed_keys_refused()` on a destination with
+  `managed_reservation_id`. Core does nothing there; the module that
+  manages the destination may hold keys issued again that the panel has
+  not collected yet, and collects them at once instead of at its next
+  scheduled run. A hook that fails is written to the server log and the
+  keys job still goes.
 
 ## [1.0.243] — unreleased
 
