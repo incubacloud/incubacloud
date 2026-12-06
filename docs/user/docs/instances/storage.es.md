@@ -1,5 +1,5 @@
 ---
-translates: 0b6a50e18717
+translates: a3a74dfcdf6c
 ---
 # Almacenamiento y los repositorios que necesita una instancia { #storage-and-the-repositories-an-instance-needs }
 
@@ -69,75 +69,10 @@ tarjeta tiene dos avisos sobre ellos, cada uno con su lista:
 - **No están en los repositorios.** Módulos instalados desde un repositorio
   que las líneas ya no sirven: después de **Refrescar desde producción**, por
   ejemplo, cuando producción tiene más módulos que los repositorios del
-  staging. La siguiente reconstrucción de esa instancia fallaría. **Ajustar a
-  lo instalado** aparece a su lado.
+  staging. La siguiente reconstrucción de esa instancia fallaría.
 - **Sin código en esta instancia.** Módulos instalados en la base de datos cuyo
   código la instancia no tiene en absoluto. Ningún cambio de las líneas puede
   ajustarlos: añada el repositorio que los contiene o desinstálelos en Odoo.
-
-### El panel rechaza un cambio que lo provocaría { #the-panel-refuses-a-change-that-would-cause-it }
-
-Guardar los repositorios de una instancia (la pestaña **Repositorios**,
-**Sincronizar con proyecto**, la API y los agentes por igual) se rechaza
-cuando las nuevas líneas dejarían fuera un módulo que está instalado y que las
-líneas actuales sí sirven. El mensaje nombra los módulos con su repositorio y
-cuándo se leyeron los módulos por última vez:
-
-> Estos cambios dejan fuera módulos instalados en esta instancia:
-> web_responsive (web), sale_order_type (sale-workflow). Su siguiente
-> reconstrucción fallaría. Desinstálelos antes en Odoo o manténgalos en su
-> repositorio.
-
-Cuando lo rechaza, no se escribe nada. Tres cosas que conviene saber:
-
-- Solo se rechaza lo que el cambio deja fuera y antes no lo estaba. Una
-  instancia que ya tiene el problema puede seguir guardando otros cambios.
-- La decisión usa la última lectura. Una instancia que nunca se ha medido, o
-  cuya base de datos se acaba de sustituir, no se comprueba hasta que se mide.
-- Los módulos propios de Odoo, los privados, los que solo existen en la base
-  de datos y los que no tienen código nunca forman parte de la regla.
-  Enterprise es una línea como cualquier otra.
-- Otra línea sirve un módulo solo si su lista lo nombra. Un patrón como
-  `web_*` cubre solo módulos de su propio repositorio, como en `addons.yaml`,
-  y una lista que es solo `*` significa todos sus módulos.
-
-Cuando mueve un módulo a un repositorio que la instancia ya lista con todos
-sus módulos, el panel no lee ese repositorio: reconstruya primero y vuelva a
-leer los módulos. Nombrar el módulo en la lista de ese repositorio no sirve,
-porque esa lista sirve todos sus módulos y nombrar solo algunos deja fuera el
-resto de los instalados. Cuando el panel no puede leer el repositorio que
-sustituye a otro, por ejemplo uno privado al que no tiene acceso, nombre los
-módulos en su línea.
-
-En el panel, de Jefe de proyecto hacia arriba, el rechazo también ofrece
-**Guardar igualmente**: pregunta una vez más, guarda las líneas y anota en el
-registro de auditoría quién guardó, la instancia, los módulos que quedaron
-fuera y la lectura en la que se basó.
-
-Un agente que lo intenta con `update_instance` recibe el mismo mensaje y un
-campo `coverage` con los módulos, la antigüedad de la lectura y si la
-instancia se puede volver a leer. Los agentes no pueden guardar saltándose el
-rechazo.
-
-### Ajustar a lo instalado { #fit-to-installed }
-
-En la pestaña **Repositorios**, **Ajustar a lo instalado** propone, para cada
-repositorio, la lista de los módulos instalados desde él, de modo que la
-instancia construya solo lo que usa. Muestra la diferencia por repositorio,
-usted elige cuáles aplicar, y el cambio pasa por la misma comprobación que
-cualquier otro guardado y surte efecto en la siguiente reconstrucción. Un
-repositorio del que no hay nada instalado se ofrece para quitarlo, sin marcar
-por defecto.
-
-Si la última lectura tiene más de **10 minutos**, primero mide: la propuesta y
-la comprobación usan la misma lectura, y una lista de anoche dejaría fuera lo
-instalado hoy.
-
-!!! warning "Una lista más corta es un compromiso"
-    Después de ajustar, Odoo solo ve los módulos de la lista. Para instalar
-    otro más adelante, añádalo antes aquí a su repositorio y reconstruya. Los
-    módulos puente que se instalan solos dejarán de aparecer salvo que los
-    añada.
 
 ## Véase también { #see-also }
 
