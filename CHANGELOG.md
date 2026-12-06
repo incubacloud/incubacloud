@@ -17,8 +17,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   `managed_reservation_id`. Core does nothing there; the module that
   manages the destination may hold keys issued again that the panel has
   not collected yet, and collects them at once instead of at its next
-  scheduled run. A hook that fails is written to the server log and the
-  keys job still goes.
+  scheduled run, but only if the master's notice with the keys issued
+  again has already reached the panel; if not, the wait is still the
+  cron's. A hook that fails is written to the server log and the keys job
+  still goes.
 
 ## [1.0.243] — unreleased
 
