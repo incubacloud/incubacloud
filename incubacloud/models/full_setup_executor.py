@@ -471,8 +471,8 @@ class FullSetupExecutor(
                 f"rm -f {DIRECT_DYNAMIC_FILE}",
             )]
             # A host never hardened has a firewall of ours to clear only
-            # when it was set up by hand with the direct set (Cloud1, the
-            # metrics central): ``clear-if-present`` leaves one without
+            # when it was set up by hand with the direct set (a metrics
+            # central, say): ``clear-if-present`` leaves one without
             # the set, the ruleset or, on a minimal image, ``nft`` alone.
             direct_steps.append((
                 "Clear the direct path",
