@@ -83,8 +83,8 @@ _NEW_LINE_SEQUENCE = 10
 def protection_on(env):
     """Return whether the protection of the installed modules is on in this panel.
 
-    ``cloud.settings.protect_installed_modules``, off by default: the
-    readings go out in one release and the protection in the next (the
+    ``cloud.settings.protect_installed_modules``, on by default: the
+    readings went out in one release and the protection in the next (the
     owner's decision of 5-dec-2026). Off, ``_check_installed_coverage``
     finds nothing left out, so no save, Sync, line or Resolve is refused
     and nothing is audited as saved anyway, and Fit to installed is not
