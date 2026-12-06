@@ -2420,6 +2420,7 @@ msgstr "Las acciones afectan a todo el servidor."
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_git_provider__active
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_host__active
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance__active
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_job_type__active
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_metric_rule__active
 #: model:ir.model.fields.selection,name:incubacloud.selection__cloud_alert__state__active
 #: model:ir.model.fields.selection,name:incubacloud.selection__cloud_gitlab_hook__state__active
@@ -18463,6 +18464,16 @@ msgstr ""
 "El tipo de este trabajo ya no tiene ejecutor en este servidor: nada puede "
 "detener ni eliminar lo que dejó en su servidor. Revise a mano el /tmp del "
 "servidor."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_job.py:0
+msgid ""
+"This kind of job is no longer offered by this version of the panel, so it "
+"cannot be retried."
+msgstr ""
+"Esta versión del panel ya no ofrece este tipo de trabajo, así que no puede "
+"reintentarse."
 
 #. module: incubacloud
 #. odoo-javascript

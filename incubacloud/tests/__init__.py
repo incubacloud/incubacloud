@@ -12,6 +12,7 @@ from . import (
     test_edge_configuration,
     test_edge_executor_commands,
     test_edge_job_type_retirement,
+    test_job_type_archive,
     test_client_ip_helper,
     test_github_webhook_cost,
     test_cloud_alert,

@@ -7218,6 +7218,14 @@ class CloudJob(models.Model):
             )
         if self.state != "failed":
             raise UserError(_("Only failed jobs can be retried."))
+        if not self.job_type_id.active:
+            # A release retired this type (``cloud.job.type.unlink``
+            # archives it while jobs still point at it): no code runs it
+            # any more, and a retry would only wait for an executor.
+            raise UserError(_(
+                "This kind of job is no longer offered by this version of "
+                "the panel, so it cannot be retried."
+            ))
         # Same role gate as ``enqueue``: the retry runs under the
         # *retrying* user's env, so without this a consultant who can read
         # a failed higher-role job of their project (e.g. a move step)

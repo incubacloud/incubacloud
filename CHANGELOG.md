@@ -38,6 +38,23 @@ saved from it still reads their backups; only the ones created afterwards
 have one of their own. A backup configuration without a passphrase is no
 longer written to a server: `backup.env` refuses it with a message.
 
+A job type that a release retires while jobs still point at it is archived
+instead of deleted (`cloud.job.type.active`): the delete that ends a module
+update used to hit the foreign key of `cloud.job.job_type_id` and abort the
+update half way. Types without jobs are deleted as before.
+
+Every record of the job type files (`incubacloud`, `incubacloud_pitr` and the
+SaaS manager's) declares `active` as true, so a type that a later version
+declares again comes back from the archive: the data loader writes only the
+fields a record declares. A job of an archived type cannot be retried (a
+clear message says why), and one still queued or running when its type is
+retired fails for good after the wait for an executor
+(`NO_EXECUTOR_WAIT_SECONDS`), as any job whose code is missing.
+
+The archive protects only the rollbacks to a version that already carries it:
+rolling back to an older one, whose `unlink` is the plain one, meets the
+foreign key again when the older version retires a type that jobs still use.
+
 ### Security
 
 - **What an alert found is the panel's to write.** Below the superuser an
