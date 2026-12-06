@@ -276,12 +276,10 @@ clear and we can't recover it.
   explains.
 
 !!! info "IncubaCloud SaaS"
-    The backups we take of your control plane hold its database, and the
-    platform keeps its encryption key: restoring your panel brings your
-    instances' passphrases back. On a plan with no backups of the control
-    plane (Free), the instance's `.docker/backup.env` is only needed if you
-    lose both the panel and the server: while the panel lives, it redeploys
-    and restores for you.
+    Each instance's backups are encrypted with a passphrase of its own, which
+    the panel generates. To get a backup you can open anywhere, use
+    **Download** on the instance: the panel decrypts it for you. The
+    passphrase is also in `.docker/backup.env` on the instance's server.
 
 ## What lives where
 

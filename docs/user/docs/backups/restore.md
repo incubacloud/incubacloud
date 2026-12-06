@@ -187,8 +187,7 @@ For in-place restore:
     said so), or a panel whose database was restored without its encryption key.
     The passphrase they were made with is the `PASSPHRASE` line of the
     `.docker/backup.env` the server had: an administrator of the panel writes it
-    back on the instance from Odoo's shell. On IncubaCloud SaaS a tenant has no
-    shell: write to us and we do it.
+    back on the instance from Odoo's shell.
 
 ??? note "The restore of an archive from elsewhere fails while loading it"
     Check the archive's layout first: `dump.sql`, in plain SQL, at the top of
