@@ -202,12 +202,15 @@ longer written to a server: `backup.env` refuses it with a message.
   that entered the list afterwards, such as a new server's, was admitted
   by Traefik and dropped by `nftables`, its metrics never arrived, and
   the sync said done. The sync now runs `direct_allowlist.sh
-  set-if-present` on every server: where the firewall has the set it
-  gets the list and the sync checks it, failing when it is not the one
-  sent; where there is no set, no ruleset or no `nft`, as on a minimal
-  Debian 13 image, the firewall is left alone, the job log says Traefik
-  alone admits the list, and the sync passes. On a hardened server a
-  missing set is still an error.
+  set-if-present` on a server not marked as hardened: where the firewall
+  has the set it gets the list and the sync checks it, failing when it is
+  not the one sent; where there is no set, no ruleset or no `nft`, as on
+  a minimal Debian 13 image, the firewall is left alone, the job log says
+  Traefik alone admits the list, and the sync passes. A hardened server
+  still gets `set`, which adds the set and its rules when they are
+  missing: Prepare server hardens a server before its Full Setup
+  publishes the direct port, so the hardening writes no set there and
+  the first sync is what adds it.
 
 ### Documentation
 
