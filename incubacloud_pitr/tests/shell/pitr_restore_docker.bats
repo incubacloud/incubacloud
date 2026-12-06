@@ -277,6 +277,47 @@ assert_as_before() {
     [[ "$(services)" == *"db "*"odoo "* ]]
 }
 
+@test "a base copy of timeline 2 restores from an archive without that timeline's history" {
+    # A first restore promotes the cluster to timeline 2.
+    run start_restore
+    [ "$status" -eq 0 ]
+    run bash "$SCRIPT" restore-wait "$DIR" "$JOB" 240
+    echo "$output"
+    [[ "$output" == *"state=done"* ]]
+    [[ "$output" == *"timeline=00000002"* ]]
+    wait_db
+    # Archiving goes on at another destination, which never got
+    # 00000002.history: the database archived it once, at the promotion.
+    for _ in $(seq 1 30); do
+        [ -e "$DIR/archive/00000002.history" ] && break
+        sleep 1
+    done
+    [ -e "$DIR/archive/00000002.history" ]
+    rm "$DIR/archive/00000002.history"
+    BASE="base_$(sql_admin "SELECT pg_walfile_name(pg_current_wal_lsn())")"
+    [[ "$BASE" == base_00000002* ]]
+    # Without its log, as wal-g copies: no history file comes with it.
+    docker compose exec -T db pg_basebackup -U odoo -D - -Ft -X none > "$DIR/bases/$BASE.tar"
+    [ -z "$(tar -tf "$DIR/bases/$BASE.tar" | grep '\.history$' || true)" ]
+    sql "INSERT INTO t VALUES ('4-before-second-target')"
+    sleep 2
+    TARGET="$(date -u '+%Y-%m-%d %H:%M:%S')+00"
+    sleep 2
+    sql "INSERT INTO t VALUES ('5-after-second-target')"
+    sql_admin "SELECT pg_switch_wal()" >/dev/null
+    JOB=$((JOB + 1))
+    run bash "$SCRIPT" restore-start "$DIR" odoo "$JOB" 7698 "$BASE" 2 "$TARGET" "$(date -u +%F)" prod 0 3>&-
+    [ "$status" -eq 0 ]
+    run bash "$SCRIPT" restore-wait "$DIR" "$JOB" 240
+    echo "$output"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"state=done"* ]]
+    [[ "$output" == *"timeline=00000003"* ]]
+    wait_db
+    [ "$(rows)" = "1-base,2-before-target,4-before-second-target" ]
+    [[ "$(services)" == *"db "*"odoo "* ]]
+}
+
 @test "the recovery ignores server settings stored inside the restored copy" {
     sql_admin "ALTER SYSTEM SET recovery_end_command = 'touch /marks/ran-recovery-end'"
     sql_admin "ALTER SYSTEM SET archive_cleanup_command = 'touch /marks/ran-archive-cleanup'"

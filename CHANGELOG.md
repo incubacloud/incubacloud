@@ -208,6 +208,19 @@ longer written to a server: `backup.env` refuses it with a message.
   Debian 13 image, the firewall is left alone, the job log says Traefik
   alone admits the list, and the sync passes. On a hardened server a
   missing set is still an error.
+- **A restore to a moment works after the backup destination or prefix
+  changed on a later timeline.** A restore to a moment starts a new
+  timeline, and PostgreSQL archives that timeline's history file once,
+  when it promotes. An instance that then moved to another destination or
+  prefix took its base copies there on that timeline, and a restore from
+  one asked for the timeline by number, whose history file only the old
+  archive had: the recovery stopped with "recovery target timeline 2 does
+  not exist", the previous database came back and the job failed. A
+  restore from a base copy on the timeline it restores to now names it
+  `current` and needs no history file; a later timeline is still named by
+  number, and its history is in the same archive, where the panel
+  recorded the restore that started it. The platform's way back from a
+  failed release of its manager restores through the same `pitr.sh`.
 
 ### Documentation
 
