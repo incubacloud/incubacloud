@@ -201,7 +201,7 @@ class TestFullSetupWithADirectPort(_DirectSetupCase):
     def test_a_host_never_hardened_clears_the_firewall_only_if_it_has_one(self):
         """Its ruleset may not be there (nor ``nft``, on a minimal Debian 13
         image), and then ``direct_allowlist.sh clear`` could only fail; one
-        set up by hand with the direct set (Cloud1) must lose its rules."""
+        set up by hand with the direct set must lose its rules."""
         self.host.write({"direct_port": 0, "direct_port_shipped": 9443})
         executor = self._executor(FullSetupExecutor, "full_setup")
         self._before(executor)
