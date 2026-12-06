@@ -6,6 +6,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.244] — unreleased
+
+### Added
+
+- **A managed destination hears that its keys were refused.** A delete
+  whose purge the storage refused for its keys (exit 21) queues
+  `apply_backup_credentials` as before, and now also calls
+  `cloud.backup.backend._on_managed_keys_refused()` on a destination with
+  `managed_reservation_id`. Core does nothing there; the module that
+  manages the destination may hold keys issued again that the panel has
+  not collected yet, and collects them at once instead of at its next
+  scheduled run. A hook that fails is written to the server log and the
+  keys job still goes.
+
 ## [1.0.243] — unreleased
 
 The panel measures what each instance stores. Nothing shows it yet: the

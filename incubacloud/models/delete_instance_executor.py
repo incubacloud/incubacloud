@@ -617,6 +617,11 @@ class DeleteInstanceExecutor(HostBuildLockMixin, AbstractSSHExecutor):
         files than recorded, but the log does not send the user to delete
         again: asking again would fail the same way.
 
+        A destination another module manages (``managed_reservation_id``)
+        is told too (``cloud.backup.backend._on_managed_keys_refused``):
+        that module may hold keys issued again that the panel has not
+        collected yet, and the job would send the refused ones.
+
         Called from :meth:`on_failure` only, on its durable cursor.
 
         :param inst: the ``cloud.instance`` the delete failed on
@@ -624,6 +629,15 @@ class DeleteInstanceExecutor(HostBuildLockMixin, AbstractSSHExecutor):
         backend = inst.effective_backup_backend
         if not backend or backend.sudo().backend_type == "sftp":
             return
+        if backend.sudo().managed_reservation_id:
+            try:
+                with self.env.cr.savepoint():
+                    backend.sudo()._on_managed_keys_refused()
+            except Exception:  # noqa: BLE001 — the job below still goes
+                _logger.warning(
+                    "delete of %s: the managing module was not told of the "
+                    "refused keys", inst.name, exc_info=True,
+                )
         try:
             panel_keys_refused = inst._backup_keys_applied()
         except Exception:  # noqa: BLE001 — only the wording depends on it
