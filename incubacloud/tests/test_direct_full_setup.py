@@ -198,20 +198,42 @@ class TestFullSetupWithADirectPort(_DirectSetupCase):
             commands["Remove the direct list for Traefik"],
         )
 
-    def test_a_host_never_hardened_has_no_firewall_to_clear(self):
-        """Its ruleset is not there (nor ``nft``, on a minimal Debian 13
-        image): ``direct_allowlist.sh clear`` could only fail, and the
-        setup warned of firewall rules it could not remove."""
+    def test_a_host_never_hardened_clears_the_firewall_only_if_it_has_one(self):
+        """Its ruleset may not be there (nor ``nft``, on a minimal Debian 13
+        image), and then ``direct_allowlist.sh clear`` could only fail; one
+        set up by hand with the direct set (Cloud1) must lose its rules."""
         self.host.write({"direct_port": 0, "direct_port_shipped": 9443})
         executor = self._executor(FullSetupExecutor, "full_setup")
         self._before(executor)
         commands = dict(c[:2] for c in executor.get_commands())
-        self.assertNotIn("Clear the direct path", commands)
-        self.assertNotIn("direct_allowlist.sh", " ".join(commands.values()))
+        self.assertIn(
+            "direct_allowlist.sh clear-if-present 9443",
+            commands["Clear the direct path"],
+        )
+        self.assertNotIn(
+            "direct_allowlist.sh clear 9443", commands["Clear the direct path"],
+        )
         self.assertIn(
             "rm -f ~/traefik/dynamic/direct.yml",
             commands["Remove the direct list for Traefik"],
         )
+
+    def test_a_hardened_host_still_runs_clear(self):
+        """A missing set on a hardened host is an error, not a skip."""
+        self.host.write({
+            "direct_port": 0, "direct_port_shipped": 9443, "hardened": True,
+        })
+        executor = self._executor(FullSetupExecutor, "full_setup")
+        self._before(executor)
+        commands = dict(c[:2] for c in executor.get_commands())
+        self.assertNotIn("clear-if-present", commands["Clear the direct path"])
+
+    def test_without_a_shipped_port_there_is_nothing_to_clear(self):
+        self.host.write({"direct_port": 0, "direct_port_shipped": 0})
+        executor = self._executor(FullSetupExecutor, "full_setup")
+        self._before(executor)
+        commands = dict(c[:2] for c in executor.get_commands())
+        self.assertNotIn("Clear the direct path", commands)
 
 
 class TestAComposeFileThatCannotPublishThePort(_DirectSetupCase):
