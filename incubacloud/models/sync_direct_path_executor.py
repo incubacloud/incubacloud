@@ -7,6 +7,11 @@ Both are written here and both are read back; a job that cannot confirm
 them fails, and nothing is recorded. The proxy is never restarted: its
 file provider reloads the document on its own.
 
+A hardened host gets ``direct_allowlist.sh set``, which creates the set
+and its rules when they are missing: a host hardened before its first
+Full Setup published the direct port (Prepare server runs both at once)
+has a firewall of ours without them, and this job is what adds them.
+
 A host that was never hardened usually has no firewall of ours: no
 ruleset for the set to live in and, on a minimal image, no ``nft``.
 ``direct_allowlist.sh set-if-present`` leaves such a firewall alone and
@@ -100,8 +105,9 @@ class SyncDirectPathExecutor(AbstractSSHExecutor):
     def get_commands(self):
         """Install the document, apply the list, read it back, probe.
 
-        The list goes to the firewall wherever the firewall has the set;
-        ``parse_results`` decides whether a host may lack it.
+        On a hardened host the list goes to the firewall, set and rules
+        created when missing; on any other, only where the firewall has
+        the set.
         """
         host = self._host()
         port = str(host.direct_port_shipped)
@@ -115,7 +121,8 @@ class SyncDirectPathExecutor(AbstractSSHExecutor):
         commands.append((
             _APPLY,
             self.run_script(
-                "direct_allowlist.sh", ["set-if-present", port, *self._peers],
+                "direct_allowlist.sh",
+                ["set" if host.hardened else "set-if-present", port, *self._peers],
             ),
             {"stop_on_failure": True},
         ))
@@ -145,8 +152,11 @@ class SyncDirectPathExecutor(AbstractSSHExecutor):
     def parse_results(self, results):
         """Fail unless the host holds exactly what was sent.
 
-        A firewall without the set is accepted only on a host never
-        hardened; one with it must hold the list sent, hardened or not.
+        A firewall left alone for lacking the set (``set-if-present``,
+        sent only to a host never hardened) holds no list to compare; any
+        other must hold the list sent, hardened or not. The hardened flag
+        is not read again here: a hardening that finished while this job
+        ran does not turn the skip it was sent into an error.
         """
         errors = super().parse_results(results)
         read_back = (results.get(_READ_BACK, {}).get("stdout") or "").strip()
@@ -161,13 +171,7 @@ class SyncDirectPathExecutor(AbstractSSHExecutor):
             )
         except ValueError:
             same = False
-        if self._firewall_skipped(results):
-            if self._host().hardened:
-                errors.append(
-                    "The firewall of this hardened host has no direct set, so "
-                    "nftables holds no direct list: harden the host again."
-                )
-        elif not same:
+        if not same and not self._firewall_skipped(results):
             errors.append(
                 "The direct list nftables holds is not the one this job sent."
             )

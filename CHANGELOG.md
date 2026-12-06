@@ -269,12 +269,28 @@ longer written to a server: `backup.env` refuses it with a message.
   that entered the list afterwards, such as a new server's, was admitted
   by Traefik and dropped by `nftables`, its metrics never arrived, and
   the sync said done. The sync now runs `direct_allowlist.sh
-  set-if-present` on every server: where the firewall has the set it
-  gets the list and the sync checks it, failing when it is not the one
-  sent; where there is no set, no ruleset or no `nft`, as on a minimal
-  Debian 13 image, the firewall is left alone, the job log says Traefik
-  alone admits the list, and the sync passes. On a hardened server a
-  missing set is still an error.
+  set-if-present` on a server not marked as hardened: where the firewall
+  has the set it gets the list and the sync checks it, failing when it is
+  not the one sent; where there is no set, no ruleset or no `nft`, as on
+  a minimal Debian 13 image, the firewall is left alone, the job log says
+  Traefik alone admits the list, and the sync passes. A hardened server
+  still gets `set`, which adds the set and its rules when they are
+  missing: Prepare server hardens a server before its Full Setup
+  publishes the direct port, so the hardening writes no set there and
+  the first sync is what adds it.
+- **A restore to a moment works after the backup destination or prefix
+  changed on a later timeline.** A restore to a moment starts a new
+  timeline, and PostgreSQL archives that timeline's history file once,
+  when it promotes. An instance that then moved to another destination or
+  prefix took its base copies there on that timeline, and a restore from
+  one asked for the timeline by number, whose history file only the old
+  archive had: the recovery stopped with "recovery target timeline 2 does
+  not exist", the previous database came back and the job failed. A
+  restore from a base copy on the timeline it restores to now names it
+  `current` and needs no history file; a later timeline is still named by
+  number, and its history is in the same archive, where the panel
+  recorded the restore that started it. The platform's way back from a
+  failed release of its manager restores through the same `pitr.sh`.
 
 ### Documentation
 

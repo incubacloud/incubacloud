@@ -930,6 +930,22 @@ EOF
             rmdir "$new"' -e "IC_STAMP=$stamp"
         say "restored copy in place; the previous data is kept until it comes up"
         state=recovering
+        # The timeline the base copy was taken on is named ``current``,
+        # not by its number: PostgreSQL wants the history file of a
+        # timeline named by number (other than 1) from the archive, and
+        # an archive begun on a timeline it did not start (another
+        # destination or prefix after a restore) does not have it, since
+        # the database archives that file once, when it promotes. The
+        # restore then stopped at once: "recovery target timeline 2 does
+        # not exist" (QA, 6-dec-2026). ``current`` is the copy's own
+        # timeline, read from its control file. Another timeline is one a
+        # restore started after the copy, which the panel only follows
+        # when it recorded it on this archive, where its history went.
+        recovery_timeline="$timeline"
+        if [[ "${backup:5:8}" =~ ^[0-9A-F]{8}$ ]] \
+                && [ "$((16#${backup:5:8}))" -eq "$timeline" ]; then
+            recovery_timeline=current
+        fi
         # Recovery settings for this start only; reset once promoted.
         # shellcheck disable=SC2016  # expanded in the container
         in_db '
@@ -943,7 +959,7 @@ EOF
             } >> "$D/postgresql.auto.conf"
             touch "$D/recovery.signal"
             chown postgres:postgres "$D/postgresql.auto.conf" "$D/recovery.signal"' \
-            -e "IC_TARGET=$target" -e "IC_TIMELINE=$timeline"
+            -e "IC_TARGET=$target" -e "IC_TIMELINE=$recovery_timeline"
         # A database of its own for the recovery, with the credentials
         # wal-fetch needs; the db service never holds them. Odoo is
         # stopped, so nothing of the instance's runs SQL meanwhile. Here
