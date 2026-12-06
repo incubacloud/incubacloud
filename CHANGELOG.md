@@ -38,6 +38,11 @@ saved from it still reads their backups; only the ones created afterwards
 have one of their own. A backup configuration without a passphrase is no
 longer written to a server: `backup.env` refuses it with a message.
 
+A job type that a release retires while jobs still point at it is archived
+instead of deleted (`cloud.job.type.active`): the delete that ends a module
+update used to hit the foreign key of `cloud.job.job_type_id` and abort the
+update half way. Types without jobs are deleted as before.
+
 ### Security
 
 - **What an alert found is the panel's to write.** Below the superuser an

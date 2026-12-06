@@ -18,6 +18,12 @@ class CloudJobType(models.Model):
         string="Name",
         translate=True,
     )
+    # A type that a release retires while jobs still point at it is
+    # archived, not deleted (``unlink``): the type stays readable from
+    # its jobs and no search offers it any more.
+    active = fields.Boolean(
+        default=True,
+    )
     code = fields.Char(
         string="Code",
         required=True,
@@ -106,3 +112,29 @@ class CloudJobType(models.Model):
             " is dismissed; nothing behind it starts meanwhile."
         ),
     )
+
+    def unlink(self):
+        """Delete the types without jobs; archive the ones that have them.
+
+        ``cloud.job.job_type_id`` is a required many2one, so the database
+        refuses to delete a type while any job points at it. The end of a
+        module update deletes the types its data no longer declares
+        (``ir.model.data._process_end`` calls ``unlink``), and that
+        refusal aborts the whole update. A retired type with history is
+        archived instead: it stays as the jobs' type, no search finds it,
+        and the next update tries again. ``noupdate`` is not the answer:
+        it would freeze the queue settings of every type.
+        """
+        if not self:
+            return True
+        self.env.flush_all()
+        self.env.cr.execute(
+            "SELECT DISTINCT job_type_id FROM cloud_job"
+            " WHERE job_type_id IN %s",
+            (tuple(self.ids),),
+        )
+        used = {row[0] for row in self.env.cr.fetchall()}
+        keep = self.filtered(lambda t: t.id in used)
+        if keep:
+            keep.write({"active": False})
+        return super(CloudJobType, self - keep).unlink()
