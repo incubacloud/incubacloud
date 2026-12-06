@@ -14,6 +14,7 @@
             <field name="apply_to">host</field>
             <field name="description">Probes the host to check its status and availability.</field>
 
+            <field name="active" eval="True"/>
         </record>
 
         <record id="host_metrics" model="cloud.job.type">
@@ -22,6 +23,7 @@
             <field name="apply_to">host</field>
             <field name="description">Collects CPU cores, total RAM and disk health from the host.</field>
             <field name="priority_tier">low</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="deploy_instance" model="cloud.job.type">
@@ -31,6 +33,7 @@
             <field name="description">Deploys a doodba instance via copier on the target host.</field>
             <field name="queue_collapse">True</field>
             <field name="failure_holds_queue">True</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="full_setup" model="cloud.job.type">
@@ -38,6 +41,7 @@
             <field name="code">full_setup</field>
             <field name="apply_to">host</field>
             <field name="description">Full host setup: checks OS/disk, installs all tools, deploys Traefik.</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="push_trusted_proxies" model="cloud.job.type">
@@ -57,6 +61,7 @@
                  this notice the operator reads the resulting
                  "connection interrupted" as a broken action. -->
             <field name="action_confirm">Traefik will restart on this host. The panel and every instance it serves will be unreachable for a few seconds, and this page may report a lost connection while it comes back.</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="sync_direct_path" model="cloud.job.type">
@@ -74,6 +79,7 @@
             <!-- The list and the probes are read when the job runs, so a
                  waiting one covers every change queued behind it. -->
             <field name="queue_collapse">True</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="push_edge_guard" model="cloud.job.type">
@@ -89,6 +95,7 @@
                  one covers every request queued behind it. A failure
                  must not hold the host's queue (the default). -->
             <field name="queue_collapse">True</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="start_instance" model="cloud.job.type">
@@ -97,6 +104,7 @@
             <field name="apply_to">instance</field>
             <field name="description">Starts a stopped doodba instance (docker compose up -d).</field>
             <field name="queue_collapse">True</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="stop_instance" model="cloud.job.type">
@@ -105,6 +113,7 @@
             <field name="apply_to">instance</field>
             <field name="description">Stops a running doodba instance (docker compose stop).</field>
             <field name="queue_collapse">True</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="restart_instance" model="cloud.job.type">
@@ -113,6 +122,7 @@
             <field name="apply_to">instance</field>
             <field name="description">Restarts a doodba instance (docker compose restart).</field>
             <field name="queue_collapse">True</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="apply_backup_credentials" model="cloud.job.type">
@@ -125,6 +135,7 @@
                  listed. A failure here must not stop the instance's
                  deploys; its alert says what failed. -->
             <field name="failure_holds_queue">False</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="rebuild_instance" model="cloud.job.type">
@@ -134,6 +145,7 @@
             <field name="description">Rebuilds the Odoo Docker image without cache (docker compose build --pull --no-cache odoo).</field>
             <field name="queue_collapse">True</field>
             <field name="failure_holds_queue">True</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="delete_project" model="cloud.job.type">
@@ -141,6 +153,7 @@
             <field name="code">delete_project</field>
             <field name="apply_to">host</field>
             <field name="description">Removes the project directory from the host after verifying no containers remain under it.</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="delete_instance" model="cloud.job.type">
@@ -150,6 +163,7 @@
             <field name="description">Stops and removes a doodba instance from the host.</field>
             <field name="queue_exclusive">True</field>
             <field name="failure_holds_queue">True</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="purge_archived_backups" model="cloud.job.type">
@@ -157,6 +171,7 @@
             <field name="code">purge_archived_backups</field>
             <field name="apply_to">instance</field>
             <field name="description">Empties an archived instance's backup prefix from a throwaway container, then removes the record. Nothing is redeployed.</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="restore_instance" model="cloud.job.type">
@@ -166,6 +181,7 @@
             <field name="description">Restores a doodba instance database from a .zip backup file.</field>
             <field name="queue_exclusive">True</field>
             <field name="failure_holds_queue">True</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="grant_restore_upload_key" model="cloud.job.type">
@@ -173,6 +189,7 @@
             <field name="code">grant_restore_upload_key</field>
             <field name="apply_to">instance</field>
             <field name="description">Installs a one-use SSH key on the host, restricted to writing one directory, so a backup archive can be uploaded without anybody being given access to the machine.</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="verify_restore_upload" model="cloud.job.type">
@@ -180,6 +197,7 @@
             <field name="code">verify_restore_upload</field>
             <field name="apply_to">instance</field>
             <field name="description">Reports the name, size and SHA-256 of what arrived through an upload key, computed on the host, so it can be confirmed before it is restored.</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="watch_restore_uploads" model="cloud.job.type">
@@ -189,6 +207,7 @@
             <field name="description">Measures what the open upload doors of a host hold and the disk free, and closes a door past its limit, or every door once the disk of the instances is down to its reserve.</field>
             <field name="priority_tier">low</field>
             <field name="queue_collapse">True</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="revoke_restore_upload_key" model="cloud.job.type">
@@ -196,6 +215,7 @@
             <field name="code">revoke_restore_upload_key</field>
             <field name="apply_to">instance</field>
             <field name="description">Removes a one-use upload key from the host, and its directory unless a restore is about to read it.</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="move_cutover" model="cloud.job.type">
@@ -204,6 +224,7 @@
             <field name="apply_to">instance</field>
             <field name="description">Verifies the destination instance is healthy and cuts the instance over to the new host (flips host_id, re-points DNS).</field>
             <field name="failure_holds_queue">True</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="move_cleanup_source" model="cloud.job.type">
@@ -218,6 +239,7 @@
                  must not stop its backups and jobs. Its alert stays,
                  and so does the retry. -->
             <field name="failure_holds_queue">False</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="move_quiet_check" model="cloud.job.type">
@@ -225,6 +247,7 @@
             <field name="code">move_quiet_check</field>
             <field name="apply_to">instance</field>
             <field name="description">Checks, right before a move stops the instance on its source, that nothing is running on it; when something is, the move is postponed and the source keeps serving.</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="move_fingerprint" model="cloud.job.type">
@@ -232,6 +255,7 @@
             <field name="code">move_fingerprint</field>
             <field name="apply_to">instance</field>
             <field name="description">Counts the rows of a few tables and the filestore's files on the source of a move, once Odoo is stopped, so the restore on the destination can check it received the same.</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="move_freeze_source" model="cloud.job.type">
@@ -239,6 +263,7 @@
             <field name="code">move_freeze_source</field>
             <field name="apply_to">instance</field>
             <field name="description">Stops the old host copy after a successful move and keeps it, data included, for a while before it is removed.</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="move_rollback_cleanup" model="cloud.job.type">
@@ -247,6 +272,7 @@
             <field name="apply_to">instance</field>
             <field name="description">Cleans up the half-built destination after a rolled-back move (docker compose down -v + rm -rf, non-fatal).</field>
             <field name="failure_holds_queue">True</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="export_instance" model="cloud.job.type">
@@ -255,6 +281,7 @@
             <field name="apply_to">instance</field>
             <field name="description">Packages the instance's Doodba project as a development copy — configuration, repositories and dependencies, without env files, keys, tokens or logs — and makes it available for download.</field>
             <field name="queue_collapse">True</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="setup_whitelist" model="cloud.job.type">
@@ -262,6 +289,7 @@
             <field name="code">setup_whitelist</field>
             <field name="apply_to">host</field>
             <field name="description">Creates or updates ~/globalwhitelist/docker-compose.yaml and brings whitelist proxy services up.</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="install_observability" model="cloud.job.type">
@@ -283,6 +311,7 @@
                  what the cron queues. -->
             <field name="show_as_action">False</field>
             <field name="queue_collapse">True</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="deploy_metrics_central" model="cloud.job.type">
@@ -290,6 +319,7 @@
             <field name="code">deploy_metrics_central</field>
             <field name="apply_to">host</field>
             <field name="description">Deploys the central metrics stack on the target host: VictoriaMetrics, vmauth and Loki, the store of the hosts' security logs. Run it again against another host to move it.</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="sync_metrics_accounts" model="cloud.job.type">
@@ -304,6 +334,7 @@
             <field name="show_as_action">False</field>
             <field name="description">Rewrites the gateway's access-control list on an already-deployed central. Granting an account is a sub-second reload of the proxy — it never touches the compose file, so it cannot recreate VictoriaMetrics or Loki.</field>
             <field name="queue_collapse">True</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="host_hardening" model="cloud.job.type">
@@ -311,6 +342,7 @@
             <field name="code">host_hardening</field>
             <field name="apply_to">host</field>
             <field name="description">Applies the in-host security recipe (non-root operator user, hardened sshd on a rotated port, nftables allowlist, fail2ban, sysctl, unattended-upgrades, docker daemon, journald, auditd) and disables root SSH only after proving the new login works.</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="host_reboot_check" model="cloud.job.type">
@@ -319,6 +351,7 @@
             <field name="apply_to">host</field>
             <field name="description">Reads whether the server waits for a restart to install its updates, and queues the restart inside the server's window when nothing of the panel runs there.</field>
             <field name="priority_tier">low</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="host_reboot" model="cloud.job.type">
@@ -328,6 +361,7 @@
             <field name="description">Restarts the server to install its updates, once nothing of the panel runs there, and waits until it is back. The jobs of the server and of its instances wait for it.</field>
             <field name="priority_tier">low</field>
             <field name="queue_exclusive">True</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="delete_host" model="cloud.job.type">
@@ -335,6 +369,7 @@
             <field name="code">delete_host</field>
             <field name="apply_to">host</field>
             <field name="description">Stops Traefik, removes the traefik directory and archives the host record.</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="docker_prune" model="cloud.job.type">
@@ -343,6 +378,7 @@
             <field name="apply_to">host</field>
             <field name="description">Reclaims disk space by removing unused Docker containers, images, networks and build cache (docker system prune -af).</field>
             <field name="priority_tier">low</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="discard_handoff" model="cloud.job.type">
@@ -350,6 +386,7 @@
             <field name="code">discard_handoff</field>
             <field name="apply_to">host</field>
             <field name="description">Removes from the host the backup a download handed over for a restore that will no longer run.</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="backup_list" model="cloud.job.type">
@@ -358,6 +395,7 @@
             <field name="apply_to">instance</field>
             <field name="description">Lists available backups via duplicity collection-status.</field>
             <field name="queue_collapse">True</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="backup_create" model="cloud.job.type">
@@ -366,6 +404,7 @@
             <field name="apply_to">instance</field>
             <field name="description">Creates a manual backup (duplicity for production, click-odoo-backupdb for others).</field>
             <field name="queue_collapse">True</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="backup_download" model="cloud.job.type">
@@ -373,6 +412,7 @@
             <field name="code">backup_download</field>
             <field name="apply_to">instance</field>
             <field name="description">Downloads a specific backup from duplicity as a ZIP file.</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="backup_download_neutralized" model="cloud.job.type">
@@ -380,6 +420,7 @@
             <field name="code">backup_download_neutralized</field>
             <field name="apply_to">instance</field>
             <field name="description">Downloads a neutralized copy of a backup (crons off, mail servers archived, credentials scrubbed, database.is_neutralized=true). Safe for testing/troubleshooting.</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="backup_restore" model="cloud.job.type">
@@ -389,6 +430,7 @@
             <field name="description">Restores a production instance from a duplicity backup (destructive operation).</field>
             <field name="queue_exclusive">True</field>
             <field name="failure_holds_queue">True</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="instance_health" model="cloud.job.type">
@@ -397,6 +439,7 @@
             <field name="apply_to">instance</field>
             <field name="description">Checks container state, HTTP health, CPU/memory peaks and error log count for a deployed instance.</field>
             <field name="priority_tier">low</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="relay_test_mail" model="cloud.job.type">
@@ -414,6 +457,7 @@
                  stop a production's backups and deploys; its alert says
                  what failed. -->
             <field name="failure_holds_queue">False</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="read_last_login" model="cloud.job.type">
@@ -422,6 +466,7 @@
             <field name="apply_to">instance</field>
             <field name="description">Reads the most recent login from a staging instance's own database, so the staging autopurge can tell a used environment from a forgotten one. Takes no action and changes nothing inside the instance.</field>
             <field name="priority_tier">low</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="capture_secret_key" model="cloud.job.type">
@@ -430,6 +475,7 @@
             <field name="apply_to">instance</field>
             <field name="description">Reads the encryption key an instance holds on its host, so the panel keeps a copy and a move or a new host never loses it. Changes nothing on the host.</field>
             <field name="priority_tier">low</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="measure_storage" model="cloud.job.type">
@@ -438,6 +484,7 @@
             <field name="apply_to">instance</field>
             <field name="description">Reads the size of an instance's database and filestore, its largest tables and its installed modules with the repository each comes from, for the Storage card. Changes nothing in the instance.</field>
             <field name="priority_tier">low</field>
+            <field name="active" eval="True"/>
         </record>
 
         <record id="check_admin_password" model="cloud.job.type">
@@ -447,6 +494,7 @@
             <field name="description">Checks whether a running instance's Odoo admin user still has Odoo's default password and, only then, gives it a random one that is not kept anywhere and restarts Odoo. A password somebody set is left as it is.</field>
             <field name="priority_tier">low</field>
             <field name="queue_collapse">True</field>
+            <field name="active" eval="True"/>
         </record>
 
     </data>
