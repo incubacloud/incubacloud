@@ -88,7 +88,7 @@ class TestTheSyncJob(_SyncJobCase):
         )
         commands = {c[0]: c[1] for c in executor.get_commands()}
         apply_ = commands["Apply the direct list in the firewall"]
-        self.assertIn("direct_allowlist.sh set-if-present 9443 ", apply_)
+        self.assertIn("direct_allowlist.sh set 9443 ", apply_)
         self.assertIn("46.4.0.70/32", apply_)
         self.assertIn(
             "direct_probe.sh direct.metrics.example.test 46.4.0.70 9443 "
@@ -230,15 +230,52 @@ _SKIPPED = "IC_DIRECT_SKIPPED no ic_direct_v4 set on this host"
 
 
 class TestAHardenedHostWithoutTheSet(_SyncJobCase):
-    """The hardening always writes the set: a hardened host without it
-    has lost its firewall's direct rules, and the job says so."""
+    """A hardened host gets ``set``, which adds a missing set and its rules.
 
-    def test_a_skipped_firewall_fails_the_job(self):
+    Prepare server runs the hardening and the Full Setup at once; the
+    hardening writes the set only when the host already publishes a
+    direct port, which the Full Setup records when it ends. Such a host
+    is hardened without the set, and its first sync must add it: with
+    ``set-if-present`` the job skipped the firewall and failed, and the
+    host stayed without the direct list in nftables (QA of candidate X,
+    the metrics central's walk, 6-dic-2026).
+    """
+
+    def test_the_script_is_asked_to_set_not_to_skip(self):
+        executor, _transport = self._executor()
+        apply_ = {c[0]: c[1] for c in executor.get_commands()}[
+            "Apply the direct list in the firewall"
+        ]
+        self.assertIn("direct_allowlist.sh set 9443 ", apply_)
+        self.assertNotIn("set-if-present", apply_)
+
+    def test_the_list_the_script_created_is_good_and_recorded(self):
         executor, _transport = self._executor()
         results = self._results(executor)
-        results["Apply the direct list in the firewall"]["stdout"] = _SKIPPED
-        errors = executor.parse_results(results)
+        self.assertEqual(executor.parse_results(results), [])
+        with patch.object(SyncDirectPathExecutor, "_sys", autospec=True) as sys_:
+            asyncio.run(executor.on_success(results))
+        self.assertEqual(self.host.direct_allowlist_shipped.split(), executor._peers)
+        said = " ".join(c.args[1] for c in sys_.call_args_list)
+        self.assertNotIn("Traefik alone", said)
+
+    def test_a_list_that_is_not_the_one_sent_still_fails(self):
+        executor, _transport = self._executor()
+        errors = executor.parse_results(self._results(executor, allow="10.0.0.0/8"))
         self.assertTrue([e for e in errors if "nftables" in e])
+
+    def test_a_hardening_that_ends_during_the_run_does_not_fail_it(self):
+        """The skip answers the ``set-if-present`` the job was sent."""
+        self.host.hardened = False
+        executor, _transport = self._executor()
+        apply_ = {c[0]: c[1] for c in executor.get_commands()}[
+            "Apply the direct list in the firewall"
+        ]
+        self.assertIn("direct_allowlist.sh set-if-present 9443 ", apply_)
+        self.host.hardened = True
+        results = self._results(executor)
+        results["Apply the direct list in the firewall"]["stdout"] = _SKIPPED
+        self.assertEqual(executor.parse_results(results), [])
 
 
 class TestAHostThatWasNeverHardened(_SyncJobCase):
