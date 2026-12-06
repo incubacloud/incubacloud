@@ -1,5 +1,5 @@
 ---
-translates: 62952f8bc35a
+translates: 3201f9c89e38
 ---
 # Restaurar una copia de seguridad { #restore-a-backup }
 
@@ -202,8 +202,7 @@ Para la restauración en el sitio:
     restauró sin su clave de cifrado. La frase de paso con la que se hicieron
     es la línea `PASSPHRASE` del `.docker/backup.env` que tenía el servidor:
     un administrador del panel la vuelve a escribir en la instancia desde el
-    shell de Odoo. En IncubaCloud SaaS un tenant no tiene shell: escríbanos y
-    lo hacemos nosotros.
+    shell de Odoo.
 
 ??? note "La restauración de un archivo de otro sitio falla al cargarlo"
     Compruebe primero la estructura del archivo: `dump.sql`, en SQL plano, en

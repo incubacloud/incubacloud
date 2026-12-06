@@ -1,5 +1,5 @@
 ---
-translates: 2102f54e063b
+translates: 0a56af60967f
 ---
 # Copias de seguridad { #backups }
 
@@ -292,12 +292,11 @@ recuperarla.
   explica esta sección.
 
 !!! info "IncubaCloud SaaS"
-    Las copias que hacemos de su panel contienen su base de datos, y la
-    plataforma guarda su clave de cifrado: restaurar su panel recupera las
-    frases de paso de sus instancias. En un plan sin copias del panel (Free),
-    el `.docker/backup.env` de la instancia solo hace falta si pierde a la vez
-    el panel y el servidor: mientras el panel exista, vuelve a desplegar y
-    restaura por usted.
+    Las copias de cada instancia se cifran con una frase de paso propia que
+    genera el panel. Para obtener una copia que pueda abrir en cualquier
+    sitio, use **Descargar** en la instancia: el panel la descifra por usted.
+    La frase de paso está también en `.docker/backup.env`, en el servidor de
+    la instancia.
 
 ## Qué vive dónde { #what-lives-where }
 
