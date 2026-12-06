@@ -6242,11 +6242,15 @@ class CloudInstance(models.Model):
                         # the one read before, not the record's.
                         target=target.name or "?",
                     )
+                # Keyed by the target it names: a rollback cleanup that
+                # ends well on that host closes it
+                # (``MoveRollbackCleanupExecutor.on_success``).
                 Alert.raise_alert(
                     "move_rollback_failed",
                     message,
                     host=origin or None,
                     instance=inst,
+                    key=f"target:{target.id}" if target else None,
                 )
                 continue
             # A chain that died on a failed step failed; one that ended

@@ -130,8 +130,8 @@ class CloudInstanceFrozenCopy(models.Model):
         host that is archived, out of service or no longer compatible is
         forgotten, with a note in the audit trail. One whose cleanup
         stopped on a Docker project another directory's containers share
-        is left while that alert is active: queued again every pass, it
-        would only stop the same way. It goes again once the alert is
+        is left while that alert is active, when its host can still be
+        reached: queued again every pass, it would only stop the same way. It goes again once the alert is
         resolved or dismissed, or by hand.
 
         :return: how many cleanups were queued
@@ -146,19 +146,23 @@ class CloudInstanceFrozenCopy(models.Model):
         Alert = self.env["cloud.alert"].sudo()
         for inst in due:
             host = inst.move_frozen_source_host_id
-            if Alert.search_count([
-                ("code", "=", SHARED_PROJECT_ALERT_CODE),
-                ("instance_id", "=", inst.id),
-                ("host_id", "=", host.id),
-                ("state", "=", "active"),
-            ], limit=1):
-                continue
             try:
                 with self.env.cr.savepoint():
                     if not inst._frozen_copy_reachable():
+                        # Before the alert: no cleanup will ever run on
+                        # this host, so the alert's reason to wait is
+                        # moot, and the copy is forgotten as it is
+                        # anywhere else.
                         inst._forget_frozen_copy(
                             f"host {host.name} is retired or cannot be reached",
                         )
+                        continue
+                    if Alert.search_count([
+                        ("code", "=", SHARED_PROJECT_ALERT_CODE),
+                        ("instance_id", "=", inst.id),
+                        ("host_id", "=", host.id),
+                        ("state", "=", "active"),
+                    ], limit=1):
                         continue
                     if inst._enqueue_frozen_cleanup("its time was up"):
                         queued += 1

@@ -10,8 +10,9 @@
 # A ``down`` of the whole stack also removes the volumes of its compose
 # project that the compose no longer declares (``remove_leftover_volumes``).
 # In a directory whose compose cannot be read it removes what compose
-# started from there by its labels, and nothing when nothing was
-# (``down_without_compose``). ``check-project`` runs only the check that
+# started from there by its labels, and the volumes and networks of its
+# project, which its .env names when no container is left; nothing when
+# there is neither (``down_without_compose``). ``check-project`` runs only the check that
 # goes before a whole ``down`` (``refuse_shared_project``), so a teardown
 # can stop on it before it removes anything else.
 #
@@ -356,40 +357,79 @@ remove_project_networks() {
     done
 }
 
+# Print the compose project name the directory's ``.env`` sets
+# (``COMPOSE_PROJECT_NAME``, the last line that sets it, as compose reads
+# it; the deploy appends it), without quotes. Nothing when there is no
+# ``.env``, it sets none, or the name is not one compose accepts (lowercase
+# letters, digits, ``-`` and ``_``): a name that cannot be told is never
+# guessed from the folder's, whose volumes may be another instance's.
+env_project_name() {
+    local name
+    [ -r .env ] || return 0
+    name="$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' .env | tail -n1 \
+        | tr -d "\"' \r")" || return 0
+    if [[ "$name" =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
+        printf '%s\n' "$name"
+    fi
+}
+
+# Print the compose projects a down without a readable compose would
+# take, one per line: those of the containers started from this
+# directory, given as ``id|project`` lines, and the one its ``.env``
+# names, which is the only one left to find when there are no containers
+# (a stack whose containers are gone leaves its volumes, with the
+# project's label). Nothing when there is none.
+# Usage: unreadable_compose_projects <listed>
+unreadable_compose_projects() {
+    local listed="$1"
+    {
+        [ -z "$listed" ] || cut -d'|' -f2 <<<"$listed"
+        env_project_name
+    } | awk NF | sort -u
+}
+
 # The ``down`` of the whole stack in a directory whose compose cannot be
 # read: copier stopped halfway through writing it (a deploy that failed
 # there, a move cancelled while it wrote the destination), or it is
 # gone. ``docker compose down`` cannot run there ("no configuration file
 # provided"), and the delete or the move's cleanup that needed it never
 # ended. What compose started from this directory is found by its
-# working-directory label instead: with nothing, there is nothing to take
-# down, as the deploy takes it (``deploy.sh teardown-previous``);
+# working-directory label instead; the projects are those of those
+# containers and the one the directory's ``.env`` names
+# (``unreadable_compose_projects``). With neither, there is nothing to
+# take down, as the deploy takes it (``deploy.sh teardown-previous``);
 # otherwise, once no other directory shares their project
 # (``refuse_shared_project``), the containers go, with their anonymous
-# volumes, and then the volumes and networks labelled with the project.
-# Their images are left to the build-cache prune each teardown runs
-# after. Returns 1 when the containers cannot be listed, or one will not
-# go.
+# volumes, and then the volumes and networks labelled with the project:
+# with no container left, the project's volumes (the database, the
+# filestore) would stay, and a new instance of the same folder and name
+# would take them up, with another instance's data. Their images are left
+# to the build-cache prune each teardown runs after. Returns 1 when the
+# containers cannot be listed, or one will not go.
 down_without_compose() {
     local listed projects project checked=() status=0
     if ! listed="$(this_dir_containers)"; then
         ic_warn "could not read the compose in $dir, nor list the containers started from it"
         return 1
     fi
-    if [ -z "$listed" ]; then
-        ic_warn "no compose could be read in $dir and no container was started from it: nothing to shut down"
+    projects="$(unreadable_compose_projects "$listed")"
+    if [ -z "$listed" ] && [ -z "$projects" ]; then
+        ic_warn "no compose could be read in $dir, no container was started from it and its .env names no project: nothing to shut down"
         return 0
     fi
-    projects="$(cut -d'|' -f2 <<<"$listed" | awk NF | sort -u)"
     for project in $projects; do
         if refuse_shared_project "$project"; then
             checked+=("$project")
         fi
     done
-    ic_warn "could not read the compose in $dir: removing the containers started from it by their labels"
-    # Word splitting is the point: one container id per word.
-    # shellcheck disable=SC2046
-    docker rm -f -v $(cut -d'|' -f1 <<<"$listed") >/dev/null || status=$?
+    if [ -n "$listed" ]; then
+        ic_warn "could not read the compose in $dir: removing the containers started from it by their labels"
+        # Word splitting is the point: one container id per word.
+        # shellcheck disable=SC2046
+        docker rm -f -v $(cut -d'|' -f1 <<<"$listed") >/dev/null || status=$?
+    else
+        ic_warn "could not read the compose in $dir and no container was started from it: removing what compose project ${projects//$'\n'/ } left"
+    fi
     for project in "${checked[@]}"; do
         remove_leftover_volumes "$project"
         remove_project_networks "$project"
@@ -473,12 +513,13 @@ case "$op" in
         ;;
     check-project)
         # The project the down would take: the compose's, or that of the
-        # containers started from here when it cannot be read. One that
+        # containers started from here and the one its .env names when it
+        # cannot be read. One that
         # cannot be told is left to the down, which tells it the same way.
         if project="$(compose_project_name)"; then
             projects="$project"
         elif listed="$(this_dir_containers)"; then
-            projects="$(cut -d'|' -f2 <<<"$listed" | awk NF | sort -u)"
+            projects="$(unreadable_compose_projects "$listed")"
         else
             ic_warn "could not read the compose in $dir, nor list the containers started from it: the down checks again"
             projects=""

@@ -362,6 +362,70 @@ teardown() {
     [ ! -s "$DOCKER_CALLS" ]
 }
 
+@test "down without a compose to read and no container removes the volumes its .env project left" {
+    # The stack's containers are gone, its volumes (the database, the
+    # filestore) are not: a new instance of the same folder and name would
+    # take them up with the old data.
+    export STUB_NAME_FAILS=1
+    printf 'FOO=1\nCOMPOSE_PROJECT_NAME=old\nCOMPOSE_PROJECT_NAME="ic-inst"\n' \
+        > "$HOME/project/inst/.env"
+    export STUB_VOLUMES="ic-inst_db\nic-inst_filestore\n"
+    export STUB_NETWORKS="n1\n"
+    run bash "$SCRIPT" "$HOME/project/inst" down
+    [ "$status" -eq 0 ]
+    [ "$(cat "$DOCKER_CALLS")" = "$(printf '%s\n%s\n%s' \
+        'docker volume rm ic-inst_db' \
+        'docker volume rm ic-inst_filestore' \
+        'docker network rm n1')" ]
+    [ "$(cat "$VOLUME_READS")" = \
+        "docker volume ls -q --filter label=com.docker.compose.project=ic-inst" ]
+}
+
+@test "down without a compose to read and no container refuses a .env project another directory shares" {
+    export STUB_NAME_FAILS=1
+    echo "COMPOSE_PROJECT_NAME=ic-inst" > "$HOME/project/inst/.env"
+    export STUB_ELSEWHERE="c9|$HOME/project/other\n"
+    export STUB_VOLUMES="ic-inst_db\n"
+    run bash "$SCRIPT" "$HOME/project/inst" down
+    [ "$status" -eq 28 ]
+    [[ "$output" == *"also has containers of $HOME/project/other"* ]]
+    [ ! -s "$DOCKER_CALLS" ]
+    [ ! -s "$VOLUME_READS" ]
+}
+
+@test "down without a compose to read takes no project from a .env name compose would refuse" {
+    export STUB_NAME_FAILS=1
+    echo 'COMPOSE_PROJECT_NAME=Bad Name;rm' > "$HOME/project/inst/.env"
+    export STUB_VOLUMES="x_db\n"
+    run bash "$SCRIPT" "$HOME/project/inst" down
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"nothing to shut down"* ]]
+    [ ! -s "$DOCKER_CALLS" ]
+    [ ! -s "$VOLUME_READS" ]
+}
+
+@test "check-project without a compose or a container checks the project its .env names" {
+    export STUB_NAME_FAILS=1
+    echo "COMPOSE_PROJECT_NAME=ic-inst" > "$HOME/project/inst/.env"
+    export STUB_ELSEWHERE="c9|$HOME/project/other\n"
+    run bash "$SCRIPT" "$HOME/project/inst" check-project
+    [ "$status" -eq 28 ]
+    [[ "$output" == *"also has containers of $HOME/project/other"* ]]
+    [ ! -s "$DOCKER_CALLS" ]
+}
+
+@test "check-project that cannot list the containers lets the down check again" {
+    export STUB_NAME_FAILS=1
+    export STUB_LABELLED_FAILS=1
+    export STUB_ELSEWHERE="c9|$HOME/project/other\n"
+    run bash "$SCRIPT" "$HOME/project/inst" check-project
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"could not read the compose in"* ]]
+    [[ "$output" == *"the down checks again"* ]]
+    [ ! -s "$DOCKER_CALLS" ]
+    [ ! -s "$VOLUME_READS" ]
+}
+
 @test "check-project passes a project only this directory has, removing nothing" {
     export STUB_ELSEWHERE="c1|$HOME/project/inst\n"
     export STUB_VOLUMES="ic-inst_backup_cache\n"
