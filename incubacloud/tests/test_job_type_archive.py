@@ -299,4 +299,6 @@ class TestRetiredTypeJobs(TransactionCase):
                     "No executor registered for 'retired_kind_no_executor'",
                     str(caught.exception),
                 )
+                # The next state's job must not wait behind this one.
+                job.sudo().write({"state": "done"})
                 self.job_type.write({"active": True})
