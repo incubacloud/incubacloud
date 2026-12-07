@@ -29084,6 +29084,12 @@ msgstr "Mostrar menos"
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/first_steps/first_steps.xml:0
+msgid "Next step"
+msgstr "Siguiente paso"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/first_steps/first_steps.xml:0
 msgid "Guide"
 msgstr "Guía"
 

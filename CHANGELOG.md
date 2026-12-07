@@ -6,6 +6,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.245] — unreleased
+
+The first steps card says which step comes next, and a done step can show
+what it leads to.
+
+- **The next step says so.** «Next step» stands above its title, besides
+  its primary button and its `aria-current`.
+- **What a done step shows.** A layer gives a step `done_actions`, shown
+  once it is done (in the list, and under the folded line, which keeps them
+  in view), `done_help` and `done_label` for its help and its word in place
+  of «Done», and `done: true` to count it done whatever its marks say; the
+  marks keep their own dates. A done step without `done_actions` has no
+  action, in the card as for the assistant, which listed the buttons of the
+  step to do.
+- **An action can open an address.** `{code, label, screen, url}` opens it
+  in a new tab; only an `http` or `https` one.
+- **A layer can leave out an action** the card draws
+  (`FirstSteps.stepActions`), for one it knows cannot be used now.
+
 ## [1.0.243] — unreleased
 
 The panel measures what each instance stores. Nothing shows it yet: the

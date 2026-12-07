@@ -12,9 +12,9 @@ read it. Nobody else looks at the models to decide whether a step is done.
 
 A layer turns the whole thing off (``_enabled``), adds marks of its own
 (``_marks``, ``_mark``), narrows the servers that count (``_first_step_host_domain``),
-adds actions to the steps (``_steps``), hangs data for its own header on
-the card (``_header``) and hears about every mark written
-(``_on_marks_changed``).
+adds actions to the steps and says what a done step shows (``_steps``),
+hangs data for its own header on the card (``_header``) and hears about
+every mark written (``_on_marks_changed``).
 """
 import logging
 
@@ -676,13 +676,22 @@ class CloudFirstSteps(models.AbstractModel):
         Texts are translated here, once, in the context's language: the
         card gets them ready and the assistant asks for them in English.
         An action is ``{code, label, screen, route, params}`` for a page of
-        the panel, or ``{code, label, screen, client: True}`` for one a
+        the panel, ``{code, label, screen, url}`` for an address opened in
+        a new tab, or ``{code, label, screen, client: True}`` for one a
         layer's JavaScript opens (``registerFirstStepAction``). A layer adds
         actions or changes their order.
 
+        A layer may also give a step what it shows once done: ``done``
+        true counts it done whatever its marks say (what the panel
+        already provides; the marks keep their own dates),
+        ``done_label`` replaces «Done», ``done_help`` its help and
+        ``done_actions`` the actions, which a done step otherwise has
+        none of (``_compute``).
+
         :return: ``[{code, title, help, optional, marks, actions, guide_url,
-            failure_route}]``; ``marks`` are those that close the step,
-            the first of them the one tried first
+            failure_route}]``, with ``done``, ``done_label``, ``done_help``
+            and ``done_actions`` when a layer sets them; ``marks`` are those
+            that close the step, the first of them the one tried first
         :rtype: list
         """
         _ = self.env._
@@ -795,6 +804,9 @@ class CloudFirstSteps(models.AbstractModel):
     def _compute(self):
         """Reconcile the marks, then each step's state, which comes next and the counts.
 
+        A done step takes its ``done_help`` when it has one, and its
+        ``done_actions`` or no action at all.
+
         :return: ``(steps, rows, next_code)`` with every step carrying
             ``state`` (``done``, ``started``, ``todo``) and ``failed``
         """
@@ -804,7 +816,7 @@ class CloudFirstSteps(models.AbstractModel):
         deploy_done = False
         for step in steps:
             marks = [rows.get(code) for code in step["marks"]]
-            if any(row and row.achieved_at for row in marks):
+            if step.get("done") or any(row and row.achieved_at for row in marks):
                 state = "done"
             elif any(
                 self._started(code, rows.get(code)) for code in step["marks"]
@@ -819,6 +831,9 @@ class CloudFirstSteps(models.AbstractModel):
             step["failed"] = state == "started" and any(
                 row and row.failed_job_type for row in marks
             )
+            if state == "done":
+                step["help"] = step.get("done_help") or step["help"]
+                step["actions"] = list(step.get("done_actions") or [])
             if step["code"] == "deploy":
                 deploy_done = state == "done"
         for step in steps:
@@ -883,6 +898,9 @@ class CloudFirstSteps(models.AbstractModel):
                 "help": help_text,
                 "optional": step["optional"],
                 "state": step["state"],
+                "done_label": (
+                    step.get("done_label") or "" if step["state"] == "done" else ""
+                ),
                 "failed": step["failed"],
                 "actions": [
                     {k: v for k, v in action.items() if k != "screen"}
