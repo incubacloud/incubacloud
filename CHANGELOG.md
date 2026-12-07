@@ -72,6 +72,11 @@ foreign key again when the older version retires a type that jobs still use.
   collision is sorted out, and the "rollback cleanup failed" alert of a
   move closes when a later rollback cleanup of that same target ends
   well (it is now one alert per target).
+- **The failed-job alert keeps the failure's sentence whole.** Its excerpt
+  of the error, also shown in the failed-job toast, was its first line cut
+  at 100 characters, in the middle of a word and without a sign of the
+  cut. It now takes up to 200 characters, cut at the last whole word and
+  ended with "…"; the job log keeps the full error.
 
 ## [1.0.243] — unreleased
 

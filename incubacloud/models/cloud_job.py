@@ -157,6 +157,11 @@ _FOUND_DEAD_SQL = "(q.state = 'failed' AND q.exc_name = 'JobFoundDead')"
 
 _CHAIN_REF_RE = re.compile(r"^__chain_job_(\d+)__$")
 
+#: How long the failed-job excerpt (``CloudJob._failure_excerpt``) may be:
+#: two lines of an alert, room for a provider's whole sentence; the mail
+#: links to the job log for the rest (8-dec-2026, it was 100).
+_FAILURE_EXCERPT_LENGTH = 200
+
 
 def _scope_label(scope):
     """Name a queue for a log line: ``instance N`` or ``host N``."""
@@ -6186,8 +6191,12 @@ class CloudJob(models.Model):
         """Shorten a job's exception to one line for at-a-glance triage.
 
         The failed-job alert and the failed-job toast both show it. Only
-        the first line, capped at 100 characters, so neither wraps into a
-        wall of text; the job log keeps the full traceback.
+        the first line, capped at ``_FAILURE_EXCERPT_LENGTH`` characters,
+        so neither wraps into a wall of text; the job log keeps the full
+        traceback. A longer line is cut at the last space that fits and
+        ends in "…": cut at 100 characters in mid-word, the alert mailed
+        to the owner on 8-dec-2026 read "…because of a problem on our
+        side; we have been noti", as if it were the whole message.
 
         :param str exc_message: the queue job's exception message, or None
         :return: the excerpt, or ``""`` when there is nothing to show
@@ -6195,7 +6204,15 @@ class CloudJob(models.Model):
         """
         if not exc_message:
             return ""
-        return exc_message.strip().split("\n", 1)[0][:100]
+        line = exc_message.strip().split("\n", 1)[0]
+        if len(line) <= _FAILURE_EXCERPT_LENGTH:
+            return line
+        # One character is kept for the "…": the excerpt never exceeds the cap.
+        cut = line[:_FAILURE_EXCERPT_LENGTH - 1]
+        space = cut.rfind(" ")
+        if space > _FAILURE_EXCERPT_LENGTH // 2:
+            cut = cut[:space]
+        return cut.rstrip(" ,;:.") + "…"
 
     @api.model
     def _create_job_failed_alert(self, cjob, exc_message=None):
