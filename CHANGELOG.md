@@ -83,13 +83,14 @@ foreign key again when the older version retires a type that jobs still use.
   before the central's list took its address: its check got 403 and the
   alert `metrics_central_writer_outside` said it left with the same
   address the panel had and to correct it. That refusal, from a server
-  leaving with its own address that the central's host has not applied
-  yet, raises nothing now; if the server stays silent for 20 minutes
-  while others write, the alert says the central does not admit that
-  address yet and that the panel updates the list. When the panel could
-  not learn the address a server leaves with, the alert says so instead
-  of naming "an address the panel could not learn" and asking to correct
-  the server's.
+  leaving with its own address, which the central's list should hold and
+  its host has not applied yet, raises nothing now (a server left out of
+  the list on purpose is still named at once); if the server stays silent
+  for 20 minutes while others write, the alert says the central does not
+  admit that address yet and that the panel updates the list. When the
+  panel could not learn the address a server leaves with, the alert says
+  so instead of naming "an address the panel could not learn" and asking
+  to correct the server's.
 - **Archiving a server closes all its open alerts.** The alerts resolved
   at the archive were looked up by their code alone, so a failed job's
   (`job_failed`, keyed by its job type) and any other alert with a key or

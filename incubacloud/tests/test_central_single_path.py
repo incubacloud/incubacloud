@@ -952,6 +952,19 @@ class TestTheAgents(SinglePathCase):
         new._record_central_reach(-1, "46.4.0.90")
         self.assertFalse(self._alert("metrics_central_writer_outside", new))
 
+    def test_a_server_kept_out_of_the_list_is_named_at_once(self):
+        """A server whose machine is gone is left out on purpose: no wait (walk 10)."""
+        self._check(_OK)
+        self.host.direct_allowlist_shipped = "46.4.0.80/32"
+        new = make_host(self.env, "sp-new", "46.4.0.90")
+        with patch.object(
+            type(new), "_direct_excluded", autospec=True,
+            side_effect=lambda host: host == new,
+        ):
+            new._record_central_reach(403, "46.4.0.90")
+        alert = self._alert("metrics_central_writer_outside", new)
+        self.assertIn("46.4.0.90", alert.message)
+
     def test_a_server_leaving_with_its_own_address_is_not_told_to_correct_it(self):
         """The same address twice, and "Correct the server's address", read as nonsense."""
         self._check(_OK)
