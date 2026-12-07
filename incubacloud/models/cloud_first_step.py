@@ -936,6 +936,9 @@ class CloudFirstSteps(models.AbstractModel):
                 _odoo_versions.new_record_default(self.env["cloud.project"])
             )
         needs_name = not project
+        # Named as the user reads it: a server hidden from them is not.
+        host = host.with_env(self.env)
+        host_name = host.name if host.has_access("read") else self.env._("your server")
         blockers = self._quick_blockers(project)
         quick = {
             "phase": "form",
@@ -949,7 +952,7 @@ class CloudFirstSteps(models.AbstractModel):
                 )
             ],
             "version": version,
-            "host_name": host.sudo().name,
+            "host_name": host_name,
             "blocked": bool(blockers),
             "notice": blockers[0]["message"] if blockers else "",
             "notice_actions": [

@@ -31361,3 +31361,9 @@ msgstr "Algo ha fallado. Revise los pasos de abajo."
 #: code:addons/incubacloud/static/src/components/first_steps/first_steps_quick.xml:0
 msgid "My company"
 msgstr "Mi empresa"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_first_step.py:0
+msgid "your server"
+msgstr "su servidor"
