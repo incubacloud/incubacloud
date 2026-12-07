@@ -108,16 +108,31 @@ class TestFirstStepsTool(McpUsersMixin, TransactionCase):
         text = json.dumps(self._answer(self.manager))
         for secret in ("asis-fs-secret", "project_id", "instance_id", "host_id"):
             self.assertNotIn(secret, text)
+        # Nor the address of a production in a help, which a layer may give
+        # the card (a guide's address may share the panel's domain).
+        domains = [
+            domain for domain in self.env["cloud.instance"].sudo().with_context(
+                active_test=False,
+            ).search([("environment", "=", "production")]).mapped("domain")
+            if domain
+        ]
+        for step in json.loads(text)["steps"]:
+            for domain in domains:
+                self.assertNotIn(domain, step["help"], step["code"])
         # The deploy step leads to the oldest project's production: this
         # test's on a new panel, a project of its own on a running one. A
         # running panel's deployed production makes the step done, which
-        # offers no action (no layer gives it done_actions here).
+        # offers what a layer gives it (``done_actions``), else nothing.
         Steps = self.env["cloud.first.steps"].with_user(self.manager).with_context(
             lang="en_US",
         )
         deploy = next(s for s in json.loads(text)["steps"] if s["code"] == "deploy")
         if deploy["state"] == "done":
-            self.assertEqual(deploy["actions"], [])
+            done = next(s for s in Steps._steps() if s["code"] == "deploy")
+            self.assertEqual(deploy["actions"], [
+                {"button": action["label"], "screen": action["screen"]}
+                for action in done.get("done_actions") or []
+            ])
         else:
             label = Steps._deploy_actions()[0]["label"]
             self.assertIn(f'"button": "{label}"', text)
