@@ -1126,13 +1126,19 @@ class CloudFirstSteps(models.AbstractModel):
             ``first_steps_field`` set to ``name`` or ``odoo_version``
         """
         _ = self.env._
-        name = (name or "").strip()
+        # JSON may bring a list, an object or a number: refused by field.
+        name = name or ""
+        name = name.strip() if isinstance(name, str) else ""
         if not name:
             error = ValidationError(_("Give your Odoo a name."))
             error.first_steps_field = "name"
             raise error
         vals = {"name": name}
         if odoo_version:
+            if not isinstance(odoo_version, str):
+                error = ValidationError(_("Choose one of the Odoo versions offered."))
+                error.first_steps_field = "odoo_version"
+                raise error
             if odoo_version not in _odoo_versions.VERSIONS:
                 error = ValidationError(_(
                     "Odoo %(version)s is not offered yet.", version=odoo_version,
