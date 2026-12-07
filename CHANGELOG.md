@@ -8,6 +8,42 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [1.0.246] — unreleased
 
+**Create my Odoo.** Until Odoo is deployed, the deploy step of the first
+steps card asks for what is missing and makes it, without leaving the home
+page.
+
+- **One button.** With a server ready and no project, the step asks for a
+  name and a series (the newest offered, preselected) and says which server
+  the panel chose; with a project, or a production in draft, it is the
+  button alone. «Create my Odoo» (`/cloud/first_steps/create_odoo`) makes
+  the project, its production `prod` on that server and its deploy, or
+  deploys the production that exists. The route's savepoint holds it all: a
+  refusal leaves neither project nor production nor job, and says why under
+  its field or under the button. Only the name and the series come from the
+  browser; the server, the destination and the rest the panel decides.
+  «More options» opens New project, as before.
+- **What the step says meanwhile.** «Your server is being set up» while a
+  server's setup runs, «Deploying your Odoo» with View the log while the
+  production deploys (a retry started from Jobs included), and The last
+  attempt failed with See what failed and Retry when its deploy failed. The
+  card asks for its state again every 10 seconds while a step is in
+  progress (`progress`), with the tab in view and for 30 minutes at most.
+- **Backups.** A production needs a destination that takes backups: the
+  production's or the project's, else the panel's default; one in retention
+  or without an address does not count. With none chosen and a single one
+  usable, it goes on the project; with none, or several, the button is off
+  and the step says what to do. With a destination set and Odoo not
+  deployed, Set up backups is no longer the next step.
+- **One deploy per instance.** A second call, Deploy on the instance's page
+  and a retry from Jobs never make another; two calls at once take turns
+  (an advisory lock of the panel), and one that meets a project or a
+  production another request committed meanwhile is repeated by Odoo.
+- **For a layer.** `cloud.first.steps` gains `_quick_host_domain`,
+  `_quick_host`, `_server_setup_job_types`, `_quick_blockers` and
+  `_create_my_odoo` to inherit, the `deploy` step's `quick` and any step's
+  `progress`, the actions `create_odoo` (`quick`), `retry_deploy` (`call`),
+  `more_options`, `view_log` and `project_settings`, and
+  `FirstSteps.quickNoticeActions` to leave out a notice's action.
 - **Deploy refuses a production whose backup destination is being
   retired.** A destination in retention (`archived_until`) keeps the
   copies already made and takes no new ones, and it stays the default

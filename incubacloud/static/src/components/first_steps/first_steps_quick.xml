@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates>
+
+    <t t-name="incubacloud.FirstStepsQuick">
+        <form class="ic-fs-quick" novalidate="" t-on-submit.prevent="() => {}">
+            <div t-if="quick.needs_name" class="ic-fs-quick-fields">
+                <div class="rl-frow ic-fs-quick-field" t-att-class="errorFor('name') ? 'has-error' : ''">
+                    <label for="ic-fs-quick-name">Name</label>
+                    <input id="ic-fs-quick-name" class="ic-fs-quick-name" type="text"
+                           autocomplete="organization" placeholder="My company"
+                           t-att-aria-invalid="errorFor('name') ? 'true' : undefined"
+                           t-att-aria-describedby="errorFor('name') ? 'ic-fs-quick-err-name' : undefined"
+                           t-model="state.name"/>
+                    <span t-if="errorFor('name')" id="ic-fs-quick-err-name"
+                          class="ic-field-error ic-fs-quick-error" role="alert" t-esc="errorFor('name')"/>
+                </div>
+                <div class="rl-frow ic-fs-quick-field" t-att-class="errorFor('odoo_version') ? 'has-error' : ''">
+                    <label for="ic-fs-quick-version">Odoo version</label>
+                    <RlSelect id="'ic-fs-quick-version'"
+                              options="versionOptions"
+                              value="state.version"
+                              onChange="(value) => this.onVersion(value)"
+                              ariaInvalid="errorFor('odoo_version') ? true : false"
+                              ariaDescribedby="errorFor('odoo_version') ? 'ic-fs-quick-err-version' : undefined"
+                              ariaLabel="'Odoo version'"/>
+                    <span t-if="errorFor('odoo_version')" id="ic-fs-quick-err-version"
+                          class="ic-field-error ic-fs-quick-error" role="alert" t-esc="errorFor('odoo_version')"/>
+                </div>
+            </div>
+            <p t-else="" class="ic-fs-help ic-fs-quick-project" t-esc="projectText"/>
+            <p class="ic-fs-help ic-fs-quick-host" t-esc="hostText"/>
+            <div t-if="quick.notice" class="ic-fs-quick-notice">
+                <p class="ic-fs-help" t-esc="quick.notice"/>
+                <div t-if="props.noticeActions.length" class="ic-fs-actions ic-fs-quick-notice-actions">
+                    <t t-foreach="props.noticeActions" t-as="action" t-key="action.code">
+                        <button type="button" class="rl-btn rl-btn-ghost ic-fs-action"
+                                t-on-click="() => props.runAction(action)"
+                                t-esc="action.label"/>
+                    </t>
+                </div>
+            </div>
+            <div class="ic-fs-actions ic-fs-quick-actions">
+                <button type="submit" class="rl-btn rl-btn-primary ic-fs-action ic-fs-quick-submit"
+                        t-att-disabled="disabled" t-att-aria-busy="state.busy ? 'true' : undefined"
+                        t-on-click="(ev) => this.submit(ev)"
+                        t-esc="submitLabel"/>
+                <t t-foreach="props.actions" t-as="action" t-key="action.code">
+                    <button type="button"
+                            t-att-class="'rl-btn rl-btn-ghost ic-fs-action' + (action.code === 'more_options' ? ' ic-fs-quick-more' : '')"
+                            t-on-click="() => props.runAction(action)"
+                            t-esc="action.label"/>
+                </t>
+            </div>
+            <span t-if="errorFor(null)" class="ic-field-error ic-fs-quick-error" role="alert"
+                  t-esc="errorFor(null)"/>
+        </form>
+    </t>
+
+</templates>

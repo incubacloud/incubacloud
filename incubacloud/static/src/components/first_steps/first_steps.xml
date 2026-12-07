@@ -50,7 +50,7 @@
 
                 <ol class="ic-fs-steps" id="ic-fs-steps">
                     <t t-foreach="data.steps || []" t-as="step" t-key="step.code">
-                        <li t-att-class="'ic-fs-step ic-fs-step--' + step.state + (step.code === data.next ? ' ic-fs-step--next' : '')"
+                        <li t-att-class="'ic-fs-step ic-fs-step--' + step.state + (step.code === data.next ? ' ic-fs-step--next' : '') + (step.progress ? ' ic-fs-step--progress' : '')"
                             t-att-aria-current="step.code === data.next ? 'step' : undefined">
                             <span t-att-class="'ic-fs-state ic-fs-state--' + step.state">
                                 <t t-if="step.state === 'done'"><t t-out="env.icon('check', 14)"/></t>
@@ -67,12 +67,24 @@
                                 </h3>
                                 <p t-att-class="'ic-fs-help' + (step.failed ? ' ic-fs-help--failed' : '')"
                                    t-esc="step.help"/>
+                                <FirstStepsQuick t-if="quickForm(step)"
+                                                 step="step"
+                                                 actions="stepActions(step)"
+                                                 noticeActions="quickNoticeActions(step)"
+                                                 runAction="(action) => this.runAction(action)"
+                                                 onState="(state) => this.setData(state)"
+                                                 onFailure="() => this.failed()"
+                                                 onCreated="props.onCreated"/>
                             </div>
                             <div class="ic-fs-actions" t-if="step.state !== 'done' or stepActions(step).length">
-                                <t t-foreach="stepActions(step)" t-as="action" t-key="action.code">
-                                    <button type="button" t-att-class="actionClass(step, action_index)"
-                                            t-on-click="() => this.runAction(action)"
-                                            t-esc="action.label"/>
+                                <t t-if="!quickForm(step)">
+                                    <t t-foreach="stepActions(step)" t-as="action" t-key="action.code">
+                                        <button type="button" t-att-class="actionClass(step, action_index)"
+                                                t-att-disabled="state.calling === action.code"
+                                                t-att-aria-busy="state.calling === action.code ? 'true' : undefined"
+                                                t-on-click="() => this.runAction(action)"
+                                                t-esc="action.label"/>
+                                    </t>
                                 </t>
                                 <a t-if="step.guide_url and step.state !== 'done'" class="ic-fs-guide" t-att-href="step.guide_url"
                                    target="_blank" rel="noopener">Guide</a>
