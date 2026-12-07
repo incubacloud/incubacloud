@@ -4,9 +4,13 @@ What the card shows the signed-in user, whether they closed it, and
 «Create my Odoo», which makes what is missing of their first Odoo. A
 layer inherits the controller to add its own calls.
 """
+import logging
+
 from odoo import http
 from odoo.exceptions import AccessError, UserError
 from odoo.http import request
+
+_logger = logging.getLogger(__name__)
 
 
 class FirstSteps(http.Controller):
@@ -52,11 +56,15 @@ class FirstSteps(http.Controller):
 
         The route is where the transaction ends: one savepoint holds the
         whole of ``cloud.first.steps._create_my_odoo``, what a layer adds
-        included, so a refusal leaves neither project nor production nor
-        job. Only *name* and *odoo_version* are read; any other parameter
-        is ignored, a ``context`` among them. A ``ConcurrencyError``, a
-        serialization failure or an integrity error is not caught: Odoo
-        repeats the whole request, or undoes it.
+        included, and the card's state that follows, so a refusal leaves
+        neither project nor production nor job. Only *name* and
+        *odoo_version* are read; any other parameter is ignored, a
+        ``context`` among them (Odoo 19 hands it to the endpoint as one
+        more argument; the environment keeps the session's). A refusal
+        says the panel's own words (``_create_odoo_refusal``); the card's
+        state goes with it unless reading it is denied. A
+        ``ConcurrencyError``, a serialization failure or an integrity
+        error is not caught: Odoo repeats the whole request, or undoes it.
 
         :param str name: the new project's name, when there is no project
         :param str odoo_version: its series
@@ -73,13 +81,39 @@ class FirstSteps(http.Controller):
         try:
             with request.env.cr.savepoint():
                 Steps._create_my_odoo(name=name, odoo_version=odoo_version)
+                state = Steps._state(user)
         except AccessError:
             return {"ok": False}
         except UserError as error:
-            return {
-                "ok": False,
-                "error": str(error),
-                "field": getattr(error, "first_steps_field", None),
-                "state": Steps._state(user),
-            }
-        return {"ok": True, "state": Steps._state(user)}
+            answer = {"ok": False, **self._create_odoo_refusal(error)}
+            try:
+                answer["state"] = Steps._state(user)
+            except AccessError:
+                pass  # The refusal is said without the card's state.
+            return answer
+        return {"ok": True, "state": state}
+
+    @staticmethod
+    def _create_odoo_refusal(error):
+        """The words and the field the browser gets for a refused «Create my Odoo».
+
+        Said as raised: the panel's own refusals, a ``UserError`` itself
+        (no server ready, the destination, the quota, a deploy already
+        waiting...), and an error of the form's fields (one carrying
+        ``first_steps_field``). Any other kind, a constraint's
+        ``ValidationError``, a ``MissingError`` or a ``RedirectWarning``,
+        may name a record or a detail of the database: a generic refusal,
+        the error logged.
+
+        :param error: the ``UserError`` caught
+        :return: ``{error, field}``
+        :rtype: dict
+        """
+        field = getattr(error, "first_steps_field", None)
+        if field or type(error) is UserError:
+            return {"error": str(error), "field": field}
+        _logger.warning("First steps: Create my Odoo refused: %s", error)
+        return {
+            "error": request.env._("Your Odoo could not be created. Try again in a moment."),
+            "field": None,
+        }
