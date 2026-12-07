@@ -11,13 +11,27 @@ registers it as a host ready to receive instances.
 
 ## Pricing
 
-VPS usage is billed **by the hour with a monthly cap**: in a calendar month you
-never pay more than the monthly price the catalog shows when you order, and
-short-lived servers only cost the hours they ran. The charge appears as a line on
-your subscription invoice. The price is Hetzner's list price excluding VAT, plus
-a management margin, the same on every plan: for the server and its IPv4
-address, by the hour at Hetzner's hourly rate with the margin, and never more in
-a month than the monthly price. VAT is added on our invoice.
+The order shows the server's provider, region, size, price and billing before
+you pay. The price is Hetzner's list price excluding VAT, plus a management
+margin, the same on every plan; VAT is added on our invoice.
+
+With hourly billing, the server is **paid in advance, by the month**, at the
+monthly price shown in the order. A month is a month of your subscription, from
+one renewal to the next, not a calendar month:
+
+- **When you order it**, we charge the days from that day until your next
+  renewal, in proportion to the monthly price. If that charge fails, the server
+  is not created. Ordering a server and deleting it on the same day costs one
+  day.
+- **Each renewal** then charges, together with your plan and your backup
+  storage, the next month of every such server you have, or its next year if
+  your plan is annual.
+- **If its provider raises its price**, we may apply the new price from your
+  next renewal, telling you at least 30 days before. The price of a server does
+  not change during the period you have paid.
+
+Monthly billing, where the order offers it, is set out in the Terms of Service
+(Section 4A).
 
 An ordered VPS does not count against your plan, so it never adds an extra
 (see [Billing → Extras](../billing/index.md#extras)).
@@ -78,9 +92,27 @@ restrict its outbound traffic, allow that port.
 
 ## Cancellation
 
-Open the host, and delete/release it from the host actions. Billing stops with
-the hourly meter; the subscription invoice reflects only the hours used (never
-more than the monthly cap).
+Open the host, and delete/release it from the host actions. If you delete a
+server with hourly billing before the end of the period you paid for, the days
+after the day you delete it are credited to you, in proportion to what you paid,
+with a credit note. That balance is deducted automatically from your next
+invoice; if deducting it would leave less than 0.50 € to pay, it waits for the
+following one. If your subscription ends without a next invoice (because you
+close your account, move to the Free plan or your Starter trial ends), we refund
+the balance to your card within 1–2 business days.
+
+On an annual plan, the server is paid with the plan: when you order it, we
+charge the days until your next renewal, and each renewal charges the following
+year. If you delete it before the end of the period, its unused days are
+credited to you at the price you paid, with nothing recalculated and no
+penalty. As your next invoice may be up to a year away, you can ask us at any
+time, by writing to support@incubacloud.io, to refund that balance to your card
+instead, and we do so within 1–2 business days.
+
+No balance arises from a server we delete for non-payment, at the end of a
+Starter trial or together with your account. See
+[Billing → Cancellation](../billing/index.md#cancellation) for what happens to
+your servers when you close your account.
 
 ## Troubleshooting
 
@@ -95,8 +127,10 @@ more than the monthly cap).
     The provider ran out of a size in that location after the form read its
     stock. The form reads it again and offers only what is left; pick another
     location or size and order again. A failed provision offers **Retry in
-    another location**, listing only locations in stock for that size. Failed
-    provisions are not billed.
+    another location**, listing only locations in stock for that size. If we
+    charged you for a server and it cannot be delivered, because the order fails
+    or is cancelled before the server is ready, we refund the whole amount to
+    your card within 1–2 business days.
 
 ??? note "Provisioning failed: rate limit"
     Hetzner enforces creation rate limits. Wait 5 minutes and retry.
