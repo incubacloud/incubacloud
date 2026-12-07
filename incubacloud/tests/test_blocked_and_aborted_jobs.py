@@ -30,6 +30,7 @@ from odoo.addons.queue_job.exception import JobError, RetryableJobError
 
 from ..github.http_utils import HTTPBudget
 from ..models.abstract_executor import (
+    ALREADY_DONE,
     BLOCKED_BY_ALERT,
     AbstractExecutor,
     JobCancelled,
@@ -740,6 +741,108 @@ class TestAbortInTheRun(_DeployJobCase):
         """An executor whose ``on_abort`` reports it leaves the line to it."""
         self.assertTrue(DeployInstanceExecutor(self.job, self.host)._handles_abort())
         self.assertFalse(MoveCutoverExecutor(self.job, self.host)._handles_abort())
+
+
+class TestADeployDoesNotBuildOverALiveInstance(_DeployJobCase):
+    """A deploy never runs over an instance that is on its server.
+
+    It builds from nothing: its ``teardown-previous`` step removes the
+    stack, the database and the files before it builds. Whatever queued
+    it (a retry, a ``Deploy`` beside another one, a call by RPC), over an
+    instance on its server it is refused before anything reaches it,
+    and the instance is left as it was. A move's deploy of its
+    destination, a rebuild and a run whose success was already
+    committed still go (C4).
+    """
+
+    def setUp(self):
+        """The instance runs on its server, its last deploy a success."""
+        super().setUp()
+        self.inst._transition("deployed")
+        self.inst.status = "ok"
+        self.target = self.env["cloud.host"].create({
+            "name": "blocked-target",
+            "ip_address": "10.0.0.72",
+            "user": "ubuntu",
+            "wildcard_domain": "target.example.com",
+        })
+        self.env.flush_all()
+
+    def _moving_to_target(self):
+        """Mark the instance as moving from its server to ``target``."""
+        self.inst.sudo().write({
+            "move_origin_host_id": self.host.id,
+            "move_target_host_id": self.target.id,
+        })
+
+    def test_a_deploy_does_not_run_over_a_deployed_instance(self):
+        """Refused before any step; queue_job stores it failed."""
+        with patch.object(
+            DeployInstanceExecutor, "run", autospec=True,
+        ) as run, patch.object(
+            DeployInstanceExecutor, "on_abort", autospec=True,
+        ) as aborted, self.assertRaises(JobError):
+            self.job.execute()
+        run.assert_not_called()
+        aborted.assert_called_once()
+        refusal = aborted.call_args.args[1]
+        self.assertIsInstance(refusal, JobRefused)
+        self.assertIn("already deployed", str(refusal))
+
+    def test_the_refusal_leaves_the_instance_as_it_was(self):
+        """Deployed, without the error a failed deploy would mark."""
+        executor = DeployInstanceExecutor(self.job, self.host)
+        with self.assertRaises(JobRefused) as refused:
+            executor.pre_run_checks()
+        asyncio.run(executor.on_abort(refused.exception))
+        self.assertEqual(self.inst.state, "deployed")
+        self.assertEqual(self.inst.status, "ok")
+        self.assertIn(
+            (f"✗ JobRefused: {refused.exception}", "system"),
+            executor._log_buffer,
+        )
+
+    def test_a_move_s_deploy_of_its_destination_runs(self):
+        """The move builds the target while the source still serves."""
+        self._moving_to_target()
+        self.job.host_id = self.target
+        executor = DeployInstanceExecutor(self.job, self.target)
+        self.assertFalse(executor._would_build_over_a_live_instance())
+        executor.pre_run_checks()
+
+    def test_a_deploy_job_on_the_source_of_a_move_is_refused(self):
+        """Only the destination's deploy is the move's."""
+        self._moving_to_target()
+        executor = DeployInstanceExecutor(self.job, self.host)
+        with self.assertRaisesRegex(JobRefused, "already deployed"):
+            executor.pre_run_checks()
+
+    def test_a_rebuild_runs_on_a_deployed_instance(self):
+        """It works on the instance as it runs: nothing to refuse."""
+        executor = RebuildInstanceExecutor(self.job, self.host)
+        self.assertFalse(executor._would_build_over_a_live_instance())
+        # The deploy's own checks, without the host's build lock.
+        DeployInstanceExecutor.pre_run_checks(executor)
+
+    def test_a_deploy_whose_success_was_committed_is_not_refused(self):
+        """Its worker died after ``on_success``: the run ends done."""
+        self.env["cloud.job.outcome"].sudo().create({
+            "job_id": self.job.id,
+            "queue_job_uuid": self.job.queue_job_uuid,
+            "own_job_vals": {},
+            "owed": [],
+        })
+        self.env.flush_all()
+        with patch.object(
+            DeployInstanceExecutor, "pre_run_checks", autospec=True,
+        ) as checks, patch.object(
+            DeployInstanceExecutor, "run", autospec=True,
+        ) as run:
+            result = self.job.execute()
+        self.assertEqual(result, ALREADY_DONE)
+        checks.assert_not_called()
+        run.assert_not_called()
+        self.assertEqual(self.inst.state, "deployed")
 
 
 class TestQueueJobFailureMessages(_DeployJobCase):

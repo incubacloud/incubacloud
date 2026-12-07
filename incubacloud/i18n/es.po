@@ -2141,7 +2141,14 @@ msgstr ""
 
 #. module: incubacloud
 #. odoo-python
+#: code:addons/incubacloud/models/deploy_instance_executor.py:0
+msgid "A deploy of '%(name)s' is already queued or running."
+msgstr "Ya hay un despliegue de «%(name)s» en cola o en marcha."
+
+#. module: incubacloud
+#. odoo-python
 #: code:addons/incubacloud/models/cloud_instance.py:0
+#: code:addons/incubacloud/models/deploy_instance_executor.py:0
 msgid ""
 "A deploy of '%(name)s' is waiting for an alert to be resolved: %(alert)s. "
 "Resolve it in Alerts and the deploy starts by itself."
@@ -10442,6 +10449,7 @@ msgstr "La instancia no tiene host configurado"
 #. module: incubacloud
 #. odoo-python
 #: code:addons/incubacloud/models/cloud_instance.py:0
+#: code:addons/incubacloud/models/deploy_instance_executor.py:0
 msgid "Instance is already deployed. Use Rebuild instead."
 msgstr "La instancia ya está desplegada. Use Reconstruir en su lugar."
 

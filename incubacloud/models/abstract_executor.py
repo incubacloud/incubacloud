@@ -4827,6 +4827,22 @@ class AbstractExecutor(ABC):
         counterpart of ``on_blocked``.
         """
 
+    def on_retry(self):
+        """Called when a person retries this failed job, before the retry exists.
+
+        ``cloud.job.retry_job`` builds the executor on the failed job and
+        calls this once its checks passed, with the instance's or host's
+        queue lock held, right before it creates the retry. An override
+        refuses the retry with a ``UserError``, which ``retry_job`` does
+        not catch: the request fails, and no job, state or audit line is
+        left. Or it writes ahead of the retry what the job's own entry
+        point writes before queueing it (a deploy puts its instance in
+        'deploying'); the job's other hooks undo that as for a job asked
+        for any other way. Runs in the transaction of whoever retries.
+
+        :raises UserError: when the retry must not be created
+        """
+
     def on_cancelled_queued(self):
         """Called when the job is cancelled while it waited in its queue.
 

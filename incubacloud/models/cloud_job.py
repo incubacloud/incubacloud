@@ -7246,6 +7246,13 @@ class CloudJob(models.Model):
             raise UserError(
                 _("A retry of this job is already waiting in the queue."),
             )
+        # The executor's say, under the queue's lock: a deploy refuses
+        # over an instance that is on its server or deploying, and puts
+        # a draft one in 'deploying' as Deploy does. Its refusal is not
+        # caught: nothing of the retry is left.
+        executor_cls = executor_registry.get(self.job_type_id.code)
+        if executor_cls:
+            executor_cls(job_record=self, host_record=self.host_id).on_retry()
         # Create a fresh job as a retry — keeps the original's logs
         # intact. It goes to the head of the queue and, when this
         # failure holds the queue, past the hold: the retry is what
