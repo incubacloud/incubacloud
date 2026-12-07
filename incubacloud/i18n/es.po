@@ -31367,3 +31367,9 @@ msgstr "Mi empresa"
 #: code:addons/incubacloud/models/cloud_first_step.py:0
 msgid "your server"
 msgstr "su servidor"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/first_steps.py:0
+msgid "Your Odoo could not be created. Try again in a moment."
+msgstr "No se pudo crear su Odoo. Inténtelo de nuevo en un momento."
