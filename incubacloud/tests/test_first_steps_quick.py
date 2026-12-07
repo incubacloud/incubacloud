@@ -89,6 +89,20 @@ class _QuickCase:
         """Whether the manager sees no project but the test's own: none yet."""
         return not self.env["cloud.project"].search_count([])
 
+    def _core_blockers(self):
+        """Read core's own blockers for the test, whatever layer is installed.
+
+        A layer may reword a blocker and give it other doors (one that
+        sells plans does, on a plan without backups): these tests are of
+        core's words, so
+        ``_quick_blockers`` is core's on the registry's class.
+        """
+        patcher = patch.object(
+            self.StepsClass, "_quick_blockers", CloudFirstSteps._quick_blockers,
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def _skip_unless_no_project(self):
         """Skip a test that needs a panel without projects."""
         if not self._new_panel():
@@ -280,6 +294,7 @@ class TestQuickState(_QuickCase, TransactionCase):
         self.assertEqual(step["actions"][1]["params"]["instance_id"], production.id)
 
     def test_no_backup_destination_blocks_and_says_so(self):
+        self._core_blockers()
         self._production(backend=False)
         quick = self._deploy_step()["quick"]
         self.assertTrue(quick["blocked"])
@@ -569,6 +584,7 @@ class TestCreateMyOdoo(_QuickCase, TransactionCase):
         return backend
 
     def test_a_production_that_exists_deploys_only_with_a_usable_destination(self):
+        self._core_blockers()
         cases = (
             ("the panel's default", False,
              "Production needs a backup destination before it deploys."),
@@ -785,6 +801,7 @@ class TestQuickRoutes(_QuickCase, HttpCase):
             self.assertEqual(self._call(), {"ok": False})
 
     def test_a_refusal_says_why_and_where(self):
+        self._core_blockers()
         self._production(backend=False)
         answer = self._call()
         self.assertFalse(answer["ok"])
