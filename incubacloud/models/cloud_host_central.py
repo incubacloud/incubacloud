@@ -24,6 +24,8 @@ from datetime import timedelta
 
 from odoo import _, api, fields, models
 
+from .cloud_host_direct import global_ipv4
+
 _logger = logging.getLogger(__name__)
 
 #: A server installed on the single name and quiet this long, while
@@ -191,19 +193,24 @@ class CloudHost(models.Model):
     def _central_admission_pending(self):
         """Whether the central's list has yet to take this server's own address.
 
-        True when the server leaves with the address the panel has for it
-        and the central's host has not applied that address
+        True when the server leaves with the address the panel has for it,
+        the list the central's host should have holds that address
+        (``_direct_peers_for_host``), and the one it has applied does not
         (``_direct_admits``): the sync that adds it, queued when the
-        address was set (``_direct_sync_everywhere``), has not run yet.
+        address was set (``_direct_sync_everywhere``), has not run yet. A
+        server kept out of the list on purpose (``_direct_excluded``,
+        absent for a day) is not pending: its refusal is said at once.
 
         :rtype: bool
         """
         self.ensure_one()
-        address = (self.ip_address or "").strip()
+        address = global_ipv4(self.ip_address)
         if not address or (self.metrics_egress_ip or "") != address:
             return False
         central = self.env["cloud.settings"].sudo()._get_system().metrics_central_host_id
-        return bool(central) and not central._direct_admits(address)
+        if not central or central._direct_admits(address):
+            return False
+        return f"{address}/32" in central._direct_peers_for_host()
 
     def _central_silence_explained(self):
         """Whether this server's silence says nothing about the central's list.
