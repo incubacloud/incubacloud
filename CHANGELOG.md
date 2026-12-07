@@ -96,6 +96,17 @@ foreign key again when the older version retires a type that jobs still use.
   a project stayed open on the archived server. Each one is now resolved
   by its whole identity, and the external channels hear of the closure as
   before.
+- **A rate-limit hit that meets a parallel one no longer fails.** A
+  request counting on a bucket that another request had just created or
+  updated, after its own snapshot, failed at Odoo's REPEATABLE READ with
+  "could not serialize access due to concurrent update": the error was
+  logged at ERROR, which the instance's error-log check reported, and the
+  whole request ran again. `cloud.rate.limit.hit()` now runs its upsert in
+  a savepoint, without that line in the log, and on a lost race counts
+  the hit on a READ COMMITTED cursor of its own, committed at once, as
+  quotas already were (`count_hit`, which a module with its own counter
+  can use too). The caps are unchanged and parallel hits still never pass
+  them.
 
 ## [1.0.243] — unreleased
 
