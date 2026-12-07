@@ -938,7 +938,39 @@ class TestTheAgents(SinglePathCase):
         self.assertFalse(self.host.metrics_egress_ip)
         alert = self._alert("metrics_central_writer_outside", self.host)
         self.assertNotIn("DOCTYPE", alert.message)
-        self.assertIn("an address the panel could not learn", alert.message)
+        self.assertIn("could not learn which address it leaves with", alert.message)
+        self.assertNotIn("Correct the server's address", alert.message)
+
+    def test_a_new_server_the_central_has_not_admitted_yet_is_not_named(self):
+        """Its own address, refused before the central's list takes it (8-dec-2026)."""
+        self._check(_OK)
+        self.host.direct_allowlist_shipped = "46.4.0.80/32"
+        new = make_host(self.env, "sp-new", "46.4.0.90")
+        new._record_central_reach(403, "46.4.0.90")
+        self.assertEqual(new.metrics_central_reach, 403)
+        self.assertFalse(self._alert("metrics_central_writer_outside", new))
+        new._record_central_reach(-1, "46.4.0.90")
+        self.assertFalse(self._alert("metrics_central_writer_outside", new))
+
+    def test_a_server_leaving_with_its_own_address_is_not_told_to_correct_it(self):
+        """The same address twice, and "Correct the server's address", read as nonsense."""
+        self._check(_OK)
+        self.host.direct_allowlist_shipped = "46.4.0.80/32\n46.4.0.90/32"
+        new = make_host(self.env, "sp-new", "46.4.0.90")
+        new._record_central_reach(403, "46.4.0.90")
+        alert = self._alert("metrics_central_writer_outside", new)
+        self.assertIn("does not admit that address yet", alert.message)
+        self.assertNotIn("Correct the server's address", alert.message)
+        self.assertEqual(alert.message.count("46.4.0.90"), 1)
+
+    def test_a_silent_server_with_its_own_address_is_named_without_correcting_it(self):
+        """Its silence is the backstop of the wait for the list."""
+        now = self._silent_beside_a_writer()
+        self.host.write({"metrics_central_reach": 403, "metrics_egress_ip": "46.4.0.80"})
+        self.assertEqual(self.env["cloud.host"]._central_silent_writers(now), 1)
+        alert = self._alert("metrics_central_writer_outside", self.host)
+        self.assertIn("does not admit that address yet", alert.message)
+        self.assertNotIn("Correct the server's address", alert.message)
 
     def test_an_ipv6_answer_is_dropped(self):
         """The name has an A record only: the port never sees an IPv6 address."""
