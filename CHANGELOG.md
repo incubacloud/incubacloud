@@ -23,6 +23,21 @@ page offers no Fit to installed (`protect_installed_modules` of the
 instance's data); the Storage card still names the installed modules no
 line serves.
 
+Each instance encrypts its backups with a passphrase of its own, even when
+it shares a backup destination with others. The passphrase was the
+destination's: whoever read one instance's `backup.env` could read the
+copies of every instance on that destination. The panel generates it, and
+nobody types it or reads it in the panel.
+
+The update adds two encrypted columns to the instances, `backup_passphrase`
+and `backup_prev_passphrase`, and gives every instance, archived ones
+included, the passphrase of the destination it backs up to: its chain goes
+on, its `backup.env` does not change and nothing needs a rebuild. The
+instances that existed before keep their destination's, so the passphrase
+saved from it still reads their backups; only the ones created afterwards
+have one of their own. A backup configuration without a passphrase is no
+longer written to a server: `backup.env` refuses it with a message.
+
 ### Security
 
 - **What an alert found is the panel's to write.** Below the superuser an
@@ -32,6 +47,20 @@ line serves.
   the platform's. A Consultant, who writes alerts to dismiss them, could make
   an addon conflict up through `call_kw`, or bring a dismissed one back, and
   with Resolve leave an installed module out with no role and no audit.
+
+- **A backup passphrase per instance.** `cloud.instance.backup_passphrase`
+  is generated when the instance is created, whether it backs up or not,
+  and reaches its server only through
+  `cloud.backup.backend._secrets_for_server(instance)`, as the line
+  `PASSPHRASE` of `backup.env` and the copier answer `backup_passphrase`.
+  Only the platform writes it and only an Odoo administrator can read it
+  through RPC; no page, route nor MCP tool shows it.
+- **A backup destination has no passphrase to type or read.** Its form
+  lost the Passphrase field, `/cloud/get_backup_backend` no longer says
+  whether one is stored, and `/cloud/get_secret` no longer returns it.
+  `cloud.backup.backend.passphrase` is neither generated nor read; its
+  column stays one version as the fallback of the update, readable by Odoo
+  administrators only, and is emptied in a later one.
 
 ### Added
 
@@ -143,54 +172,6 @@ line serves.
   120 s the filestore, ten tables, 5,000 modules and 512 KB) and the
   3-day warning, each with its reason, and the guard and Fit to installed;
   `docs/mcp.md` and `docs/api-endpoints.md` list the tools and routes.
-## [Unreleased]
-
-### Fixed
-
-- **The direct port of a server that was never hardened but whose firewall
-  has the direct set admits new addresses again.** Since 1.0.242 the
-  direct list's sync left the firewall of every server not marked as
-  hardened alone. A server whose firewall was set up by hand with the
-  direct set, as the metrics central was, kept its old set: each address
-  that entered the list afterwards, such as a new server's, was admitted
-  by Traefik and dropped by `nftables`, its metrics never arrived, and
-  the sync said done. The sync now runs `direct_allowlist.sh
-  set-if-present` on every server: where the firewall has the set it
-  gets the list and the sync checks it, failing when it is not the one
-  sent; where there is no set, no ruleset or no `nft`, as on a minimal
-  Debian 13 image, the firewall is left alone, the job log says Traefik
-  alone admits the list, and the sync passes. On a hardened server a
-  missing set is still an error.
-Each instance encrypts its backups with a passphrase of its own, even when
-it shares a backup destination with others. The passphrase was the
-destination's: whoever read one instance's `backup.env` could read the
-copies of every instance on that destination. The panel generates it, and
-nobody types it or reads it in the panel.
-
-The update adds two encrypted columns to the instances, `backup_passphrase`
-and `backup_prev_passphrase`, and gives every instance, archived ones
-included, the passphrase of the destination it backs up to: its chain goes
-on, its `backup.env` does not change and nothing needs a rebuild. The
-instances that existed before keep their destination's, so the passphrase
-saved from it still reads their backups; only the ones created afterwards
-have one of their own. A backup configuration without a passphrase is no
-longer written to a server: `backup.env` refuses it with a message.
-
-### Security
-
-- **A backup passphrase per instance.** `cloud.instance.backup_passphrase`
-  is generated when the instance is created, whether it backs up or not,
-  and reaches its server only through
-  `cloud.backup.backend._secrets_for_server(instance)`, as the line
-  `PASSPHRASE` of `backup.env` and the copier answer `backup_passphrase`.
-  Only the platform writes it and only an Odoo administrator can read it
-  through RPC; no page, route nor MCP tool shows it.
-- **A backup destination has no passphrase to type or read.** Its form
-  lost the Passphrase field, `/cloud/get_backup_backend` no longer says
-  whether one is stored, and `/cloud/get_secret` no longer returns it.
-  `cloud.backup.backend.passphrase` is neither generated nor read; its
-  column stays one version as the fallback of the update, readable by Odoo
-  administrators only, and is emptied in a later one.
 
 ### Changed
 
@@ -202,6 +183,25 @@ longer written to a server: `backup.env` refuses it with a message.
   says so.
 - A neutralized copy of the panel clears each instance's passphrase; an
   instance of the copy gets a new one before its first job is queued.
+- `pitr.sh restore-start` keeps Odoo stopped when the restore did not
+  replace the database if its environment has
+  `IC_PITR_NO_RESTART_ON_FAILURE=1`: the database starts as it was
+  (`failed`), or nothing starts (`failed-unknown`), and the caller decides
+  what runs on it. The platform's way back from a failed release of its
+  manager moves the image tag before restoring, and the previous image must
+  never start on the database of the release it leaves. Without it, or
+  when the database was replaced, the instance starts as before.
+
+### Fixed
+
+- **The direct port of a server that was never hardened but whose firewall
+  has the direct set admits new addresses again.** Since 1.0.242 the
+  direct list's sync left the firewall of every server not marked as
+  hardened alone. A server whose firewall was set up by hand with the
+  direct set, as the metrics central was, kept its old set: each address
+  that entered the list afterwards, such as a new server's, was admitted
+  by Traefik and dropped by `nftables`, its metrics never arrived, and
+  the sync said done. The sync now runs `direct_allowlist.sh
   set-if-present` on a server not marked as hardened: where the firewall
   has the set it gets the list and the sync checks it, failing when it is
   not the one sent; where there is no set, no ruleset or no `nft`, as on
@@ -302,6 +302,36 @@ whose languages disagreed, with all its values, to check by hand.
   changed host key fails at the first attempt, as before. The hardening
   goes back to a single attempt once sshd has left the port the play
   connected to, so no new connection waits on that port.
+- Delete Instance removes every volume of the instance's Docker project,
+  also those its compose no longer declares. `docker compose down -v`
+  removes only the declared ones, so the backup service's cache stayed
+  on the server, about 40 MB each, once a rebuild without backups had
+  taken the service out of the compose. Only volumes labelled with the
+  instance's project go; one that will not go is left with a warning.
+  When another directory's containers share that project name (an
+  instance `a-b/c` and another `a/b-c`), the delete stops before
+  anything is removed, before the archive and the purge of its backups,
+  since the `down` would have removed that instance's containers and its
+  database and filestore volumes with this one's. It fails with a
+  message naming the project and the other directory, and raises an
+  alert; the instance stays deployed. A move's cleanups stop the same
+  way, with the same alert, and the hourly removal of a move's frozen
+  copies leaves one while its alert is active instead of queueing it
+  again every pass. Any other failure of the `down` lets the teardown go
+  on, as before. A directory whose compose cannot be read, left by a
+  deploy or a move that stopped while it was written, is taken down by
+  the labels of the containers started from it, or found with nothing
+  to take down: its delete and the cleanup of a rolled-back move end
+  instead of failing on it.
+- Delete Instance works on a server whose operator's uid is not 1000, as
+  on Vultr or OVH, whose images bring their own user 1000. The instance's
+  `logs/` belongs to the Odoo container's uid, 1000, and the removal of the
+  instance directory, as the operator, failed on its files after the
+  backups and the containers had gone, leaving the instance deployed with
+  nothing running. `instance_logs.sh remove` now takes the instance
+  directory and removes `logs/`, as root when it must. The same teardown
+  clears a move's old and half-built copies, and a deploy that removes a
+  previous attempt's directory does the same.
 - The name of an instance, a server and a project is one text in every
   language. It was translatable: renamed by a user in Spanish, only the
   Spanish name changed. The jobs the cron dispatches read the English
