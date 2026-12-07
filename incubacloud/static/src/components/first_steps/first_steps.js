@@ -94,9 +94,10 @@ const STATE_LABELS = {
  * The first steps card of the home page.
  *
  * Draws the state ``/cloud/first_steps`` answers: the steps in order, the
- * one that comes next with the primary button, the count, a layer's
- * header. Folded to a line once the required steps are done; ``×``
- * closes it for this user.
+ * one that comes next said in words and with the primary button, the
+ * count, a layer's header. Folded to a line once the required steps are
+ * done, which keeps in view what a done step offers; ``×`` closes it for
+ * this user.
  */
 export class FirstSteps extends Component {
     static template = "incubacloud.FirstSteps";
@@ -160,6 +161,41 @@ export class FirstSteps extends Component {
     }
 
     /**
+     * The done steps that offer something, which the folded line keeps in
+     * view: what a layer gave a step to show once done (``done_actions``).
+     *
+     * @returns {object[]}
+     */
+    get results() {
+        return (this.data.steps || []).filter(
+            (step) => step.state === "done" && this.stepActions(step).length,
+        );
+    }
+
+    /**
+     * @param {object} step
+     * @returns {string} what its state says in words: a layer's word for a
+     *     done step (``done_label``), else the state's own
+     */
+    stepStateText(step) {
+        if (step.state === "done" && step.done_label) {
+            return step.done_label;
+        }
+        return this.stepStateLabel(step.state);
+    }
+
+    /**
+     * The buttons a step draws. All of its actions; a layer leaves out one
+     * it knows cannot be used now.
+     *
+     * @param {object} step
+     * @returns {object[]}
+     */
+    stepActions(step) {
+        return step.actions || [];
+    }
+
+    /**
      * @param {object} step
      * @param {number} index - the action's place in the step
      * @returns {string} the button's classes: primary only for the next step's first
@@ -170,11 +206,20 @@ export class FirstSteps extends Component {
     }
 
     /**
-     * Run an action: a page of the panel, or what a layer registered.
+     * Run an action: a page of the panel, an address in a new tab, or what
+     * a layer registered.
      *
-     * @param {object} action - ``{code, label, route, params}`` or ``{code, label, client: true}``
+     * @param {object} action - ``{code, label, route, params}``,
+     *     ``{code, label, url}`` or ``{code, label, client: true}``
      */
     runAction(action) {
+        if (action.url) {
+            // Only a web address: never a script the state could carry.
+            if (/^https?:\/\//i.test(action.url)) {
+                window.open(action.url, "_blank", "noopener,noreferrer");
+            }
+            return;
+        }
         if (action.client) {
             const handler = _actionHandlers.get(action.code);
             if (handler) {

@@ -99,6 +99,81 @@ describe("FirstSteps — the card", () => {
         expect(queryAll(".ic-fs-guide")[0]).toHaveAttribute("target", "_blank");
     });
 
+    test("the next step says so above its title, and only it", async () => {
+        await mountCard(stateOf());
+        expect(".ic-fs-next").toHaveCount(1);
+        expect("li[aria-current=step] .ic-fs-next").toHaveText("Next step");
+    });
+
+    test("a done step a layer gave actions shows them, with its own word and no guide", async () => {
+        const state = stateOf();
+        state.steps[2] = {
+            ...state.steps[2], done_label: "Running", help: "Your Odoo is running at erp.example.com.",
+            actions: [{ code: "open_odoo", label: "Open Odoo", url: "https://erp.example.com" }],
+            guide_url: "https://docs.incubacloud.io/getting-started/first-deploy/",
+        };
+        await mountCard(state);
+        expect(queryAllTexts(".ic-fs-state-text")).toEqual(["To do", "Started", "Running", "To do"]);
+        expect(".ic-fs-step--done .ic-fs-action").toHaveText("Open Odoo");
+        expect(".ic-fs-step--done .ic-fs-action").toHaveClass("rl-btn-ghost");
+        expect(".ic-fs-step--done .ic-fs-guide").toHaveCount(0);
+    });
+
+    test("an address opens in a new tab; anything else is not opened", async () => {
+        const opened = [];
+        const original = window.open;
+        window.open = (...args) => {
+            opened.push(args);
+            return null;
+        };
+        try {
+            const state = stateOf();
+            state.steps[2] = {
+                ...state.steps[2],
+                actions: [
+                    { code: "open_odoo", label: "Open Odoo", url: "https://erp.example.com" },
+                    { code: "bad", label: "Bad", url: "javascript:alert(1)" },
+                ],
+            };
+            await mountCard(state);
+            await click(".ic-fs-action:contains(Open Odoo)");
+            await click(".ic-fs-action:contains(Bad)");
+        } finally {
+            window.open = original;
+        }
+        expect(opened).toEqual([["https://erp.example.com", "_blank", "noopener,noreferrer"]]);
+    });
+
+    test("folded, it keeps in view what a done step offers", async () => {
+        const state = stateOf({ collapsed: true, done: 3, next: "domain" });
+        state.steps[2] = {
+            ...state.steps[2], help: "Your Odoo is running at erp.example.com.",
+            actions: [{ code: "open_odoo", label: "Open Odoo", url: "https://erp.example.com" }],
+        };
+        await mountCard(state);
+        expect("ol.ic-fs-steps").toHaveCount(0);
+        expect(".ic-fs-result").toHaveCount(1);
+        expect(".ic-fs-result-text").toHaveText("Your Odoo is running at erp.example.com.");
+        expect(".ic-fs-result .ic-fs-action").toHaveText("Open Odoo");
+        expect(".ic-fs-result .ic-fs-action").toHaveClass("rl-btn-primary");
+    });
+
+    test("folded with no done step offering anything, it is the line alone", async () => {
+        await mountCard(stateOf({ collapsed: true, done: 3, next: "domain" }));
+        expect(".ic-fs-result").toHaveCount(0);
+    });
+
+    test("a layer leaves out an action it knows cannot be used; the next first is primary", async () => {
+        patchWithCleanup(FirstSteps.prototype, {
+            stepActions(step) {
+                return super.stepActions(step).filter((a) => a.code !== "connect_server");
+            },
+        });
+        await mountCard(stateOf());
+        expect(".ic-fs-action:contains(Connect a server)").toHaveCount(0);
+        expect(".rl-btn-primary").toHaveText("Open a dialog");
+    });
+
     test("no button of the card says New Project: the page's header keeps it", () => {
         const text = getTemplate("incubacloud.FirstSteps").textContent;
         expect(text).not.toInclude("New Project");
