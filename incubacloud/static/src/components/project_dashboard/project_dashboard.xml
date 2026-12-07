@@ -32,7 +32,7 @@
                               limit="state.limit"
                               label="'projects'"/>
 
-            <FirstSteps/>
+            <FirstSteps onCreated="() => this.loadProjects()"/>
 
             <!-- Loading: a skeleton, so a slow fetch never looks like "empty". -->
             <t t-if="state.loading">

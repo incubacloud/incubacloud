@@ -15533,6 +15533,7 @@ msgstr "Quién borra las copias antiguas"
 
 #. module: incubacloud
 #. odoo-javascript
+#. odoo-python
 #: code:addons/incubacloud/static/src/components/core_rates_tab/core_rates_tab.xml:0
 #: code:addons/incubacloud/static/src/components/git_providers_tab/git_providers_tab.xml:0
 #: code:addons/incubacloud/static/src/components/host_detail/host_detail.xml:0
@@ -15540,6 +15541,7 @@ msgstr "Quién borra las copias antiguas"
 #: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
 #: code:addons/incubacloud/static/src/components/monitoring/monitoring.xml:0
 #: code:addons/incubacloud/static/src/components/project_dashboard/project_dashboard.xml:0
+#: code:addons/incubacloud/models/cloud_first_step.py:0
 msgid "Retry"
 msgstr "Reintentar"
 
@@ -31231,3 +31233,131 @@ msgid ""
 msgstr ""
 "El destino de copias de «%(name)s» se está retirando y ya no admite copias "
 "nuevas. Elija otro antes de desplegar."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_first_step.py:0
+msgid "Production needs a backup destination before it deploys."
+msgstr "Producción necesita un destino de copias antes de desplegarse."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_first_step.py:0
+msgid "Choose the backup destination in the project's settings."
+msgstr "Elija el destino de copias en la configuración del proyecto."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_first_step.py:0
+msgid "Open the project's settings"
+msgstr "Abrir la configuración del proyecto"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_first_step.py:0
+msgid "The project's settings"
+msgstr "La configuración del proyecto"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_first_step.py:0
+msgid ""
+"Choose the default backup destination in Settings, or use More options."
+msgstr ""
+"Elija el destino de copias por defecto en Configuración, o use Más opciones."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_first_step.py:0
+msgid "The panel's home page, First steps"
+msgstr "La portada del panel, Primeros pasos"
+
+#. module: incubacloud
+#. odoo-javascript
+#. odoo-python
+#: code:addons/incubacloud/static/src/components/first_steps/first_steps_quick.js:0
+#: code:addons/incubacloud/models/cloud_first_step.py:0
+msgid "Create my Odoo"
+msgstr "Crear mi Odoo"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_first_step.py:0
+msgid "Deploying your Odoo. It takes a few minutes."
+msgstr "Desplegando su Odoo. Tarda unos minutos."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_first_step.py:0
+msgid "View the log"
+msgstr "Ver el registro"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_first_step.py:0
+msgid "Your server is being set up. Your Odoo comes next."
+msgstr "Su servidor se está preparando. Después viene su Odoo."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_first_step.py:0
+msgid "More options"
+msgstr "Más opciones"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_first_step.py:0
+msgid "Only an Administrator may create the Odoo of the first steps."
+msgstr "Solo un Administrador puede crear el Odoo de los primeros pasos."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_first_step.py:0
+msgid "Your Odoo is already being created."
+msgstr "Su Odoo ya se está creando."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_first_step.py:0
+msgid "No server is ready for your Odoo yet."
+msgstr "Aún no hay un servidor preparado para su Odoo."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_first_step.py:0
+msgid "Give your Odoo a name."
+msgstr "Dé un nombre a su Odoo."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_first_step.py:0
+msgid ""
+"Your backup destination is set. The first backup runs after your first "
+"deployment."
+msgstr ""
+"Su destino de copias está configurado. La primera copia se hace después de "
+"su primer despliegue."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/first_steps/first_steps_quick.js:0
+msgid "It will run on %(server)s."
+msgstr "Se ejecutará en %(server)s."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/first_steps/first_steps_quick.js:0
+msgid "In your project %(project)s, Odoo %(version)s."
+msgstr "En su proyecto %(project)s, Odoo %(version)s."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/first_steps/first_steps.js:0
+msgid "Something went wrong. Check the steps below."
+msgstr "Algo ha fallado. Revise los pasos de abajo."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/first_steps/first_steps_quick.xml:0
+msgid "My company"
+msgstr "Mi empresa"

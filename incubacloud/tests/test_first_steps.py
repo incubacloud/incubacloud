@@ -394,9 +394,15 @@ class TestFirstStepsState(_FirstStepsBase):
             "environment": "production", "host_id": host.id,
             "backup_backend_id": self._backend().id,
         })
+        # A production in draft: «Create my Odoo», then its page.
         deploy = self._step(self._state(), "deploy")
-        self.assertEqual(deploy["actions"][0]["route"], "instance_detail")
-        self.assertEqual(deploy["actions"][0]["params"]["instance_id"], instance.id)
+        self.assertEqual(deploy["quick"]["phase"], "form")
+        self.assertEqual(
+            [action["code"] for action in deploy["actions"]],
+            ["create_odoo", "open_instance"],
+        )
+        self.assertEqual(deploy["actions"][1]["route"], "instance_detail")
+        self.assertEqual(deploy["actions"][1]["params"]["instance_id"], instance.id)
 
     def test_a_failed_attempt_says_so_and_leads_to_the_job(self):
         host = self._host()

@@ -190,6 +190,32 @@
     &:hover { text-decoration: underline; }
 }
 
+// The short form of the deploy step: under its help, the button first.
+.ic-fs-quick {
+    margin-block-start: 10px;
+
+    .ic-fs-actions { justify-content: flex-start; margin-block-start: 10px; }
+    .ic-fs-quick-notice { margin-block-start: 8px; }
+    .ic-fs-quick-notice .ic-fs-help { color: var(--rl-fg); }
+    .ic-fs-quick-notice-actions { margin-block-start: 6px; }
+}
+
+.ic-fs-quick-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    gap: 0 14px;
+    max-inline-size: 560px;
+
+    .rl-frow { margin-block-end: 8px; }
+}
+
+.ic-fs-quick-error {
+    display: block;
+    margin-block-start: 6px;
+    font-size: 12.5px;
+    color: var(--rl-red-text);
+}
+
 .ic-fs-reopen {
     min-block-size: 40px;
     border: 0;
@@ -207,6 +233,8 @@
     .ic-fs-step {
         grid-template-columns: minmax(0, 1fr);
     }
+
+    .ic-fs-quick-fields { grid-template-columns: minmax(0, 1fr); }
 
     .ic-fs-actions {
         justify-content: stretch;
