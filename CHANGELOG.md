@@ -77,6 +77,19 @@ foreign key again when the older version retires a type that jobs still use.
   at 100 characters, in the middle of a word and without a sign of the
   cut. It now takes up to 200 characters, cut at the last whole word and
   ended with "…"; the job log keeps the full error.
+- **A server the metrics central has not admitted yet is not told to
+  correct its address.** With the central's single name and only the
+  panel's servers admitted, a server just created installed its agents
+  before the central's list took its address: its check got 403 and the
+  alert `metrics_central_writer_outside` said it left with the same
+  address the panel had and to correct it. That refusal, from a server
+  leaving with its own address that the central's host has not applied
+  yet, raises nothing now; if the server stays silent for 20 minutes
+  while others write, the alert says the central does not admit that
+  address yet and that the panel updates the list. When the panel could
+  not learn the address a server leaves with, the alert says so instead
+  of naming "an address the panel could not learn" and asking to correct
+  the server's.
 
 ## [1.0.243] — unreleased
 

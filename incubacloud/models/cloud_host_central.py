@@ -104,14 +104,35 @@ class CloudHost(models.Model):
                 "same name in the store of that server's proxy (RB-35).",
                 host=self.name,
             )
-        egress = self.metrics_egress_ip or _("an address the panel could not learn")
-        message = _(
-            '"%(host)s" cannot write to the metrics central: it leaves with '
-            "%(egress)s and the panel has %(address)s for it, and the "
-            "central admits only the panel's servers by their address. "
-            "Correct the server's address in the panel.",
-            host=self.name, egress=egress, address=self.ip_address or "?",
-        )
+        egress = self.metrics_egress_ip or ""
+        address = (self.ip_address or "").strip()
+        if egress and egress == address:
+            # Its address is right: the central's list has not taken it
+            # yet (a server just created, before the sync of the list).
+            return _(
+                '"%(host)s" cannot write to the metrics central: it leaves '
+                "with %(address)s, the address the panel has for it, and the "
+                "central does not admit that address yet. The panel updates "
+                "the central's list of servers; the alert closes once the "
+                "server writes.",
+                host=self.name, address=address,
+            )
+        if egress:
+            message = _(
+                '"%(host)s" cannot write to the metrics central: it leaves with '
+                "%(egress)s and the panel has %(address)s for it, and the "
+                "central admits only the panel's servers by their address. "
+                "Correct the server's address in the panel.",
+                host=self.name, egress=egress, address=address or "?",
+            )
+        else:
+            message = _(
+                '"%(host)s" cannot write to the metrics central, which admits '
+                "only the panel's servers by their address: the panel has "
+                "%(address)s for it and could not learn which address it "
+                "leaves with.",
+                host=self.name, address=address or "?",
+            )
         if not Settings._central_write_access_fixed():
             message += " " + _(
                 "Or, if its address changes or it is behind NAT, set Who can "
@@ -137,7 +158,11 @@ class CloudHost(models.Model):
         refusing the server, which the alert names with the address it
         leaves with; ``CERT_REFUSED`` is a certificate the server refused,
         which the alert names instead. Another status (a 5xx) is the
-        central's, not the server's, and says nothing about the list.
+        central's, not the server's, and says nothing about the list. A
+        refusal of a server leaving with its own address, before the
+        central's list has taken it (``_central_admission_pending``),
+        raises nothing: the list lags behind a server just created
+        (8-dec-2026), and its silence is judged later.
 
         :param int status: what the write URL answered, -1 for nothing,
             ``CERT_REFUSED`` for a certificate the authority did not sign.
@@ -154,8 +179,31 @@ class CloudHost(models.Model):
         Alert = self.env["cloud.alert"].sudo()
         if status == _REACHED or not self._central_outside_applies():
             Alert.resolve_alert(ALERT, host=self)
+        elif status in (403, -1) and self._central_admission_pending():
+            # A server just created installs its agents before the
+            # central's list takes its address: the refusal is the list's
+            # lag, not the server's address. Its silence still raises the
+            # alert after ``_SILENT_AFTER`` (``_central_silent_writers``).
+            return
         elif status in (403, -1, CERT_REFUSED):
             Alert.raise_alert(ALERT, self._central_outside_message(), host=self)
+
+    def _central_admission_pending(self):
+        """Whether the central's list has yet to take this server's own address.
+
+        True when the server leaves with the address the panel has for it
+        and the central's host has not applied that address
+        (``_direct_admits``): the sync that adds it, queued when the
+        address was set (``_direct_sync_everywhere``), has not run yet.
+
+        :rtype: bool
+        """
+        self.ensure_one()
+        address = (self.ip_address or "").strip()
+        if not address or (self.metrics_egress_ip or "") != address:
+            return False
+        central = self.env["cloud.settings"].sudo()._get_system().metrics_central_host_id
+        return bool(central) and not central._direct_admits(address)
 
     def _central_silence_explained(self):
         """Whether this server's silence says nothing about the central's list.
