@@ -1092,7 +1092,7 @@ class CloudFirstSteps(models.AbstractModel):
                 or self._production_deploying(production)
             ):
                 return {"created": False, "instance_id": production.id, "job_id": False}
-            self._quick_put_backup_backend(project)
+            self._quick_prepare_to_deploy(project)
             return {
                 "created": False, "instance_id": production.id,
                 "job_id": production.deploy(),
@@ -1102,10 +1102,7 @@ class CloudFirstSteps(models.AbstractModel):
         host = self._quick_host()
         if not host:
             raise UserError(_("No server is ready for your Odoo yet."))
-        self._quick_put_backup_backend(project)
-        blockers = self._quick_blockers(project)
-        if blockers:
-            raise UserError(blockers[0]["message"])
+        self._quick_prepare_to_deploy(project)
         instance = self.env["cloud.instance"].with_context(
             clean_context(self.env.context),
         ).create({
@@ -1151,6 +1148,23 @@ class CloudFirstSteps(models.AbstractModel):
             )
             error.first_steps_field = "odoo_version" if series_refused else "name"
             raise
+
+    def _quick_prepare_to_deploy(self, project):
+        """Leave *project* ready for its production to deploy, or refuse.
+
+        Puts on it the only usable destination when it needs one
+        (``_quick_put_backup_backend``), then refuses with the first of
+        ``_quick_blockers``, the card's notice: a destination a person
+        chose that takes no backups, none, or several. The same for a new
+        production and for one that exists, before anything deploys.
+
+        :param project: a ``cloud.project``
+        :raises UserError: with the first blocker's message
+        """
+        self._quick_put_backup_backend(project)
+        blockers = self._quick_blockers(project)
+        if blockers:
+            raise UserError(blockers[0]["message"])
 
     def _quick_put_backup_backend(self, project):
         """Put on *project* the only usable destination, when it needs one.
