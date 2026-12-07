@@ -746,6 +746,32 @@ def validate_dup_time(raw):
     return raw
 
 
+#: A backup set's time as the panel stores and lists it: to the second,
+#: without a zone, in UTC (``backup_list`` reads the listing with ``TZ=UTC``).
+_DUP_TIME_NAIVE_RE = re.compile(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$')
+
+
+def dup_time_arg(raw):
+    """Return the ``--time`` value duplicity is given for *raw*.
+
+    A time to the second without a zone is the panel's, in UTC, and gets
+    its ``Z``: duplicity reads a time without a zone with the container's
+    offset outside summer time (``dup_time.genstrtotime``, ``gettzd(0)``),
+    while its listing printed it with summer time, so a backup container
+    on a zone with summer time restored, in summer, the first set of the
+    following hour (7-dec-2026). Every other accepted value (``now``, an
+    offset such as ``12h_ago``, a day alone, a time with ``Z``) is returned
+    unchanged.
+
+    :param str raw: a value ``validate_dup_time`` accepts
+    :return: the value for ``--time``
+    :rtype: str
+    """
+    if isinstance(raw, str) and _DUP_TIME_NAIVE_RE.fullmatch(raw):
+        return raw + 'Z'
+    return raw
+
+
 class JobCancelled(Exception):
     """A person cancelled the job while it ran, and the executor stopped.
 

@@ -84,7 +84,12 @@ _NO_BACKUPS_RE = re.compile(
 
 
 def _parse_duplicity_date(text):
-    """Parse duplicity's date format into ISO-8601 string."""
+    """Parse duplicity's date format into ISO-8601 string.
+
+    duplicity prints the sets in the container's local time; the listing
+    runs with ``TZ=UTC`` (``BackupListExecutor.get_commands``), so the
+    result is UTC without a zone, as ``fields.Datetime`` keeps it.
+    """
     text = text.strip()
     for fmt in (
         '%a %b %d %H:%M:%S %Y',
@@ -204,10 +209,14 @@ class BackupListExecutor(AbstractSSHExecutor):
                 "No backup destination configured for this instance."
             )
         d = self._inst_dir(inst)
+        # In UTC, whatever the container's zone (the destination's
+        # Timezone): the rows keep UTC, and duplicity prints local times
+        # with summer time but reads back a time without a zone without
+        # it, so a local time sent to a restore named another set.
         return [
             (
                 "List backups",
-                f"cd {d} && docker compose exec -T backup"
+                f"cd {d} && docker compose exec -T -e TZ=UTC backup"
                 f" dup collection-status {shlex.quote(dst)} </dev/null 2>&1",
             ),
         ]

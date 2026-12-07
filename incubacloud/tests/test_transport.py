@@ -1251,13 +1251,14 @@ class TestBackupDownloadGetCommands(BaseCase):
         )
 
     def test_prod_passes_an_explicit_time_through(self):
+        # The panel's times are UTC: duplicity gets them with ``Z``.
         ex = self._make_executor(
             "production", mode="dump", time="2026-03-19T02:00:00",
         )
         self.assertScriptCall(
             ex.get_commands()[0],
             "restore-sql",
-            ["prod", "2026-03-19T02:00:00", ex._job_path("backup.zip")],
+            ["prod", "2026-03-19T02:00:00Z", ex._job_path("backup.zip")],
         )
 
 

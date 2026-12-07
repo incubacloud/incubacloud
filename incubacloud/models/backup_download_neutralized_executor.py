@@ -8,6 +8,7 @@ from ._odoo_versions import script_env
 from .abstract_executor import (
     STAGING_JOB_DIR_PREFIX,
     AbstractSSHExecutor,
+    dup_time_arg,
     validate_dup_time,
 )
 
@@ -115,7 +116,7 @@ class BackupDownloadNeutralizedExecutor(AbstractSSHExecutor):
                     "backup_neutralized.sh",
                     [
                         "prepare-src-prod", d, self.job.id,
-                        source_dbname, raw_time, host_tmp,
+                        source_dbname, dup_time_arg(raw_time), host_tmp,
                     ],
                 ),
                 {"stop_on_failure": True, "detached": True},
