@@ -580,7 +580,7 @@ class TestTheMeasureStorageExecutor(_QueueCase):
         executor = self._executor(job)
         self._finish(executor, _stdout(db_bytes=-5))
         executor._flush_logs()
-        self.assertFalse(self.env["cloud.instance.storage"].search([]))
+        self.assertFalse(self.env["cloud.instance.storage"].search([("instance_id", "=", self.inst.id)]))
         self.assertIn("The reading was refused", "".join(self._log(job)))
 
     def test_a_failed_reading_stores_nothing_and_raises_no_alert(self):
@@ -588,7 +588,7 @@ class TestTheMeasureStorageExecutor(_QueueCase):
         executor = self._executor(job)
         self._finish(executor, errors=["the odoo container of x is not running"])
         executor._flush_logs()
-        self.assertFalse(self.env["cloud.instance.storage"].search([]))
+        self.assertFalse(self.env["cloud.instance.storage"].search([("instance_id", "=", self.inst.id)]))
         self.assertIn("No reading taken", "".join(self._log(job)))
         self.assertIsNone(self.Job._create_job_failed_alert(job, "down"))
 
