@@ -31221,3 +31221,13 @@ msgstr ""
 "La frase de paso de cifrado de las copias de backup.env no se ha importado: "
 "%s La próxima reconstrucción de la instancia escribirá otra, que sus copias "
 "existentes no aceptan."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_instance.py:0
+msgid ""
+"The backup destination of '%(name)s' is being retired and takes no new "
+"backups. Choose another one before you deploy."
+msgstr ""
+"El destino de copias de «%(name)s» se está retirando y ya no admite copias "
+"nuevas. Elija otro antes de desplegar."

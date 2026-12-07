@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.246] — unreleased
+
+- **Deploy refuses a production whose backup destination is being
+  retired.** A destination in retention (`archived_until`) keeps the
+  copies already made and takes no new ones, and it stays the default
+  until it is purged: a production deployed with it ran without a backup
+  that works, while the panel said it had a destination. Deploy now says
+  so before anything is queued. Listing, downloading and restoring the
+  copies of such a destination go on as before.
+
 ## [1.0.245] — unreleased
 
 The first steps card says which step comes next, and a done step can show
