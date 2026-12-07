@@ -899,7 +899,7 @@ class CloudFirstSteps(models.AbstractModel):
                 "optional": step["optional"],
                 "state": step["state"],
                 "done_label": (
-                    step.get("done_label") or "" if step["state"] == "done" else ""
+                    (step.get("done_label") or "") if step["state"] == "done" else ""
                 ),
                 "failed": step["failed"],
                 "actions": [
