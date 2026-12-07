@@ -98,6 +98,8 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
     """
 
     _job_type = "rebuild_instance"
+    # Works on the instance as it runs: no ``teardown-previous``.
+    _builds_from_nothing = False
     # Stopped halfway, the update leaves the database half updated under
     # the previous image, and there is no copy to go back to: from it on
     # a stop is refused. A deploy has none: a new instance stopped

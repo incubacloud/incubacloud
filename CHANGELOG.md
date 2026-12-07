@@ -6,28 +6,61 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [1.0.245] — unreleased
+## [1.0.247] — unreleased
+
+A deploy builds its instance from nothing: its `teardown-previous` step
+removes the stack, the database and the files on the server before it
+builds. Retry in Jobs created the retry of a failed deploy without looking
+at the instance, so the retry of an old failure of a production deployed
+since, or a Deploy pressed while a retry from Jobs ran, removed the
+production's data. Two layers close it.
 
 ### Fixed
 
-- **A restore brings back the backup chosen when the backup destination's
-  Timezone has summer time.** The backups list read
-  `duplicity collection-status` in the backup container's zone (the
-  destination's Timezone, `backup_tz`) and kept that local time as UTC;
-  duplicity prints those times with summer time but reads a `--time`
-  without a zone without it, so in summer a restore took the first backup
-  of the following hour, which could be the copy the restore takes just
-  before. The same applied to downloads and neutralized downloads of a
-  point in time. The listing now runs with `TZ=UTC`, the rows keep UTC,
-  and restores and downloads hand duplicity the time with `Z`. With it,
-  the backups tab shows each time in the viewer's zone, as the rest of the
-  panel, the backup set sizes are matched to their rows, and the alert of
-  backups stopped (`backup_stale`) measures the age in UTC.
-- **Migration.** The chain rows already stored are converted to UTC from
-  the zone their instance's backup container runs with: the `backup_tz`
-  of the configuration last applied, or the destination's Timezone. Rows
-  listed in UTC and ZIP archive rows are not touched; a row of an unknown
-  zone is left for the next listing, which rewrites the list in any case.
+- **The retry of a deploy goes through the instance's state.** A new
+  executor hook, `on_retry()`, runs in `cloud.job.retry_job` under the
+  queue's lock, before the retry is created; its `UserError` refuses the
+  retry and leaves no job, state or audit line. The deploy's refuses the
+  retry when the instance is on its server («Use Rebuild instead»), when a
+  deploy of it waits for an open alert, and when it is already deploying;
+  otherwise it puts the instance in `deploying`, as Deploy does. Deploy
+  itself, when it retries the failed deploy, no longer makes that
+  transition: the hook does. During a retry from Jobs the instance shows
+  Deploying without Deploy and cannot be deleted.
+- **A deploy never runs over an instance on its server.** Its
+  `pre_run_checks` refuses it first, before anything reaches the server,
+  whatever queued it, except the deploy of a move's destination; the job
+  fails with its alert, and the instance stays deployed, without the error
+  a failed deploy marks. The class attribute `_builds_from_nothing`
+  (`True` on the deploy, `False` on the rebuild) says which executors of
+  the family tear down first; a layer's executor that works on an
+  instance already deployed sets it to `False`.
+
+## [1.0.244] — unreleased
+
+The protection of the installed modules is on
+(`cloud.settings.protect_installed_modules`, on by default). Saving an
+instance's repositories, Sync, a repository line or Resolve is refused when it
+would leave out a module that is installed and that the current lines serve;
+the panel offers Fit to installed and, from Project Manager up, Save anyway
+(the owner's decision of 5-dec-2026: 1.0.243 measured, this release decides
+with the readings). The update sets it to True in the panel's settings,
+whatever they held; a panel that turns it off afterwards keeps it off. The
+storage page of the user documentation describes the refusal and Fit to
+installed again.
+
+A job type that a release retires while jobs still point at it is archived
+instead of deleted (`cloud.job.type.active`): the delete that ends a module
+update used to hit the foreign key of `cloud.job.job_type_id` and abort the
+update half way. Types without jobs are deleted as before.
+
+Every record of the job type files (`incubacloud`, `incubacloud_pitr` and
+those of a module that extends the panel) declares `active` as true, so a type
+that a later version declares again comes back from the archive: the data
+loader writes only the fields a record declares. A job of an archived type
+cannot be retried (a clear message says why), and one still queued or running
+when its type is retired fails for good after the wait for an executor
+(`NO_EXECUTOR_WAIT_SECONDS`), as any job whose code is missing.
 
 ## [1.0.244] — unreleased
 
