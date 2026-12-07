@@ -85,6 +85,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   not learn the address a server leaves with, the alert says so instead
   of naming "an address the panel could not learn" and asking to correct
   the server's.
+- **Archiving a server closes all its open alerts.** The alerts resolved
+  at the archive were looked up by their code alone, so a failed job's
+  (`job_failed`, keyed by its job type) and any other alert with a key or
+  a project stayed open on the archived server. Each one is now resolved
+  by its whole identity, and the external channels hear of the closure as
+  before.
 
 ## [1.0.243] — unreleased
 

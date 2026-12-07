@@ -391,6 +391,25 @@ class TestRetiredHostsStopAlerting(MetricRuleCase):
             "the closure they were told to expect",
         )
 
+    def test_archiving_closes_alerts_with_a_key_too(self):
+        """A failed job's alert is keyed by its job type (8-dec-2026).
+
+        Resolved by its code alone, it did not match and stayed open on
+        the archived host, with every other keyed alert of it.
+        """
+        Alert = self.env["cloud.alert"].sudo()
+        failed = Alert.raise_alert(
+            "job_failed", "Deploy on H1 failed", host=self.host,
+            key="job_type:deploy",
+        )
+        keyed = Alert.raise_alert(
+            "test_keyed", "Backup to B failed", host=self.host, key="backend:7",
+        )
+        self.host.write({"active": False})
+        self.assertEqual(failed.state, "dismissed")
+        self.assertEqual(keyed.state, "dismissed")
+        self.assertEqual(failed.resolution, "auto")
+
     def test_a_live_host_still_alerts(self):
         """The guard must not silence the fleet it is meant to watch."""
         self._run_with(_promql(({"host_id": str(self.host.id)}, 99.0)))
