@@ -686,7 +686,10 @@ class CloudFirstSteps(models.AbstractModel):
         already provides; the marks keep their own dates),
         ``done_label`` replaces «Done», ``done_help`` its help and
         ``done_actions`` the actions, which a done step otherwise has
-        none of (``_compute``).
+        none of (``_compute``). A failure of its marks with none achieved
+        outweighs ``done``. For the assistant (context
+        ``first_steps_for_assistant``) a layer leaves the name or the
+        address of a record out of its texts.
 
         :return: ``[{code, title, help, optional, marks, actions, guide_url,
             failure_route}]``, with ``done``, ``done_label``, ``done_help``
@@ -805,7 +808,10 @@ class CloudFirstSteps(models.AbstractModel):
         """Reconcile the marks, then each step's state, which comes next and the counts.
 
         A done step takes its ``done_help`` when it has one, and its
-        ``done_actions`` or no action at all.
+        ``done_actions`` or no action at all. A layer's ``done`` does not
+        count while a mark of the step failed and none was achieved: the
+        last attempt's failure shows, with what failed, instead of what
+        the panel provides.
 
         :return: ``(steps, rows, next_code)`` with every step carrying
             ``state`` (``done``, ``started``, ``todo``) and ``failed``
@@ -816,7 +822,12 @@ class CloudFirstSteps(models.AbstractModel):
         deploy_done = False
         for step in steps:
             marks = [rows.get(code) for code in step["marks"]]
-            if step.get("done") or any(row and row.achieved_at for row in marks):
+            failing = any(
+                row and row.failed_job_type and not row.achieved_at for row in marks
+            )
+            if any(row and row.achieved_at for row in marks) or (
+                step.get("done") and not failing
+            ):
                 state = "done"
             elif any(
                 self._started(code, rows.get(code)) for code in step["marks"]
@@ -943,7 +954,7 @@ class CloudFirstSteps(models.AbstractModel):
         """
         if not self._enabled():
             return {"enabled": False}
-        self = self.with_context(lang="en_US")
+        self = self.with_context(lang="en_US", first_steps_for_assistant=True)
         steps, _rows, next_code = self._compute()
         required = [s for s in steps if not s["optional"]]
         return {

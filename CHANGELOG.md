@@ -16,10 +16,13 @@ what it leads to.
 - **What a done step shows.** A layer gives a step `done_actions`, shown
   once it is done (in the list, and under the folded line, which keeps them
   in view), `done_help` and `done_label` for its help and its word in place
-  of «Done», and `done: true` to count it done whatever its marks say; the
-  marks keep their own dates. A done step without `done_actions` has no
-  action, in the card as for the assistant, which listed the buttons of the
-  step to do.
+  of «Done», and `done: true` to count it done whatever its marks say,
+  unless one of them failed and none was achieved: then the step shows the
+  failure and See what failed. The marks keep their own dates. A done step
+  without `done_actions` has no action, in the card as for the assistant,
+  which listed the buttons of the step to do. The assistant's steps come
+  with the context `first_steps_for_assistant`, under which a layer leaves
+  a record's name or address out of its texts.
 - **An action can open an address.** `{code, label, screen, url}` opens it
   in a new tab; only an `http` or `https` one.
 - **A layer can leave out an action** the card draws

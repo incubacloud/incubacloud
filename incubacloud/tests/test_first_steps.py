@@ -522,6 +522,40 @@ class TestFirstStepsState(_FirstStepsBase):
         self.assertEqual(deploy["actions"], [{"button": "Open Odoo", "screen": "A new tab"}])
         self.assertEqual(deploy["help"], "Running.")
 
+    def test_a_failure_outweighs_what_a_layer_counts_done(self):
+        """A first backup that failed shows, Included or not, until one ends well."""
+        self._with_done_extras({
+            "backups": {
+                "done": True, "done_label": "Included", "done_help": "Provided.",
+            },
+        })
+        host = self._host()
+        self._job("full_setup", host)
+        instance = self._instance(host, state="deployed")
+        self._job("backup_create", host, instance, state="failed")
+        state = self._state()
+        backups = self._step(state, "backups")
+        self.assertEqual(backups["state"], "started")
+        self.assertTrue(backups["failed"])
+        self.assertEqual(backups["done_label"], "")
+        self.assertEqual(backups["help"], "The last attempt failed.")
+        self.assertEqual(backups["actions"][0]["code"], "see_failure")
+        self.assertEqual(backups["actions"][0]["params"], {
+            "project_id": instance.project_id.id, "instance_id": instance.id,
+            "tab": "backups",
+        })
+        self.assertEqual(state["next"], "backups")
+        tool = self.Steps.with_user(self.manager)._state_for_assistant()
+        backups = next(step for step in tool["steps"] if step["code"] == "backups")
+        self.assertTrue(backups["last_attempt_failed"])
+        # A backup that ends well achieves the mark: done again.
+        self._job("backup_create", host, instance)
+        self.Steps._reconcile()
+        backups = self._step(self._state(), "backups")
+        self.assertEqual(backups["state"], "done")
+        self.assertFalse(backups["failed"])
+        self.assertEqual(backups["done_label"], "Included")
+
     def test_without_the_manager_role_there_is_no_card(self):
         consultant = new_test_user(
             self.env, login="fs-consultant",
