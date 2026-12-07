@@ -189,6 +189,10 @@ CORE_EXCLUDED = {
     "/cloud/sessions/revoke": _SESSIONS,
     "/cloud/first_steps": _FIRST_STEPS,
     "/cloud/first_steps/set_hidden": _FIRST_STEPS,
+    "/cloud/first_steps/create_odoo": (
+        "Create my Odoo of the first steps card; create_project, "
+        "create_instance and deploy_instance do the same, one by one."
+    ),
 }
 
 
@@ -240,6 +244,11 @@ CORE_DYNAMIC_CALLS = {
     # above.
     "/incubacloud/static/src/components/metrics/chart_board.js": {
         "this.route": frozenset(),
+    },
+    # Create my Odoo and Retry of the first steps card call the route the
+    # file names once, CREATE_ODOO_ROUTE.
+    "/incubacloud/static/src/components/first_steps/first_steps_quick.js": {
+        "CREATE_ODOO_ROUTE": frozenset({"/cloud/first_steps/create_odoo"}),
     },
     "/incubacloud/static/src/components/instance_detail/instance_detail_restore.js": {
         "`/cloud/instance/${this.props.instance_id}/restore/${path}`": frozenset(

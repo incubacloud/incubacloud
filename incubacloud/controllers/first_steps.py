@@ -5,6 +5,7 @@ What the card shows the signed-in user, whether they closed it, and
 layer inherits the controller to add its own calls.
 """
 import logging
+from contextlib import suppress
 
 from odoo import http
 from odoo.exceptions import AccessError, UserError
@@ -86,10 +87,9 @@ class FirstSteps(http.Controller):
             return {"ok": False}
         except UserError as error:
             answer = {"ok": False, **self._create_odoo_refusal(error)}
-            try:
+            # Without the card's state when it cannot be read: the refusal is said.
+            with suppress(AccessError):
                 answer["state"] = Steps._state(user)
-            except AccessError:
-                pass  # The refusal is said without the card's state.
             return answer
         return {"ok": True, "state": state}
 
