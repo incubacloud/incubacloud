@@ -36,7 +36,7 @@ class StorageMixin:
             return None
         return instance
 
-    @http.route(["/cloud/get_instance_storage"], type="jsonrpc", auth="user")
+    @http.route(["/cloud/get_instance_storage"], type="json", auth="user")
     def cloud_get_instance_storage(self, instance_id, window="90d", details=False):
         """Return the Storage card of an instance, for whoever can see it.
 
@@ -58,7 +58,7 @@ class StorageMixin:
             return {"ok": False, "error": str(exc)}
         return {"ok": True, "read_at": instance._now_iso(), **answer}
 
-    @http.route(["/cloud/measure_instance_storage"], type="jsonrpc", auth="user")
+    @http.route(["/cloud/measure_instance_storage"], type="json", auth="user")
     def cloud_measure_instance_storage(self, instance_id):
         """Queue a reading of an instance's storage, from Consultant up.
 
@@ -84,7 +84,7 @@ class StorageMixin:
             )
         return {"ok": True, **_job_response(request.env, job_id)}
 
-    @http.route(["/cloud/get_fit_to_installed"], type="jsonrpc", auth="user")
+    @http.route(["/cloud/get_fit_to_installed"], type="json", auth="user")
     def cloud_get_fit_to_installed(self, instance_id):
         """Return what Fit to installed proposes for an instance's lines.
 

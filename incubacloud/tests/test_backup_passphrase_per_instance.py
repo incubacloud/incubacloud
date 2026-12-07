@@ -371,7 +371,8 @@ class TestANeutralizedCopyGetsOneBeforeItsFirstJob(_PassphraseCase):
 
     def test_queuing_a_job_gives_it_one(self):
         """``enqueue`` and ``enqueue_chain``, before the job exists."""
-        self.registry_enter_test_mode()
+        self.registry.enter_test_mode(self.cr)
+        self.addCleanup(self.registry.leave_test_mode)
         _ensure_job_type(self.env, "test_pp_jt")
         one = self._instance("ppjob", backend=self.backend)
         two = self._instance("ppchain", backend=self.backend)

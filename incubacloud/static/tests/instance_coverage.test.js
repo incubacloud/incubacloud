@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from "@odoo/hoot";
 import { click, queryAll, queryAllTexts } from "@odoo/hoot-dom";
 import { advanceTime, animationFrame } from "@odoo/hoot-mock";
 import {
-    allowTranslations,
+    patchTranslations,
     mountWithCleanup,
     patchWithCleanup,
 } from "@web/../tests/web_test_helpers";
@@ -101,7 +101,7 @@ async function mountRefusal(props = {}, routes = {}) {
 }
 
 describe("The refusal of a save", () => {
-    beforeEach(() => allowTranslations());
+    beforeEach(() => patchTranslations());
 
     test("left_out says what the server says and names each module with its repository", async () => {
         await mountRefusal();
@@ -312,7 +312,7 @@ async function mountFit(repos = SAVED) {
 }
 
 describe("The Fit to installed dialog", () => {
-    beforeEach(() => allowTranslations());
+    beforeEach(() => patchTranslations());
 
     test("a fit is ticked, a removal is not, and an already fitted line has no box", async () => {
         serve({ "/cloud/get_fit_to_installed": proposal() });
@@ -507,7 +507,7 @@ function REFUSAL_ANSWER() {
 }
 
 describe("The page of the instance", () => {
-    beforeEach(() => allowTranslations());
+    beforeEach(() => patchTranslations());
 
     /**
      * The page's methods and getters over a bare state, without mounting it.

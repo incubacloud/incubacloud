@@ -246,7 +246,18 @@ class CloudInstanceStorage(models.Model):
     _description = "Instance Storage Reading"
     _order = "measured_at desc, id desc"
 
-    _instance_measured_at_idx = models.Index("(instance_id, measured_at)")
+    def init(self):
+        """Create the index on (instance_id, measured_at).
+
+        Odoo 19 declares it with ``models.Index``; Odoo 18 has no such
+        declaration, so the index is created here, under the name Odoo 19
+        gives it.
+        """
+        super().init()
+        self.env.cr.execute(
+            "CREATE INDEX IF NOT EXISTS cloud_instance_storage_instance_measured_at_idx "
+            "ON cloud_instance_storage (instance_id, measured_at)"
+        )
 
     instance_id = fields.Many2one(
         "cloud.instance",

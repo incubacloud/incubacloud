@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from "@odoo/hoot";
 import { click, edit, select } from "@odoo/hoot-dom";
 import { advanceTime, animationFrame } from "@odoo/hoot-mock";
 import {
-    allowTranslations,
+    patchTranslations,
     mountWithCleanup,
     patchWithCleanup,
     preloadBundle,
@@ -108,7 +108,7 @@ async function mountCard(props = {}) {
 }
 
 describe("The chart of the readings", () => {
-    beforeEach(() => allowTranslations());
+    beforeEach(() => patchTranslations());
 
     test("the total leaves out a reading with no filestore size, which would drop the line", () => {
         const series = storage().series;
@@ -133,7 +133,7 @@ describe("The chart of the readings", () => {
 
 describe("The Storage card", () => {
     preloadBundle("web.chartjs_lib");
-    beforeEach(() => allowTranslations());
+    beforeEach(() => patchTranslations());
 
     test("with no reading it says the first one comes within a day", async () => {
         serve({ get: storage({ latest: null, series: [] }) });
@@ -377,7 +377,7 @@ function detailed(over = {}) {
 
 describe("The details of the storage", () => {
     preloadBundle("web.chartjs_lib");
-    beforeEach(() => allowTranslations());
+    beforeEach(() => patchTranslations());
 
     /** Mount the panel's body for instance 7. */
     async function mountDetails() {
