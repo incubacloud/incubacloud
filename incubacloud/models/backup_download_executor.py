@@ -10,6 +10,7 @@ from .abstract_executor import (
     STAGING_JOB_DIR_PREFIX,
     AbstractSSHExecutor,
     handoff_dir,
+    dup_time_arg,
     handoff_sweep,
     validate_dup_time,
 )
@@ -289,7 +290,7 @@ class BackupDownloadExecutor(RoomRefusalMixin, AbstractSSHExecutor):
                     "Restore SQL from backup",
                     self.run_script(
                         "backup_download.sh",
-                        ["restore-sql", d, dbname, raw_time, archive],
+                        ["restore-sql", d, dbname, dup_time_arg(raw_time), archive],
                         env=self._ROOM_ENV,
                     ),
                     {"stop_on_failure": True, "detached": True},
@@ -312,7 +313,7 @@ class BackupDownloadExecutor(RoomRefusalMixin, AbstractSSHExecutor):
                 "Restore full from backup",
                 self.run_script(
                     "backup_download.sh",
-                    ["restore-full", d, dbname, raw_time, archive],
+                    ["restore-full", d, dbname, dup_time_arg(raw_time), archive],
                     env=self._ROOM_ENV,
                 ),
                 {"stop_on_failure": True, "detached": True},

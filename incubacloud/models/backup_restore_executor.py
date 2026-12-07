@@ -5,6 +5,7 @@ from .abstract_executor import (
     COMPOSE_OP_EXIT_UNCHECKED,
     AbstractSSHExecutor,
     UnappliedRebuild,
+    dup_time_arg,
     validate_dup_time,
 )
 
@@ -76,6 +77,8 @@ class BackupRestoreExecutor(AdminPasswordMixin, AbstractSSHExecutor):
         # archived copy asks for 'latest' and failed here on every try.
         if time == 'latest':
             time = 'now'
+        # The panel's times are UTC: duplicity gets them with ``Z``.
+        time = dup_time_arg(time)
         dbname = inst.postgres_dbname or 'prod'
 
         cmds = [
