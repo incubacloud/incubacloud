@@ -28,7 +28,31 @@ class TestFailureExcerpt(TransactionCase):
 
     def test_a_long_line_is_capped(self):
         excerpt = self.env['cloud.job']._failure_excerpt('x' * 300)
-        self.assertEqual(len(excerpt), 100)
+        self.assertEqual(len(excerpt), 200)
+        self.assertTrue(excerpt.endswith('…'))
+
+    def test_a_long_sentence_is_cut_at_a_word_and_says_so(self):
+        """Not "…we have been noti": the alert mailed on 8-dec-2026."""
+        message = (
+            "The server could not be created because of a problem on our "
+            "side; we have been notified and are looking into it. Nothing "
+            "was charged. Try again in a few minutes, or choose another "
+            "location or size if it happens again with this one."
+        )
+        excerpt = self.env['cloud.job']._failure_excerpt(message)
+        self.assertLessEqual(len(excerpt), 200)
+        self.assertIn('we have been notified', excerpt)
+        self.assertTrue(excerpt.endswith('…'))
+        self.assertTrue(message.startswith(excerpt[:-1]))
+        # The word before the "…" is whole: what follows it in the message
+        # is a space or a punctuation mark.
+        self.assertIn(message[len(excerpt) - 1], ' ,;:.')
+
+    def test_a_line_that_fits_is_kept_whole(self):
+        message = 'no stock for cx23 in hel1 ' * 7
+        self.assertEqual(
+            self.env['cloud.job']._failure_excerpt(message), message.strip(),
+        )
 
 
 @tagged('-at_install', 'post_install')

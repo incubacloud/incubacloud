@@ -45,6 +45,34 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   cron's. A hook that fails is written to the server log and the keys job
   still goes.
 
+### Fixed
+
+- **Removing the direct port from a server that was never hardened but
+  whose firewall has the direct set removes its `ic-direct` rules.** The
+  Full Setup skipped the firewall step on every server not marked as
+  hardened, so a server set up by hand with it kept the set and the
+  three rules after its direct port was removed. The step now runs
+  `direct_allowlist.sh clear-if-present` there: where the firewall has the
+  set it is cleared as `clear` does and a failure fails the setup; where
+  there is no set, no ruleset or no `nft` the firewall is left alone, the
+  log says so and the step passes. A hardened server still runs `clear`.
+- **A directory whose compose cannot be read and that has no container
+  left has its volumes removed with it.** The volumes of the project its
+  `.env` names (the database, the filestore) are removed after the same
+  check of the project, which reads that name too, so a new instance of
+  the same folder and name does not take them up with the old data. A
+  frozen copy on a server that was archived or retired is forgotten even
+  while the alert of its shared project is active, as on any other such
+  server. The alert's message says to dismiss it and try again once the
+  collision is sorted out, and the "rollback cleanup failed" alert of a
+  move closes when a later rollback cleanup of that same target ends
+  well (it is now one alert per target).
+- **The failed-job alert keeps the failure's sentence whole.** Its excerpt
+  of the error, also shown in the failed-job toast, was its first line cut
+  at 100 characters, in the middle of a word and without a sign of the
+  cut. It now takes up to 200 characters, cut at the last whole word and
+  ended with "…"; the job log keeps the full error.
+
 ## [1.0.243] — unreleased
 
 The panel measures what each instance stores. Nothing shows it yet: the
