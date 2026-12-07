@@ -16,7 +16,9 @@ import json
 from unittest.mock import patch
 
 from odoo import fields
-from odoo.exceptions import AccessError, ConcurrencyError, UserError, ValidationError
+from odoo.exceptions import (
+    AccessError, ConcurrencyError, MissingError, UserError, ValidationError,
+)
 from odoo.tests import HttpCase, new_test_user, tagged
 from odoo.tests.common import JsonRpcException, TransactionCase
 from odoo.tools import mute_logger
@@ -231,6 +233,18 @@ class TestQuickState(_QuickCase, TransactionCase):
         self.assertFalse(self.Steps._quick_host())
         ready = self._host()
         self.assertEqual(self.Steps._quick_host(), ready)
+
+    def test_a_server_the_user_does_not_read_is_not_named(self):
+        production = self._production()
+        host = production.host_id
+        self.env["ir.rule"].create({
+            "name": "fsq: a server the manager does not read",
+            "model_id": self.env["ir.model"]._get_id("cloud.host"),
+            "domain_force": f"[('id', '!=', {host.id})]",
+        })
+        quick = self._deploy_step()["quick"]
+        self.assertEqual(quick["phase"], "form")
+        self.assertEqual(quick["host_name"], "your server")
 
     def test_a_project_without_production_asks_no_name(self):
         self._project()
@@ -545,6 +559,36 @@ class TestCreateMyOdoo(_QuickCase, TransactionCase):
         self.assertEqual(project.backup_backend_id, backend)
         self.assertTrue(result["job_id"])
 
+    def _unaddressed_backend(self):
+        """A destination without an address (``backup_dst``): it takes no backups."""
+        backend = self._backend()
+        self.env.cr.execute(
+            "UPDATE cloud_backup_backend SET backup_dst = NULL WHERE id = %s", [backend.id],
+        )
+        backend.invalidate_recordset(["backup_dst"])
+        return backend
+
+    def test_a_production_that_exists_deploys_only_with_a_usable_destination(self):
+        cases = (
+            ("the panel's default", False,
+             "Production needs a backup destination before it deploys."),
+            ("the production's own", True,
+             "Choose the backup destination in the project's settings."),
+        )
+        for label, own, message in cases:
+            with self.subTest(destination=label):
+                self.env["cloud.instance"].search([]).active = False
+                unaddressed = self._unaddressed_backend()
+                self.env["ir.config_parameter"].sudo().set_param(
+                    _GLOBAL_BACKUP_PARAM, False if own else unaddressed.id,
+                )
+                production = self._production(backend=unaddressed if own else False)
+                self.assertTrue(self._deploy_step()["quick"]["blocked"])
+                with self.assertRaisesRegex(UserError, message):
+                    self._create()
+                self.assertFalse(self._deploys(production))
+                self.assertEqual(production.state, "draft")
+
     def test_retries_the_failed_deploy(self):
         production = self._production()
         failed = self._failed_deploy(production)
@@ -669,6 +713,26 @@ class TestCreateMyOdoo(_QuickCase, TransactionCase):
             self.assertEqual(caught.exception.first_steps_field, "name")
 
 
+    def test_a_name_or_a_series_not_a_text_names_its_field(self):
+        self._skip_unless_no_project()
+        self._host()
+        self._backend()
+        cases = (
+            ("name", {"name": ["Acme"]}, "Give your Odoo a name."),
+            ("name", {"name": {"a": 1}}, "Give your Odoo a name."),
+            ("name", {"name": 7}, "Give your Odoo a name."),
+            ("odoo_version", {"name": "Acme", "odoo_version": ["19.0"]},
+             "Choose one of the Odoo versions offered."),
+            ("odoo_version", {"name": "Acme", "odoo_version": 19},
+             "Choose one of the Odoo versions offered."),
+        )
+        for field, params, message in cases:
+            with self.subTest(params=params), self.assertRaises(ValidationError) as caught:
+                self._create(**params)
+            self.assertEqual(caught.exception.first_steps_field, field)
+            self.assertEqual(str(caught.exception), message)
+
+
 @tagged("-at_install", "post_install")
 class TestCreateMyOdooLock(TransactionCase):
     """The lock of «Create my Odoo» holds across two real connections."""
@@ -724,9 +788,41 @@ class TestQuickRoutes(_QuickCase, HttpCase):
         self._production(backend=False)
         answer = self._call()
         self.assertFalse(answer["ok"])
-        self.assertIn("No backup destination", answer["error"])
+        self.assertEqual(
+            answer["error"], "Production needs a backup destination before it deploys.",
+        )
         self.assertIsNone(answer["field"])
         self.assertEqual(self._deploy_step(answer["state"])["quick"]["phase"], "form")
+
+    def test_only_the_panel_s_own_refusals_are_said(self):
+        self._production()
+        generic = "Your Odoo could not be created. Try again in a moment."
+        cases = (
+            (ValidationError("Project «Hidden» already has that name."), generic),
+            (MissingError("Record does not exist: cloud.host(7,)"), generic),
+            (UserError("A layer says no."), "A layer says no."),
+        )
+        for error, said in cases:
+            with self.subTest(error=type(error).__name__), \
+                    patch.object(self.StepsClass, "_create_my_odoo", side_effect=error), \
+                    mute_logger("odoo.addons.incubacloud.controllers.first_steps"):
+                answer = self._call()
+            self.assertEqual((answer["ok"], answer["error"], answer["field"]),
+                             (False, said, None))
+            self.assertIn("state", answer)
+
+    def test_a_state_that_cannot_be_read_says_nothing_more(self):
+        production = self._production()
+        with patch.object(self.StepsClass, "_state", side_effect=AccessError("no")):
+            self.assertEqual(self._call(), {"ok": False})
+        self.assertFalse(self._deploys(production))
+        self.assertEqual(production.state, "draft")
+        with patch.object(self.StepsClass, "_state", side_effect=AccessError("no")), \
+                patch.object(self.StepsClass, "_create_my_odoo",
+                             side_effect=UserError("A layer says no.")):
+            self.assertEqual(
+                self._call(), {"ok": False, "error": "A layer says no.", "field": None},
+            )
 
     def test_the_client_cannot_name_the_server(self):
         self._skip_unless_no_project()
@@ -747,6 +843,43 @@ class TestQuickRoutes(_QuickCase, HttpCase):
         )
         self.assertEqual(production.host_id, chosen)
         self.assertEqual(production.project_id.name, "Client")
+
+    def test_a_context_sent_by_the_client_reaches_neither_the_action_nor_the_state(self):
+        # Odoo 19's JSON-RPC dispatcher passes a ``context`` parameter to
+        # the endpoint as one more argument: request.env keeps the
+        # session's. Were active_test off, the archived production,
+        # older, would be the one shown and deployed.
+        archived = self._production()
+        archived.active = False
+        production = self._production()
+        contexts = []
+        create = self.StepsClass._create_my_odoo
+        state = self.StepsClass._state
+
+        def create_spy(model, name=None, odoo_version=None):
+            """The action, its context kept."""
+            contexts.append(dict(model.env.context))
+            return create(model, name=name, odoo_version=odoo_version)
+
+        def state_spy(model, user):
+            """The card's state, its context kept."""
+            contexts.append(dict(model.env.context))
+            return state(model, user)
+
+        with patch.object(self.StepsClass, "_create_my_odoo", create_spy), \
+                patch.object(self.StepsClass, "_state", state_spy):
+            answer = self._call({"context": {
+                "active_test": False, "default_host_id": archived.host_id.id,
+                "default_environment": "staging",
+            }})
+        self.assertTrue(answer["ok"])
+        self.assertEqual(len(contexts), 2)
+        for context in contexts:
+            for key in ("active_test", "default_host_id", "default_environment"):
+                self.assertNotIn(key, context)
+        self.assertEqual(production.state, "deploying")
+        self.assertFalse(self._deploys(archived))
+        self.assertEqual(archived.state, "draft")
 
     def test_a_refusal_after_the_deploy_leaves_nothing(self):
         original = self.StepsClass._create_my_odoo
