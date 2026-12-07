@@ -38,6 +38,16 @@ page.
   and a retry from Jobs never make another; two calls at once take turns
   (an advisory lock of the panel), and one that meets a project or a
   production another request committed meanwhile is repeated by Odoo.
+- **What the route says.** A production that exists deploys only with a
+  destination that takes backups, as a new one: the refusal is the
+  card's notice. The server is named as the user reads it («your server»
+  when hidden from them). A refusal says the panel's own words or a
+  field's; any other error a generic one, logged. The card's state is
+  read inside the savepoint: a denied read answers `{ok: False}` alone,
+  and a refusal whose state cannot be read is said without it. A name or
+  a series that is not a text is refused under its field. A `context`
+  sent with the call is not the request's: Odoo 19 hands it to the route
+  as one more argument, which it ignores.
 - **For a layer.** `cloud.first.steps` gains `_quick_host_domain`,
   `_quick_host`, `_server_setup_job_types`, `_quick_blockers` and
   `_create_my_odoo` to inherit, the `deploy` step's `quick` and any step's
