@@ -74,23 +74,15 @@ copy first, then failed saying only "'Create backup' exited with status 1".
   production's `restore_instance` and `pitr_restore` write, when the copy
   taken before them failed, that nothing was restored, the copy's job and
   error, and that the data is as it was.
-- **A restore from an archive takes the copy before it and nothing else.**
-  The chain of `restore_db`, on a production and with
-  `backup_before_restore` elsewhere, ran a `backup_download` of the full
-  latest backup after its `backup_create`. Nothing read it: the restore
-  takes its own archive, and the download only brought the whole copy into
-  the panel as an attachment that expired in two hours. On a panel short
-  of disk, as on Odoo.sh, it failed with `[Errno 28] No space left on
-  device` and cancelled the restore of any production of a few GB. The
-  copy before a restore is now the `backup_create` alone, as for
-  `restore_backup` and a restore to a moment: on a production it goes to
-  the backup destination, elsewhere it is attached to its job. Chains
-  already queued keep their step.
-- **Packaging a backup no longer lists every file.** `backup_download.sh`
-  and `backup_neutralized.sh` run `zip -q` and write one line with the
-  archive's size: the list of a filestore filled the job log up to its cap,
-  and the lines after it, the one that says why a step failed among them,
-  were dropped.
+- **A job's log keeps its end past the cap.** Once a job has written its
+  20 000 lines, the executor's own lines, among them the `✗` that says why
+  the job failed, are still written as they come, up to 200 more
+  (`MAX_SYSTEM_PAST_CAP`); the output is kept back, and its last 200 lines
+  (`LOG_TAIL_LINES`) are written when the job ends, after a line that
+  says how many came past the cap (`_flush_log_tail`). An attempt that
+  parks writes no tail: the job goes on in the next one, which carries
+  the counts past the cap. Before, everything past the cap was dropped,
+  the failure included.
 
 ## [1.0.248] — unreleased
 
