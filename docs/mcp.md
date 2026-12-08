@@ -172,9 +172,11 @@ and an agent that reads "ok" tells its user the work is done. So:
 job; the panel's log stays as it came. Terminal escape codes are taken out,
 and consecutive lines that differ only in their numbers show as the first
 and the last of them with `(+N similar lines)` between (`protocol/log_view.py`
-says what counts as a number). Offsets count the lines of that view; the
-answer always says `total` (lines), `total_pages` and `page`, and takes `page`
-or `offset`. Pages are cut from the first line at a fixed size, so a page
+says what counts as a number). Each line starts with its kind: `[system]`,
+the panel's own messages; `[error]`, output that reads as an error, whichever
+stream it came on (the chunks stored as `stderr`); `[stdout]`, the rest of the
+job's output. Offsets count the lines of that view; the answer always says
+`total` (lines), `total_pages` and `page`, and takes `page` or `offset`. Pages are cut from the first line at a fixed size, so a page
 number names the same lines from one call to the next; only the last one
 grows with the log. Lines are masked before they are measured, and the job's
 state beside them is kept short, so the last guard never cuts a page: page

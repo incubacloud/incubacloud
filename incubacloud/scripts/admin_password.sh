@@ -295,7 +295,9 @@ PYEOF
 }
 
 if [ "$mode" = stopped ]; then
-    out="$(program | ic_compose_run --rm -T -e IC_DB="$db" -e IC_SINCE="$since" odoo sh -c "$pick_python")" \
+    # LOG_LEVEL=WARNING, so that Doodba's entrypoint does not log the text
+    # of the picker (backup_download.sh, live-dump).
+    out="$(program | ic_compose_run --rm -T -e LOG_LEVEL=WARNING -e IC_DB="$db" -e IC_SINCE="$since" odoo sh -c "$pick_python")" \
         || ic_die "could not check the administrator's password"
 else
     out="$(program | docker compose exec -T -e IC_DB="$db" -e IC_SINCE="$since" odoo sh -c "$pick_python")" \

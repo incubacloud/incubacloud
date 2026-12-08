@@ -1003,10 +1003,12 @@ esac'
         [ "$remaining" -gt 0 ] \
             || ic_boot_stop "The boot test ran past its time budget of $(( (budget_s + 59) / 60 )) min before it booted the new image. Nothing was changed."
         set +e
+        # LOG_LEVEL=WARNING, so that Doodba's entrypoint does not log the
+        # text of this ``bash -c`` (backup_download.sh, live-dump).
         # shellcheck disable=SC2016  # expanded by the container's bash
         ic_compose_run -d --no-deps --name "$odoo_container" \
             -e "PGHOST=$pg_host" -e PGPORT=5432 \
-            -e WAIT_DB=false -e UNACCENT=false odoo \
+            -e WAIT_DB=false -e UNACCENT=false -e LOG_LEVEL=WARNING odoo \
             bash -c 'for _ in $(seq 120); do
                          psql -l >/dev/null 2>&1 \
                              && exec click-odoo-update --database "$0"

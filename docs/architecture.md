@@ -623,7 +623,7 @@ def get_commands(self):
 | `stdout` | Log terminal page `/cloud/log/<id>` |
 | `stderr` | Log terminal page `/cloud/log/<id>` |
 
-`stderr` classification is pattern-based (error regexes), not raw-channel-based, so noisy tools that print progress to stderr don't turn the whole log red.
+`stderr` classification is pattern-based (error regexes), not raw-channel-based, so noisy tools that print progress to stderr don't turn the whole log red. `get_job` (MCP) names these lines `[error]`, for that reason.
 
 ### Transaction model
 
