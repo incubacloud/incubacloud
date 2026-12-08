@@ -435,6 +435,16 @@ describe("RepoEditor — module subfolders", () => {
         expect(comp.props.repo.addons_paths).toBe(false);
     });
 
+    test("a path the server would refuse marks its row, an empty one does not", () => {
+        const comp = editor(false);
+        for (const bad of ["../etc", "/abs/../x", ".hidden", "a//b", "a b", "x".repeat(201)]) {
+            expect(comp.isInvalidSubfolder(bad)).toBe(true);
+        }
+        for (const good of ["", "addons_external", "vendor/oca", "a.b/c-d_e", "extras/"]) {
+            expect(comp.isInvalidSubfolder(good)).toBe(false);
+        }
+    });
+
     test("the folders the branch holds modules in are offered, those declared aside", () => {
         const comp = editor([{ path: "addons_external", addons: "", excludes: "" }]);
         expect(comp.suggestedSubdirs).toEqual(["vendor/oca"]);

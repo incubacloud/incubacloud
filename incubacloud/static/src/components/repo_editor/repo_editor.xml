@@ -128,8 +128,8 @@
                             disabled="!props.repo.branch"
                             blockedSet="excludedSet"
                             placeholder.translate="Add module…"
-                            emptyLabel="'ALL'"
-                            resetLabel="'ALL'"
+                            emptyLabel.translate="ALL"
+                            resetLabel.translate="ALL"
                             showEmpty="true"
                             onOpen.bind="onModuleOpen"
                         />
@@ -149,8 +149,8 @@
                             disabled="!props.repo.branch"
                             blockedSet="includedSet"
                             placeholder.translate="Exclude module…"
-                            emptyLabel="'NONE'"
-                            resetLabel="'Clear'"
+                            emptyLabel.translate="NONE"
+                            resetLabel.translate="Clear"
                             showEmpty="false"
                             onOpen.bind="onModuleOpen"
                         />
@@ -179,7 +179,8 @@
                     </div>
                     <div t-foreach="addonsPaths" t-as="entry" t-key="entry_index" class="rl-repo-subdir">
                         <input type="text"
-                               class="rl-repo-subdir-path"
+                               t-att-class="'rl-repo-subdir-path' + (isInvalidSubfolder(entry.path) ? ' rl-repo-subdir-path--invalid' : '')"
+                               t-att-aria-invalid="isInvalidSubfolder(entry.path) ? 'true' : 'false'"
                                t-att-placeholder="'addons_external'"
                                aria-label="Subfolder"
                                t-att-value="entry.path"
@@ -194,8 +195,8 @@
                                 disabled="!props.repo.branch"
                                 blockedSet="namesOf(entry.excludes)"
                                 placeholder.translate="Add module…"
-                                emptyLabel="'ALL'"
-                                resetLabel="'ALL'"
+                                emptyLabel.translate="ALL"
+                                resetLabel.translate="ALL"
                                 showEmpty="true"
                                 onOpen.bind="onModuleOpen"
                             />
@@ -210,8 +211,8 @@
                                 disabled="!props.repo.branch"
                                 blockedSet="namesOf(entry.addons)"
                                 placeholder.translate="Exclude module…"
-                                emptyLabel="'NONE'"
-                                resetLabel="'Clear'"
+                                emptyLabel.translate="NONE"
+                                resetLabel.translate="Clear"
                                 showEmpty="false"
                                 onOpen.bind="onModuleOpen"
                             />
