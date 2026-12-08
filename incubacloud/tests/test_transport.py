@@ -891,6 +891,10 @@ class TestBackupCreateGetCommands(BaseCase):
         ex.job.payload = payload
         ex._scripts_requested = False
         ex._script_overlay_cache = None
+        # A production's copy asks the instance whether it may take its
+        # chain over, and under which names (``_rebind_args``), which
+        # needs a database.
+        ex._rebind_args = lambda: ["1", "backup.myinst"]
         return ex
 
     def _live_dump(self, ex):
@@ -964,8 +968,11 @@ class TestBackupCreateGetCommands(BaseCase):
         self.assertEqual(len(cmds), 1)
         label, cmd = cmds[0][0], cmds[0][1]
         self.assertEqual(label, "Create backup")
-        self.assertIn("docker compose exec -T backup", cmd)
-        self.assertIn("/etc/periodic/daily/jobrunner", cmd)
+        # The container's job runner, through the script that takes a
+        # renamed container's chain over (``backup_create.sh``).
+        argv = shlex.split(cmd)
+        self.assertTrue(argv[1].endswith("/backup_create.sh"), argv[1])
+        self.assertEqual(argv[2:], ["run", "/home/myinst", "1", "backup.myinst"])
 
     def test_production_payload_does_not_inject_filestore_flag(self):
         # Production runs duply (jobrunner) which controls shape.

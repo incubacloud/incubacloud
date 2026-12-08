@@ -1,0 +1,402 @@
+"""A production's copy takes over a chain broken by a renamed container.
+
+Before 1.0.249 a new main domain renamed the backup container, and over
+SFTP duplicity refused the next copy ("Backup source host has changed",
+job 300). ``backup_create`` runs ``scripts/backup_create.sh``, which runs
+the job runner once more with ``--allow-source-mismatch`` when the panel
+says the copies under the path can only be the instance's own; otherwise
+the copy is refused and says why. duplicity's own cause is the job's error
+rather than the runner's status, and a restore left behind by a failed copy
+says why nothing was restored.
+"""
+import asyncio
+import json
+import shlex
+from unittest.mock import patch
+
+from odoo.tests.common import TransactionCase
+
+from ..models import _config_snapshot_diff as _snapshot_diff
+from ..models.backup_create_executor import BackupCreateExecutor
+from .test_cloud_job import _run_after_commit
+from .test_job_queue import _QueueCase
+
+_MISMATCH = (
+    "Fatal Error: Backup source host has changed.",
+    "Current hostname: backup.new.example.com",
+    "Previous hostname: backup.old.example.com",
+)
+
+
+class _ProductionCase(TransactionCase):
+
+    def setUp(self):
+        super().setUp()
+        self.env["ir.config_parameter"].sudo().set_param(
+            "incubacloud.backup_backend_id", "0",
+        )
+        self.host = self.env["cloud.host"].create({
+            "name": "rebind-host", "ip_address": "192.0.2.151", "user": "ubuntu",
+            "wildcard_domain": "rebind.example.com",
+        })
+        self.backend = self.env["cloud.backup.backend"].create({
+            "name": "rebind-sftp", "backend_type": "sftp",
+            "sftp_host": "backup.example.com", "sftp_port": 23,
+            "sftp_user": "u1", "sftp_path": "backups",
+        })
+        self.inst = self._instance("rebindprod")
+        self._apply(self.inst)
+
+    def _apply(self, inst, backup_dst=None):
+        """Record a last build of *inst*, as its snapshot keeps it.
+
+        :param backup_dst: the path that build gave the server; the
+            instance's now when None
+        """
+        inst.sudo().write({
+            "applied_config_snapshot": _snapshot_diff.normalize({"answers": {
+                "backup_dst": (
+                    inst.instance_backup_dst if backup_dst is None else backup_dst
+                ),
+                "project_name": inst.doodba_project_name,
+                "domains_prod": inst._copier_domain_entries(cert_resolver=False),
+            }}),
+        })
+
+    def _instance(self, name):
+        """A deployed production of a project of its own, backing up to the SFTP destination."""
+        project = self.env["cloud.project"].create({
+            "name": f"Rebind {name}", "remote_folder": f"{name}p",
+        })
+        return self.env["cloud.instance"].create({
+            "name": name, "project_id": project.id,
+            "environment": "production", "host_id": self.host.id,
+            "state": "deployed", "backup_backend_id": self.backend.id,
+        })
+
+    def _executor(self):
+        """A ``backup_create`` executor for the production."""
+        job = self.env["cloud.job"].sudo().create({
+            "name": "backup_create", "host_id": self.host.id,
+            "instance_id": self.inst.id,
+            "job_type_id": self.env["cloud.job.type"].search(
+                [("code", "=", "backup_create")], limit=1,
+            ).id,
+        })
+        return BackupCreateExecutor(job, self.host)
+
+    def _argv(self, executor):
+        """The arguments the copy's one step gives its script."""
+        ((label, cmd, opts),) = executor.get_commands()
+        self.assertEqual(label, "Create backup")
+        self.assertEqual(opts, {"detached": True})
+        argv = shlex.split(cmd)
+        script = next(i for i, arg in enumerate(argv) if arg.endswith("/backup_create.sh"))
+        return argv[script + 1:]
+
+    def _said(self, executor, *lines):
+        """Hand *lines* to *executor* as the running step's output."""
+        executor._running_step = "Create backup"
+        for line in lines:
+            asyncio.run(executor.on_stdout(line))
+
+
+class TestTheCopyMayTakeOverItsOwnChain(_ProductionCase):
+
+    def test_an_instance_alone_on_its_path_may(self):
+        argv = self._argv(self._executor())
+        self.assertEqual(argv[0], "run")
+        self.assertEqual(argv[2], "1")
+        # With the names its container may have had, the script's to check.
+        self.assertEqual(argv[3:], self.inst._possible_backup_hostnames())
+        self.assertIn(
+            f"backup.{self.inst.doodba_project_name.replace('.', '-')}", argv[3:],
+        )
+
+    def test_a_path_changed_and_not_applied_may_not(self):
+        """The container still copies to the path of its last build."""
+        self._apply(self.inst, backup_dst="sftp://u1@backup.example.com:23/backups/old")
+        executor = self._executor()
+        self.assertEqual(self._argv(executor)[2:], ["0"])
+        self._said(
+            executor, *_MISMATCH, "[incubacloud] FOREIGN backup.old.example.com",
+        )
+        (error,) = executor.parse_results({
+            "Create backup": {"exit_status": 27, "stdout": ""},
+        })
+        self.assertIn("another source (backup.old.example.com)", error)
+        self.assertIn("cannot confirm that the server copies", error)
+        self.assertIn("Rebuild the instance", error)
+
+    def test_an_instance_never_built_with_its_path_may_not(self):
+        self.inst.sudo().write({"applied_config_snapshot": False})
+        self.assertEqual(self._argv(self._executor())[2:], ["0"])
+
+    def test_a_previous_name_it_never_had_is_said_so(self):
+        """The panel let it; the script found the name none of its own."""
+        executor = self._executor()
+        self.assertEqual(self._argv(executor)[2], "1")
+        self._said(
+            executor, *_MISMATCH, "[incubacloud] FOREIGN backup.old.example.com",
+        )
+        (error,) = executor.parse_results({
+            "Create backup": {"exit_status": 27, "stdout": ""},
+        })
+        self.assertIn("a name this instance never had", error)
+
+    def test_one_sharing_its_path_may_not(self):
+        other = self._instance("rebindother")
+        self.env.flush_all()
+        self.env.cr.execute(
+            "UPDATE cloud_instance SET custom_backup_dst = %s WHERE id = %s",
+            (self.inst.instance_backup_dst, other.id),
+        )
+        self.env.invalidate_all()
+        self.assertEqual(self._argv(self._executor())[2], "0")
+
+    def test_a_chain_taken_over_is_said_and_audited(self):
+        executor = self._executor()
+        self._said(
+            executor, *_MISMATCH,
+            "[incubacloud] REBIND backup.new.example.com backup.old.example.com",
+        )
+        self.assertEqual(executor.parse_results({
+            "Create backup": {"exit_status": 0, "stdout": ""},
+        }), [])
+        asyncio.run(executor.on_success({}))
+        lines = [line for line, _source in executor._log_buffer]
+        self.assertTrue(any(
+            "backup.old.example.com; now backup.new.example.com" in line
+            and "taken again once" in line
+            for line in lines
+        ), lines)
+        audit = self.env["cloud.audit.log"].search([
+            ("instance_id", "=", self.inst.id),
+            ("action", "=", "Backup chain taken over"),
+        ])
+        self.assertEqual(len(audit), 1)
+        self.assertIn("--allow-source-mismatch", audit.details)
+        self.assertEqual(audit.job_id, executor.job)
+
+    def test_the_audit_outlives_the_job_s_transaction(self):
+        """``on_success`` runs on the hooks' durable cursor: the audit is
+        there once the runner drops what the job's transaction holds,
+        read by SQL. In test mode that cursor rides on the test's own
+        transaction (``test_executor_durable_writes``)."""
+        self.registry_enter_test_mode()
+        executor = self._executor()
+        self.env.flush_all()
+        self._said(
+            executor, *_MISMATCH,
+            "[incubacloud] REBIND backup.new.example.com backup.old.example.com",
+        )
+        with patch.object(
+            BackupCreateExecutor, "_refresh_host_disk", autospec=True,
+        ), patch.object(
+            BackupCreateExecutor, "_as_durable", autospec=True,
+            side_effect=BackupCreateExecutor._as_durable,
+        ) as durable:
+            asyncio.run(executor._dispatch_outcome({
+                "Create backup": {"exit_status": 0, "stdout": ""},
+            }))
+        durable.assert_called_once()
+        self.env.clear()
+        self.env.cr.execute(
+            "SELECT job_id, details FROM cloud_audit_log"
+            " WHERE instance_id = %s AND action = %s",
+            (self.inst.id, "Backup chain taken over"),
+        )
+        rows = self.env.cr.fetchall()
+        self.assertEqual(len(rows), 1, rows)
+        self.assertEqual(rows[0][0], executor.job.id)
+        self.assertIn("--allow-source-mismatch", rows[0][1])
+
+    def test_a_copy_without_a_takeover_audits_nothing(self):
+        executor = self._executor()
+        asyncio.run(executor.on_success({}))
+        self.assertFalse(self.env["cloud.audit.log"].search([
+            ("instance_id", "=", self.inst.id),
+            ("action", "=", "Backup chain taken over"),
+        ]))
+
+
+class TestTheCopyNamesItsCause(_ProductionCase):
+
+    def test_a_refusal_for_a_shared_path_says_what_to_do(self):
+        executor = self._executor()
+        self._said(
+            executor, *_MISMATCH,
+            "[incubacloud] FOREIGN backup.old.example.com",
+            "[incubacloud] ERROR: the backup destination keeps copies of another source",
+        )
+        (error,) = executor.parse_results({
+            "Create backup": {"exit_status": 27, "stdout": ""},
+        })
+        self.assertIn("another source (backup.old.example.com)", error)
+        self.assertIn("Nothing was written", error)
+        self.assertNotIn("exited with status", error)
+
+    def test_duplicity_s_cause_rather_than_the_status(self):
+        executor = self._executor()
+        self._said(executor, "Fatal Error: Backup source host has changed.")
+        self.assertEqual(executor.parse_results({
+            "Create backup": {"exit_status": 1, "stdout": ""},
+        }), ["'Create backup' failed: Backup source host has changed."])
+
+    def test_the_last_cause_counts(self):
+        executor = self._executor()
+        self._said(
+            executor, "Fatal Error: first", "noise", "Fatal Error: second one",
+        )
+        self.assertEqual(executor.parse_results({
+            "Create backup": {"exit_status": 1, "stdout": ""},
+        }), ["'Create backup' failed: second one"])
+
+    def test_a_retry_that_fails_says_its_own_cause(self):
+        """The first run's changed source is not the retry's failure."""
+        executor = self._executor()
+        self._said(
+            executor, *_MISMATCH,
+            "[incubacloud] REBIND backup.new.example.com backup.old.example.com",
+            "Executing: duplicity --allow-source-mismatch",
+        )
+        self.assertEqual(executor.parse_results({
+            "Create backup": {"exit_status": 1, "stdout": ""},
+        }), ["'Create backup' exited with status 1"])
+
+    def test_a_retry_s_own_fatal_error_is_its_cause(self):
+        executor = self._executor()
+        self._said(
+            executor, *_MISMATCH,
+            "[incubacloud] REBIND backup.new.example.com backup.old.example.com",
+            "Fatal Error: the bucket is full",
+        )
+        self.assertEqual(executor.parse_results({
+            "Create backup": {"exit_status": 1, "stdout": ""},
+        }), ["'Create backup' failed: the bucket is full"])
+
+    def test_a_failure_that_said_nothing_keeps_its_status(self):
+        executor = self._executor()
+        self._said(executor, "Executing: duplicity …")
+        self.assertEqual(executor.parse_results({
+            "Create backup": {"exit_status": 1, "stdout": ""},
+        }), ["'Create backup' exited with status 1"])
+
+
+class TestAResumedAttemptKnowsWhatTheStepSaid(_ProductionCase):
+    """The copy runs apart on the server and the job may park while it
+    runs: the attempt that resumes reads the step's log from where the
+    last one stopped, so what the lines before said travels in the
+    checkpoint (``_carried``)."""
+
+    def _resumed(self, *lines):
+        """An attempt that adopted the checkpoint of one that read *lines*.
+
+        :return: the fresh executor
+        """
+        first = self._executor()
+        ((label, cmd, opts),) = first.get_commands()
+        self._said(first, *lines)
+        row = self.env["cloud.job.checkpoint"].sudo().create({
+            "job_id": first.job.id, "host_id": self.host.id,
+            "next_index": 0, "detached_started": True, "parked": True,
+            "data": json.dumps({
+                "plan": [[label, cmd, opts]],
+                "results": {}, "job_dir": None, "private_uploads": [],
+                "carried": first._carried_state(),
+            }),
+        })
+        fresh = BackupCreateExecutor(first.job, self.host)
+        fresh._adopt_checkpoint(row)
+        return fresh
+
+    def test_a_takeover_read_before_the_park_is_said_and_audited(self):
+        fresh = self._resumed(
+            *_MISMATCH,
+            "[incubacloud] REBIND backup.new.example.com backup.old.example.com",
+        )
+        self.assertEqual(fresh.parse_results({
+            "Create backup": {"exit_status": 0, "stdout": ""},
+        }), [])
+        asyncio.run(fresh.on_success({}))
+        lines = [line for line, _source in fresh._log_buffer]
+        self.assertTrue(any("taken again once" in line for line in lines), lines)
+        self.assertEqual(len(self.env["cloud.audit.log"].search([
+            ("instance_id", "=", self.inst.id),
+            ("action", "=", "Backup chain taken over"),
+        ])), 1)
+
+    def test_a_retry_that_failed_after_the_park_gives_its_own_status(self):
+        fresh = self._resumed(
+            *_MISMATCH,
+            "[incubacloud] REBIND backup.new.example.com backup.old.example.com",
+        )
+        self.assertEqual(fresh.parse_results({
+            "Create backup": {"exit_status": 1, "stdout": ""},
+        }), ["'Create backup' exited with status 1"])
+
+    def test_a_refusal_read_before_the_park(self):
+        self._apply(self.inst, backup_dst="sftp://u1@backup.example.com:23/backups/old")
+        fresh = self._resumed(
+            *_MISMATCH, "[incubacloud] FOREIGN backup.old.example.com",
+        )
+        (error,) = fresh.parse_results({
+            "Create backup": {"exit_status": 27, "stdout": ""},
+        })
+        self.assertIn("another source (backup.old.example.com)", error)
+        self.assertIn("cannot confirm that the server copies", error)
+
+    def test_duplicity_s_cause_read_before_the_park(self):
+        fresh = self._resumed("Fatal Error: Backup source host has changed.")
+        self.assertEqual(fresh.parse_results({
+            "Create backup": {"exit_status": 1, "stdout": ""},
+        }), ["'Create backup' failed: Backup source host has changed."])
+
+
+class TestARestoreLeftBehindSaysWhy(_QueueCase):
+    """The restore after a failed copy says the copy failed, why, and that
+    nothing changed, rather than only that a step failed."""
+
+    def _chain(self, codes):
+        """``enqueue_chain`` *codes* on the instance; return the steps."""
+        return self.Job.browse(self.Job.enqueue_chain([
+            {"host_id": self.host.id, "instance_id": self.inst.id,
+             "job_type_code": code}
+            for code in codes
+        ]))
+
+    def _fail(self, job, message):
+        """Fail *job* as the runner does, with *message* as its error."""
+        job.queue_job_id.write({"state": "started"})
+        job.queue_job_id.write({"state": "failed", "exc_message": message})
+
+    def _log(self, job):
+        """Every line of *job*'s log."""
+        return "\n".join(job.log_chunk_ids.mapped("content"))
+
+    def test_a_backup_restore(self):
+        backup, restore = self._chain(["backup_create", "backup_restore"])
+        _run_after_commit(self.env)
+        self._fail(backup, "'Create backup' failed: Backup source host has changed.")
+        self.assertEqual(restore.state, "cancelled")
+        self.assertIn(
+            f"Nothing was restored: the backup taken first failed (job {backup.id}):"
+            " 'Create backup' failed: Backup source host has changed."
+            " Your data is as it was.",
+            self._log(restore),
+        )
+
+    def test_a_restore_of_an_uploaded_archive(self):
+        backup, download, restore = self._chain(
+            ["backup_create", "backup_download", "restore_instance"],
+        )
+        _run_after_commit(self.env)
+        self._fail(backup, "'Create backup' exited with status 1")
+        self.assertIn(f"(job {backup.id})", self._log(restore))
+        self.assertIn("Your data is as it was.", self._log(restore))
+
+    def test_another_step_failing_says_only_that(self):
+        backup, restore = self._chain(["backup_list", "backup_restore"])
+        _run_after_commit(self.env)
+        self._fail(backup, "boom")
+        self.assertNotIn("Nothing was restored", self._log(restore))

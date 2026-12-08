@@ -360,3 +360,5 @@ from . import test_compose_project_check
 from . import test_backup_passphrase_per_instance
 from . import test_backup_times_utc
 from . import test_addons_paths
+from . import test_backup_hostname
+from . import test_backup_create_rebind

@@ -57,6 +57,9 @@ from odoo.addons.incubacloud.models.abstract_executor import (
     AbstractSSHExecutor,
     JobRefused,
 )
+from odoo.addons.incubacloud.models.backup_create_executor import (
+    failed_backup_note,
+)
 from odoo.addons.incubacloud.models.purge_archived_executor import (
     PURGE_ARCHIVED_EXIT_ALREADY_EMPTY as PURGE_EMPTY_EXIT,
 )
@@ -1332,6 +1335,19 @@ class PitrRestoreExecutor(_PitrExecutor):
     #: started: an executor built anew for a lost job
     #: (``JobWorkerLost``), or a run whose question to the host failed.
     _probed = False
+
+    def on_never_run(self):
+        """Say, when the backup taken first failed, why nothing was restored.
+
+        ``action_pitr_restore`` chains a ``backup_create`` before it; the
+        line names it, gives its error and says the data is as it was
+        (``failed_backup_note``).
+        """
+        note = failed_backup_note(self.job)
+        if note:
+            self.env["cloud.job.log.chunk"].sudo().create({
+                "job_id": self.job.id, "content": note, "source": "system",
+            })
 
     def _target(self):
         """The payload's target, checked (naive UTC)."""

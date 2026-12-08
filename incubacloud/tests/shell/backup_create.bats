@@ -1,0 +1,112 @@
+#!/usr/bin/env bats
+# Tests for scripts/backup_create.sh — a production's copy, which takes over
+# a chain duplicity refuses for a renamed container when the panel allows
+# it. ``docker`` is stubbed: it records its argv, and the job runner's
+# first run prints $FIRST_OUTPUT and exits $FIRST_STATUS, a run with
+# --allow-source-mismatch exits $RETRY_STATUS.
+
+setup() {
+    SCRIPT="${BATS_TEST_DIRNAME}/../../scripts/backup_create.sh"
+    TMP="$(mktemp -d)"
+    export HOME="$TMP/home"
+    DIR="$HOME/projects/inst"
+    mkdir -p "$DIR"
+
+    mkdir -p "$TMP/bin"
+    cat > "$TMP/bin/docker" <<'STUB'
+#!/usr/bin/env bash
+echo "docker $*" >> "$CALLS"
+if [[ "$*" == *"--allow-source-mismatch"* ]]; then
+    echo "Executing: duplicity --allow-source-mismatch"
+    exit "${RETRY_STATUS:-0}"
+fi
+printf '%s\n' "${FIRST_OUTPUT:-}"
+exit "${FIRST_STATUS:-0}"
+STUB
+    chmod +x "$TMP/bin/docker"
+    export CALLS="$TMP/calls"
+    : > "$CALLS"
+    export PATH="$TMP/bin:$PATH"
+    MISMATCH="$(printf '%s\n' \
+        "ERROR:jobrunner:" \
+        "Fatal Error: Backup source host has changed." \
+        "Current hostname: backup.new.example.com" \
+        "Previous hostname: backup.old.example.com" \
+        "" \
+        "Aborting because you may have accidentally tried to backup two different data sets")"
+}
+
+teardown() {
+    rm -rf "$TMP"
+}
+
+@test "a copy that succeeds runs the job runner once" {
+    run bash "$SCRIPT" run "$DIR" 1
+    [ "$status" -eq 0 ]
+    [ "$(wc -l < "$CALLS")" -eq 1 ]
+    [ "$(cat "$CALLS")" = "docker compose exec -T backup /etc/periodic/daily/jobrunner" ]
+}
+
+@test "another failure is not run again and keeps its status" {
+    FIRST_OUTPUT="Fatal Error: something else" FIRST_STATUS=1 \
+        run bash "$SCRIPT" run "$DIR" 1
+    [ "$status" -eq 1 ]
+    [ "$(wc -l < "$CALLS")" -eq 1 ]
+    [[ "$output" == *"Fatal Error: something else"* ]]
+    [[ "$output" != *"REBIND"* ]]
+}
+
+@test "a changed source with the path its own is taken over once" {
+    FIRST_OUTPUT="$MISMATCH" FIRST_STATUS=1 run bash "$SCRIPT" run "$DIR" 1 \
+        backup.inst backup.old.example.com backup.new.example.com
+    [ "$status" -eq 0 ]
+    [ "$(wc -l < "$CALLS")" -eq 2 ]
+    [[ "$output" == *"[incubacloud] REBIND backup.new.example.com backup.old.example.com"* ]]
+    # The container's OPTIONS_EXTRA, expanded there, with the switch added.
+    [[ "$(sed -n 2p "$CALLS")" == *'OPTIONS_EXTRA="$OPTIONS_EXTRA --allow-source-mismatch" exec /etc/periodic/daily/jobrunner'* ]]
+}
+
+@test "a takeover that fails again ends with the retry's status" {
+    FIRST_OUTPUT="$MISMATCH" FIRST_STATUS=1 RETRY_STATUS=1 \
+        run bash "$SCRIPT" run "$DIR" 1 backup.old.example.com
+    [ "$status" -eq 1 ]
+    [ "$(wc -l < "$CALLS")" -eq 2 ]
+}
+
+@test "a changed source on a shared path is refused without running again" {
+    FIRST_OUTPUT="$MISMATCH" FIRST_STATUS=1 run bash "$SCRIPT" run "$DIR" 0
+    [ "$status" -eq 27 ]
+    [ "$(wc -l < "$CALLS")" -eq 1 ]
+    [[ "$output" == *"[incubacloud] FOREIGN backup.old.example.com"* ]]
+    [[ "$output" == *"[incubacloud] ERROR: the backup destination keeps copies of another source (backup.old.example.com)"* ]]
+    [[ "$output" != *"REBIND"* ]]
+}
+
+@test "a previous name the instance never had is refused as a shared path is" {
+    FIRST_OUTPUT="$MISMATCH" FIRST_STATUS=1 run bash "$SCRIPT" run "$DIR" 1 \
+        backup.inst backup.new.example.com 'backup.old.example.com x'
+    [ "$status" -eq 27 ]
+    [ "$(wc -l < "$CALLS")" -eq 1 ]
+    [[ "$output" == *"[incubacloud] FOREIGN backup.old.example.com"* ]]
+    [[ "$output" != *"REBIND"* ]]
+}
+
+@test "a takeover is refused when duplicity named no previous host" {
+    FIRST_OUTPUT="Fatal Error: Backup source host has changed." FIRST_STATUS=1 \
+        run bash "$SCRIPT" run "$DIR" 1 backup.inst
+    [ "$status" -eq 27 ]
+    [ "$(wc -l < "$CALLS")" -eq 1 ]
+    [[ "$output" == *"[incubacloud] FOREIGN ?"* ]]
+}
+
+@test "a missing instance directory fails loudly" {
+    run bash "$SCRIPT" run "$HOME/projects/gone" 1
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"instance directory not found"* ]]
+}
+
+@test "an unknown operation is refused" {
+    run bash "$SCRIPT" explode "$DIR" 1
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"unknown operation"* ]]
+}

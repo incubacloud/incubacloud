@@ -2072,6 +2072,10 @@ class DeployInstanceExecutor(
         ``copier update`` regenerates all three on every rebuild, which
         would drop them.
 
+        The ``backup`` service gets the instance's ``hostname``
+        (:meth:`_backup_hostname`), which duplicity records in every copy:
+        the template's follows the first domain.
+
         A staging with an egress whitelist of its own also carries
         ``odoo_net_setup``, whose template defaults are corrected here;
         see :meth:`_net_setup_override` for what and why.
@@ -2192,6 +2196,12 @@ class DeployInstanceExecutor(
             ] = deletion_job.replace("$", "$$")
         if "backup" in allowed:
             self._log_backup_retention(deletion_job)
+            # Over the template's ``backup.<first domain>``: duplicity
+            # records the name in every copy, and a new main domain
+            # renamed the container and broke the chain (job 300).
+            services.setdefault("backup", {})["hostname"] = (
+                self._backup_hostname(inst)
+            )
         key, value = PROTECT_LABEL.split("=", 1)
         settings = self.env["cloud.settings"].sudo()._get()
         for svc in allowed:
@@ -2283,6 +2293,25 @@ class DeployInstanceExecutor(
             default_flow_style=False,
             allow_unicode=True,
         )
+
+    def _backup_hostname(self, inst):
+        """Return the backup container's host name, giving the instance one if new.
+
+        The instance's ``backup_hostname``. One without it, an instance at
+        its first build, is given ``_initial_backup_hostname`` on a durable
+        cursor, as the job's transaction is not written, and keeps it from
+        then on: the deploy of a move's destination, a rebuild and a revive
+        set the same name.
+
+        :param inst: the ``cloud.instance``
+        :rtype: str
+        """
+        if not inst.backup_hostname:
+            self._persist(
+                inst.sudo(),
+                {"backup_hostname": inst._initial_backup_hostname()},
+            )
+        return inst.backup_hostname
 
     def _apply_relay_oauth_override(self, inst, entry):
         """Turn the production ``smtp`` entry into the OAuth2 relay.

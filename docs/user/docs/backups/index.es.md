@@ -37,6 +37,11 @@ copias que ejecuta [duplicity](https://duplicity.us/). El panel también lee el
 destino, para listar las copias y medir su tamaño, así que el endpoint debe ser
 accesible **desde los hosts y desde el panel**.
 
+El contenedor de copias conserva el nombre que recibió en la primera
+construcción de la instancia: duplicity lo guarda en cada copia, y un dominio,
+servidor o nombre nuevo no lo cambia, así que las copias siguen en la misma
+cadena.
+
 ### Cree uno { #create-one }
 
 1. Cree el bucket en su proveedor: el panel no lo crea.
