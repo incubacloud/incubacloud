@@ -78,16 +78,17 @@ teardown() {
     [ "$status" -eq 27 ]
     [ "$(wc -l < "$CALLS")" -eq 1 ]
     [[ "$output" == *"[incubacloud] FOREIGN backup.old.example.com"* ]]
-    [[ "$output" == *"[incubacloud] ERROR: the backup destination keeps copies of another source (backup.old.example.com)"* ]]
+    [[ "$output" == *"[incubacloud] ERROR: the backup destination keeps copies of another source (backup.old.example.com), which the panel cannot tell are this instance's"* ]]
     [[ "$output" != *"REBIND"* ]]
 }
 
-@test "a previous name the instance never had is refused as a shared path is" {
+@test "a previous name the panel cannot attribute is refused, saying so" {
     FIRST_OUTPUT="$MISMATCH" FIRST_STATUS=1 run bash "$SCRIPT" run "$DIR" 1 \
         backup.inst backup.new.example.com 'backup.old.example.com x'
     [ "$status" -eq 27 ]
     [ "$(wc -l < "$CALLS")" -eq 1 ]
     [[ "$output" == *"[incubacloud] FOREIGN backup.old.example.com"* ]]
+    [[ "$output" == *"[incubacloud] ERROR: the backup destination keeps copies of another source (backup.old.example.com), a name the panel cannot attribute to this instance"* ]]
     [[ "$output" != *"REBIND"* ]]
 }
 

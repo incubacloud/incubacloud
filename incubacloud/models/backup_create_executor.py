@@ -63,7 +63,7 @@ class BackupCreateExecutor(RoomRefusalMixin, AbstractSSHExecutor):
 
     #: The exit of ``backup_create.sh`` when the destination holds copies
     #: of another source and the panel did not let it accept the change,
-    #: or the previous name is none this instance may have had.
+    #: or cannot attribute the previous name to this instance.
     _EXIT_FOREIGN_SOURCE = 27
 
     #: What ``backup_create.sh`` writes before what it read of a changed
@@ -245,8 +245,12 @@ class BackupCreateExecutor(RoomRefusalMixin, AbstractSSHExecutor):
         """Return the error of a copy refused for copies of another source.
 
         Why the panel did not let it take the chain over
-        (``_rebind_refusal``), or, when it did, that the copies' name is
-        none this instance may have had.
+        (``_rebind_refusal``), or, when it did, that the panel cannot
+        attribute the copies' name to this instance: none of the names
+        it knows the container by (``_possible_backup_hostnames``). Not
+        that the instance never had it: a domain replaced and removed
+        before 1.0.249, and rebuilt since, named the container after a
+        host the panel no longer keeps.
 
         :return: the translated error
         :rtype: str
@@ -274,9 +278,9 @@ class BackupCreateExecutor(RoomRefusalMixin, AbstractSSHExecutor):
             )
         return _(
             "The backup was refused: the backup destination keeps copies "
-            "made from another source (%(previous)s), a name this instance "
-            "never had. Nothing was written. Give the instance a backup "
-            "path of its own or contact support.",
+            "made from another source (%(previous)s), a name the panel "
+            "cannot attribute to this instance. Nothing was written. "
+            "Contact support.",
             previous=previous,
         )
 

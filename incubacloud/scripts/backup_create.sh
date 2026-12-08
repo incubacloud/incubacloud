@@ -18,8 +18,10 @@
 #               and runs the job runner once more with
 #               --allow-source-mismatch, which the runner passes on to
 #               every duplicity call through OPTIONS_EXTRA. The chain goes
-#               on under the current name. Any other previous name may be
-#               an instance's that has gone: refused as with 0.
+#               on under the current name. Any other previous name, which
+#               may be an instance's that has gone, is refused as with 0,
+#               its error line saying the panel cannot attribute it to
+#               this instance.
 #   <rebind> 0  another instance may hold the path: nothing is run again,
 #               "[incubacloud] FOREIGN <previous>" and an error line name
 #               the previous source and the script exits
@@ -32,7 +34,7 @@ set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=lib/common.sh
 source "$(dirname "$0")/lib/common.sh"
 
-ic_require_args 3 "$#" "backup_create.sh run <dir> <rebind>"
+ic_require_args 3 "$#" "backup_create.sh run <dir> <rebind> [<name>...]"
 
 op="$1"
 dir="$(ic_expand_home "$2")"
@@ -80,8 +82,13 @@ case "$op" in
         if [ "$rebind" != 1 ] || [ -z "$previous" ] \
             || ! is_one_of "$previous" "$@"; then
             printf '[incubacloud] FOREIGN %s\n' "${previous:-?}"
-            printf '[incubacloud] ERROR: %s\n' \
-                "the backup destination keeps copies of another source (${previous:-?}), which the panel cannot tell are this instance's: nothing was copied" >&2
+            if [ "$rebind" = 1 ]; then
+                printf '[incubacloud] ERROR: %s\n' \
+                    "the backup destination keeps copies of another source (${previous:-?}), a name the panel cannot attribute to this instance: nothing was copied" >&2
+            else
+                printf '[incubacloud] ERROR: %s\n' \
+                    "the backup destination keeps copies of another source (${previous:-?}), which the panel cannot tell are this instance's: nothing was copied" >&2
+            fi
             exit "$EXIT_FOREIGN_SOURCE"
         fi
         printf '[incubacloud] REBIND %s %s\n' "${current:-?}" "${previous:-?}"

@@ -2399,7 +2399,10 @@ class AbstractExecutor(ABC):
         The offset a step apart's lines end at (an entry ``_LOG_OFFSET``,
         put after them by ``_read_detached``) is written on the same
         cursor as the lines: a run that dies loses none of them, and the
-        next read of the step does not repeat them.
+        next read of the step does not repeat them. With it, in the same
+        write, the carried state those lines changed
+        (``_carried_data_to_flush``): the next attempt, which reads the
+        step from that offset, does not read them again to learn it.
 
         :returns: number of ``cloud.job.log.chunk`` rows created.
         """
@@ -2420,7 +2423,12 @@ class AbstractExecutor(ABC):
             return 0
         written = 0
         with self._durable_env() as env:
-            if offset is not None:
+            data = None if offset is None else self._carried_data_to_flush()
+            if data is not None:
+                env["cloud.job.checkpoint"].sudo().search(
+                    [("job_id", "=", self.job.id)], limit=1,
+                ).write({"log_offset": offset, "data": data})
+            elif offset is not None:
                 env.cr.execute(
                     "UPDATE cloud_job_checkpoint SET log_offset = %s"
                     " WHERE job_id = %s",
@@ -2762,9 +2770,45 @@ class AbstractExecutor(ABC):
     def _carried_state(self):
         """Return the executor's carried attributes (``_carried_names``), by name.
 
+        A copy, as JSON keeps it: an attribute changed in place later is
+        not changed in what the checkpoint was given
+        (``_carried_data_to_flush`` compares the two).
+
         :rtype: dict
         """
-        return {name: getattr(self, name) for name in self._carried_names()}
+        return json.loads(json.dumps(
+            {name: getattr(self, name) for name in self._carried_names()},
+        ))
+
+    def _carried_data_to_flush(self):
+        """Return the checkpoint's ``data`` with the carried state, if it changed.
+
+        For ``_flush_logs``, which writes it with the offset of the step
+        apart whose lines changed it: a worker that dies before the step
+        ends or the job parks leaves the next attempt both, and that
+        attempt reads the step's log only past the offset. Only the
+        executor's own carried attributes count: those carried for every
+        executor (``_CARRIED_ALWAYS``) change with each flush and go with
+        the next park or step end, as before.
+
+        :return: ``data`` as JSON, the carried state updated in
+            ``_checkpoint_data``; None when the executor carries nothing
+            of its own, keeps no checkpoint data, or nothing it carries
+            changed
+        :rtype: str | None
+        """
+        own = [
+            name for name in self._carried_names()
+            if name not in self._CARRIED_ALWAYS
+        ]
+        if not own or self._checkpoint_data is None:
+            return None
+        state = self._carried_state()
+        kept = self._checkpoint_data.get("carried") or {}
+        if all(kept.get(name) == state[name] for name in own):
+            return None
+        self._checkpoint_data["carried"] = state
+        return json.dumps(self._checkpoint_data)
 
     def _kept_results(self):
         """Return the steps' results as the checkpoint keeps them.
@@ -2924,7 +2968,10 @@ class AbstractExecutor(ABC):
         self._private_uploads = tuple(data.get("private_uploads") or ())
         self._scripts_requested = self._scripts_uploaded = True
         names = set(self._carried_names())
-        for name, value in (data.get("carried") or {}).items():
+        # A copy: changed in place, an attribute leaves the checkpoint's
+        # data as it was (``_carried_data_to_flush``).
+        carried = json.loads(json.dumps(data.get("carried") or {}))
+        for name, value in carried.items():
             if name in names:
                 setattr(self, name, value)
         if row.detached_started:

@@ -17,6 +17,7 @@ from unittest.mock import patch
 from odoo.tests.common import TransactionCase
 
 from ..models import _config_snapshot_diff as _snapshot_diff
+from ..models.abstract_executor import _LOG_OFFSET
 from ..models.backup_create_executor import BackupCreateExecutor
 from .test_cloud_job import _run_after_commit
 from .test_job_queue import _QueueCase
@@ -132,8 +133,10 @@ class TestTheCopyMayTakeOverItsOwnChain(_ProductionCase):
         self.inst.sudo().write({"applied_config_snapshot": False})
         self.assertEqual(self._argv(self._executor())[2:], ["0"])
 
-    def test_a_previous_name_it_never_had_is_said_so(self):
-        """The panel let it; the script found the name none of its own."""
+    def test_a_previous_name_the_panel_cannot_attribute_is_said_so(self):
+        """The panel let it; the script found the name none it knows the
+        container by. Not that the instance never had it: a domain
+        replaced and removed before 1.0.249 named the container too."""
         executor = self._executor()
         self.assertEqual(self._argv(executor)[2], "1")
         self._said(
@@ -142,7 +145,11 @@ class TestTheCopyMayTakeOverItsOwnChain(_ProductionCase):
         (error,) = executor.parse_results({
             "Create backup": {"exit_status": 27, "stdout": ""},
         })
-        self.assertIn("a name this instance never had", error)
+        self.assertIn("another source (backup.old.example.com)", error)
+        self.assertIn("a name the panel cannot attribute to this instance", error)
+        self.assertIn("Contact support.", error)
+        self.assertNotIn("never had", error)
+        self.assertNotIn("backup path of its own", error)
 
     def test_one_sharing_its_path_may_not(self):
         other = self._instance("rebindother")
@@ -152,7 +159,16 @@ class TestTheCopyMayTakeOverItsOwnChain(_ProductionCase):
             (self.inst.instance_backup_dst, other.id),
         )
         self.env.invalidate_all()
-        self.assertEqual(self._argv(self._executor())[2], "0")
+        executor = self._executor()
+        self.assertEqual(self._argv(executor)[2:], ["0"])
+        self._said(
+            executor, *_MISMATCH, "[incubacloud] FOREIGN backup.old.example.com",
+        )
+        (error,) = executor.parse_results({
+            "Create backup": {"exit_status": 27, "stdout": ""},
+        })
+        self.assertIn("does not have that path to itself", error)
+        self.assertIn("Give the instance a backup path of its own", error)
 
     def test_a_chain_taken_over_is_said_and_audited(self):
         executor = self._executor()
@@ -345,6 +361,48 @@ class TestAResumedAttemptKnowsWhatTheStepSaid(_ProductionCase):
         })
         self.assertIn("another source (backup.old.example.com)", error)
         self.assertIn("cannot confirm that the server copies", error)
+
+    def test_a_takeover_flushed_before_the_worker_died(self):
+        """The step's lines were read and their offset written, and the
+        worker died before the job parked: the next attempt reads the
+        step past that offset, and learns the takeover from the
+        checkpoint the offset was written with."""
+        self.registry_enter_test_mode()
+        first = self._executor()
+        ((label, cmd, opts),) = first.get_commands()
+        first._checkpoint_data = {
+            "plan": [[label, cmd, opts]], "results": {}, "job_dir": None,
+            "private_uploads": [], "carried": first._carried_state(),
+        }
+        first._write_checkpoint({
+            "host_id": self.host.id, "next_index": 0, "detached_started": True,
+            "data": json.dumps(first._checkpoint_data),
+        })
+        first._checkpoint = True
+        self._said(
+            first, *_MISMATCH,
+            "[incubacloud] REBIND backup.new.example.com backup.old.example.com",
+        )
+        first._log_buffer.append((512, _LOG_OFFSET))
+        first._flush_logs()
+        self.env.invalidate_all()
+        row = self.env["cloud.job.checkpoint"].sudo().search(
+            [("job_id", "=", first.job.id)],
+        )
+        fresh = BackupCreateExecutor(first.job, self.host)
+        fresh._adopt_checkpoint(row)
+        self.assertEqual(fresh._resumed_log_offset, 512)
+        self.assertEqual(
+            fresh._rebound, ["backup.new.example.com", "backup.old.example.com"],
+        )
+        self.assertEqual(fresh.parse_results({
+            "Create backup": {"exit_status": 0, "stdout": ""},
+        }), [])
+        asyncio.run(fresh.on_success({}))
+        self.assertEqual(len(self.env["cloud.audit.log"].search([
+            ("instance_id", "=", self.inst.id),
+            ("action", "=", "Backup chain taken over"),
+        ])), 1)
 
     def test_duplicity_s_cause_read_before_the_park(self):
         fresh = self._resumed("Fatal Error: Backup source host has changed.")
