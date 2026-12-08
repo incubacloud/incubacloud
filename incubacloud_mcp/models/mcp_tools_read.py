@@ -33,6 +33,11 @@ _MANAGER = "group_cloud_manager"
 _INSTANCE = record_id("The instance.")
 #: Log chunks read at a time while paging a job's log.
 _CHUNK_BATCH = 50
+#: How a line of a job's log names its kind, where the stored ``source``
+#: would mislead. ``stderr`` marks a line that reads as an error, whichever
+#: stream it came on (``abstract_executor._ERR_PATTERNS``): most of what a
+#: job writes on stderr is progress, and is stored as ``stdout``.
+_LOG_LABELS = {"stderr": "error"}
 #: What a page of a job's log may take: the answer's limit, less room for
 #: the job's state and the page's own keys. A fixed size, so the pages of
 #: a log are cut at the same lines from one call to the next.
@@ -155,8 +160,11 @@ TOOLS = (
         "is a clean view of the panel's: terminal colour codes are taken out, "
         "and consecutive lines that differ only in their numbers (download or "
         "extraction progress) show as the first and the last of them, with "
-        "'(+N similar lines)' between. Lines are counted on that view: total says how "
-        "many lines, total_pages how many pages and page which one this is. Ask "
+        "'(+N similar lines)' between. Each line starts with its kind: [system], "
+        "the panel's own messages; [error], output that reads as an error; "
+        "[stdout], the rest of the job's output. Lines are counted on that "
+        "view: total says how many lines, total_pages how many pages and page "
+        "which one this is. Ask "
         "for any page, the last one too, with page; or start at a line with "
         "offset (next_offset continues). limit makes pages of at most that many "
         "lines.",
@@ -739,10 +747,12 @@ class McpToolsRead(models.AbstractModel):
         chunks are read a batch at a time, so a long log is never all in
         memory at once, each batch after the last chunk read (``id``): an
         ``OFFSET`` would have the database walk every chunk before it
-        again, batch after batch. Each line says the stream it came from.
+        again, batch after batch. Each line says its kind: ``[system]``,
+        the panel's own; ``[error]``, output that reads as an error;
+        ``[stdout]``, the rest of the job's output, stderr included.
 
         :param int job_id: the job
-        :return: a generator of ``[source] line`` strings
+        :return: a generator of ``[kind] line`` strings
         """
         Chunk = self.env["cloud.job.log.chunk"]
         last = 0
@@ -756,8 +766,9 @@ class McpToolsRead(models.AbstractModel):
                 return
             last = chunks[-1].id
             for chunk in chunks:
+                label = _LOG_LABELS.get(chunk.source, chunk.source)
                 for line in (chunk.content or "").splitlines():
-                    yield f"[{chunk.source}] {line}"
+                    yield f"[{label}] {line}"
             chunks.invalidate_recordset(["content"])
 
     @api.model

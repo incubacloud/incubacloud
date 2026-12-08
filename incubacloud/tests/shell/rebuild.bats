@@ -738,6 +738,15 @@ helper_run() {
     [[ "$calls" == *"the throwaway postgres never answered"* ]]
 }
 
+@test "boot-test's container does not log the program it runs" {
+    # Doodba's entrypoint logs at INFO, on stderr, the command it execs:
+    # the whole wait for the throwaway postgres, in the job log
+    # (8-dec-2026).
+    run bash "$SCRIPT" boot-test "$DIR" 42 myproj odoo 17 prod
+    [ "$status" -eq 0 ]
+    [[ "$(cat "$CALLS")" == *"--name ic_boot_odoo_42 "*" -e LOG_LEVEL=WARNING odoo bash -c "* ]]
+}
+
 @test "boot-test aborts before booting when the network cannot be created" {
     # Failing here is safe: the caller marks the step stop_on_failure, so
     # the instance keeps running its previous image.

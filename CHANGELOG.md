@@ -40,6 +40,18 @@ production's data. Two layers close it.
   on the rebuild) says which executors of the family tear down first; a
   layer's executor that works on an instance already deployed sets it to
   `False`.
+- **A backup's job log no longer shows the dump's own program.** Doodba's
+  entrypoint logs at INFO, on stderr, the command it execs, and the live
+  dump runs its wait for the database and its free-disk check as `bash -c`
+  programs: the job log of a download, a move, a clone or a refresh showed
+  their text line by line while the dump went well, the `ERROR` lines it
+  would print in red. The live dump of `backup_download.sh`, the boot test
+  of `rebuild.sh` and the stopped check of `admin_password.sh` run their
+  one-off with `LOG_LEVEL=WARNING`; the entrypoint's warnings still show.
+- **`get_job` names a line that reads as an error `[error]`, not
+  `[stderr]`.** The panel stores as `stderr` the lines that look like an
+  error, whichever stream they came on, and the rest as `stdout`; the label
+  said otherwise. The tool's description says what each label means.
 
 ## [1.0.245] — unreleased
 
