@@ -182,6 +182,13 @@ PROBES = [
         route="/cloud/mcp_test/not_null",
     ),
     ToolSpec(
+        "probe_prepare_not_null",
+        "Miss a required field while it is prepared.",
+        "group_cloud_user",
+        obj(),
+        route="/cloud/mcp_test/echo",
+    ),
+    ToolSpec(
         "probe_unique",
         "Repeat a unique value.",
         "group_cloud_user",
@@ -543,6 +550,37 @@ class TestToolsCall(McpUsersMixin, McpHttpMixin, HttpCase):
         self.assertFalse(
             self.env["cloud.first.step"].search([("code", "=", "mcp-probe-twice")])
         )
+
+    def test_a_constraint_met_while_preparing_is_named_too(self):
+        """A preparation the table refuses answers as the run does, and the
+        request goes on: what it wrote is gone, the next call runs."""
+
+        def prepare(tools, args):
+            """Create a host without its wildcard domain, as a preparation."""
+            tools.env["cloud.host"].sudo().create(
+                {
+                    "name": "probe-prep-no-domain",
+                    "ip_address": "10.0.0.85",
+                    "user": "root",
+                }
+            )
+            return args
+
+        Tools = type(self.env["incubacloud.mcp.tools"])
+        with (
+            patch.object(Tools, "_prepare_probe_prepare_not_null", prepare, create=True),
+            self.assertLogs(SERVER_LOGGER, level="WARNING"),
+        ):
+            text = self._call_tool(self.key, "probe_prepare_not_null")["content"][0][
+                "text"
+            ]
+        self.assertIn("wildcard_domain", text)
+        self.assertNotIn("could not prepare", text)
+        self.assertFalse(
+            self.env["cloud.host"].search([("name", "=", "probe-prep-no-domain")])
+        )
+        echoed = self._call_tool(self.key, "probe_echo", {"text": "after"})
+        self.assertFalse(echoed["isError"], echoed)
 
     def _probe_host(self):
         """A host whose password is :data:`HOST_PASSWORD`."""
