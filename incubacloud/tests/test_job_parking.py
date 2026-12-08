@@ -439,6 +439,52 @@ class TestParkAndResume(_ParkingCase):
         self.assertIsNone(self._execute(cls, transport))
         self.assertEqual(self._runs(), ["First", "Apart", "Last"])
 
+    def test_a_capped_job_resumed_ends_its_log_once(self):
+        """A park during a step writes no tail; one after the last writes
+        it, and the end, with nothing more kept back, none again.
+
+        The counts past the cap go with the checkpoint: the attempt that
+        resumes the job does not write the cap's marker again.
+        """
+        apart = (
+            f"echo Apart >> {self.runs}; echo line-1; sleep 0.4;"
+            " echo line-2; sleep 0.4; echo line-3; exit 5"
+        )
+        cls = self._class(self._plan(apart=apart), spend_at="follow")
+        with patch.object(abstract_executor, "MAX_CHUNKS_PER_JOB", 1):
+            parked = self._execute(cls)
+            self.assertIsInstance(parked, abstract_executor.JobParked)
+            self.assertFalse(
+                [line for line in self._log() if "came past the log cap" in line],
+            )
+            # The attempt that resumes it parks once its steps are over.
+            cls.spend_at = "hooks"
+            cls.spent = False
+            parked = self._execute(cls)
+            self.assertIsInstance(parked, abstract_executor.JobParked)
+            self.assertIsInstance(self._execute(cls), JobError)
+        log = self._log()
+        self.assertEqual(
+            len([line for line in log if line.startswith("⚠ Log cap reached")]),
+            1,
+        )
+        failure = [line for line in log if line.startswith("✗ RuntimeError")]
+        self.assertEqual(len(failure), 1, log)
+        tail = [line for line in log if "came past the log cap" in line]
+        self.assertEqual(len(tail), 1, log)
+        time_up = [line for line in log if line.startswith("This attempt's time")]
+        self.assertEqual(len(time_up), 1, log)
+        self.assertEqual(log.count("line-3"), 1)
+        self.assertEqual(log.count("last-out"), 1)
+        self.assertLess(log.index(tail[0]), log.index("line-3"))
+        self.assertLess(log.index("line-3"), log.index("last-out"))
+        self.assertLess(log.index("last-out"), log.index(time_up[0]))
+        self.assertLess(log.index(time_up[0]), log.index(failure[0]))
+        # Five lines in all, those of the first attempt included.
+        self.assertTrue(
+            tail[0].startswith("⚠ 5 lines came past the log cap"), tail,
+        )
+
 
 class TestAWorkerDiesAtEachBoundary(_ParkingCase):
     """The worker dies; queue_job runs the job again, which resumes it."""
@@ -845,6 +891,15 @@ class _StopCase(_ParkingCase):
             ("code", "=", "job_cleanup_given_up"), ("job_id", "=", self.job.id),
         ])
 
+    def _assert_after_the_count(self, line):
+        """*line* is in the job log once, after the line that counts what
+        came past the log's cap, itself there once."""
+        log = self._log()
+        self.assertEqual(log.count(line), 1, log)
+        counts = [entry for entry in log if "came past the log cap" in entry]
+        self.assertEqual(len(counts), 1, log)
+        self.assertLess(log.index(counts[0]), log.index(line))
+
 
 class TestAParkedJobIsStopped(_StopCase):
     """Windows 2 and 3: a stop while it is parked closes it when it is back."""
@@ -913,6 +968,22 @@ class TestAParkedJobIsStopped(_StopCase):
         self.assertIn("trapped", self._log())
         self.assertFalse(self._row())
         self.assertEqual(self._runs(), ["First", "Apart"])
+
+    def test_a_capped_job_s_close_writes_what_its_step_said_last(self):
+        """Past the log's cap, what the close reads of the step is written."""
+        with patch.object(abstract_executor, "MAX_CHUNKS_PER_JOB", 1):
+            cls = self._parked()
+            self.job.cancel_job()
+            self.env.flush_all()
+            self._postponed()
+            self.qjob.write({"state": "started"})
+            self.env["cloud.job"].invalidate_model(["state"])
+            with self._connected(cls):
+                self.assertEqual(
+                    self.job.execute(), abstract_executor.CANCELLED_WHILE_RUNNING,
+                )
+        self.assertFalse(Path(self.directory).exists())
+        self._assert_after_the_count("trapped")
 
     def test_a_close_that_cannot_reach_the_server_is_picked_up_later(self):
         """The hook closes the job; the step waits for the reconciliation."""
@@ -1162,6 +1233,20 @@ class TestTheReconciliationReachesTheServer(_StopCase):
         self.assertIn("trapped", self._log())
         self.assertFalse(Path(self.directory).exists())
         self.assertFalse(self._row())
+
+    def test_a_capped_job_cancelled_by_hand(self):
+        """Past the log's cap, what the cron reads of the step is written."""
+        with patch.object(abstract_executor, "MAX_CHUNKS_PER_JOB", 1):
+            cls = self._parked()
+            self._postponed()
+            self.qjob.write({
+                "state": "cancelled", "date_cancelled": fields.Datetime.now(),
+            })
+            self.env["cloud.job"].invalidate_model(["state"])
+            self._reconcile(cls)
+        self.assertEqual(self.job.state, "cancelled")
+        self.assertFalse(Path(self.directory).exists())
+        self._assert_after_the_count("trapped")
 
     def test_done_by_hand(self):
         """Closed done as queue_job says, with nothing left on the server."""

@@ -91,6 +91,18 @@ copy first, then failed saying only "'Create backup' exited with status 1".
   archive's size: the list of a filestore filled the job log up to its cap,
   and the lines after it, the one that says why a step failed among them,
   were dropped.
+- **A job's log keeps its end past the cap.** Once a job has written its
+  20 000 lines, the executor's own lines, among them the `✗` that says why
+  the job failed, are still written as they come, up to 200 more
+  (`MAX_SYSTEM_PAST_CAP`); the rest, the output and the executor's lines
+  past those 200, is kept back, and its last 200 lines (`LOG_TAIL_LINES`)
+  are written when the job ends, after a line that says how many came
+  past the cap (`_flush_log_tail`). So does a job closed without a run of
+  its own — stopped before the attempt began, refused before it ran, or
+  closed by the reconciliation — and an attempt that parks once its steps
+  are over. An attempt that parks during a step writes no tail: the job
+  goes on in the next one, which carries the counts past the cap. Before,
+  everything past the cap was dropped, the failure included.
 
 ## [1.0.248] — unreleased
 

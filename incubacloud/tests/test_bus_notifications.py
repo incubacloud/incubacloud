@@ -11,11 +11,19 @@ Two properties are asserted here, both regressions waiting to happen:
   read the job. The audience filter is what makes naming the target
   safe — the bus does not apply record rules.
 """
+import contextlib
 from unittest.mock import MagicMock, patch
 
 from odoo.tests.common import TransactionCase, tagged
 
-from ..models.abstract_executor import AbstractExecutor
+from ..models.abstract_executor import (
+    LOG_TAIL_LINES,
+    MAX_CHUNKS_PER_JOB,
+    MAX_SYSTEM_PAST_CAP,
+    AbstractExecutor,
+    JobCancelled,
+    JobParked,
+)
 
 
 class _TestExecutor(AbstractExecutor):
@@ -99,7 +107,6 @@ class TestFlushLogsCount(_BusTestCase):
         The marker line is real content a watcher should see; the
         silence that follows is what must not keep the bus busy.
         """
-        from ..models.abstract_executor import MAX_CHUNKS_PER_JOB
         ex = self._executor()
         ex._chunks_persisted = MAX_CHUNKS_PER_JOB
         ex._log_buffer = [('over the cap', 'stdout')]
@@ -122,6 +129,181 @@ class TestFlushLogsCount(_BusTestCase):
         ex._log_buffer = [('dropped', 'stdout')]
         self.assertEqual(ex._flush_logs(), 0)
         self.assertEqual(ex._log_buffer, [])
+
+
+class TestTheLogCapKeepsTheEnd(_BusTestCase):
+    """Past the cap, the job log still says how the job ended (8-dec-2026)."""
+
+    def _executor(self):
+        """Return an executor of the job whose log reached its cap."""
+        ex = object.__new__(_TestExecutor)
+        ex.job = self.job
+        ex._log_buffer = []
+        ex._chunks_persisted = MAX_CHUNKS_PER_JOB
+        ex._cap_marker_emitted = False
+        return ex
+
+    def _recorded(self):
+        """Record the rows given to ``create``, without writing them.
+
+        :return: the list the rows' contents go to, and the patch
+        """
+        rows = []
+        empty = self.env['cloud.job.log.chunk']
+
+        def _create(_model, vals):
+            """Keep the contents; write nothing."""
+            rows.extend(
+                row['content'] for row in (vals if isinstance(vals, list) else [vals])
+            )
+            return empty
+
+        return rows, patch.object(
+            type(empty), 'create', autospec=True, side_effect=_create,
+        )
+
+    def test_a_failure_past_the_cap_is_written(self):
+        """The marker, then the executor's own line; the output waits."""
+        ex = self._executor()
+        ex._log_buffer = [('output', 'stdout'), ('✗ RuntimeError: boom', 'system')]
+        rows, recording = self._recorded()
+        with recording:
+            self.assertEqual(ex._flush_logs(), 2)
+        self.assertTrue(rows[0].startswith('⚠ Log cap reached'))
+        self.assertEqual(rows[1], '✗ RuntimeError: boom')
+        self.assertEqual(list(ex._log_tail), [('output', 'stdout')])
+
+    def test_the_executor_s_own_lines_have_a_cap_of_their_own(self):
+        """Past ``MAX_SYSTEM_PAST_CAP`` they wait with the output."""
+        ex = self._executor()
+        ex._cap_marker_emitted = True
+        ex._system_past_cap = MAX_SYSTEM_PAST_CAP - 1
+        ex._log_buffer = [('last one', 'system'), ('one too many', 'system')]
+        rows, recording = self._recorded()
+        with recording:
+            self.assertEqual(ex._flush_logs(), 1)
+            self.assertEqual(rows, ['last one'])
+            ex._log_buffer = [('later', 'system')]
+            self.assertEqual(ex._flush_logs(), 0)
+        self.assertEqual(ex._system_past_cap, MAX_SYSTEM_PAST_CAP)
+        self.assertEqual(ex._output_past_cap, 2)
+
+    def test_a_failure_past_both_caps_is_written_at_the_end(self):
+        """The ``✗`` that comes once the executor's lines are capped too."""
+        ex = self._executor()
+        ex._cap_marker_emitted = True
+        ex._system_past_cap = MAX_SYSTEM_PAST_CAP
+        ex._log_buffer = [('output', 'stdout'), ('✗ RuntimeError: boom', 'system')]
+        rows, recording = self._recorded()
+        with recording:
+            self.assertEqual(ex._flush_logs(), 0)
+            self.assertEqual(ex._flush_log_tail(), 3)
+        self.assertEqual(rows, [
+            '⚠ 2 lines came past the log cap; the last 2 follow.',
+            'output',
+            '✗ RuntimeError: boom',
+        ])
+
+    def test_the_last_lines_of_output_are_written_once_at_the_end(self):
+        """A line that says how many came, then the last ones, in order."""
+        ex = self._executor()
+        ex._cap_marker_emitted = True
+        total = LOG_TAIL_LINES + 5
+        ex._log_buffer = [(f'line-{i}', 'stdout') for i in range(total)]
+        rows, recording = self._recorded()
+        with recording:
+            self.assertEqual(ex._flush_logs(), 0)
+            self.assertEqual(ex._flush_log_tail(), LOG_TAIL_LINES + 1)
+            self.assertEqual(ex._flush_log_tail(), 0)
+        self.assertEqual(rows[0], (
+            f"⚠ {total} lines came past the log cap;"
+            f" the last {LOG_TAIL_LINES} follow."
+        ))
+        self.assertEqual(rows[1:], [f'line-{i}' for i in range(5, total)])
+
+    def test_nothing_kept_back_writes_nothing(self):
+        """Under the cap there is no tail, and no database round-trip."""
+        ex = self._executor()
+        ex._chunks_persisted = 0
+        rows, recording = self._recorded()
+        with recording:
+            self.assertEqual(ex._flush_log_tail(), 0)
+        self.assertEqual(rows, [])
+
+
+class TestTheEndOfARunWritesTheTail(_BusTestCase):
+    """``run()`` writes the kept-back lines when the job ends, not when it parks."""
+
+    def _tail_calls(self, raises=None):
+        """Run an executor whose run ends with *raises*; count its tails.
+
+        :param raises: what the run raises, or None for a run that ends well
+        :return: how many times ``_flush_log_tail`` was called
+        """
+        ex = object.__new__(_TestExecutor)
+        ex.job = self.job
+        ex._log_buffer = []
+        ex.sleep_interval = 0
+        ex._loop = None
+
+        async def _entry():
+            """End as told."""
+            if raises is not None:
+                raise raises
+
+        ex._async_entry = _entry
+        with patch.object(
+            _TestExecutor, '_dispatch_cancel', autospec=True,
+        ), patch.object(
+            _TestExecutor, '_flush_logs', autospec=True, return_value=0,
+        ), patch.object(
+            _TestExecutor, '_publish_bus', autospec=True,
+        ), patch.object(
+            _TestExecutor, '_check_cancel', autospec=True,
+        ), patch.object(
+            _TestExecutor, '_flush_log_tail', autospec=True, return_value=0,
+        ) as tail:
+            with contextlib.suppress(Exception):
+                ex.run()
+        return tail.call_count
+
+    def test_a_run_that_ends_well_writes_it(self):
+        self.assertEqual(self._tail_calls(), 1)
+
+    def test_a_run_that_fails_writes_it(self):
+        self.assertEqual(self._tail_calls(RuntimeError('boom')), 1)
+
+    def test_a_run_that_parks_leaves_it_to_the_next_attempt(self):
+        self.assertEqual(self._tail_calls(JobParked('parked')), 0)
+
+    def test_a_run_that_stops_itself_writes_it_once(self):
+        """After the stop's hook, not before it as well."""
+        self.assertEqual(self._tail_calls(JobCancelled('stopped')), 1)
+
+    def test_a_tail_that_fails_leaves_the_job_s_own_failure(self):
+        """The run raises what ended the job, not the tail's error."""
+        ex = object.__new__(_TestExecutor)
+        ex.job = self.job
+        ex._log_buffer = []
+        ex.sleep_interval = 0
+        ex._loop = None
+
+        async def _entry():
+            """Fail as the job would."""
+            raise RuntimeError('boom')
+
+        ex._async_entry = _entry
+        with patch.object(
+            _TestExecutor, '_flush_logs', autospec=True, return_value=0,
+        ), patch.object(
+            _TestExecutor, '_publish_bus', autospec=True,
+        ), patch.object(
+            _TestExecutor, '_check_cancel', autospec=True,
+        ), patch.object(
+            _TestExecutor, '_flush_log_tail', autospec=True,
+            side_effect=OSError('database gone'),
+        ), self.assertRaisesRegex(RuntimeError, 'boom'):
+            ex.run()
 
 
 class TestSilentTicksDoNotPublish(_BusTestCase):
