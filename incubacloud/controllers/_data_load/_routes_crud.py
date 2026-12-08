@@ -18,7 +18,7 @@ from ...models._repo_requirements import (
     CONFLICT_RE,
     GitReadBudget,
     _parse_req_line,
-    _repo_alias,
+    addons_yaml_keys,
     apply_sync,
     compare_instance_project,
     create_pip_conflict_alert,
@@ -98,10 +98,14 @@ def _repo_lines(instance):
     """Return what an instance's repositories build from, in order.
 
     :param instance: ``cloud.instance`` record
-    :return: list of ``(url, branch, addons, excludes)`` tuples
+    :return: list of ``(url, branch, addons, excludes, addons_paths)``
+        tuples
     """
     return [
-        (r.url, r.branch or '', r.addons or '', r.excludes or '')
+        (
+            r.url, r.branch or '', r.addons or '', r.excludes or '',
+            r.addons_paths or False,
+        )
         for r in instance.repo_ids
     ]
 
@@ -848,7 +852,9 @@ class CrudMixin:
         alert_id: int
         resolutions: {addon_name: winner_repo_alias}
             For each conflicting addon, the user picks which repo keeps it.
-            The addon is added to the excludes of all other repos involved.
+            The addon is added to the excludes of all other repos involved:
+            of a line's root for a key ``alias``, of its subfolder for a
+            key ``alias/<path>``.
         Returns {'ok': bool, 'error'?: str, 'job_id'?: int|False}: the
         job that waited on the alert and is back in its queue, if any.
         """
@@ -884,26 +890,34 @@ class CrudMixin:
                     repos=', '.join(conflict.get('repos', [])),
                 )}
 
-        # For each repo, compute what modules need to be added to its excludes.
+        # For each repo, compute what modules need to be added to its
+        # excludes: its root's and each subfolder's, by their key.
         new_excludes = {}
+        new_paths = {}
         for repo in inst.repo_ids:
-            alias = _repo_alias(repo.url)
-            existing = {m.strip() for m in (repo.excludes or '').split(',') if m.strip()}
-            for conflict in conflicts:
-                addon = conflict['addon']
-                winner = resolutions.get(addon)
-                # Add to excludes if this repo is a loser and involved in the conflict
-                if winner and alias != winner and alias in conflict.get('repos', []):
-                    existing.add(addon)
-            new_excludes[repo] = ','.join(sorted(existing)) if existing else ''
+            by_folder = {}
+            for key, folder, _addons, excludes in addons_yaml_keys(repo):
+                existing = {m.strip() for m in excludes.split(',') if m.strip()}
+                for conflict in conflicts:
+                    addon = conflict['addon']
+                    winner = resolutions.get(addon)
+                    # Add to excludes if this key is a loser and involved in the conflict
+                    if winner and key != winner and key in conflict.get('repos', []):
+                        existing.add(addon)
+                by_folder[folder] = ','.join(sorted(existing)) if existing else ''
+            new_excludes[repo] = by_folder.pop('')
+            new_paths[repo] = [
+                {**entry, 'excludes': by_folder[entry['path']]}
+                for entry in repo.addons_paths or ()
+            ] or False
 
         # The lines as they would be must still serve the modules installed
         # in the instance (R-DBSIZE, 4-dec-2026): checked on the whole set
         # before anything is written, with each addon kept in its winner as
         # the conflict found it. Resolve is no Save anyway: a refusal is
-        # final here.
+        # final here. A winner ``alias/<path>`` is its line's alias.
         kept = {
-            conflict['addon']: resolutions[conflict['addon']]
+            conflict['addon']: resolutions[conflict['addon']].split('/', 1)[0]
             for conflict in conflicts
             if resolutions.get(conflict['addon'])
         }
@@ -911,6 +925,7 @@ class CrudMixin:
             inst._check_conflict_resolution([
                 coverage_line(
                     repo.url, repo.addons, excludes, repo.branch, repo.id,
+                    new_paths[repo],
                 )
                 for repo, excludes in new_excludes.items()
             ], kept)
@@ -919,6 +934,8 @@ class CrudMixin:
         with coverage_checked():
             for repo, excludes in new_excludes.items():
                 repo.excludes = excludes
+                if repo.addons_paths and new_paths[repo] != repo.addons_paths:
+                    repo.addons_paths = new_paths[repo]
 
         alert.write({'state': 'dismissed', 'resolution': 'manual'})
         blocked_job = request.env['cloud.job'].search(
@@ -1549,6 +1566,7 @@ class CrudMixin:
                     'branch': r.branch or 'main',
                     'addons': r.addons or '',
                     'excludes': r.excludes or '',
+                    'addons_paths': r.addons_paths or False,
                     'commit_sha': r.commit_sha or '',
                     'repo_capabilities': r.repo_capabilities,
                 }
@@ -1594,6 +1612,7 @@ class CrudMixin:
                         'branch': repo.get('branch', 'main').strip() or 'main',
                         'addons': repo.get('addons', '').strip(),
                         'excludes': repo.get('excludes', '').strip(),
+                        'addons_paths': repo.get('addons_paths') or False,
                         'commit_sha': repo.get('commit_sha', '').strip(),
                     })
             # ── Merge repo requirements into pip_dependencies ─────────────
@@ -1673,6 +1692,9 @@ class CrudMixin:
                     'excludes': (repo.get('excludes') or '').strip(),
                     'commit_sha': (repo.get('commit_sha') or '').strip(),
                 }
+                # A client that does not send it keeps the subfolders.
+                if 'addons_paths' in repo:
+                    vals['addons_paths'] = repo['addons_paths'] or False
                 if rid and rid in existing_ids:
                     row = Repo.browse(rid)
                     row.write(vals)
@@ -2053,6 +2075,7 @@ class CrudMixin:
                     ),
                     'addons': repo.get('addons') or '',
                     'excludes': repo.get('excludes') or '',
+                    'addons_paths': repo.get('addons_paths') or False,
                     'commit_sha': repo.get('commit_sha') or '',
                 }
                 for seq, repo in enumerate(repos, start=10)
@@ -2953,6 +2976,7 @@ class CrudMixin:
                     'branch': r.branch or 'main',
                     'addons': r.addons or '',
                     'excludes': r.excludes or '',
+                    'addons_paths': r.addons_paths or False,
                     'commit_sha': r.commit_sha or '',
                     'repo_capabilities': r.repo_capabilities,
                 }
@@ -3161,6 +3185,11 @@ class CrudMixin:
                     addons = (repo.get('addons') or '').strip()
                     excludes = (repo.get('excludes') or '').strip()
                     commit_sha = (repo.get('commit_sha') or '').strip()
+                    # A client that does not send it keeps the subfolders.
+                    paths = (
+                        {'addons_paths': repo['addons_paths'] or False}
+                        if 'addons_paths' in repo else {}
+                    )
                     if rid and rid in existing_ids:
                         Repo.browse(rid).write({
                             'url': url,
@@ -3168,6 +3197,7 @@ class CrudMixin:
                             'addons': addons,
                             'excludes': excludes,
                             'commit_sha': commit_sha,
+                            **paths,
                         })
                         kept_ids.add(rid)
                     else:
@@ -3178,6 +3208,7 @@ class CrudMixin:
                             'addons': addons,
                             'excludes': excludes,
                             'commit_sha': commit_sha,
+                            **paths,
                         })
                 to_unlink = existing_ids - kept_ids
                 if to_unlink:

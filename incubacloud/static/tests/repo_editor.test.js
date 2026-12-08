@@ -391,3 +391,76 @@ describe("RepoEditor — who changes a saved line's URL", () => {
         expect(input.getAttribute("t-att-readonly")).toBe("urlLocked");
     });
 });
+
+describe("RepoEditor — module subfolders", () => {
+    beforeEach(() => allowTranslations());
+
+    /**
+     * A RepoEditor stand-in on a saved line with *paths*, whose branch holds
+     * modules in two subfolders.
+     *
+     * @param {Object[]|false} paths the line's ``addons_paths``
+     * @returns {Object} the stand-in; its parent applies each ``onChange``
+     */
+    function editor(paths) {
+        const comp = Object.create(RepoEditor.prototype);
+        comp.env = { permissions: {} };
+        comp.props = {
+            hasAddons: true,
+            onChange: (field, value) => {
+                comp.props.repo = { ...comp.props.repo, [field]: value };
+            },
+            repo: {
+                id: 7, url: "https://github.com/acme/filalagulla", branch: "16.0",
+                addons_paths: paths,
+            },
+        };
+        comp.state = {
+            modules: ["fil_a"], branches: [], loadingModules: false,
+            subdirs: { addons_external: ["ext_a"], "vendor/oca": ["web_x"] },
+        };
+        return comp;
+    }
+
+    test("Add subfolder adds a row, its values change and the cross removes it", () => {
+        const comp = editor(false);
+        comp.addSubfolder();
+        expect(comp.props.repo.addons_paths).toEqual([{ path: "", addons: "", excludes: "" }]);
+        comp.updateSubfolder(0, "path", "addons_external");
+        comp.updateSubfolder(0, "excludes", "ext_a");
+        expect(comp.props.repo.addons_paths).toEqual([
+            { path: "addons_external", addons: "", excludes: "ext_a" },
+        ]);
+        comp.removeSubfolder(0);
+        expect(comp.props.repo.addons_paths).toBe(false);
+    });
+
+    test("the folders the branch holds modules in are offered, those declared aside", () => {
+        const comp = editor([{ path: "addons_external", addons: "", excludes: "" }]);
+        expect(comp.suggestedSubdirs).toEqual(["vendor/oca"]);
+        expect(comp.subfolderModules("addons_external")).toEqual(["ext_a"]);
+        comp.addSubfolder("vendor/oca");
+        expect(comp.props.repo.addons_paths.map((p) => p.path)).toEqual([
+            "addons_external", "vendor/oca",
+        ]);
+        expect(comp.suggestedSubdirs).toEqual([]);
+    });
+
+    test("reading the branch's modules keeps its subfolders", async () => {
+        patchWithCleanup(rpc, {
+            _rpc: () => Promise.resolve({
+                ok: true, modules: ["fil_a"], subdirs: { addons_external: ["ext_a"] },
+            }),
+        });
+        const comp = editor(false);
+        comp.state.subdirs = {};
+        await comp._fetchModules(comp.props.repo.url, "16.0");
+        expect(comp.state.subdirs).toEqual({ addons_external: ["ext_a"] });
+    });
+
+    test("the template has the block, inside the modules of the line", () => {
+        const block = getTemplate("incubacloud.RepoEditor").querySelector(".rl-repo-subdirs");
+        expect(block).not.toBe(null);
+        expect(block.closest("[t-if='props.hasAddons']")).not.toBe(null);
+    });
+});

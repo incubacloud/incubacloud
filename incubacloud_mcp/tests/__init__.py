@@ -48,3 +48,4 @@ from . import test_tools_truthful
 from . import test_quota_concurrency
 from . import test_auto_approval
 from . import test_auto_approval_ui
+from . import test_tools_addons_paths

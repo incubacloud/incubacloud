@@ -6,6 +6,64 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.248] — unreleased
+
+The modules of a subfolder of a repository did not load: `addons.yaml`
+had one key per repository, its alias, and Doodba reads only the folder a
+key names, so a repository that keeps modules in `addons_external` or
+`vendor/oca` brought none of them. Odoo.sh loads modules from any folder of
+its repository, so a project imported from it lost them.
+
+### Fixed
+
+- **A repository line declares its module subfolders.** A new field of
+  `cloud.repo.mixin`, `addons_paths` (Json), holds a list of
+  `{path, addons, excludes}`, each read as the line's own `addons` and
+  `excludes`; empty is stored as `False`. `create` and `write` normalize it
+  (spaces and slashes at both ends, rows without a path dropped) and a
+  constraint refuses an absolute path, `.`, `..`, a hidden or empty segment,
+  a path over 200 characters, more than 20 subfolders, a repeated one,
+  another key or a value that is not text, and a module both in a
+  subfolder's `addons` and its `excludes`. No migration: the column is new
+  and empty.
+- **`addons.yaml` gets a key per subfolder.** A line without subfolders is
+  written by the same code, to the same output. A line with them gets
+  `alias` and `alias/<path>`, each by the line's rule; the repository is
+  read once, by folder (`fetch_repo_addon_dirs`), so `*` less some excludes
+  at the root lists the root's modules alone. A subfolder the read finds
+  without modules is said in the job's log; the deploy goes on.
+- **The rebuild fingerprint and the configuration snapshot** take
+  `addons_paths` only when it is set: no instance changes its fingerprint
+  or shows changes to apply.
+- **The field travels with the line**: project to instance, the new
+  instance's form, staging clones and previews (the line's `copy`), Sync
+  between instance and project (compared apart, shown as text), the save
+  routes (a client that does not send it keeps the subfolders), the GitHub
+  and host importers and the MCP.
+- **The addon conflict check** compares each key, `alias` and
+  `alias/<path>`, read by folder, for a line with subfolders; Resolve
+  writes the excluded module in the subfolder when the losing key is one.
+- **The protection of the installed modules** counts a module as served
+  when the root or any subfolder of its line serves it; Fit to installed
+  keeps the subfolders as they are.
+- **Imports.** `split_addons_yaml` gives each `alias/sub` key of a Doodba
+  project's `addons.yaml` to the repository whose alias is its longest
+  prefix, for both importers; a key with a path a line cannot hold is left
+  out, logged by the GitHub import and named in the host import's warnings.
+  An Odoo.sh import declares as subfolders of the main repository every
+  folder of it that holds modules, outside its submodules.
+- **The repository editor** has a «Module subfolders» block on each line,
+  with «Add subfolder», the folders of the branch that hold modules, and
+  per row its path, modules and excludes. `/cloud/get_repo_modules` answers
+  `subdirs` besides the root's `modules`.
+- **Modules with no code.** A storage reading that finds installed modules
+  with no code reads each repository of the instance by folder and stores
+  in `missing_hints` those a subfolder its line does not declare holds; the
+  Storage card says where they are and to add the subfolder and rebuild,
+  and `get_instance_storage` of the MCP answers them.
+
+---
+
 ## [1.0.247] — unreleased
 
 A deploy builds its instance from nothing: its `teardown-previous` step

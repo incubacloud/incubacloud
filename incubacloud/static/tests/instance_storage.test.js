@@ -14,7 +14,10 @@ import {
     MEASURE_POLL_CAP_MS,
     MEASURE_POLL_MS,
 } from "@incubacloud/components/instance_storage/instance_storage";
-import { chartSeries } from "@incubacloud/components/instance_storage/storage_format";
+import {
+    chartSeries,
+    missingModulesText,
+} from "@incubacloud/components/instance_storage/storage_format";
 import { InstanceStorageDetails } from "@incubacloud/components/instance_storage/instance_storage_details";
 
 /**
@@ -471,5 +474,20 @@ describe("The details of the storage", () => {
         serve({ get: storage({ latest: null, series: [] }) });
         await mountDetails();
         expect(".ic-st-empty").toHaveText("No measurement yet. The first one runs within a day.");
+    });
+});
+
+describe("Modules with no code in a subfolder", () => {
+    beforeEach(() => allowTranslations());
+
+    test("the warning says where they are and what brings them", () => {
+        const hints = [{ name: "fil_x", alias: "filalagulla", path: "addons_external" }];
+        expect(missingModulesText(["fil_x", "gone"], hints)).toBe(
+            "2 installed modules have no code in this instance: fil_x, gone. Add their repository, or uninstall them in Odoo. " +
+            "Some are in subfolders of a repository: fil_x (filalagulla/addons_external). Add the subfolder to that repository and rebuild."
+        );
+        expect(missingModulesText(["gone"], [])).toBe(
+            "1 installed modules have no code in this instance: gone. Add their repository, or uninstall them in Odoo."
+        );
     });
 });

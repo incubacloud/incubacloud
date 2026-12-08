@@ -31,6 +31,45 @@
     }
 }
 
+// Module subfolders: a header with Add subfolder and the folders detected,
+// then one row per subfolder — its path, its modules and its excludes.
+.rl-repo-subdirs {
+    margin-top: 9px;
+}
+
+.rl-repo-subdirs-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+
+    .rl-repo-lbl { flex-shrink: 0; }
+}
+
+.rl-repo-subdir-suggest {
+    font-family: var(--rl-fm);
+}
+
+.rl-repo-subdir {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 8px;
+    margin-top: 7px;
+}
+
+.rl-repo-subdir-path {
+    flex: 0 1 180px;
+    min-width: 120px;
+    font-family: var(--rl-fm);
+    font-size: 11.5px;
+    color: var(--rl-fg2);
+    background: var(--rl-surf);
+    border: 1px solid var(--rl-line2);
+    border-radius: 6px;
+    padding: 6px 9px;
+}
+
 // ─── Inline spinner / sha badge / fetch error ─────────────────────────────────
 
 .ic-repo-spinner {

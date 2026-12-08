@@ -139,19 +139,31 @@ export function uncoveredModulesText(names) {
 
 /**
  * The warning about installed modules whose code the instance does not
- * have at all: no line change fits them, so it offers no Fit.
+ * have at all: no line change fits them, so it offers no Fit. Those a
+ * subfolder of one of its repositories holds are named with where they
+ * are: declaring the subfolder on the line brings them.
  *
  * @param {Array<string>|null} names the route's ``missing_modules``
+ * @param {Array<{name: string, alias: string, path: string}>|null} [hints]
+ *     the route's ``missing_hints``
  * @returns {string} "" when there are none
  */
-export function missingModulesText(names) {
+export function missingModulesText(names, hints) {
   if (!names || !names.length) {
     return "";
   }
-  return _t(
+  const text = _t(
     "%(n)s installed modules have no code in this instance: %(names)s. Add their repository, or uninstall them in Odoo.",
     {n: names.length, names: shownNames(names)},
   );
+  if (!hints || !hints.length) {
+    return text;
+  }
+  const where = shownNames(hints.map((h) => `${h.name} (${h.alias}/${h.path})`));
+  return `${text} ${_t(
+    "Some are in subfolders of a repository: %(list)s. Add the subfolder to that repository and rebuild.",
+    {list: where},
+  )}`;
 }
 
 /**

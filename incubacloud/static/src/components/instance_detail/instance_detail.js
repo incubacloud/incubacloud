@@ -802,6 +802,8 @@ export class InstanceDetail extends JobsMixin(
           branch: r.branch || "main",
           addons: "",
           excludes: "",
+          // Where the repository keeps its modules, as the project says.
+          addons_paths: r.addons_paths || false,
           commit_sha: r.commit_sha || "",
         }));
         this.state.pipDeps = project?.pip_dependencies || "";
@@ -1754,6 +1756,7 @@ export class InstanceDetail extends JobsMixin(
       branch: "",
       addons: "",
       excludes: "",
+      addons_paths: false,
       commit_sha: "",
     });
   }

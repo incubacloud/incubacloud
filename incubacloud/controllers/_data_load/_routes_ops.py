@@ -21,7 +21,11 @@ from odoo import _, http
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.http import request
 
-from ...models._repo_requirements import canonical_repo_url, resolve_repo_ref
+from ...models._repo_requirements import (
+    canonical_repo_url,
+    resolve_repo_ref,
+    split_addons_yaml,
+)
 from ...models.cloud_instance_slow_routes import parse_slow_routes
 from ...models.cloud_repo_mixin import _url_host
 from .._rate_limit import Rule, rate_gate_json
@@ -1290,16 +1294,17 @@ class OpsMixin:
             try:
                 repos_yaml = yaml.safe_load(repos_raw) or {}
                 addons_yaml = yaml.safe_load(addons_raw) if addons_raw.strip() else {}
-                addons_map = {}
-                for alias, addons in (addons_yaml or {}).items():
-                    if isinstance(addons, list):
-                        addons_map[alias] = (
-                            "" if "*" in addons else ",".join(str(a) for a in addons)
-                        )
-                    elif addons == "*":
-                        addons_map[alias] = ""
-                    else:
-                        addons_map[alias] = str(addons) if addons else ""
+                # ``alias/sub`` keys are module subfolders of their line.
+                addons_map, skipped_keys = split_addons_yaml(
+                    addons_yaml, list(repos_yaml),
+                )
+                if skipped_keys:
+                    warnings.append(_(
+                        "Module subfolders of addons.yaml left out: "
+                        "%(keys)s. A subfolder must be a relative path inside "
+                        "a repository of repos.yaml.",
+                        keys=", ".join(skipped_keys),
+                    ))
 
                 for alias, cfg in repos_yaml.items():
                     if alias in ("./odoo", "odoo"):
@@ -1342,7 +1347,11 @@ class OpsMixin:
                         {
                             "url": repo_url,
                             "branch": branch_val or "main",
-                            "addons": addons_map.get(alias, ""),
+                            "addons": addons_map.get(alias, {}).get("addons", ""),
+                            "addons_paths": (
+                                addons_map.get(alias, {}).get("addons_paths")
+                                or False
+                            ),
                         }
                     )
             except Exception:
@@ -1529,6 +1538,7 @@ class OpsMixin:
                                 "url": r["url"],
                                 "branch": r.get("branch", "main"),
                                 "addons": r.get("addons", ""),
+                                "addons_paths": r.get("addons_paths") or False,
                             }
                         )
             inst_vals["project_id"] = project.id

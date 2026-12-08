@@ -169,6 +169,18 @@ msgstr ""
 "sesión con la clave anterior."
 
 #. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_repo_mixin.py:0
+msgid "A repository can have at most %s module subfolders."
+msgstr "Un repositorio puede tener como máximo %s subcarpetas de módulos."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/repo_editor/repo_editor.xml:0
+msgid "Add subfolder"
+msgstr "Añadir subcarpeta"
+
+#. module: incubacloud
 #: model:ir.model.fields,help:incubacloud.field_cloud_backup_backend__sftp_public_key
 msgid "Add this line to the server's authorized_keys."
 msgstr "Añada esta línea al authorized_keys del servidor."
@@ -183,6 +195,12 @@ msgstr ""
 "Añada esta línea al ~/.ssh/authorized_keys del usuario. restrict limita la "
 "clave a la transferencia de ficheros; quítelo si su proveedor no acepta "
 "opciones."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/repo_editor/repo_editor.xml:0
+msgid "Add this subfolder"
+msgstr "Añadir esta subcarpeta"
 
 #. module: incubacloud
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance__admin_password_checked_at
@@ -425,6 +443,16 @@ msgid "Database and filestore over time"
 msgstr "Evolución de la base de datos y del filestore"
 
 #. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_repo_mixin.py:0
+msgid ""
+"Each module subfolder needs a path, and its modules and excluded modules as "
+"text."
+msgstr ""
+"Cada subcarpeta de módulos necesita una ruta, y sus módulos y módulos "
+"excluidos como texto."
+
+#. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.js:0
 msgid "Enter a host name or an IPv4 address"
@@ -466,6 +494,19 @@ msgid ""
 msgstr ""
 "Carpeta dentro del directorio personal del usuario (p. ej., backups). "
 "Empiece por / para una ruta absoluta."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/repo_editor/repo_editor.xml:0
+#: model:ir.model.fields,help:incubacloud.field_cloud_instance_repo__addons_paths
+#: model:ir.model.fields,help:incubacloud.field_cloud_project_repo__addons_paths
+#: model:ir.model.fields,help:incubacloud.field_cloud_repo_mixin__addons_paths
+msgid ""
+"Folders of the repository that hold modules besides its root, for example "
+"addons_external."
+msgstr ""
+"Carpetas del repositorio que contienen módulos además de la raíz, por "
+"ejemplo addons_external."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -574,6 +615,30 @@ msgid "Measuring…"
 msgstr "Midiendo…"
 
 #. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_storage__missing_hints
+msgid "Missing Hints"
+msgstr "Pistas de módulos sin código"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/repo_editor/repo_editor.xml:0
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_repo__addons_paths
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_project_repo__addons_paths
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_repo_mixin__addons_paths
+msgid "Module subfolders"
+msgstr "Subcarpetas de módulos"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/_data_load/_routes_ops.py:0
+msgid ""
+"Module subfolders of addons.yaml left out: %(keys)s. A subfolder must be a "
+"relative path inside a repository of repos.yaml."
+msgstr ""
+"Subcarpetas de módulos de addons.yaml omitidas: %(keys)s. Una subcarpeta "
+"debe ser una ruta relativa dentro de un repositorio de repos.yaml."
+
+#. module: incubacloud
 #. odoo-python
 #: code:addons/incubacloud/controllers/github_setup.py:0
 msgid "My account"
@@ -623,6 +688,16 @@ msgid ""
 msgstr ""
 "Aún no es de confianza: las instancias no pueden hacer copias en este "
 "destino hasta que confíe en la clave del servidor."
+
+#. module: incubacloud
+#: model:ir.model.fields,help:incubacloud.field_cloud_instance_storage__missing_hints
+msgid ""
+"Of the modules with no code, those a subfolder of one of the instance's "
+"repositories holds and its line does not declare: name, alias, path."
+msgstr ""
+"De los módulos sin código, los que contiene una subcarpeta de uno de los "
+"repositorios de la instancia y que su línea no declara: nombre, alias y "
+"ruta."
 
 #. module: incubacloud
 #: model:ir.model.fields,help:incubacloud.field_cloud_settings__update_check_enabled
@@ -731,6 +806,22 @@ msgstr "Regenerar clave"
 #: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.js:0
 msgid "Regenerate the SFTP key"
 msgstr "Regenerar la clave SFTP"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/repo_editor/repo_editor.xml:0
+msgid "Remove subfolder"
+msgstr "Quitar subcarpeta"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_repo_mixin.py:0
+msgid ""
+"Repo %(url)s, subfolder %(path)s: module(s) in both Addons and Exclude "
+"Addons: %(modules)s"
+msgstr ""
+"Repo %(url)s, subcarpeta %(path)s: módulo(s) en Addons y Excluir Addons a la"
+" vez: %(modules)s"
 
 #. module: incubacloud
 #. odoo-javascript
@@ -853,6 +944,16 @@ msgstr ""
 
 #. module: incubacloud
 #. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_storage/storage_format.js:0
+msgid ""
+"Some are in subfolders of a repository: %(list)s. Add the subfolder to that "
+"repository and rebuild."
+msgstr ""
+"Algunos están en subcarpetas de un repositorio: %(list)s. Añada la "
+"subcarpeta a ese repositorio y reconstruya."
+
+#. module: incubacloud
+#. odoo-javascript
 #. odoo-python
 #: code:addons/incubacloud/models/cloud_instance_storage.py:0
 #: code:addons/incubacloud/static/src/components/instance_storage/instance_storage.js:0
@@ -880,6 +981,12 @@ msgstr ""
 #: code:addons/incubacloud/static/src/components/instance_storage/instance_storage.js:0
 msgid "Storage over the last 90 days"
 msgstr "Almacenamiento de los últimos 90 días"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/repo_editor/repo_editor.xml:0
+msgid "Subfolder"
+msgstr "Subcarpeta"
 
 #. module: incubacloud
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_storage__tables
@@ -1164,6 +1271,22 @@ msgstr ""
 "El servidor, el puerto y el usuario de %(name)s no pueden cambiar: "
 "%(instances)s conservan su copia en el servidor actual. Cree un destino "
 "nuevo para el otro servidor."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_repo_mixin.py:0
+msgid ""
+"The subfolder '%s' is not valid: use a relative path with letters, numbers, "
+"dots, hyphens and slashes."
+msgstr ""
+"La subcarpeta «%s» no es válida: use una ruta relativa con letras, números, "
+"puntos, guiones y barras."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_repo_mixin.py:0
+msgid "The subfolder '%s' is repeated."
+msgstr "La subcarpeta «%s» está repetida."
 
 #. module: incubacloud
 #. odoo-python

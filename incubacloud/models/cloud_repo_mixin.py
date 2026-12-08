@@ -14,6 +14,8 @@ from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 
 from ._repo_requirements import (
+    ADDONS_PATH_KEYS,
+    MAX_ADDONS_PATHS,
     RESERVED_REPO_ALIASES,
     _normalize_url,
     _repo_alias,
@@ -24,6 +26,8 @@ from ._repo_requirements import (
     is_safe_git_ref,
     is_safe_git_sha,
     is_safe_repo_url,
+    is_valid_addons_path,
+    normalize_addons_paths,
     provider_of,
     resolve_repo_ref,
 )
@@ -66,6 +70,19 @@ def _with_canonical_url(env, vals):
 
 #: Written from the URL by :func:`_with_canonical_url`, never sent.
 _DERIVED_FROM_URL = ('provider_id', 'repo_path')
+
+
+def _with_addons_paths_normalized(vals):
+    """Return *vals* with its ``addons_paths``, if any, as it is stored.
+
+    :param dict vals: the values being written
+    :return: *vals* itself, or a copy with ``addons_paths`` normalized
+        (:func:`normalize_addons_paths`)
+    :rtype: dict
+    """
+    if 'addons_paths' not in vals:
+        return vals
+    return {**vals, 'addons_paths': normalize_addons_paths(vals['addons_paths'])}
 
 
 def _without_derived_fields(env, vals):
@@ -194,6 +211,13 @@ class CloudRepoMixin(models.AbstractModel):
         help=(
             'Comma-separated list of addon module names to exclude from'
             ' this repository. Only meaningful when Addons is empty (*).'
+        ),
+    )
+    addons_paths = fields.Json(
+        string='Module subfolders',
+        help=(
+            'Folders of the repository that hold modules besides its root,'
+            ' for example addons_external.'
         ),
     )
     commit_sha = fields.Char(
@@ -337,6 +361,66 @@ class CloudRepoMixin(models.AbstractModel):
                     "Repo %(url)s: module(s) in both Addons and Exclude Addons: %(modules)s",
                 ) % {'url': repo.url, 'modules': ', '.join(sorted(overlap))})
 
+    @api.constrains('addons_paths')
+    def _check_addons_paths(self):
+        """Refuse module subfolders Doodba could not read, or would read twice.
+
+        A list of at most :data:`MAX_ADDONS_PATHS` objects with ``path``,
+        ``addons`` and ``excludes`` as text; each path relative, inside
+        the repository (:func:`is_valid_addons_path`) and named once; and
+        no module both in a subfolder's ``addons`` and its ``excludes``.
+        """
+        for repo in self:
+            value = repo.addons_paths
+            if not value:
+                continue
+            if not isinstance(value, list) or not all(
+                isinstance(entry, dict)
+                and set(entry) <= set(ADDONS_PATH_KEYS)
+                and all(isinstance(text, str) for text in entry.values())
+                and 'path' in entry
+                for entry in value
+            ):
+                raise ValidationError(_(
+                    "Each module subfolder needs a path, and its modules "
+                    "and excluded modules as text.",
+                ))
+            if len(value) > MAX_ADDONS_PATHS:
+                raise ValidationError(_(
+                    "A repository can have at most %s module subfolders.",
+                ) % MAX_ADDONS_PATHS)
+            seen = set()
+            for entry in value:
+                path = entry['path']
+                if not is_valid_addons_path(path):
+                    raise ValidationError(_(
+                        "The subfolder '%s' is not valid: use a relative "
+                        "path with letters, numbers, dots, hyphens and "
+                        "slashes.",
+                    ) % path)
+                if path in seen:
+                    raise ValidationError(_(
+                        "The subfolder '%s' is repeated.",
+                    ) % path)
+                seen.add(path)
+                names = {
+                    key: {
+                        m.strip()
+                        for m in (entry.get(key) or '').split(',')
+                        if m.strip()
+                    }
+                    for key in ('addons', 'excludes')
+                }
+                overlap = names['addons'] & names['excludes']
+                if overlap:
+                    raise ValidationError(_(
+                        "Repo %(url)s, subfolder %(path)s: module(s) in "
+                        "both Addons and Exclude Addons: %(modules)s",
+                    ) % {
+                        'url': repo.url, 'path': path,
+                        'modules': ', '.join(sorted(overlap)),
+                    })
+
     def _write_with_legacy_urls_canonical(self, vals):
         """Write *vals*, storing a line's old spelling of its URL canonical.
 
@@ -400,7 +484,9 @@ class CloudRepoMixin(models.AbstractModel):
     @api.model_create_multi
     def create(self, vals_list):
         records = super().create([
-            _with_canonical_url(self.env, _without_derived_fields(self.env, v))
+            _with_addons_paths_normalized(_with_canonical_url(
+                self.env, _without_derived_fields(self.env, v),
+            ))
             for v in vals_list
         ])
         records._apply_requirements()
@@ -452,9 +538,9 @@ class CloudRepoMixin(models.AbstractModel):
                 ) % repo.url)
 
     def write(self, vals):
-        vals = _with_canonical_url(
+        vals = _with_addons_paths_normalized(_with_canonical_url(
             self.env, _without_derived_fields(self.env, vals),
-        )
+        ))
         if self._owner_field in vals:
             self._check_owner_unchanged(vals[self._owner_field])
         if 'url' in vals:

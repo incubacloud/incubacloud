@@ -74,6 +74,23 @@ they come installed with a database you restore.
 Two repositories that bring a module of the same name stop the deploy with a
 conflict alert; **Exclude** in one of them is the usual way out.
 
+### Modules in subfolders
+
+A repository may keep modules in folders below its root, such as
+`addons_external` or `vendor/oca`. Only the root's modules load unless the
+row names those folders: **Add subfolder**, under **Modules** and
+**Exclude**, adds one with its own **Modules** and **Exclude**, read as the
+root's are. Once the branch is read, the folders of the branch that hold
+modules appear beside it, ready to add. A subfolder without modules loads
+nothing, and the deploy's log says so.
+
+- Importing a Doodba project reads the `repository/folder` keys of its
+  `addons.yaml` as subfolders of that repository.
+- Importing an Odoo.sh repository adds, as subfolders of the main
+  repository, every folder of it that holds modules, outside its submodules.
+- When installed modules have no code, the **Storage** card names those a
+  subfolder of a repository holds that its row does not name yet.
+
 ### Freezing a repository
 
 **Freeze** (the lock on a repository row, or **Freeze all**) pins the

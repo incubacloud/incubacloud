@@ -1027,7 +1027,10 @@ class McpToolsCode(models.AbstractModel):
         lines = [
             {
                 field: repo[field]
-                for field in ("id", "url", "branch", "addons", "excludes", "commit_sha")
+                for field in (
+                    "id", "url", "branch", "addons", "excludes", "addons_paths",
+                    "commit_sha",
+                )
             }
             for repo in repos
         ]
@@ -1037,6 +1040,7 @@ class McpToolsCode(models.AbstractModel):
                 "branch": branch or "main",
                 "addons": addons or "",
                 "excludes": "",
+                "addons_paths": False,
                 "commit_sha": "",
             }
         )
