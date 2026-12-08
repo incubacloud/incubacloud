@@ -1433,6 +1433,38 @@ class CloudHost(models.Model):
             )) from exc
         return value
 
+    def _generate_missing_ssh_key(self):
+        """Give a key host that has no key one the panel generates.
+
+        For a host created without its key, as an agent's used to be: the
+        key is stored in ``key_file`` as the new-host form stores a
+        generated one. A key already stored is never replaced here, since
+        the server only accepts the new one once it is installed there:
+        it is changed in the panel.
+
+        :return: the OpenSSH public line of the new key
+        :rtype: str
+        :raise AccessError: when the user does not manage hosts
+        :raise UserError: when the host logs in with a password, or
+            already has a key
+        """
+        self.ensure_one()
+        self._check_can_manage_hosts()
+        if self.login_type != "ssh_key":
+            raise UserError(_(
+                "The server '%(name)s' logs in with a password, not an SSH key.",
+                name=self.name,
+            ))
+        if self.sudo().key_file:
+            raise UserError(_(
+                "The server '%(name)s' already has an SSH key: it is changed "
+                "in the panel.",
+                name=self.name,
+            ))
+        pair = self._generate_ssh_key()
+        self.write({"key_file": self._unseal_ssh_key(pair["sealed_key"])})
+        return pair["public_key"]
+
     def _ssh_public_key(self):
         """Return the OpenSSH public half of the stored key, or ``""``.
 

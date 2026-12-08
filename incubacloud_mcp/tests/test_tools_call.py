@@ -28,6 +28,7 @@ from .common import McpHttpMixin, McpUsersMixin
 HOST_PASSWORD = "probe-host-pass-123"
 RESET_LINK = "https://acme.example/web/reset_password?token=abc123"
 SAFE_ERROR_LOGGER = "odoo.addons.incubacloud.controllers._safe_error"
+SERVER_LOGGER = "odoo.addons.incubacloud_mcp.models.mcp_server"
 
 
 class _CallProbes(http.Controller):
@@ -60,6 +61,20 @@ class _CallProbes(http.Controller):
     def mcp_test_crash(self):
         """Fail with internal detail."""
         raise RuntimeError("internal detail /srv/very/private/path")
+
+    @http.route("/cloud/mcp_test/not_null", type="jsonrpc", auth="user")
+    def mcp_test_not_null(self):
+        """Create a host without its wildcard domain, which the table refuses."""
+        request.env["cloud.host"].sudo().create(
+            {"name": "probe-no-domain", "ip_address": "10.0.0.84", "user": "root"}
+        )
+
+    @http.route("/cloud/mcp_test/unique", type="jsonrpc", auth="user")
+    def mcp_test_unique(self):
+        """Create the same first-step mark twice, which must be unique."""
+        Step = request.env["cloud.first.step"].sudo()
+        Step.create({"code": "mcp-probe-twice"})
+        Step.create({"code": "mcp-probe-twice"})
 
     @http.route("/cloud/mcp_test/leak", type="jsonrpc", auth="user")
     def mcp_test_leak(self, host_id):
@@ -158,6 +173,20 @@ PROBES = [
         "group_cloud_user",
         obj(),
         route="/cloud/mcp_test/crash",
+    ),
+    ToolSpec(
+        "probe_not_null",
+        "Miss a required field.",
+        "group_cloud_user",
+        obj(),
+        route="/cloud/mcp_test/not_null",
+    ),
+    ToolSpec(
+        "probe_unique",
+        "Repeat a unique value.",
+        "group_cloud_user",
+        obj(),
+        route="/cloud/mcp_test/unique",
     ),
     ToolSpec(
         "probe_leak",
@@ -493,6 +522,27 @@ class TestToolsCall(McpUsersMixin, McpHttpMixin, HttpCase):
             text = self._call_tool(self.key, "probe_crash")["content"][0]["text"]
         self.assertIn("(ref: ", text)
         self.assertNotIn("/srv/very/private/path", text)
+
+    def test_a_database_constraint_is_named_as_odoo_names_it(self):
+        """A required field missing or a unique value repeated is said as the
+        web client says it, without the row PostgreSQL quotes; the call
+        writes nothing."""
+        with self.assertLogs(SERVER_LOGGER, level="WARNING"):
+            text = self._call_tool(self.key, "probe_not_null")["content"][0]["text"]
+        self.assertIn("wildcard_domain", text)
+        self.assertNotIn("could not complete", text)
+        self.assertNotIn("Failing row", text)
+        self.assertNotIn("10.0.0.84", text)
+        self.assertFalse(
+            self.env["cloud.host"].search([("name", "=", "probe-no-domain")])
+        )
+        with self.assertLogs(SERVER_LOGGER, level="WARNING"):
+            text = self._call_tool(self.key, "probe_unique")["content"][0]["text"]
+        self.assertIn("One row per first step mark.", text)
+        self.assertNotIn("could not complete", text)
+        self.assertFalse(
+            self.env["cloud.first.step"].search([("code", "=", "mcp-probe-twice")])
+        )
 
     def _probe_host(self):
         """A host whose password is :data:`HOST_PASSWORD`."""

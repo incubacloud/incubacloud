@@ -1096,6 +1096,20 @@ msgstr ""
 
 #. module: incubacloud
 #. odoo-python
+#: code:addons/incubacloud/models/cloud_host.py:0
+msgid ""
+"The server '%(name)s' already has an SSH key: it is changed in the panel."
+msgstr "El servidor '%(name)s' ya tiene clave SSH: se cambia en el panel."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_host.py:0
+msgid "The server '%(name)s' logs in with a password, not an SSH key."
+msgstr ""
+"El servidor '%(name)s' inicia sesión con contraseña, no con clave SSH."
+
+#. module: incubacloud
+#. odoo-python
 #: code:addons/incubacloud/controllers/_data_load/_routes_backends.py:0
 msgid "The server did not answer in time."
 msgstr "El servidor no respondió a tiempo."
