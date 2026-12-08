@@ -1188,6 +1188,7 @@ class CloudJob(models.Model):
         asyncio.run(executor._dispatch_abort(exc))
         try:
             executor._flush_logs()
+            executor._flush_log_tail()
         except Exception:
             _logger.exception("job %s: could not log its refusal", self.id)
 
@@ -1258,6 +1259,7 @@ class CloudJob(models.Model):
             else:
                 executor._forget_checkpoint()
             executor._flush_logs()
+            executor._flush_log_tail()
             executor._publish_bus()
         except Exception:
             _logger.exception("job %s: could not close its stop", self.id)
@@ -4858,6 +4860,7 @@ class CloudJob(models.Model):
                     # No hook to take the checkpoint along.
                     executor._forget_checkpoint()
                 executor._flush_logs()
+                executor._flush_log_tail()
                 executor._publish_bus()
                 release = executor._checkpoint_release
         except Exception:

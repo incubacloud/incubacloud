@@ -600,7 +600,7 @@ class TestStepsApart(TransactionCase):
         failure = [line for line in log if line.startswith("✗ RuntimeError")]
         self.assertEqual(len(failure), 1, log)
         self.assertEqual(log[-6:], [
-            "⚠ 30 lines of output came past the log cap; the last 5 follow.",
+            "⚠ 30 lines came past the log cap; the last 5 follow.",
             "line-26", "line-27", "line-28", "line-29", "line-30",
         ])
         self.assertLess(log.index(failure[0]), len(log) - 6)
