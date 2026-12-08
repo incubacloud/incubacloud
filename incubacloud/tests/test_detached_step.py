@@ -583,6 +583,29 @@ class TestStepsApart(TransactionCase):
         self.assertFalse(self._row())
         self.assertFalse(executor._detached_left_alive)
 
+    def test_a_capped_job_s_log_ends_with_its_failure(self):
+        """Past the cap the failure is written, then the last lines once."""
+        executor = self._executor((
+            "Many", "for i in $(seq 1 30); do echo line-$i; done; exit 4",
+        ))
+        with patch.object(
+            abstract_executor, "MAX_CHUNKS_PER_JOB", 1,
+        ), patch.object(abstract_executor, "LOG_TAIL_LINES", 5):
+            self._raised(RuntimeError, self._run, executor)
+        log = self._log()
+        self.assertEqual(
+            len([line for line in log if line.startswith("⚠ Log cap reached")]),
+            1,
+        )
+        failure = [line for line in log if line.startswith("✗ RuntimeError")]
+        self.assertEqual(len(failure), 1, log)
+        self.assertEqual(log[-6:], [
+            "⚠ 30 lines of output came past the log cap; the last 5 follow.",
+            "line-26", "line-27", "line-28", "line-29", "line-30",
+        ])
+        self.assertLess(log.index(failure[0]), len(log) - 6)
+        self.assertNotIn("line-25", log)
+
 
 class TestDiskCause(BaseCase):
     """What the read of a server's disk says of a failed step."""
@@ -703,6 +726,9 @@ class TestAPlanWithoutStepsApart(BaseCase):
         executor._cap_marker_emitted = False
         self.assertEqual(
             executor._carried_names(),
-            ("_chunks_persisted", "_cap_marker_emitted", "_b", "_a"),
+            (
+                "_chunks_persisted", "_cap_marker_emitted",
+                "_system_past_cap", "_output_past_cap", "_b", "_a",
+            ),
         )
         self.assertEqual(executor._carried_state()["_a"], 1)

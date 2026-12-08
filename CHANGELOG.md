@@ -74,6 +74,15 @@ copy first, then failed saying only "'Create backup' exited with status 1".
   production's `restore_instance` and `pitr_restore` write, when the copy
   taken before them failed, that nothing was restored, the copy's job and
   error, and that the data is as it was.
+- **A job's log keeps its end past the cap.** Once a job has written its
+  20 000 lines, the executor's own lines, among them the `✗` that says why
+  the job failed, are still written as they come, up to 200 more
+  (`MAX_SYSTEM_PAST_CAP`); the output is kept back, and its last 200 lines
+  (`LOG_TAIL_LINES`) are written when the job ends, after a line that
+  says how many came past the cap (`_flush_log_tail`). An attempt that
+  parks writes no tail: the job goes on in the next one, which carries
+  the counts past the cap. Before, everything past the cap was dropped,
+  the failure included.
 
 ## [1.0.248] — unreleased
 

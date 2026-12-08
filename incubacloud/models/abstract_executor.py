@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import collections
 import contextlib
 import errno
 import hashlib
@@ -221,9 +222,16 @@ def _looks_like_error(line):
 #     with a marker so the operator sees it happened.
 #   * MAX_CHUNKS_PER_JOB bounds the total chunks per cloud.job. When
 #     reached, a single "cap reached" system marker is emitted and the
-#     rest is silently dropped (the job continues running).
+#     output is no longer written as it comes (the job continues running).
+#   * Past it, MAX_SYSTEM_PAST_CAP of the executor's own lines (``system``)
+#     are still written as they come, and the last LOG_TAIL_LINES lines of
+#     output are kept and written as the job ends (``_flush_log_tail``):
+#     the failure that ends a job is in its last lines, and was dropped
+#     with the rest (8-dec-2026). At most 400 more rows per job.
 MAX_LOG_LINE_LEN = 8192
 MAX_CHUNKS_PER_JOB = 20_000
+MAX_SYSTEM_PAST_CAP = 200
+LOG_TAIL_LINES = 200
 
 # Prefix of the private working directory a job stages its files in on
 # its host: the scripts it runs, the files its steps move into place,
@@ -1124,8 +1132,17 @@ class AbstractExecutor(ABC):
     #: declares what its hooks read without repeating its bases' names.
     _carried = ()
     #: Carried for every executor: the job log's cap is the job's, not the
-    #: attempt's.
-    _CARRIED_ALWAYS = ("_chunks_persisted", "_cap_marker_emitted")
+    #: attempt's, and so are the counts past it.
+    _CARRIED_ALWAYS = (
+        "_chunks_persisted", "_cap_marker_emitted",
+        "_system_past_cap", "_output_past_cap",
+    )
+    # Past the job log's cap: how many of the executor's own lines were
+    # written, how many lines of output came, and the last of these, which
+    # the job's end writes (``_flush_log_tail``); None until the first.
+    _system_past_cap = 0
+    _output_past_cap = 0
+    _log_tail = None
 
     # When this attempt's budget ends (``time.monotonic()``), or None: an
     # attempt whose clock was not started (``_start_clock``) never parks.
@@ -1185,7 +1202,8 @@ class AbstractExecutor(ABC):
         # Per-job log cap counters. ``_chunks_persisted`` is bumped
         # every time a chunk is written to ``cloud.job.log.chunk``;
         # when it reaches MAX_CHUNKS_PER_JOB we emit a single marker
-        # and drop the rest. Counters live for the lifetime of this
+        # and keep back the rest (``_entries_to_write``). Counters live
+        # for the lifetime of this
         # executor instance — a retry creates a fresh executor so its
         # counter restarts; that is acceptable and keeps the logic
         # cheap (no per-flush COUNT(*) round-trip).
@@ -1285,8 +1303,12 @@ class AbstractExecutor(ABC):
                 # unconditionally: this is the last word on the job, so
                 # watchers must settle on it even if the tail was empty.
                 self._flush_logs()
-                self._publish_bus()
                 exc = main_task.exception()
+                if not isinstance(exc, JobParked):
+                    # The job ends here; one that parks goes on in a later
+                    # attempt, whose end writes its own tail.
+                    self._flush_log_tail()
+                self._publish_bus()
                 if exc is not None:
                     raise exc
                 if self._outcome_dispatched:
@@ -1319,6 +1341,7 @@ class AbstractExecutor(ABC):
                     # not turn the cancellation into another error.
                     try:
                         self._flush_logs()
+                        self._flush_log_tail()
                         self._publish_bus()
                     except Exception:  # noqa: BLE001 — logged, never fatal
                         logger.warning(
@@ -2404,6 +2427,9 @@ class AbstractExecutor(ABC):
         (``_carried_data_to_flush``): the next attempt, which reads the
         step from that offset, does not read them again to learn it.
 
+        Past the job log's cap only some lines are written
+        (``_entries_to_write``).
+
         :returns: number of ``cloud.job.log.chunk`` rows created.
         """
         if not self._log_buffer:
@@ -2416,10 +2442,8 @@ class AbstractExecutor(ABC):
             else:
                 entries.append((line, source))
         self._log_buffer.clear()
-        # If we already emitted the cap marker, drop everything past
-        # this point silently. The job keeps running but stops bloating
-        # the logs table.
-        if self._cap_marker_emitted and offset is None:
+        entries = self._entries_to_write(entries)
+        if not entries and offset is None:
             return 0
         written = 0
         with self._durable_env() as env:
@@ -2434,35 +2458,94 @@ class AbstractExecutor(ABC):
                     " WHERE job_id = %s",
                     (offset, self.job.id),
                 )
-            if self._cap_marker_emitted:
-                entries = []
             Log = env['cloud.job.log.chunk'].sudo()
             for line, source in entries:
                 if source == 'system':
                     self._flushed_system = True
-                if self._chunks_persisted >= MAX_CHUNKS_PER_JOB:
-                    Log.create({
-                        'job_id': self.job.id,
-                        'content': (
-                            f"⚠ Log cap reached "
-                            f"({MAX_CHUNKS_PER_JOB} chunks). "
-                            f"Further output is discarded; "
-                            f"the job continues running."
-                        ),
-                        'source': 'system',
-                    })
-                    self._cap_marker_emitted = True
-                    self._flushed_system = True
-                    written += 1
-                    break
                 Log.create({
                     'job_id': self.job.id,
                     'content': _redact_tokens(line),
                     'source': source,
                 })
-                self._chunks_persisted += 1
                 written += 1
         return written
+
+    def _entries_to_write(self, entries):
+        """Return the lines of *entries* the job log takes now, in order.
+
+        Under the job's cap (``MAX_CHUNKS_PER_JOB``) all of them; the line
+        that reaches it comes after the cap's marker. Past it, the
+        executor's own lines (``system``), up to ``MAX_SYSTEM_PAST_CAP``:
+        the failure that ends a job is one of them. The output is no longer
+        written as it comes: its last ``LOG_TAIL_LINES`` lines are kept for
+        the job's end (``_flush_log_tail``).
+
+        :param list entries: ``(line, source)`` pairs, as buffered
+        :return: the ``(line, source)`` pairs to write
+        :rtype: list
+        """
+        kept = []
+        for line, source in entries:
+            if not self._cap_marker_emitted:
+                if self._chunks_persisted < MAX_CHUNKS_PER_JOB:
+                    self._chunks_persisted += 1
+                    kept.append((line, source))
+                    continue
+                kept.append((
+                    f"⚠ Log cap reached ({MAX_CHUNKS_PER_JOB} chunks)."
+                    f" Further output is not written as it comes: its last"
+                    f" {LOG_TAIL_LINES} lines are written when the job ends;"
+                    f" the job continues running.",
+                    "system",
+                ))
+                self._cap_marker_emitted = True
+            if source == "system":
+                if self._system_past_cap < MAX_SYSTEM_PAST_CAP:
+                    self._system_past_cap += 1
+                    kept.append((line, source))
+                continue
+            if self._log_tail is None:
+                self._log_tail = collections.deque(maxlen=LOG_TAIL_LINES)
+            self._log_tail.append((line, source))
+            self._output_past_cap += 1
+        return kept
+
+    def _flush_log_tail(self):
+        """Write the last lines of output the job log's cap kept back.
+
+        Called as the job ends, not when an attempt parks: the next
+        attempt goes on with the job, and its end writes its own tail.
+        First a line that says how many lines of output came past the cap,
+        then the last ``LOG_TAIL_LINES`` of them, in order. The lines are
+        written once: a second call writes only what came after the first.
+
+        :returns: number of ``cloud.job.log.chunk`` rows created
+        """
+        if not self._log_tail:
+            return 0
+        tail = list(self._log_tail)
+        self._log_tail.clear()
+        with self._durable_env() as env:
+            env['cloud.job.log.chunk'].sudo().create([
+                {
+                    'job_id': self.job.id,
+                    'content': (
+                        f"⚠ {self._output_past_cap} lines of output came past"
+                        f" the log cap; the last {len(tail)} follow."
+                    ),
+                    'source': 'system',
+                },
+                *(
+                    {
+                        'job_id': self.job.id,
+                        'content': _redact_tokens(line),
+                        'source': source,
+                    }
+                    for line, source in tail
+                ),
+            ])
+        self._flushed_system = True
+        return len(tail) + 1
 
     def _publish_bus(self):
         """Notify every watcher that new chunks are available.

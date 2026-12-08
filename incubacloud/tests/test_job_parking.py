@@ -439,6 +439,41 @@ class TestParkAndResume(_ParkingCase):
         self.assertIsNone(self._execute(cls, transport))
         self.assertEqual(self._runs(), ["First", "Apart", "Last"])
 
+    def test_a_capped_job_resumed_ends_its_log_once(self):
+        """The park writes no tail; the end writes the failure and the tail once.
+
+        The counts past the cap go with the checkpoint: the attempt that
+        resumes the job does not write the cap's marker again.
+        """
+        apart = (
+            f"echo Apart >> {self.runs}; echo line-1; sleep 0.4;"
+            " echo line-2; sleep 0.4; echo line-3; exit 5"
+        )
+        cls = self._class(self._plan(apart=apart), spend_at="follow")
+        with patch.object(abstract_executor, "MAX_CHUNKS_PER_JOB", 1):
+            parked = self._execute(cls)
+            self.assertIsInstance(parked, abstract_executor.JobParked)
+            self.assertFalse(
+                [line for line in self._log() if "came past the log cap" in line],
+            )
+            self.assertIsInstance(self._execute(cls), JobError)
+        log = self._log()
+        self.assertEqual(
+            len([line for line in log if line.startswith("⚠ Log cap reached")]),
+            1,
+        )
+        failure = [line for line in log if line.startswith("✗ RuntimeError")]
+        self.assertEqual(len(failure), 1, log)
+        tail = [line for line in log if "came past the log cap" in line]
+        self.assertEqual(len(tail), 1, log)
+        self.assertLess(log.index(failure[0]), log.index(tail[0]))
+        self.assertEqual(log[-2:], ["line-3", "last-out"])
+        self.assertEqual(log.count("line-3"), 1)
+        # Five lines in all, those of the first attempt included.
+        self.assertTrue(
+            tail[0].startswith("⚠ 5 lines of output came past the log cap"), tail,
+        )
+
 
 class TestAWorkerDiesAtEachBoundary(_ParkingCase):
     """The worker dies; queue_job runs the job again, which resumes it."""
