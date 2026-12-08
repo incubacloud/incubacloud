@@ -163,14 +163,14 @@
                         <span class="rl-repo-lbl"
                               title="Folders of the repository that hold modules besides its root, for example addons_external.">Module subfolders</span>
                         <button type="button"
-                                class="ic-repo-hook-action rl-repo-subdir-add"
+                                class="rl-repo-subdir-add"
                                 t-att-disabled="!props.repo.branch"
                                 t-on-click.stop="() => this.addSubfolder()">
                             Add subfolder
                         </button>
                         <t t-foreach="suggestedSubdirs" t-as="path" t-key="path">
                             <button type="button"
-                                    class="ic-repo-hook-action rl-repo-subdir-suggest"
+                                    class="rl-repo-subdir-add rl-repo-subdir-suggest"
                                     title="Add this subfolder"
                                     t-on-click.stop="() => this.addSubfolder(path)">
                                 <t t-esc="'+ ' + path"/>
@@ -216,7 +216,7 @@
                                 onOpen.bind="onModuleOpen"
                             />
                         </span>
-                        <button type="button" class="rl-repo-rm"
+                        <button type="button" class="rl-repo-subdir-rm"
                                 title="Remove subfolder"
                                 t-on-click.stop="() => this.removeSubfolder(entry_index)">
                             <t t-out="env.icon('x', 13)"/>
