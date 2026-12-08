@@ -294,7 +294,11 @@ case "$op" in
         ic_db_dump_args "$dbname" "/host-tmp/$(basename "$archive")" "$scope"
         # A one-off, so out of Traefik and Sablier (see ic_compose_run):
         # visitors keep reaching the live odoo while the dump runs.
-        ic_compose_run --rm "${run_opts[@]}" \
+        # LOG_LEVEL=WARNING: Doodba's entrypoint logs at INFO, on stderr,
+        # the command it execs, and with it the whole text of the wait's
+        # and the room check's ``bash -c``. The job log showed both while
+        # the dump went well, their ERROR lines in red (8-dec-2026).
+        ic_compose_run --rm -e LOG_LEVEL=WARNING "${run_opts[@]}" \
             -v "$(dirname "$archive"):/host-tmp" odoo \
             "${wait_db[@]}" "${room[@]}" "${IC_DB_ARGS[@]}"
         ;;

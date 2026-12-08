@@ -404,6 +404,19 @@ class TestReadTools(PanelFixtureMixin, McpUsersMixin, McpHttpMixin, HttpCase):
                     sources,
                 )
 
+    def test_a_job_s_error_lines_read_error_not_stderr(self):
+        """A line stored as ``stderr`` is one that reads as an error, from
+        either stream: get_job names it ``[error]``. ``[stderr]`` made
+        lines a script echoed read as its failures (8-dec-2026)."""
+        self.env["cloud.job.log.chunk"].sudo().create(
+            {"job_id": self.job.id, "source": "stderr", "content": "ERROR: boom"}
+        )
+        items = self._payload(
+            self._call_tool(self.key, "get_job", {"job_id": self.job.id})
+        )["log"]["items"]
+        self.assertIn("[error] ERROR: boom", items)
+        self.assertFalse([item for item in items if item.startswith("[stderr]")])
+
     def test_a_job_s_log_says_its_lines_and_pages_and_gives_the_last(self):
         """Every page says how many lines and pages the log has; the last
         page is asked for by its number."""

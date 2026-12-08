@@ -99,7 +99,7 @@ teardown() {
 @test "a db-only live dump asks for no filestore" {
     run bash "$SCRIPT" live-dump "$DIR" prod /tmp/out.zip db
     [ "$status" -eq 0 ]
-    [[ "$(cat "$CALLS")" == *"docker compose run --label traefik.enable=false --label sablier.enable=false --rm --no-deps -e WAIT_DB=false -e UNACCENT=false -v /tmp:/host-tmp odoo bash -c"* ]]
+    [[ "$(cat "$CALLS")" == *"docker compose run --label traefik.enable=false --label sablier.enable=false --rm -e LOG_LEVEL=WARNING --no-deps -e WAIT_DB=false -e UNACCENT=false -v /tmp:/host-tmp odoo bash -c"* ]]
     [[ "$(cat "$CALLS")" == *" live-dump click-odoo-backupdb --no-filestore prod /host-tmp/out.zip"* ]]
 }
 
@@ -145,6 +145,22 @@ teardown() {
     [[ "$(cat "$CALLS")" == *"run --label traefik.enable=false --label sablier.enable=false --rm "* ]]
 }
 
+@test "a live dump's one-off does not log the programs it runs" {
+    # Doodba's entrypoint logs at INFO, on stderr, the command it execs:
+    # the whole text of the wait's and the room check's ``bash -c``. A
+    # move's job log showed it while the dump went well, their ERROR lines
+    # in red (8-dec-2026). WARNING keeps the entrypoint's warnings.
+    run bash "$SCRIPT" live-dump "$DIR" prod /tmp/out.zip all
+    [ "$status" -eq 0 ]
+    [[ "$(cat "$CALLS")" == *"compose run "*"--rm -e LOG_LEVEL=WARNING "*" odoo bash -c"* ]]
+    # A stopped database too: its dump runs the room check alone.
+    : > "$CALLS"
+    printf 'smtp\n' > "$RUNNING"
+    run bash "$SCRIPT" live-dump "$DIR" prod /tmp/out.zip all
+    [ "$status" -eq 0 ]
+    [[ "$(cat "$CALLS")" == *"compose run "*"--rm -e LOG_LEVEL=WARNING "*" odoo "* ]]
+}
+
 @test "a live dump leaves a running database and what it needs alone" {
     # Without --no-deps Compose recreates any dependency whose definition
     # changed since the stack started: on 22-oct-2026 a nightly backup
@@ -152,7 +168,7 @@ teardown() {
     # not on.
     run bash "$SCRIPT" live-dump "$DIR" prod /tmp/out.zip all
     [ "$status" -eq 0 ]
-    [[ "$(cat "$CALLS")" == *"--rm --no-deps -e WAIT_DB=false -e UNACCENT=false -v /tmp:/host-tmp odoo "* ]]
+    [[ "$(cat "$CALLS")" == *"--rm -e LOG_LEVEL=WARNING --no-deps -e WAIT_DB=false -e UNACCENT=false -v /tmp:/host-tmp odoo "* ]]
     [[ "$(cat "$CALLS")" != *"compose up"* ]]
 }
 
@@ -188,7 +204,7 @@ teardown() {
     run bash "$SCRIPT" live-dump "$DIR" prod /tmp/out.zip all
     [ "$status" -eq 0 ]
     [[ "$output" == *"the database is not running: the dump starts it"* ]]
-    [[ "$(cat "$CALLS")" == *"--rm -v /tmp:/host-tmp odoo click-odoo-backupdb "* ]]
+    [[ "$(cat "$CALLS")" == *"--rm -e LOG_LEVEL=WARNING -v /tmp:/host-tmp odoo click-odoo-backupdb "* ]]
     [[ "$(cat "$CALLS")" != *"--no-deps"* ]]
     [[ "$(cat "$CALLS")" != *"WAIT_DB"* ]]
     [[ "$(cat "$CALLS")" != *"compose config"* ]]
@@ -207,7 +223,7 @@ teardown() {
 @test "a dump asked for a running database takes a running one" {
     run bash "$SCRIPT" live-dump "$DIR" prod /tmp/out.zip all running
     [ "$status" -eq 0 ]
-    [[ "$(cat "$CALLS")" == *"--rm --no-deps -e WAIT_DB=false -e UNACCENT=false -v /tmp:/host-tmp odoo "* ]]
+    [[ "$(cat "$CALLS")" == *"--rm -e LOG_LEVEL=WARNING --no-deps -e WAIT_DB=false -e UNACCENT=false -v /tmp:/host-tmp odoo "* ]]
 }
 
 @test "a live dump does not start a gatekeeper that is not running" {
@@ -226,7 +242,7 @@ teardown() {
     printf 'odoo\ndb\ngatekeeper\n' > "$RUNNING"
     run bash "$SCRIPT" live-dump "$DIR" prod /tmp/out.zip all
     [ "$status" -eq 0 ]
-    [[ "$(cat "$CALLS")" == *"--rm --no-deps -e WAIT_DB=false -e UNACCENT=false -v /tmp:/host-tmp odoo "* ]]
+    [[ "$(cat "$CALLS")" == *"--rm -e LOG_LEVEL=WARNING --no-deps -e WAIT_DB=false -e UNACCENT=false -v /tmp:/host-tmp odoo "* ]]
 }
 
 @test "a live dump that cannot read the compose runs nothing" {

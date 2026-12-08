@@ -46,9 +46,17 @@ teardown() {
     run bash "$SCRIPT" "$DIR" prod stopped
     [ "$status" -eq 0 ]
     [ "${lines[-1]}" = "ADMIN_PASSWORD changed" ]
-    grep -q -- "^compose run --label traefik.enable=false --label sablier.enable=false --rm -T -e IC_DB=prod -e IC_SINCE=0 odoo sh -c " "$DOCKER_CALLS"
+    grep -q -- "^compose run --label traefik.enable=false --label sablier.enable=false --rm -T -e LOG_LEVEL=WARNING -e IC_DB=prod -e IC_SINCE=0 odoo sh -c " "$DOCKER_CALLS"
     ! grep -q "restart" "$DOCKER_CALLS" || false
     grep -q "ADMIN_PASSWORD changed" "$PROGRAM"
+}
+
+@test "stopped: the one-off does not log the program it runs" {
+    # Doodba's entrypoint logs at INFO, on stderr, the command it execs:
+    # the whole interpreter picker, in the job log (8-dec-2026).
+    run bash "$SCRIPT" "$DIR" prod stopped
+    [ "$status" -eq 0 ]
+    grep -q -- "^compose run .* -e LOG_LEVEL=WARNING .* odoo sh -c " "$DOCKER_CALLS"
 }
 
 @test "running: the odoo container, and Odoo restarted after a change" {
