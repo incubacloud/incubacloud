@@ -6,6 +6,29 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.245] — unreleased
+
+### Fixed
+
+- **A restore brings back the backup chosen when the backup destination's
+  Timezone has summer time.** The backups list read
+  `duplicity collection-status` in the backup container's zone (the
+  destination's Timezone, `backup_tz`) and kept that local time as UTC;
+  duplicity prints those times with summer time but reads a `--time`
+  without a zone without it, so in summer a restore took the first backup
+  of the following hour, which could be the copy the restore takes just
+  before. The same applied to downloads and neutralized downloads of a
+  point in time. The listing now runs with `TZ=UTC`, the rows keep UTC,
+  and restores and downloads hand duplicity the time with `Z`. With it,
+  the backups tab shows each time in the viewer's zone, as the rest of the
+  panel, the backup set sizes are matched to their rows, and the alert of
+  backups stopped (`backup_stale`) measures the age in UTC.
+- **Migration.** The chain rows already stored are converted to UTC from
+  the zone their instance's backup container runs with: the `backup_tz`
+  of the configuration last applied, or the destination's Timezone. Rows
+  listed in UTC and ZIP archive rows are not touched; a row of an unknown
+  zone is left for the next listing, which rewrites the list in any case.
+
 ## [1.0.244] — unreleased
 
 The protection of the installed modules is on
