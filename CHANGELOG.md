@@ -22,19 +22,24 @@ production's data. Two layers close it.
   queue's lock, before the retry is created; its `UserError` refuses the
   retry and leaves no job, state or audit line. The deploy's refuses the
   retry when the instance is on its server («Use Rebuild instead»), when a
-  deploy of it waits for an open alert, and when it is already deploying;
-  otherwise it puts the instance in `deploying`, as Deploy does. Deploy
-  itself, when it retries the failed deploy, no longer makes that
-  transition: the hook does. During a retry from Jobs the instance shows
-  Deploying without Deploy and cannot be deleted.
+  deploy of it, of any type that builds from nothing, waits for an open
+  alert, and when it is already deploying; otherwise it puts the instance in
+  `deploying`, as Deploy does. Deploy itself, when it retries the failed
+  deploy, no longer makes that transition: the hook does, and Deploy refuses
+  an instance already deploying before it dispatches a deploy that waited
+  for an alert. During a retry from Jobs the instance shows Deploying
+  without Deploy and cannot be deleted.
 - **A deploy never runs over an instance on its server.** Its
   `pre_run_checks` refuses it first, before anything reaches the server,
-  whatever queued it, except the deploy of a move's destination; the job
-  fails with its alert, and the instance stays deployed, without the error
-  a failed deploy marks. The class attribute `_builds_from_nothing`
-  (`True` on the deploy, `False` on the rebuild) says which executors of
-  the family tear down first; a layer's executor that works on an
-  instance already deployed sets it to `False`.
+  whatever queued it, except the deploy of a move's destination that is a
+  step of the move's chain. The job fails, with the refusal in its log, and
+  the instance stays deployed, without the error a failed deploy marks. The
+  job is marked `refused_without_harm`: its failure raises no `job_failed`,
+  so it holds no queue — a restart or a rebuild of the production goes on.
+  The class attribute `_builds_from_nothing` (`True` on the deploy, `False`
+  on the rebuild) says which executors of the family tear down first; a
+  layer's executor that works on an instance already deployed sets it to
+  `False`.
 
 ## [1.0.244] — unreleased
 
