@@ -310,7 +310,8 @@ teardown() {
     run bash "$SCRIPT" package-sql "$DIR" prod "$TMPDIR_ARG" /tmp/out.zip
     [ "$status" -eq 0 ]
     [[ "$(cat "$CALLS")" == *"docker compose cp backup:/tmp/bkdl/prod.sql $TMPDIR_ARG/dump.sql"* ]]
-    [[ "$(cat "$CALLS")" == *"zip -r /tmp/out.zip dump.sql"* ]]
+    [[ "$(cat "$CALLS")" == *"zip -q -r /tmp/out.zip dump.sql"* ]]
+    [[ "$output" == *"packaged /tmp/out.zip ("* ]]
     [ ! -d "$TMPDIR_ARG" ]
 }
 
@@ -326,7 +327,8 @@ teardown() {
     run bash "$SCRIPT" package-full "$DIR" prod "$TMPDIR_ARG" /tmp/out.zip
     [ "$status" -eq 0 ]
     [[ "$(cat "$CALLS")" == *"docker compose cp backup:/tmp/bkdl/. $TMPDIR_ARG/"* ]]
-    [[ "$(cat "$CALLS")" == *"zip -r /tmp/out.zip dump.sql filestore"* ]]
+    [[ "$(cat "$CALLS")" == *"zip -q -r /tmp/out.zip dump.sql filestore"* ]]
+    [[ "$output" == *"packaged /tmp/out.zip ("* ]]
     [ ! -d "$TMPDIR_ARG" ]
 }
 
@@ -337,7 +339,7 @@ teardown() {
     : > "$TMPDIR_ARG/prod.sql"
     run bash "$SCRIPT" package-full "$DIR" prod "$TMPDIR_ARG" /tmp/out.zip
     [ "$status" -eq 0 ]
-    [[ "$(cat "$CALLS")" == *"zip -r /tmp/out.zip dump.sql filestore"* ]]
+    [[ "$(cat "$CALLS")" == *"zip -q -r /tmp/out.zip dump.sql filestore"* ]]
 }
 
 @test "a tilde instance directory resolves against HOME" {
@@ -428,7 +430,7 @@ teardown() {
     IC_RESERVE_BYTES=0 run bash "$SCRIPT" package-sql "$DIR" prod "$TMPDIR_ARG" /tmp/out.zip
     [ "$status" -eq 0 ]
     [[ "$(cat "$CALLS")" == *"docker compose exec -T backup du -sk /tmp/bkdl"* ]]
-    [[ "$(cat "$CALLS")" == *"zip -r /tmp/out.zip dump.sql"* ]]
+    [[ "$(cat "$CALLS")" == *"zip -q -r /tmp/out.zip dump.sql"* ]]
 }
 
 @test "a package the free disk cannot take is refused before any copy" {

@@ -326,7 +326,10 @@ case "$op" in
         mkdir -p "$tmpdir"
         docker compose cp "backup:$CTR_TMP/${dbname}.sql" "$tmpdir/dump.sql"
         docker compose exec -T backup rm -rf "$CTR_TMP"
-        (cd "$tmpdir" && zip -r "$archive" dump.sql)
+        # -q and one line of its size: the list of files zip prints
+        # filled the job log up to its cap (8-dec-2026).
+        (cd "$tmpdir" && zip -q -r "$archive" dump.sql)
+        ic_log "packaged $archive ($(du -h --apparent-size -- "$archive" | cut -f1))"
         rm -rf "$tmpdir"
         ;;
 
@@ -357,8 +360,12 @@ case "$op" in
             # archive then just carries the dump. Moved, not copied: a
             # copy was a third archive's worth on the disk.
             mv "odoo/filestore/${dbname}" filestore 2>/dev/null || true
-            zip -r "$archive" dump.sql filestore
+            # -q: listing every file of a filestore filled the job log
+            # up to its cap, and the line that said a step failed was
+            # dropped with the rest (8-dec-2026).
+            zip -q -r "$archive" dump.sql filestore
         )
+        ic_log "packaged $archive ($(du -h --apparent-size -- "$archive" | cut -f1))"
         rm -rf "$tmpdir"
         ;;
 
