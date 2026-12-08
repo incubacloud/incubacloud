@@ -1219,7 +1219,10 @@ class CloudInstance(models.Model):
         a domain saved since and not rebuilt did not rename it. From the
         instance's domains now only when no snapshot keeps them. The
         snapshot keeps ``domains_prod`` in the domains' order
-        (``_config_snapshot_diff.normalize`` sorts keys, not lists).
+        (``_config_snapshot_diff.normalize`` sorts keys, not lists). Its
+        groups that are not a mapping with a list of hosts are left out,
+        as the import leaves them: the 1.0.249 update, which runs once,
+        does not stop on one malformed snapshot.
 
         :rtype: str
         """
@@ -1231,7 +1234,12 @@ class CloudInstance(models.Model):
             and applied.get("project_name")
         ):
             return template_backup_hostname(
-                applied["domains_prod"], applied["project_name"],
+                [
+                    group for group in applied["domains_prod"]
+                    if isinstance(group, dict)
+                    and isinstance(group.get("hosts") or [], list)
+                ],
+                str(applied["project_name"]),
             )
         domains_prod = (
             self._copier_domain_entries(cert_resolver=False)

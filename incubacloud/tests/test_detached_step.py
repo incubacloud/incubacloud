@@ -16,6 +16,7 @@ mode: the durable cursors ride on the test's transaction.
 import asyncio
 import contextlib
 import inspect
+import json
 import os
 import re
 import shlex
@@ -329,6 +330,8 @@ class TestStepsApart(TransactionCase):
         self.assertEqual(executor._flush_logs(), 2)
         self.assertEqual(self._log(), ["a", "b"])
         self.assertEqual(self._row().log_offset, 4)
+        # It carries nothing of its own: the offset alone is written.
+        self.assertFalse(self._row().data)
         # Past the log's cap the lines go, and the offset is still written.
         executor._cap_marker_emitted = True
         executor._log_buffer.extend([("c", "stdout"), (6, _LOG_OFFSET)])
@@ -336,6 +339,41 @@ class TestStepsApart(TransactionCase):
         self._row().invalidate_recordset()
         self.assertEqual(self._row().log_offset, 6)
         self.assertEqual(self._log(), ["a", "b"])
+
+    def test_the_carried_state_a_flush_changed_goes_with_its_offset(self):
+        """A worker that dies after a flush leaves the next attempt, which
+        reads the step past the offset, what the lines before it set
+        (``_carried``), an attribute changed in place included."""
+
+        class _Carrying(_Apart):
+            """Carries what its step said."""
+
+            _carried = ("_said",)
+            _said = None
+
+        executor = _Carrying(self.job, self.host, sleep_interval=0.05)
+        executor._said = {}
+        executor._checkpoint_data = {
+            "plan": [["Apart", "true", {"detached": True}]],
+            "results": {}, "carried": executor._carried_state(),
+        }
+        executor._write_checkpoint({
+            "next_index": 0, "detached_started": True,
+            "data": json.dumps(executor._checkpoint_data),
+        })
+        executor._checkpoint = True
+        said = {}
+        for offset, word in ((4, "one"), (9, "two")):
+            executor._said[word] = said[word] = offset
+            executor._log_buffer.extend([(word, "stdout"), (offset, _LOG_OFFSET)])
+            executor._flush_logs()
+            row = self._row()
+            row.invalidate_recordset()
+            fresh = _Carrying(self.job, self.host)
+            fresh._adopt_checkpoint(row)
+            self.assertEqual(fresh._resumed_log_offset, offset)
+            self.assertEqual(fresh._said, said)
+        self.assertEqual(self._log(), ["one", "two"])
 
     def test_the_cap_cuts_a_step_apart_as_it_cuts_an_attached_one(self):
         """``timeout`` on the server; the job sees ``asyncio.TimeoutError``."""

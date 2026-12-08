@@ -31508,13 +31508,12 @@ msgstr ""
 #: code:addons/incubacloud/models/backup_create_executor.py:0
 msgid ""
 "The backup was refused: the backup destination keeps copies made from "
-"another source (%(previous)s), a name this instance never had. Nothing was "
-"written. Give the instance a backup path of its own or contact support."
+"another source (%(previous)s), a name the panel cannot attribute to this "
+"instance. Nothing was written. Contact support."
 msgstr ""
 "La copia se rechazó: el destino de copias guarda copias hechas desde otro "
-"origen (%(previous)s), un nombre que esta instancia nunca tuvo. No se "
-"escribió nada. Asigne a la instancia una ruta de copias propia o contacte "
-"con soporte."
+"origen (%(previous)s), un nombre que el panel no puede atribuir a esta "
+"instancia. No se escribió nada. Contacte con soporte."
 
 #. module: incubacloud
 #. odoo-python

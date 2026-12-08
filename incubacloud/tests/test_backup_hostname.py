@@ -388,6 +388,29 @@ class TestTheMigrationKeepsTheRenderedName(_HostnameCase):
         )
         self.assertEqual(inst._template_backup_hostname(), "backup.z.morder.example")
 
+    def test_a_malformed_snapshot_does_not_stop_the_update(self):
+        """Groups that are not a mapping with a list of hosts are left
+        out, as the import leaves them: the update runs once."""
+        mixed = self._instance("hbmbadmix")
+        bare = self._instance("hbmbadall")
+        for inst, groups in (
+            (mixed, ["junk", None, 7, {"hosts": "a.mbad.example"},
+                     {"hosts": ["good.mbad.example"]}]),
+            (bare, ["junk", ["x.mbad.example"]]),
+        ):
+            inst.sudo().write({"applied_config_snapshot": {"answers": {
+                "project_name": inst.doodba_project_name,
+                "domains_prod": groups,
+            }}})
+        self._clear(mixed, bare)
+        _load_migration().freeze_backup_hostnames(self.env.cr)
+        self.env.invalidate_all()
+        self.assertEqual(mixed.backup_hostname, "backup.good.mbad.example")
+        self.assertEqual(
+            bare.backup_hostname,
+            "backup." + bare.doodba_project_name.replace(".", "-"),
+        )
+
     def test_a_fresh_install_does_nothing(self):
         self._clear(self.instance)
         _load_migration().migrate(self.env.cr, False)

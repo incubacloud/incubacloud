@@ -33,7 +33,9 @@ copy first, then failed saying only "'Create backup' exited with status 1".
   of `applied_config_snapshot`, whose `domains_prod` keep their order; from
   its domains now only without a snapshot: the first domain without a
   redirect, or the project name without domains, cut as the deploy cuts).
-  A domain saved and not rebuilt did not rename the container.
+  A domain saved and not rebuilt did not rename the container. A group
+  of the snapshot that is not a mapping with a list of hosts is left out,
+  as an import leaves it: a malformed snapshot does not stop the update.
   Checked on ci-1 against `docker compose exec backup hostname` of the
   template v10.0.8 rendered with a redirect first, several domains, a
   95-character domain, no domain and every domain redirecting. An import
@@ -54,7 +56,16 @@ copy first, then failed saying only "'Create backup' exited with status 1".
   travels in the checkpoint, so an attempt that resumes a parked job sees
   it. Otherwise nothing runs again: the script exits 27 and the job says
   the destination keeps copies of another source, why the panel refused
-  and what to do. Never a new chain.
+  and what to do, or, for a previous name none of those, that the panel
+  cannot attribute it to the instance and to contact support. Never a new
+  chain.
+- **What a step apart's lines set outlives its worker.** The carried state
+  of an executor that keeps its own (`_carried`) is written with the
+  offset of the step's log when the lines read up to it changed it
+  (`_flush_logs`), in the same write, and not only when the job parks or
+  the step ends: an attempt that resumes after a worker died, and reads
+  the step from that offset, still knows a takeover, a refusal or
+  duplicity's cause. Executors without their own carry write as before.
 - **The job's error is duplicity's cause.** The steps that run duplicity
   keep its last `Fatal Error:` line and fail with it rather than with the
   runner's exit status; the changed source a takeover accepted is not the
