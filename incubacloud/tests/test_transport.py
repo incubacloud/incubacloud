@@ -6,6 +6,7 @@ Covers:
   - SSHTransport.execute() — streaming stdout/stderr via callbacks
   - SSHTransport.run() — captured output
   - SSHTransport file operations — upload/download delegate to SFTP
+  - SSHTransport relay — read_chunks / write_chunks, one piece at a time
   - AbstractExecutor.after_commands hook — called on success, not on failure
   - BackupCreateExecutor.after_commands — download + cleanup for non-prod
   - BackupDownloadExecutor.after_commands — calls _download_zip
@@ -612,6 +613,107 @@ class TestSSHTransportFileOps(BaseCase):
         transport, sftp = self._transport_with_sftp()
         _run(transport.download_file("/remote/f.zip", "/local/f.zip"))
         sftp.get.assert_called_once_with("/remote/f.zip", "/local/f.zip")
+
+
+class TestSSHTransportRelay(BaseCase):
+    """The two halves of a relay between servers (``read_chunks`` and
+    ``write_chunks``): the panel holds one piece at a time."""
+
+    def _transport_with_file(self):
+        """Return an ``SSHTransport`` whose SFTP session opens one file.
+
+        :return: ``(transport, sftp, fh)``, the handle spec'd against
+            asyncssh's ``SFTPClientFile``
+        """
+        sftp = MagicMock(spec=asyncssh.SFTPClient)
+        file_ctx, fh = _make_file_ctx()
+        sftp.open = MagicMock(return_value=file_ctx)
+        conn = MagicMock(spec=asyncssh.SSHClientConnection)
+        conn.start_sftp_client = MagicMock(return_value=_make_sftp_ctx(sftp))
+        from odoo.addons.incubacloud.models.transport import SSHTransport
+
+        return SSHTransport(conn), sftp, fh
+
+    def test_a_piece_is_asked_for_once_the_last_is_written(self):
+        """The bound on the panel's memory: the source is not read ahead."""
+        transport, sftp, fh = self._transport_with_file()
+        events = []
+
+        async def pieces():
+            """Three pieces, saying when each is asked for."""
+            for i, data in enumerate((b"aaaa", b"bbbb", b"cc")):
+                events.append(("asked", i))
+                yield data
+
+        async def write(data, _offset):
+            """Take a turn of the loop, then say it was written."""
+            await asyncio.sleep(0)
+            events.append(("written", data))
+            return len(data)
+
+        fh.write.side_effect = write
+        written = _run(transport.write_chunks("/srv/a.part", pieces()))
+        self.assertEqual(events, [
+            ("asked", 0), ("written", b"aaaa"),
+            ("asked", 1), ("written", b"bbbb"),
+            ("asked", 2), ("written", b"cc"),
+        ])
+        self.assertEqual(written, 10)
+
+    def test_a_write_from_an_offset_keeps_what_is_before_it(self):
+        """Resumed: opened without emptying, each piece where it goes."""
+        transport, sftp, fh = self._transport_with_file()
+        written = _run(transport.write_chunks(
+            "/srv/a.part", _async_iter([b"xxxx", b"yy"]), offset=8,
+        ))
+        self.assertEqual(sftp.open.call_args.args, ("/srv/a.part", "r+b"))
+        self.assertEqual(
+            [c.args for c in fh.write.await_args_list],
+            [(b"xxxx", 8), (b"yy", 12)],
+        )
+        self.assertEqual(written, 6)
+
+    def test_a_write_from_the_start_empties_the_file(self):
+        transport, sftp, fh = self._transport_with_file()
+        _run(transport.write_chunks("/srv/a.part", _async_iter([b"z"])))
+        self.assertEqual(sftp.open.call_args.args, ("/srv/a.part", "wb"))
+        fh.write.assert_awaited_once_with(b"z", 0)
+
+    def test_a_read_goes_from_its_offset_to_the_end(self):
+        transport, sftp, fh = self._transport_with_file()
+        fh.read = AsyncMock(side_effect=[b"abcd", b"ef", b""])
+
+        async def collect():
+            """Every piece the read yields."""
+            return [
+                data async for data in transport.read_chunks(
+                    "/srv/a.zip", offset=4, chunk=4,
+                )
+            ]
+
+        self.assertEqual(_run(collect()), [b"abcd", b"ef"])
+        self.assertEqual(sftp.open.call_args.args, ("/srv/a.zip", "rb"))
+        self.assertEqual(
+            [c.args for c in fh.read.await_args_list],
+            [(4, 4), (4, 8), (4, 10)],
+        )
+
+    def test_the_base_transport_cannot_relay(self):
+        """Not abstract: another backend still works, and refuses a relay."""
+        from odoo.addons.incubacloud.models.transport import (
+            RELAY_CHUNK,
+            BaseTransport,
+            SSHTransport,
+        )
+
+        self.assertEqual(RELAY_CHUNK, 4 * 1024 * 1024)
+        self.assertNotIn("read_chunks", BaseTransport.__abstractmethods__)
+        self.assertNotIn("write_chunks", BaseTransport.__abstractmethods__)
+        other = MagicMock(spec=SSHTransport)
+        with self.assertRaises(NotImplementedError):
+            BaseTransport.read_chunks(other, "/srv/a.zip")
+        with self.assertRaises(NotImplementedError):
+            _run(BaseTransport.write_chunks(other, "/srv/a.part", _async_iter([])))
 
 
 # ---------------------------------------------------------------------------

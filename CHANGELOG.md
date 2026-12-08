@@ -6,61 +6,237 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [1.0.246] — unreleased
+## [1.0.249] — unreleased
 
-**Create my Odoo.** Until Odoo is deployed, the deploy step of the first
-steps card asks for what is missing and makes it, without leaving the home
-page.
+A new main domain broke an instance's backups: the doodba template names
+the backup container `backup.<first domain without a redirect>`, duplicity
+records that name in every copy, and over SFTP the next copy refused the
+chain ("Backup source host has changed", job 300); over S3 the name is in
+the objects' prefixes, so the new copies started a chain the listing and
+the retention no longer saw beside the old one. A restore, which takes a
+copy first, then failed saying only "'Create backup' exited with status 1".
 
-- **One button.** With a server ready and no project, the step asks for a
-  name and a series (the newest offered, preselected) and says which server
-  the panel chose; with a project, or a production in draft, it is the
-  button alone. «Create my Odoo» (`/cloud/first_steps/create_odoo`) makes
-  the project, its production `prod` on that server and its deploy, or
-  deploys the production that exists. The route's savepoint holds it all: a
-  refusal leaves neither project nor production nor job, and says why under
-  its field or under the button. Only the name and the series come from the
-  browser; the server, the destination and the rest the panel decides.
-  «More options» opens New project, as before.
-- **What the step says meanwhile.** «Your server is being set up» while a
-  server's setup runs, «Deploying your Odoo» with View the log while the
-  production deploys (a retry started from Jobs included), and The last
-  attempt failed with See what failed and Retry when its deploy failed. The
-  card asks for its state again every 10 seconds while a step is in
-  progress (`progress`), with the tab in view and for 30 minutes at most.
-- **Backups.** A production needs a destination that takes backups: the
-  production's or the project's, else the panel's default; one in retention
-  or without an address does not count. With none chosen and a single one
-  usable, it goes on the project; with none, or several, the button is off
-  and the step says what to do. With a destination set and Odoo not
-  deployed, Set up backups is no longer the next step.
-- **One deploy per instance.** A second call, Deploy on the instance's page
-  and a retry from Jobs never make another; two calls at once take turns
-  (an advisory lock of the panel), and one that meets a project or a
-  production another request committed meanwhile is repeated by Odoo.
-- **What the route says.** A production that exists deploys only with a
-  destination that takes backups, as a new one: the refusal is the
-  card's notice. The server is named as the user reads it («your server»
-  when hidden from them). A refusal says the panel's own words or a
-  field's; any other error a generic one, logged. The card's state is
-  read inside the savepoint: a denied read answers `{ok: False}` alone,
-  and a refusal whose state cannot be read is said without it. A name or
-  a series that is not a text is refused under its field. A `context`
-  sent with the call is not the request's: Odoo 19 hands it to the route
-  as one more argument, which it ignores.
-- **For a layer.** `cloud.first.steps` gains `_quick_host_domain`,
-  `_quick_host`, `_server_setup_job_types`, `_quick_blockers` and
-  `_create_my_odoo` to inherit, the `deploy` step's `quick` and any step's
-  `progress`, the actions `create_odoo` (`quick`), `retry_deploy` (`call`),
-  `more_options`, `view_log` and `project_settings`, and
-  `FirstSteps.quickNoticeActions` to leave out a notice's action.
-- **Deploy refuses a production whose backup destination is being
-  retired.** A destination in retention (`archived_until`) keeps the
-  copies already made and takes no new ones, and it stays the default
-  until it is purged: a production deployed with it ran without a backup
-  that works, while the panel said it had a destination. Deploy now says
-  so before anything is queued. Listing, downloading and restoring the
-  copies of such a destination go on as before.
+### Fixed
+
+- **The backup container keeps its name.** A new field of
+  `cloud.instance`, `backup_hostname` (read-only, not copied, at most 64
+  letters, digits, dots, hyphens and underscores), is set over the
+  template's by the override of every deploy, rebuild, revive and move
+  destination. A new instance is given `backup.<doodba project name>`
+  (dots as hyphens, cut at 64 as `deploy.sh cap-hostnames` cuts) at its
+  first build, on a durable cursor; a new domain, server or name does not
+  change it. An unchanged name leaves the container as it is. A write that
+  would change or empty it once set is refused, the ORM's included.
+- **The 1.0.249 update keeps the name each instance runs with.** Every
+  instance, archived ones included, is given what the template rendered
+  for it at its last build (`_template_backup_hostname`, from the answers
+  of `applied_config_snapshot`, whose `domains_prod` keep their order; from
+  its domains now only without a snapshot: the first domain without a
+  redirect, or the project name without domains, cut as the deploy cuts).
+  A domain saved and not rebuilt did not rename the container. A group
+  of the snapshot that is not a mapping with a list of hosts is left out,
+  as an import leaves it: a malformed snapshot does not stop the update.
+  Checked on ci-1 against `docker compose exec backup hostname` of the
+  template v10.0.8 rendered with a redirect first, several domains, a
+  95-character domain, no domain and every domain redirecting. An import
+  takes the name its answers render.
+- **A chain already broken is taken over once.** A production's copy runs
+  `scripts/backup_create.sh`, which runs the container's job runner and,
+  when duplicity refuses a changed source, runs it once more with
+  `--allow-source-mismatch` (the runner passes `OPTIONS_EXTRA` on to every
+  duplicity call), only when no other instance, archived ones included,
+  holds the instance's backup path (`_backup_source_is_own`), the last
+  build applied that path (`_backup_dst_applied`), and the chain's previous
+  name is one the instance's container may have had
+  (`_possible_backup_hostnames`: `backup.<host>` of its domains now and at
+  its last build, `backup.<project name>`, its kept name). The passphrase
+  does not tell another instance's chain apart: those that existed before
+  1.0.243 share their destination's. The job's log and `cloud.audit.log`
+  say so, the audit on the hooks' durable cursor; what the step said
+  travels in the checkpoint, so an attempt that resumes a parked job sees
+  it. Otherwise nothing runs again: the script exits 27 and the job says
+  the destination keeps copies of another source, why the panel refused
+  and what to do, or, for a previous name none of those, that the panel
+  cannot attribute it to the instance and to contact support. Never a new
+  chain.
+- **What a step apart's lines set outlives its worker.** The carried state
+  of an executor that keeps its own (`_carried`) is written with the
+  offset of the step's log when the lines read up to it changed it
+  (`_flush_logs`), in the same write, and not only when the job parks or
+  the step ends: an attempt that resumes after a worker died, and reads
+  the step from that offset, still knows a takeover, a refusal or
+  duplicity's cause. Executors without their own carry write as before.
+- **The job's error is duplicity's cause.** The steps that run duplicity
+  keep its last `Fatal Error:` line and fail with it rather than with the
+  runner's exit status; the changed source a takeover accepted is not the
+  cause of the retry's own failure.
+- **A restore left behind by its copy says why.** `backup_restore`, a
+  production's `restore_instance` and `pitr_restore` write, when the copy
+  taken before them failed, that nothing was restored, the copy's job and
+  error, and that the data is as it was.
+- **A restore from an archive takes the copy before it and nothing else.**
+  The chain of `restore_db`, on a production and with
+  `backup_before_restore` elsewhere, ran a `backup_download` of the full
+  latest backup after its `backup_create`. Nothing read it: the restore
+  takes its own archive, and the download only brought the whole copy into
+  the panel as an attachment that expired in two hours. On a panel short
+  of disk, as on Odoo.sh, it failed with `[Errno 28] No space left on
+  device` and cancelled the restore of any production of a few GB. The
+  copy before a restore is now the `backup_create` alone, as for
+  `restore_backup` and a restore to a moment: on a production it goes to
+  the backup destination, elsewhere it is attached to its job. Chains
+  already queued keep their step.
+- **Packaging a backup no longer lists every file.** `backup_download.sh`
+  and `backup_neutralized.sh` run `zip -q` and write one line with the
+  archive's size: the list of a filestore filled the job log up to its cap,
+  and the lines after it, the one that says why a step failed among them,
+  were dropped.
+- **An archive handed from one server to another no longer passes through
+  the panel's disk.** A clone, a refresh of a staging and a move between
+  two servers fetched the archive into a temporary file of the panel and
+  sent it from there: on a panel short of disk, as on Odoo.sh, an archive
+  of 3 GB failed with `[Errno 28] No space left on device` while both
+  servers had room. The restore now reads it on the source's server and
+  writes it on its own in pieces of 4 MiB held in the panel's memory, both
+  legs at once. Before anything is sent the archive's size, read on the
+  source, is checked against the free disk here. It lands as a `.part`
+  that a cut connection resumes, up to three times, and is renamed only
+  when its SHA-256 and size, read on this server, are the source's;
+  otherwise the part is removed and the restore fails, the archive still on
+  the source's server for a retry. The log says how far it went every
+  tenth, and the SHA-256 compared.
+- **A job's log keeps its end past the cap.** Once a job has written its
+  20 000 lines, the executor's own lines, among them the `✗` that says why
+  the job failed, are still written as they come, up to 200 more
+  (`MAX_SYSTEM_PAST_CAP`); the rest, the output and the executor's lines
+  past those 200, is kept back, and its last 200 lines (`LOG_TAIL_LINES`)
+  are written when the job ends, after a line that says how many came
+  past the cap (`_flush_log_tail`). So does a job closed without a run of
+  its own — stopped before the attempt began, refused before it ran, or
+  closed by the reconciliation — and an attempt that parks once its steps
+  are over. An attempt that parks during a step writes no tail: the job
+  goes on in the next one, which carries the counts past the cap. Before,
+  everything past the cap was dropped, the failure included.
+
+## [1.0.248] — unreleased
+
+The modules of a subfolder of a repository did not load: `addons.yaml`
+had one key per repository, its alias, and Doodba reads only the folder a
+key names, so a repository that keeps modules in `addons_external` or
+`vendor/oca` brought none of them. Odoo.sh loads modules from any folder of
+its repository, so a project imported from it lost them.
+
+### Fixed
+
+- **A repository line declares its module subfolders.** A new field of
+  `cloud.repo.mixin`, `addons_paths` (Json), holds a list of
+  `{path, addons, excludes}`, each read as the line's own `addons` and
+  `excludes`; empty is stored as `False`. `create` and `write` normalize it
+  (spaces and slashes at both ends, rows without a path dropped) and a
+  constraint refuses an absolute path, `.`, `..`, a hidden or empty segment,
+  a path over 200 characters, more than 20 subfolders, a repeated one,
+  another key or a value that is not text, and a module both in a
+  subfolder's `addons` and its `excludes`. No migration: the column is new
+  and empty.
+- **`addons.yaml` gets a key per subfolder.** A line without subfolders is
+  written by the same code, to the same output. A line with them gets
+  `alias` and `alias/<path>`, each by the line's rule; the repository is
+  read once, by folder (`fetch_repo_addon_dirs`), so `*` less some excludes
+  at the root lists the root's modules alone. A subfolder the read finds
+  without modules is said in the job's log; the deploy goes on.
+- **The rebuild fingerprint and the configuration snapshot** take
+  `addons_paths` only when it is set: no instance changes its fingerprint
+  or shows changes to apply.
+- **The field travels with the line**: project to instance, the new
+  instance's form, staging clones and previews (the line's `copy`), Sync
+  between instance and project (compared apart, shown as text), the save
+  routes (a client that does not send it keeps the subfolders), the GitHub
+  and host importers and the MCP.
+- **The addon conflict check** compares each key, `alias` and
+  `alias/<path>`, read by folder, for a line with subfolders; Resolve
+  writes the excluded module in the subfolder when the losing key is one.
+- **The protection of the installed modules** counts a module as served
+  when the root or any subfolder of its line serves it; Fit to installed
+  keeps the subfolders as they are.
+- **Imports.** `split_addons_yaml` gives each `alias/sub` key of a Doodba
+  project's `addons.yaml` to the repository whose alias is its longest
+  prefix, for both importers; a key with a path a line cannot hold is left
+  out, logged by the GitHub import and named in the host import's warnings.
+  An Odoo.sh import declares as subfolders of the main repository every
+  folder of it that holds modules, outside its submodules.
+- **The repository editor** has a «Module subfolders» block on each line,
+  with «Add subfolder», the folders of the branch that hold modules, and
+  per row its path, modules and excludes. `/cloud/get_repo_modules` answers
+  `subdirs` besides the root's `modules`.
+- **Modules with no code.** A storage reading that finds installed modules
+  with no code reads each repository of the instance by folder and stores
+  in `missing_hints` those a subfolder its line does not declare holds; the
+  Storage card says where they are and to add the subfolder and rebuild,
+  and `get_instance_storage` of the MCP answers them.
+
+---
+
+## [1.0.247] — unreleased
+
+A deploy builds its instance from nothing: its `teardown-previous` step
+removes the stack, the database and the files on the server before it
+builds. Retry in Jobs created the retry of a failed deploy without looking
+at the instance, so the retry of an old failure of a production deployed
+since, or a Deploy pressed while a retry from Jobs ran, removed the
+production's data. Two layers close it.
+
+### Fixed
+
+- **The retry of a deploy goes through the instance's state.** A new
+  executor hook, `on_retry()`, runs in `cloud.job.retry_job` under the
+  queue's lock, before the retry is created; its `UserError` refuses the
+  retry and leaves no job, state or audit line. The deploy's refuses the
+  retry when the instance is on its server («Use Rebuild instead»), when a
+  deploy of it, of any type that builds from nothing, waits for an open
+  alert, and when it is already deploying; otherwise it puts the instance in
+  `deploying`, as Deploy does. Deploy itself, when it retries the failed
+  deploy, no longer makes that transition: the hook does, and Deploy refuses
+  an instance already deploying before it dispatches a deploy that waited
+  for an alert. During a retry from Jobs the instance shows Deploying
+  without Deploy and cannot be deleted.
+- **A deploy never runs over an instance on its server.** Its
+  `pre_run_checks` refuses it first, before anything reaches the server,
+  whatever queued it, except the deploy of a move's destination that is a
+  step of the move's chain. The job fails, with the refusal in its log, and
+  the instance stays deployed, without the error a failed deploy marks. The
+  job is marked `refused_without_harm`: its failure raises no `job_failed`,
+  so it holds no queue — a restart or a rebuild of the production goes on.
+  The class attribute `_builds_from_nothing` (`True` on the deploy, `False`
+  on the rebuild) says which executors of the family tear down first; a
+  layer's executor that works on an instance already deployed sets it to
+  `False`.
+- **A backup's job log no longer shows the dump's own program.** Doodba's
+  entrypoint logs at INFO, on stderr, the command it execs, and the live
+  dump runs its wait for the database and its free-disk check as `bash -c`
+  programs: the job log of a download, a move, a clone or a refresh showed
+  their text line by line while the dump went well, the `ERROR` lines it
+  would print in red. The live dump of `backup_download.sh`, the boot test
+  of `rebuild.sh` and the stopped check of `admin_password.sh` run their
+  one-off with `LOG_LEVEL=WARNING`; the entrypoint's warnings still show.
+- **`get_job` names a line that reads as an error `[error]`, not
+  `[stderr]`.** The panel stores as `stderr` the lines that look like an
+  error, whichever stream they came on, and the rest as `stdout`; the label
+  said otherwise. The tool's description says what each label means.
+- **An agent adds a server with `manage_host`.** A new server without
+  `wildcard_domain` got «The panel could not complete this action», and one
+  with every field was created without an SSH key, which no tool could give
+  it. Now `manage_host` names the fields a new server lacks (`name`,
+  `ip_address`, `user`, `wildcard_domain`) before writing anything; a new
+  key server gets a key the panel generates, as from the new-server form,
+  and the answer carries its public half (`ssh_public_key`) and the next
+  steps; `generate_key=true` gives a key server that has none its key
+  (`cloud.host._generate_missing_ssh_key`), and never replaces a key already
+  stored. The tool's schema describes the server's fields.
+- **A tool refused by a database constraint says which.** A missing
+  required field, a repeated unique value or a record another one needs
+  answers as the web client says it, naming the model and the field,
+  instead of the generic error; any other error keeps the generic one and
+  its reference.
 
 ## [1.0.245] — unreleased
 

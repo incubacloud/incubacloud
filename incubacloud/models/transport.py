@@ -40,6 +40,15 @@ DEFAULT_SSH_COMMAND_TIMEOUT = 3600  # 1 hour
 # job's log (``_flush_logs``) until the wait is over, then all of it does.
 CANCEL_TERM_WAIT_S = 60
 
+# The piece of a file relayed between two servers (``read_chunks`` and
+# ``write_chunks``) that the panel holds at a time, in bytes (8-dec-2026).
+# Its memory stays at about one piece plus asyncssh's windows whatever the
+# file's size, and it never writes the file to its own disk, which on
+# Odoo.sh ran out at a few GB. asyncssh splits a read or a write of this
+# size into parallel requests of its own block size, so the link stays
+# full.
+RELAY_CHUNK = 4 * 1024 * 1024
+
 
 class CommandResult(NamedTuple):
     stdout: str
@@ -157,6 +166,45 @@ class BaseTransport(ABC):
     @abstractmethod
     async def download_file(self, remote_path: str, local_path: str) -> None:
         """Download *remote_path* to *local_path*."""
+
+    def read_chunks(self, remote_path: str, offset: int = 0,
+                    chunk: int = RELAY_CHUNK):
+        """Read *remote_path* piece by piece, from *offset* to its end.
+
+        An asynchronous iterator of ``bytes``, each at most *chunk* long;
+        the file is open while it is iterated. Close it with ``aclose()``
+        (``contextlib.aclosing``) when it is left before its end.
+
+        Not abstract: a transport without it still works, and a relay
+        through it is refused.
+
+        :param str remote_path: the file on the server
+        :param int offset: where to start reading, in bytes
+        :param int chunk: the most bytes a piece holds
+        :raises NotImplementedError: when this transport cannot do it
+        """
+        raise NotImplementedError
+
+    async def write_chunks(self, remote_path: str, chunks,
+                           offset: int = 0) -> int:
+        """Write the pieces of *chunks* into *remote_path* from *offset* on.
+
+        Each piece is written, and the write waited for, before the next
+        is asked for: the memory a relay takes is one piece, however fast
+        the source is. At offset 0 the file is created or emptied first;
+        past it, what is there before *offset* stays and what follows is
+        written over.
+
+        Not abstract, as ``read_chunks``.
+
+        :param str remote_path: the file on the server
+        :param chunks: an asynchronous iterator of ``bytes``
+        :param int offset: where the first piece goes, in bytes
+        :return: the bytes written
+        :rtype: int
+        :raises NotImplementedError: when this transport cannot do it
+        """
+        raise NotImplementedError
 
 
 async def _stop_cancelled(process, drive=None):
@@ -374,3 +422,30 @@ class SSHTransport(BaseTransport):
     async def download_file(self, remote_path: str, local_path: str) -> None:
         async with self._conn.start_sftp_client() as sftp:
             await sftp.get(remote_path, local_path)
+
+    async def read_chunks(self, remote_path: str, offset: int = 0,
+                          chunk: int = RELAY_CHUNK):
+        """Read *remote_path* by SFTP, piece by piece (``BaseTransport``)."""
+        async with self._conn.start_sftp_client() as sftp, \
+                sftp.open(remote_path, "rb") as fh:
+            position = offset
+            while True:
+                data = await fh.read(chunk, position)
+                if not data:
+                    return
+                position += len(data)
+                yield data
+
+    async def write_chunks(self, remote_path: str, chunks,
+                           offset: int = 0) -> int:
+        """Write *chunks* into *remote_path* by SFTP (``BaseTransport``)."""
+        # ``r+b`` keeps what is before the offset; only a fresh start
+        # empties the file.
+        mode = "wb" if offset == 0 else "r+b"
+        position = offset
+        async with self._conn.start_sftp_client() as sftp, \
+                sftp.open(remote_path, mode) as fh:
+            async for data in chunks:
+                await fh.write(data, position)
+                position += len(data)
+        return position - offset

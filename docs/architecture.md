@@ -316,9 +316,13 @@ each with its own review and QA.
   steps, so a new one is a decision.
 - **What still runs in the request.** Everything that is not a step on the
   server: an executor's hooks, and in them the relays through the panel by
-  SFTP — a restore's upload, the archive of another job, and an archive
-  handed from one server to another, which go through the panel's disk in
-  `before_execute`; the fetch of a copy or a download into the panel in
+  SFTP — a restore's upload and the archive of another job, which go
+  through the panel's disk in `before_execute`, and an archive handed from
+  one server to another, which goes from one to the other in pieces of
+  `RELAY_CHUNK` (4 MiB) held in the panel's memory, never on its disk,
+  resumed from where a cut left it and checked by SHA-256 on both servers
+  (`_relay_from_host`, 8-dec-2026: through the panel's disk an archive of
+  3 GB filled Odoo.sh's); the fetch of a copy or a download into the panel in
   `after_commands`; the export — and the playbooks, which Ansible runs from
   the panel. They have what is left of the request: a relay before the
   steps starts with all of it, and a fetch into the panel is left to a

@@ -2,9 +2,10 @@
 ``handoff='host'`` → ``restore_instance`` mode ``'from_host'``).
 
 The archive a chained restore consumes never round-trips through the
-core's RAM or an ``ir.attachment``: on the same host it is restored (and
-removed) in place, cross-host it streams source host → core disk →
-target host. What is worth pinning here:
+core's disk or an ``ir.attachment``: on the same host it is restored (and
+removed) in place, cross-host it is relayed piece by piece from the
+source host to the target through the panel's memory. What is worth
+pinning here:
 
   * the path contract — job-keyed, identical on both sides, so the
     consumer recomputes it from ``source_job_id`` alone, and named with
@@ -13,8 +14,9 @@ target host. What is worth pinning here:
     0644, a production database any account could read);
   * the producer builds the archive in its own job directory and hands
     it over at the end, into a directory of its own, 0700;
-  * the transfer wiring per topology (no transfer same-host, two
-    streamed SFTP legs cross-host);
+  * the transfer wiring per topology (no transfer same-host; cross-host
+    a relay that measures first, resumes a cut, checks the SHA-256 on
+    both servers and never stages on the panel);
   * the cleanup rules — the source copy is only removed after success,
     which keeps a failed restore retryable; a cancelled chain and a day
     old handoff take it with them;
@@ -35,6 +37,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import create_autospec, patch
 
+import asyncssh
+
 from odoo import fields
 from odoo.tests.common import TransactionCase
 
@@ -44,8 +48,10 @@ from odoo.addons.incubacloud.models.abstract_executor import (
     handoff_archive_path,
     handoff_dir,
 )
+from odoo.addons.incubacloud.models import restore_instance_executor
 from odoo.addons.incubacloud.models.registry import executor_registry
 from odoo.addons.incubacloud.models.restore_instance_executor import (
+    RELAY_RESUMES,
     RestoreInstanceExecutor,
 )
 from odoo.addons.incubacloud.models.transport import CommandResult, SSHTransport
@@ -412,33 +418,6 @@ class TestFromHostTransfer(_HandoffBase):
         own = self._transport(free=room_needed(size), size=size)
         asyncio.run(ex.before_execute(own))  # must not raise
 
-    def test_a_handoff_from_another_host_is_not_sent_without_room(self):
-        """Measured on this host before the upload: the archive the core
-        fetched, and its copy here."""
-        _, ex = self._restore_pair(self.host_b)
-        payload = b"x" * 4096
-
-        async def fetched(_remote, local):
-            """The source's archive, on the core."""
-            Path(local).write_bytes(payload)
-
-        src = self._transport()
-        src.download_file.side_effect = fetched
-        own = self._transport(free=room_needed(len(payload), copies=1) - 1)
-        with self._patch_source_transport(src), self.assertRaisesRegex(
-            RuntimeError, "Not enough free disk",
-        ):
-            asyncio.run(ex.before_execute(own))
-        own.upload_file.assert_not_called()
-        runs = [c.args[0] for c in own.run.await_args_list]
-        self.assertIn(disks_command(ex._job_dir()), runs)
-        # Its size is the core's copy's: nothing is asked of this host.
-        self.assertFalse([r for r in runs if r.startswith("stat ")])
-        own = self._transport(free=room_needed(len(payload), copies=1))
-        with self._patch_source_transport(src):
-            asyncio.run(ex.before_execute(own))
-        own.upload_file.assert_awaited_once()
-
     def test_same_host_transfers_nothing(self):
         _, ex = self._restore_pair(self.host_a)
         own = self._transport()
@@ -448,23 +427,7 @@ class TestFromHostTransfer(_HandoffBase):
         self.assertFalse(calls)
         own.download_file.assert_not_called()
         own.upload_file.assert_not_called()
-
-    def test_cross_host_streams_source_to_core_to_target(self):
-        source, ex = self._restore_pair(self.host_b)
-        own = self._transport()
-        src = self._transport()
-        calls = []
-        with self._patch_source_transport(src, calls):
-            asyncio.run(ex.before_execute(own))
-        # One SFTP session against the source host…
-        self.assertEqual(calls, [source.host_id])
-        # …pulling the handoff archive into a core temp file…
-        (remote_arg, local_arg), _kw = src.download_file.call_args
-        self.assertEqual(remote_arg, handoff_archive_path(self.env, source.id))
-        # …then pushing that temp file to the target's staging path.
-        (up_local, up_remote), _kw = own.upload_file.call_args
-        self.assertEqual(up_local, local_arg)
-        self.assertEqual(up_remote, ex._job_path("restore.zip"))
+        own.write_chunks.assert_not_called()
 
     def test_cross_host_success_removes_the_source_copy(self):
         source, ex = self._restore_pair(self.host_b)
@@ -478,10 +441,10 @@ class TestFromHostTransfer(_HandoffBase):
 
     def test_a_restore_from_a_handoff_sweeps_this_host_first(self):
         _, ex = self._restore_pair(self.host_b)
-        own = self._transport()
-        with self._patch_source_transport(self._transport()):
-            asyncio.run(ex.before_execute(own))
-        self.assertEqual(own.run.await_args_list[0].args[0], HANDOFF_SWEEP)
+        relay = _Relay(self, b"PK-archive")
+        with relay.hosts():
+            asyncio.run(ex.before_execute(relay.own))
+        self.assertEqual(relay.own.run.await_args_list[0].args[0], HANDOFF_SWEEP)
 
     def test_a_restore_cancelled_in_the_queue_queues_the_handoff_s_removal(self):
         """The download ran; its restore never will. Wherever the restore
@@ -524,6 +487,342 @@ class TestFromHostTransfer(_HandoffBase):
         with self._patch_source_transport(self._transport(), calls):
             asyncio.run(ex.on_success({}))
         self.assertFalse(calls)
+
+
+def _digest(data):
+    """Return the SHA-256 of *data*, as ``sha256sum`` prints it.
+
+    :param bytes data: the file's content
+    :rtype: str
+    """
+    return hashlib.sha256(bytes(data)).hexdigest()
+
+
+#: The piece the source's link yields in these tests, in bytes: the relay's
+#: own piece (``RELAY_CHUNK``) is patched to it where a resume is checked.
+_PIECE = 4
+
+
+class _Relay:
+    """Two hosts' links for a relay, over files of their own.
+
+    The source (host A) holds the handoff, *data*; its link answers
+    ``stat`` and ``sha256sum`` of it and yields it in pieces of
+    ``_PIECE`` from the offset asked for (``read_chunks``). The target
+    (host B) keeps what is written to it in ``disk``, by path, and
+    answers ``stat``, ``sha256sum``, ``mv`` and ``rm`` from there: the
+    job's own link (``own``) and every connection the relay opens to it
+    share that disk. Both links are spec'd against ``SSHTransport``.
+    """
+
+    def __init__(self, case, data, free=100 * GIB):
+        """Build the two links.
+
+        :param case: the running test, whose hosts and environment are used
+        :param bytes data: the handed-over archive
+        :param int free: bytes free on the target's disk
+        """
+        self.case = case
+        self.data = data
+        self.disk = {}
+        self.events = []
+        self.reads_closed = 0
+        # Each a list of what a call of ``write_chunks`` does instead of
+        # writing it all: ("cut", bytes) writes that many, then the link
+        # is lost; ("cancel", bytes) writes that many, then the job is
+        # stopped.
+        self.faults = []
+        self.corrupt = False
+        self.src = self._link(source=True, free=free)
+        self.own = self._link(source=False, free=free)
+
+    def _link(self, source, free):
+        """Return one host's link.
+
+        :param bool source: whether it is the source's
+        :param int free: bytes free on its one disk
+        """
+        link = create_autospec(SSHTransport, instance=True)
+        take_the_tar(link)
+
+        def run(command, *_args, **_kwargs):
+            """Answer *command* from the host's files."""
+            self.events.append(("run", source, command))
+            if command.startswith("m() {"):
+                return CommandResult(f"30 {free}\n30 {free}\n", 0)
+            argv = shlex.split(command)
+            if source and argv[0] in ("stat", "sha256sum"):
+                answer = len(self.data) if argv[0] == "stat" else _digest(self.data)
+                return CommandResult(f"{answer}\n", 0)
+            if not source and argv[:3] == ["stat", "-c", "%s"]:
+                held = self.disk.get(argv[-1])
+                return CommandResult(
+                    "" if held is None else f"{len(held)}\n",
+                    1 if held is None else 0,
+                )
+            if not source and argv[0] == "sha256sum":
+                held = self.disk.get(argv[-1])
+                if held is None:
+                    return CommandResult("", 1)
+                return CommandResult(f"{_digest(held)}  {argv[-1]}\n", 0)
+            if not source and argv[:2] == ["mv", "-f"]:
+                self.disk[argv[-1]] = self.disk.pop(argv[-2])
+            if not source and argv[:2] == ["rm", "-f"]:
+                self.disk.pop(argv[-1], None)
+            return CommandResult("", 0)
+
+        def read_chunks(_path, offset=0, **_kwargs):
+            """The handoff from *offset*, piece by piece."""
+
+            async def pieces():
+                """Yield the pieces; count the reads closed."""
+                try:
+                    for start in range(offset, len(self.data), _PIECE):
+                        yield self.data[start:start + _PIECE]
+                finally:
+                    self.reads_closed += 1
+
+            self.events.append(("read", offset))
+            return pieces()
+
+        async def write_chunks(path, chunks, offset=0):
+            """Write *chunks* into the disk, or what the next fault says."""
+            fault = self.faults.pop(0) if self.faults else None
+            self.events.append(("write", offset))
+            held = self.disk.setdefault(path, bytearray())
+            if offset == 0:
+                held.clear()
+            position = offset
+            async for data in chunks:
+                if fault and position - offset + len(data) > fault[1]:
+                    keep = fault[1] - (position - offset)
+                    held[position:position + keep] = data[:keep]
+                    if fault[0] == "cancel":
+                        raise asyncio.CancelledError()
+                    raise asyncssh.ConnectionLost("cut for the test")
+                held[position:position + len(data)] = data
+                position += len(data)
+            if self.corrupt:
+                held[0] ^= 0xFF
+            return position - offset
+
+        link.run.side_effect = run
+        if source:
+            link.read_chunks.side_effect = read_chunks
+        else:
+            link.write_chunks.side_effect = write_chunks
+        return link
+
+    def hosts(self):
+        """Patch ``cloud.host.get_transport``: host A is the source's link,
+        host B the target's; each opening and closing goes to ``events``.
+        """
+        links = {self.case.host_a.id: self.src, self.case.host_b.id: self.own}
+
+        @asynccontextmanager
+        async def connect(host):
+            """One connection to *host*."""
+            self.events.append(("open", host.id))
+            try:
+                yield links[host.id]
+            finally:
+                self.events.append(("close", host.id))
+
+        return patch.object(
+            type(self.case.env["cloud.host"]), "get_transport", connect,
+        )
+
+    def source_commands(self):
+        """Return the first word of every command run on the source."""
+        return [
+            event[2].split()[0] for event in self.events
+            if event[0] == "run" and event[1]
+        ]
+
+
+class TestTheRelayBetweenServers(_HandoffBase):
+    """A handoff on another host comes to this one through the panel's
+    memory, a piece at a time, never through its disk (8-dec-2026: an
+    archive of 3 GB filled Odoo.sh's temporary disk, ``[Errno 28]``)."""
+
+    _ARCHIVE = b"PK" + bytes(range(1, 31))
+
+    def _run(self, relay, ex):
+        """Run *ex*'s preparation with *relay*'s hosts and no temporary file.
+
+        :return: the exception it raised, or None
+        """
+        with relay.hosts(), patch.object(
+            restore_instance_executor.tempfile, "mkstemp",
+            side_effect=AssertionError("a temporary file of the panel"),
+        ):
+            try:
+                asyncio.run(ex.before_execute(relay.own))
+            except (Exception, asyncio.CancelledError) as exc:  # noqa: BLE001
+                return exc
+        return None
+
+    def _log(self, ex):
+        """Return what *ex* wrote to its log, one string."""
+        return "\n".join(msg for msg, _src in ex._log_buffer)
+
+    def test_the_archive_goes_from_one_server_to_the_other(self):
+        """Measured on the source, room checked here before anything is
+        sent, written as a part, checked and renamed."""
+        source, ex = self._restore_pair(self.host_b)
+        relay = _Relay(self, self._ARCHIVE)
+        self.assertIsNone(self._run(relay, ex))
+        archive = ex._job_path("restore.zip")
+        self.assertEqual(bytes(relay.disk[archive]), self._ARCHIVE)
+        self.assertNotIn(f"{archive}.part", relay.disk)
+        self.assertEqual(
+            relay.src.read_chunks.call_args.args,
+            (handoff_archive_path(self.env, source.id),),
+        )
+        self.assertEqual(
+            relay.own.write_chunks.await_args.args[0], f"{archive}.part",
+        )
+        # The room, with the source's size, before the first write.
+        order = [
+            "room" if e[0] == "run" and e[2] == disks_command(ex._job_dir())
+            else e[0] for e in relay.events
+        ]
+        self.assertLess(order.index("room"), order.index("write"))
+        self.assertFalse([
+            e for e in relay.events
+            if e[0] == "run" and not e[1] and e[2] == f"stat -c %s -- {archive}"
+        ])
+        for link in (relay.src, relay.own):
+            link.download_file.assert_not_called()
+            link.upload_file.assert_not_called()
+        self.assertIn(
+            "SHA-256 the same on both servers:"
+            f" {_digest(self._ARCHIVE)[:12]}", self._log(ex),
+        )
+        self.assertNotIn(handoff_dir(self.env, source.id), self._log(ex))
+        # The source keeps its copy until on_success.
+        self.assertEqual(relay.source_commands(), ["stat", "sha256sum"])
+
+    def test_without_room_here_nothing_is_sent(self):
+        _, ex = self._restore_pair(self.host_b)
+        relay = _Relay(
+            self, self._ARCHIVE,
+            free=room_needed(len(self._ARCHIVE), copies=1) - 1,
+        )
+        exc = self._run(relay, ex)
+        self.assertIsInstance(exc, RuntimeError)
+        self.assertIn("Not enough free disk", str(exc))
+        relay.src.read_chunks.assert_not_called()
+        relay.own.write_chunks.assert_not_called()
+        self.assertEqual(relay.disk, {})
+
+    def test_an_archive_the_source_cannot_measure_sends_nothing(self):
+        _, ex = self._restore_pair(self.host_b)
+        relay = _Relay(self, self._ARCHIVE)
+        relay.src.run.side_effect = lambda *_a, **_k: CommandResult("", 1)
+        exc = self._run(relay, ex)
+        self.assertIsInstance(exc, RuntimeError)
+        self.assertIn("could not be read there", str(exc))
+        relay.own.write_chunks.assert_not_called()
+
+    def test_an_archive_that_arrives_different_is_not_restored(self):
+        """The part goes, the job fails, the source keeps its copy."""
+        _, ex = self._restore_pair(self.host_b)
+        relay = _Relay(self, self._ARCHIVE)
+        relay.corrupt = True
+        exc = self._run(relay, ex)
+        self.assertIsInstance(exc, RuntimeError)
+        self.assertIn("is not the one handed over there", str(exc))
+        self.assertEqual(relay.disk, {})
+        self.assertEqual(relay.source_commands(), ["stat", "sha256sum"])
+
+    def test_a_cut_goes_on_from_the_piece_it_was_writing(self):
+        """Both connections opened again; the piece being written when it
+        was cut is written again, from its start."""
+        _, ex = self._restore_pair(self.host_b)
+        relay = _Relay(self, self._ARCHIVE)
+        # Two pieces and half of the third, then the link is lost.
+        relay.faults = [("cut", 2 * _PIECE + 2)]
+        with patch.object(restore_instance_executor, "RELAY_CHUNK", _PIECE):
+            self.assertIsNone(self._run(relay, ex))
+        self.assertEqual(
+            bytes(relay.disk[ex._job_path("restore.zip")]), self._ARCHIVE,
+        )
+        self.assertEqual(
+            [e[1] for e in relay.events if e[0] in ("read", "write")],
+            [0, 0, 2 * _PIECE, 2 * _PIECE],
+        )
+        opened = [e[1] for e in relay.events if e[0] == "open"]
+        self.assertEqual(opened, [
+            self.host_a.id,
+            self.host_a.id, self.host_b.id,
+            self.host_a.id, self.host_b.id,
+        ])
+        self.assertIn("The transfer was cut (ConnectionLost)", self._log(ex))
+
+    def test_a_part_larger_than_the_archive_is_written_over(self):
+        """Not this archive's: the next try starts from the beginning."""
+        _, ex = self._restore_pair(self.host_b)
+        relay = _Relay(self, self._ARCHIVE)
+        part = f"{ex._job_path('restore.zip')}.part"
+        write = relay.own.write_chunks.side_effect
+        offsets = []
+
+        async def grown_then_written(path, chunks, offset=0):
+            """The first try leaves a part past the archive's size and is
+            cut; the next writes as the target does."""
+            offsets.append(offset)
+            if len(offsets) == 1:
+                relay.disk[part] = bytearray(b"x" * (len(self._ARCHIVE) + 9))
+                raise asyncssh.ConnectionLost("cut for the test")
+            return await write(path, chunks, offset=offset)
+
+        relay.own.write_chunks.side_effect = grown_then_written
+        self.assertIsNone(self._run(relay, ex))
+        self.assertEqual(offsets, [0, 0])
+        self.assertEqual(
+            bytes(relay.disk[ex._job_path("restore.zip")]), self._ARCHIVE,
+        )
+
+    def test_a_relay_cut_every_time_fails_after_its_resumes(self):
+        _, ex = self._restore_pair(self.host_b)
+        relay = _Relay(self, self._ARCHIVE)
+        relay.faults = [("cut", 3)] * (RELAY_RESUMES + 1)
+        exc = self._run(relay, ex)
+        self.assertIsInstance(exc, asyncssh.ConnectionLost)
+        self.assertEqual(relay.own.write_chunks.await_count, RELAY_RESUMES + 1)
+        self.assertNotIn(ex._job_path("restore.zip"), relay.disk)
+        self.assertEqual(relay.source_commands(), ["stat", "sha256sum"])
+
+    def test_a_refusal_of_the_server_is_not_tried_again(self):
+        _, ex = self._restore_pair(self.host_b)
+        relay = _Relay(self, self._ARCHIVE)
+        relay.own.write_chunks.side_effect = asyncssh.SFTPPermissionDenied("no")
+        exc = self._run(relay, ex)
+        self.assertIsInstance(exc, asyncssh.SFTPPermissionDenied)
+        relay.own.write_chunks.assert_awaited_once()
+
+    def test_a_relay_stopped_halfway_closes_both_connections(self):
+        """A person cancels the job while it relays: the read and both
+        connections close, nothing is tried again, the source keeps it."""
+        _, ex = self._restore_pair(self.host_b)
+        relay = _Relay(self, self._ARCHIVE)
+        relay.faults = [("cancel", _PIECE + 1)]
+        exc = self._run(relay, ex)
+        self.assertIsInstance(exc, asyncio.CancelledError)
+        relay.own.write_chunks.assert_awaited_once()
+        self.assertEqual(relay.reads_closed, 1)
+        relay_events = [
+            e for e in relay.events if e[0] in ("open", "close")
+        ][2:]
+        self.assertEqual(sorted(relay_events), sorted([
+            ("open", self.host_a.id), ("open", self.host_b.id),
+            ("close", self.host_a.id), ("close", self.host_b.id),
+        ]))
+        self.assertEqual(relay_events[-2:], [
+            ("close", self.host_b.id), ("close", self.host_a.id),
+        ])
+        self.assertEqual(relay.source_commands(), ["stat", "sha256sum"])
 
 
 # ── The attachment relay still works (and reads bytes, not base64) ──────────
