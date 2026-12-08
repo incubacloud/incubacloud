@@ -101,7 +101,8 @@ teardown() {
     run bash "$SCRIPT" redump-sql "$DIR" 42 __ic_neutral_42 "$HOST_TMP" /tmp/out.zip
     [ "$status" -eq 0 ]
     [[ "$(cat "$CALLS")" == *"pg_dump --no-owner --no-privileges --dbname=__ic_neutral_42"* ]]
-    [[ "$(cat "$CALLS")" == *"zip -r /tmp/out.zip dump.sql"* ]]
+    [[ "$(cat "$CALLS")" == *"zip -q -r /tmp/out.zip dump.sql"* ]]
+    [[ "$output" == *"packaged /tmp/out.zip ("* ]]
     [[ "$(cat "$CALLS")" != *"click-odoo-backupdb"* ]]
 }
 

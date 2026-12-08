@@ -126,13 +126,9 @@ class TestRestoreBackupGuard(TransactionCase):
         steps = m.call_args[0][0]
         self.assertEqual(
             [s["job_type_code"] for s in steps],
-            ["backup_create", "backup_download", "restore_instance"],
+            ["backup_create", "restore_instance"],
         )
-        self.assertEqual(steps[2]["payload"], payload)
-        self.assertEqual(
-            steps[1]["payload"],
-            {"time": "latest", "download_type": "all"},
-        )
+        self.assertEqual(steps[1]["payload"], payload)
 
     def test_restore_db_prod_no_backend_raises(self):
         self.prod.backup_backend_id = False
@@ -162,9 +158,26 @@ class TestRestoreBackupGuard(TransactionCase):
         steps = m.call_args[0][0]
         self.assertEqual(
             [s["job_type_code"] for s in steps],
-            ["backup_create", "backup_download", "restore_instance"],
+            ["backup_create", "restore_instance"],
         )
-        self.assertEqual(steps[2]["payload"], payload)
+        self.assertEqual(steps[1]["payload"], payload)
+
+    def test_restore_db_safety_copy_downloads_nothing(self):
+        """The copy before a restore is the backup_create alone.
+
+        A ``backup_download`` after it brought the whole archive into the
+        panel, where nothing read it, and on a panel short of disk
+        (Odoo.sh, ``[Errno 28]``) cancelled the restore (8-dec-2026).
+        """
+        for instance in (self.prod, self.staging):
+            for mode in ("browser", "from_job", "rsync", "from_url"):
+                payload = {"mode": mode, "backup_before_restore": True}
+                with self.subTest(instance=instance.name, mode=mode), \
+                        self._patch_chain() as m:
+                    instance._restore_db(payload)
+                    codes = [s["job_type_code"] for s in m.call_args[0][0]]
+                    self.assertNotIn("backup_download", codes)
+                    self.assertEqual(codes[0], "backup_create")
 
     def test_restore_db_staging_flag_true_no_backend_raises(self):
         payload = {"mode": "rsync", "backup_before_restore": True}
@@ -173,7 +186,7 @@ class TestRestoreBackupGuard(TransactionCase):
                 self.no_backend_staging.restore_db(payload)
 
     def test_restore_db_from_job_mode_keeps_original_source_job_id(self):
-        # The chained backup_create/backup_download steps are a parallel
+        # The chained backup_create step is a parallel
         # safety net — they must never overwrite a from_job restore's own
         # reference to a caller-specified source job.
         payload = {
@@ -184,7 +197,7 @@ class TestRestoreBackupGuard(TransactionCase):
         with self._patch_chain() as m:
             self.staging.restore_db(payload)
         steps = m.call_args[0][0]
-        self.assertEqual(steps[2]["payload"]["source_job_id"], "42")
+        self.assertEqual(steps[1]["payload"]["source_job_id"], "42")
 
     # ── restore_db: a move's load is the platform's to ask for ───────
 
@@ -211,4 +224,4 @@ class TestRestoreBackupGuard(TransactionCase):
         }
         with self._patch_chain() as m:
             self.staging.restore_db(payload)
-        self.assertNotIn("as_move", m.call_args[0][0][2]["payload"])
+        self.assertNotIn("as_move", m.call_args[0][0][1]["payload"])

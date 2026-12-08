@@ -109,7 +109,8 @@ case "$op" in
              > ${out_in_odoo}.sql"
         docker compose cp "odoo:${out_in_odoo}.sql" "$host_tmp/dump.sql"
         docker compose exec -T odoo rm -f "${out_in_odoo}.sql"
-        (cd "$host_tmp" && zip -r "$archive" dump.sql)
+        (cd "$host_tmp" && zip -q -r "$archive" dump.sql)
+        ic_log "packaged $archive ($(du -h --apparent-size -- "$archive" | cut -f1))"
         ;;
 
     cleanup)
