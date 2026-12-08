@@ -47,6 +47,11 @@ class RoomRefusalMixin:
     #: (``_keep_error``).
     _fatal_of = None
 
+    #: Read by ``parse_results`` from lines a step apart wrote: an attempt
+    #: that resumes the job reads its log from where the last one parked
+    #: and would not see them again.
+    _carried = ("_said_of", "_fatal_of")
+
     async def on_stdout(self, line):
         """Log *line*, and keep it if it is an error of the running step.
 

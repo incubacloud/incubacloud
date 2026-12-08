@@ -31468,3 +31468,42 @@ msgstr ""
 #: code:addons/incubacloud/models/backup_create_executor.py:0
 msgid "no cause was recorded"
 msgstr "no se registró la causa"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/backup_create_executor.py:0
+msgid ""
+"The backup was refused: the backup destination keeps copies made from "
+"another source (%(previous)s), and the panel cannot confirm that the server "
+"copies to the instance's current backup path: it changed, or the instance "
+"was not rebuilt since. Nothing was written. Rebuild the instance and take "
+"the backup again, or contact support."
+msgstr ""
+"La copia se rechazó: el destino de copias guarda copias hechas desde otro "
+"origen (%(previous)s) y el panel no puede confirmar que el servidor copie en"
+" la ruta de copias actual de la instancia: ha cambiado o la instancia no se "
+"ha reconstruido desde entonces. No se escribió nada. Reconstruya la "
+"instancia y vuelva a hacer la copia, o contacte con soporte."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/backup_create_executor.py:0
+msgid ""
+"The backup was refused: the backup destination keeps copies made from "
+"another source (%(previous)s), a name this instance never had. Nothing was "
+"written. Give the instance a backup path of its own or contact support."
+msgstr ""
+"La copia se rechazó: el destino de copias guarda copias hechas desde otro "
+"origen (%(previous)s), un nombre que esta instancia nunca tuvo. No se "
+"escribió nada. Asigne a la instancia una ruta de copias propia o contacte "
+"con soporte."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_instance.py:0
+msgid ""
+"The backup container's host name of %(name)s is kept once set: its copies "
+"are recorded under it, and another one would break their chain."
+msgstr ""
+"El nombre de host del contenedor de copias de %(name)s se conserva una vez "
+"fijado: sus copias se guardan con ese nombre y otro rompería su cadena."

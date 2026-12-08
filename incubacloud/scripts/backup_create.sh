@@ -2,7 +2,7 @@
 # Take a production instance's copy with its backup container's job runner.
 #
 # Usage:
-#   backup_create.sh run <dir> <rebind>
+#   backup_create.sh run <dir> <rebind> [<name>...]
 #
 # Runs the container's daily job runner, as its cron does. duplicity
 # records the container's host name in every copy and refuses to go on
@@ -11,15 +11,19 @@
 # new main domain broke the chain of an SFTP destination (job 300,
 # 8-dec-2026). When that is the failure:
 #
-#   <rebind> 1  the panel knows the copies under the path are this
-#               instance's alone. The script writes
-#               "[incubacloud] REBIND <current> <previous>" and runs the job
-#               runner once more with --allow-source-mismatch, which the
-#               runner passes on to every duplicity call through
-#               OPTIONS_EXTRA. The chain goes on under the current name.
+#   <rebind> 1  the panel knows no other instance holds the path, and
+#               gives the names this instance's container may have had
+#               (<name>...). When the previous name is one of them, the
+#               script writes "[incubacloud] REBIND <current> <previous>"
+#               and runs the job runner once more with
+#               --allow-source-mismatch, which the runner passes on to
+#               every duplicity call through OPTIONS_EXTRA. The chain goes
+#               on under the current name. Any other previous name may be
+#               an instance's that has gone: refused as with 0.
 #   <rebind> 0  another instance may hold the path: nothing is run again,
-#               an error line names the previous source and the script
-#               exits EXIT_FOREIGN_SOURCE.
+#               "[incubacloud] FOREIGN <previous>" and an error line name
+#               the previous source and the script exits
+#               EXIT_FOREIGN_SOURCE.
 #
 # Never a new chain: one would leave the copies before it out of every
 # restore. Any other failure exits with the runner's status, its output as
@@ -50,9 +54,20 @@ last_value() {
     sed -n "s/^[[:space:]]*$2[[:space:]]*//p" "$1" | tail -n 1
 }
 
+# Whether $1 is one of the arguments after it.
+is_one_of() {
+    local name="$1" known
+    shift
+    for known in "$@"; do
+        [ "$name" = "$known" ] && return 0
+    done
+    return 1
+}
+
 case "$op" in
     run)
         rebind="$1"
+        shift
         out="$(mktemp)"
         trap 'rm -f "$out"' EXIT
         status=0
@@ -62,10 +77,11 @@ case "$op" in
         grep -q "$SOURCE_CHANGED" "$out" || exit "$status"
         current="$(last_value "$out" "Current hostname:")"
         previous="$(last_value "$out" "Previous hostname:")"
-        if [ "$rebind" != 1 ]; then
+        if [ "$rebind" != 1 ] || [ -z "$previous" ] \
+            || ! is_one_of "$previous" "$@"; then
             printf '[incubacloud] FOREIGN %s\n' "${previous:-?}"
             printf '[incubacloud] ERROR: %s\n' \
-                "the backup destination keeps copies of another source (${previous:-?}), and another instance may use the same path: nothing was copied" >&2
+                "the backup destination keeps copies of another source (${previous:-?}), which the panel cannot tell are this instance's: nothing was copied" >&2
             exit "$EXIT_FOREIGN_SOURCE"
         fi
         printf '[incubacloud] REBIND %s %s\n' "${current:-?}" "${previous:-?}"

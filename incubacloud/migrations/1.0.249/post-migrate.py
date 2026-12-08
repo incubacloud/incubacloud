@@ -9,9 +9,12 @@ version the deploy's override sets ``cloud.instance.backup_hostname``,
 which nothing changes once written.
 
 Every instance that exists, archived ones included, is given the name the
-template renders for it today (``_template_backup_hostname``): the name of
-its running container and of its chain. Any other would be a changed
-source again. An instance whose name is already set is left as it is.
+template rendered for it at its last build (``_template_backup_hostname``,
+from the answers of ``applied_config_snapshot``; from its domains now when
+no snapshot keeps them): the name of its running container and of its
+chain. A domain saved since and not rebuilt did not rename the container.
+Any other would be a changed source again. An instance whose name is
+already set is left as it is.
 """
 import logging
 
@@ -21,7 +24,7 @@ _logger = logging.getLogger(__name__)
 
 
 def freeze_backup_hostnames(cr):
-    """Give each instance without one the backup host name it renders today.
+    """Give each instance without one the backup host name of its last build.
 
     :param cr: database cursor
     :return: how many instances were given one

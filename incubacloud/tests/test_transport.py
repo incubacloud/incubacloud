@@ -892,8 +892,9 @@ class TestBackupCreateGetCommands(BaseCase):
         ex._scripts_requested = False
         ex._script_overlay_cache = None
         # A production's copy asks the instance whether it may take its
-        # chain over (``_backup_source_is_own``), which needs a database.
-        ex._may_rebind = lambda: True
+        # chain over, and under which names (``_rebind_args``), which
+        # needs a database.
+        ex._rebind_args = lambda: ["1", "backup.myinst"]
         return ex
 
     def _live_dump(self, ex):
@@ -971,7 +972,7 @@ class TestBackupCreateGetCommands(BaseCase):
         # renamed container's chain over (``backup_create.sh``).
         argv = shlex.split(cmd)
         self.assertTrue(argv[1].endswith("/backup_create.sh"), argv[1])
-        self.assertEqual(argv[2:], ["run", "/home/myinst", "1"])
+        self.assertEqual(argv[2:], ["run", "/home/myinst", "1", "backup.myinst"])
 
     def test_production_payload_does_not_inject_filestore_flag(self):
         # Production runs duply (jobrunner) which controls shape.

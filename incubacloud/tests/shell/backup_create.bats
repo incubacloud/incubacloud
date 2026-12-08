@@ -57,7 +57,8 @@ teardown() {
 }
 
 @test "a changed source with the path its own is taken over once" {
-    FIRST_OUTPUT="$MISMATCH" FIRST_STATUS=1 run bash "$SCRIPT" run "$DIR" 1
+    FIRST_OUTPUT="$MISMATCH" FIRST_STATUS=1 run bash "$SCRIPT" run "$DIR" 1 \
+        backup.inst backup.old.example.com backup.new.example.com
     [ "$status" -eq 0 ]
     [ "$(wc -l < "$CALLS")" -eq 2 ]
     [[ "$output" == *"[incubacloud] REBIND backup.new.example.com backup.old.example.com"* ]]
@@ -67,7 +68,7 @@ teardown() {
 
 @test "a takeover that fails again ends with the retry's status" {
     FIRST_OUTPUT="$MISMATCH" FIRST_STATUS=1 RETRY_STATUS=1 \
-        run bash "$SCRIPT" run "$DIR" 1
+        run bash "$SCRIPT" run "$DIR" 1 backup.old.example.com
     [ "$status" -eq 1 ]
     [ "$(wc -l < "$CALLS")" -eq 2 ]
 }
@@ -79,6 +80,23 @@ teardown() {
     [[ "$output" == *"[incubacloud] FOREIGN backup.old.example.com"* ]]
     [[ "$output" == *"[incubacloud] ERROR: the backup destination keeps copies of another source (backup.old.example.com)"* ]]
     [[ "$output" != *"REBIND"* ]]
+}
+
+@test "a previous name the instance never had is refused as a shared path is" {
+    FIRST_OUTPUT="$MISMATCH" FIRST_STATUS=1 run bash "$SCRIPT" run "$DIR" 1 \
+        backup.inst backup.new.example.com 'backup.old.example.com x'
+    [ "$status" -eq 27 ]
+    [ "$(wc -l < "$CALLS")" -eq 1 ]
+    [[ "$output" == *"[incubacloud] FOREIGN backup.old.example.com"* ]]
+    [[ "$output" != *"REBIND"* ]]
+}
+
+@test "a takeover is refused when duplicity named no previous host" {
+    FIRST_OUTPUT="Fatal Error: Backup source host has changed." FIRST_STATUS=1 \
+        run bash "$SCRIPT" run "$DIR" 1 backup.inst
+    [ "$status" -eq 27 ]
+    [ "$(wc -l < "$CALLS")" -eq 1 ]
+    [[ "$output" == *"[incubacloud] FOREIGN ?"* ]]
 }
 
 @test "a missing instance directory fails loudly" {
