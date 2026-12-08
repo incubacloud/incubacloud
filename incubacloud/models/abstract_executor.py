@@ -224,10 +224,13 @@ def _looks_like_error(line):
 #     reached, a single "cap reached" system marker is emitted and the
 #     output is no longer written as it comes (the job continues running).
 #   * Past it, MAX_SYSTEM_PAST_CAP of the executor's own lines (``system``)
-#     are still written as they come, and the last LOG_TAIL_LINES lines of
-#     output are kept and written as the job ends (``_flush_log_tail``):
-#     the failure that ends a job is in its last lines, and was dropped
-#     with the rest (8-dec-2026). At most 400 more rows per job.
+#     are still written as they come, and the last LOG_TAIL_LINES of the
+#     rest are kept and written as the job ends, or parks once its steps
+#     are over (``_flush_log_tail``): the failure that ends a job is in its
+#     last lines, and was dropped with the rest (8-dec-2026). Past the cap
+#     a job writes its marker, MAX_SYSTEM_PAST_CAP rows as they come, and,
+#     each time the kept lines are written, a line that counts them and
+#     LOG_TAIL_LINES of them at most.
 MAX_LOG_LINE_LEN = 8192
 MAX_CHUNKS_PER_JOB = 20_000
 MAX_SYSTEM_PAST_CAP = 200
@@ -1138,8 +1141,8 @@ class AbstractExecutor(ABC):
         "_system_past_cap", "_output_past_cap",
     )
     # Past the job log's cap: how many of the executor's own lines were
-    # written, how many lines of output came, and the last of these, which
-    # the job's end writes (``_flush_log_tail``); None until the first.
+    # written, how many other lines came, and the last of these, which the
+    # job's end writes (``_flush_log_tail``); None until the first.
     _system_past_cap = 0
     _output_past_cap = 0
     _log_tail = None
@@ -1203,10 +1206,9 @@ class AbstractExecutor(ABC):
         # every time a chunk is written to ``cloud.job.log.chunk``;
         # when it reaches MAX_CHUNKS_PER_JOB we emit a single marker
         # and keep back the rest (``_entries_to_write``). Counters live
-        # for the lifetime of this
-        # executor instance — a retry creates a fresh executor so its
-        # counter restarts; that is acceptable and keeps the logic
-        # cheap (no per-flush COUNT(*) round-trip).
+        # for the lifetime of this executor instance — a retry creates a
+        # fresh executor so its counter restarts; that is acceptable and
+        # keeps the logic cheap (no per-flush COUNT(*) round-trip).
         self._chunks_persisted = 0
         self._cap_marker_emitted = False
         # Whether the chunks written since the last publish include a
@@ -1304,10 +1306,18 @@ class AbstractExecutor(ABC):
                 # watchers must settle on it even if the tail was empty.
                 self._flush_logs()
                 exc = main_task.exception()
-                if not isinstance(exc, JobParked):
+                if not isinstance(exc, (JobParked, JobCancelled)):
                     # The job ends here; one that parks goes on in a later
-                    # attempt, whose end writes its own tail.
-                    self._flush_log_tail()
+                    # attempt, whose end writes its own tail, and a stop
+                    # writes it below, after its hook. A failure here must
+                    # not hide the job's own.
+                    try:
+                        self._flush_log_tail()
+                    except Exception:  # noqa: BLE001 — logged, never fatal
+                        logger.warning(
+                            "[job %s] could not write the end of its log",
+                            self.job.id, exc_info=True,
+                        )
                 self._publish_bus()
                 if exc is not None:
                     raise exc
@@ -1419,7 +1429,7 @@ class AbstractExecutor(ABC):
                         raise self._park(len(commands), (
                             "This attempt's time is up: the job closes in"
                             " a few seconds."
-                        ))
+                        ), tail=True)
                     # A step that failed and stopped the run leaves the
                     # hooks nothing to fetch.
                     if not skipped and self._outcome_wants_fresh_attempt(
@@ -1429,7 +1439,7 @@ class AbstractExecutor(ABC):
                             "The result is fetched in a fresh attempt, with"
                             " all of its time: the job goes on in a few"
                             " seconds."
-                        ))
+                        ), tail=True)
                     # Before the cleanup below, so ``after_commands`` can
                     # still run a script.
                     await self._dispatch_outcome(
@@ -2476,9 +2486,10 @@ class AbstractExecutor(ABC):
         Under the job's cap (``MAX_CHUNKS_PER_JOB``) all of them; the line
         that reaches it comes after the cap's marker. Past it, the
         executor's own lines (``system``), up to ``MAX_SYSTEM_PAST_CAP``:
-        the failure that ends a job is one of them. The output is no longer
-        written as it comes: its last ``LOG_TAIL_LINES`` lines are kept for
-        the job's end (``_flush_log_tail``).
+        the failure that ends a job is one of them. The rest, the output
+        and the executor's lines past their own cap, is no longer written
+        as it comes: its last ``LOG_TAIL_LINES`` lines are kept for the
+        job's end (``_flush_log_tail``).
 
         :param list entries: ``(line, source)`` pairs, as buffered
         :return: the ``(line, source)`` pairs to write
@@ -2499,10 +2510,9 @@ class AbstractExecutor(ABC):
                     "system",
                 ))
                 self._cap_marker_emitted = True
-            if source == "system":
-                if self._system_past_cap < MAX_SYSTEM_PAST_CAP:
-                    self._system_past_cap += 1
-                    kept.append((line, source))
+            if source == "system" and self._system_past_cap < MAX_SYSTEM_PAST_CAP:
+                self._system_past_cap += 1
+                kept.append((line, source))
                 continue
             if self._log_tail is None:
                 self._log_tail = collections.deque(maxlen=LOG_TAIL_LINES)
@@ -2511,13 +2521,15 @@ class AbstractExecutor(ABC):
         return kept
 
     def _flush_log_tail(self):
-        """Write the last lines of output the job log's cap kept back.
+        """Write the last lines the job log's cap kept back.
 
-        Called as the job ends, not when an attempt parks: the next
+        Called as the job ends, and when an attempt parks once its steps
+        are over (``_park``), not when one parks during them: the next
         attempt goes on with the job, and its end writes its own tail.
-        First a line that says how many lines of output came past the cap,
-        then the last ``LOG_TAIL_LINES`` of them, in order. The lines are
-        written once: a second call writes only what came after the first.
+        First a line that says how many lines came past the cap and were
+        not written as they came, then the last ``LOG_TAIL_LINES`` of them,
+        in order. The lines are written once: a second call writes only
+        what came after the first.
 
         :returns: number of ``cloud.job.log.chunk`` rows created
         """
@@ -2530,8 +2542,8 @@ class AbstractExecutor(ABC):
                 {
                     'job_id': self.job.id,
                     'content': (
-                        f"⚠ {self._output_past_cap} lines of output came past"
-                        f" the log cap; the last {len(tail)} follow."
+                        f"⚠ {self._output_past_cap} lines came past the log"
+                        f" cap; the last {len(tail)} follow."
                     ),
                     'source': 'system',
                 },
@@ -2912,24 +2924,32 @@ class AbstractExecutor(ABC):
             kept[label] = {**data, "stdout": stdout}
         return kept
 
-    def _park(self, next_index, reason, seconds=PARK_GAP_SECONDS, vals=None):
+    def _park(
+        self, next_index, reason, seconds=PARK_GAP_SECONDS, vals=None,
+        tail=False,
+    ):
         """Leave the job to a later attempt; return the ``JobParked`` to raise.
 
         The lines read so far go first, with the offset of the step apart
-        they come from (``_flush_logs``). Then, in one durable transaction,
-        where the job is: the step it goes on from, the results so far,
-        the carried state, ``parked`` and when it connects again. Then the
-        job log says why, and its watchers hear of it. Nothing on the
-        server is touched: a step running there goes on, and the job's
-        staging stays for it.
+        they come from (``_flush_logs``), and, with *tail*, the last lines
+        the log's cap kept back (``_flush_log_tail``). Then, in one durable
+        transaction, where the job is: the step it goes on from, the
+        results so far, the carried state, ``parked`` and when it connects
+        again. Then the job log says why, and its watchers hear of it.
+        Nothing on the server is touched: a step running there goes on,
+        and the job's staging stays for it.
 
         :param int next_index: the step the next attempt starts at
         :param str reason: the job log's line
         :param int seconds: how long until the next attempt
         :param dict vals: more checkpoint values to write with the rest
+        :param bool tail: whether to write the kept-back lines: for a park
+            once the steps are over, whose next attempt reads no more of them
         :rtype: JobParked
         """
         self._flush_logs()
+        if tail:
+            self._flush_log_tail()
         if self._step_results is not None:
             # An attempt that parks before its steps keeps the row's.
             self._checkpoint_data["results"] = self._kept_results()

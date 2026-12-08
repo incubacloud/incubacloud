@@ -21,6 +21,7 @@ from ..models.abstract_executor import (
     MAX_CHUNKS_PER_JOB,
     MAX_SYSTEM_PAST_CAP,
     AbstractExecutor,
+    JobCancelled,
     JobParked,
 )
 
@@ -173,7 +174,7 @@ class TestTheLogCapKeepsTheEnd(_BusTestCase):
         self.assertEqual(list(ex._log_tail), [('output', 'stdout')])
 
     def test_the_executor_s_own_lines_have_a_cap_of_their_own(self):
-        """Past ``MAX_SYSTEM_PAST_CAP`` they are no longer written."""
+        """Past ``MAX_SYSTEM_PAST_CAP`` they wait with the output."""
         ex = self._executor()
         ex._cap_marker_emitted = True
         ex._system_past_cap = MAX_SYSTEM_PAST_CAP - 1
@@ -185,6 +186,23 @@ class TestTheLogCapKeepsTheEnd(_BusTestCase):
             ex._log_buffer = [('later', 'system')]
             self.assertEqual(ex._flush_logs(), 0)
         self.assertEqual(ex._system_past_cap, MAX_SYSTEM_PAST_CAP)
+        self.assertEqual(ex._output_past_cap, 2)
+
+    def test_a_failure_past_both_caps_is_written_at_the_end(self):
+        """The ``✗`` that comes once the executor's lines are capped too."""
+        ex = self._executor()
+        ex._cap_marker_emitted = True
+        ex._system_past_cap = MAX_SYSTEM_PAST_CAP
+        ex._log_buffer = [('output', 'stdout'), ('✗ RuntimeError: boom', 'system')]
+        rows, recording = self._recorded()
+        with recording:
+            self.assertEqual(ex._flush_logs(), 0)
+            self.assertEqual(ex._flush_log_tail(), 3)
+        self.assertEqual(rows, [
+            '⚠ 2 lines came past the log cap; the last 2 follow.',
+            'output',
+            '✗ RuntimeError: boom',
+        ])
 
     def test_the_last_lines_of_output_are_written_once_at_the_end(self):
         """A line that says how many came, then the last ones, in order."""
@@ -198,7 +216,7 @@ class TestTheLogCapKeepsTheEnd(_BusTestCase):
             self.assertEqual(ex._flush_log_tail(), LOG_TAIL_LINES + 1)
             self.assertEqual(ex._flush_log_tail(), 0)
         self.assertEqual(rows[0], (
-            f"⚠ {total} lines of output came past the log cap;"
+            f"⚠ {total} lines came past the log cap;"
             f" the last {LOG_TAIL_LINES} follow."
         ))
         self.assertEqual(rows[1:], [f'line-{i}' for i in range(5, total)])
@@ -235,6 +253,8 @@ class TestTheEndOfARunWritesTheTail(_BusTestCase):
 
         ex._async_entry = _entry
         with patch.object(
+            _TestExecutor, '_dispatch_cancel', autospec=True,
+        ), patch.object(
             _TestExecutor, '_flush_logs', autospec=True, return_value=0,
         ), patch.object(
             _TestExecutor, '_publish_bus', autospec=True,
@@ -255,6 +275,35 @@ class TestTheEndOfARunWritesTheTail(_BusTestCase):
 
     def test_a_run_that_parks_leaves_it_to_the_next_attempt(self):
         self.assertEqual(self._tail_calls(JobParked('parked')), 0)
+
+    def test_a_run_that_stops_itself_writes_it_once(self):
+        """After the stop's hook, not before it as well."""
+        self.assertEqual(self._tail_calls(JobCancelled('stopped')), 1)
+
+    def test_a_tail_that_fails_leaves_the_job_s_own_failure(self):
+        """The run raises what ended the job, not the tail's error."""
+        ex = object.__new__(_TestExecutor)
+        ex.job = self.job
+        ex._log_buffer = []
+        ex.sleep_interval = 0
+        ex._loop = None
+
+        async def _entry():
+            """Fail as the job would."""
+            raise RuntimeError('boom')
+
+        ex._async_entry = _entry
+        with patch.object(
+            _TestExecutor, '_flush_logs', autospec=True, return_value=0,
+        ), patch.object(
+            _TestExecutor, '_publish_bus', autospec=True,
+        ), patch.object(
+            _TestExecutor, '_check_cancel', autospec=True,
+        ), patch.object(
+            _TestExecutor, '_flush_log_tail', autospec=True,
+            side_effect=OSError('database gone'),
+        ), self.assertRaisesRegex(RuntimeError, 'boom'):
+            ex.run()
 
 
 class TestSilentTicksDoNotPublish(_BusTestCase):
