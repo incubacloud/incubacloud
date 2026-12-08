@@ -3,39 +3,67 @@
 from odoo import api, models
 from odoo.exceptions import UserError
 
-from ..protocol.tool_spec import ToolSpec, boolean, obj, record_id, string
+from ..protocol.tool_spec import ToolSpec, boolean, integer, obj, record_id, string
 from .mcp_catalog import tool_policies
 from .mcp_tools_settings import normalized_setting
 
 _MANAGER = "group_cloud_manager"
 
 _HOST = record_id("The server.")
+#: The fields a new server cannot be created without.
+_HOST_REQUIRED = ("name", "ip_address", "user", "wildcard_domain")
 _HOST_VALS = {
-    "type": "object",
-    "additionalProperties": True,
-    "description": "Server fields as the panel's form sends them. Passwords and keys "
-    "are refused: the user sets the server's SSH credentials in the panel.",
+    **obj(
+        {
+            "name": string("The server's name."),
+            "ip_address": string("The address the panel reaches it by SSH at."),
+            "user": string("The SSH user the panel logs in as."),
+            "port": integer("The SSH port; 22 by default.", minimum=1, maximum=65535),
+            "wildcard_domain": string(
+                "The domain its instances are served under, as *.example.com."
+            ),
+            "login_type": string(
+                "How the panel logs in; ssh_key by default, with a key the "
+                "panel generates.",
+                enum=("ssh_key", "password"),
+            ),
+        },
+        additional=True,
+    ),
+    "description": "Server fields as the panel's form sends them; a new server "
+    "needs name, ip_address, user and wildcard_domain. Passwords and keys are "
+    "refused: the panel generates a new server's SSH key, and the user sets "
+    "other credentials in the panel.",
 }
 
 TOOLS = (
     ToolSpec(
         "manage_host",
-        "Create a server (vals), change one (host_id and vals), or set up its egress "
-        "whitelist (host_id and setup_whitelist=true). The proxies it trusts for "
-        "client addresses (trusted_proxy_ranges) change, and its security logs "
-        "stop (security_logs_enabled false), only with the user's approval.",
+        "Create a server (vals), change one (host_id and vals), give a key "
+        "server without a key one (host_id and generate_key=true), or set up "
+        "its egress whitelist (host_id and setup_whitelist=true). A new key "
+        "server gets an SSH key the panel generates: the answer gives its "
+        "public half (ssh_public_key) and the next steps. The proxies it "
+        "trusts for client addresses (trusted_proxy_ranges) change, and its "
+        "security logs stop (security_logs_enabled false), only with the "
+        "user's approval.",
         _MANAGER,
         obj(
             {
                 "host_id": _HOST,
                 "vals": _HOST_VALS,
+                "generate_key": boolean(
+                    "Generate the SSH key of a key server that has none; a "
+                    "key in use is changed in the panel."
+                ),
                 "setup_whitelist": boolean("Set up the server's whitelist."),
             }
         ),
         handler="_tool_manage_host",
         confirm="conditional",
         requires=(
-            "for a server's SSH credentials, the user in the panel; for "
+            "to create, name, ip_address, user and wildcard_domain; for a "
+            "server's password or its own key, the user in the panel; for "
             "setup_whitelist, a server already set up."
         ),
     ),
@@ -136,7 +164,7 @@ class McpToolsManager(models.AbstractModel):
 
     @api.model
     def _tool_manage_host(self, args):
-        """Create, change or set up the whitelist of a server."""
+        """Create, change, give a key to or set up the whitelist of a server."""
         host_id = args.get("host_id")
         if args.get("setup_whitelist"):
             if not host_id:
@@ -144,13 +172,72 @@ class McpToolsManager(models.AbstractModel):
             return self._with_job_state(
                 self._route("/cloud/setup_whitelist", host_id=host_id)
             )
+        if args.get("generate_key"):
+            if not host_id or args.get("vals"):
+                raise UserError(
+                    self.env._("Give the server (host_id) alone with generate_key.")
+                )
+            host = self.env["cloud.host"].browse(host_id)
+            return self._host_key_answer(host, host._generate_missing_ssh_key())
         if not args.get("vals"):
             raise UserError(self.env._("Give the server's fields (vals)."))
         route = "/cloud/save_host" if host_id else "/cloud/create_host"
         self._only_host_fields(route, args["vals"])
         if host_id:
             return self._route(route, host_id=host_id, vals=args["vals"])
-        return self._route(route, vals=args["vals"])
+        return self._create_host(args["vals"])
+
+    @api.model
+    def _create_host(self, vals):
+        """Create a server from *vals*, with the SSH key the panel generates.
+
+        The fields it cannot be created without are asked for by name
+        before anything is written. A key server gets a key as from the
+        new-host form: sealed into a copy of *vals* as ``generated_key``,
+        so that neither the answer nor the audit of the call holds it.
+
+        :param dict vals: the server's fields, already checked by
+            :meth:`_only_host_fields`
+        :return: the route's answer, with ``ssh_public_key`` and ``next``
+            for a key server
+        :rtype: dict
+        :raises UserError: naming the fields that are missing
+        """
+        missing = [field for field in _HOST_REQUIRED if not vals.get(field)]
+        if missing:
+            raise UserError(
+                self.env._(
+                    "Missing server field(s): %(fields)s.", fields=", ".join(missing)
+                )
+            )
+        if vals.get("login_type", "ssh_key") != "ssh_key":
+            return self._route("/cloud/create_host", vals=vals)
+        pair = self.env["cloud.host"]._generate_ssh_key()
+        result = self._route(
+            "/cloud/create_host", vals={**vals, "generated_key": pair["sealed_key"]}
+        )
+        host = self.env["cloud.host"].browse(result["id"])
+        return {**result, **self._host_key_answer(host, pair["public_key"])}
+
+    @api.model
+    def _host_key_answer(self, host, public_key):
+        """Return the answer of a server given a key: the key and what follows.
+
+        :param host: the ``cloud.host``
+        :param str public_key: the OpenSSH public line of its key
+        :rtype: dict
+        """
+        return {
+            "ok": True,
+            "id": host.id,
+            "name": host.name,
+            "ssh_public_key": public_key,
+            "next": self.env._(
+                "Add ssh_public_key to ~/.ssh/authorized_keys of the server's "
+                "user, then trust its SSH key (trust_host_key) and run its "
+                "full setup (run_host_action full_setup)."
+            ),
+        }
 
     @api.model
     def _only_host_fields(self, route, vals):

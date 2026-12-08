@@ -195,6 +195,18 @@ msgstr ""
 "panel."
 
 #. module: incubacloud_mcp
+#. odoo-python
+#: code:addons/incubacloud_mcp/models/mcp_tools_manager.py:0
+msgid ""
+"Add ssh_public_key to ~/.ssh/authorized_keys of the server's user, then "
+"trust its SSH key (trust_host_key) and run its full setup (run_host_action "
+"full_setup)."
+msgstr ""
+"Añada ssh_public_key a ~/.ssh/authorized_keys del usuario del servidor; "
+"después confíe en su clave SSH (trust_host_key) y ejecute su configuración "
+"completa (run_host_action full_setup)."
+
+#. module: incubacloud_mcp
 #. odoo-javascript
 #: code:addons/incubacloud_mcp/static/src/connect_agent/connect_agent.xml:0
 msgid "Add this to ~/.codex/config.toml:"
@@ -639,6 +651,18 @@ msgid ""
 msgstr ""
 "Borrar la instancia archivada %(name)s. No tiene copia de seguridad, así que "
 "solo se elimina su ficha. No se puede deshacer."
+
+#. module: incubacloud_mcp
+#. odoo-python
+#: code:addons/incubacloud_mcp/models/mcp_tools_manager.py:0
+msgid "Give the server (host_id) alone with generate_key."
+msgstr "Indique solo el servidor (host_id) con generate_key."
+
+#. module: incubacloud_mcp
+#. odoo-python
+#: code:addons/incubacloud_mcp/models/mcp_tools_manager.py:0
+msgid "Missing server field(s): %(fields)s."
+msgstr "Faltan campos del servidor: %(fields)s."
 
 #. module: incubacloud_mcp
 #. odoo-python
@@ -1681,6 +1705,12 @@ msgstr "No se ha podido leer la instancia."
 #: code:addons/incubacloud_mcp/models/mcp_tools_guarded.py:0
 msgid "The instance has no active internal user with id %(id)s."
 msgstr "La instancia no tiene ningún usuario interno activo con id %(id)s."
+
+#. module: incubacloud_mcp
+#. odoo-python
+#: code:addons/incubacloud_mcp/models/mcp_server.py:0
+msgid "The operation cannot be completed: %s"
+msgstr "No se puede completar la operación: %s"
 
 #. module: incubacloud_mcp
 #. odoo-python

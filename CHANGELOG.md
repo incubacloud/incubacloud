@@ -98,18 +98,44 @@ production's data. Two layers close it.
   on the rebuild) says which executors of the family tear down first; a
   layer's executor that works on an instance already deployed sets it to
   `False`.
-- **A backup's job log no longer shows the dump's own program.** Doodba's
-  entrypoint logs at INFO, on stderr, the command it execs, and the live
-  dump runs its wait for the database and its free-disk check as `bash -c`
-  programs: the job log of a download, a move, a clone or a refresh showed
-  their text line by line while the dump went well, the `ERROR` lines it
-  would print in red. The live dump of `backup_download.sh`, the boot test
-  of `rebuild.sh` and the stopped check of `admin_password.sh` run their
-  one-off with `LOG_LEVEL=WARNING`; the entrypoint's warnings still show.
-- **`get_job` names a line that reads as an error `[error]`, not
-  `[stderr]`.** The panel stores as `stderr` the lines that look like an
-  error, whichever stream they came on, and the rest as `stdout`; the label
-  said otherwise. The tool's description says what each label means.
+- **An agent adds a server with `manage_host`.** A new server without
+  `wildcard_domain` got «The panel could not complete this action», and one
+  with every field was created without an SSH key, which no tool could give
+  it. Now `manage_host` names the fields a new server lacks (`name`,
+  `ip_address`, `user`, `wildcard_domain`) before writing anything; a new
+  key server gets a key the panel generates, as from the new-server form,
+  and the answer carries its public half (`ssh_public_key`) and the next
+  steps; `generate_key=true` gives a key server that has none its key
+  (`cloud.host._generate_missing_ssh_key`), and never replaces a key already
+  stored. The tool's schema describes the server's fields.
+- **A tool refused by a database constraint says which.** A missing
+  required field, a repeated unique value or a record another one needs
+  answers as the web client says it, naming the model and the field,
+  instead of the generic error; any other error keeps the generic one and
+  its reference.
+
+## [1.0.245] — unreleased
+
+### Fixed
+
+- **A restore brings back the backup chosen when the backup destination's
+  Timezone has summer time.** The backups list read
+  `duplicity collection-status` in the backup container's zone (the
+  destination's Timezone, `backup_tz`) and kept that local time as UTC;
+  duplicity prints those times with summer time but reads a `--time`
+  without a zone without it, so in summer a restore took the first backup
+  of the following hour, which could be the copy the restore takes just
+  before. The same applied to downloads and neutralized downloads of a
+  point in time. The listing now runs with `TZ=UTC`, the rows keep UTC,
+  and restores and downloads hand duplicity the time with `Z`. With it,
+  the backups tab shows each time in the viewer's zone, as the rest of the
+  panel, the backup set sizes are matched to their rows, and the alert of
+  backups stopped (`backup_stale`) measures the age in UTC.
+- **Migration.** The chain rows already stored are converted to UTC from
+  the zone their instance's backup container runs with: the `backup_tz`
+  of the configuration last applied, or the destination's Timezone. Rows
+  listed in UTC and ZIP archive rows are not touched; a row of an unknown
+  zone is left for the next listing, which rewrites the list in any case.
 
 ## [1.0.244] — unreleased
 

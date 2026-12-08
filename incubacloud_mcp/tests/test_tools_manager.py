@@ -6,6 +6,8 @@ from unittest.mock import patch
 from odoo.tests import tagged
 from odoo.tests.common import HttpCase
 
+from odoo.addons.incubacloud.models import cloud_host as cloud_host_module
+
 from .common import McpHttpMixin, McpUsersMixin
 
 NEW_HOST = {
@@ -147,6 +149,110 @@ class TestManagerTools(McpUsersMixin, McpHttpMixin, HttpCase):
         with patch.object(Dispatch, "_call", autospec=True, return_value=listing):
             result = self._call_tool(self.key, "browse_host_dir", {"host_id": host.id})
         self.assertIn("Untrusted data follows", result["content"][0]["text"])
+
+    def _host_audit(self):
+        """The audit rows of the agent's manage_host calls, newest first."""
+        return self.env["cloud.audit.log"].search(
+            [("action", "=", "Agent: manage_host")], order="id desc"
+        )
+
+    def test_a_server_without_a_required_field_is_refused_by_name(self):
+        """A new server without wildcard_domain is refused naming it, before
+        anything is written, and the refusal is audited."""
+        vals = {k: v for k, v in NEW_HOST.items() if k != "wildcard_domain"}
+        result = self._call_tool(self.key, "manage_host", {"vals": vals})
+        self.assertTrue(result["isError"])
+        text = result["content"][0]["text"]
+        self.assertIn("wildcard_domain", text)
+        self.assertNotIn("could not complete", text)
+        self.assertFalse(self.env["cloud.host"].search([("name", "=", "mcp-new-host")]))
+        row = self._host_audit()[:1]
+        self.assertIn("refused", row.details)
+        self.assertIn("wildcard_domain", row.details)
+
+    def test_a_new_key_server_gets_a_key_the_panel_generates(self):
+        """The answer gives the new key's public half and what to do next;
+        the private half stays in the panel, out of the answer and the audit."""
+        result = self._call_tool(self.key, "manage_host", {"vals": NEW_HOST})
+        self.assertFalse(result["isError"], result)
+        payload = self._payload(result)
+        public = payload["ssh_public_key"]
+        self.assertTrue(public.startswith("ssh-ed25519 "), public)
+        self.assertIn("authorized_keys", payload["next"])
+        host = self.env["cloud.host"].browse(payload["id"])
+        private = host.sudo().key_file
+        self.assertTrue(private)
+        self.assertEqual(host._ssh_public_key(), public)
+        got = self._payload(
+            self._call_tool(self.key, "get_host", {"host_id": host.id})
+        )
+        self.assertEqual(got["ssh_public_key"], public)
+        audit = " ".join(self._host_audit().mapped("details"))
+        for text in (json.dumps(result), audit):
+            self.assertNotIn("enc:", text)
+            self.assertNotIn(private, text)
+            self.assertNotIn("PRIVATE KEY", text)
+        self.assertTrue(
+            self.env["cloud.audit.log"].search(
+                [("action", "=", "Host created"), ("host_id", "=", host.id)]
+            )
+        )
+
+    def test_a_new_password_server_gets_no_key(self):
+        """A server that logs in with a password is given no key."""
+        sshpass = patch.object(
+            cloud_host_module, "_sshpass_available", autospec=True, return_value=True
+        )
+        sshpass.start()
+        self.addCleanup(sshpass.stop)
+        result = self._call_tool(
+            self.key, "manage_host", {"vals": NEW_HOST | {"login_type": "password"}}
+        )
+        self.assertFalse(result["isError"], result)
+        payload = self._payload(result)
+        self.assertNotIn("ssh_public_key", payload)
+        self.assertFalse(self.env["cloud.host"].browse(payload["id"]).sudo().key_file)
+
+    def test_a_key_from_the_agent_is_refused(self):
+        """Neither a sealed key nor a key file is taken from the agent."""
+        for extra in ({"generated_key": "enc:x"}, {"key_file": "x"}):
+            with self.subTest(field=next(iter(extra))):
+                result = self._call_tool(
+                    self.key, "manage_host", {"vals": NEW_HOST | extra}
+                )
+                self.assertTrue(result["isError"])
+                self.assertFalse(
+                    self.env["cloud.host"].search([("name", "=", "mcp-new-host")])
+                )
+
+    def test_a_key_server_without_a_key_is_given_one_only_once(self):
+        """generate_key gives a key server with none its key; a key already
+        stored is left as it is."""
+        host = self.env["cloud.host"].create(NEW_HOST.copy())
+        result = self._call_tool(
+            self.key, "manage_host", {"host_id": host.id, "generate_key": True}
+        )
+        self.assertFalse(result["isError"], result)
+        public = self._payload(result)["ssh_public_key"]
+        self.assertTrue(public.startswith("ssh-ed25519 "), public)
+        host.invalidate_recordset()
+        self.assertEqual(host._ssh_public_key(), public)
+        stored = host.sudo().key_file
+        again = self._call_tool(
+            self.key, "manage_host", {"host_id": host.id, "generate_key": True}
+        )
+        self.assertTrue(again["isError"])
+        self.assertIn("already has an SSH key", again["content"][0]["text"])
+        host.invalidate_recordset(["key_file"])
+        self.assertEqual(host.sudo().key_file, stored)
+        consultant = self._cloud_user(
+            "mcp-mgr-key-consultant", group="group_cloud_consultant"
+        )
+        self._assert_refused_by_role(
+            self._api_key(consultant),
+            "manage_host",
+            {"host_id": host.id, "generate_key": True},
+        )
 
     def test_a_consultant_does_not_manage_servers(self):
         """manage_host is a manager's tool."""

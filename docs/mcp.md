@@ -167,6 +167,21 @@ and an agent that reads "ok" tells its user the work is done. So:
   `update_notification_preferences` answer `changed`, the fields given whose
   value is now another, and `message` when none is; a project the user
   cannot see, asked to be muted, comes back under `not_muted`.
+- A call a database constraint refuses (a required field missing, a value
+  that must be unique, a record another one needs) answers as the web client
+  says it, naming the model and the field; any other unexpected error gives
+  the generic message and its `ref`.
+
+**Adding a server.** `manage_host` with `vals` creates one; it needs `name`,
+`ip_address`, `user` and `wildcard_domain`, and names those missing before
+writing anything. A key server (`login_type` `ssh_key`, the default) gets an
+SSH key the panel generates, as the new-server form gives it: the private half
+never leaves the panel, and the answer carries the public half
+(`ssh_public_key`) and the next steps — add it to the user's
+`~/.ssh/authorized_keys` on the server, then `trust_host_key` and
+`run_host_action` `full_setup`. `generate_key=true` with `host_id` gives a key
+server created without a key its key; a key already stored is changed in the
+panel only, since the server must have the new one before the panel uses it.
 
 `get_job` reads a clean view of the job's log, the same for every kind of
 job; the panel's log stays as it came. Terminal escape codes are taken out,
