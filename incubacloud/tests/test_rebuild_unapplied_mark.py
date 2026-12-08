@@ -249,7 +249,6 @@ class TestRestoresRefuseOverAMark(_MarkCase):
         executor = self._executor("restore_instance", payload, inst=inst)
         source_host = MagicMock(spec=SSHTransport)
         take_the_tar(source_host)
-        source_host.download_file = AsyncMock()
 
         @asynccontextmanager
         async def get_transport(_host):
@@ -260,6 +259,9 @@ class TestRestoresRefuseOverAMark(_MarkCase):
         patches = {
             "regular": patch.object(cls, "_check_regular_file", autospec=True),
             "room": patch.object(cls, "_check_room", autospec=True),
+            # The relay from another host has tests of its own
+            # (``test_host_handoff``): here only what follows it counts.
+            "relay": patch.object(cls, "_relay_from_host", autospec=True),
             "disks": patch.object(cls, "_disks", autospec=True),
             "link": patch.object(cls, "_checked_link", autospec=True),
             "curl": patch.object(

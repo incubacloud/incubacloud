@@ -3826,8 +3826,9 @@ class CloudInstance(models.Model):
             source = "live"
 
         # Hosts are per step: production and staging may live on
-        # different machines. The archive travels through the control
-        # plane as an ir.attachment, so cross-host is free.
+        # different machines. On another one the restore relays the
+        # archive from production's host through the panel's memory
+        # (``_relay_from_host``).
         job_ids = self.env["cloud.job"].enqueue_chain(
             [
                 {
@@ -4115,7 +4116,7 @@ class CloudInstance(models.Model):
         is stopped on the source, so ``db`` stays up for the
         fingerprint and a live dump (``time='live'``): a database nothing
         writes to any more, dumped with its filestore by a one-off
-        container and handed over through the panel's disk to the
+        container and relayed through the panel's memory to the
         restore. It needs neither the instance's ``backup`` container
         nor a bucket. The move used to take a duplicity snapshot through
         that container first, and an instance without one (a module may
