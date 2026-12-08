@@ -31,6 +31,10 @@ Each instance's backups are made on its host, by a backup container that runs
 the backups and measure their size, so the endpoint must be reachable **from
 the hosts and from the panel**.
 
+The backup container keeps the name it was given at the instance's first
+build: duplicity records it in every backup, and a new domain, server or name
+does not change it, so the backups go on in the same chain.
+
 ### Create one
 
 1. Create the bucket at your provider: the panel does not create it.

@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# Take a production instance's copy with its backup container's job runner.
+#
+# Usage:
+#   backup_create.sh run <dir> <rebind>
+#
+# Runs the container's daily job runner, as its cron does. duplicity
+# records the container's host name in every copy and refuses to go on
+# with a chain written under another ("Backup source host has changed"):
+# the template named the container after the instance's first domain, so a
+# new main domain broke the chain of an SFTP destination (job 300,
+# 8-dec-2026). When that is the failure:
+#
+#   <rebind> 1  the panel knows the copies under the path are this
+#               instance's alone. The script writes
+#               "[incubacloud] REBIND <current> <previous>" and runs the job
+#               runner once more with --allow-source-mismatch, which the
+#               runner passes on to every duplicity call through
+#               OPTIONS_EXTRA. The chain goes on under the current name.
+#   <rebind> 0  another instance may hold the path: nothing is run again,
+#               an error line names the previous source and the script
+#               exits EXIT_FOREIGN_SOURCE.
+#
+# Never a new chain: one would leave the copies before it out of every
+# restore. Any other failure exits with the runner's status, its output as
+# it was.
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=lib/common.sh
+source "$(dirname "$0")/lib/common.sh"
+
+ic_require_args 3 "$#" "backup_create.sh run <dir> <rebind>"
+
+op="$1"
+dir="$(ic_expand_home "$2")"
+shift 2
+
+#: The exit of a copy refused because the destination holds copies of
+#: another source that the panel cannot tell are this instance's
+#: (``BackupCreateExecutor._EXIT_FOREIGN_SOURCE``).
+EXIT_FOREIGN_SOURCE=27
+
+#: What duplicity writes when the chain was written under another name.
+SOURCE_CHANGED="Backup source host has changed"
+
+[ -d "$dir" ] || ic_die "instance directory not found: $dir"
+cd "$dir"
+
+# Print the value of the last line of file $1 that starts with $2.
+last_value() {
+    sed -n "s/^[[:space:]]*$2[[:space:]]*//p" "$1" | tail -n 1
+}
+
+case "$op" in
+    run)
+        rebind="$1"
+        out="$(mktemp)"
+        trap 'rm -f "$out"' EXIT
+        status=0
+        docker compose exec -T backup /etc/periodic/daily/jobrunner \
+            </dev/null 2>&1 | tee "$out" || status=$?
+        [ "$status" -eq 0 ] && exit 0
+        grep -q "$SOURCE_CHANGED" "$out" || exit "$status"
+        current="$(last_value "$out" "Current hostname:")"
+        previous="$(last_value "$out" "Previous hostname:")"
+        if [ "$rebind" != 1 ]; then
+            printf '[incubacloud] FOREIGN %s\n' "${previous:-?}"
+            printf '[incubacloud] ERROR: %s\n' \
+                "the backup destination keeps copies of another source (${previous:-?}), and another instance may use the same path: nothing was copied" >&2
+            exit "$EXIT_FOREIGN_SOURCE"
+        fi
+        printf '[incubacloud] REBIND %s %s\n' "${current:-?}" "${previous:-?}"
+        # The container's variable, expanded there: single quotes.
+        # shellcheck disable=SC2016
+        docker compose exec -T backup sh -c \
+            'OPTIONS_EXTRA="$OPTIONS_EXTRA --allow-source-mismatch" exec /etc/periodic/daily/jobrunner' \
+            </dev/null
+        ;;
+    *)
+        ic_die "unknown operation: $op"
+        ;;
+esac

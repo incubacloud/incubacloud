@@ -1,6 +1,7 @@
 from odoo import _
 
 from ._admin_password import LABEL_ADMIN_PASSWORD, AdminPasswordMixin
+from .backup_create_executor import failed_backup_note
 from .abstract_executor import (
     COMPOSE_OP_EXIT_UNCHECKED,
     AbstractSSHExecutor,
@@ -172,6 +173,19 @@ class BackupRestoreExecutor(AdminPasswordMixin, AbstractSSHExecutor):
         await self._fail_cut_off_run(exc)
         if self._step_results is None and not isinstance(exc, UnappliedRebuild):
             self._say_restore_not_started()
+
+    def on_never_run(self):
+        """Say, when the backup taken first failed, why nothing was restored.
+
+        The chain's ``backup_create`` failed (a changed source, a full
+        destination): the line names it, gives its error and says the
+        data is as it was (``failed_backup_note``).
+        """
+        note = failed_backup_note(self.job)
+        if note:
+            self.env["cloud.job.log.chunk"].sudo().create({
+                "job_id": self.job.id, "content": note, "source": "system",
+            })
 
     def _say_restore_not_started(self):
         """Say in the job log that the restore never began.

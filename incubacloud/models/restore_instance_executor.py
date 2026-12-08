@@ -27,6 +27,7 @@ from ..restore_space import (
 from ..restore_staging import is_staged_upload
 from ._concurrency import is_concurrency_error
 from ._odoo_versions import headless_flag, script_env
+from .backup_create_executor import failed_backup_note
 from .abstract_executor import (
     COMPOSE_OP_EXIT_UNCHECKED,
     STAGING_JOB_DIR_PREFIX,
@@ -583,8 +584,14 @@ class RestoreInstanceExecutor(
 
     def on_never_run(self):
         """A restore its chain left behind takes its handoff with it, as
-        one cancelled in the queue does (``on_cancelled_queued``)."""
+        one cancelled in the queue does (``on_cancelled_queued``), and says
+        why when the backup taken first failed (``failed_backup_note``)."""
         self.on_cancelled_queued()
+        note = failed_backup_note(self.job)
+        if note:
+            self.env["cloud.job.log.chunk"].sudo().create({
+                "job_id": self.job.id, "content": note, "source": "system",
+            })
 
     def _handoff_to_discard(self):
         """Return the download whose handoff this restore leaves behind.

@@ -40,6 +40,13 @@ class RoomRefusalMixin:
     #: The last error line each step wrote, by label (``_keep_error``).
     _said_of = None
 
+    #: What duplicity writes before the cause of the failure it stops on.
+    _FATAL_MARK = "Fatal Error: "
+
+    #: The cause in the last such line each step wrote, by label
+    #: (``_keep_error``).
+    _fatal_of = None
+
     async def on_stdout(self, line):
         """Log *line*, and keep it if it is an error of the running step.
 
@@ -60,15 +67,21 @@ class RoomRefusalMixin:
     def _keep_error(self, line):
         """Keep *line* as the last error of the running step, if it is one.
 
+        An error line of the scripts, and apart duplicity's ``Fatal Error:``
+        line, whose cause the job's error then gives (``_room_error``).
+
         :param str line: a line the step wrote
         """
         text = (line or "").strip()
+        step = getattr(self, "_running_step", None)
         if text.startswith(self._ERROR_MARK) and text[len(self._ERROR_MARK):]:
             if self._said_of is None:
                 self._said_of = {}
-            self._said_of[getattr(self, "_running_step", None)] = (
-                text[len(self._ERROR_MARK):]
-            )
+            self._said_of[step] = text[len(self._ERROR_MARK):]
+        elif text.startswith(self._FATAL_MARK) and text[len(self._FATAL_MARK):]:
+            if self._fatal_of is None:
+                self._fatal_of = {}
+            self._fatal_of[step] = text[len(self._FATAL_MARK):].strip()
 
     def _room_error(self, label, status):
         """Return the error of step *label*, which exited with *status*.
@@ -80,6 +93,11 @@ class RoomRefusalMixin:
         said = (self._said_of or {}).get(label)
         if status == self._EXIT_NO_ROOM and said:
             return said
+        # duplicity's own cause (``Backup source host has changed.``)
+        # rather than the status of the job runner that ran it.
+        fatal = (self._fatal_of or {}).get(label)
+        if fatal:
+            return f"'{label}' failed: {fatal}"
         return f"'{label}' exited with status {status}"
 
 

@@ -21,6 +21,10 @@ from odoo import _, http
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.http import request
 
+from ...models._backup_hostname import (
+    BACKUP_HOSTNAME_RE,
+    template_backup_hostname,
+)
 from ...models._repo_requirements import (
     canonical_repo_url,
     resolve_repo_ref,
@@ -1259,6 +1263,16 @@ class OpsMixin:
                         "backup_smtp_report_success",
                         True,
                     ),
+                    # The name the template gave its backup container,
+                    # which its copies carry: the panel keeps it.
+                    "backup_hostname": template_backup_hostname(
+                        [
+                            d for d in data.get("domains_prod") or []
+                            if isinstance(d, dict)
+                            and isinstance(d.get("hosts") or [], list)
+                        ],
+                        str(data.get("project_name") or ""),
+                    ),
                 }
 
         # Parse .env files for secrets
@@ -1480,6 +1494,8 @@ class OpsMixin:
                     inst_vals[k] = copier[k]
             if copier.get("smtp_relay_port"):
                 inst_vals["smtp_relay_port"] = int(copier["smtp_relay_port"])
+            if BACKUP_HOSTNAME_RE.fullmatch(copier.get("backup_hostname") or ""):
+                inst_vals["backup_hostname"] = copier["backup_hostname"]
             if hostnames:
                 inst_vals["domain_ids"] = [
                     (
