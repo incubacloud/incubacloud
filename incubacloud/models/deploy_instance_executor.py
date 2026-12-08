@@ -48,6 +48,7 @@ from ._repo_requirements import (
     create_pip_conflict_alert,
     detect_addon_conflicts,
     detect_pip_conflicts,
+    fetch_repo_addon_dirs,
     fetch_repo_addons,
     fetch_requirements_txt_with_client,
     GitSource,
@@ -1567,6 +1568,9 @@ class DeployInstanceExecutor(
         that omits the excluded modules.  This avoids the
         ``AddonsConfigError: Addon X defined in several repos`` error that
         doodba raises when the same module name appears in two repos.
+
+        A line with module subfolders (``addons_paths``) is written by
+        :meth:`_addons_yaml_keys_of`, a key per folder; any other as before.
         """
         inst = self._inst()
         data = {}
@@ -1574,6 +1578,10 @@ class DeployInstanceExecutor(
         for repo in inst.repo_ids:
             alias = _repo_alias(repo.url)
             if not alias:
+                continue
+
+            if repo.addons_paths:
+                data.update(await self._addons_yaml_keys_of(repo, alias))
                 continue
 
             addons_str = (repo.addons or "").strip()
@@ -1616,6 +1624,60 @@ class DeployInstanceExecutor(
             if data
             else ""
         )
+
+    async def _addons_yaml_keys_of(self, repo, alias):
+        """Return the ``addons.yaml`` keys of a line with module subfolders.
+
+        ``alias`` for the root and ``alias/<path>`` for each subfolder of
+        ``addons_paths``, each by the rule of a line: its list, its list
+        less its excludes, or, for all modules less some, the modules the
+        repository holds in that folder. The repository is read once, by
+        folder (:func:`fetch_repo_addon_dirs`), so the root's modules are
+        its own and not those of its subfolders. A read that fails leaves
+        ``["*"]`` where it was needed, as a line without subfolders does;
+        a subfolder the read finds without modules is said in the job's
+        log, and the deploy goes on.
+
+        :param repo: the ``cloud.instance.repo`` line
+        :param str alias: its alias
+        :return: ``{key: [modules]}``, the root first
+        :rtype: dict
+        """
+        dirs = await asyncio.to_thread(
+            fetch_repo_addon_dirs,
+            self.job.env,
+            repo.url,
+            repo.branch or "main",
+        )
+        keys = {}
+        entries = [("", repo.addons or "", repo.excludes or "")] + [
+            (entry["path"], entry.get("addons") or "", entry.get("excludes") or "")
+            for entry in repo.addons_paths
+        ]
+        for folder, addons, excludes in entries:
+            key = f"{alias}/{folder}" if folder else alias
+            addons_str, excludes_str = addons.strip(), excludes.strip()
+            if folder and dirs is not None and not dirs.get(folder):
+                self._sys(
+                    f"⚠ {repo.url}@{repo.branch or 'main'}: the subfolder "
+                    f"{folder} holds no modules; nothing is loaded from it."
+                )
+            if not excludes_str:
+                keys[key] = _parse_repo_addons(addons_str)
+            elif addons_str:
+                keys[key] = _apply_excludes(
+                    _parse_repo_addons(addons_str), excludes_str,
+                )
+            elif dirs is None:
+                _logger.warning(
+                    "Could not fetch module list for %s — "
+                    "excludes ignored, using all modules (*)",
+                    repo.url,
+                )
+                keys[key] = ["*"]
+            else:
+                keys[key] = _apply_excludes(dirs.get(folder, []), excludes_str)
+        return keys
 
     def _prod_services(self):
         """Return the services present in a production compose file.

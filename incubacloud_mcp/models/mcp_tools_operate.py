@@ -75,6 +75,29 @@ _REPO = obj(
         "branch": string("The branch; main when empty."),
         "addons": string("The modules to use, comma-separated; empty for all."),
         "excludes": string("The modules to leave out, comma-separated."),
+        "addons_paths": nullable(
+            array(
+                "Folders of the repository that hold modules besides its "
+                "root (addons_external, vendor/oca), each with its own "
+                "modules and excludes; null or [] for none. Omitted on an "
+                "update, the row keeps its subfolders.",
+                obj(
+                    {
+                        "path": string(
+                            "The folder, relative to the repository's root.",
+                            max_length=200,
+                        ),
+                        "addons": string(
+                            "Its modules to use, comma-separated; empty for all."
+                        ),
+                        "excludes": string(
+                            "Its modules to leave out, comma-separated."
+                        ),
+                    },
+                    required=("path",),
+                ),
+            )
+        ),
         "commit_sha": string("Pin to this commit; empty follows the branch."),
     }
 )
@@ -619,6 +642,7 @@ class McpToolsOperate(models.AbstractModel):
                     "branch": repo.branch or "",
                     "addons": repo.addons or "",
                     "excludes": repo.excludes or "",
+                    "addons_paths": repo.addons_paths or False,
                     "commit_sha": repo.commit_sha or "",
                 }
                 for repo in project.repo_ids

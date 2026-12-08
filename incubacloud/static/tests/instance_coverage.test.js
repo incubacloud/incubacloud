@@ -261,7 +261,10 @@ const LINES = [
 ];
 
 const SAVED = [
-    { id: 11, url: "https://github.com/OCA/web", branch: "19.0", addons: "", excludes: "", commit_sha: "abc" },
+    {
+        id: 11, url: "https://github.com/OCA/web", branch: "19.0", addons: "", excludes: "", commit_sha: "abc",
+        addons_paths: [{ path: "addons_external", addons: "", excludes: "" }],
+    },
     { id: 12, url: "https://github.com/OCA/server-ux", branch: "19.0", addons: "", excludes: "x", commit_sha: "" },
     { id: 13, url: "https://github.com/OCA/sale-workflow", branch: "19.0", addons: "sale_order_type", excludes: "", commit_sha: "" },
 ];
@@ -359,9 +362,12 @@ describe("The Fit to installed dialog", () => {
         expect(url).toBe("/cloud/save_instance");
         expect(Object.keys(params.vals)).toEqual(["repos"]);
         expect(params.vals.repos).toEqual([
-            { id: 11, url: SAVED[0].url, branch: "19.0", addons: "web_notify,web_responsive", excludes: "", commit_sha: "abc" },
-            { id: 12, url: SAVED[1].url, branch: "19.0", addons: "", excludes: "x", commit_sha: "" },
-            { id: 13, url: SAVED[2].url, branch: "19.0", addons: "sale_order_type", excludes: "", commit_sha: "" },
+            {
+                id: 11, url: SAVED[0].url, branch: "19.0", addons: "web_notify,web_responsive", excludes: "",
+                addons_paths: SAVED[0].addons_paths, commit_sha: "abc",
+            },
+            { id: 12, url: SAVED[1].url, branch: "19.0", addons: "", excludes: "x", addons_paths: false, commit_sha: "" },
+            { id: 13, url: SAVED[2].url, branch: "19.0", addons: "sale_order_type", excludes: "", addons_paths: false, commit_sha: "" },
         ]);
         expect(seen.applied).toHaveLength(1);
         expect(seen.applied[0].config_dirty).toBe(true);

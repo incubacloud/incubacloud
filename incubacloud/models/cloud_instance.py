@@ -1353,6 +1353,7 @@ class CloudInstance(models.Model):
         "repo_ids.commit_sha",
         "repo_ids.addons",
         "repo_ids.excludes",
+        "repo_ids.addons_paths",
     )
     def _compute_rebuild_fingerprint(self):
         for inst in self:
@@ -1373,6 +1374,10 @@ class CloudInstance(models.Model):
                         repo.excludes or "",
                     ]
                 )
+                # Only when set: a line without subfolders keeps the
+                # fingerprint it had before the field existed.
+                if repo.addons_paths:
+                    parts.append(json.dumps(repo.addons_paths, sort_keys=True))
             raw = "|".join(parts)
             inst.rebuild_fingerprint = hashlib.sha256(raw.encode()).hexdigest()[:16]
 
@@ -1619,6 +1624,12 @@ class CloudInstance(models.Model):
                     "commit_sha": r.commit_sha or "",
                     "addons": r.addons or "",
                     "excludes": r.excludes or "",
+                    # Only when set, so a line without subfolders hashes
+                    # as it did before the field existed.
+                    **(
+                        {"addons_paths": r.addons_paths}
+                        if r.addons_paths else {}
+                    ),
                 }
                 for r in inst.repo_ids.sorted("id")
             ],
@@ -7084,7 +7095,8 @@ class CloudInstance(models.Model):
     #: What a repository line of a new instance takes from a creator who
     #: cannot create lines: what that creator changes on a saved line.
     _NEW_REPO_LINE_FIELDS = (
-        "sequence", "url", "branch", "addons", "excludes", "commit_sha",
+        "sequence", "url", "branch", "addons", "excludes", "addons_paths",
+        "commit_sha",
     )
 
     def _repo_line_commands_to_vals(self, commands):
@@ -7351,6 +7363,7 @@ class CloudInstance(models.Model):
                         "branch": repo.branch or "main",
                         "addons": repo.addons or "",
                         "excludes": repo.excludes or "",
+                        "addons_paths": repo.addons_paths or False,
                         "commit_sha": repo.commit_sha or "",
                     }
                     for repo in inst.project_id.repo_ids

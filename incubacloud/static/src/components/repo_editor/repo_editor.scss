@@ -31,6 +31,77 @@
     }
 }
 
+// Module subfolders: a header with Add subfolder and the folders detected,
+// then one row per subfolder — its path, its modules and its excludes.
+.rl-repo-subdirs {
+    margin-top: 9px;
+}
+
+.rl-repo-subdirs-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+
+    .rl-repo-lbl { flex-shrink: 0; }
+}
+
+// Classes of their own, not the webhook's or the line's buttons: the
+// recorridos pick those by class.
+.rl-repo-subdir-add {
+    font: inherit;
+    font-size: 11px;
+    color: var(--rl-fg);
+    background: transparent;
+    border: 1px solid var(--rl-line2);
+    border-radius: var(--rl-rsm);
+    padding: 1px 8px;
+    cursor: pointer;
+
+    &:hover:not(:disabled) { background: var(--rl-surf3); }
+    &:disabled { opacity: .6; cursor: default; }
+}
+
+.rl-repo-subdir-suggest {
+    font-family: var(--rl-fm);
+}
+
+.rl-repo-subdir-rm {
+    width: 30px;
+    height: 30px;
+    flex-shrink: 0;
+    border-radius: 6px;
+    border: 1px solid var(--rl-line2);
+    background: transparent;
+    color: var(--rl-muted);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+
+    &:hover { color: var(--rl-red); border-color: rgba(255, 96, 99, .4); background: var(--rl-red-soft); }
+}
+
+.rl-repo-subdir {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 8px;
+    margin-top: 7px;
+}
+
+.rl-repo-subdir-path {
+    flex: 0 1 180px;
+    min-width: 120px;
+    font-family: var(--rl-fm);
+    font-size: 11.5px;
+    color: var(--rl-fg2);
+    background: var(--rl-surf);
+    border: 1px solid var(--rl-line2);
+    border-radius: 6px;
+    padding: 6px 9px;
+}
+
 // ─── Inline spinner / sha badge / fetch error ─────────────────────────────────
 
 .ic-repo-spinner {

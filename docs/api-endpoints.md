@@ -233,7 +233,7 @@ and the deploy reads without them:
 |---|---|
 | `/cloud/get_repo_branches` | Branch list (App token or PAT; `ls-remote` on GitLab, which adds `provider` and `host`). |
 | `/cloud/get_branch_head` | Head commit of a branch. |
-| `/cloud/get_repo_modules` | Odoo addon names in a repository. |
+| `/cloud/get_repo_modules` | Odoo addon names at a repository's root, and `subdirs`: the addons of each subfolder that holds some, for a line's `addons_paths`. |
 | `/cloud/get_repo_requirements` | `requirements.txt` content. |
 | `/cloud/fetch_odoojs_submodules` | `.gitmodules` for the Odoo.sh import wizard (create project; SSRF host allowlist). |
 | `/cloud/freeze_repo` / `/cloud/unfreeze_repo` | Toggle auto-rebuild freeze on one repo. |

@@ -407,6 +407,7 @@ export class ProjectDetail extends Component {
                     branch: r.branch,
                     addons: r.addons || '',
                     excludes: r.excludes || '',
+                    addons_paths: r.addons_paths || false,
                     commit_sha: r.commit_sha || '',
                     // What the panel does with it (GitLab's server, …).
                     repo_capabilities: r.repo_capabilities || null,
@@ -542,7 +543,7 @@ export class ProjectDetail extends Component {
     // ── Repo list management ─────────────────────────────────────────────────
 
     addRepo() {
-        this.state.repos.unshift({ _key: newRepoKey(), id: null, url: "", branch: "main", addons: "", excludes: "", commit_sha: "" });
+        this.state.repos.unshift({ _key: newRepoKey(), id: null, url: "", branch: "main", addons: "", excludes: "", addons_paths: false, commit_sha: "" });
 
     }
 
@@ -663,6 +664,7 @@ export class ProjectDetail extends Component {
                     branch: r.branch || "main",
                     addons: r.addons || "",
                     excludes: r.excludes || "",
+                    addons_paths: r.addons_paths || false,
                     commit_sha: r.commit_sha || "",
                 })),
                 pip_dependencies: this.state.pipDeps,

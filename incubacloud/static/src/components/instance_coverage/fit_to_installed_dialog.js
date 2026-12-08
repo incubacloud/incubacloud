@@ -242,6 +242,8 @@ export class FitToInstalledDialog extends Component {
         branch: saved.branch,
         addons: saved.addons || "",
         excludes: saved.excludes || "",
+        // Fit to installed changes a line's lists, never its subfolders.
+        addons_paths: saved.addons_paths || false,
         commit_sha: saved.commit_sha || "",
       };
       if (line && this.state.marks[line.id]) {

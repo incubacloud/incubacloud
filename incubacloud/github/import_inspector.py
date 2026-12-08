@@ -3,6 +3,7 @@
 import ast
 import base64
 import binascii
+import logging
 import posixpath
 import re
 from urllib.parse import quote, urlparse
@@ -12,6 +13,13 @@ import yaml
 from .client import GitHubAPIError
 from .http_utils import HTTPBudget, HTTPBudgetExceeded
 from ..models._odoo_versions import VERSIONS
+from ..models._repo_requirements import (
+    MAX_ADDONS_PATHS,
+    is_valid_addons_path,
+    split_addons_yaml,
+)
+
+_logger = logging.getLogger(__name__)
 
 
 MAX_URL_LENGTH = 2048
@@ -289,23 +297,18 @@ def _parse_repos_yaml(content, odoo_version, check=None):
 
 
 def _parse_addons_yaml(content, check=None):
-    """Parse bounded addons configuration into alias-to-addons text."""
+    """Parse bounded addons configuration into its keys and their modules.
+
+    :return: the mapping as read; :func:`split_addons_yaml` gives each key
+        to its repository
+    :rtype: dict
+    """
     data = safe_load_yaml(content, check=check)
     if not isinstance(data, dict):
         raise ImportInspectionError("Invalid addons.yaml structure.")
     if len(data) > MAX_REPOSITORIES:
         raise ImportInspectionError("Repository declares too many addon aliases.")
-    result = {}
-    for alias, addons in data.items():
-        if isinstance(addons, list):
-            result[str(alias)] = (
-                "" if "*" in addons else ",".join(str(item) for item in addons)
-            )
-        elif addons == "*":
-            result[str(alias)] = ""
-        else:
-            result[str(alias)] = str(addons) if addons else ""
-    return result
+    return data
 
 
 def _parse_copier_answers(content, check=None):
@@ -500,8 +503,18 @@ class GitHubImportInspector:
                 self._read_blob(view, addons_path),
                 check=self._check_budget,
             )
+        by_alias, skipped = split_addons_yaml(
+            addons, [repo["alias"] for repo in repos],
+        )
+        if skipped:
+            _logger.warning(
+                "addons.yaml keys of no repository or with an invalid "
+                "subfolder left out of the import: %s", ", ".join(skipped),
+            )
         for repo in repos:
-            repo["addons"] = addons.get(repo["alias"], "")
+            entry = by_alias.get(repo["alias"], {})
+            repo["addons"] = entry.get("addons", "")
+            repo["addons_paths"] = entry.get("addons_paths") or False
             repo["requirements"] = ""
         if not version:
             version = self._version_from_tree(view, set(), view["branch"])
@@ -547,6 +560,9 @@ class GitHubImportInspector:
             "branch": view["branch"],
             "alias": view["repo"],
             "addons": "",
+            "addons_paths": self._odoosh_addons_paths(
+                view, {sub["path"] for sub in submodules},
+            ),
         }]
         for submodule in submodules:
             normalized, normalized_warning = self._normalize_submodule_branch(
@@ -583,6 +599,44 @@ class GitHubImportInspector:
         if warning:
             result["sha_warning"] = warning
         return result
+
+    def _odoosh_addons_paths(self, view, skip_paths):
+        """Return the module subfolders of an Odoo.sh main repository.
+
+        Odoo.sh loads modules from any folder of the repository, Doodba
+        from the folders a line names: each folder of the tree that holds
+        a module, outside the root and the submodules' paths, becomes a
+        subfolder of the main line with all its modules. A folder whose
+        path a line cannot hold, or past :data:`MAX_ADDONS_PATHS`, is left
+        out and logged.
+
+        :param dict view: the repository as :meth:`_open_repository` read it
+        :param set skip_paths: the submodules' paths
+        :return: ``[{path, addons, excludes}]``, or False for none
+        :rtype: list or bool
+        """
+        folders = set()
+        for index, (path, entry) in enumerate(view["paths"].items()):
+            if index % 256 == 0:
+                self._check_budget()
+            if not path.endswith("/__manifest__.py") or not self._is_regular(entry):
+                continue
+            if any(path == skip or path.startswith(f"{skip}/") for skip in skip_paths):
+                continue
+            folder = path[:-len("/__manifest__.py")].rpartition("/")[0]
+            if folder:
+                folders.add(folder)
+        kept = sorted(f for f in folders if is_valid_addons_path(f))
+        left_out = sorted(folders - set(kept)) + kept[MAX_ADDONS_PATHS:]
+        if left_out:
+            _logger.warning(
+                "Odoo.sh import of %s: module folders left out: %s",
+                view["url"], ", ".join(left_out),
+            )
+        return [
+            {"path": folder, "addons": "", "excludes": ""}
+            for folder in kept[:MAX_ADDONS_PATHS]
+        ] or False
 
     def _inspect_simple(self, view):
         """Inspect a simple repository and fetch its requirements once."""

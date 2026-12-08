@@ -156,6 +156,73 @@
                         />
                     </span>
                 </div>
+
+                <!-- ── Module subfolders (addons_paths) ─────────────────── -->
+                <div class="rl-repo-subdirs">
+                    <div class="rl-repo-subdirs-head">
+                        <span class="rl-repo-lbl"
+                              title="Folders of the repository that hold modules besides its root, for example addons_external.">Module subfolders</span>
+                        <button type="button"
+                                class="rl-repo-subdir-add"
+                                t-att-disabled="!props.repo.branch"
+                                t-on-click.stop="() => this.addSubfolder()">
+                            Add subfolder
+                        </button>
+                        <t t-foreach="suggestedSubdirs" t-as="path" t-key="path">
+                            <button type="button"
+                                    class="rl-repo-subdir-add rl-repo-subdir-suggest"
+                                    title="Add this subfolder"
+                                    t-on-click.stop="() => this.addSubfolder(path)">
+                                <t t-esc="'+ ' + path"/>
+                            </button>
+                        </t>
+                    </div>
+                    <div t-foreach="addonsPaths" t-as="entry" t-key="entry_index" class="rl-repo-subdir">
+                        <input type="text"
+                               class="rl-repo-subdir-path"
+                               t-att-placeholder="'addons_external'"
+                               aria-label="Subfolder"
+                               t-att-value="entry.path"
+                               t-on-change="(ev) => this.updateSubfolder(entry_index, 'path', ev.target.value.trim())"/>
+                        <span class="rl-repo-chip">
+                            <ModuleSelector
+                                value="entry.addons || ''"
+                                onChange="(v) => this.updateSubfolder(entry_index, 'addons', v)"
+                                modules="subfolderModules(entry.path)"
+                                loading="state.loadingModules"
+                                error="state.moduleError"
+                                disabled="!props.repo.branch"
+                                blockedSet="namesOf(entry.excludes)"
+                                placeholder.translate="Add module…"
+                                emptyLabel="'ALL'"
+                                resetLabel="'ALL'"
+                                showEmpty="true"
+                                onOpen.bind="onModuleOpen"
+                            />
+                        </span>
+                        <span class="rl-repo-chip">
+                            <ModuleSelector
+                                value="entry.excludes || ''"
+                                onChange="(v) => this.updateSubfolder(entry_index, 'excludes', v)"
+                                modules="subfolderModules(entry.path)"
+                                loading="state.loadingModules"
+                                error="state.moduleError"
+                                disabled="!props.repo.branch"
+                                blockedSet="namesOf(entry.addons)"
+                                placeholder.translate="Exclude module…"
+                                emptyLabel="'NONE'"
+                                resetLabel="'Clear'"
+                                showEmpty="false"
+                                onOpen.bind="onModuleOpen"
+                            />
+                        </span>
+                        <button type="button" class="rl-repo-subdir-rm"
+                                title="Remove subfolder"
+                                t-on-click.stop="() => this.removeSubfolder(entry_index)">
+                            <t t-out="env.icon('x', 13)"/>
+                        </button>
+                    </div>
+                </div>
             </t>
 
         </div>

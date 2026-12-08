@@ -1,5 +1,5 @@
 ---
-translates: c3128a7b24ae
+translates: 425c279d371d
 ---
 # Proyectos { #projects }
 
@@ -82,6 +82,25 @@ restaure.
 Dos repositorios que aportan un módulo con el mismo nombre detienen el
 despliegue con una alerta de conflicto; **Excluir** en uno de ellos es la
 salida habitual.
+
+### Módulos en subcarpetas { #modules-in-subfolders }
+
+Un repositorio puede guardar módulos en carpetas por debajo de su raíz, como
+`addons_external` o `vendor/oca`. Solo se cargan los módulos de la raíz salvo
+que la fila nombre esas carpetas: **Añadir subcarpeta**, bajo **Módulos** y
+**Excluir**, añade una con sus propios **Módulos** y **Excluir**, que se leen
+como los de la raíz. Una vez leída la rama, las carpetas de la rama que
+contienen módulos aparecen al lado, listas para añadir. Una subcarpeta sin
+módulos no carga nada, y el registro del despliegue lo dice.
+
+- Al importar un proyecto Doodba, las claves `repositorio/carpeta` de su
+  `addons.yaml` se leen como subcarpetas de ese repositorio.
+- Al importar un repositorio de Odoo.sh, se añaden como subcarpetas del
+  repositorio principal todas sus carpetas que contienen módulos, fuera de
+  sus submódulos.
+- Cuando hay módulos instalados sin código, la tarjeta **Almacenamiento**
+  nombra los que contiene una subcarpeta de un repositorio que su fila aún no
+  nombra.
 
 ### Congelar un repositorio { #freezing-a-repository }
 
