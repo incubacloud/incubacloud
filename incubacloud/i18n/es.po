@@ -220,6 +220,12 @@ msgstr "Contraseña del usuario administrador"
 
 #. module: incubacloud
 #. odoo-javascript
+#: code:addons/incubacloud/static/src/components/repo_editor/repo_editor.xml:0
+msgid "ALL"
+msgstr "TODOS"
+
+#. module: incubacloud
+#. odoo-javascript
 #: code:addons/incubacloud/static/src/components/instance_storage/instance_storage.xml:0
 msgid "All repositories"
 msgstr "Todos los repositorios"
@@ -326,6 +332,12 @@ msgstr ""
 #: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.xml:0
 msgid "Chosen when creating: it cannot change afterwards."
 msgstr "Se elige al crearlo: después no se puede cambiar."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/repo_editor/repo_editor.xml:0
+msgid "Clear"
+msgstr "Limpiar"
 
 #. module: incubacloud
 #. odoo-javascript
@@ -672,6 +684,12 @@ msgstr "Aún no hay ninguna medición. La primera se hace en menos de un día."
 #: code:addons/incubacloud/static/src/components/settings/core_settings_block.js:0
 msgid "No newer version is published."
 msgstr "No hay ninguna versión más reciente publicada."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/repo_editor/repo_editor.xml:0
+msgid "NONE"
+msgstr "NINGUNO"
 
 #. module: incubacloud
 #. odoo-javascript

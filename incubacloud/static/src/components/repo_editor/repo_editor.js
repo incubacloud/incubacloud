@@ -364,6 +364,22 @@ export class RepoEditor extends Component {
     }
 
     /**
+     * Whether a subfolder path is one the server would refuse: the same rule
+     * as ``is_valid_addons_path``, so the row is marked before it is saved. An
+     * empty path is not invalid: the server drops that row.
+     *
+     * @param {string} path the subfolder as typed
+     * @returns {boolean}
+     */
+    isInvalidSubfolder(path) {
+        const text = (path || "").replace(/^\/+|\/+$/g, "");
+        return Boolean(text) && (
+            text.length > 200 ||
+            !/^[A-Za-z0-9_][A-Za-z0-9_.-]*(\/[A-Za-z0-9_][A-Za-z0-9_.-]*)*$/.test(text)
+        );
+    }
+
+    /**
      * The names a subfolder's ``addons`` or ``excludes`` holds, to block them
      * in its other selector.
      *
