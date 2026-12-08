@@ -107,14 +107,14 @@ class TestTheAddonsYamlOfALine(BaseCase):
 
     def test_a_subfolder_with_excludes_lists_the_rest_of_its_modules(self):
         text, _logged = self._render(
-            _line(_FIL, paths=[{**_EXT, "excludes": "ext_b"}]),
+            _line(_FIL, paths=[_EXT | {"excludes": "ext_b"}]),
             dirs={"": ["fil_a"], "addons_external": ["ext_a", "ext_b"]},
         )
         self.assertIn("filalagulla/addons_external:\n- ext_a\n", text)
 
     def test_a_read_that_fails_leaves_all_where_it_was_needed(self):
         text, _logged = self._render(
-            _line(_FIL, paths=[{**_EXT, "excludes": "ext_b"}]), dirs=None,
+            _line(_FIL, paths=[_EXT | {"excludes": "ext_b"}]), dirs=None,
         )
         self.assertIn("filalagulla/addons_external:\n- '*'\n", text)
 
@@ -127,7 +127,7 @@ class TestTheAddonsYamlOfALine(BaseCase):
 
     def test_a_subfolder_without_modules_is_said_and_the_deploy_goes_on(self):
         text, logged = self._render(
-            _line(_FIL, paths=[{**_EXT, "path": "adons_external"}]),
+            _line(_FIL, paths=[_EXT | {"path": "adons_external"}]),
             dirs={"": ["fil_a"], "addons_external": ["ext_a"]},
         )
         self.assertIn("filalagulla/adons_external", text)
@@ -190,8 +190,8 @@ class TestTheFieldOfALine(TransactionCase):
         """Create an instance line with *paths*."""
         return self.Repo.create({
             "instance_id": self.inst.id, "url": _FIL, "branch": "16.0",
-            "addons_paths": paths, **vals,
-        })
+            "addons_paths": paths,
+        } | vals)
 
     def test_valid_subfolders_are_kept(self):
         repo = self._repo([

@@ -16,7 +16,7 @@
                 <!-- Selected module chips -->
                 <t t-if="!isEmpty">
                     <t t-foreach="selected" t-as="mod" t-key="mod">
-                        <span t-att-class="'ic-module-chip' + (overlapError and (props.blockedSet and props.blockedSet.has(mod)) ? ' ic-module-chip--conflict' : '')">
+                        <span t-att-title="mod" t-att-class="'ic-module-chip' + (overlapError and (props.blockedSet and props.blockedSet.has(mod)) ? ' ic-module-chip--conflict' : '')">
                             <t t-esc="mod"/>
                             <button class="ic-module-chip-remove"
                                     t-on-click="() => this.remove(mod)">×</button>
@@ -61,6 +61,7 @@
                     <t t-else="">
                         <t t-foreach="filtered" t-as="mod" t-key="mod">
                             <div class="ic-module-option"
+                                 t-att-title="mod"
                                  t-on-mousedown.prevent="() => this.add(mod)"
                                  t-esc="mod"/>
                         </t>

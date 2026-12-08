@@ -79,7 +79,7 @@
     justify-content: center;
     cursor: pointer;
 
-    &:hover { color: var(--rl-red); border-color: rgba(255, 96, 99, .4); background: var(--rl-red-soft); }
+    &:hover { color: var(--rl-red); border-color: rgba(var(--rl-red-rgb), .4); background: var(--rl-red-soft); }
 }
 
 .rl-repo-subdir {
@@ -100,6 +100,29 @@
     border: 1px solid var(--rl-line2);
     border-radius: 6px;
     padding: 6px 9px;
+
+    // A path the server would refuse: stays marked until it is corrected.
+    &--invalid {
+        border-color: var(--rl-red);
+        box-shadow: 0 0 0 2px var(--rl-red-soft);
+    }
+}
+
+// Narrow screens: the path and its remove button share the first line, and
+// each module selector takes a whole line below.
+@media (max-width: 480px) {
+    .rl-repo-subdir-path {
+        flex: 1 1 0;
+        min-width: 0;
+    }
+
+    .rl-repo-subdir-rm { order: 1; }
+
+    .rl-repo-subdir > .rl-repo-chip {
+        order: 2;
+        flex: 1 1 100%;
+        min-width: 0;
+    }
 }
 
 // ─── Inline spinner / sha badge / fetch error ─────────────────────────────────
@@ -302,6 +325,9 @@ input.ic-module-input {
     font-size: 11.5px;
     color: var(--rl-fg);
     cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 
     &:hover { background: var(--rl-surf3); }
 

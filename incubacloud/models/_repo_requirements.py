@@ -145,7 +145,7 @@ def normalize_addons_paths(value):
             path = path.strip().strip('/').strip()
         if not path:
             continue
-        row = dict(entry, path=path)
+        row = entry | {'path': path}
         for key in ('addons', 'excludes'):
             text = row.get(key)
             row[key] = text.strip() if isinstance(text, str) else (text or '')
