@@ -25,11 +25,15 @@ copy first, then failed saying only "'Create backup' exited with status 1".
   destination. A new instance is given `backup.<doodba project name>`
   (dots as hyphens, cut at 64 as `deploy.sh cap-hostnames` cuts) at its
   first build, on a durable cursor; a new domain, server or name does not
-  change it. An unchanged name leaves the container as it is.
+  change it. An unchanged name leaves the container as it is. A write that
+  would change or empty it once set is refused, the ORM's included.
 - **The 1.0.249 update keeps the name each instance runs with.** Every
-  instance, archived ones included, is given what the template renders for
-  it today (`_template_backup_hostname`: the first domain without a
+  instance, archived ones included, is given what the template rendered
+  for it at its last build (`_template_backup_hostname`, from the answers
+  of `applied_config_snapshot`, whose `domains_prod` keep their order; from
+  its domains now only without a snapshot: the first domain without a
   redirect, or the project name without domains, cut as the deploy cuts).
+  A domain saved and not rebuilt did not rename the container.
   Checked on ci-1 against `docker compose exec backup hostname` of the
   template v10.0.8 rendered with a redirect first, several domains, a
   95-character domain, no domain and every domain redirecting. An import
@@ -39,13 +43,22 @@ copy first, then failed saying only "'Create backup' exited with status 1".
   when duplicity refuses a changed source, runs it once more with
   `--allow-source-mismatch` (the runner passes `OPTIONS_EXTRA` on to every
   duplicity call), only when no other instance, archived ones included,
-  holds the instance's backup path (`_backup_source_is_own`). The job's log
-  and `cloud.audit.log` say so. On a shared path nothing runs again: the
-  script exits 27 and the job says the destination keeps copies of another
-  source and what to do. Never a new chain.
+  holds the instance's backup path (`_backup_source_is_own`), the last
+  build applied that path (`_backup_dst_applied`), and the chain's previous
+  name is one the instance's container may have had
+  (`_possible_backup_hostnames`: `backup.<host>` of its domains now and at
+  its last build, `backup.<project name>`, its kept name). The passphrase
+  does not tell another instance's chain apart: those that existed before
+  1.0.243 share their destination's. The job's log and `cloud.audit.log`
+  say so, the audit on the hooks' durable cursor; what the step said
+  travels in the checkpoint, so an attempt that resumes a parked job sees
+  it. Otherwise nothing runs again: the script exits 27 and the job says
+  the destination keeps copies of another source, why the panel refused
+  and what to do. Never a new chain.
 - **The job's error is duplicity's cause.** The steps that run duplicity
   keep its last `Fatal Error:` line and fail with it rather than with the
-  runner's exit status.
+  runner's exit status; the changed source a takeover accepted is not the
+  cause of the retry's own failure.
 - **A restore left behind by its copy says why.** `backup_restore`, a
   production's `restore_instance` and `pitr_restore` write, when the copy
   taken before them failed, that nothing was restored, the copy's job and

@@ -15,7 +15,7 @@ from pathlib import Path
 import asyncssh
 import yaml
 
-from odoo.exceptions import ValidationError
+from odoo.exceptions import UserError, ValidationError
 from odoo.tests.common import TransactionCase
 from odoo.tools.misc import file_path
 
@@ -23,6 +23,7 @@ from odoo.addons.incubacloud.models._backup_hostname import (
     cap_hostname,
     template_backup_hostname,
 )
+from odoo.addons.incubacloud.models import _config_snapshot_diff as _snapshot_diff
 from odoo.addons.incubacloud.models import ssh_host_keys
 from odoo.addons.incubacloud.models.deploy_instance_executor import (
     DeployInstanceExecutor,
@@ -97,8 +98,7 @@ class _HostnameCase(TransactionCase):
             "environment": environment,
             "host_id": self.host.id,
             "backup_backend_id": self.backend.id,
-            **vals,
-        })
+        } | vals)
         inst.domain_ids.unlink()
         for seq, (hostname, redirect) in enumerate(domains, start=1):
             self.env["cloud.instance.domain"].create({
@@ -106,6 +106,17 @@ class _HostnameCase(TransactionCase):
                 "redirect_to": redirect or False, "sequence": seq,
             })
         return inst
+
+    def _build(self, inst):
+        """Record a last build of *inst* with its domains now, as the snapshot keeps it."""
+        inst.sudo().write({
+            "applied_config_snapshot": _snapshot_diff.normalize({"answers": {
+                "backup_dst": inst.instance_backup_dst or "",
+                "project_name": inst.doodba_project_name,
+                "domains_prod": inst._copier_domain_entries(cert_resolver=False),
+                "domains_test": [],
+            }}),
+        })
 
     def _clear(self, *instances):
         """Empty the instances' backup host names, as before 1.0.249."""
@@ -343,11 +354,88 @@ class TestTheMigrationKeepsTheRenderedName(_HostnameCase):
             self._override_hostname(inst=redir), "backup.www.mredir.example",
         )
 
+    def test_a_domain_saved_and_not_rebuilt_does_not_count(self):
+        """The running container is named after the last build's answers."""
+        inst = self._instance("hbmsaved", [
+            ("first.msaved.example", None), ("second.msaved.example", None),
+        ])
+        self._build(inst)
+        # Another main domain saved in the panel, never deployed.
+        inst.domain_ids.sorted("sequence")[0].sequence = 99
+        self.env["cloud.instance.domain"].create({
+            "instance_id": inst.id, "hostname": "new.msaved.example",
+            "sequence": 0,
+        })
+        self.env.flush_all()
+        self.env.invalidate_all()
+        self.assertEqual(
+            inst._copier_domain_entries(cert_resolver=False)[0]["hosts"],
+            ["new.msaved.example"],
+        )
+        self._clear(inst)
+        _load_migration().freeze_backup_hostnames(self.env.cr)
+        self.env.invalidate_all()
+        self.assertEqual(inst.backup_hostname, "backup.first.msaved.example")
+
+    def test_the_snapshot_keeps_the_domains_order(self):
+        inst = self._instance("hbmorder", [
+            ("z.morder.example", None), ("a.morder.example", None),
+        ])
+        self._build(inst)
+        self.assertEqual(
+            [group["hosts"] for group in inst.applied_config_snapshot["answers"]["domains_prod"]],
+            [["z.morder.example"], ["a.morder.example"]],
+        )
+        self.assertEqual(inst._template_backup_hostname(), "backup.z.morder.example")
+
     def test_a_fresh_install_does_nothing(self):
         self._clear(self.instance)
         _load_migration().migrate(self.env.cr, False)
         self.env.invalidate_all()
         self.assertFalse(self.instance.backup_hostname)
+
+
+class TestTheNameIsKept(_HostnameCase):
+    """``readonly`` keeps the name out of the forms; the ORM refuses it too."""
+
+    def test_once_set_it_is_neither_changed_nor_emptied(self):
+        self.instance.sudo().write({"backup_hostname": "backup.first"})
+        for value in ("backup.other", False, ""):
+            with self.subTest(value=value), self.assertRaises(UserError):
+                self.instance.sudo().write({"backup_hostname": value})
+        self.assertEqual(self.instance.backup_hostname, "backup.first")
+
+    def test_the_same_name_written_back_is_no_change(self):
+        self.instance.sudo().write({"backup_hostname": "backup.first"})
+        self.instance.sudo().write({"backup_hostname": "backup.first"})
+        self.assertEqual(self.instance.backup_hostname, "backup.first")
+
+    def test_the_first_build_sets_it_and_the_next_keeps_it(self):
+        self.assertEqual(self._override_hostname(), "backup.hbproj-hbinst")
+        self.assertEqual(self._override_hostname(), "backup.hbproj-hbinst")
+
+
+class TestThePossibleNames(_HostnameCase):
+    """The names ``backup_create.sh`` may take a chain over from."""
+
+    def test_the_domains_now_and_of_the_last_build_and_the_project(self):
+        inst = self._instance("hbposs", [("old.poss.example", None)])
+        self._build(inst)
+        inst.domain_ids.write({"hostname": "new.poss.example"})
+        self.assertEqual(inst._possible_backup_hostnames(), [
+            "backup.hbpossp-hbposs",
+            "backup.new.poss.example",
+            "backup.old.poss.example",
+        ])
+
+    def test_a_long_domain_is_cut_and_the_kept_name_counts(self):
+        inst = self._instance("hbposslong", [(_LONG, None)])
+        inst.sudo().write({"backup_hostname": "backup.kept.example"})
+        self.assertEqual(inst._possible_backup_hostnames(), [
+            "backup.averyveryverylongsubdomainname-for-testing",
+            "backup.hbposslongp-hbposslong",
+            "backup.kept.example",
+        ])
 
 
 class TestTheSourceIsOwn(_HostnameCase):

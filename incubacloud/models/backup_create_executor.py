@@ -62,8 +62,8 @@ class BackupCreateExecutor(RoomRefusalMixin, AbstractSSHExecutor):
     _job_type = "backup_create"
 
     #: The exit of ``backup_create.sh`` when the destination holds copies
-    #: of another source and the panel did not let it accept the change:
-    #: another instance may use the same path.
+    #: of another source and the panel did not let it accept the change,
+    #: or the previous name is none this instance may have had.
     _EXIT_FOREIGN_SOURCE = 27
 
     #: What ``backup_create.sh`` writes before what it read of a changed
@@ -77,6 +77,18 @@ class BackupCreateExecutor(RoomRefusalMixin, AbstractSSHExecutor):
 
     #: The previous source of a copy refused (``FOREIGN``).
     _foreign_source = None
+
+    #: Why the panel did not let the script take a chain over
+    #: (``_rebind_args``): ``shared`` when another instance holds the
+    #: path, ``unapplied`` when the server may copy to another path than
+    #: the panel's; None when it let it.
+    _rebind_refusal = None
+
+    #: Set before the step or read from its lines, and read by
+    #: ``parse_results`` and ``on_success``: the step runs apart, and an
+    #: attempt that resumes the job neither builds its commands again nor
+    #: reads the lines before the point it parked at.
+    _carried = ("_rebound", "_foreign_source", "_rebind_refusal")
 
     def _inst(self):
         return self.job.instance_id
@@ -129,8 +141,7 @@ class BackupCreateExecutor(RoomRefusalMixin, AbstractSSHExecutor):
                 (
                     "Create backup",
                     self.run_script(
-                        "backup_create.sh",
-                        ["run", d, "1" if self._may_rebind() else "0"],
+                        "backup_create.sh", ["run", d, *self._rebind_args()],
                     ),
                     {"detached": True},
                 ),
@@ -166,16 +177,29 @@ class BackupCreateExecutor(RoomRefusalMixin, AbstractSSHExecutor):
             ),
         ]
 
-    def _may_rebind(self):
-        """Whether a copy refused for a changed source may be taken again.
+    def _rebind_args(self):
+        """Return what ``backup_create.sh run`` is told after the directory.
 
-        Only when the instance alone holds its backup path
-        (``cloud.instance._backup_source_is_own``): the copies there are
-        then its own, from before its container was renamed.
+        ``1`` and the names the container may have had
+        (``cloud.instance._possible_backup_hostnames``) when a copy refused
+        for a changed source may be taken again: the instance alone holds
+        its backup path (``_backup_source_is_own``) and its last build
+        applied that path (``_backup_dst_applied``), so the copies there
+        are its own; the script then takes the chain over only when its
+        previous name is one of them. ``0`` otherwise, why kept in
+        ``_rebind_refusal``.
 
-        :rtype: bool
+        :rtype: list
         """
-        return self._inst()._backup_source_is_own()
+        inst = self._inst()
+        if not inst._backup_source_is_own():
+            self._rebind_refusal = "shared"
+        elif not inst._backup_dst_applied():
+            self._rebind_refusal = "unapplied"
+        else:
+            self._rebind_refusal = None
+            return ["1", *inst._possible_backup_hostnames()]
+        return ["0"]
 
     def _keep_error(self, line):
         """Keep the error lines of the step, and what it said of a changed source.
@@ -188,6 +212,10 @@ class BackupCreateExecutor(RoomRefusalMixin, AbstractSSHExecutor):
             names = text[len(self._REBIND_MARK):].split()
             if len(names) == 2:
                 self._rebound = tuple(names)
+            # The first run's cause was the changed source, which the
+            # second run accepts: a failure of that one is its own.
+            if self._fatal_of:
+                self._fatal_of.pop(getattr(self, "_running_step", None), None)
         elif text.startswith(self._FOREIGN_MARK):
             self._foreign_source = text[len(self._FOREIGN_MARK):].strip() or "?"
 
@@ -208,17 +236,49 @@ class BackupCreateExecutor(RoomRefusalMixin, AbstractSSHExecutor):
             if status == 0:
                 continue
             if status == self._EXIT_FOREIGN_SOURCE and self._foreign_source:
-                errors.append(_(
-                    "The backup was refused: the backup destination keeps "
-                    "copies made from another source (%(previous)s), and "
-                    "this instance does not have that path to itself. "
-                    "Nothing was written. Give the instance a backup path "
-                    "of its own or contact support.",
-                    previous=self._foreign_source,
-                ))
+                errors.append(self._foreign_source_error())
                 continue
             errors.append(self._room_error(label, status))
         return errors
+
+    def _foreign_source_error(self):
+        """Return the error of a copy refused for copies of another source.
+
+        Why the panel did not let it take the chain over
+        (``_rebind_refusal``), or, when it did, that the copies' name is
+        none this instance may have had.
+
+        :return: the translated error
+        :rtype: str
+        """
+        previous = self._foreign_source
+        if self._rebind_refusal == "shared":
+            return _(
+                "The backup was refused: the backup destination keeps "
+                "copies made from another source (%(previous)s), and "
+                "this instance does not have that path to itself. "
+                "Nothing was written. Give the instance a backup path "
+                "of its own or contact support.",
+                previous=previous,
+            )
+        if self._rebind_refusal == "unapplied":
+            return _(
+                "The backup was refused: the backup destination keeps "
+                "copies made from another source (%(previous)s), and the "
+                "panel cannot confirm that the server copies to the "
+                "instance's current backup path: it changed, or the "
+                "instance was not rebuilt since. Nothing was written. "
+                "Rebuild the instance and take the backup again, or "
+                "contact support.",
+                previous=previous,
+            )
+        return _(
+            "The backup was refused: the backup destination keeps copies "
+            "made from another source (%(previous)s), a name this instance "
+            "never had. Nothing was written. Give the instance a backup "
+            "path of its own or contact support.",
+            previous=previous,
+        )
 
     async def after_commands(self, transport, results):
         if not self._is_production():
