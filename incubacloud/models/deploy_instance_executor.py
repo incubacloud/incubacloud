@@ -613,8 +613,8 @@ class DeployInstanceExecutor(
         """Return the job types that build an instance from nothing.
 
         The deploy's, and those of a layer's executors that inherit it
-        and tear down first (``_builds_from_nothing``): a tenant's deploy,
-        a warm's build. Read off the executor registry, so core names
+        and tear down first (``_builds_from_nothing``), such as a layer's
+        own deploy or build. Read off the executor registry, so core names
         none of a layer's types. Whichever of them waits for an alert is
         the instance's deploy, whatever the type of the job retried.
 
