@@ -58,8 +58,8 @@ export function gitlabReposWithoutHook(repos) {
  * GitHub or from a Git provider (GitLab).
  *
  * Props:
- *   repo      — { id, url, branch, addons?, excludes?, commit_sha?,
- *                 repo_capabilities? }
+ *   repo      — { id, url, branch, addons?, excludes?, addons_paths?,
+ *                 commit_sha?, repo_capabilities? }
  *   hasAddons — bool (true for instance repos, false for project repos)
  *   onChange  — (field, value) => void
  *   onRemove  — () => void
@@ -82,6 +82,9 @@ export class RepoEditor extends Component {
         this.state = useState({
             branches:        [],
             modules:         [],
+            // The modules the branch holds outside its root, by subfolder
+            // (``/cloud/get_repo_modules``'s ``subdirs``).
+            subdirs:         {},
             loadingBranches: false,
             loadingModules:  false,
             branchError:     null,
@@ -234,9 +237,11 @@ export class RepoEditor extends Component {
         this.state.loadingModules = true;
         this.state.moduleError = null;
         this.state.modules = [];
+        this.state.subdirs = {};
         try {
             const data = await rpc("/cloud/get_repo_modules", { url, branch });
             this.state.modules = data.modules || [];
+            this.state.subdirs = data.subdirs || {};
             if (!data.ok && data.error) {
                 this.state.moduleError = data.error;
             }
@@ -333,6 +338,82 @@ export class RepoEditor extends Component {
         ) {
             await this._fetchModules(this.props.repo.url, this.props.repo.branch);
         }
+    }
+
+    // ── Module subfolders (``addons_paths``) ────────────────────────────
+
+    /** The line's module subfolders, as saved or edited: ``{path, addons, excludes}``. */
+    get addonsPaths() {
+        return this.props.repo.addons_paths || [];
+    }
+
+    /** Subfolders the branch holds modules in that the line does not declare yet. */
+    get suggestedSubdirs() {
+        const declared = new Set(this.addonsPaths.map((entry) => entry.path));
+        return Object.keys(this.state.subdirs || {}).filter((path) => !declared.has(path)).sort();
+    }
+
+    /**
+     * The modules the branch holds in a subfolder, for its selectors.
+     *
+     * @param {string} path the subfolder
+     * @returns {string[]}
+     */
+    subfolderModules(path) {
+        return (this.state.subdirs || {})[path] || [];
+    }
+
+    /**
+     * The names a subfolder's ``addons`` or ``excludes`` holds, to block them
+     * in its other selector.
+     *
+     * @param {string} text a comma-separated list
+     * @returns {Set<string>}
+     */
+    namesOf(text) {
+        return new Set((text || "").split(",").map((s) => s.trim()).filter(Boolean));
+    }
+
+    /**
+     * Send the line's subfolders: an empty list is stored as none.
+     *
+     * @param {Object[]} paths the new list
+     */
+    _setAddonsPaths(paths) {
+        this.props.onChange("addons_paths", paths.length ? paths : false);
+    }
+
+    /**
+     * «Add subfolder»: a new row, with *path* when it was detected, and
+     * the branch's modules read for its selectors.
+     *
+     * @param {string} [path] the subfolder, or "" for one to type
+     */
+    addSubfolder(path = "") {
+        this._setAddonsPaths([...this.addonsPaths, { path, addons: "", excludes: "" }]);
+        this.onModuleOpen();
+    }
+
+    /**
+     * Change one value of a subfolder row.
+     *
+     * @param {number} index the row
+     * @param {string} field ``path``, ``addons`` or ``excludes``
+     * @param {string} value its new value
+     */
+    updateSubfolder(index, field, value) {
+        this._setAddonsPaths(
+            this.addonsPaths.map((entry, i) => (i === index ? { ...entry, [field]: value } : entry))
+        );
+    }
+
+    /**
+     * Remove a subfolder row.
+     *
+     * @param {number} index the row
+     */
+    removeSubfolder(index) {
+        this._setAddonsPaths(this.addonsPaths.filter((_entry, i) => i !== index));
     }
 
     // ── Freeze / Unfreeze ───────────────────────────────────────────────

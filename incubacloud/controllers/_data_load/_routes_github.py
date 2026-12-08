@@ -32,10 +32,11 @@ from ...github.import_inspector import (
 from ...models._concurrency import try_advisory_xact_lock
 from ...models._repo_requirements import (
     GitReadBudget,
+    _addons_by_dir,
+    _addons_in,
     apply_requirements_content,
     consume_git_read,
     consume_hourly_quota,
-    git_source_addons,
     git_source_requirements,
     is_safe_git_ref,
     resolve_git_source,
@@ -57,6 +58,19 @@ from .._safe_error import safe_error_response
 _logger = logging.getLogger(__name__)
 
 _GITHUB_IMPORT_LOCK_NAMESPACE = "incubacloud.github.import"
+
+
+def _subdirs(paths):
+    """Return the modules of a tree outside its root, by subfolder.
+
+    :param paths: file paths of a repository
+    :return: ``{subfolder: [modules]}``, without the root
+    :rtype: dict
+    """
+    return {
+        folder: names for folder, names in _addons_by_dir(paths).items()
+        if folder
+    }
 
 
 def _translated_inspection_error(error):
@@ -775,45 +789,54 @@ class GitHubMixin:
     def cloud_get_repo_modules(self, url, branch):
         """Return Odoo addon module names found at the root of a branch.
 
-        Of GitHub through its API, of a Git provider with git.
+        Of GitHub through its API, of a Git provider with git. ``subdirs``
+        gives, by subfolder, the modules the branch holds outside its root:
+        what a line's module subfolders (``addons_paths``) may name.
         """
         self._sec()._check_cloud_group('group_cloud_consultant')
         refusal = _url_refusal(url, modules=[])
         if refusal:
             return refusal
         if self._is_gitlab(url):
-            modules, error = self._gitlab_read(
-                url, lambda s: git_source_addons(s, branch),
+            paths, error = self._gitlab_read(
+                url, lambda s: s.reader.tree(s.ref, s.credential, branch),
             )
             if error:
                 return {**error, 'modules': []}
-            return {'ok': True, 'modules': modules}
+            return {
+                'ok': True, 'modules': _addons_in(paths),
+                'subdirs': _subdirs(paths),
+            }
 
         def _fetch(client):
+            """Return the branch's root modules and its subfolders' modules."""
             owner, repo = _parse_github_repo_path(url)
             tree = client.get(
                 f'/repos/{_gh_seg(owner)}/{_gh_seg(repo)}'
                 f'/git/trees/{_gh_seg(branch)}?recursive=1'
             )
-            return sorted({
-                item['path'].split('/')[0]
-                for item in tree.get('tree', [])
-                if item['path'].count('/') == 1
-                and item['path'].endswith('/__manifest__.py')
-            })
+            paths = [item['path'] for item in tree.get('tree', [])]
+            return {
+                'modules': sorted({
+                    path.split('/')[0] for path in paths
+                    if path.count('/') == 1
+                    and path.endswith('/__manifest__.py')
+                }),
+                'subdirs': _subdirs(paths),
+            }
 
         if not may_read_with_panel_credentials(request.env, url):
-            modules, error = self._github_read_public(_fetch, 'repo_modules')
+            found, error = self._github_read_public(_fetch, 'repo_modules')
             if error:
                 return {**error, 'modules': []}
-            return {'ok': True, 'modules': modules}
+            return {'ok': True, **found}
         svc = request.env['cloud.github.credential.service'].sudo()
 
         # 1. Try PAT first if configured
         try:
             pat = svc.get_pat()
             if pat:
-                return {'ok': True, 'modules': _fetch(GitHubPATClient(pat))}
+                return {'ok': True, **_fetch(GitHubPATClient(pat))}
         except GitHubAPIError as exc:
             if exc.status_code not in (404, 401):
                 return safe_error_response(
@@ -830,7 +853,7 @@ class GitHubMixin:
 
         # 2. Fall back to GitHub App token
         try:
-            return {'ok': True, 'modules': _fetch(GitHubAppClient(svc.get_credentials()))}
+            return {'ok': True, **_fetch(GitHubAppClient(svc.get_credentials()))}
         except (ValueError, UserError, GitHubAPIError) as exc:
             return safe_error_response(
                 exc, _("Failed to fetch repo modules"),
@@ -1057,6 +1080,7 @@ class GitHubMixin:
                 'branch': repo_data.get('branch', 'main'),
                 'addons': repo_data.get('addons', ''),
                 'excludes': repo_data.get('excludes', ''),
+                'addons_paths': repo_data.get('addons_paths') or False,
                 'commit_sha': repo_data.get('commit_sha', ''),
             })
             apply_requirements_content(

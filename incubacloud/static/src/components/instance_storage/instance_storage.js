@@ -195,7 +195,7 @@ export class InstanceStorageCard extends Component {
 
   /** @returns {string} the warning about modules with no code in the instance */
   get missingText() {
-    return missingModulesText(this.latest?.missing_modules);
+    return missingModulesText(this.latest?.missing_modules, this.latest?.missing_hints);
   }
 
   /** @returns {Array<Object>} the line of the chart: BD plus filestore */

@@ -295,9 +295,18 @@ class CloudInstanceStorage(models.Model):
              "each comes from. Kept on the latest reading of the instance "
              "alone, and emptied when its database is replaced.",
     )
+    missing_hints = fields.Json(
+        readonly=True,
+        prefetch=False,
+        help="Of the modules with no code, those a subfolder of one of the "
+             "instance's repositories holds and its line does not declare: "
+             "name, alias, path.",
+    )
 
     @api.model
-    def _record_reading(self, instance, reading, measured_at=None):
+    def _record_reading(
+        self, instance, reading, measured_at=None, missing_hints=None,
+    ):
         """Store a reading of *instance* and trim what the retention drops.
 
         The reading before it gives up its modules: only the latest is
@@ -306,6 +315,8 @@ class CloudInstanceStorage(models.Model):
         :param instance: the ``cloud.instance`` measured
         :param dict reading: what ``parse_storage_reading`` returned
         :param datetime measured_at: when it was taken; now by default
+        :param list missing_hints: of its modules with no code, those in
+            a subfolder no line declares (``missing_hints``)
         :return: the new row
         """
         measured_at = measured_at or fields.Datetime.now()
@@ -318,6 +329,7 @@ class CloudInstanceStorage(models.Model):
             "filestore_status": reading["filestore_status"],
             "tables": reading["tables"],
             "modules": reading["modules"],
+            "missing_hints": missing_hints or False,
         })
         Storage._forget_modules(instance, keep=row)
         Storage._trim(instance, measured_at)
@@ -414,6 +426,11 @@ class CloudInstanceStorage(models.Model):
             "missing_modules": (
                 [m["name"] for m in modules if m["origin"] == "missing"]
                 if modules is not None else None
+            ),
+            # Of those, the ones a subfolder of a repository holds that its
+            # line does not declare: ``{name, alias, path}``.
+            "missing_hints": (
+                (self.missing_hints or []) if modules is not None else None
             ),
             # Installed modules the lines as they are do not serve, from
             # this reading, reading nothing remote (R-DBSIZE capa 2,

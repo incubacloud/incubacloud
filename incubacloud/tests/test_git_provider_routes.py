@@ -474,7 +474,7 @@ class TestReadsDispatchOnTheProvider(_RoutesCase):
         ):
             modules = self._serve("cloud_get_repo_modules", url=_URL, branch="19.0")
             reqs = self._serve("cloud_get_repo_requirements", url=_URL, branch="19.0")
-        self.assertEqual(modules, {"ok": True, "modules": ["mod_a"]})
+        self.assertEqual(modules, {"ok": True, "modules": ["mod_a"], "subdirs": {}})
         self.assertEqual(reqs, {"ok": True, "found": True, "content": "requests\n"})
         with patch.object(
             git_reader.GitReader, "read_files", autospec=True,

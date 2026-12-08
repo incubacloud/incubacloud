@@ -91,6 +91,154 @@ def _apply_excludes(base_list, excludes_str):
     return result or ["*"]
 
 
+# ── Module subfolders of a line (``addons_paths``) ─────────────────────────
+
+#: A subfolder of a repository that holds modules, relative to its root:
+#: no absolute path, no ``.`` or ``..``, no empty or hidden segment.
+ADDONS_PATH_RE = re.compile(
+    r'^[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*$'
+)
+#: Longest subfolder path a line accepts.
+MAX_ADDONS_PATH_LEN = 200
+#: Most subfolders one line accepts.
+MAX_ADDONS_PATHS = 20
+#: The keys of one subfolder of ``addons_paths``.
+ADDONS_PATH_KEYS = ('path', 'addons', 'excludes')
+
+
+def is_valid_addons_path(path):
+    """Return whether *path* is a subfolder a line may declare.
+
+    :param path: the subfolder, relative to the repository's root
+    :rtype: bool
+    """
+    return (
+        isinstance(path, str)
+        and len(path) <= MAX_ADDONS_PATH_LEN
+        and bool(ADDONS_PATH_RE.match(path))
+    )
+
+
+def normalize_addons_paths(value):
+    """Return *value*, a line's ``addons_paths``, as it is stored.
+
+    Each subfolder's path loses its spaces and slashes at both ends, a
+    subfolder without a path is dropped, and a missing or empty
+    ``addons`` or ``excludes`` becomes ``""``; an empty list is stored as
+    ``False``. What is not a list of objects is returned as it came, for
+    the constraint to refuse (``cloud.repo.mixin``).
+
+    :param value: what was written to ``addons_paths``
+    :return: the list to store, ``False``, or *value* unchanged
+    """
+    if not value:
+        return False
+    if not isinstance(value, list):
+        return value
+    rows = []
+    for entry in value:
+        if not isinstance(entry, dict):
+            rows.append(entry)
+            continue
+        path = entry.get('path')
+        if isinstance(path, str):
+            path = path.strip().strip('/').strip()
+        if not path:
+            continue
+        row = dict(entry, path=path)
+        for key in ('addons', 'excludes'):
+            text = row.get(key)
+            row[key] = text.strip() if isinstance(text, str) else (text or '')
+        rows.append(row)
+    return rows or False
+
+
+def _addons_by_dir(paths):
+    """Return the addon names of a tree by the folder that holds them.
+
+    A folder holding a ``__manifest__.py`` is an addon; the folder above
+    it is where Doodba looks for it (``alias`` for the root,
+    ``alias/<folder>`` in ``addons.yaml``).
+
+    :param paths: file paths of a repository
+    :return: ``{"": [root's addons], "addons_external": [...], ...}``,
+        each list sorted; the root's always present
+    :rtype: dict
+    """
+    dirs = {'': set()}
+    for path in paths:
+        if not path.endswith('/__manifest__.py'):
+            continue
+        folder, _sep, module = path[:-len('/__manifest__.py')].rpartition('/')
+        dirs.setdefault(folder, set()).add(module)
+    return {folder: sorted(names) for folder, names in dirs.items()}
+
+
+def addons_paths_text(value):
+    """Return a line's ``addons_paths`` as one line of text, for a comparison.
+
+    :param value: a stored ``addons_paths``
+    :return: ``path [addons] -[excludes]`` of each subfolder, or ``""``
+    :rtype: str
+    """
+    parts = []
+    for entry in value or ():
+        text = entry.get('path', '')
+        if entry.get('addons'):
+            text += f" [{entry['addons']}]"
+        if entry.get('excludes'):
+            text += f" -[{entry['excludes']}]"
+        parts.append(text)
+    return '; '.join(parts)
+
+
+def split_addons_yaml(data, aliases):
+    """Split an ``addons.yaml`` among the repositories of *aliases*.
+
+    The importers read a project's ``addons.yaml``: a key ``alias`` gives
+    that repository's ``addons``; a key ``alias/sub`` a subfolder of the
+    repository whose alias is its longest prefix. A list with ``*``, or
+    ``*`` alone, is every module (``""``).
+
+    :param dict data: the parsed ``addons.yaml``
+    :param aliases: the aliases of the repositories imported
+    :return: ``(by_alias, skipped)``: ``{alias: {"addons": str,
+        "addons_paths": list}}`` and the subfolder keys left out, whose
+        path is not valid or whose repository is not imported; a plain key
+        of no repository is ignored, as it was
+    :rtype: tuple
+    """
+    def _text(addons):
+        """Return a key's value as a line's ``addons`` holds it."""
+        if isinstance(addons, list):
+            return "" if "*" in addons else ",".join(str(a) for a in addons)
+        if addons == "*":
+            return ""
+        return str(addons) if addons else ""
+
+    known = sorted({str(a) for a in aliases if a}, key=len, reverse=True)
+    by_alias = {}
+    skipped = []
+    for key, addons in (data or {}).items():
+        key = str(key)
+        if key in known:
+            by_alias.setdefault(key, {"addons": "", "addons_paths": []})
+            by_alias[key]["addons"] = _text(addons)
+            continue
+        if "/" not in key:
+            continue
+        owner = next((a for a in known if key.startswith(f"{a}/")), None)
+        path = key[len(owner) + 1:].strip("/") if owner else ""
+        if not owner or not is_valid_addons_path(path):
+            skipped.append(key)
+            continue
+        entry = by_alias.setdefault(owner, {"addons": "", "addons_paths": []})
+        entry["addons_paths"].append(
+            {"path": path, "addons": _text(addons), "excludes": ""},
+        )
+    return by_alias, skipped
+
+
 # ── Conflict marker pattern ────────────────────────────────────────────────
 
 CONFLICT_RE = re.compile(
@@ -473,6 +621,21 @@ def git_source_addons(source, branch):
     return _addons_in(source.reader.tree(source.ref, source.credential, branch))
 
 
+def git_source_addon_dirs(source, branch):
+    """Return the addons of a GitLab repository's *branch*, by folder.
+
+    :param GitSource source: what :func:`resolve_git_source` returned
+    :param str branch: the branch
+    :return: what :func:`_addons_by_dir` returns
+    :rtype: dict
+    :raises GitReaderError: when the server cannot be read
+    :raises ValueError: on a branch that could be an option
+    """
+    return _addons_by_dir(
+        source.reader.tree(source.ref, source.credential, branch),
+    )
+
+
 def git_source_requirements(source, branch):
     """Return the ``requirements.txt`` of a GitLab repository's *branch*.
 
@@ -524,18 +687,6 @@ def _git_sources(env, repos):
             if source:
                 sources[repo.url] = source
     return sources
-
-
-def _source_addons_or_none(source, branch):
-    """Return :func:`git_source_addons`, or None when the read fails.
-
-    :param GitSource source: what :func:`resolve_git_source` returned
-    :param str branch: the branch
-    :rtype: list or None
-    """
-    with suppress(GitReaderError, ValueError):
-        return git_source_addons(source, branch)
-    return None
 
 
 def _parse_github_repo_path(url):
@@ -1321,6 +1472,58 @@ def fetch_repo_addons(env, url, branch):
         return None
 
 
+def fetch_repo_addon_dirs(env, url, branch):
+    """Fetch the addons of a repository's *branch*, by the folder holding them.
+
+    As :func:`fetch_repo_addons` reads the tree (PAT → GitHub App →
+    unauthenticated, or the panel's git for a Git provider), but keeps
+    where each addon is: a line with module subfolders
+    (``addons_paths``) gives each its own key of ``addons.yaml``.
+
+    :param env: an Odoo environment
+    :param str url: the repository URL
+    :param str branch: the branch
+    :return: what :func:`_addons_by_dir` returns, or None when the
+        repository could not be read
+    :rtype: dict or None
+    """
+    on_provider, found = _provider_read(
+        env, url, git_source_addon_dirs, branch,
+    )
+    if on_provider:
+        return found
+    try:
+        owner, repo_name = _parse_github_repo_path(url)
+    except ValueError:
+        return None
+    endpoint = f'/repos/{owner}/{repo_name}/git/trees/{branch}?recursive=1'
+
+    def _dirs(tree):
+        """Return the addons by folder of a recursive tree's answer."""
+        return _addons_by_dir(
+            item['path'] for item in tree.get('tree', [])
+            if isinstance(item.get('path'), str)
+        )
+
+    svc = env['cloud.github.credential.service'].sudo()
+    with suppress(Exception):
+        pat = svc.get_pat()
+        if pat:
+            return _dirs(GitHubPATClient(pat).get(endpoint))
+    with suppress(Exception):
+        return _dirs(GitHubAppClient(svc.get_credentials()).get(endpoint))
+    with suppress(Exception):
+        req = urllib.request.Request(
+            f'https://api.github.com{endpoint}', headers={
+                'User-Agent': 'incubacloud/1.0',
+                'Accept': 'application/vnd.github+json',
+            },
+        )
+        with safe_urlopen(req, timeout=4) as resp:  # nosec B310 — hardcoded https://api.github.com
+            return _dirs(json.loads(resp.read().decode()))
+    return None
+
+
 def fetch_requirements_txt(env, url, branch, deadline=None):
     """Fetch *requirements.txt* from the root of a repository branch.
 
@@ -1636,6 +1839,12 @@ def _compare_repos(inst_repos, proj_repos):
                 pv = (getattr(pr, field) or '').strip()
                 if iv != pv:
                     diffs[field] = {'instance': iv, 'project': pv}
+            # A list, compared as it is stored and shown as text.
+            if (ir.addons_paths or []) != (pr.addons_paths or []):
+                diffs['addons_paths'] = {
+                    'instance': addons_paths_text(ir.addons_paths),
+                    'project': addons_paths_text(pr.addons_paths),
+                }
             if diffs:
                 conflicts.append({
                     'url': ir.url,
@@ -1650,6 +1859,7 @@ def _compare_repos(inst_repos, proj_repos):
                 'branch': ir.branch or 'main',
                 'addons': ir.addons or '',
                 'excludes': ir.excludes or '',
+                'addons_paths': ir.addons_paths or False,
                 'commit_sha': ir.commit_sha or '',
             })
         else:
@@ -1659,6 +1869,7 @@ def _compare_repos(inst_repos, proj_repos):
                 'branch': pr.branch or 'main',
                 'addons': pr.addons or '',
                 'excludes': pr.excludes or '',
+                'addons_paths': pr.addons_paths or False,
                 'commit_sha': pr.commit_sha or '',
             })
 
@@ -1769,6 +1980,7 @@ def apply_sync(instance, actions, accept_uncovered=False):
                 'branch': src.branch or 'main',
                 'addons': src.addons or '',
                 'excludes': src.excludes or '',
+                'addons_paths': src.addons_paths or False,
                 'commit_sha': src.commit_sha or '',
             })
 
@@ -1787,6 +1999,7 @@ def apply_sync(instance, actions, accept_uncovered=False):
                     'branch': src.branch or 'main',
                     'addons': src.addons or '',
                     'excludes': src.excludes or '',
+                    'addons_paths': src.addons_paths or False,
                     'commit_sha': src.commit_sha or '',
                 })
 
@@ -1808,6 +2021,7 @@ def apply_sync(instance, actions, accept_uncovered=False):
                 'branch': inst_repo.branch,
                 'addons': inst_repo.addons or '',
                 'excludes': inst_repo.excludes or '',
+                'addons_paths': inst_repo.addons_paths or False,
                 'commit_sha': inst_repo.commit_sha or '',
             })
         else:
@@ -1816,6 +2030,7 @@ def apply_sync(instance, actions, accept_uncovered=False):
                     'branch': proj_repo.branch,
                     'addons': proj_repo.addons or '',
                     'excludes': proj_repo.excludes or '',
+                    'addons_paths': proj_repo.addons_paths or False,
                     'commit_sha': proj_repo.commit_sha or '',
                 })
     return left_out
@@ -1833,16 +2048,60 @@ def _listed_modules(repo):
         whose modules only a read of the repository says
     :rtype: set or None
     """
-    addons_str = (repo.addons or "").strip()
+    return _listed_names(repo.addons, repo.excludes)
+
+
+def _listed_names(addons, excludes):
+    """Return the modules an ``addons`` and ``excludes`` name, or None for all.
+
+    :param str addons: a line's, or a subfolder's, ``addons``
+    :param str excludes: its ``excludes``
+    :return: *addons* less *excludes*; None for a wildcard
+    :rtype: set or None
+    """
+    addons_str = (addons or "").strip()
     if not addons_str:
         return None
     modules = _parse_repo_addons(addons_str)
-    excludes_str = (repo.excludes or "").strip()
+    excludes_str = (excludes or "").strip()
     if excludes_str:
         modules = _apply_excludes(modules, excludes_str)
     if modules == ["*"]:
         return None
     return set(modules)
+
+
+def addons_yaml_keys(repo):
+    """Return the ``addons.yaml`` keys of a line with its lists.
+
+    :param repo: a repository line
+    :return: ``(key, folder, addons, excludes)`` for its root (``alias``,
+        folder ``""``) and each subfolder of ``addons_paths``
+        (``alias/<path>``)
+    :rtype: list
+    """
+    alias = _repo_alias(repo.url)
+    keys = [(alias, "", repo.addons or "", repo.excludes or "")]
+    for entry in repo.addons_paths or ():
+        keys.append((
+            f"{alias}/{entry['path']}", entry['path'],
+            entry.get('addons') or "", entry.get('excludes') or "",
+        ))
+    return keys
+
+
+def _needs_read(repo):
+    """Return whether the conflict check must read *repo*'s modules.
+
+    :param repo: a repository line
+    :rtype: bool
+    """
+    if not repo.addons_paths:
+        return _listed_modules(repo) is None
+    return any(
+        _listed_names(addons, excludes) is None
+        for _key, _folder, addons, excludes in addons_yaml_keys(repo)
+    )
 
 
 async def detect_addon_conflicts(
@@ -1885,7 +2144,7 @@ async def detect_addon_conflicts(
     no_room = set()
     if git_budget is not None:
         for repo in repos:
-            if repo.url not in sources or _listed_modules(repo) is not None:
+            if repo.url not in sources or not _needs_read(repo):
                 continue
             if git_budget.take():
                 sources[repo.url].reader.deadline = git_budget.deadline
@@ -1894,8 +2153,19 @@ async def detect_addon_conflicts(
 
     def _fetch_addons_with_client(url, branch):
         """Thread-safe: uses pre-resolved client, no env access."""
+        paths = _fetch_paths_with_client(url, branch)
+        return None if paths is None else _addons_in(paths)
+
+    def _fetch_paths_with_client(url, branch):
+        """Return the file paths of *url*'s tree, or None when unread.
+
+        Thread-safe: uses the pre-resolved client, no env access.
+        """
         if url in sources:
-            return _source_addons_or_none(sources[url], branch)
+            source = sources[url]
+            with suppress(GitReaderError, ValueError):
+                return source.reader.tree(source.ref, source.credential, branch)
+            return None
         try:
             owner, repo_name = _parse_github_repo_path(url)
         except ValueError:
@@ -1907,12 +2177,7 @@ async def detect_addon_conflicts(
                 budget=budget,
                 max_bytes=_ADDON_TREE_BYTES if budget is not None else None,
             )
-            return sorted({
-                item['path'].rsplit('/', 2)[-2]
-                for item in tree.get('tree', [])
-                if item['path'].endswith('/__manifest__.py')
-                and '/' in item['path']
-            })
+            return [item['path'] for item in tree.get('tree', [])]
         if _client:
             with suppress(Exception):
                 return _get(_client)
@@ -1937,17 +2202,45 @@ async def detect_addon_conflicts(
                     )
                 else:
                     data = json.loads(resp.read().decode())
-            return sorted({
-                item['path'].rsplit('/', 2)[-2]
-                for item in data.get('tree', [])
-                if item['path'].endswith('/__manifest__.py')
-                and '/' in item['path']
-            })
+            return [item['path'] for item in data.get('tree', [])]
         return None
+
+    async def _fetch_by_key(repo):
+        """Record the modules of each ``addons.yaml`` key of a line with
+        subfolders: its root's own, and each subfolder's, read once."""
+        alias = _repo_alias(repo.url)
+        dirs = None
+        if repo in no_room:
+            if unread is not None:
+                unread.append(alias)
+        elif _needs_read(repo):
+            paths = await asyncio.to_thread(
+                _fetch_paths_with_client, repo.url, repo.branch or "main",
+            )
+            if paths is None:
+                _logger.warning(
+                    "Addon check: could not fetch addons for %s@%s",
+                    alias, repo.branch,
+                )
+                if unread is not None:
+                    unread.append(alias)
+            else:
+                dirs = _addons_by_dir(paths)
+        for key, folder, addons, excludes in addons_yaml_keys(repo):
+            listed = _listed_names(addons, excludes)
+            if listed is not None:
+                repo_modules[key] = listed
+            elif dirs is not None:
+                found = dirs.get(folder, [])
+                kept = _apply_excludes(found, excludes) if excludes.strip() else found
+                repo_modules[key] = set(kept) if kept != ["*"] else set(found)
 
     async def _fetch_one(repo):
         alias = _repo_alias(repo.url)
         if not alias:
+            return
+        if repo.addons_paths:
+            await _fetch_by_key(repo)
             return
         excludes_str = (repo.excludes or "").strip()
         listed = _listed_modules(repo)

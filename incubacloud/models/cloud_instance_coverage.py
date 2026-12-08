@@ -68,7 +68,7 @@ _COVERAGE_CHECKED = contextvars.ContextVar(
     "installed_coverage_checked", default=False,
 )
 #: Fields of a line whose change may leave an installed module out.
-COVERAGE_FIELDS = ("addons", "excludes", "url", "instance_id")
+COVERAGE_FIELDS = ("addons", "excludes", "addons_paths", "url", "instance_id")
 #: How old a reading Fit to installed proposes from without reading again:
 #: the time to review its dialog. A list of the night before would leave
 #: out what was installed today, and the protection, which decides with
@@ -193,6 +193,7 @@ class CloudInstance(models.Model):
         return [
             coverage_line(
                 repo.url, repo.addons, repo.excludes, repo.branch, repo.id,
+                repo.addons_paths,
             )
             for repo in self.repo_ids
         ]
@@ -224,7 +225,8 @@ class CloudInstance(models.Model):
 
         Read as the route writes them: a line with no URL is skipped, an id
         that is not one of this instance's lines is a new line, and the
-        lines not sent are removed.
+        lines not sent are removed. A line sent without ``addons_paths``
+        keeps the subfolders it has.
 
         :param list repos: the ``repos`` the route was sent
         :rtype: list
@@ -238,6 +240,10 @@ class CloudInstance(models.Model):
                 continue
             line_id = repo.get("id")
             line_id = line_id if line_id in existing else None
+            if "addons_paths" in repo:
+                paths = repo.get("addons_paths")
+            else:
+                paths = existing[line_id].addons_paths if line_id else False
             rows.append((
                 existing[line_id].sequence if line_id else _NEW_LINE_SEQUENCE,
                 line_id,
@@ -247,6 +253,7 @@ class CloudInstance(models.Model):
                     (repo.get("excludes") or "").strip(),
                     (repo.get("branch") or "main").strip(),
                     line_id,
+                    paths,
                 ),
             ))
         return _ordered(rows)
@@ -281,6 +288,7 @@ class CloudInstance(models.Model):
             [repo.sequence, repo.id, {
                 "url": repo.url, "branch": repo.branch,
                 "addons": repo.addons, "excludes": repo.excludes,
+                "addons_paths": repo.addons_paths,
             }]
             for repo in self.repo_ids
         ]
@@ -290,6 +298,7 @@ class CloudInstance(models.Model):
                 rows.append([_NEW_LINE_SEQUENCE, None, {
                     "url": src.url, "branch": src.branch or "main",
                     "addons": src.addons, "excludes": src.excludes,
+                    "addons_paths": src.addons_paths,
                 }])
         conflicts = repo_actions.get("conflicts")
         for url, winner in (conflicts.items() if isinstance(conflicts, dict) else ()):
@@ -306,11 +315,12 @@ class CloudInstance(models.Model):
                 row[2].update({
                     "branch": src.branch, "addons": src.addons,
                     "excludes": src.excludes,
+                    "addons_paths": src.addons_paths,
                 })
         return _ordered([
             (sequence, line_id, coverage_line(
                 values["url"], values["addons"], values["excludes"],
-                values["branch"], line_id,
+                values["branch"], line_id, values["addons_paths"],
             ))
             for sequence, line_id, values in rows
         ])
@@ -610,17 +620,20 @@ class CloudInstanceRepo(models.Model):
                 values = {
                     "url": repo.url, "addons": repo.addons,
                     "excludes": repo.excludes,
+                    "addons_paths": repo.addons_paths,
                 }
                 if repo in self:
                     values.update({
                         key: vals[key] or ""
                         for key in ("addons", "excludes") if key in vals
                     })
+                    if "addons_paths" in vals:
+                        values["addons_paths"] = vals["addons_paths"]
                     if url is not None:
                         values["url"] = url
                 rows.append((repo.sequence, repo.id, coverage_line(
                     values["url"], values["addons"], values["excludes"],
-                    repo.branch, repo.id,
+                    repo.branch, repo.id, values["addons_paths"],
                 )))
             inst._check_installed_coverage(_ordered(rows))
 
@@ -652,6 +665,7 @@ class CloudInstanceRepo(models.Model):
             rows = [
                 (repo.sequence, repo.id, coverage_line(
                     repo.url, repo.addons, repo.excludes, repo.branch, repo.id,
+                    repo.addons_paths,
                 ))
                 for repo in inst.repo_ids
             ]
@@ -665,6 +679,7 @@ class CloudInstanceRepo(models.Model):
                         (vals.get("addons") or "").strip(),
                         (vals.get("excludes") or "").strip(),
                         (vals.get("branch") or "main").strip(),
+                        paths=vals.get("addons_paths"),
                     ),
                 ))
             inst._check_installed_coverage(_ordered(rows))

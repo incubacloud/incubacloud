@@ -16,8 +16,11 @@ output carries the list of modules, up to 512 KB, and one job a day per
 instance kept for the history's 180 days would make the job log the
 heaviest thing of the panel.
 """
+import asyncio
+
 from odoo import fields
 
+from ._repo_requirements import _repo_alias, fetch_repo_addon_dirs
 from .abstract_executor import AbstractSSHExecutor
 from .cloud_instance_storage import parse_storage_reading
 
@@ -146,6 +149,7 @@ class MeasureStorageExecutor(AbstractSSHExecutor):
             return
         self.env["cloud.instance.storage"].sudo()._record_reading(
             self._inst(), reading,
+            missing_hints=await self._missing_hints(reading["modules"]),
         )
         filestore = (
             f"{reading['filestore_bytes']} bytes"
@@ -168,6 +172,38 @@ class MeasureStorageExecutor(AbstractSSHExecutor):
                 "module name."
             )
         self._sys(self._verdict)
+
+    async def _missing_hints(self, modules):
+        """Return the modules with no code that a subfolder no line declares holds.
+
+        Only when the reading has modules with no code: each repository of
+        the instance is read once, by folder (``fetch_repo_addon_dirs``),
+        and a module of one of them found in a subfolder outside the root
+        and the line's ``addons_paths`` is named with where it is. A
+        repository that cannot be read gives no hint.
+
+        :param list modules: the modules of the reading
+        :return: ``[{name, alias, path}]``, by name
+        :rtype: list
+        """
+        missing = {m["name"] for m in modules if m["origin"] == "missing"}
+        if not missing:
+            return []
+        hints = {}
+        for repo in self._inst().repo_ids:
+            dirs = await asyncio.to_thread(
+                fetch_repo_addon_dirs, self.env, repo.url, repo.branch or "main",
+            )
+            declared = {entry["path"] for entry in repo.addons_paths or ()}
+            for folder, names in (dirs or {}).items():
+                if not folder or folder in declared:
+                    continue
+                for name in missing.intersection(names):
+                    hints.setdefault(name, {
+                        "name": name, "alias": _repo_alias(repo.url),
+                        "path": folder,
+                    })
+        return [hints[name] for name in sorted(hints)]
 
     def _requeue_after_drop(self):
         """Queue another reading in place of the one just dropped.

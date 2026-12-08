@@ -26,6 +26,10 @@ repository's alias is left out when both hold:
 
 A list that is ``*`` alone lists all, as ``addons.yaml`` reads it.
 
+A line with module subfolders (``addons_paths``) serves a module when its
+root or any of its subfolders does: a reading names the repository a
+module comes from (its alias), not the folder (8-dec-2026).
+
 Two lines with one alias are read as the deploy reads them: the last one
 wins, as it does in ``repos.yaml`` and ``addons.yaml``.
 """
@@ -50,7 +54,48 @@ def _names(text):
     return [name.strip() for name in _SPLIT_RE.split(text or "") if name.strip()]
 
 
-def coverage_line(url, addons="", excludes="", branch=None, line_id=None):
+def _listing(addons, excludes):
+    """Return ``(addons, excludes)`` as the rule reads them.
+
+    :param str addons: an ``addons``; empty, or ``*`` alone, means every
+        module
+    :param str excludes: its ``excludes``
+    :return: a tuple of names, or None for every module, and a frozenset
+    :rtype: tuple
+    """
+    listed = _names(addons)
+    if listed == ["*"]:
+        listed = []
+    return (tuple(listed) if listed else None), frozenset(_names(excludes))
+
+
+def _paths(addons_paths):
+    """Return a line's module subfolders as the rule reads them.
+
+    Read leniently: what is not a subfolder with a path is skipped, the
+    constraint of the line refuses it when it is written.
+
+    :param addons_paths: a line's ``addons_paths``, as stored or as sent
+    :return: ``{path, addons, excludes}`` of each, read as the root's
+    :rtype: tuple
+    """
+    paths = []
+    for entry in addons_paths if isinstance(addons_paths, list) else ():
+        if not isinstance(entry, dict) or not entry.get("path"):
+            continue
+        addons, excludes = _listing(
+            entry.get("addons") if isinstance(entry.get("addons"), str) else "",
+            entry.get("excludes") if isinstance(entry.get("excludes"), str) else "",
+        )
+        paths.append({
+            "path": str(entry["path"]), "addons": addons, "excludes": excludes,
+        })
+    return tuple(paths)
+
+
+def coverage_line(
+    url, addons="", excludes="", branch=None, line_id=None, paths=None,
+):
     """Return a repository line as the rule reads it.
 
     :param str url: the line's repository, as it is stored (canonical)
@@ -61,20 +106,22 @@ def coverage_line(url, addons="", excludes="", branch=None, line_id=None):
         all (:func:`newly_uncovered`)
     :param int line_id: the ``cloud.instance.repo`` id; None for a line not
         created yet
-    :return: ``{id, alias, url, branch, addons, excludes}``, ``addons``
-        a tuple, or None for every module, and ``excludes`` a frozenset
+    :param list paths: its ``addons_paths``, the module subfolders
+    :return: ``{id, alias, url, branch, addons, excludes, paths}``,
+        ``addons`` a tuple, or None for every module, ``excludes`` a
+        frozenset, and ``paths`` each subfolder read the same way
+        (:func:`_paths`)
     :rtype: dict
     """
-    listed = _names(addons)
-    if listed == ["*"]:
-        listed = []
+    listed, excluded = _listing(addons, excludes)
     return {
         "id": line_id,
         "alias": _repo_alias(url),
         "url": url,
         "branch": (branch or "main").strip() or "main",
-        "addons": tuple(listed) if listed else None,
-        "excludes": frozenset(_names(excludes)),
+        "addons": listed,
+        "excludes": excluded,
+        "paths": _paths(paths),
     }
 
 
@@ -113,27 +160,45 @@ def _names_it(line, name):
 
     By its very name: a pattern of the list expands inside the line's own
     repository, which does not hold the module (condition 2 of the rule).
+    Its root's list or a subfolder's.
 
     :param dict line: a line of :func:`coverage_line`
     :param str name: a module's technical name
     :rtype: bool
     """
-    return (
-        line["addons"] is not None and name in line["addons"]
-        and name not in line["excludes"]
+    return any(
+        part["addons"] is not None and name in part["addons"]
+        and name not in part["excludes"]
+        for part in (line, *line.get("paths", ()))
     )
+
+
+def _serves_part(part, name):
+    """Return whether a line's root, or one of its subfolders, serves *name*.
+
+    :param dict part: a line of :func:`coverage_line`, or one of its
+        ``paths``
+    :param str name: a module's technical name
+    :rtype: bool
+    """
+    if part["addons"] is None:
+        return name not in part["excludes"]
+    return _lists(part, name)
 
 
 def _serves(line, name):
     """Return whether *line*, its module's own repository, serves *name*.
 
+    Its root, or any of its module subfolders: the reading says which
+    repository a module comes from, not which folder.
+
     :param dict line: a line of :func:`coverage_line`
     :param str name: a module's technical name
     :rtype: bool
     """
-    if line["addons"] is None:
-        return name not in line["excludes"]
-    return _lists(line, name)
+    return any(
+        _serves_part(part, name) for part in (line, *line.get("paths", ()))
+    )
 
 
 def _subject(module):

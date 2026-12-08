@@ -45,7 +45,10 @@ TRACKED_UPDATES = {
 #: The keys of ``vals`` that replace a list of lines, the field holding
 #: the lines and the fields that make one up.
 LINE_KEYS = {
-    "repos": ("repo_ids", ("url", "branch", "addons", "excludes", "commit_sha")),
+    "repos": (
+        "repo_ids",
+        ("url", "branch", "addons", "excludes", "addons_paths", "commit_sha"),
+    ),
     "domains": (
         "domain_ids",
         ("hostname", "redirect_to", "cert_resolver", "redirect_permanent"),
