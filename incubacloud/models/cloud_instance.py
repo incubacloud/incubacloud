@@ -5795,7 +5795,13 @@ class CloudInstance(models.Model):
                          grant's.
 
         ``payload['backup_before_restore']`` requests a safety snapshot
-        (backup_create + backup_download) chained before the restore.
+        (``backup_create`` alone) chained before the restore: on
+        production it writes the copy to the instance's backup
+        destination, elsewhere it attaches its own archive to its job,
+        and restoring that copy is the way back. Until 8-dec-2026 a
+        ``backup_download`` of it followed, which nothing read: it
+        brought the whole archive into the panel, and a panel short of
+        disk (Odoo.sh, ``[Errno 28]``) cancelled the restore.
         On production this is always forced regardless of the flag —
         same "no opt-out" rule as ``restore_backup``. A move
         (``move_to_host``) chains no ``backup_create``: it hands a live
@@ -5877,12 +5883,6 @@ class CloudInstance(models.Model):
                     "host_id": self.host_id.id,
                     "instance_id": self.id,
                     "job_type_code": "backup_create",
-                },
-                {
-                    "host_id": self.host_id.id,
-                    "instance_id": self.id,
-                    "job_type_code": "backup_download",
-                    "payload": {"time": "latest", "download_type": "all"},
                 },
                 {
                     "host_id": self.host_id.id,
