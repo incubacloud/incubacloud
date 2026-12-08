@@ -384,7 +384,8 @@ class TestQuickState(_QuickCase, TransactionCase):
         production = self._production()
         failed = self._failed_deploy(production)
         failed.with_user(self.manager).retry_job()
-        self.assertEqual(production.state, "draft")
+        # The retry goes through the instance's state (C4, 1.0.247).
+        self.assertEqual(production.state, "deploying")
         step = self._deploy_step()
         self.assertEqual(step["quick"], {"phase": "deploying"})
         codes = [action["code"] for action in step["actions"]]
