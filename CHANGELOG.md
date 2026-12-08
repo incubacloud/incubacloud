@@ -110,6 +110,21 @@ production's data. Two layers close it.
   `[stderr]`.** The panel stores as `stderr` the lines that look like an
   error, whichever stream they came on, and the rest as `stdout`; the label
   said otherwise. The tool's description says what each label means.
+- **An agent adds a server with `manage_host`.** A new server without
+  `wildcard_domain` got «The panel could not complete this action», and one
+  with every field was created without an SSH key, which no tool could give
+  it. Now `manage_host` names the fields a new server lacks (`name`,
+  `ip_address`, `user`, `wildcard_domain`) before writing anything; a new
+  key server gets a key the panel generates, as from the new-server form,
+  and the answer carries its public half (`ssh_public_key`) and the next
+  steps; `generate_key=true` gives a key server that has none its key
+  (`cloud.host._generate_missing_ssh_key`), and never replaces a key already
+  stored. The tool's schema describes the server's fields.
+- **A tool refused by a database constraint says which.** A missing
+  required field, a repeated unique value or a record another one needs
+  answers as the web client says it, naming the model and the field,
+  instead of the generic error; any other error keeps the generic one and
+  its reference.
 
 ## [1.0.245] — unreleased
 

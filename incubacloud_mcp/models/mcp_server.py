@@ -10,6 +10,7 @@ nothing between requests.
 """
 
 import json
+import logging
 import time
 
 import psycopg2
@@ -38,6 +39,8 @@ from ..protocol.signing import sign, verify
 from ..protocol.tool_spec import until_text
 from ..protocol.versions import LEGACY, MODERN, SUPPORTED, negotiate_legacy
 from .cloud_audit_log import approval_mark
+
+_logger = logging.getLogger(__name__)
 
 SERVER_NAME = "incubacloud-panel"
 #: How long clients may reuse a listing (``ttlMs``).
@@ -502,7 +505,10 @@ class McpServer(models.AbstractModel):
             tools._check_records(args)
             prepare = getattr(tools, f"_prepare_{spec.name}", None)
             if prepare:
-                args = prepare(args)
+                # In a savepoint: a statement the database refuses there
+                # leaves the transaction usable, to say why and go on.
+                with self.env.cr.savepoint():
+                    args = prepare(args)
             stop = self.env["incubacloud.mcp.confirm"]._gate(spec, args, ctx, params)
         except McpError:
             raise
@@ -517,8 +523,10 @@ class McpServer(models.AbstractModel):
                 and exc.pgcode in PG_CONCURRENCY_ERRORS_TO_RETRY
             ):
                 raise
-            message = self.env._("The panel could not prepare this action.")
-            text = safe_error_response(exc, message)["error"]
+            text = self._integrity_message(exc)
+            if text is None:
+                message = self.env._("The panel could not prepare this action.")
+                text = safe_error_response(exc, message)["error"]
             return self._error_result(ctx, self._scrubbed(text))
         if stop is not None:
             return self.env["incubacloud.mcp.secrets"]._scrubber().value(stop)
@@ -587,7 +595,9 @@ class McpServer(models.AbstractModel):
         except psycopg2.Error as exc:
             if exc.pgcode in PG_CONCURRENCY_ERRORS_TO_RETRY:
                 raise
-            outcome = safe_error_response(exc, failed)["error"]
+            outcome = self._integrity_message(exc)
+            if outcome is None:
+                outcome = safe_error_response(exc, failed)["error"]
         except Exception as exc:  # noqa: BLE001 - shown through safe_error_response
             outcome = safe_error_response(exc, failed)["error"]
         # What the call created or changed is a secret too, and so is
@@ -662,6 +672,42 @@ class McpServer(models.AbstractModel):
                 return self.env["incubacloud.mcp.secrets"]._known_values()
         except Exception:  # noqa: BLE001 - the call's own error is the one reported
             return set()
+
+    @api.model
+    def _integrity_message(self, exc):
+        """Return what a constraint of the database refused, as Odoo says it.
+
+        A missing required field, a value that must be unique, a record
+        another one needs: the agent is told which, as the web client
+        tells a person (``odoo.service.model.retrying``), so that it can
+        fix its call. The text names the model and the field, never the
+        row PostgreSQL quotes. Read once the savepoint the statement ran
+        in is rolled back; a transaction left aborted (a statement outside
+        any savepoint) gets the generic error.
+
+        :param Exception exc: what the call raised
+        :return: the message, or None for any other error
+        :rtype: str | None
+        """
+        if not isinstance(exc, psycopg2.IntegrityError):
+            return None
+        _logger.warning(
+            "MCP call refused by the database (%s, %s)",
+            exc.pgcode,
+            exc.diag.constraint_name or exc.diag.column_name,
+        )
+        model = self.env["base"]
+        for model_class in self.env.registry.values():
+            if model_class._table == exc.diag.table_name:
+                model = self.env[model_class._name]
+                break
+        try:
+            self.env.cr.execute("SELECT 1", log_exceptions=False)
+        except psycopg2.Error:
+            return None
+        return self.env._(
+            "The operation cannot be completed: %s", model._sql_error_to_message(exc)
+        )
 
     @api.model
     def _audit_call(self, spec, args, scrubber, outcome):

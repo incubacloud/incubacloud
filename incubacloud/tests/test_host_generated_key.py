@@ -235,6 +235,63 @@ class TestHostGeneratedKey(TransactionCase):
                 self.assertEqual(host._ssh_public_key(), "")
 
 
+class TestGenerateMissingKey(TransactionCase):
+    """``cloud.host._generate_missing_ssh_key``: a key for a key host with none."""
+
+    def setUp(self):
+        super().setUp()
+        self.manager = new_test_user(
+            self.env,
+            login="genkey_missing_manager",
+            groups="base.group_user,incubacloud.group_cloud_manager",
+        )
+        self.host = self.env["cloud.host"].create({
+            "name": "genkey-missing",
+            "ip_address": "198.51.100.41",
+            "user": "root",
+            "wildcard_domain": "genkey-missing.example.com",
+        })
+
+    def test_a_key_host_without_a_key_is_given_one(self):
+        """A manager gets the public half of a key now stored in ``key_file``."""
+        public = self.host.with_user(self.manager)._generate_missing_ssh_key()
+        self.assertTrue(public.startswith("ssh-ed25519 "), public)
+        self.host.invalidate_recordset(["key_file"])
+        self.assertTrue(self.host.key_file)
+        self.assertEqual(self.host._ssh_public_key(), public)
+
+    def test_a_stored_key_is_never_replaced(self):
+        """A host that has a key keeps it: it is changed in the panel."""
+        self.host._generate_missing_ssh_key()
+        stored = self.host.key_file
+        with self.assertRaises(UserError):
+            self.host.with_user(self.manager)._generate_missing_ssh_key()
+        self.host.invalidate_recordset(["key_file"])
+        self.assertEqual(self.host.key_file, stored)
+
+    def test_a_password_host_is_given_no_key(self):
+        """A host that logs in with a password is refused, and keeps no key."""
+        with patch.object(
+            cloud_host_module, "_sshpass_available", autospec=True,
+            return_value=True,
+        ):
+            self.host.write({"login_type": "password", "password": "s3cret-pass"})
+        with self.assertRaises(UserError):
+            self.host.with_user(self.manager)._generate_missing_ssh_key()
+        self.assertFalse(self.host.key_file)
+
+    def test_only_a_manager_generates_it(self):
+        """A consultant is refused, and the host keeps no key."""
+        consultant = new_test_user(
+            self.env,
+            login="genkey_missing_consultant",
+            groups="base.group_user,incubacloud.group_cloud_consultant",
+        )
+        with self.assertRaises(AccessError):
+            self.host.with_user(consultant)._generate_missing_ssh_key()
+        self.assertFalse(self.host.key_file)
+
+
 class TestHostGeneratedKeyRoutes(TestSaveHostCertificateRoute):
     """The routes behind the new-host form and the host page.
 
