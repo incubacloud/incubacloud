@@ -79,7 +79,7 @@
     justify-content: center;
     cursor: pointer;
 
-    &:hover { color: var(--rl-red); border-color: rgba(255, 96, 99, .4); background: var(--rl-red-soft); }
+    &:hover { color: var(--rl-red); border-color: rgba(var(--rl-red-rgb), .4); background: var(--rl-red-soft); }
 }
 
 .rl-repo-subdir {

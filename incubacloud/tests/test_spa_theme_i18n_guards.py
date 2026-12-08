@@ -24,9 +24,10 @@ _SRC = pathlib.Path(__file__).resolve().parent.parent / "static" / "src"
 # Component props whose value the user reads on screen.
 _TRANSLATABLE_PROPS = ("placeholder", "emptyLabel")
 
-# Quoted-expression literals that are code, not copy: branch names and
-# the addons.yaml wildcard labels. Extend consciously or use .translate.
-_PROP_LITERAL_ALLOWLIST = {"", "main", "ALL", "NONE"}
+# Quoted-expression literals that are code, not copy: branch names, the
+# addons.yaml wildcard labels and a module subfolder's name. Extend
+# consciously or use .translate.
+_PROP_LITERAL_ALLOWLIST = {"", "main", "ALL", "NONE", "addons_external"}
 
 _PROP_LITERAL_RE = re.compile(
     r"\b({props})=\"'([^']*)'\"".format(props="|".join(_TRANSLATABLE_PROPS))
