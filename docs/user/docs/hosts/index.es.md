@@ -1,5 +1,5 @@
 ---
-translates: f1b3b95b821f
+translates: 23305934de40
 ---
 # Hosts { #hosts }
 
@@ -13,8 +13,7 @@ Puede conectar su propio VPS o contratar uno a través de la plataforma.
   [:octicons-arrow-right-24: Paso a paso](connect.md)
 - **Contratarlo a través de la plataforma** *(SaaS, planes de pago)*:
   aprovisionamos un VPS de Hetzner, cerramos SSH, configuramos el proxy y lo
-  registramos listo para usar. Con facturación por horas, se paga por meses por
-  adelantado.
+  registramos listo para usar. Se factura por horas con un tope mensual.
   [:octicons-arrow-right-24: Paso a paso](hire.md)
 
 ## Qué instalamos { #what-we-install }
