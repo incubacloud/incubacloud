@@ -280,6 +280,7 @@ from . import test_connect_module_shipped
 from . import test_job_idempotency
 from . import test_job_outcome
 from . import test_job_outcome_real_cursors
+from . import test_refused_without_harm_real_cursors
 from . import test_job_server_limits
 from . import test_job_checkpoint
 from . import test_job_channel_gate
