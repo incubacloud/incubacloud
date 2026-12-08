@@ -2142,6 +2142,14 @@ msgstr ""
 #. module: incubacloud
 #. odoo-python
 #: code:addons/incubacloud/models/cloud_instance.py:0
+#: code:addons/incubacloud/models/deploy_instance_executor.py:0
+msgid "A deploy of '%(name)s' is already queued or running."
+msgstr "Ya hay un despliegue de «%(name)s» en cola o en marcha."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_instance.py:0
+#: code:addons/incubacloud/models/deploy_instance_executor.py:0
 msgid ""
 "A deploy of '%(name)s' is waiting for an alert to be resolved: %(alert)s. "
 "Resolve it in Alerts and the deploy starts by itself."
@@ -10442,6 +10450,7 @@ msgstr "La instancia no tiene host configurado"
 #. module: incubacloud
 #. odoo-python
 #: code:addons/incubacloud/models/cloud_instance.py:0
+#: code:addons/incubacloud/models/deploy_instance_executor.py:0
 msgid "Instance is already deployed. Use Rebuild instead."
 msgstr "La instancia ya está desplegada. Use Reconstruir en su lugar."
 
@@ -14963,6 +14972,11 @@ msgstr ""
 "dirección y saltarse el borde. Requiere que haya rangos de proxy de "
 "confianza: sin ninguno se ignora, porque dejaría al anfitrión sin ninguno de"
 " sus visitantes."
+
+#. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_job__refused_without_harm
+msgid "Refused Without Harm"
+msgstr "Rechazado sin daño"
 
 #. module: incubacloud
 #. odoo-javascript

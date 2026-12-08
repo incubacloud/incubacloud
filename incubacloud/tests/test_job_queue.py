@@ -489,16 +489,16 @@ class TestHold(_QueueCase):
         self.assertEqual(restart.state, "queued")
 
     def test_the_retry_passes_the_hold_and_its_success_releases_it(self):
-        deploy, alert = self._failed_with_alert("deploy_instance")
+        restore, alert = self._failed_with_alert("restore_instance")
         restart = self._enqueue("restart_instance")
-        retry = self.Job.browse(deploy.retry_job())
+        retry = self.Job.browse(restore.retry_job())
         self.assertTrue(retry.queue_head)
         self.assertEqual(retry.state, "queued")
         _run_after_commit(self.env)
         self.assertEqual(retry.state, "pending")
         self.assertEqual(restart.state, "queued")
         with self.assertRaisesRegex(UserError, "already waiting"):
-            deploy.retry_job()
+            restore.retry_job()
         retry.queue_job_id.write({"state": "done"})
         _run_after_commit(self.env)
         self.assertEqual(alert.state, "dismissed")
@@ -517,13 +517,13 @@ class TestHold(_QueueCase):
         self.assertFalse(self.Job.search([("retry_of_id", "=", deploy.id)]))
 
     def test_a_retry_while_another_job_runs_waits_at_the_head(self):
-        deploy, _alert = self._failed_with_alert("deploy_instance")
+        restore, _alert = self._failed_with_alert("restore_instance")
         rebuild = self._job("rebuild_instance")
         restart = self._enqueue("restart_instance")
-        retry = self.Job.browse(deploy.retry_job())
+        retry = self.Job.browse(restore.retry_job())
         self.assertEqual(retry.state, "queued")
         with self.assertRaisesRegex(UserError, "already waiting"):
-            deploy.retry_job()
+            restore.retry_job()
         rebuild.write({"state": "done"})
         _run_after_commit(self.env)
         self.assertEqual(retry.state, "pending")
@@ -531,10 +531,10 @@ class TestHold(_QueueCase):
 
     def test_the_lists_do_not_call_a_waiting_retry_of_the_failure_held(self):
         """The retry waits for the running job alone; the restart, for the alert."""
-        deploy, _alert = self._failed_with_alert("deploy_instance")
+        restore, _alert = self._failed_with_alert("restore_instance")
         self._job("rebuild_instance")
         restart = self._enqueue("restart_instance")
-        retry = self.Job.browse(deploy.retry_job())
+        retry = self.Job.browse(restore.retry_job())
         self.assertEqual(retry.state, "queued")
         self.assertFalse(retry._format()[0]["queue_held"])
         self.assertTrue(restart._format()[0]["queue_held"])
@@ -583,16 +583,16 @@ class TestHold(_QueueCase):
 
     def test_only_the_retry_of_the_holding_failure_passes(self):
         """A retry of some other failed job waits like everything else."""
-        deploy, alert = self._failed_with_alert("deploy_instance")
+        restore, alert = self._failed_with_alert("restore_instance")
         backup, _other = self._failed_with_alert("backup_create")
         backup_retry = self.Job.browse(backup.retry_job())
         self.assertTrue(backup_retry.queue_head)
         self.assertEqual(backup_retry.state, "queued")
-        deploy_retry = self.Job.browse(deploy.retry_job())
+        restore_retry = self.Job.browse(restore.retry_job())
         _run_after_commit(self.env)
-        self.assertEqual(deploy_retry.state, "pending")
+        self.assertEqual(restore_retry.state, "pending")
         self.assertEqual(backup_retry.state, "queued")
-        self._end(deploy_retry)
+        self._end(restore_retry)
         _run_after_commit(self.env)
         self.assertEqual(alert.state, "dismissed")
         self.assertEqual(backup_retry.state, "pending")

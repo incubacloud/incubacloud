@@ -2877,20 +2877,25 @@ class CloudInstance(models.Model):
         passes it, and its success resolves the alert.
 
         :return: the id of the ``cloud.job`` that deploys
-        :raises UserError: no host, already deployed, or a deploy waits
-            for an alert that is still open
+        :raises UserError: no host, already deployed, a deploy already
+            queued or running, or a deploy waits for an alert that is
+            still open
         """
         self.ensure_one()
         if not self.host_id:
             raise UserError(_("Instance has no host assigned."))
         if self.deployed:
             raise UserError(_("Instance is already deployed. Use Rebuild instead."))
+        # Before the deploy that waits for an alert is dispatched: beside
+        # one queued or running (a retry from Jobs), it would be a second
+        # deploy, whose ``teardown-previous`` removes what the first built.
+        if self.state == "deploying":
+            raise UserError(_(
+                "A deploy of '%(name)s' is already queued or running.",
+                name=self.name,
+            ))
         self._check_backup_backend()
-        waiting = self.env["cloud.job"].search([
-            ("instance_id", "=", self.id),
-            ("job_type_id.code", "=", "deploy_instance"),
-            ("blocked_alert_id", "!=", False),
-        ], order="id desc", limit=1)
+        waiting = self._deploy_waiting_for_alert()
         if waiting:
             # One deploy per instance: the one already waiting is the
             # deploy. Another would wait beside it for the same alert,
@@ -2915,8 +2920,9 @@ class CloudInstance(models.Model):
         failed = self._failed_deploy_to_retry()
         if failed:
             # The retry is the deploy: 'deploying' as for a new one, back
-            # to 'draft' if it fails or is cancelled while it waits.
-            self._transition("deploying")
+            # to 'draft' if it fails or is cancelled while it waits. The
+            # deploy's ``on_retry`` puts it there, under the queue's lock,
+            # as for a Retry pressed in Jobs.
             job_id = failed.retry_job()
             # The Deploy pressed is recorded, as ``enqueue`` records one.
             self.env["cloud.audit.log"].sudo().create({
@@ -2939,6 +2945,27 @@ class CloudInstance(models.Model):
             # dispatched, so nothing is deploying.
             self._transition("draft")
         return job_id
+
+    def _deploy_waiting_for_alert(self, job_type_codes=("deploy_instance",)):
+        """Return this instance's last deploy that waits for an alert.
+
+        A deploy whose pre-flight found a conflict ends blocked on its
+        alert (``blocked_alert_id``) and is dispatched again once the
+        alert is resolved. Read by ``deploy``, which dispatches it or
+        points at its alert, and by the deploy's ``on_retry``, which
+        refuses a retry while its alert is open, whatever the type of
+        the deploy that waits.
+
+        :param job_type_codes: the deploy's job types
+        :type job_type_codes: tuple[str] | list[str]
+        :return: the waiting ``cloud.job``, or an empty recordset
+        """
+        self.ensure_one()
+        return self.env["cloud.job"].search([
+            ("instance_id", "=", self.id),
+            ("job_type_id.code", "in", list(job_type_codes)),
+            ("blocked_alert_id", "!=", False),
+        ], order="id desc", limit=1)
 
     def _failed_deploy_to_retry(self):
         """The failed deploy a press of Deploy retries, if there is one.

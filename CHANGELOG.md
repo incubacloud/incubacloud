@@ -6,6 +6,41 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.247] — unreleased
+
+A deploy builds its instance from nothing: its `teardown-previous` step
+removes the stack, the database and the files on the server before it
+builds. Retry in Jobs created the retry of a failed deploy without looking
+at the instance, so the retry of an old failure of a production deployed
+since, or a Deploy pressed while a retry from Jobs ran, removed the
+production's data. Two layers close it.
+
+### Fixed
+
+- **The retry of a deploy goes through the instance's state.** A new
+  executor hook, `on_retry()`, runs in `cloud.job.retry_job` under the
+  queue's lock, before the retry is created; its `UserError` refuses the
+  retry and leaves no job, state or audit line. The deploy's refuses the
+  retry when the instance is on its server («Use Rebuild instead»), when a
+  deploy of it, of any type that builds from nothing, waits for an open
+  alert, and when it is already deploying; otherwise it puts the instance in
+  `deploying`, as Deploy does. Deploy itself, when it retries the failed
+  deploy, no longer makes that transition: the hook does, and Deploy refuses
+  an instance already deploying before it dispatches a deploy that waited
+  for an alert. During a retry from Jobs the instance shows Deploying
+  without Deploy and cannot be deleted.
+- **A deploy never runs over an instance on its server.** Its
+  `pre_run_checks` refuses it first, before anything reaches the server,
+  whatever queued it, except the deploy of a move's destination that is a
+  step of the move's chain. The job fails, with the refusal in its log, and
+  the instance stays deployed, without the error a failed deploy marks. The
+  job is marked `refused_without_harm`: its failure raises no `job_failed`,
+  so it holds no queue — a restart or a rebuild of the production goes on.
+  The class attribute `_builds_from_nothing` (`True` on the deploy, `False`
+  on the rebuild) says which executors of the family tear down first; a
+  layer's executor that works on an instance already deployed sets it to
+  `False`.
+
 ## [1.0.245] — unreleased
 
 ### Fixed

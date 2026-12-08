@@ -143,6 +143,7 @@ _QUEUE_CONTROL_FIELDS = frozenset({
     "payload", "secret_payload", "instance_id", "host_id",
     "asked_as_superuser", "date_done", "succeeded_before_cancel",
     "worker_lost_at", "channel_wait_since", "found_dead_seen_at",
+    "refused_without_harm",
 })
 
 #: Of a ``queue_job`` row read as ``q``: the run of a job cancelled while
@@ -346,6 +347,17 @@ class CloudJob(models.Model):
             " (AbstractExecutor._mark_success_before_cancel). Cleared"
             " when the job starts again."
         ),
+    )
+    # Set by the executor on the job's row, on its durable cursor, when it
+    # refused the job before anything reached the target and the refusal
+    # leaves nothing to act on: the deploy refused over an instance on its
+    # server (``AbstractExecutor._mark_refused_without_harm``). Its failure
+    # raises no ``job_failed`` (``_create_job_failed_alert``), so it holds
+    # no queue. Cleared when the job starts again (``queue_job_ext``).
+    refused_without_harm = fields.Boolean(
+        string="Refused Without Harm",
+        copy=False,
+        readonly=True,
     )
     channel_wait_since = fields.Datetime(
         string="Waiting for a Slot Since",
@@ -6240,8 +6252,15 @@ class CloudJob(models.Model):
             (``_failure_alert_code``, e.g. ``hardening_failed``) and has
             it open for this job, unless the type's failure holds its
             queue.
+          * Jobs their executor refused without harm
+            (``refused_without_harm``: a deploy over an instance on its
+            server). Nothing reached the target and nobody has anything
+            to do; the job log says why. Its alert would hold the queue
+            of an instance that runs, behind a retry that is refused.
         """
         if cjob.job_type_id.code in self._get_hidden_job_types():
+            return None
+        if cjob.refused_without_harm:
             return None
         # A job that failed on a critical conflict it raised itself has
         # said so: the conflict alert names it and carries the Resolve
@@ -7263,6 +7282,13 @@ class CloudJob(models.Model):
             raise UserError(
                 _("A retry of this job is already waiting in the queue."),
             )
+        # The executor's say, under the queue's lock: a deploy refuses
+        # over an instance that is on its server or deploying, and puts
+        # a draft one in 'deploying' as Deploy does. Its refusal is not
+        # caught: nothing of the retry is left.
+        executor_cls = executor_registry.get(self.job_type_id.code)
+        if executor_cls:
+            executor_cls(job_record=self, host_record=self.host_id).on_retry()
         # Create a fresh job as a retry — keeps the original's logs
         # intact. It goes to the head of the queue and, when this
         # failure holds the queue, past the hold: the retry is what

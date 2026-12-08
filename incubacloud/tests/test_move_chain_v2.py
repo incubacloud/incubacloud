@@ -1002,6 +1002,7 @@ class TestTheOldCopyIsFrozen(_MoveCase):
         })
         self._frozen(until_hours=5, host=self.source)
         deploy = self._job("deploy_instance", self.source)
+        self.inst.move_chain_job_ids = str(deploy.id)
         with self.assertRaises(JobRefused) as refused:
             self._executor(deploy).pre_run_checks()
         self.assertIn("froze", str(refused.exception))
@@ -1017,7 +1018,9 @@ class TestTheOldCopyIsFrozen(_MoveCase):
             "move_target_host_id": self.third.id,
         })
         self._frozen(until_hours=5, host=self.source)
-        self._executor(self._job("deploy_instance", self.third)).pre_run_checks()
+        deploy = self._job("deploy_instance", self.third)
+        self.inst.move_chain_job_ids = str(deploy.id)
+        self._executor(deploy).pre_run_checks()
 
     def test_a_freeze_that_failed_still_records_the_copy_and_alerts(self):
         """Possibly running, and removed by the clean-up all the same."""

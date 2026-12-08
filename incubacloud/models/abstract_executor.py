@@ -1816,6 +1816,37 @@ class AbstractExecutor(ABC):
                 self.job.id, exc,
             )
 
+    def _mark_refused_without_harm(self):
+        """Record on the job's row that it was refused without harm.
+
+        For ``on_abort``, which runs on a durable cursor
+        (``_dispatch_abort``): the job was refused before anything reached
+        its target, and nobody has anything to do about it.
+        ``cloud.job._create_job_failed_alert`` then raises no
+        ``job_failed``, so a type whose failure holds its queue holds
+        nothing. Written with SQL on a durable cursor of its own, as
+        ``_mark_success_before_cancel`` writes its mark: the job's own
+        transaction rolls back with the failure, and the one that stores
+        the failure reads the row afresh. Neither that transaction nor
+        the hook's has written the job's row. Cleared when the job starts
+        again (``queue_job_ext._new_attempt_clears``). Never raises: the
+        job's end is decided; without the mark it raises its alert, as
+        before.
+        """
+        try:
+            with self._durable_env() as env:
+                env.cr.execute(
+                    "UPDATE cloud_job SET refused_without_harm = TRUE"
+                    " WHERE id = %s",
+                    (self.job.id,),
+                )
+            self.job.invalidate_recordset(["refused_without_harm"])
+        except Exception as exc:  # noqa: BLE001 — logged, never fatal
+            logging.getLogger("AbstractExecutor").warning(
+                "[job %s] could not record its refusal without harm: %s",
+                self.job.id, exc,
+            )
+
     def _refresh_host_disk(self):
         """Read the job's host's disk from metrics again, if this job asks to.
 
@@ -4851,6 +4882,22 @@ class AbstractExecutor(ABC):
 
         Runs in the transaction of whoever resolved the alert, the
         counterpart of ``on_blocked``.
+        """
+
+    def on_retry(self):
+        """Called when a person retries this failed job, before the retry exists.
+
+        ``cloud.job.retry_job`` builds the executor on the failed job and
+        calls this once its checks passed, with the instance's or host's
+        queue lock held, right before it creates the retry. An override
+        refuses the retry with a ``UserError``, which ``retry_job`` does
+        not catch: the request fails, and no job, state or audit line is
+        left. Or it writes ahead of the retry what the job's own entry
+        point writes before queueing it (a deploy puts its instance in
+        'deploying'); the job's other hooks undo that as for a job asked
+        for any other way. Runs in the transaction of whoever retries.
+
+        :raises UserError: when the retry must not be created
         """
 
     def on_cancelled_queued(self):

@@ -53,9 +53,9 @@ class TestTheReasonOfActionRequired(_QueueCase):
         self.assertIsNone(row["action_job_type_code"])
 
     def test_a_retry_passing_the_hold_is_not_held(self):
-        deploy, _alert = self._failed_with_alert("deploy_instance")
+        restore, _alert = self._failed_with_alert("restore_instance")
         self._job("rebuild_instance")
-        retry = self.Job.browse(deploy.retry_job())
+        retry = self.Job.browse(restore.retry_job())
         row = self._row(retry)
         self.assertFalse(row["queue_held"])
         self.assertIsNone(row["action_alert_id"])

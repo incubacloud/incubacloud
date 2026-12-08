@@ -74,6 +74,7 @@ from .docker_prune_executor import (
     parse_build_room,
 )
 from ._admin_password import LABEL_ADMIN_PASSWORD, AdminPasswordMixin
+from .registry import executor_registry
 from .secret_key_escrow import SecretKeyEscrowMixin
 
 _logger = logging.getLogger(__name__)
@@ -572,9 +573,116 @@ class DeployInstanceExecutor(
     #: Set before the steps and read by the end hooks: a job that resumes
     #: from its checkpoint takes them from the attempt that set them.
     _carried = ("_cpu_clamps", "_host_cpus")
+    #: Whether this job builds the instance from nothing: its
+    #: ``teardown-previous`` step removes the stack, the database and the
+    #: files on the server before it builds. Such a job never runs over an
+    #: instance on its server (``pre_run_checks``) and its retry goes
+    #: through the instance's state (``on_retry``). False for an executor
+    #: of this family that works on an instance already deployed: a
+    #: rebuild, a layer's claim of one built in advance.
+    _builds_from_nothing = True
+
+    def _would_build_over_a_live_instance(self):
+        """Return whether this job would build from nothing over a live instance.
+
+        A job that builds from nothing (``_builds_from_nothing``), whose
+        instance is on its server (``_ON_HOST_STATES``), and that is not
+        the deploy of a move's destination: a move builds the target while
+        the instance is still deployed on its source. That deploy is a
+        step of the move's chain (``move_chain_job_ids``) on its target;
+        another deploy queued on the target meanwhile is not. Read by
+        ``pre_run_checks``, which refuses such a job, and by ``on_abort``,
+        which then leaves the instance as it is.
+
+        :rtype: bool
+        """
+        if not self._builds_from_nothing:
+            return False
+        inst = self.job.instance_id
+        if not inst or inst.state not in inst._ON_HOST_STATES:
+            return False
+        moving_here = (
+            inst.move_origin_host_id
+            and self.job.host_id == inst.move_target_host_id
+            and str(self.job.id) in (inst.move_chain_job_ids or "").split(",")
+        )
+        return not moving_here
+
+    @classmethod
+    def _deploy_family_codes(cls):
+        """Return the job types that build an instance from nothing.
+
+        The deploy's, and those of a layer's executors that inherit it
+        and tear down first (``_builds_from_nothing``): a tenant's deploy,
+        a warm's build. Read off the executor registry, so core names
+        none of a layer's types. Whichever of them waits for an alert is
+        the instance's deploy, whatever the type of the job retried.
+
+        :return: the ``cloud.job.type`` codes, sorted
+        :rtype: list[str]
+        """
+        return sorted(
+            code for code, executor in executor_registry.all().items()
+            if issubclass(executor, DeployInstanceExecutor)
+            and executor._builds_from_nothing
+        )
+
+    def on_retry(self):
+        """Refuse a retry over a live or busy instance; else enter 'deploying'.
+
+        ``cloud.job.retry_job`` calls it under the instance's queue lock,
+        in the transaction of whoever retries: Retry in Jobs, the agents'
+        tool, or Deploy when it retries the failed deploy. The retry of a
+        deploy is a deploy, so it goes through the instance's state as
+        Deploy does, and the state refuses a second one. Refused, in
+        this order, when the instance is on its server (the deploy's
+        ``teardown-previous`` would remove its database and files), when
+        a deploy of it, of any type that builds from nothing
+        (``_deploy_family_codes``), waits for an alert still open, and
+        when it is 'deploying' already (another deploy is queued or
+        running).
+        Otherwise the instance goes from 'draft' to 'deploying'; the
+        deploy's other hooks take it back when the retry is cancelled,
+        waits or fails. An executor that does not build from nothing
+        (``_builds_from_nothing``) changes nothing.
+
+        :raises UserError: when the retry is refused
+        """
+        if not self._builds_from_nothing:
+            return
+        inst = self._inst()
+        if not inst:
+            return
+        if inst.deployed:
+            raise UserError(self.env._(
+                "Instance is already deployed. Use Rebuild instead."
+            ))
+        waiting = inst._deploy_waiting_for_alert(self._deploy_family_codes())
+        if waiting.blocked_alert_id.state == "active":
+            raise UserError(self.env._(
+                "A deploy of '%(name)s' is waiting for an alert to be "
+                "resolved: %(alert)s. Resolve it in Alerts and the "
+                "deploy starts by itself.",
+                name=inst.name,
+                alert=waiting.blocked_alert_id.message,
+            ))
+        if inst.state == "deploying":
+            raise UserError(self.env._(
+                "A deploy of '%(name)s' is already queued or running.",
+                name=inst.name,
+            ))
+        inst._transition("deploying")
 
     def pre_run_checks(self):
-        """Never build a move's destination over the copy a move froze there.
+        """Never build over a live instance, nor over a move's frozen copy.
+
+        A job that builds from nothing removes the stack, the database and
+        the files of its instance on the server before it builds
+        (``teardown-previous``). Over an instance that is on its server it
+        is refused before anything reaches it, whatever queued it, except
+        the deploy of a move's destination
+        (``_would_build_over_a_live_instance``); ``on_abort`` then leaves
+        the instance as it is.
 
         A move back to a host where an earlier move left its frozen copy
         (``move_frozen_source_host_id``) has that copy removed first, by a
@@ -585,10 +693,17 @@ class DeployInstanceExecutor(
         until the move stopped it. So the deploy refuses: the chain stops
         before anything starts and the move is rolled back.
 
-        :raises JobRefused: when the frozen copy is still on this host
+        :raises JobRefused: over a live instance, or when the frozen copy
+            is still on this host
         """
         inst = self.job.instance_id
         host = self.job.host_id
+        if self._would_build_over_a_live_instance():
+            raise JobRefused(
+                f"Refused: '{inst.name}' is already deployed. A deploy "
+                "builds it from nothing and would remove its database and "
+                "files. Use Rebuild."
+            )
         if (inst and inst.move_origin_host_id
                 and inst.move_target_host_id == host
                 == inst.move_frozen_source_host_id):
@@ -2727,8 +2842,18 @@ class DeployInstanceExecutor(
         A refused check, a host that would not connect: ``on_failure``
         only followed steps that ran, so the instance stayed in
         'deploying' for good (aitrax, 16-oct-2026), and the layers above
-        never heard of the failure either.
+        never heard of the failure either. Not a deploy refused over a
+        live instance (``_would_build_over_a_live_instance``): its
+        instance runs as before, and ``on_failure`` would mark it in
+        error. The job log says why, and the job is marked refused
+        without harm (``_mark_refused_without_harm``): its failure raises
+        no ``job_failed``, which would hold the queue of an instance that
+        runs, and a layer leaves what asked for the deploy as it is.
         """
+        if self._would_build_over_a_live_instance():
+            self._sys(f"✗ {type(exc).__name__}: {exc}")
+            self._mark_refused_without_harm()
+            return
         await self.on_failure({}, [f"{type(exc).__name__}: {exc}"])
 
     async def before_execute(self, transport):
