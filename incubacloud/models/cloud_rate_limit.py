@@ -32,6 +32,8 @@ cap would require ``SELECT ... FOR UPDATE`` or Redis.
 """
 from datetime import timedelta
 
+import psycopg2
+
 from odoo import api, fields, models, tools
 
 from ._concurrency import read_committed_cursor
@@ -101,6 +103,42 @@ def consume_quota(env, bucket, **hit_kwargs):
         )
         cr.commit()
         return allowed
+
+
+def count_hit(env, query, params):
+    """Run *query*, a bucket's upsert ending in ``RETURNING count``; return the count.
+
+    On the caller's cursor, in a savepoint, as the request's own write:
+    rolled back with it. At Odoo's REPEATABLE READ, a hit that meets a row
+    another request created or updated after this transaction's snapshot
+    loses the race: "could not serialize access due to concurrent update".
+    PostgreSQL's error used to reach Odoo's SQL layer, logged at ERROR
+    (``bad query``), and Odoo ran the whole request again; the line went to
+    the instance's ``instance_error_logs`` (8-dec-2026). The lost statement
+    is now rolled back to its savepoint without a line in the log, and the
+    hit is counted on a READ COMMITTED cursor of its own
+    (:func:`read_committed_cursor`), committed at once, as
+    :func:`consume_quota` counts: it waits for the row and adds to it, so
+    parallel hits still never pass the cap. The request goes on.
+
+    :param env: an Odoo environment, whose cursor counts the hit first
+    :param query: the upsert, as ``cr.execute`` takes it
+    :param tuple params: its parameters
+    :return: the bucket's count after the hit
+    :rtype: int
+    """
+    cr = env.cr
+    try:
+        with cr.savepoint(flush=False):
+            cr.execute(query, params, log_exceptions=False)
+            return cr.fetchone()[0]
+    except psycopg2.errors.SerializationFailure:
+        pass
+    with read_committed_cursor(env.registry) as own:
+        own.execute(query, params)
+        count = own.fetchone()[0]
+        own.commit()
+        return count
 
 
 def refund_quota(env, bucket):
@@ -180,8 +218,11 @@ class CloudRateLimit(models.Model):
         # second query. This collapses what used to be a TOCTOU race
         # (two readers both observing count=N and both writing N+1)
         # into a single statement that Postgres serialises via the
-        # row-level lock taken by ON CONFLICT.
-        self.env.cr.execute(
+        # row-level lock taken by ON CONFLICT. A race lost to a row
+        # committed after this transaction's snapshot is counted on a
+        # cursor of its own (``count_hit``).
+        new_count = count_hit(
+            self.env,
             """
             INSERT INTO cloud_rate_limit (
                 bucket, window_start, count,
@@ -206,7 +247,6 @@ class CloudRateLimit(models.Model):
             """,
             (bucket, window_seconds, window_seconds),
         )
-        new_count = self.env.cr.fetchone()[0]
         return new_count <= max_per_window
 
     @api.model

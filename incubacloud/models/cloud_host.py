@@ -2777,17 +2777,25 @@ class CloudHost(models.Model):
         Uses ``resolve_alert`` rather than a bulk write so the external
         channels see the closure: whoever was paged when the alert
         opened must see it shut, or every incident looks permanently
-        open from Telegram.
+        open from Telegram. Each alert is resolved by its whole identity
+        (``cloud.alert._dedup_domain``): by its code alone, a
+        ``job_failed`` (keyed by its job type) or any alert with a key, a
+        project or an instance stayed open on the archived host
+        (8-dec-2026).
         """
         Alert = self.env["cloud.alert"].sudo()
         for host in self:
-            codes = set(
-                Alert.search(
+            targets = {
+                (alert.code, alert.instance_id, alert.project_id, alert.dedup_key)
+                for alert in Alert.search(
                     [("host_id", "=", host.id), ("state", "=", "active")],
-                ).mapped("code")
-            )
-            for code in codes:
-                Alert.resolve_alert(code, host=host)
+                )
+            }
+            for code, instance, project, key in targets:
+                Alert.resolve_alert(
+                    code, host=host, instance=instance or None,
+                    project=project or None, key=key or None,
+                )
 
     def unlink(self):
         self._check_can_manage_hosts()

@@ -25533,12 +25533,6 @@ msgstr "Lectura de la zona y edición del DNS, solo en la zona."
 
 #. module: incubacloud
 #. odoo-python
-#: code:addons/incubacloud/models/cloud_host_central.py:0
-msgid "an address the panel could not learn"
-msgstr "una dirección que el panel no ha podido conocer"
-
-#. module: incubacloud
-#. odoo-python
 #: code:addons/incubacloud/models/cloud_session_guard.py:0
 msgid "browser family"
 msgstr "familia de navegador"
@@ -31226,3 +31220,29 @@ msgstr ""
 "La frase de paso de cifrado de las copias de backup.env no se ha importado: "
 "%s La próxima reconstrucción de la instancia escribirá otra, que sus copias "
 "existentes no aceptan."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_host_central.py:0
+msgid ""
+"\"%(host)s\" cannot write to the metrics central: it leaves with "
+"%(address)s, the address the panel has for it, and the central does not "
+"admit that address yet. The panel updates the central's list of servers; "
+"the alert closes once the server writes."
+msgstr ""
+"«%(host)s» no puede escribir en la central de métricas: sale con "
+"%(address)s, la dirección que el panel tiene para él, y la central aún no "
+"admite esa dirección. El panel actualiza la lista de servidores de la "
+"central; la alerta se cierra en cuanto el servidor escriba."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_host_central.py:0
+msgid ""
+"\"%(host)s\" cannot write to the metrics central, which admits only the "
+"panel's servers by their address: the panel has %(address)s for it and "
+"could not learn which address it leaves with."
+msgstr ""
+"«%(host)s» no puede escribir en la central de métricas, que solo admite los "
+"servidores del panel por su dirección: el panel tiene %(address)s para él y "
+"no ha podido conocer con qué dirección sale."

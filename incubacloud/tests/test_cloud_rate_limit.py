@@ -8,7 +8,7 @@ accidental rate-limit flakes.
 """
 from datetime import timedelta
 
-from odoo import fields
+from odoo import api, fields
 from odoo.tests.common import TransactionCase
 
 
@@ -111,6 +111,83 @@ class TestCloudRateLimitCap(TransactionCase):
         self.assertEqual(
             self.rl._get_cap('rate_limit_github_imports_per_hour'), 5,
         )
+
+
+class TestCloudRateLimitHitInARequest(TransactionCase):
+    """A request's hit meets a rival committed after its snapshot (8-dec-2026).
+
+    The request's cursor is real and at Odoo's REPEATABLE READ: it reads
+    first, so its snapshot is taken, then a rival hit on the same bucket
+    commits on a cursor of its own, then the request hits. That aborted
+    with "could not serialize access due to concurrent update", logged at
+    ERROR by Odoo's SQL layer and read back as an ``instance_error_logs``
+    alert. The hit must be counted beside the rival, never aborted.
+    """
+
+    _BUCKET = 'request_race_test:1'
+
+    def setUp(self):
+        """Start from a bucket that does not exist, and remove it after."""
+        super().setUp()
+        self._clear_bucket()
+        self.addCleanup(self._clear_bucket)
+
+    def _clear_bucket(self):
+        """Delete the independently committed counter of the test."""
+        with self.env.registry.cursor() as cr:
+            cr.execute(
+                'DELETE FROM cloud_rate_limit WHERE bucket = %s', (self._BUCKET,),
+            )
+            cr.commit()
+
+    def _committed_hit(self):
+        """Hit the bucket on a cursor of its own and commit it."""
+        with self.env.registry.cursor() as cr:
+            env = api.Environment(cr, self.env.uid, {'force_rate_limit': True})
+            env['cloud.rate.limit'].sudo().hit(self._BUCKET, max_per_window=5)
+            cr.commit()
+
+    def _stored_count(self):
+        """Return the count the bucket holds, as committed."""
+        with self.env.registry.cursor() as cr:
+            cr.execute(
+                'SELECT count FROM cloud_rate_limit WHERE bucket = %s',
+                (self._BUCKET,),
+            )
+            row = cr.fetchone()
+            return row[0] if row else None
+
+    def _request_hit_after_rival(self, cap=5):
+        """Hit in a request whose snapshot predates a rival's committed hit.
+
+        :param int cap: the cap of the request's hit
+        :return: whether the request's hit was within the cap
+        :rtype: bool
+        """
+        with self.env.registry.cursor() as cr:
+            env = api.Environment(cr, self.env.uid, {'force_rate_limit': True})
+            cr.execute('SELECT 1')
+            self._committed_hit()
+            allowed = env['cloud.rate.limit'].sudo().hit(
+                self._BUCKET, max_per_window=cap,
+            )
+            cr.execute('SELECT 1')  # the request's transaction is still usable
+            cr.rollback()
+        return allowed
+
+    def test_a_new_bucket_is_counted_beside_the_rival(self):
+        self.assertTrue(self._request_hit_after_rival())
+        self.assertEqual(self._stored_count(), 2)
+
+    def test_an_existing_bucket_is_counted_beside_the_rival(self):
+        self._committed_hit()
+        self.assertTrue(self._request_hit_after_rival())
+        self.assertEqual(self._stored_count(), 3)
+
+    def test_the_cap_still_holds(self):
+        self._committed_hit()
+        self.assertFalse(self._request_hit_after_rival(cap=2))
+        self.assertEqual(self._stored_count(), 3)
 
 
 class TestCloudRateLimitGc(TransactionCase):

@@ -95,6 +95,42 @@ foreign key again when the older version retires a type that jobs still use.
   collision is sorted out, and the "rollback cleanup failed" alert of a
   move closes when a later rollback cleanup of that same target ends
   well (it is now one alert per target).
+- **The failed-job alert keeps the failure's sentence whole.** Its excerpt
+  of the error, also shown in the failed-job toast, was its first line cut
+  at 100 characters, in the middle of a word and without a sign of the
+  cut. It now takes up to 200 characters, cut at the last whole word and
+  ended with "…"; the job log keeps the full error.
+- **A server the metrics central has not admitted yet is not told to
+  correct its address.** With the central's single name and only the
+  panel's servers admitted, a server just created installed its agents
+  before the central's list took its address: its check got 403 and the
+  alert `metrics_central_writer_outside` said it left with the same
+  address the panel had and to correct it. That refusal, from a server
+  leaving with its own address, which the central's list should hold and
+  its host has not applied yet, raises nothing now (a server left out of
+  the list on purpose is still named at once); if the server stays silent
+  for 20 minutes while others write, the alert says the central does not
+  admit that address yet and that the panel updates the list. When the
+  panel could not learn the address a server leaves with, the alert says
+  so instead of naming "an address the panel could not learn" and asking
+  to correct the server's.
+- **Archiving a server closes all its open alerts.** The alerts resolved
+  at the archive were looked up by their code alone, so a failed job's
+  (`job_failed`, keyed by its job type) and any other alert with a key or
+  a project stayed open on the archived server. Each one is now resolved
+  by its whole identity, and the external channels hear of the closure as
+  before.
+- **A rate-limit hit that meets a parallel one no longer fails.** A
+  request counting on a bucket that another request had just created or
+  updated, after its own snapshot, failed at Odoo's REPEATABLE READ with
+  "could not serialize access due to concurrent update": the error was
+  logged at ERROR, which the instance's error-log check reported, and the
+  whole request ran again. `cloud.rate.limit.hit()` now runs its upsert in
+  a savepoint, without that line in the log, and on a lost race counts
+  the hit on a READ COMMITTED cursor of its own, committed at once, as
+  quotas already were (`count_hit`, which a module with its own counter
+  can use too). The caps are unchanged and parallel hits still never pass
+  them.
 
 ## [1.0.243] — unreleased
 
