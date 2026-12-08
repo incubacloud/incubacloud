@@ -114,6 +114,28 @@
 
 .ic-fs-step--next .ic-fs-state { color: var(--rl-fg); font-weight: 600; }
 
+// The step that comes next says so above its title, in words.
+.ic-fs-next {
+    margin: 0 0 2px;
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--rl-green-text);
+}
+
+// The folded line keeps in view what a done step offers (its result).
+.ic-fs-result {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    margin-block-start: 10px;
+
+    .ic-fs-help { margin: 0; color: var(--rl-fg); }
+}
+
 .ic-fs-dot {
     display: inline-block;
     inline-size: 10px;
@@ -168,6 +190,32 @@
     &:hover { text-decoration: underline; }
 }
 
+// The short form of the deploy step: under its help, the button first.
+.ic-fs-quick {
+    margin-block-start: 10px;
+
+    .ic-fs-actions { justify-content: flex-start; margin-block-start: 10px; }
+    .ic-fs-quick-notice { margin-block-start: 8px; }
+    .ic-fs-quick-notice .ic-fs-help { color: var(--rl-fg); }
+    .ic-fs-quick-notice-actions { margin-block-start: 6px; }
+}
+
+.ic-fs-quick-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    gap: 0 14px;
+    max-inline-size: 560px;
+
+    .rl-frow { margin-block-end: 8px; }
+}
+
+.ic-fs-quick-error {
+    display: block;
+    margin-block-start: 6px;
+    font-size: 12.5px;
+    color: var(--rl-red-text);
+}
+
 .ic-fs-reopen {
     min-block-size: 40px;
     border: 0;
@@ -185,6 +233,8 @@
     .ic-fs-step {
         grid-template-columns: minmax(0, 1fr);
     }
+
+    .ic-fs-quick-fields { grid-template-columns: minmax(0, 1fr); }
 
     .ic-fs-actions {
         justify-content: stretch;

@@ -1,7 +1,8 @@
 /** @odoo-module **/
-import { Component, reactive, useState } from "@odoo/owl";
+import { Component, onWillUnmount, reactive, useEffect, useState } from "@odoo/owl";
 import { _t } from "@web/core/l10n/translation";
 import { rpc } from "@web/core/network/rpc";
+import { createMyOdoo, FirstStepsQuick } from "./first_steps_quick";
 
 // ── Extension registries ─────────────────────────────────────────────────────
 // A layer opens a dialog of its own from a step (an action with
@@ -84,6 +85,11 @@ export function canReopenFirstSteps(data) {
     return !!(data && data.enabled && data.pending && !data.visible);
 }
 
+/** How often the card asks again while a step is in progress. */
+export const PROGRESS_POLL_MS = 10 * 1000;
+/** For how long at most it asks, from the moment a step is in progress. */
+export const PROGRESS_POLL_LIMIT_MS = 30 * 60 * 1000;
+
 const STATE_LABELS = {
     done: () => _t("Done"),
     started: () => _t("Started"),
@@ -94,17 +100,40 @@ const STATE_LABELS = {
  * The first steps card of the home page.
  *
  * Draws the state ``/cloud/first_steps`` answers: the steps in order, the
- * one that comes next with the primary button, the count, a layer's
- * header. Folded to a line once the required steps are done; ``×``
- * closes it for this user.
+ * one that comes next said in words and with the primary button, the
+ * count, a layer's header. Folded to a line once the required steps are
+ * done, which keeps in view what a done step offers; ``×`` closes it for
+ * this user.
+ *
+ * Until Odoo is deployed the ``deploy`` step may draw the short form
+ * (``FirstStepsQuick``). While a step is in progress (``progress``) the
+ * card asks for its state again every ``PROGRESS_POLL_MS``, with the tab
+ * in view and for ``PROGRESS_POLL_LIMIT_MS`` at most.
  */
 export class FirstSteps extends Component {
     static template = "incubacloud.FirstSteps";
-    static props = {};
+    static components = { FirstStepsQuick };
+    static props = {
+        // Called once «Create my Odoo» made something: the home page lists
+        // its projects again.
+        onCreated: { type: Function, optional: true },
+    };
 
     setup() {
         this.store = useState(firstStepsStore);
-        this.state = useState({ expanded: false });
+        this.state = useState({ expanded: false, calling: "" });
+        this.poll = { timer: null, since: 0 };
+        useEffect(
+            (progress) => {
+                if (progress) {
+                    this.startPolling();
+                } else {
+                    this.stopPolling();
+                }
+            },
+            () => [this.hasProgress],
+        );
+        onWillUnmount(() => this.stopPolling());
     }
 
     /** @returns {object} the state drawn */
@@ -160,6 +189,137 @@ export class FirstSteps extends Component {
     }
 
     /**
+     * The done steps that offer something, which the folded line keeps in
+     * view: what a layer gave a step to show once done (``done_actions``).
+     *
+     * @returns {object[]}
+     */
+    get results() {
+        return (this.data.steps || []).filter(
+            (step) => step.state === "done" && this.stepActions(step).length,
+        );
+    }
+
+    /**
+     * @param {object} step
+     * @returns {string} what its state says in words: a layer's word for a
+     *     done step (``done_label``), else the state's own
+     */
+    stepStateText(step) {
+        if (step.state === "done" && step.done_label) {
+            return step.done_label;
+        }
+        return this.stepStateLabel(step.state);
+    }
+
+    /**
+     * The buttons a step draws. Its actions but the short form's button
+     * (``quick``), which the form draws; a layer leaves out one it knows
+     * cannot be used now.
+     *
+     * @param {object} step
+     * @returns {object[]}
+     */
+    stepActions(step) {
+        return (step.actions || []).filter((action) => !action.quick);
+    }
+
+    /**
+     * @param {object} step
+     * @returns {boolean} whether the step draws the short form
+     */
+    quickForm(step) {
+        return step.quick?.phase === "form";
+    }
+
+    /**
+     * The actions offered beside the short form's notice. A layer leaves
+     * out one it knows cannot be used now.
+     *
+     * @param {object} step
+     * @returns {object[]}
+     */
+    quickNoticeActions(step) {
+        return step.quick?.notice_actions || [];
+    }
+
+    /** @returns {boolean} whether a step shown is in progress */
+    get hasProgress() {
+        return !!(this.shown && (this.data.steps || []).some((step) => step.progress));
+    }
+
+    /** Ask for the state every ``PROGRESS_POLL_MS``, from now on. */
+    startPolling() {
+        if (this.poll.timer) {
+            return;
+        }
+        this.poll.since = Date.now();
+        this.poll.timer = setInterval(() => this.pollOnce(), PROGRESS_POLL_MS);
+    }
+
+    /** Stop asking. */
+    stopPolling() {
+        if (this.poll.timer) {
+            clearInterval(this.poll.timer);
+            this.poll.timer = null;
+        }
+    }
+
+    /** One tick: nothing with the tab hidden, and an end after the limit. */
+    pollOnce() {
+        if (Date.now() - this.poll.since > PROGRESS_POLL_LIMIT_MS) {
+            this.stopPolling();
+            return;
+        }
+        if (document.hidden) {
+            return;
+        }
+        loadFirstSteps();
+    }
+
+    /**
+     * Put the state the panel answered in place of the card's.
+     *
+     * @param {object} data - a state of ``/cloud/first_steps``
+     */
+    setData(data) {
+        firstStepsStore.data = data || { enabled: false };
+        firstStepsStore.loaded = true;
+    }
+
+    /** A call that failed without an answer: say so and show what is left. */
+    failed() {
+        this.env.toast?.error(_t("Something went wrong. Check the steps below."));
+        loadFirstSteps();
+    }
+
+    /**
+     * Run an action that calls «Create my Odoo» again (``call``): Retry.
+     * Its button is busy meanwhile; a refusal is said in a toast.
+     *
+     * @param {object} action
+     */
+    async callAction(action) {
+        if (this.state.calling) {
+            return;
+        }
+        this.state.calling = action.code;
+        try {
+            const answer = await createMyOdoo({});
+            if (!answer || (!answer.ok && !answer.state)) {
+                this.failed();
+                return;
+            }
+            if (!answer.ok && answer.error) {
+                this.env.toast?.error(answer.error);
+            }
+            this.setData(answer.state);
+        } finally {
+            this.state.calling = "";
+        }
+    }
+
+    /**
      * @param {object} step
      * @param {number} index - the action's place in the step
      * @returns {string} the button's classes: primary only for the next step's first
@@ -170,11 +330,25 @@ export class FirstSteps extends Component {
     }
 
     /**
-     * Run an action: a page of the panel, or what a layer registered.
+     * Run an action: a page of the panel, an address in a new tab, what
+     * a layer registered, or «Create my Odoo» again.
      *
-     * @param {object} action - ``{code, label, route, params}`` or ``{code, label, client: true}``
+     * @param {object} action - ``{code, label, route, params}``,
+     *     ``{code, label, url}``, ``{code, label, client: true}`` or
+     *     ``{code, label, call: true}``
      */
     runAction(action) {
+        if (action.call) {
+            this.callAction(action);
+            return;
+        }
+        if (action.url) {
+            // Only a web address: never a script the state could carry.
+            if (/^https?:\/\//i.test(action.url)) {
+                window.open(action.url, "_blank", "noopener,noreferrer");
+            }
+            return;
+        }
         if (action.client) {
             const handler = _actionHandlers.get(action.code);
             if (handler) {

@@ -2266,6 +2266,27 @@ class CloudInstance(models.Model):
                 )
             )
 
+    def _check_backup_backend_takes_backups(self):
+        """Raise if this production's backup destination is being retired.
+
+        A destination in retention (``archived_until``) keeps the copies
+        already made and takes no new ones: a production deployed with it
+        would run without a backup that works. Only the deploy asks this;
+        listing, downloading and restoring read such a destination, and
+        ``_check_backup_backend`` does not change.
+
+        :raises UserError: when the effective destination of a production
+            is in retention
+        """
+        self.ensure_one()
+        backend = self.effective_backup_backend
+        if self.environment == "production" and backend and backend.sudo().archived_until:
+            raise UserError(_(
+                "The backup destination of '%(name)s' is being retired and "
+                "takes no new backups. Choose another one before you deploy.",
+                name=self.name,
+            ))
+
     def _backup_enabled(self):
         """Whether this instance should run the doodba ``backup`` service.
 
@@ -3120,8 +3141,9 @@ class CloudInstance(models.Model):
 
         :return: the id of the ``cloud.job`` that deploys
         :raises UserError: no host, already deployed, a deploy already
-            queued or running, or a deploy waits for an alert that is
-            still open
+            queued or running, a production whose backup destination is
+            being retired, or a deploy waits for an alert that is still
+            open
         """
         self.ensure_one()
         if not self.host_id:
@@ -3137,6 +3159,7 @@ class CloudInstance(models.Model):
                 name=self.name,
             ))
         self._check_backup_backend()
+        self._check_backup_backend_takes_backups()
         waiting = self._deploy_waiting_for_alert()
         if waiting:
             # One deploy per instance: the one already waiting is the

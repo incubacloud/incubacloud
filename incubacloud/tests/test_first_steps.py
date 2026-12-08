@@ -394,9 +394,15 @@ class TestFirstStepsState(_FirstStepsBase):
             "environment": "production", "host_id": host.id,
             "backup_backend_id": self._backend().id,
         })
+        # A production in draft: «Create my Odoo», then its page.
         deploy = self._step(self._state(), "deploy")
-        self.assertEqual(deploy["actions"][0]["route"], "instance_detail")
-        self.assertEqual(deploy["actions"][0]["params"]["instance_id"], instance.id)
+        self.assertEqual(deploy["quick"]["phase"], "form")
+        self.assertEqual(
+            [action["code"] for action in deploy["actions"]],
+            ["create_odoo", "open_instance"],
+        )
+        self.assertEqual(deploy["actions"][1]["route"], "instance_detail")
+        self.assertEqual(deploy["actions"][1]["params"]["instance_id"], instance.id)
 
     def test_a_failed_attempt_says_so_and_leads_to_the_job(self):
         host = self._host()
@@ -450,6 +456,111 @@ class TestFirstStepsState(_FirstStepsBase):
         self.assertFalse(state["visible"])
         self.assertFalse(state["pending"])
         self.assertFalse(state["next"])
+
+    def _with_done_extras(self, extras):
+        """Patch ``_steps`` on the registry's class to add *extras* to its steps.
+
+        Stopped at the test's end.
+
+        :param dict extras: ``{step code: {key: value}}`` merged into the
+            steps a layer would give
+        """
+        original = self.StepsClass._steps
+
+        def steps(model):
+            """The registry's steps, with *extras* merged in."""
+            out = original(model)
+            for step in out:
+                step.update(extras.get(step["code"], {}))
+            return out
+
+        patcher = patch.object(self.StepsClass, "_steps", steps)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_a_done_step_shows_no_action_unless_a_layer_gives_it_one(self):
+        host = self._host()
+        self._job("full_setup", host)
+        server = self._step(self._state(), "server")
+        self.assertEqual(server["state"], "done")
+        self.assertEqual(server["actions"], [])
+        self.assertEqual(server["done_label"], "")
+        self.assertEqual(
+            server["help"], "Odoo runs on a server of yours, which the panel sets up.",
+        )
+
+    def test_a_layer_counts_a_step_done_and_says_what_it_shows(self):
+        open_odoo = {
+            "code": "open_odoo", "label": "Open Odoo", "screen": "A new tab",
+            "url": "https://fs.example.com",
+        }
+        self._with_done_extras({
+            "backups": {
+                "done": True, "done_label": "Included", "done_help": "Provided.",
+            },
+            "deploy": {"done_help": "Running.", "done_actions": [open_odoo]},
+        })
+        state = self._state()
+        backups = self._step(state, "backups")
+        self.assertEqual(backups["state"], "done")
+        self.assertEqual(backups["done_label"], "Included")
+        self.assertEqual(backups["help"], "Provided.")
+        self.assertEqual(backups["actions"], [])
+        self.assertFalse(self._row("backups").achieved_at, "the mark keeps its own date")
+        self.assertNotEqual(state["next"], "backups")
+        deploy = self._step(state, "deploy")
+        self.assertNotEqual(deploy["state"], "done")
+        self.assertNotEqual(deploy["help"], "Running.")
+        self.assertNotIn("open_odoo", [action["code"] for action in deploy["actions"]])
+        # Deployed: the step shows what the layer gave it, the address
+        # without the screen, which only the assistant reads.
+        host = self._host()
+        instance = self._instance(host, state="deployed")
+        self._job("deploy_instance", host, instance)
+        deploy = self._step(self._state(), "deploy")
+        self.assertEqual(deploy["state"], "done")
+        self.assertEqual(deploy["help"], "Running.")
+        self.assertEqual(deploy["actions"], [{
+            "code": "open_odoo", "label": "Open Odoo", "url": "https://fs.example.com",
+        }])
+        tool = self.Steps.with_user(self.manager)._state_for_assistant()
+        deploy = next(step for step in tool["steps"] if step["code"] == "deploy")
+        self.assertEqual(deploy["actions"], [{"button": "Open Odoo", "screen": "A new tab"}])
+        self.assertEqual(deploy["help"], "Running.")
+
+    def test_a_failure_outweighs_what_a_layer_counts_done(self):
+        """A first backup that failed shows, Included or not, until one ends well."""
+        self._with_done_extras({
+            "backups": {
+                "done": True, "done_label": "Included", "done_help": "Provided.",
+            },
+        })
+        host = self._host()
+        self._job("full_setup", host)
+        instance = self._instance(host, state="deployed")
+        self._job("backup_create", host, instance, state="failed")
+        state = self._state()
+        backups = self._step(state, "backups")
+        self.assertEqual(backups["state"], "started")
+        self.assertTrue(backups["failed"])
+        self.assertEqual(backups["done_label"], "")
+        self.assertEqual(backups["help"], "The last attempt failed.")
+        self.assertEqual(backups["actions"][0]["code"], "see_failure")
+        self.assertEqual(backups["actions"][0]["params"], {
+            "project_id": instance.project_id.id, "instance_id": instance.id,
+            "tab": "backups",
+        })
+        self.assertEqual(state["next"], "backups")
+        tool = self.Steps.with_user(self.manager)._state_for_assistant()
+        backups = next(step for step in tool["steps"] if step["code"] == "backups")
+        self.assertTrue(backups["last_attempt_failed"])
+        # A backup that ends well achieves the mark: done again.
+        self._job("backup_create", host, instance)
+        self.Steps._reconcile()
+        backups = self._step(self._state(), "backups")
+        self.assertEqual(backups["state"], "done")
+        self.assertFalse(backups["failed"])
+        self.assertEqual(backups["done_label"], "Included")
 
     def test_without_the_manager_role_there_is_no_card(self):
         consultant = new_test_user(

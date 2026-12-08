@@ -144,6 +144,7 @@ from . import test_host_disk_refresh
 from . import test_host_live_usage
 from . import test_nav_counts_route
 from . import test_deploy_retries_failed
+from . import test_deploy_backup_destination
 from . import test_action_required_reason
 from . import test_deploy_override_protect
 from . import test_instance_health_probe
@@ -343,6 +344,7 @@ from . import test_backup_backend_sftp_password
 from . import test_host_reboot
 from . import test_host_reboot_queue
 from . import test_first_steps
+from . import test_first_steps_quick
 from . import test_login_show_password
 from . import test_local_path
 from . import test_cloud_app_access

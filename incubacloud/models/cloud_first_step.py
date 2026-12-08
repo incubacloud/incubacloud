@@ -12,15 +12,33 @@ read it. Nobody else looks at the models to decide whether a step is done.
 
 A layer turns the whole thing off (``_enabled``), adds marks of its own
 (``_marks``, ``_mark``), narrows the servers that count (``_first_step_host_domain``),
-adds actions to the steps (``_steps``), hangs data for its own header on
-the card (``_header``) and hears about every mark written
-(``_on_marks_changed``).
+adds actions to the steps and says what a done step shows (``_steps``),
+hangs data for its own header on the card (``_header``) and hears about
+every mark written (``_on_marks_changed``).
+
+Until Odoo is deployed, the ``deploy`` step carries what the card's short
+form shows (``_deploy_quick``), and «Create my Odoo» (``_create_my_odoo``)
+makes whatever is missing of the project, its production and its deploy,
+in the transaction of the route that calls it. A layer narrows the server
+it chooses (``_quick_host_domain``, ``_quick_host``), the jobs that set a
+server up (``_server_setup_job_types``) and what keeps the button off
+(``_quick_blockers``).
 """
 import logging
 
 from odoo import api, fields, models
+from odoo.exceptions import AccessError, ConcurrencyError, UserError, ValidationError
+from odoo.tools.misc import clean_context
+
+from . import _odoo_versions
+from ._concurrency import try_advisory_xact_lock
+from .cloud_instance import _GLOBAL_BACKUP_PARAM
 
 _logger = logging.getLogger(__name__)
+
+#: The advisory lock «Create my Odoo» holds until its transaction ends:
+#: one creation at a time on a panel (its key carries the database).
+_CREATE_ODOO_LOCK = "first_steps_create_odoo"
 
 #: Where the steps' guides live.
 DOCS_URL = "https://docs.incubacloud.io/"
@@ -669,6 +687,507 @@ class CloudFirstSteps(models.AbstractModel):
             instance,
         )]
 
+    # ── Create my Odoo: the short form of the deploy step ──────────────────
+
+    @api.model
+    def _quick_host_domain(self):
+        """The domain added to the choice of the server «Create my Odoo» uses.
+
+        Empty in core. A layer adds its own conditions; it never searches
+        servers by itself (``_quick_host``).
+
+        :rtype: list
+        """
+        return []
+
+    @api.model
+    def _quick_host(self):
+        """The server a new production of «Create my Odoo» goes to, or none.
+
+        ``cloud.host.select_best_host`` with the resources an instance
+        gets by default and ``_quick_host_domain``: a server that is
+        active, compatible, has its proxy, is not left out of automatic
+        placement and has free disk. Never one the browser names.
+
+        :return: a ``cloud.host`` of 0 or 1 record
+        """
+        cpus, ram = self.env["cloud.instance"]._compute_instance_resources({})
+        return self.env["cloud.host"].select_best_host(
+            cpus, ram, additional_domain=self._quick_host_domain(),
+        )
+
+    @api.model
+    def _server_setup_job_types(self):
+        """The job types that set a server up while the step waits for it.
+
+        :return: job type codes; a layer adds its own
+        :rtype: tuple
+        """
+        return ("host_hardening", "full_setup")
+
+    @api.model
+    def _server_setup_in_flight(self):
+        """Whether a job of ``_server_setup_job_types`` waits or runs.
+
+        :rtype: bool
+        """
+        Job = self.env["cloud.job"]
+        return bool(self._jobs().search_count([
+            ("job_type_id.code", "in", list(self._server_setup_job_types())),
+            ("state", "in", Job._active_states),
+        ], limit=1))
+
+    @api.model
+    def _quick_target(self):
+        """The project and the production the card shows and «Create my Odoo» deploys.
+
+        The production is ``_first_production``; the project, its own, or
+        the first one by id when there is no production.
+
+        :return: ``(cloud.project, cloud.instance)``, each empty when there
+            is none
+        :rtype: tuple
+        """
+        production = self._first_production()
+        if production:
+            return production.project_id, production
+        project = self.env["cloud.project"].search([], order="id", limit=1)
+        return project, production
+
+    @api.model
+    def _production_deploying(self, production):
+        """Whether *production* is being deployed.
+
+        In ``deploying``, or in ``draft`` with a ``deploy_instance`` that
+        waits or runs and does not wait for an alert: a retry started from
+        Jobs leaves the instance in ``draft``.
+
+        :param production: a ``cloud.instance``, or an empty recordset
+        :rtype: bool
+        """
+        if not production:
+            return False
+        if production.state == "deploying":
+            return True
+        if production.state != "draft":
+            return False
+        Job = self.env["cloud.job"]
+        return bool(self._jobs().search_count([
+            ("instance_id", "=", production.id),
+            ("job_type_id.code", "=", "deploy_instance"),
+            ("state", "in", Job._active_states),
+            ("blocked_alert_id", "=", False),
+        ], limit=1))
+
+    @staticmethod
+    def _backend_takes_backups(backend):
+        """Whether *backend* is a destination a new production can use.
+
+        It exists, the user reads it, it has an address (``backup_dst``)
+        and it is not in retention (``archived_until``).
+
+        :param backend: a ``cloud.backup.backend`` of 0 or 1 record
+        :rtype: bool
+        """
+        backend = backend.exists()
+        return bool(
+            backend and backend.has_access("read")
+            and backend.backup_dst and not backend.sudo().archived_until
+        )
+
+    @api.model
+    def _quick_backup_backend(self, project):
+        """The destination «Create my Odoo» puts on *project*, or why it cannot deploy.
+
+        The effective destination is the production's of *project*, else
+        the project's, else the panel's default. One a person chose (on
+        the production or the project) that cannot take backups asks to
+        choose another. With none chosen and the default unusable or
+        missing, the only usable destination is the one; none, or several,
+        block.
+
+        :param project: a ``cloud.project``, or an empty recordset
+        :return: ``(backend_id | False, code | None)``: ``(False, None)``
+            when the effective one takes backups, ``(id, None)`` for the
+            one to put on the project, else ``(False,
+            "choose_backup_destination" | "no_backup_destination")``
+        :rtype: tuple
+        """
+        Backend = self.env["cloud.backup.backend"]
+        production = self.env["cloud.instance"]
+        if project:
+            production = production.search([
+                ("project_id", "=", project.id), ("environment", "=", "production"),
+            ], order="id", limit=1)
+        chosen = production.backup_backend_id or project.backup_backend_id
+        if chosen:
+            if self._backend_takes_backups(chosen):
+                return False, None
+            return False, "choose_backup_destination"
+        default_id = int(
+            self.env["ir.config_parameter"].sudo().get_param(_GLOBAL_BACKUP_PARAM, 0) or 0
+        )
+        if default_id and self._backend_takes_backups(Backend.browse(default_id)):
+            return False, None
+        usable = Backend.search([], order="id").filtered(self._backend_takes_backups)
+        if len(usable) == 1:
+            return usable.id, None
+        return False, (
+            "choose_backup_destination" if usable else "no_backup_destination"
+        )
+
+    @api.model
+    def _quick_blockers(self, project):
+        """What keeps «Create my Odoo» from deploying, with what to do about it.
+
+        In core, the backup destination (``_quick_backup_backend``). A
+        layer changes a blocker's message and actions or adds its own.
+
+        :param project: a ``cloud.project``, or an empty recordset
+        :return: ``[{code, message, actions}]``, the first one shown
+        :rtype: list
+        """
+        _ = self.env._
+        _backend, code = self._quick_backup_backend(project)
+        if code == "no_backup_destination":
+            return [{
+                "code": code,
+                "message": _("Production needs a backup destination before it deploys."),
+                "actions": [{
+                    "code": "new_backup_backend",
+                    "label": _("Add a backup destination"),
+                    "screen": _("New backup destination"),
+                    "route": "new_backup_backend", "params": {},
+                }],
+            }]
+        if code == "choose_backup_destination":
+            if project:
+                return [{
+                    "code": code,
+                    "message": _("Choose the backup destination in the project's settings."),
+                    "actions": [{
+                        "code": "project_settings",
+                        "label": _("Open the project's settings"),
+                        "screen": _("The project's settings"),
+                        "route": "project_settings",
+                        "params": {"project_id": project.id},
+                    }],
+                }]
+            return [{
+                "code": code,
+                "message": _(
+                    "Choose the default backup destination in Settings, or use More options."
+                ),
+                "actions": [],
+            }]
+        return []
+
+    def _quick_action(self, code):
+        """The action *code* of the short form: ``create_odoo`` or ``retry_deploy``.
+
+        :param str code: ``create_odoo`` (drawn by the form) or
+            ``retry_deploy`` (calls the same route without parameters)
+        :rtype: dict
+        """
+        _ = self.env._
+        screen = _("The panel's home page, First steps")
+        if code == "create_odoo":
+            return {
+                "code": code, "label": _("Create my Odoo"), "screen": screen,
+                "quick": True,
+            }
+        return {"code": code, "label": _("Retry"), "screen": screen, "call": True}
+
+    def _deploy_quick(self):
+        """What the ``deploy`` step shows while Odoo is not deployed, or None.
+
+        The phase, from the project and production of ``_quick_target``:
+        ``deploying`` (``_production_deploying``), ``failed`` (a draft
+        production whose last deploy failed), ``form`` (a draft
+        production, or a ready server for a new one), ``waiting_server``
+        (no ready server, one being set up). None leaves the step as it
+        was: no ready server and none being set up, a production deployed
+        or being deleted, or one without a server.
+
+        :return: ``{phase, …}`` as ``step["quick"]`` says, or None
+        :rtype: dict
+        """
+        project, production = self._quick_target()
+        if production:
+            if self._production_deploying(production):
+                return {"phase": "deploying"}
+            if production.state != "draft" or not production.host_id:
+                return None
+            last = self._jobs().search([
+                ("instance_id", "=", production.id),
+                ("job_type_id.code", "=", "deploy_instance"),
+            ], order="id desc", limit=1)
+            if last.state == "failed":
+                return {"phase": "failed"}
+            host = production.host_id
+            version = production.odoo_version or project.odoo_version
+        else:
+            host = self._quick_host()
+            if not host:
+                if self._server_setup_in_flight():
+                    return {"phase": "waiting_server"}
+                return None
+            version = project.odoo_version if project else (
+                _odoo_versions.new_record_default(self.env["cloud.project"])
+            )
+        needs_name = not project
+        # Named as the user reads it: a server hidden from them is not.
+        host = host.with_env(self.env)
+        host_name = host.name if host.has_access("read") else self.env._("your server")
+        blockers = self._quick_blockers(project)
+        quick = {
+            "phase": "form",
+            "needs_name": needs_name,
+            "project_name": project.name if project else "",
+            "versions": [] if not needs_name else [
+                (series, series) for series in reversed(
+                    _odoo_versions.offered_versions(
+                        _odoo_versions.pinned_template_ref(self.env),
+                    ),
+                )
+            ],
+            "version": version,
+            "host_name": host_name,
+            "blocked": bool(blockers),
+            "notice": blockers[0]["message"] if blockers else "",
+            "notice_actions": [
+                {k: v for k, v in action.items() if k != "screen"}
+                for action in (blockers[0]["actions"] if blockers else [])
+            ],
+        }
+        return quick
+
+    def _deploy_step_quick(self, step):
+        """Put the short form's phase on the ``deploy`` step *step*, while it is to do.
+
+        Sets ``quick``, the actions and help of the phase and ``progress``
+        while something runs. Every action leads to the project or the
+        production of ``_quick_target``, the ones shown: in ``form``, More
+        options without a project, else the page of the production or of
+        the project, as the step offered before. Nothing
+        changes once the ``deploy`` mark is achieved or without a phase.
+
+        :param dict step: the ``deploy`` step of ``_steps``
+        """
+        row = self._rows().get("deploy")
+        if row and row.achieved_at:
+            return
+        quick = self._deploy_quick()
+        if not quick:
+            return
+        _ = self.env._
+        production = self._quick_target()[1]
+        phase = quick["phase"]
+        if phase == "deploying":
+            step["help"] = _("Deploying your Odoo. It takes a few minutes.")
+            step["actions"] = [self._instance_action(
+                "view_log", _("View the log"), _("The instance's page"), production,
+            )]
+            step["progress"] = True
+        elif phase == "failed":
+            step["actions"] = [
+                self._instance_action(
+                    "see_failure", _("See what failed"),
+                    _("The instance's page"), production,
+                ),
+                self._quick_action("retry_deploy"),
+            ]
+        elif phase == "waiting_server":
+            step["help"] = _("Your server is being set up. Your Odoo comes next.")
+            step["actions"] = []
+            step["progress"] = True
+        else:
+            project = self._quick_target()[0]
+            if quick["needs_name"]:
+                other = {
+                    "code": "more_options", "label": _("More options"),
+                    "screen": _("New project"), "route": "new_project", "params": {},
+                }
+            elif production:
+                other = self._instance_action(
+                    "open_instance", _("Open the instance"),
+                    _("The instance's page"), production,
+                )
+            else:
+                other = {
+                    "code": "new_production",
+                    "label": _("Create the production instance"),
+                    "screen": _("The project's page"),
+                    "route": "project_detail", "params": {"project_id": project.id},
+                }
+            step["actions"] = [self._quick_action("create_odoo"), other]
+        step["quick"] = quick
+
+    @api.model
+    def _fresh_target_ids(self):
+        """The ids of the projects and the productions committed so far, archived included.
+
+        Read by a cursor of its own (``cloud.job._fresh_env``): it sees
+        what other requests committed after this transaction began.
+
+        :return: ``(project ids, production ids)``
+        :rtype: tuple
+        """
+        with self.env["cloud.job"]._fresh_env() as env:
+            projects = env["cloud.project"].with_context(active_test=False).search([]).ids
+            productions = env["cloud.instance"].with_context(active_test=False).search(
+                [("environment", "=", "production")],
+            ).ids
+        return projects, productions
+
+    @api.model
+    def _create_my_odoo(self, name=None, odoo_version=None):
+        """Make what is missing of the project, its production and its deploy.
+
+        One action for the short form, for a project left without
+        production, for a production created and not deployed, and for
+        Retry. It opens no savepoint: the route that calls it puts the
+        whole chain, a layer's part included, in one. What a layer adds
+        after ``super()`` cannot make what was created fail.
+
+        The production goes to ``_quick_host``, in the project of
+        ``_quick_target`` or a new one of *name* and *odoo_version*, with
+        a context without ``default_*`` keys and the four values the
+        panel decides. With no destination of its own and one usable,
+        that one is put on the project (``_quick_backup_backend``).
+
+        :param str name: the new project's name; only read without a project
+        :param str odoo_version: the new project's series; the newest
+            offered when empty
+        :return: ``{created, instance_id, job_id}``: ``created`` when this
+            call created the production; ``job_id`` False when it was
+            deployed or being deployed and nothing was done
+        :rtype: dict
+        :raises AccessError: without the Manager role or with ``_enabled`` off
+        :raises UserError: refused (``ValidationError`` for the name and
+            the series, with ``first_steps_field`` saying which); the
+            route's savepoint undoes it
+        :raises ConcurrencyError: another request committed a project or a
+            production this transaction does not see; Odoo repeats the
+            request
+        """
+        _ = self.env._
+        if not self._enabled() or not self.env.user.has_group(
+            "incubacloud.group_cloud_manager",
+        ):
+            raise AccessError(_("Only an Administrator may create the Odoo of the first steps."))
+        if not try_advisory_xact_lock(self.env.cr, _CREATE_ODOO_LOCK):
+            raise UserError(_("Your Odoo is already being created."))
+        fresh_projects, fresh_productions = self._fresh_target_ids()
+        Project = self.env["cloud.project"].sudo().with_context(active_test=False)
+        Instance = self.env["cloud.instance"].sudo().with_context(active_test=False)
+        if (
+            set(fresh_projects) - set(Project.browse(fresh_projects).exists().ids)
+            or set(fresh_productions) - set(Instance.browse(fresh_productions).exists().ids)
+        ):
+            raise ConcurrencyError(
+                "First steps: a project or a production was committed meanwhile",
+            )
+        project, production = self._quick_target()
+        if production:
+            if (
+                production.deployed or production.state != "draft"
+                or self._production_deploying(production)
+            ):
+                return {"created": False, "instance_id": production.id, "job_id": False}
+            self._quick_prepare_to_deploy(project)
+            return {
+                "created": False, "instance_id": production.id,
+                "job_id": production.deploy(),
+            }
+        if not project:
+            project = self._quick_new_project(name, odoo_version)
+        host = self._quick_host()
+        if not host:
+            raise UserError(_("No server is ready for your Odoo yet."))
+        self._quick_prepare_to_deploy(project)
+        instance = self.env["cloud.instance"].with_context(
+            clean_context(self.env.context),
+        ).create({
+            "name": "prod",
+            "project_id": project.id,
+            "environment": "production",
+            "host_id": host.id,
+        })
+        return {"created": True, "instance_id": instance.id, "job_id": instance.deploy()}
+
+    def _quick_new_project(self, name, odoo_version):
+        """Create the project of «Create my Odoo», as the user.
+
+        :param str name: its name; refused when empty
+        :param str odoo_version: its series, the field's default when empty
+        :return: the new ``cloud.project``
+        :raises ValidationError: for the name or the series, with
+            ``first_steps_field`` set to ``name`` or ``odoo_version``
+        """
+        _ = self.env._
+        # JSON may bring a list, an object or a number: refused by field.
+        name = name or ""
+        name = name.strip() if isinstance(name, str) else ""
+        if not name:
+            error = ValidationError(_("Give your Odoo a name."))
+            error.first_steps_field = "name"
+            raise error
+        vals = {"name": name}
+        if odoo_version:
+            if not isinstance(odoo_version, str):
+                error = ValidationError(_("Choose one of the Odoo versions offered."))
+                error.first_steps_field = "odoo_version"
+                raise error
+            if odoo_version not in _odoo_versions.VERSIONS:
+                error = ValidationError(_(
+                    "Odoo %(version)s is not offered yet.", version=odoo_version,
+                ))
+                error.first_steps_field = "odoo_version"
+                raise error
+            vals["odoo_version"] = odoo_version
+        try:
+            return self.env["cloud.project"].with_context(
+                clean_context(self.env.context),
+            ).create(vals)
+        except ValidationError as error:
+            series_refused = odoo_version and not _odoo_versions.may_choose(
+                odoo_version, self.env.user,
+                _odoo_versions.pinned_template_ref(self.env),
+            )
+            error.first_steps_field = "odoo_version" if series_refused else "name"
+            raise
+
+    def _quick_prepare_to_deploy(self, project):
+        """Leave *project* ready for its production to deploy, or refuse.
+
+        Puts on it the only usable destination when it needs one
+        (``_quick_put_backup_backend``), then refuses with the first of
+        ``_quick_blockers``, the card's notice: a destination a person
+        chose that takes no backups, none, or several. The same for a new
+        production and for one that exists, before anything deploys.
+
+        :param project: a ``cloud.project``
+        :raises UserError: with the first blocker's message
+        """
+        self._quick_put_backup_backend(project)
+        blockers = self._quick_blockers(project)
+        if blockers:
+            raise UserError(blockers[0]["message"])
+
+    def _quick_put_backup_backend(self, project):
+        """Put on *project* the only usable destination, when it needs one.
+
+        Written as the user (``_check_backup_backend_choice`` lets a
+        Developer and above): the button is never on over a project whose
+        deploy would be refused for want of a destination.
+
+        :param project: a ``cloud.project``
+        """
+        backend_id, _code = self._quick_backup_backend(project)
+        if backend_id:
+            project.write({"backup_backend_id": backend_id})
+
     @api.model
     def _steps(self):
         """The steps of the list, in order, with their marks, texts, actions and guide.
@@ -676,18 +1195,37 @@ class CloudFirstSteps(models.AbstractModel):
         Texts are translated here, once, in the context's language: the
         card gets them ready and the assistant asks for them in English.
         An action is ``{code, label, screen, route, params}`` for a page of
-        the panel, or ``{code, label, screen, client: True}`` for one a
+        the panel, ``{code, label, screen, url}`` for an address opened in
+        a new tab, or ``{code, label, screen, client: True}`` for one a
         layer's JavaScript opens (``registerFirstStepAction``). A layer adds
         actions or changes their order.
 
+        A layer may also give a step what it shows once done: ``done``
+        true counts it done whatever its marks say (what the panel
+        already provides; the marks keep their own dates),
+        ``done_label`` replaces «Done», ``done_help`` its help and
+        ``done_actions`` the actions, which a done step otherwise has
+        none of (``_compute``). A failure of its marks with none achieved
+        outweighs ``done``. For the assistant (context
+        ``first_steps_for_assistant``) a layer leaves the name or the
+        address of a record out of its texts.
+
+        Until Odoo is deployed the ``deploy`` step carries ``quick``, the
+        short form's phase (``_deploy_step_quick``), with
+        ``{code, label, screen, quick: True}`` for the form's button and
+        ``{code, label, screen, call: True}`` for Retry. Any step may carry
+        ``progress``: the card asks again while one does.
+
         :return: ``[{code, title, help, optional, marks, actions, guide_url,
-            failure_route}]``; ``marks`` are those that close the step,
-            the first of them the one tried first
+            failure_route}]``, with ``done``, ``done_label``, ``done_help``
+            and ``done_actions`` when a layer sets them, ``quick`` and
+            ``progress``; ``marks`` are those that close the step, the
+            first of them the one tried first
         :rtype: list
         """
         _ = self.env._
         production = self._first_production(deployed=True)
-        return [
+        steps = [
             {
                 "code": "server",
                 "title": _("Get a server"),
@@ -750,6 +1288,8 @@ class CloudFirstSteps(models.AbstractModel):
                 "guide_url": f"{DOCS_URL}instances/mail-relay/",
             },
         ]
+        self._deploy_step_quick(next(s for s in steps if s["code"] == "deploy"))
+        return steps
 
     def _failure_action(self, step, rows):
         """The action to the screen where the failed job of *step* shows, or None.
@@ -795,8 +1335,22 @@ class CloudFirstSteps(models.AbstractModel):
     def _compute(self):
         """Reconcile the marks, then each step's state, which comes next and the counts.
 
+        A done step takes its ``done_help`` when it has one, and its
+        ``done_actions`` or no action at all. A layer's ``done`` does not
+        count while a mark of the step failed and none was achieved: the
+        last attempt's failure shows, with what failed, instead of what
+        the panel provides.
+
+        The short form's phase weighs on the ``deploy`` step: ``deploying``
+        is not failed whatever the mark keeps (the retry is under way),
+        ``failed`` is. A done step keeps no ``quick`` nor ``progress``.
+        The ``backups`` step started while Odoo is not deployed, with a
+        destination «Create my Odoo» can use, is ``waiting``: nothing to do
+        there, no action, and it is not the next one.
+
         :return: ``(steps, rows, next_code)`` with every step carrying
-            ``state`` (``done``, ``started``, ``todo``) and ``failed``
+            ``state`` (``done``, ``started``, ``todo``), ``failed`` and
+            ``waiting``
         """
         self._touch(list(self._marks()))
         rows = self._rows()
@@ -804,7 +1358,12 @@ class CloudFirstSteps(models.AbstractModel):
         deploy_done = False
         for step in steps:
             marks = [rows.get(code) for code in step["marks"]]
-            if any(row and row.achieved_at for row in marks):
+            failing = any(
+                row and row.failed_job_type and not row.achieved_at for row in marks
+            )
+            if any(row and row.achieved_at for row in marks) or (
+                step.get("done") and not failing
+            ):
                 state = "done"
             elif any(
                 self._started(code, rows.get(code)) for code in step["marks"]
@@ -819,17 +1378,39 @@ class CloudFirstSteps(models.AbstractModel):
             step["failed"] = state == "started" and any(
                 row and row.failed_job_type for row in marks
             )
+            phase = (step.get("quick") or {}).get("phase")
+            if phase == "deploying":
+                step["failed"] = False
+            elif phase == "failed" and state != "done":
+                step["failed"] = True
+            step["waiting"] = False
+            if state == "done":
+                step["help"] = step.get("done_help") or step["help"]
+                step["actions"] = list(step.get("done_actions") or [])
+                step.pop("quick", None)
+                step.pop("progress", None)
             if step["code"] == "deploy":
                 deploy_done = state == "done"
+        backups = next((s for s in steps if s["code"] == "backups"), None)
+        if (
+            backups and backups["state"] == "started" and not backups["failed"]
+            and not deploy_done
+            and not self._quick_backup_backend(self._quick_target()[0])[1]
+        ):
+            backups["waiting"] = True
+            backups["actions"] = []
+            backups["help"] = self.env._(
+                "Your backup destination is set. The first backup runs after your first deployment."
+            )
         for step in steps:
             step["after_deploy"] = step["optional"] and not deploy_done
             if step["after_deploy"]:
                 step["actions"] = []
         required = [s for s in steps if not s["optional"]]
         optional = [s for s in steps if s["optional"]]
-        pending = [s for s in required if s["state"] != "done"] or [
-            s for s in optional if s["state"] != "done"
-        ]
+        pending = [
+            s for s in required if s["state"] != "done" and not s["waiting"]
+        ] or [s for s in optional if s["state"] != "done"]
         return steps, rows, pending[0]["code"] if pending else False
 
     @api.model
@@ -847,7 +1428,9 @@ class CloudFirstSteps(models.AbstractModel):
         :param user: the ``res.users`` the card is for
         :return: ``{enabled: False}`` without the Manager role or with
             ``_enabled`` off; else ``{enabled, visible, hidden, pending,
-            collapsed, done, required, optional_left, next, steps, header}``
+            collapsed, done, required, optional_left, next, steps, header}``,
+            each step with ``waiting`` and ``progress``, and the ``deploy``
+            step with ``quick`` while it has a phase
         :rtype: dict
         """
         if not self._enabled() or not user.has_group("incubacloud.group_cloud_manager"):
@@ -872,7 +1455,11 @@ class CloudFirstSteps(models.AbstractModel):
             help_text = step["help"]
             if step["failed"]:
                 help_text = _("The last attempt failed.")
-                failure = self._failure_action(step, rows)
+                # A step that brings its own (the short form's failed
+                # phase) leads to what it shows.
+                failure = None if any(
+                    action["code"] == "see_failure" for action in actions
+                ) else self._failure_action(step, rows)
                 if failure:
                     actions = [failure, *actions]
             elif step["after_deploy"] and step["state"] != "done":
@@ -883,12 +1470,18 @@ class CloudFirstSteps(models.AbstractModel):
                 "help": help_text,
                 "optional": step["optional"],
                 "state": step["state"],
+                "done_label": (
+                    (step.get("done_label") or "") if step["state"] == "done" else ""
+                ),
                 "failed": step["failed"],
+                "waiting": step["waiting"],
+                "progress": bool(step.get("progress")),
                 "actions": [
                     {k: v for k, v in action.items() if k != "screen"}
                     for action in actions
                 ],
                 "guide_url": step["guide_url"],
+                **({"quick": step["quick"]} if step.get("quick") else {}),
             })
         return {
             "enabled": True,
@@ -925,7 +1518,7 @@ class CloudFirstSteps(models.AbstractModel):
         """
         if not self._enabled():
             return {"enabled": False}
-        self = self.with_context(lang="en_US")
+        self = self.with_context(lang="en_US", first_steps_for_assistant=True)
         steps, _rows, next_code = self._compute()
         required = [s for s in steps if not s["optional"]]
         return {

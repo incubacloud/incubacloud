@@ -224,7 +224,83 @@ production's data. Two layers close it.
   instead of the generic error; any other error keeps the generic one and
   its reference.
 
+## [1.0.246] — unreleased
+
+**Create my Odoo.** Until Odoo is deployed, the deploy step of the first
+steps card asks for what is missing and makes it, without leaving the home
+page.
+
+- **One button.** With a server ready and no project, the step asks for a
+  name and a series (the newest offered, preselected) and says which server
+  the panel chose; with a project, or a production in draft, it is the
+  button alone. «Create my Odoo» (`/cloud/first_steps/create_odoo`) makes
+  the project, its production `prod` on that server and its deploy, or
+  deploys the production that exists. The route's savepoint holds it all: a
+  refusal leaves neither project nor production nor job, and says why under
+  its field or under the button. Only the name and the series come from the
+  browser; the server, the destination and the rest the panel decides.
+  «More options» opens New project, as before.
+- **What the step says meanwhile.** «Your server is being set up» while a
+  server's setup runs, «Deploying your Odoo» with View the log while the
+  production deploys (a retry started from Jobs included), and The last
+  attempt failed with See what failed and Retry when its deploy failed. The
+  card asks for its state again every 10 seconds while a step is in
+  progress (`progress`), with the tab in view and for 30 minutes at most.
+- **Backups.** A production needs a destination that takes backups: the
+  production's or the project's, else the panel's default; one in retention
+  or without an address does not count. With none chosen and a single one
+  usable, it goes on the project; with none, or several, the button is off
+  and the step says what to do. With a destination set and Odoo not
+  deployed, Set up backups is no longer the next step.
+- **One deploy per instance.** A second call, Deploy on the instance's page
+  and a retry from Jobs never make another; two calls at once take turns
+  (an advisory lock of the panel), and one that meets a project or a
+  production another request committed meanwhile is repeated by Odoo.
+- **What the route says.** A production that exists deploys only with a
+  destination that takes backups, as a new one: the refusal is the
+  card's notice. The server is named as the user reads it («your server»
+  when hidden from them). A refusal says the panel's own words or a
+  field's; any other error a generic one, logged. The card's state is
+  read inside the savepoint: a denied read answers `{ok: False}` alone,
+  and a refusal whose state cannot be read is said without it. A name or
+  a series that is not a text is refused under its field. A `context`
+  sent with the call is not the request's: Odoo 19 hands it to the route
+  as one more argument, which it ignores.
+- **For a layer.** `cloud.first.steps` gains `_quick_host_domain`,
+  `_quick_host`, `_server_setup_job_types`, `_quick_blockers` and
+  `_create_my_odoo` to inherit, the `deploy` step's `quick` and any step's
+  `progress`, the actions `create_odoo` (`quick`), `retry_deploy` (`call`),
+  `more_options`, `view_log` and `project_settings`, and
+  `FirstSteps.quickNoticeActions` to leave out a notice's action.
+- **Deploy refuses a production whose backup destination is being
+  retired.** A destination in retention (`archived_until`) keeps the
+  copies already made and takes no new ones, and it stays the default
+  until it is purged: a production deployed with it ran without a backup
+  that works, while the panel said it had a destination. Deploy now says
+  so before anything is queued. Listing, downloading and restoring the
+  copies of such a destination go on as before.
+
 ## [1.0.245] — unreleased
+
+The first steps card says which step comes next, and a done step can show
+what it leads to.
+
+- **The next step says so.** «Next step» stands above its title, besides
+  its primary button and its `aria-current`.
+- **What a done step shows.** A layer gives a step `done_actions`, shown
+  once it is done (in the list, and under the folded line, which keeps them
+  in view), `done_help` and `done_label` for its help and its word in place
+  of «Done», and `done: true` to count it done whatever its marks say,
+  unless one of them failed and none was achieved: then the step shows the
+  failure and See what failed. The marks keep their own dates. A done step
+  without `done_actions` has no action, in the card as for the assistant,
+  which listed the buttons of the step to do. The assistant's steps come
+  with the context `first_steps_for_assistant`, under which a layer leaves
+  a record's name or address out of its texts.
+- **An action can open an address.** `{code, label, screen, url}` opens it
+  in a new tab; only an `http` or `https` one.
+- **A layer can leave out an action** the card draws
+  (`FirstSteps.stepActions`), for one it knows cannot be used now.
 
 ### Fixed
 
