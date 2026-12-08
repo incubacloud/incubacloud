@@ -230,6 +230,33 @@ class TestARetryFromJobsIsADeploy(_QueueCase):
         self.assertTrue(failed.retry_job())
         self.assertEqual(self.draft.state, "deploying")
 
+    def test_deploy_during_a_retry_does_not_dispatch_a_deploy_that_waited(self):
+        """A deploy waits for an alert closed since; a retry from Jobs
+        runs. Deploy dispatched the one that waited, a second deploy."""
+        failed, _alert = self._failed_with_alert("deploy_instance", inst=self.draft)
+        conflict = self.env["cloud.alert"].sudo().raise_alert(
+            "addon_conflict", "two repositories define web_x",
+            level="critical", instance=self.draft,
+        )
+        waiting = self._job(
+            "deploy_instance", state=False, inst=self.draft,
+            blocked_alert_id=conflict.id,
+        )
+        conflict.write({"state": "dismissed"})
+        retry = self.Job.browse(failed.retry_job())
+        self.assertEqual(self.draft.state, "deploying")
+        with self.assertRaisesRegex(UserError, "already queued or running"):
+            self.draft.deploy()
+        self.assertEqual(waiting.blocked_alert_id, conflict)
+        self.assertFalse(waiting.state)
+        self.assertEqual(self._deploys(), failed | waiting | retry)
+
+    def test_the_deploy_family_is_what_builds_from_nothing(self):
+        """The deploy waiting for an alert is looked for among them."""
+        family = DeployInstanceExecutor._deploy_family_codes()
+        self.assertIn("deploy_instance", family)
+        self.assertNotIn("rebuild_instance", family)
+
     def test_a_refused_retry_writes_nothing(self):
         """No job, no state, no audit line: the request fails whole."""
         failed, _alert = self._failed_with_alert("deploy_instance")

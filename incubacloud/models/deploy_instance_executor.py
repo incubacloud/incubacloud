@@ -74,6 +74,7 @@ from .docker_prune_executor import (
     parse_build_room,
 )
 from ._admin_password import LABEL_ADMIN_PASSWORD, AdminPasswordMixin
+from .registry import executor_registry
 from .secret_key_escrow import SecretKeyEscrowMixin
 
 _logger = logging.getLogger(__name__)
@@ -587,7 +588,9 @@ class DeployInstanceExecutor(
         A job that builds from nothing (``_builds_from_nothing``), whose
         instance is on its server (``_ON_HOST_STATES``), and that is not
         the deploy of a move's destination: a move builds the target while
-        the instance is still deployed on its source. Read by
+        the instance is still deployed on its source. That deploy is a
+        step of the move's chain (``move_chain_job_ids``) on its target;
+        another deploy queued on the target meanwhile is not. Read by
         ``pre_run_checks``, which refuses such a job, and by ``on_abort``,
         which then leaves the instance as it is.
 
@@ -601,8 +604,28 @@ class DeployInstanceExecutor(
         moving_here = (
             inst.move_origin_host_id
             and self.job.host_id == inst.move_target_host_id
+            and str(self.job.id) in (inst.move_chain_job_ids or "").split(",")
         )
         return not moving_here
+
+    @classmethod
+    def _deploy_family_codes(cls):
+        """Return the job types that build an instance from nothing.
+
+        The deploy's, and those of a layer's executors that inherit it
+        and tear down first (``_builds_from_nothing``): a tenant's deploy,
+        a warm's build. Read off the executor registry, so core names
+        none of a layer's types. Whichever of them waits for an alert is
+        the instance's deploy, whatever the type of the job retried.
+
+        :return: the ``cloud.job.type`` codes, sorted
+        :rtype: list[str]
+        """
+        return sorted(
+            code for code, executor in executor_registry.all().items()
+            if issubclass(executor, DeployInstanceExecutor)
+            and executor._builds_from_nothing
+        )
 
     def on_retry(self):
         """Refuse a retry over a live or busy instance; else enter 'deploying'.
@@ -614,8 +637,10 @@ class DeployInstanceExecutor(
         Deploy does, and the state refuses a second one. Refused, in
         this order, when the instance is on its server (the deploy's
         ``teardown-previous`` would remove its database and files), when
-        a deploy of it waits for an alert still open, and when it is
-        'deploying' already (another deploy is queued or running).
+        a deploy of it, of any type that builds from nothing
+        (``_deploy_family_codes``), waits for an alert still open, and
+        when it is 'deploying' already (another deploy is queued or
+        running).
         Otherwise the instance goes from 'draft' to 'deploying'; the
         deploy's other hooks take it back when the retry is cancelled,
         waits or fails. An executor that does not build from nothing
@@ -632,7 +657,7 @@ class DeployInstanceExecutor(
             raise UserError(self.env._(
                 "Instance is already deployed. Use Rebuild instead."
             ))
-        waiting = inst._deploy_waiting_for_alert(self.job.job_type_id.code)
+        waiting = inst._deploy_waiting_for_alert(self._deploy_family_codes())
         if waiting.blocked_alert_id.state == "active":
             raise UserError(self.env._(
                 "A deploy of '%(name)s' is waiting for an alert to be "
@@ -2820,10 +2845,14 @@ class DeployInstanceExecutor(
         never heard of the failure either. Not a deploy refused over a
         live instance (``_would_build_over_a_live_instance``): its
         instance runs as before, and ``on_failure`` would mark it in
-        error. The job log says why.
+        error. The job log says why, and the job is marked refused
+        without harm (``_mark_refused_without_harm``): its failure raises
+        no ``job_failed``, which would hold the queue of an instance that
+        runs, and a layer leaves what asked for the deploy as it is.
         """
         if self._would_build_over_a_live_instance():
             self._sys(f"✗ {type(exc).__name__}: {exc}")
+            self._mark_refused_without_harm()
             return
         await self.on_failure({}, [f"{type(exc).__name__}: {exc}"])
 

@@ -768,12 +768,38 @@ class TestADeployDoesNotBuildOverALiveInstance(_DeployJobCase):
         })
         self.env.flush_all()
 
-    def _moving_to_target(self):
-        """Mark the instance as moving from its server to ``target``."""
+    def _moving_to_target(self, chain=None):
+        """Mark the instance as moving from its server to ``target``.
+
+        :param chain: the jobs of the move's chain (``move_chain_job_ids``)
+        """
         self.inst.sudo().write({
             "move_origin_host_id": self.host.id,
             "move_target_host_id": self.target.id,
+            "move_chain_job_ids": ",".join(str(i) for i in (chain or [])),
         })
+
+    def _fail_through_queue_job(self, message):
+        """Store the job failed as the runner does, through its queue.job.
+
+        The runner stores it on a cursor of its own, which reads the job's
+        row afresh: what the hooks wrote on theirs is read from the
+        database here too.
+
+        :param str message: the exception's message queue_job keeps
+        """
+        self.job.invalidate_recordset()
+        self.job.queue_job_id.write({
+            "state": "failed",
+            "exc_name": "odoo.addons.queue_job.exception.JobError",
+            "exc_message": message,
+        })
+
+    def _job_failed_alerts(self):
+        """The ``job_failed`` alerts raised for the deploy job."""
+        return self.env["cloud.alert"].search([
+            ("job_id", "=", self.job.id), ("code", "=", "job_failed"),
+        ])
 
     def test_a_deploy_does_not_run_over_a_deployed_instance(self):
         """Refused before any step; queue_job stores it failed."""
@@ -804,11 +830,75 @@ class TestADeployDoesNotBuildOverALiveInstance(_DeployJobCase):
 
     def test_a_move_s_deploy_of_its_destination_runs(self):
         """The move builds the target while the source still serves."""
-        self._moving_to_target()
+        self._moving_to_target(chain=[self.job.id - 1, self.job.id])
         self.job.host_id = self.target
         executor = DeployInstanceExecutor(self.job, self.target)
         self.assertFalse(executor._would_build_over_a_live_instance())
         executor.pre_run_checks()
+
+    def test_a_deploy_on_the_destination_outside_the_move_s_chain_is_refused(self):
+        """Queued on the target meanwhile, it is no step of the move: it
+        would build over the copy the move is restoring there."""
+        self._moving_to_target(chain=[self.job.id - 1])
+        self.job.host_id = self.target
+        executor = DeployInstanceExecutor(self.job, self.target)
+        self.assertTrue(executor._would_build_over_a_live_instance())
+        with self.assertRaisesRegex(JobRefused, "already deployed"):
+            executor.pre_run_checks()
+
+    def test_the_refusal_raises_no_alert_and_holds_no_queue(self):
+        """A production that runs: what waits behind the refused deploy
+        goes, and the failure says why in its log alone."""
+        self.host.write({"status": "compatible", "traefik_deployed": True})
+        executor = DeployInstanceExecutor(self.job, self.host)
+        with self.assertRaises(JobRefused) as refused:
+            executor.pre_run_checks()
+        asyncio.run(executor.on_abort(refused.exception))
+        self.job.invalidate_recordset()
+        self.assertTrue(self.job.refused_without_harm)
+        self._fail_through_queue_job(str(refused.exception))
+        self.assertEqual(self.job.state, "failed")
+        self.assertFalse(self._job_failed_alerts())
+        Job = self.env["cloud.job"]
+        self.assertFalse(Job._queue_held_by(self.inst.id, None))
+        restart = Job.browse(
+            Job.enqueue(self.host.id, self.inst.id, "restart_instance"),
+        )
+        self.assertEqual(restart.state, "pending")
+        self.assertEqual(self.inst.state, "deployed")
+        self.assertEqual(self.inst.status, "ok")
+
+    def test_another_failure_of_the_deploy_still_raises_its_alert(self):
+        """Only the refusal is marked; the mark goes with a new attempt."""
+        self.job.sudo().refused_without_harm = True
+        self.job.queue_job_id.write({"state": "started"})
+        self.assertFalse(self.job.refused_without_harm)
+        self._fail_through_queue_job("boom")
+        self.assertTrue(self._job_failed_alerts())
+
+    def test_a_deploy_unblocked_on_a_deployed_instance_is_refused_at_its_start(self):
+        """Its alert resolved once the instance was deployed some other
+        way: queued again, it stops before anything reaches the server."""
+        alert = self.env["cloud.alert"].sudo().raise_alert(
+            "addon_conflict", "two repositories define web_x",
+            level="critical", instance=self.inst,
+        )
+        self.job.sudo().write({"state": False, "blocked_alert_id": alert.id})
+        alert.write({"state": "dismissed"})
+        self.job.unblock_and_enqueue()
+        self.assertEqual(self.job.state, "queued")
+        self.assertEqual(self.inst.state, "deployed")
+        self.env.flush_all()
+        with patch.object(
+            DeployInstanceExecutor, "run", autospec=True,
+        ) as run, patch.object(
+            DeployInstanceExecutor, "before_execute", autospec=True,
+        ) as before, self.assertRaisesRegex(JobError, "already deployed"):
+            self.job.execute()
+        run.assert_not_called()
+        before.assert_not_called()
+        self.assertEqual(self.inst.state, "deployed")
+        self.assertEqual(self.inst.status, "ok")
 
     def test_a_deploy_job_on_the_source_of_a_move_is_refused(self):
         """Only the destination's deploy is the move's."""

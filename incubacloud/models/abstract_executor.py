@@ -1790,6 +1790,37 @@ class AbstractExecutor(ABC):
                 self.job.id, exc,
             )
 
+    def _mark_refused_without_harm(self):
+        """Record on the job's row that it was refused without harm.
+
+        For ``on_abort``, which runs on a durable cursor
+        (``_dispatch_abort``): the job was refused before anything reached
+        its target, and nobody has anything to do about it.
+        ``cloud.job._create_job_failed_alert`` then raises no
+        ``job_failed``, so a type whose failure holds its queue holds
+        nothing. Written with SQL on a durable cursor of its own, as
+        ``_mark_success_before_cancel`` writes its mark: the job's own
+        transaction rolls back with the failure, and the one that stores
+        the failure reads the row afresh. Neither that transaction nor
+        the hook's has written the job's row. Cleared when the job starts
+        again (``queue_job_ext._new_attempt_clears``). Never raises: the
+        job's end is decided; without the mark it raises its alert, as
+        before.
+        """
+        try:
+            with self._durable_env() as env:
+                env.cr.execute(
+                    "UPDATE cloud_job SET refused_without_harm = TRUE"
+                    " WHERE id = %s",
+                    (self.job.id,),
+                )
+            self.job.invalidate_recordset(["refused_without_harm"])
+        except Exception as exc:  # noqa: BLE001 — logged, never fatal
+            logging.getLogger("AbstractExecutor").warning(
+                "[job %s] could not record its refusal without harm: %s",
+                self.job.id, exc,
+            )
+
     def _refresh_host_disk(self):
         """Read the job's host's disk from metrics again, if this job asks to.
 

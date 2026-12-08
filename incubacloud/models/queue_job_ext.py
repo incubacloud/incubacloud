@@ -668,7 +668,9 @@ class QueueJob(models.Model):
         attempt recorded is not its own — a success before a stop, the
         reconciliation's claim and the sweep's first sight of a dead stop
         (a job requeued by hand after them, whose next death is a new
-        one, alerted on from its own sight). Nothing for another state.
+        one, alerted on from its own sight), and a refusal without harm
+        (``refused_without_harm``: this attempt is checked afresh).
+        Nothing for another state.
 
         :param cjob: the ``cloud.job`` whose mirror is written
         :param str new_state: the state being mirrored
@@ -681,7 +683,7 @@ class QueueJob(models.Model):
             name: False
             for name in (
                 "succeeded_before_cancel", "worker_lost_at",
-                "found_dead_seen_at",
+                "found_dead_seen_at", "refused_without_harm",
             )
             if cjob[name]
         }
