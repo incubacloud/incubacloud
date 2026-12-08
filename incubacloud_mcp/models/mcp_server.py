@@ -505,7 +505,10 @@ class McpServer(models.AbstractModel):
             tools._check_records(args)
             prepare = getattr(tools, f"_prepare_{spec.name}", None)
             if prepare:
-                args = prepare(args)
+                # In a savepoint: a statement the database refuses there
+                # leaves the transaction usable, to say why and go on.
+                with self.env.cr.savepoint():
+                    args = prepare(args)
             stop = self.env["incubacloud.mcp.confirm"]._gate(spec, args, ctx, params)
         except McpError:
             raise
@@ -678,8 +681,9 @@ class McpServer(models.AbstractModel):
         another one needs: the agent is told which, as the web client
         tells a person (``odoo.service.model.retrying``), so that it can
         fix its call. The text names the model and the field, never the
-        row PostgreSQL quotes. Read once the transaction is usable again:
-        when it is not, there is nothing to say but the generic error.
+        row PostgreSQL quotes. Read once the savepoint the statement ran
+        in is rolled back; a transaction left aborted (a statement outside
+        any savepoint) gets the generic error.
 
         :param Exception exc: what the call raised
         :return: the message, or None for any other error
@@ -698,8 +702,6 @@ class McpServer(models.AbstractModel):
                 model = self.env[model_class._name]
                 break
         try:
-            # Outside a savepoint (the checks before the call) the failed
-            # statement aborted the whole transaction.
             self.env.cr.execute("SELECT 1", log_exceptions=False)
         except psycopg2.Error:
             return None
