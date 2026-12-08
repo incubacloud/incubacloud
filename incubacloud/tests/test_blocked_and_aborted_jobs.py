@@ -815,6 +815,34 @@ class TestADeployDoesNotBuildOverALiveInstance(_DeployJobCase):
         self.assertIsInstance(refusal, JobRefused)
         self.assertIn("already deployed", str(refusal))
 
+    def test_its_refusal_through_execute_swallows_nothing(self):
+        """``on_abort`` writes the mark through ``execute``, raising nothing.
+
+        Both are logged and never raise: an exception there would leave
+        the job unmarked, and its failure would raise a ``job_failed``
+        that holds the queue of an instance that runs. Here the durable
+        cursors are savepoints of the test's transaction; whether the
+        mark outlives the job's rollback is read on real cursors
+        (``test_refused_without_harm_real_cursors``).
+        """
+        with patch.object(
+            DeployInstanceExecutor, "run", autospec=True,
+        ) as run, self.assertLogs("AbstractExecutor", level="WARNING") as logs, \
+                self.assertRaisesRegex(JobError, "already deployed"):
+            self.job.execute()
+        run.assert_not_called()
+        messages = [record.getMessage() for record in logs.records]
+        self.assertFalse([
+            message for message in messages
+            if "could not record its refusal without harm" in message
+            or "on_abort failed for job" in message
+        ], messages)
+        self.env.cr.execute(
+            "SELECT refused_without_harm FROM cloud_job WHERE id = %s",
+            (self.job.id,),
+        )
+        self.assertTrue(self.env.cr.fetchone()[0], messages)
+
     def test_the_refusal_leaves_the_instance_as_it_was(self):
         """Deployed, without the error a failed deploy would mark."""
         executor = DeployInstanceExecutor(self.job, self.host)
