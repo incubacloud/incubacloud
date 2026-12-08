@@ -31397,3 +31397,74 @@ msgstr ""
 "«%(host)s» no puede escribir en la central de métricas, que solo admite los "
 "servidores del panel por su dirección: el panel tiene %(address)s para él y "
 "no ha podido conocer con qué dirección sale."
+
+#. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_instance__backup_hostname
+msgid "Backup Hostname"
+msgstr "Nombre del contenedor de copias"
+
+#. module: incubacloud
+#: model:ir.model.fields,help:incubacloud.field_cloud_instance__backup_hostname
+msgid ""
+"The host name of the instance's backup container, which duplicity records in"
+" every copy. Set by the panel at the first build and kept: a new domain, "
+"server or name does not change it, so the copies go on in the same chain."
+msgstr ""
+"El nombre de host del contenedor de copias de la instancia, que duplicity "
+"guarda en cada copia. Lo fija el panel en la primera construcción y se "
+"conserva: un dominio, servidor o nombre nuevo no lo cambia, así que las "
+"copias siguen en la misma cadena."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_instance.py:0
+msgid ""
+"'%(value)s' cannot be the host name of a backup container: at most 64 "
+"letters, digits, dots, hyphens and underscores."
+msgstr ""
+"«%(value)s» no puede ser el nombre de host de un contenedor de copias: como "
+"máximo 64 letras, dígitos, puntos, guiones y guiones bajos."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/backup_create_executor.py:0
+msgid ""
+"The backup was refused: the backup destination keeps copies made from "
+"another source (%(previous)s), and this instance does not have that path to "
+"itself. Nothing was written. Give the instance a backup path of its own or "
+"contact support."
+msgstr ""
+"La copia se rechazó: el destino de copias guarda copias hechas desde otro "
+"origen (%(previous)s) y esta instancia no tiene esa ruta para ella sola. No "
+"se escribió nada. Asigne a la instancia una ruta de copias propia o contacte"
+" con soporte."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/backup_create_executor.py:0
+msgid ""
+"The backup destination kept copies made under another name of the backup "
+"container (%(previous)s; now %(current)s), because the instance changed "
+"domain. The backup was taken again once, accepting the change, and the chain"
+" goes on."
+msgstr ""
+"El destino de copias guardaba copias hechas con otro nombre del contenedor "
+"de copias (%(previous)s; ahora %(current)s) porque la instancia cambió de "
+"dominio. La copia se repitió una vez aceptando el cambio y la cadena "
+"continúa."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/backup_create_executor.py:0
+msgid ""
+"Nothing was restored: the backup taken first failed (job %(job)s): "
+"%(error)s. Your data is as it was."
+msgstr ""
+"No se restauró nada: la copia de seguridad previa falló (trabajo %(job)s): "
+"%(error)s. Sus datos siguen como estaban."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/backup_create_executor.py:0
+msgid "no cause was recorded"
+msgstr "no se registró la causa"

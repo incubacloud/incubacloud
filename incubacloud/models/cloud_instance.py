@@ -35,6 +35,11 @@ from ._backup_dst import (
     dst_key,
 )
 from . import _config_snapshot_diff as _snapshot_diff
+from ._backup_hostname import (
+    BACKUP_HOSTNAME_RE,
+    initial_backup_hostname,
+    template_backup_hostname,
+)
 from ._backup_retention import TEMPLATE_BACKUP_RETENTION, valid_backup_retention
 from ._repo_requirements import (
     GitReadBudget,
@@ -1019,6 +1024,14 @@ class CloudInstance(models.Model):
              "of their own. Set by the panel when the instance is created, "
              "renamed or moved to another project.",
     )
+    backup_hostname = fields.Char(
+        copy=False,
+        readonly=True,
+        help="The host name of the instance's backup container, which "
+             "duplicity records in every copy. Set by the panel at the "
+             "first build and kept: a new domain, server or name does not "
+             "change it, so the copies go on in the same chain.",
+    )
 
     @api.depends(
         "custom_backup_dst",
@@ -1136,6 +1149,79 @@ class CloudInstance(models.Model):
         """
         self.ensure_one()
         return [self.instance_backup_dst] if self.instance_backup_dst else []
+
+    @api.constrains("backup_hostname")
+    def _check_backup_hostname(self):
+        """Refuse a backup host name Docker or the template would not take.
+
+        :raises ValidationError: for one longer than 64 characters or with
+            a character other than letters, digits, dots, hyphens and
+            underscores
+        """
+        for inst in self:
+            if inst.backup_hostname and not BACKUP_HOSTNAME_RE.fullmatch(
+                inst.backup_hostname,
+            ):
+                raise ValidationError(_(
+                    "'%(value)s' cannot be the host name of a backup "
+                    "container: at most 64 letters, digits, dots, hyphens "
+                    "and underscores.",
+                    value=inst.backup_hostname,
+                ))
+
+    def _template_backup_hostname(self):
+        """Return the host name the template renders for the backup container.
+
+        What a deploy gave the container before the panel kept it on the
+        instance: ``backup.<first domain without a redirect>`` for a
+        production, ``backup.<doodba project name>`` otherwise, cut at 64
+        as the deploy cuts it (``_backup_hostname.template_backup_hostname``).
+        The 1.0.249 update keeps it on the instances that existed then.
+
+        :rtype: str
+        """
+        self.ensure_one()
+        domains_prod = (
+            self._copier_domain_entries(cert_resolver=False)
+            if self.environment == "production" else []
+        )
+        return template_backup_hostname(domains_prod, self.doodba_project_name)
+
+    def _initial_backup_hostname(self):
+        """Return the backup host name a new instance is given at its first build.
+
+        ``backup.<doodba project name>``, which no domain enters
+        (``_backup_hostname.initial_backup_hostname``).
+
+        :rtype: str
+        """
+        self.ensure_one()
+        return initial_backup_hostname(self.doodba_project_name)
+
+    def _backup_source_is_own(self):
+        """Whether this instance alone keeps copies under its backup path.
+
+        What lets a copy refused for a changed source name be taken again
+        accepting the change (``backup_create.sh``): the copies under the
+        path can then only be this instance's, from before its container
+        was renamed. A production with a path, which no other instance,
+        archived ones included, holds (``_backup_paths_held``), compared as
+        the purges read paths (``_backup_dst.dst_key``).
+
+        :rtype: bool
+        """
+        self.ensure_one()
+        own = self.instance_backup_dst
+        if self.environment != "production" or not own:
+            return False
+        key = dst_key(own) or own.rstrip("/")
+        others = self.env["cloud.instance"].sudo().with_context(
+            active_test=False,
+        ).search([("id", "!=", self.id)])
+        return not any(
+            (dst_key(path) or path.rstrip("/")) == key
+            for other in others for path in other._backup_paths_held()
+        )
 
     def _backup_prefix_conflict(self, prefix, held=False):
         """What emptying *prefix* for this instance would reach besides its own copy.
@@ -1423,6 +1509,45 @@ class CloudInstance(models.Model):
         "odoo_commit_sha",
     )
 
+    def _copier_domain_entries(self, cert_resolver=True):
+        """Return the instance's domains as the copier answers group them.
+
+        One group per domain with a host, in the domains' order: its host,
+        its redirect when it has one, and its certificate resolver. What
+        ``_render_copier_answers`` gives as ``domains_prod`` or
+        ``domains_test``, and what :meth:`_template_backup_hostname` reads
+        the template's main domain from.
+
+        :param bool cert_resolver: give each group its ``cert_resolver``;
+            False leaves it out, and the look-ups an ``auto`` one makes
+            on the host's names with it
+        :rtype: list
+        """
+        self.ensure_one()
+        entries = []
+        for d in self.sudo().domain_ids:
+            hostname = (
+                (d.hostname or "")
+                .replace("https://", "")
+                .replace("http://", "")
+                .strip("/")
+            )
+            if not hostname:
+                continue
+            entry = {"hosts": [hostname]}
+            if d.redirect_to:
+                entry["redirect_to"] = d.redirect_to
+                if d.redirect_permanent:
+                    entry["redirect_permanent"] = True
+            # Always emitted, never left to the template default: the
+            # copier copy runs against a moving upstream ref, and a
+            # default that changes between template releases would
+            # silently change every instance's TLS on the next rebuild.
+            if cert_resolver:
+                entry["cert_resolver"] = d._cert_resolver_answer()
+            entries.append(entry)
+        return entries
+
     def _render_copier_answers(self):
         """Return the copier answers dict a deploy of this instance ships.
 
@@ -1445,27 +1570,7 @@ class CloudInstance(models.Model):
         # database host that never resolves.
         inst._check_db_host_label()
 
-        entries = []
-        for d in inst.domain_ids:
-            hostname = (
-                (d.hostname or "")
-                .replace("https://", "")
-                .replace("http://", "")
-                .strip("/")
-            )
-            if not hostname:
-                continue
-            entry = {"hosts": [hostname]}
-            if d.redirect_to:
-                entry["redirect_to"] = d.redirect_to
-                if d.redirect_permanent:
-                    entry["redirect_permanent"] = True
-            # Always emitted, never left to the template default: the
-            # copier copy runs against a moving upstream ref, and a
-            # default that changes between template releases would
-            # silently change every instance's TLS on the next rebuild.
-            entry["cert_resolver"] = d._cert_resolver_answer()
-            entries.append(entry)
+        entries = inst._copier_domain_entries()
 
         if inst.environment == "production":
             domains_prod = entries

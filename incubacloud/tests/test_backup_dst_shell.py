@@ -1077,6 +1077,28 @@ class TestAnImportWithABackupValueRefused(_BackupDstCase):
         self.assertEqual(len(answer["warnings"]), 1)
         self.assertIn("backup destination was not imported", answer["warnings"][0])
 
+    def test_the_import_keeps_the_backup_name_its_answers_render(self):
+        """Its copies carry the name the template gave its container."""
+        answer = self._import({
+            "domains_prod": [
+                {"hosts": ["old.bd-name.example"], "redirect_to": "www.bd-name.example"},
+                {"hosts": ["www.bd-name.example"]},
+            ],
+        })
+        self.assertTrue(answer["ok"], answer)
+        self.assertEqual(
+            self.env["cloud.instance"].browse(answer["instance_id"]).backup_hostname,
+            "backup.www.bd-name.example",
+        )
+
+    def test_an_import_without_domains_keeps_the_project_s_name(self):
+        answer = self._import({})
+        self.assertTrue(answer["ok"], answer)
+        self.assertEqual(
+            self.env["cloud.instance"].browse(answer["instance_id"]).backup_hostname,
+            "backup.bd-imp",
+        )
+
     def test_a_clean_import_says_nothing_more(self):
         answer = self._import(
             {"backup_dst": "boto3+s3://bd-import/backups/bd-proj/bd-imported"},
