@@ -1,5 +1,5 @@
 ---
-translates: a39d80b74dc2
+translates: f2d38d5e2cf4
 ---
 # Facturación { #billing }
 
@@ -74,21 +74,17 @@ Free no tiene extras, ni tampoco Agency: sus 150 Odoo de producción son fijos.
 
 ## Facturación de VPS { #vps-billing }
 
-Si [contrata un VPS](../hosts/hire.md) a través de la plataforma con
-facturación por horas, se **paga por adelantado, por meses**, al precio mensual
-que indica el pedido. El precio es el de lista de Hetzner sin IVA, más un margen
-de gestión, el mismo en todos los planes. Su panel muestra el precio exacto por
-hora y por mes antes de contratar. El IVA se añade en nuestra factura.
-
-Un mes es un mes de su suscripción, de una renovación a la siguiente. Al
-contratar el servidor cobramos los días hasta su siguiente renovación; cada
-renovación cobra entonces el mes siguiente de cada servidor de este tipo junto
-con su plan, o su año siguiente si su plan es anual. Si elimina un servidor
-antes del final del período que pagó, sus días no usados quedan a su favor y se
-descuentan de su siguiente factura, o se le devuelven en su tarjeta si no hay
-ninguna (vea [Cancelación](../hosts/hire.md#cancellation)). Un servidor que
-cobramos y no pudimos entregar se devuelve íntegro. Un VPS contratado no cuenta
-en su plan, así que nunca añade una línea de extra.
+Si [contrata un VPS](../hosts/hire.md) a través de la plataforma, se factura
+**por horas con un tope mensual**: en un mes natural nunca paga más que el
+precio mensual que le mostró el catálogo cuando lo contrató, y los servidores
+de corta vida solo cuestan las horas que funcionaron. El precio es el de lista
+de Hetzner sin IVA, más un margen de gestión, el mismo en todos los planes: por
+el servidor y su dirección IPv4, por horas a la tarifa horaria de Hetzner con
+el margen, y nunca más en un mes que el precio mensual. Su panel
+muestra el precio exacto por hora y por mes antes de contratar. El IVA se añade
+en nuestra factura. El uso aparece como una línea en la factura de su
+suscripción. Un VPS contratado no cuenta en su plan, así que nunca añade una
+línea de extra.
 
 Si [trae su propio VPS](../hosts/connect.md), no facturamos nada por él: no
 cuenta en su plan.
@@ -214,22 +210,14 @@ que necesite.
   siguiente eliminamos su panel y sus instancias, todo VPS que
   [contratara a través de la plataforma](../hosts/hire.md) (sin instantánea),
   su almacenamiento gestionado de copias y toda copia que conservemos de ellos,
-  y no guardamos ninguna copia. El almacenamiento por encima de su nivel hasta
-  ese día, las horas de todo VPS que aún no se pague por adelantado y cualquier
-  importe trasladado a su próxima renovación se facturan entonces y se cobran a
-  su tarjeta guardada; esa factura sigue pendiente si el cobro falla. Todo saldo
-  de servidores que eliminó antes se aplica primero a esa factura, y le
-  devolvemos el resto en su tarjeta en 1–2 días laborables.
+  y no guardamos ninguna copia. Las horas de VPS y el almacenamiento por
+  encima de su nivel hasta ese día, y cualquier importe trasladado a su próxima
+  renovación, se facturan entonces y se cobran a su tarjeta guardada; esa
+  factura sigue pendiente si el cobro falla.
 - **Eliminar ahora**: la misma página puede eliminarlo todo de inmediato;
   escriba su subdominio para confirmar. Renuncia al resto del período que
-  pagó y no se reembolsa nada por él, lo que incluye los días ya pagados de sus
-  servidores, salvo en un plan anual: allí, los días no usados de sus
-  servidores con facturación por horas quedan a su favor, se aplican a su
-  factura final si la hay y el resto se le devuelve en su tarjeta en 1–2 días
-  laborables. Se facturan las horas de todo VPS que aún no se pague por
-  adelantado y cualquier importe trasladado a su próxima renovación, y le
-  devolvemos en su tarjeta, en 1–2 días laborables, todo saldo de servidores
-  que eliminó antes.
+  pagó y no se reembolsa nada; se facturan las horas de VPS hasta entonces y
+  cualquier importe trasladado a su próxima renovación.
 - **Free, un período sin pagar o un panel que aún no funciona**: no
   hay período pagado que conservar, así que su cuenta se cierra y se elimina
   al instante. Cualquier factura sin pagar sigue pendiente.

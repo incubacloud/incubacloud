@@ -9,8 +9,8 @@ your own VPS or order one through the platform.
   AWS EC2, on-premises — anything that exposes SSH.
   [:octicons-arrow-right-24: Walkthrough](connect.md)
 - **Order one through the platform** *(SaaS, paid plans)* — we provision a Hetzner
-  VPS, lock down SSH, configure the proxy and register it ready to use. With
-  hourly billing, paid by the month in advance.
+  VPS, lock down SSH, configure the proxy and register it ready to use. Billed by
+  the hour with a monthly cap.
   [:octicons-arrow-right-24: Walkthrough](hire.md)
 
 ## What we install

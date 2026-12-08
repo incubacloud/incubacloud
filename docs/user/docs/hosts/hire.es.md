@@ -1,5 +1,5 @@
 ---
-translates: 2ca49807b9c2
+translates: 6b0ae3f6e072
 ---
 # Contratar un VPS a través de la plataforma { #order-a-vps-through-the-platform }
 
@@ -15,27 +15,14 @@ lo registra como un host listo para recibir instancias.
 
 ## Precios { #pricing }
 
-El pedido muestra el proveedor, la región, el tamaño, el precio y la facturación
-del servidor antes de pagar. El precio es el de lista de Hetzner sin IVA, más un
-margen de gestión, el mismo en todos los planes; el IVA se añade en nuestra
-factura.
-
-Con facturación por horas, el servidor se **paga por adelantado, por meses**, al
-precio mensual que indica el pedido. Un mes es un mes de su suscripción, de una
-renovación a la siguiente, no un mes natural:
-
-- **Al contratarlo**, cobramos los días que van desde ese día hasta su siguiente
-  renovación, en proporción al precio mensual. Si ese cobro falla, el servidor
-  no se crea. Contratar un servidor y eliminarlo el mismo día cuesta un día.
-- **Cada renovación** cobra entonces, junto con su plan y su almacenamiento de
-  copias, el mes siguiente de cada servidor de este tipo que tenga, o su año
-  siguiente si su plan es anual.
-- **Si su proveedor sube el precio**, podemos aplicar el precio nuevo desde su
-  siguiente renovación, avisándole con al menos 30 días de antelación. El precio
-  de un servidor no cambia durante el período que ha pagado.
-
-La facturación mensual, donde el pedido la ofrece, se describe en los Términos
-del servicio (Sección 4 bis).
+El uso del VPS se factura **por horas con un tope mensual**: en un mes natural
+nunca paga más que el precio mensual que muestra el catálogo cuando lo contrata,
+y los servidores de corta vida solo cuestan las horas que funcionaron. El cargo
+aparece como una línea en la factura de su suscripción. El precio es el de
+lista de Hetzner sin IVA, más un margen de gestión, el mismo en todos los
+planes: por el servidor y su dirección IPv4, por horas a la tarifa horaria de
+Hetzner con el margen, y nunca más en un mes que el precio mensual. El IVA se
+añade en nuestra factura.
 
 Un VPS contratado no cuenta en su plan, así que nunca añade un extra (vea
 [Facturación → Extras](../billing/index.md#extras)).
@@ -100,27 +87,9 @@ puerto 9443. Si restringe su tráfico saliente, permita ese puerto.
 
 ## Cancelación { #cancellation }
 
-Abra el host y elimínelo o libérelo desde las acciones del host. Si elimina un
-servidor con facturación por horas antes del final del período que pagó, los
-días posteriores al día en que lo elimina quedan a su favor, en proporción a lo
-que pagó, con una factura rectificativa. Ese saldo se descuenta automáticamente
-de su siguiente factura; si al descontarlo quedaran menos de 0,50 € por pagar,
-espera a la siguiente. Si su suscripción termina sin una factura siguiente
-(porque cierra su cuenta, pasa al plan Free o termina su prueba de Starter), le
-devolvemos el saldo en su tarjeta en 1–2 días laborables.
-
-En un plan anual, el servidor se paga con el plan: al contratarlo cobramos los
-días hasta su siguiente renovación, y cada renovación cobra el año siguiente. Si
-lo elimina antes del final del período, sus días no usados quedan a su favor al
-precio que pagó, sin recalcular nada y sin penalización. Como su siguiente
-factura puede estar a un año, puede pedirnos en cualquier momento, escribiendo a
-support@incubacloud.io, que le devolvamos ese saldo en su tarjeta, y lo hacemos
-en 1–2 días laborables.
-
-No surge saldo de un servidor que eliminamos por impago, al terminar una prueba
-de Starter o junto con su cuenta. Vea
-[Facturación → Cancelación](../billing/index.md#cancellation) para saber qué
-ocurre con sus servidores al cerrar su cuenta.
+Abra el host y elimínelo o libérelo desde las acciones del host. La
+facturación se detiene con el contador horario; la factura de la suscripción
+refleja solo las horas usadas (nunca más que el tope mensual).
 
 ## Resolución de problemas { #troubleshooting }
 
@@ -136,10 +105,8 @@ ocurre con sus servidores al cerrar su cuenta.
     leyera sus existencias. El formulario las lee de nuevo y ofrece solo lo que
     queda; elija otra ubicación o tamaño y vuelva a contratar. Un
     aprovisionamiento fallido ofrece **Reintentar en otra ubicación**, con
-    solo las ubicaciones con existencias para ese tamaño. Si le cobramos un
-    servidor y no se puede entregar, porque el pedido falla o se cancela antes
-    de que el servidor esté listo, le devolvemos el importe íntegro en su
-    tarjeta en 1–2 días laborables.
+    solo las ubicaciones con existencias para ese tamaño. Los
+    aprovisionamientos fallidos no se facturan.
 
 ??? note "El aprovisionamiento falló: límite de frecuencia"
     Hetzner aplica límites de frecuencia a la creación. Espere 5 minutos y
