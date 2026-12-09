@@ -31786,12 +31786,12 @@ msgstr ""
 #. odoo-python
 #: code:addons/incubacloud/models/cloud_host.py:0
 msgid ""
-"The SSH key of the server '%(name)s' is being rotated: run Rotate SSH Key "
-"again to finish it before changing its key, login type or user."
+"The SSH key of the server '%(name)s' is being rotated: wait for Rotate SSH "
+"Key to end, or cancel it, before changing its key, login type or user."
 msgstr ""
-"La clave SSH del servidor '%(name)s' se está rotando: ejecute de nuevo Rotar"
-" clave SSH para terminar la rotación antes de cambiar su clave, su tipo de "
-"inicio de sesión o su usuario."
+"La clave SSH del servidor '%(name)s' se está rotando: espere a que termine "
+"Rotar clave SSH, o cancélela, antes de cambiar su clave, su tipo de inicio "
+"de sesión o su usuario."
 
 #. module: incubacloud
 #. odoo-python
@@ -31826,10 +31826,13 @@ msgstr "Se ha rotado la clave SSH del panel para %(server)s"
 #: code:addons/incubacloud/models/host_key_rotation_executor.py:0
 msgid ""
 "Waiting for the jobs that started with the old key to end before removing "
-"it: tried again every 30 s."
+"it: tried again every 30 s, for 6 hours at most. The server's other jobs "
+"wait behind this one meanwhile."
 msgstr ""
 "Esperando a que terminen los trabajos que empezaron con la clave antigua "
-"antes de quitarla: se vuelve a intentar cada 30 s."
+"antes de quitarla: se vuelve a intentar cada 30 s, durante 6 horas como "
+"máximo. Mientras tanto, los demás trabajos del servidor esperan detrás de "
+"este."
 
 #. module: incubacloud
 #: model:cloud.job.type,name:incubacloud.host_key_rotation
@@ -31894,3 +31897,29 @@ msgid ""
 msgstr ""
 "La mitad pública de la clave que una rotación sustituyó, hasta que se quita "
 "de las cuentas del servidor."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_host.py:0
+msgid ""
+"The server '%(name)s' signs in with the same SSH key as %(others)s, on the "
+"same machine: a rotation would remove the key the other uses. Give each its "
+"own key first."
+msgstr ""
+"El servidor '%(name)s' inicia sesión con la misma clave SSH que %(others)s, "
+"en la misma máquina: una rotación quitaría la clave que usa el otro. Dé "
+"antes a cada uno su propia clave."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_host.py:0
+msgid ""
+"The SSH login of the server '%(name)s' was changed by hand while a rotation "
+"of its key was half done: the rotation was given up, and its accounts may "
+"still list these keys, which the panel no longer holds: %(keys)s. Remove "
+"them from the server's authorized_keys by hand."
+msgstr ""
+"El inicio de sesión SSH del servidor '%(name)s' se cambió a mano con una "
+"rotación de su clave a medias: la rotación se abandonó, y sus cuentas pueden"
+" seguir listando estas claves, que el panel ya no tiene: %(keys)s. Quítelas "
+"a mano del authorized_keys del servidor."

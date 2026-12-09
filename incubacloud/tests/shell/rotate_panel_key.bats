@@ -3,8 +3,9 @@
 # host_key_rotation.
 #
 # The accounts are lines of $TMP/passwd, their homes directories of this
-# test. ``getent`` answers from that file, and ``id -u`` says $STUB_UID, 0
-# (root) unless a test says otherwise.
+# test, each account's uid the test's own so that the script finds the
+# homes owned by their accounts. ``getent`` answers from that file, and
+# ``id -u`` says $STUB_UID, 0 (root) unless a test says otherwise.
 
 setup() {
     SCRIPT="${BATS_TEST_DIRNAME}/../../scripts/rotate_panel_key.sh"
@@ -12,10 +13,12 @@ setup() {
     export TMP
     mkdir -p "$TMP/bin" "$TMP/home/root/.ssh" "$TMP/home/incubacloud/.ssh" \
         "$TMP/home/ubuntu/.ssh" "$TMP/backup"
+    chmod 755 "$TMP/home" "$TMP/home/"* "$TMP/home/"*/.ssh
+    REAL_UID=$(id -u)
     cat > "$TMP/passwd" <<EOF
-root:x:0:0::$TMP/home/root:/bin/bash
-incubacloud:x:1000:1000::$TMP/home/incubacloud:/bin/bash
-ubuntu:x:1001:1001::$TMP/home/ubuntu:/bin/bash
+root:x:$REAL_UID:0::$TMP/home/root:/bin/bash
+incubacloud:x:$REAL_UID:1000::$TMP/home/incubacloud:/bin/bash
+ubuntu:x:$REAL_UID:1001::$TMP/home/ubuntu:/bin/bash
 EOF
     cat > "$TMP/bin/getent" <<'STUB'
 #!/usr/bin/env bash
@@ -31,6 +34,7 @@ STUB
     OLD="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOldPanelKeyOldPanelKeyOldPanelKey/+="
     NEW="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINewPanelKeyNewPanelKeyNewPanelKey/+="
     OWNER="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOwnerKeyOwnerKeyOwnerKeyOwnerKey"
+    OTHER="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOtherKeyOtherKeyOtherKeyOtherKey"
 }
 
 teardown() {
@@ -124,7 +128,7 @@ file() {
     [[ "$output" == *"$(file incubacloud) is a link: it was left as it is."* ]]
     run bash "$SCRIPT" add incubacloud "$OLD" "$NEW incubacloud"
     [ "$status" -eq 3 ]
-    [[ "$output" == *"$(file incubacloud) is a link: nothing was changed."* ]]
+    [[ "$output" == *"$(file incubacloud) is a link: it was left as it is. Nothing was changed."* ]]
 }
 
 @test "as another user than root, only that account's keys are looked at" {
@@ -154,7 +158,7 @@ file() {
     [[ "$output" == *"$(file incubacloud) does not have the new key."* ]]
 }
 
-@test "drop removes the old key everywhere, keeps the rest, and restore puts it back" {
+@test "drop removes the old key everywhere, keeps the rest, and restore puts its lines back" {
     keys root "$OWNER owner" "$OLD incubacloud" "$NEW incubacloud"
     keys incubacloud "$OLD incubacloud" "$NEW incubacloud"
     keys ubuntu "$OWNER owner"
@@ -166,11 +170,25 @@ file() {
     [ "$(cat "$(file incubacloud)")" = "$NEW incubacloud" ]
     [ "$(stat -c %a "$(file root)")" = 640 ]
     [[ "$output" == *"Removed the key from $(file root)."* ]]
+    [ "$root_before" != "$(cat "$(file root)")" ]
     run bash "$SCRIPT" restore "$TMP/backup"
     [ "$status" -eq 0 ]
-    [ "$(cat "$(file root)")" = "$root_before" ]
+    [ "$(cat "$(file root)")" = "$(printf '%s\n' "$OWNER owner" "$NEW incubacloud" "$OLD incubacloud")" ]
     [ "$(stat -c %a "$(file root)")" = 640 ]
-    [[ "$output" == *"Put $(file incubacloud) back as it was."* ]]
+    [[ "$output" == *"Put the removed lines back in $(file incubacloud)."* ]]
+}
+
+@test "restore puts back only the lines drop removed, not what changed since" {
+    keys root "$OWNER owner" "$OLD incubacloud" "$NEW incubacloud"
+    run bash "$SCRIPT" drop root "$NEW" "$OLD" "$TMP/backup"
+    [ "$status" -eq 0 ]
+    # The owner revokes their key meanwhile, and adds another.
+    keys root "$NEW incubacloud" "$OTHER other"
+    run bash "$SCRIPT" restore "$TMP/backup"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$(file root)")" = "$(printf '%s\n' "$NEW incubacloud" "$OTHER other" "$OLD incubacloud")" ]
+    run bash "$SCRIPT" restore "$TMP/backup"
+    [ "$(grep -c "${OLD#ssh-ed25519 }" "$(file root)")" -eq 1 ]
 }
 
 @test "drop refuses when the key to keep is not in the account's file" {
@@ -186,7 +204,7 @@ file() {
     ln -s "$TMP/elsewhere" "$(file root)"
     run bash "$SCRIPT" drop incubacloud "$NEW" "$OLD"
     [ "$status" -eq 4 ]
-    [[ "$output" == *"$(file root) is a link: it was left as it is, with the key."* ]]
+    [[ "$output" == *"$(file root) is a link: it was left as it is. It still has the key."* ]]
     [ "$(cat "$TMP/elsewhere")" = "$OLD incubacloud" ]
     [ "$(cat "$(file incubacloud)")" = "$NEW incubacloud" ]
 }
@@ -216,4 +234,71 @@ file() {
     run bash "$SCRIPT" restore "$TMP/backup"
     [ "$status" -eq 0 ]
     [[ "$output" == *"Nothing to put back."* ]]
+}
+
+@test "a key's base64 in a comment or an option's value is not the key" {
+    body=${OLD#ssh-ed25519 }
+    keys root "command=\"echo $body\" $OWNER owner" "$OTHER see $body" \
+        "environment=\"A=\\\" $body\" $OWNER escaped" "$OLD incubacloud"
+    before=$(cat "$(file root)")
+    run bash "$SCRIPT" add root "$OLD" "$NEW incubacloud"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$(file root)")" = "$(printf '%s\n' "$before" "$NEW incubacloud")" ]
+    run bash "$SCRIPT" drop root "$NEW" "$OLD" "$TMP/backup"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$(file root)")" = "$(printf '%s\n' "$before" "$NEW incubacloud" | grep -v "^$OLD")" ]
+}
+
+@test "a line whose type sshd does not know is not a key" {
+    keys root "ssh-unknown ${OLD#ssh-ed25519 } x" "$OLD incubacloud"
+    run bash "$SCRIPT" add root "$OLD" "$NEW incubacloud"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$(file root)")" = "$(printf '%s\n' "ssh-unknown ${OLD#ssh-ed25519 } x" "$OLD incubacloud" "$NEW incubacloud")" ]
+}
+
+@test "each line of the old key gets the new one with its options, even with the new key already there" {
+    keys root "from=\"10.0.0.1\" $OLD a" "from=\"10.0.0.1\" $NEW b" "from=\"10.0.0.2\" $OLD c"
+    run bash "$SCRIPT" add root "$OLD" "$NEW incubacloud"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$(file root)")" = "$(printf '%s\n' "from=\"10.0.0.1\" $OLD a" "from=\"10.0.0.1\" $NEW b" "from=\"10.0.0.2\" $OLD c" "from=\"10.0.0.2\" $NEW incubacloud")" ]
+}
+
+@test "drop keeps the old key in an account where the new one is not beside it" {
+    keys incubacloud "$OLD incubacloud" "$NEW incubacloud"
+    keys ubuntu "$OLD incubacloud"
+    keys root "from=\"10.0.0.1\" $OLD incubacloud" "$NEW incubacloud"
+    run bash "$SCRIPT" drop incubacloud "$NEW" "$OLD" "$TMP/backup"
+    [ "$status" -eq 4 ]
+    [ "$(cat "$(file incubacloud)")" = "$NEW incubacloud" ]
+    [ "$(cat "$(file ubuntu)")" = "$OLD incubacloud" ]
+    [ "$(cat "$(file root)")" = "$(printf '%s\n' "from=\"10.0.0.1\" $OLD incubacloud" "$NEW incubacloud")" ]
+    [[ "$output" == *"$(file ubuntu) has the key without the new one beside it: it was left as it is."* ]]
+    [[ "$output" == *"$(file root) has the key without the new one beside it: it was left as it is."* ]]
+}
+
+@test "a .ssh that is a link, or that another account can write to, is left as it is" {
+    keys incubacloud "$OLD incubacloud"
+    mkdir -p "$TMP/target/.ssh"
+    keys root "$OLD incubacloud"
+    mv "$(file root)" "$TMP/target/.ssh/authorized_keys"
+    rmdir "$TMP/home/root/.ssh"
+    ln -s "$TMP/target/.ssh" "$TMP/home/root/.ssh"
+    keys ubuntu "$OLD incubacloud"
+    chmod 777 "$TMP/home/ubuntu/.ssh"
+    run bash "$SCRIPT" add incubacloud "$OLD" "$NEW incubacloud"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$TMP/target/.ssh/authorized_keys")" = "$OLD incubacloud" ]
+    [ "$(cat "$(file ubuntu)")" = "$OLD incubacloud" ]
+    [[ "$output" == *"$(file root) is in a directory that is a link or that another account can change: it was left as it is."* ]]
+    [[ "$output" == *"$(file ubuntu) is in a directory that is a link or that another account can change: it was left as it is."* ]]
+}
+
+@test "a file with another name is left as it is" {
+    keys incubacloud "$OLD incubacloud"
+    printf '%s\n' "$OLD incubacloud" > "$TMP/home/root/kept"
+    ln "$TMP/home/root/kept" "$(file root)"
+    run bash "$SCRIPT" add incubacloud "$OLD" "$NEW incubacloud"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$TMP/home/root/kept")" = "$OLD incubacloud" ]
+    [[ "$output" == *"$(file root) has other names (hard links): it was left as it is."* ]]
 }
