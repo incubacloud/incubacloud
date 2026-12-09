@@ -70,6 +70,24 @@ export class AlertHistory extends Component {
 
     async loadAlerts() {
         this.state.loading = true;
+        await this._readPage();
+        this.state.loading = false;
+        this.env.refreshAlertCount();
+        this._focusAlert();
+    }
+
+    /**
+     * Read the page shown into the list, without the loading skeleton.
+     *
+     * A dismissal that succeeded while the page was being read is shown
+     * again on it: the server may have read the page before that
+     * dismissal was committed, and listed the alert as active.
+     *
+     * @returns {Promise<void>} when the list holds the page read
+     */
+    async _readPage() {
+        const dismissed = this._dismissedIds();
+        const since = dismissed.length;
         const data = await rpc("/cloud/get_alert_history", {
             state_filter: this.state.stateFilter,
             level_filter: this.state.levelFilter,
@@ -78,9 +96,20 @@ export class AlertHistory extends Component {
         });
         this.state.alerts = data.alerts;
         this.state.total = data.total;
-        this.state.loading = false;
-        this.env.refreshAlertCount();
-        this._focusAlert();
+        for (const id of dismissed.slice(since)) {
+            this._showDismissed(id);
+        }
+    }
+
+    /**
+     * The ids of the alerts this list has dismissed, in the order the
+     * server confirmed them.
+     *
+     * @returns {number[]} the ids, kept for the life of the list
+     */
+    _dismissedIds() {
+        this._dismissed ??= [];
+        return this._dismissed;
     }
 
     /**
@@ -273,7 +302,10 @@ export class AlertHistory extends Component {
      * are: the reload of the whole list blinked through its skeleton
      * (9-dec-2026). An answer ``{ok: false, error}`` (the alert is not
      * found, or the user may not close it) or a failed call puts the
-     * alert back and shows an error toast.
+     * alert back and shows an error toast. Once the server confirms, a
+     * list read meanwhile shows it dismissed too, and the page is read
+     * again, without the skeleton, when alerts of the next pages should
+     * move up into it.
      *
      * @param {Object} alert alert entry from ``get_alert_history``
      * @returns {Promise<void>} when the alert is dismissed or the
@@ -295,7 +327,8 @@ export class AlertHistory extends Component {
                 return;
             }
         }
-        const putBack = this._showDismissed(alert);
+        const shown = this.state.alerts;
+        const putBack = this._showDismissed(alert.id);
         let failure = null;
         try {
             const res = await rpc("/cloud/dismiss_alert", { alert_id: alert.id });
@@ -310,31 +343,65 @@ export class AlertHistory extends Component {
             this.env.toast?.error(failure);
             return;
         }
+        this._dismissedIds().push(alert.id);
+        if (this.state.alerts !== shown) {
+            this._showDismissed(alert.id);
+        }
         this.env.refreshAlertCount?.();
+        await this._fillPage();
     }
 
     /**
-     * Show *alert* as dismissed in the list shown, without asking the
-     * server for the list again.
+     * Read the page again when a dismissal left it short of alerts the
+     * server still has after it, or left it empty past the last page.
      *
-     * Under "All" it stays in its place, closed by a user; under any
-     * other filter it leaves the list and the count. A list reloaded
-     * in the meantime (another filter, another page) is left alone.
+     * Under "All" a dismissed alert keeps its place, and nothing moves.
+     * A page emptied past the end goes back one page.
      *
-     * @param {Object} alert alert entry from ``get_alert_history``
+     * @returns {Promise<void>} when the page is read, or at once when
+     *   nothing has to move
+     */
+    async _fillPage() {
+        const { stateFilter, offset, total } = this.state;
+        if (stateFilter === "all") {
+            return;
+        }
+        if (offset > 0 && offset >= total) {
+            this.state.offset = Math.max(0, offset - this.pageSize);
+        } else if (offset + this.state.alerts.length >= total) {
+            return;
+        }
+        await this._readPage();
+    }
+
+    /**
+     * Show the alert *id* as dismissed in the list shown, without asking
+     * the server for the list again.
+     *
+     * Under "All" it stays in its place, closed by a user now; under any
+     * other filter it leaves the list and the count. A list without it
+     * active is left as it is, and so is a list reloaded before the
+     * alert is put back (another filter, another page).
+     *
+     * @param {number} id the alert's id
      * @returns {Function} puts the alert back as it was
      */
-    _showDismissed(alert) {
+    _showDismissed(id) {
         const alerts = this.state.alerts;
-        const index = alerts.findIndex((a) => a.id === alert.id);
+        const index = alerts.findIndex((a) => a.id === id && a.state === "active");
         if (index < 0) {
             return () => {};
         }
         const entry = alerts[index];
         if (this.state.stateFilter === "all") {
-            const { state, resolution } = entry;
-            Object.assign(entry, { state: "dismissed", resolution: "manual" });
-            return () => Object.assign(entry, { state, resolution });
+            const { state, resolution, resolved_at } = entry;
+            Object.assign(entry, {
+                state: "dismissed",
+                resolution: "manual",
+                // The server's format, UTC: "YYYY-MM-DD HH:MM:SS".
+                resolved_at: new Date().toISOString().slice(0, 19).replace("T", " "),
+            });
+            return () => Object.assign(entry, { state, resolution, resolved_at });
         }
         alerts.splice(index, 1);
         this.state.total -= 1;
