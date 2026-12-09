@@ -560,8 +560,10 @@ class TestThePanelKeepsItInPieces(_DeliveryCase):
     def test_a_disk_without_hard_links_writes_nothing_under_the_name(self):
         """Should the link fail once the archive is fetched, nothing is
         written under its file's name: the delivery fails saying why."""
+        # Bytes of its own: a file another test published stays on disk.
+        data = b"PK\x03\x04" + os.urandom(8)
         executor = self._executor()
-        sha = hashlib.sha1(self._DATA).hexdigest()  # noqa: S324
+        sha = hashlib.sha1(data).hexdigest()  # noqa: S324
         full = Path(self.env["ir.attachment"]._full_path(f"{sha[:2]}/{sha}"))
         with patch.object(
             type(self.env["ir.attachment"]), "_ic_links_refusal", autospec=True,
@@ -570,7 +572,7 @@ class TestThePanelKeepsItInPieces(_DeliveryCase):
             os, "link", autospec=True,
             side_effect=OSError(errno.ENOSYS, "Function not implemented"),
         ), self.assertRaisesRegex(UserError, "makes no hard links"):
-            self._deliver(executor, self._transport(self._DATA))
+            self._deliver(executor, self._transport(data))
         self.assertFalse(full.exists())
         self.assertFalse(self._attachments(executor.job))
         self.assertEqual(self._parts(executor.job), [])
