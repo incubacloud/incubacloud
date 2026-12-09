@@ -40,13 +40,15 @@ TOOLS = (
     ToolSpec(
         "manage_host",
         "Create a server (vals), change one (host_id and vals), give a key "
-        "server without a key one (host_id and generate_key=true), or set up "
-        "its egress whitelist (host_id and setup_whitelist=true). A new key "
-        "server gets an SSH key the panel generates: the answer gives its "
-        "public half (ssh_public_key) and the next steps. The proxies it "
-        "trusts for client addresses (trusted_proxy_ranges) change, and its "
-        "security logs stop (security_logs_enabled false), only with the "
-        "user's approval.",
+        "server without a key one (host_id and generate_key=true), rotate the "
+        "key it has (host_id and rotate_key=true), or set up its egress "
+        "whitelist (host_id and setup_whitelist=true). A new key server gets "
+        "an SSH key the panel generates: the answer gives its public half "
+        "(ssh_public_key) and the next steps. A rotation queues a job and "
+        "answers its job_id; follow it with get_job. The proxies it trusts "
+        "for client addresses (trusted_proxy_ranges) change, its security "
+        "logs stop (security_logs_enabled false), and its key is rotated, "
+        "only with the user's approval.",
         _MANAGER,
         obj(
             {
@@ -54,7 +56,11 @@ TOOLS = (
                 "vals": _HOST_VALS,
                 "generate_key": boolean(
                     "Generate the SSH key of a key server that has none; a "
-                    "key in use is changed in the panel."
+                    "key in use is rotated with rotate_key."
+                ),
+                "rotate_key": boolean(
+                    "Replace the SSH key the panel signs in to the server with, "
+                    "on the server and in the panel."
                 ),
                 "setup_whitelist": boolean("Set up the server's whitelist."),
             }
@@ -64,7 +70,8 @@ TOOLS = (
         requires=(
             "to create, name, ip_address, user and wildcard_domain; for a "
             "server's password or its own key, the user in the panel; for "
-            "setup_whitelist, a server already set up."
+            "setup_whitelist, a server already set up; for rotate_key, a key "
+            "server the panel reaches with a trusted host key."
         ),
     ),
     ToolSpec(
@@ -179,6 +186,14 @@ class McpToolsManager(models.AbstractModel):
                 )
             host = self.env["cloud.host"].browse(host_id)
             return self._host_key_answer(host, host._generate_missing_ssh_key())
+        if args.get("rotate_key"):
+            if not host_id or args.get("vals"):
+                raise UserError(
+                    self.env._("Give the server (host_id) alone with rotate_key.")
+                )
+            self.env["cloud.security.mixin"]._check_can_manage_hosts()
+            job_id = self.env["cloud.job"].enqueue(host_id, False, "host_key_rotation")
+            return self._with_job_state({"ok": True, "job_id": job_id})
         if not args.get("vals"):
             raise UserError(self.env._("Give the server's fields (vals)."))
         route = "/cloud/save_host" if host_id else "/cloud/create_host"
@@ -274,10 +289,23 @@ class McpToolsManager(models.AbstractModel):
         what to what. Turning off its security logs blinds the record an
         attack is read from, and an agent misled into it must not do that
         quietly (review of 12-nov-2026). Turning them on asks nothing.
+        Rotating its key always asks, with the words of the server's own
+        button (``run_host_action``): the key in use leaves every account
+        of the server.
         """
         vals = args.get("vals") or {}
         if args.get("setup_whitelist"):
             return None
+        if args.get("rotate_key") and args.get("host_id"):
+            # A server that cannot rotate is refused before anyone is asked.
+            refusal = self._record(
+                "cloud.host", args["host_id"], self.env._("Host not found")
+            )._key_rotation_refusal()
+            if refusal:
+                raise UserError(refusal)
+            return self._confirm_run_host_action(
+                {"code": "host_key_rotation", "host_id": args["host_id"]}
+            )
         host = {}
         if args.get("host_id") and (
             "trusted_proxy_ranges" in vals or "security_logs_enabled" in vals

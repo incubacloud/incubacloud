@@ -65,8 +65,10 @@ NOTICE_WINDOW_HOURS = 24
 #: Reasons told every time, with no daily quota: a known SSH key added to
 #: a server is an administrator's act that silences the alerts of its
 #: sign-ins, and one added after another the same day must reach the
-#: holders too (Fable's review of the known keys, 17-nov-2026).
-UNLIMITED_REASONS = frozenset({"ssh_key"})
+#: holders too (Fable's review of the known keys, 17-nov-2026). So is a
+#: rotation of the key the panel signs in to a server with (``panel_key``):
+#: it changes what that server lets in.
+UNLIMITED_REASONS = frozenset({"ssh_key", "panel_key"})
 #: A second wake of the mail queue after the notices are queued. One
 #: pass of the queue can die on a concurrent write and leave them for
 #: the hourly one; two minutes clears that write and still tells the
@@ -290,9 +292,10 @@ class CloudSessionNotice(models.AbstractModel):
 
         :param users: the ``res.users`` to tell
         :param str reason: ``country``, ``browser``, ``agent`` (an agent
-            or an API key), ``git_token``, ``invited_user`` or ``ssh_key``
-            (a known SSH key added to a server, told with no quota:
-            :data:`UNLIMITED_REASONS`)
+            or an API key), ``git_token``, ``invited_user``, ``ssh_key``
+            (a known SSH key added to a server) or ``panel_key`` (the key
+            the panel signs in to a server with rotated), the last two
+            told with no quota: :data:`UNLIMITED_REASONS`
         :param dict facts: what the email names, see the template
             ``incubacloud.mail_session_notice``; besides, ``by``, the id
             of the user who opened the way in (each other recipient is
@@ -403,6 +406,12 @@ class CloudSessionNotice(models.AbstractModel):
                 "of the server, and take away the access to the panel of whoever "
                 "added it: Users, then Remove.",
             )
+        elif reason == "panel_key":
+            third_hint = _(
+                "If you did not expect it, look at the server's jobs in the "
+                "panel, and take away the access to the panel of whoever "
+                "rotated it: Users, then Remove.",
+            )
         elif by and by != user:
             third_hint = _(
                 "If you did not expect it, talk to %(by)s, or take away "
@@ -463,6 +472,11 @@ class CloudSessionNotice(models.AbstractModel):
             text = _("%(actor)s added the SSH key %(door)s to the known keys of "
                      "the server %(server)s on %(place)s: its sign-ins there no "
                      "longer raise an alert.")
+        elif reason == "panel_key":
+            text = _("%(actor)s rotated the SSH key the panel signs in to the "
+                     "server %(server)s with, on %(place)s: the panel signs in "
+                     "with a new key, and removes the old one from the "
+                     "server's accounts.")
         elif reason == "invited_user" and values.get("actor"):
             text = _("%(actor)s invited %(invitee)s to %(panel)s.")
         elif reason == "invited_user":
@@ -500,6 +514,8 @@ class CloudSessionNotice(models.AbstractModel):
             subject = _("%(invitee)s was invited to %(panel)s")
         elif reason == "ssh_key":
             subject = _("Known SSH key added to %(server)s: %(door)s")
+        elif reason == "panel_key":
+            subject = _("The panel's SSH key for %(server)s was rotated")
         else:
             subject = _("New access to %(place)s")
         # One line each: a name written by somebody would end the header

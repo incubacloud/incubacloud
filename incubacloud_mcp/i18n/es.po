@@ -929,6 +929,7 @@ msgstr "Manejadores de las herramientas MCP"
 #: code:addons/incubacloud_mcp/models/mcp_tools_destructive.py:0
 #: code:addons/incubacloud_mcp/models/mcp_tools_guarded.py:0
 #: code:addons/incubacloud_mcp/models/mcp_tools_jobs.py:0
+#: code:addons/incubacloud_mcp/models/mcp_tools_manager.py:0
 msgid "Host not found"
 msgstr "Host no encontrado"
 
@@ -3561,3 +3562,9 @@ msgstr ""
 #: model:ir.model,name:incubacloud_mcp.model_ir_http
 msgid "HTTP Routing"
 msgstr "Enrutamiento HTTP"
+
+#. module: incubacloud_mcp
+#. odoo-python
+#: code:addons/incubacloud_mcp/models/mcp_tools_manager.py:0
+msgid "Give the server (host_id) alone with rotate_key."
+msgstr "Indique solo el servidor (host_id) con rotate_key."

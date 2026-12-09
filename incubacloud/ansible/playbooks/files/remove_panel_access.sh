@@ -5,19 +5,22 @@
 # it has run, the panel can no longer log in there.
 #
 # Environment:
-#   IC_PANEL_KEY      the panel's public key, "<type> <base64> [comment]";
-#                     empty when the panel logs in without one
+#   IC_PANEL_KEY      the panel's public keys, "<type> <base64> [comment]",
+#                     one a line: the key it logs in with, and the one a
+#                     rotation of it left half way (installed and not yet
+#                     used, or replaced and not yet removed); empty when
+#                     the panel logs in without one
 #   IC_CONNECT_USER   the account the panel connects as
 #   IC_OPERATOR_USER  the account hardening creates when the panel
 #                     connected as root
 #   IC_SUDOERS_FILE   hardening's sudo grant, by default
 #                     /etc/sudoers.d/incubacloud-system
 #
-# 1. The panel's key comes off the authorized_keys of every account: root,
+# 1. The panel's keys come off the authorized_keys of every account: root,
 #    the connecting account, the operator account, and any other a cloud
 #    image gave the same key (Ubuntu's ``ubuntu`` on some providers). Each
-#    line that holds its base64 as a field goes, whatever its options and
-#    comment. The other lines stay, and the file keeps its owner and mode.
+#    line that holds the base64 of one of them as a field goes, whatever its
+#    options and comment. The other lines stay, and the file keeps its owner and mode.
 #    A file that is a link is left as it is, and that is said.
 # 2. The operator account goes, its home kept, only when it is one the
 #    panel made: no key is left in its authorized_keys, so nobody else
@@ -44,12 +47,13 @@ sudoers=${IC_SUDOERS_FILE:-/etc/sudoers.d/incubacloud-system}
 # while sudo is asked what the accounts can do without it.
 aside=$sudoers.removing
 
-# The key's base64, the one part of its line nobody rewrites.
-body=$(printf '%s\n' "$key" | awk '{print $2}')
+# The keys' base64, the one part of a line nobody rewrites, separated by
+# spaces.
+body=$(printf '%s\n' "$key" | awk 'NF {printf "%s%s", sep, $2; sep = " "}')
 case $body in
     '')
         echo "The panel logs in without a key here: there is no key to remove." ;;
-    *[!A-Za-z0-9+/=]*)
+    *[!A-Za-z0-9+/=\ ]*)
         echo "The panel's key does not read as a public key: no key was removed."
         body= ;;
 esac
@@ -64,9 +68,11 @@ exists() {
     [ -n "$1" ] && id -u "$1" >/dev/null 2>&1
 }
 
-# holds_key FILE: whether a line of FILE has the key's base64 as a field.
+# holds_key FILE: whether a line of FILE has the base64 of one of the keys
+# as a field.
 holds_key() {
-    awk -v b="$body" '{for (i = 1; i <= NF; i++) if ($i == b) found = 1}
+    awk -v b="$body" 'BEGIN {split(b, keys, " "); for (k in keys) key[keys[k]] = 1}
+        {for (i = 1; i <= NF; i++) if ($i in key) found = 1}
         END {exit !found}' "$1"
 }
 
@@ -81,7 +87,7 @@ own_sudo() {
     sudo -n -l -U "$1" 2>/dev/null | grep -q 'NOPASSWD: *ALL'
 }
 
-# strip_key HOME: remove the key's lines from HOME/.ssh/authorized_keys,
+# strip_key HOME: remove the keys' lines from HOME/.ssh/authorized_keys,
 # keeping every other line, its owner and its mode.
 strip_key() {
     local file tmp=
@@ -94,7 +100,8 @@ strip_key() {
         return 0
     fi
     if tmp=$(mktemp "$file.XXXXXX") &&
-        awk -v b="$body" '{for (i = 1; i <= NF; i++) if ($i == b) next}
+        awk -v b="$body" 'BEGIN {split(b, keys, " "); for (k in keys) key[keys[k]] = 1}
+            {for (i = 1; i <= NF; i++) if ($i in key) next}
             {print}' "$file" > "$tmp" &&
         chown --reference="$file" "$tmp" &&
         chmod --reference="$file" "$tmp" &&

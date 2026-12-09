@@ -820,16 +820,22 @@ class CloudSecurityEvents(models.AbstractModel):
 
         The key a change replaced, for a sign-in from before the change
         (with a minute's margin): one with it afterwards is anyone's.
+        While a rotation has yet to remove it from the server
+        (``previous_key_public``), whenever: the panel's jobs that started
+        before the change still sign in with it, and the rotation waits
+        for them. Once it is removed, the change is dated then
+        (``HostKeyRotationExecutor``).
 
         :rtype: bool
         """
         host = host.sudo()
         previous = host.security_previous_key_fingerprint
         changed = host.security_key_changed_at
-        return bool(
-            previous and changed and fingerprint == previous
-            and _to_datetime(ns) <= changed + KEY_CHANGE_GRACE
-        )
+        if not (previous and fingerprint == previous):
+            return False
+        if host.previous_key_public:
+            return True
+        return bool(changed and _to_datetime(ns) <= changed + KEY_CHANGE_GRACE)
 
     def _security_panel_address(self, host, address):
         """Return whether *address* is one the panel connects to *host* from.

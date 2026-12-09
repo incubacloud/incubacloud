@@ -1,0 +1,219 @@
+#!/usr/bin/env bats
+# Tests for scripts/rotate_panel_key.sh, the server side of the job
+# host_key_rotation.
+#
+# The accounts are lines of $TMP/passwd, their homes directories of this
+# test. ``getent`` answers from that file, and ``id -u`` says $STUB_UID, 0
+# (root) unless a test says otherwise.
+
+setup() {
+    SCRIPT="${BATS_TEST_DIRNAME}/../../scripts/rotate_panel_key.sh"
+    TMP="$(mktemp -d)"
+    export TMP
+    mkdir -p "$TMP/bin" "$TMP/home/root/.ssh" "$TMP/home/incubacloud/.ssh" \
+        "$TMP/home/ubuntu/.ssh" "$TMP/backup"
+    cat > "$TMP/passwd" <<EOF
+root:x:0:0::$TMP/home/root:/bin/bash
+incubacloud:x:1000:1000::$TMP/home/incubacloud:/bin/bash
+ubuntu:x:1001:1001::$TMP/home/ubuntu:/bin/bash
+EOF
+    cat > "$TMP/bin/getent" <<'STUB'
+#!/usr/bin/env bash
+if [ -n "${2:-}" ]; then grep "^$2:" "$TMP/passwd"; else cat "$TMP/passwd"; fi
+STUB
+    cat > "$TMP/bin/id" <<'STUB'
+#!/usr/bin/env bash
+echo "${STUB_UID:-0}"
+STUB
+    chmod +x "$TMP/bin/"*
+    export PATH="$TMP/bin:$PATH"
+
+    OLD="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOldPanelKeyOldPanelKeyOldPanelKey/+="
+    NEW="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINewPanelKeyNewPanelKeyNewPanelKey/+="
+    OWNER="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOwnerKeyOwnerKeyOwnerKeyOwnerKey"
+}
+
+teardown() {
+    chmod -R u+w "$TMP" 2>/dev/null
+    rm -rf "$TMP"
+}
+
+# keys ACCOUNT LINE...: write the account's authorized_keys, mode 600.
+keys() {
+    local file="$TMP/home/$1/.ssh/authorized_keys"
+    shift
+    printf '%s\n' "$@" > "$file"
+    chmod 600 "$file"
+}
+
+# file ACCOUNT: the account's authorized_keys.
+file() {
+    echo "$TMP/home/$1/.ssh/authorized_keys"
+}
+
+@test "add puts the new key beside the old one in every account that lists it" {
+    keys root "$OWNER owner" "$OLD incubacloud"
+    keys incubacloud "$OLD incubacloud" "$OWNER owner"
+    keys ubuntu "$OWNER owner"
+    chmod 644 "$(file incubacloud)"
+    run bash "$SCRIPT" add incubacloud "$OLD incubacloud" "$NEW incubacloud"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$(file root)")" = "$(printf '%s\n' "$OWNER owner" "$OLD incubacloud" "$NEW incubacloud")" ]
+    [ "$(cat "$(file incubacloud)")" = "$(printf '%s\n' "$OLD incubacloud" "$NEW incubacloud" "$OWNER owner")" ]
+    [ "$(cat "$(file ubuntu)")" = "$OWNER owner" ]
+    [ "$(stat -c %a "$(file root)")" = 600 ]
+    [ "$(stat -c %a "$(file incubacloud)")" = 644 ]
+    [[ "$output" == *"Added the new key to $(file root)."* ]]
+    [[ "$output" == *"Added the new key to $(file incubacloud)."* ]]
+    [[ "$output" != *"$(file ubuntu)"* ]]
+    [ -z "$(find "$TMP/home" -name 'authorized_keys.*')" ]
+}
+
+@test "the new line keeps the old line's options and takes the new comment" {
+    keys root "from=\"10.0.0.1\",command=\"/bin/run x\",restrict $OLD old comment"
+    run bash "$SCRIPT" add root "$OLD" "$NEW incubacloud"
+    [ "$status" -eq 0 ]
+    [ "$(sed -n 2p "$(file root)")" = "from=\"10.0.0.1\",command=\"/bin/run x\",restrict $NEW incubacloud" ]
+}
+
+@test "a file without its last newline gets the new key on a line of its own" {
+    printf '%s' "$OLD incubacloud" > "$(file root)"
+    chmod 600 "$(file root)"
+    run bash "$SCRIPT" add root "$OLD" "$NEW incubacloud"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$(file root)")" = "$(printf '%s\n' "$OLD incubacloud" "$NEW incubacloud")" ]
+}
+
+@test "a key listed twice gets the new one once, and a second run adds nothing" {
+    keys root "$OLD incubacloud" "$OWNER owner" "$OLD incubacloud"
+    run bash "$SCRIPT" add root "$OLD" "$NEW incubacloud"
+    [ "$status" -eq 0 ]
+    [ "$(grep -c "${NEW#ssh-ed25519 }" "$(file root)")" -eq 1 ]
+    before=$(cat "$(file root)")
+    run bash "$SCRIPT" add root "$OLD" "$NEW incubacloud"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$(file root)")" = "$before" ]
+    [[ "$output" == *"$(file root) already has the new key."* ]]
+}
+
+@test "a comment that names the old key does not count" {
+    keys root "# $OLD was here" "$OWNER owner"
+    keys incubacloud "$OLD incubacloud"
+    run bash "$SCRIPT" add incubacloud "$OLD" "$NEW incubacloud"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$(file root)")" = "$(printf '%s\n' "# $OLD was here" "$OWNER owner")" ]
+}
+
+@test "a key let in from outside the account's file is refused and nothing changes" {
+    # The server reads another AuthorizedKeysFile, or an AuthorizedKeysCommand.
+    keys root "$OLD incubacloud"
+    keys incubacloud "$OWNER owner"
+    run bash "$SCRIPT" add incubacloud "$OLD" "$NEW incubacloud"
+    [ "$status" -eq 3 ]
+    [[ "$output" == *"is not in $(file incubacloud)"* ]]
+    [ "$(cat "$(file root)")" = "$OLD incubacloud" ]
+    [ "$(cat "$(file incubacloud)")" = "$OWNER owner" ]
+}
+
+@test "a file that is a link is left as it is, and the account's own is refused" {
+    keys ubuntu "$OLD incubacloud"
+    keys root "$OLD incubacloud"
+    ln -s "$(file ubuntu)" "$TMP/home/incubacloud/.ssh/authorized_keys"
+    run bash "$SCRIPT" add root "$OLD" "$NEW incubacloud"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"$(file incubacloud) is a link: it was left as it is."* ]]
+    run bash "$SCRIPT" add incubacloud "$OLD" "$NEW incubacloud"
+    [ "$status" -eq 3 ]
+    [[ "$output" == *"$(file incubacloud) is a link: nothing was changed."* ]]
+}
+
+@test "as another user than root, only that account's keys are looked at" {
+    keys root "$OLD incubacloud"
+    keys incubacloud "$OLD incubacloud"
+    STUB_UID=1000 run bash "$SCRIPT" add incubacloud "$OLD" "$NEW incubacloud"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$(file root)")" = "$OLD incubacloud" ]
+    [ "$(sed -n 2p "$(file incubacloud)")" = "$NEW incubacloud" ]
+    [[ "$output" == *"Not run as root: only the keys of incubacloud were looked at."* ]]
+}
+
+@test "a file that cannot be written: another account's is said, the account's own fails" {
+    [ "$(PATH=/usr/bin:/bin id -u)" -ne 0 ] || skip "root writes a read-only directory"
+    keys root "$OLD incubacloud"
+    keys ubuntu "$OLD incubacloud"
+    chmod 500 "$TMP/home/ubuntu/.ssh"
+    run bash "$SCRIPT" add root "$OLD" "$NEW incubacloud"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"The new key could not be added to $(file ubuntu)."* ]]
+    [ "$(cat "$(file ubuntu)")" = "$OLD incubacloud" ]
+    chmod 500 "$TMP/home/root/.ssh"
+    keys incubacloud "$OLD incubacloud"
+    chmod 500 "$TMP/home/incubacloud/.ssh"
+    run bash "$SCRIPT" add incubacloud "$OLD" "$NEW incubacloud"
+    [ "$status" -eq 4 ]
+    [[ "$output" == *"$(file incubacloud) does not have the new key."* ]]
+}
+
+@test "drop removes the old key everywhere, keeps the rest, and restore puts it back" {
+    keys root "$OWNER owner" "$OLD incubacloud" "$NEW incubacloud"
+    keys incubacloud "$OLD incubacloud" "$NEW incubacloud"
+    keys ubuntu "$OWNER owner"
+    chmod 640 "$(file root)"
+    root_before=$(cat "$(file root)")
+    run bash "$SCRIPT" drop incubacloud "$NEW" "$OLD" "$TMP/backup"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$(file root)")" = "$(printf '%s\n' "$OWNER owner" "$NEW incubacloud")" ]
+    [ "$(cat "$(file incubacloud)")" = "$NEW incubacloud" ]
+    [ "$(stat -c %a "$(file root)")" = 640 ]
+    [[ "$output" == *"Removed the key from $(file root)."* ]]
+    run bash "$SCRIPT" restore "$TMP/backup"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$(file root)")" = "$root_before" ]
+    [ "$(stat -c %a "$(file root)")" = 640 ]
+    [[ "$output" == *"Put $(file incubacloud) back as it was."* ]]
+}
+
+@test "drop refuses when the key to keep is not in the account's file" {
+    keys incubacloud "$OLD incubacloud"
+    run bash "$SCRIPT" drop incubacloud "$NEW" "$OLD"
+    [ "$status" -eq 3 ]
+    [ "$(cat "$(file incubacloud)")" = "$OLD incubacloud" ]
+}
+
+@test "drop says a link that still lists the key and ends with 4" {
+    printf '%s\n' "$OLD incubacloud" > "$TMP/elsewhere"
+    keys incubacloud "$OLD incubacloud" "$NEW incubacloud"
+    ln -s "$TMP/elsewhere" "$(file root)"
+    run bash "$SCRIPT" drop incubacloud "$NEW" "$OLD"
+    [ "$status" -eq 4 ]
+    [[ "$output" == *"$(file root) is a link: it was left as it is, with the key."* ]]
+    [ "$(cat "$TMP/elsewhere")" = "$OLD incubacloud" ]
+    [ "$(cat "$(file incubacloud)")" = "$NEW incubacloud" ]
+}
+
+@test "drop of a new key that failed its test keeps the old one" {
+    keys incubacloud "$OLD incubacloud" "$NEW incubacloud"
+    run bash "$SCRIPT" drop incubacloud "$OLD" "$NEW"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$(file incubacloud)")" = "$OLD incubacloud" ]
+}
+
+@test "a key that does not read as one, or the same key twice, changes nothing" {
+    keys root "$OLD incubacloud"
+    run bash "$SCRIPT" add root "$OLD" "ssh-ed25519 AAAA'\$(touch $TMP/pwned)"
+    [ "$status" -eq 2 ]
+    [ ! -e "$TMP/pwned" ]
+    run bash "$SCRIPT" add root "$OLD" "$NEW back\\slash"
+    [ "$status" -eq 2 ]
+    run bash "$SCRIPT" add root "$OLD" "$OLD other"
+    [ "$status" -eq 2 ]
+    run bash "$SCRIPT" add root "$OLD"
+    [ "$status" -eq 2 ]
+    [ "$(cat "$(file root)")" = "$OLD incubacloud" ]
+}
+
+@test "restore without anything saved puts nothing back" {
+    run bash "$SCRIPT" restore "$TMP/backup"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"Nothing to put back."* ]]
+}

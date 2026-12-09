@@ -6,6 +6,59 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.250] — unreleased
+
+The SSH key the panel signs in to a server with could not be changed once
+the server used it: `generate_key` gave a key only to a server without
+one, and a key uploaded by hand replaced the panel's copy before the
+server had it.
+
+### Added
+
+- **Rotate SSH Key** (`host_key_rotation`), an action of the server's page
+  and `manage_host`'s `rotate_key` in the MCP, for a server that signs in
+  with a key the panel can read and whose host key it trusts
+  (`cloud.host._key_rotation_refusal`, asked when it is queued, by the
+  page and by the MCP, and again as the job starts). In five steps, each
+  one repeatable: a new Ed25519 key stored in `key_file_pending` (new,
+  encrypted, system administrators only, not copied) before anything
+  reaches the server; `scripts/rotate_panel_key.sh add` puts it beside the
+  old one in every account that lists the old one, with its options, as
+  root through `sudo -n` when the panel's account has it; a connection with
+  the new key alone, and its `sudo` where the old key had it; one
+  transaction switching `key_file` and keeping the old public half in
+  `previous_key_public` (new), with the audit's «Host SSH key rotated» and
+  an email to the Administrators and whoever asked; then, once no job of
+  the panel that started before the switch still runs (75 s at least, six
+  hours at most), `rotate_panel_key.sh drop` removes the old key, a new
+  connection proves the new one, and the files are put back from the same
+  session if it does not.
+- **What a step that fails leaves.** A new key the server refuses, or
+  that lacks the old key's `sudo`, is cleared from the database first and
+  only then from the server; a server that cannot be reached keeps both
+  keys, and the next run goes on with the same new key. Steps 1 to 4 raise
+  `host_key_rotation_failed` (critical), the removal
+  `host_key_old_not_removed` (warning), and a rotation that completes
+  closes both. Rotate SSH Key again finishes a rotation left half way.
+- **The security events.** The key being installed counts as the panel's,
+  and so does the old one until its removal, which dates the change
+  (`security_key_changed_at`); a new key that signed in and was discarded
+  stays the panel's for its sign-ins until then.
+
+### Changed
+
+- A key, a login type or a user changed by a person while a rotation is
+  half done is refused; the panel's own writes are not.
+- Deleting a server removes the key a rotation left half way too
+  (`remove_panel_access.sh` takes one key a line).
+- `neutralize.sql` clears `key_file_pending` and `previous_key_public`, and
+  the MCP masks the pending key as a structured secret.
+- `generate_key` on a server with a key says to rotate it.
+
+No migration: both columns are new and empty.
+
+---
+
 ## [1.0.249] — unreleased
 
 A new main domain broke an instance's backups: the doodba template names

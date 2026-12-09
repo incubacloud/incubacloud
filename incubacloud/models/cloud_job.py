@@ -742,6 +742,16 @@ class CloudJob(models.Model):
         self._check_job_type_allowed(job_type_code, instance_id)
         self._check_internal_queue_flags(bypass_running_check, [payload])
         self._check_target_access(instance_id, host_id)
+        # A type whose executor refuses some targets says so here, before
+        # anything is queued: the button that asks for it is not offered
+        # there, and a call that asks all the same gets the reason.
+        refusal = getattr(
+            executor_registry.get(job_type_code), "_enqueue_refusal", None,
+        )
+        if refusal:
+            refused = refusal(self.env, host_id, instance_id)
+            if refused:
+                raise UserError(refused)
         job_type_id = self.env["cloud.job.type"].search(
             [
                 ("code", "=", job_type_code),
@@ -1652,6 +1662,8 @@ class CloudJob(models.Model):
         # only the platform's cron queues them, with ``sudo``.
         "host_reboot": "group_cloud_manager",
         "host_reboot_check": "group_cloud_manager",
+        # Replaces the key the panel signs in to the server with.
+        "host_key_rotation": "group_cloud_manager",
         # Removes a handoff on a host; only a restore that will not run
         # queues it, with ``sudo``.
         "discard_handoff": "group_cloud_manager",

@@ -122,6 +122,7 @@ from . import move_cutover_executor
 from . import move_rollback_cleanup_executor
 from . import move_steps_executor
 from . import host_hardening_executor
+from . import host_key_rotation_executor
 from . import observability_agents_executor
 from . import observability_central_executor
 from . import metrics_acl_sync_executor

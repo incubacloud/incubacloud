@@ -243,3 +243,25 @@ own_rule() {
     grep -q "^debian:" "$TMP/passwd"
     [[ "$output" == *"Removed the panel's key from $TMP/home/debian/.ssh/authorized_keys."* ]]
 }
+
+@test "a rotation's other key goes too, one key a line" {
+    # The key a rotation installed and did not use yet, or replaced and did
+    # not remove yet (host_key_rotation): the teardown takes both off.
+    ROTATED="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIRotatedKeyRotatedKeyRotatedKey"
+    keys root "$OWNER owner" "$PANEL incubacloud" "$ROTATED incubacloud"
+    keys ubuntu "$ROTATED incubacloud"
+    IC_PANEL_KEY="$(printf '%s\n' "$PANEL incubacloud" "$ROTATED incubacloud")" \
+        IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$TMP/home/root/.ssh/authorized_keys")" = "$OWNER owner" ]
+    [ ! -s "$TMP/home/ubuntu/.ssh/authorized_keys" ]
+}
+
+@test "one of the keys that does not read as one removes none" {
+    keys root "$PANEL incubacloud"
+    IC_PANEL_KEY="$(printf '%s\n' "$PANEL incubacloud" "ssh-ed25519 AAAA'x")" \
+        IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"does not read as a public key"* ]]
+    [ "$(cat "$TMP/home/root/.ssh/authorized_keys")" = "$PANEL incubacloud" ]
+}

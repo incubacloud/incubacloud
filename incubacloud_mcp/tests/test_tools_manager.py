@@ -3,12 +3,16 @@
 import json
 from unittest.mock import patch
 
+import asyncssh
+
 from odoo.tests import tagged
 from odoo.tests.common import HttpCase
 
 from odoo.addons.incubacloud.models import cloud_host as cloud_host_module
 
-from .common import McpHttpMixin, McpUsersMixin
+from odoo.addons.incubacloud.models.host_key_rotation_executor import _new_key_file
+
+from .common import ConfirmMixin, McpHttpMixin, McpUsersMixin
 
 NEW_HOST = {
     "name": "mcp-new-host",
@@ -262,3 +266,74 @@ class TestManagerTools(McpUsersMixin, McpHttpMixin, HttpCase):
         key = self._api_key(consultant)
         self._assert_refused_by_role(key, "manage_host", {"vals": NEW_HOST})
         self._assert_refused_by_role(key, "browse_host_dir", {"host_id": 1})
+
+
+@tagged("post_install", "-at_install")
+class TestRotateKeyTool(ConfirmMixin, McpUsersMixin, McpHttpMixin, HttpCase):
+    """manage_host's rotate_key: only with the user's approval, a manager's."""
+
+    def setUp(self):
+        """A manager with an API key, and a key server with a trusted host key."""
+        super().setUp()
+        self._resource_here()
+        self.key = self._api_key(
+            self._cloud_user("mcp-rotate-mgr", group="group_cloud_manager")
+        )
+        host_key = asyncssh.generate_private_key("ssh-ed25519")
+        self.host = self.env["cloud.host"].create(
+            {
+                "name": "mcp-rotate-host",
+                "ip_address": "203.0.113.61",
+                "user": "root",
+                "wildcard_domain": "rotate.mcp.example.com",
+                "login_type": "ssh_key",
+                "key_file": _new_key_file(),
+                "known_hosts_key": "203.0.113.61 "
+                + host_key.export_public_key("openssh").decode().strip(),
+            }
+        )
+
+    def _rotations(self):
+        """The rotation jobs of the server."""
+        return self.env["cloud.job"].search(
+            [
+                ("host_id", "=", self.host.id),
+                ("job_type_id.code", "=", "host_key_rotation"),
+            ]
+        )
+
+    def test_a_rotation_waits_for_approval_then_is_queued_and_audited(self):
+        """Without the approval nothing is queued; approved, the job is, the
+        answer names it and holds no key, and the call is audited."""
+        asked = self._call_tool(
+            self.key, "manage_host", {"host_id": self.host.id, "rotate_key": True}
+        )
+        self.assertTrue(asked["isError"])
+        self.assertIn("approval", asked["content"][0]["text"])
+        self.assertFalse(self._rotations())
+        result = self._confirmed_call(
+            self.key, "manage_host", {"host_id": self.host.id, "rotate_key": True}
+        )
+        self.assertFalse(result["isError"], result)
+        payload = self._payload(result)
+        self.assertEqual(payload["job_id"], self._rotations().id)
+        text = json.dumps(result)
+        self.assertNotIn("PRIVATE KEY", text)
+        self.assertNotIn("enc:", text)
+        self.assertTrue(
+            self.env["cloud.audit.log"].sudo().search(
+                [("action", "=", "Agent: manage_host"), ("host_id", "=", self.host.id)]
+            )
+        )
+
+    def test_a_consultant_does_not_rotate_a_key(self):
+        """manage_host is a manager's tool, rotate_key included."""
+        consultant = self._cloud_user(
+            "mcp-rotate-consultant", group="group_cloud_consultant"
+        )
+        self._assert_refused_by_role(
+            self._api_key(consultant),
+            "manage_host",
+            {"host_id": self.host.id, "rotate_key": True},
+        )
+        self.assertFalse(self._rotations())

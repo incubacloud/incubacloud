@@ -190,3 +190,11 @@ DO $$ BEGIN
     DELETE FROM cloud_host_reboot;
 EXCEPTION WHEN undefined_table THEN NULL;
 END $$;
+-- The key a rotation of a server's SSH key installed and does not sign in
+-- with yet (1.0.250): the server accepts it. The key it replaced goes from
+-- the copy's state too: without the keys the copy cannot finish the
+-- rotation, and a rotation left half way keeps its key from being changed.
+DO $$ BEGIN
+    UPDATE cloud_host SET key_file_pending = NULL, previous_key_public = NULL;
+EXCEPTION WHEN undefined_column THEN NULL;
+END $$;
