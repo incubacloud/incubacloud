@@ -129,16 +129,30 @@ _APART = {"stop_on_failure": True, "detached": True}
 #: How many times a relay between two servers that was cut goes on from
 #: where it stopped before the restore fails (8-dec-2026): each time both
 #: connections are opened again, and the piece being written when it was
-#: cut is written again.
-RELAY_RESUMES = 3
+#: cut is written again. Three tries in all, as the plan has it: the third
+#: cut fails the restore (9-dec-2026: 3 gave four).
+RELAY_RESUMES = 2
+
+#: How long the relay waits before it goes on after a cut, in seconds,
+#: times the resumes so far: 5 s, then 10 s (9-dec-2026: a server that
+#: refused the connection, its ``sshd`` restarting, had every resume spent
+#: within milliseconds).
+RELAY_RESUME_WAIT_S = 5
+
+#: How long the job's own connection to its server has to run ``true``
+#: before a resume of the relay, in seconds (9-dec-2026). That connection
+#: checks and renames what arrives: lost, the restore fails there, before
+#: the archive is sent again for nothing.
+RELAY_PROBE_S = 10
 
 
 def _relay_cut(exc):
     """Whether *exc* cut a relay between two servers, worth going on from.
 
-    A connection lost or refused, or an SFTP session that lost its
-    connection; never a server's refusal of a file, which a second try
-    would meet again.
+    A connection lost, refused or timed out, an SFTP session asked for
+    while its connection closed (``is_transient_connection_error``), or
+    an SFTP session that lost its connection; never a server's refusal of
+    a file, which a second try would meet again.
 
     :param Exception exc: what the relay raised
     :rtype: bool
@@ -913,13 +927,15 @@ class RestoreInstanceExecutor(
         disk here (``_check_room``).
 
         It lands as ``<archive>.part``. A cut goes on from where it
-        stopped, up to ``RELAY_RESUMES`` times, both connections opened
-        again. The SHA-256 of what arrived, and its size, must be those
-        read on the source's server before it was sent; only then is it
-        renamed to the archive. Otherwise the part is removed and the
-        restore fails. The source's copy is not touched here: it goes in
-        ``on_success`` alone, so a restore that fails can be run again.
-        No message names a path of the handoff.
+        stopped, up to ``RELAY_RESUMES`` times, each after a wait longer
+        than the last (``RELAY_RESUME_WAIT_S``) and once the job's own
+        connection here still answers (``_relay_target_answers``), both
+        connections opened again. The SHA-256 of what arrived, and its
+        size, must be those read on the source's server before it was
+        sent; only then is it renamed to the archive. Otherwise the part
+        is removed and the restore fails. The source's copy is not
+        touched here: it goes in ``on_success`` alone, so a restore that
+        fails can be run again. No message names a path of the handoff.
 
         :param transport: the job's open transport (this job's server)
         :param source: the ``backup_download`` job that handed it over
@@ -963,11 +979,14 @@ class RestoreInstanceExecutor(
                     raise asyncio.CancelledError() from exc
                 if resumed == RELAY_RESUMES or not _relay_cut(exc):
                     raise
+                wait = RELAY_RESUME_WAIT_S * (resumed + 1)
                 self._sys(
                     f"The transfer was cut ({type(exc).__name__}); it goes on"
-                    f" from where it stopped ({resumed + 1} of"
+                    f" from where it stopped in {wait} s ({resumed + 1} of"
                     f" {RELAY_RESUMES})…"
                 )
+            await asyncio.sleep(wait)
+            await self._relay_target_answers(transport, name)
         quoted_part = shlex.quote(part)
         arrived = await transport.run(f"stat -c %s -- {quoted_part}")
         arrived_size = (
@@ -996,6 +1015,35 @@ class RestoreInstanceExecutor(
             f"✓ Backup transferred to this host ({in_gib(size)}; SHA-256"
             f" the same on both servers: {digest[:12]}…)."
         )
+
+    async def _relay_target_answers(self, transport, source_name):
+        """Fail the relay unless the job's own connection here answers.
+
+        Asked before each resume, ``RELAY_PROBE_S`` at most: that
+        connection checks and renames what arrives, so a relay that went
+        on without it would send the archive again for nothing. A stop
+        that comes as a lost connection is still a stop
+        (``_relay_stopped``).
+
+        :param transport: the job's open transport (this job's server)
+        :param str source_name: the server the archive is relayed from
+        :raise RuntimeError: when ``true`` does not run there in time
+        """
+        lost = (
+            f"The connection to {self.job.host_id.name} was lost while the"
+            f" backup from {source_name} was being sent to it: not restored."
+            f" The backup stays on {source_name}; run the restore again."
+        )
+        try:
+            probe = await asyncio.wait_for(
+                transport.run("true"), RELAY_PROBE_S,
+            )
+        except Exception as exc:
+            if _relay_stopped(exc):
+                raise asyncio.CancelledError() from exc
+            raise RuntimeError(lost) from exc
+        if probe.exit_status != 0:
+            raise RuntimeError(lost)
 
     async def _relay_once(self, source, src_path, part, size):
         """Relay the archive into *part* once, from what *part* holds.
@@ -1041,6 +1089,11 @@ class RestoreInstanceExecutor(
     async def _relay_progress(self, chunks, offset, size):
         """Yield *chunks* as they come, saying every tenth of *size*.
 
+        Never past *size*: what the source's file took on after it was
+        measured is not sent, so a file that grows cannot fill this
+        server's disk past the room checked for it (9-dec-2026).
+        Its SHA-256 then says whether what was sent is the archive.
+
         :param chunks: the pieces read on the source's server
         :param int offset: the bytes already on this server
         :param int size: the archive's whole size
@@ -1048,6 +1101,9 @@ class RestoreInstanceExecutor(
         done = offset
         said = done * 10 // size if size else 10
         async for data in chunks:
+            data = data[:size - done]
+            if not data:
+                return
             done += len(data)
             yield data
             tenth = done * 10 // size if size else 10
