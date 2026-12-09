@@ -1478,6 +1478,11 @@ class CloudFirstSteps(models.AbstractModel):
         blocker's actions). The short form's notice leaves out what another
         step offers (``_quick_notice_once``).
 
+        A step is ``started`` when one of its marks was tried
+        (``_started``); for ``deploy``, a deploy asked for, not a project
+        nor a draft production alone. A started step whose last attempt
+        failed carries ``failed``, which the card says as «Failed».
+
         :return: ``(steps, rows, next_code)`` with every step carrying
             ``state`` (``done``, ``started``, ``todo``), ``failed`` and
             ``waiting``
@@ -1497,10 +1502,11 @@ class CloudFirstSteps(models.AbstractModel):
                 state = "done"
             elif any(
                 self._started(code, rows.get(code)) for code in step["marks"]
-            ) or (
-                step["code"] == "deploy" and rows.get("project")
-                and rows["project"].achieved_at
             ):
+                # Plan #24's rule had ``deploy`` started once a project
+                # existed; since 9-dec-2026 (Z's visual pass) only a deploy
+                # asked for starts it: a project or a draft production
+                # alone is still to do.
                 state = "started"
             else:
                 state = "todo"

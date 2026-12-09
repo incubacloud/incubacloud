@@ -114,6 +114,9 @@
 
 .ic-fs-step--next .ic-fs-state { color: var(--rl-fg); font-weight: 600; }
 
+// A step whose last attempt failed says so in the failure's colour.
+.ic-fs-step .ic-fs-state--failed { color: var(--rl-red-text); }
+
 // The step that comes next says so above its title, in words.
 .ic-fs-next {
     margin: 0 0 2px;

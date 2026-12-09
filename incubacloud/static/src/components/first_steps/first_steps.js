@@ -93,6 +93,7 @@ export const PROGRESS_POLL_LIMIT_MS = 30 * 60 * 1000;
 const STATE_LABELS = {
     done: () => _t("Done"),
     started: () => _t("Started"),
+    failed: () => _t("Failed"),
     todo: () => _t("To do"),
 };
 
@@ -202,11 +203,15 @@ export class FirstSteps extends Component {
     /**
      * @param {object} step
      * @returns {string} what its state says in words: a layer's word for a
-     *     done step (``done_label``), else the state's own
+     *     done step (``done_label``), «Failed» for a step not done whose last
+     *     attempt failed, else the state's own
      */
     stepStateText(step) {
         if (step.state === "done" && step.done_label) {
             return step.done_label;
+        }
+        if (step.state !== "done" && step.failed) {
+            return this.stepStateLabel("failed");
         }
         return this.stepStateLabel(step.state);
     }
