@@ -24,12 +24,18 @@
 #    the key's type and base64), so a comment or an option's value that
 #    names one, or its base64 under another type, is another key's line and
 #    stays. The other lines stay, and the file keeps its owner and mode.
-#    A file that is a link is left as it is, and that is said. A file in a
-#    home or .ssh of another account than root is written as that account
-#    (setpriv), never by root: the account could otherwise put a link in
-#    place of the new file and have root write or hand it a file of
-#    root's. Without setpriv, or in a directory a third account can
-#    change, the file is left as it is, and that is said.
+#    A file that is a link is left as it is, and that is said. Root writes
+#    a file only where no other account can change the path to it: its
+#    home and .ssh root's and writable by root alone, and every directory
+#    above them, from /, a real directory of root's that no other account
+#    can write to (or that has the sticky bit, as /tmp, with the entry
+#    below it root's). A file elsewhere whose home and .ssh are its
+#    account's is written as that account (setpriv), never by root: the
+#    account could otherwise put a link in place of the new file, or of a
+#    directory on the way, and have root write or hand it a file of
+#    root's. Without setpriv, or in or under a directory a third account
+#    can change, the file is left as it is, and that is said when it holds
+#    a key. A file that could not be read is said too.
 # 2. The operator account goes, its home kept, only when it is one the
 #    panel made: no key is left in its authorized_keys, so nobody else
 #    logs in with it, and without hardening's grant it has no
@@ -130,12 +136,20 @@ exists() {
     [ -n "$1" ] && id -u "$1" >/dev/null 2>&1
 }
 
-# holds_key FILE: whether a line of FILE holds one of the keys ($body).
+# holds_key FILE: whether a line of FILE holds one of the keys ($body): 0
+# when one does, 1 when none does, 2 when FILE could not be read.
 holds_key() {
+    local found
     # shellcheck disable=SC2016  # awk's own variables
-    awk -v types="$KEY_TYPES" -v b="$body" "$AWK_LIB"'
+    found=$(awk -v types="$KEY_TYPES" -v b="$body" "$AWK_LIB"'
         parse($0) && kkey in key {found = 1; exit}
-        END {exit !found}' "$1"
+        END {print found + 0}' < "$1") || return 2
+    [ "$found" = 1 ]
+}
+
+# unreadable FILE: say that FILE could not be read.
+unreadable() {
+    echo "$1 could not be read: whether it holds the panel's key is not known; remove the panel's key from it by hand if it does."
 }
 
 # keys_left FILE: whether FILE has a line other than a comment or a blank.
@@ -158,13 +172,50 @@ fit() {
     { [ "$owner" = 0 ] || [ "$owner" = "$2" ]; } && (( (8#$perms & 8#022) == 0 ))
 }
 
+# root_above DIR: whether no account but root can change the directories
+# above DIR (a path without links, as realpath prints it), from / down:
+# each a real directory of root's that no other account can write to, or
+# one with the sticky bit (as /tmp) whose entry on the way is root's, which
+# only root can then move.
+root_above() {
+    local up=/ rest=${1#/} part perms
+    while [ -n "$rest" ]; do
+        part=${rest%%/*}
+        rest=${rest#"$part"}
+        rest=${rest#/}
+        [ -d "$up" ] && [ ! -L "$up" ] && perms=$(stat -c %u:%a -- "$up") || return 1
+        [ "${perms%%:*}" = 0 ] || return 1
+        perms=${perms#*:}
+        if (( (8#$perms & 8#022) != 0 )); then
+            (( (8#$perms & 8#1000) != 0 )) &&
+                [ "$(stat -c %u -- "${up%/}/$part")" = 0 ] || return 1
+        fi
+        up=${up%/}/$part
+    done
+}
+
+# left FILE WHY: say WHY, when FILE, read by this script's user only to
+# say whether it matters, holds one of the keys; that it could not be read when it
+# could not.
+left() {
+    holds_key "$1"
+    case $? in
+        0) echo "$2" ;;
+        2) unreadable "$1" ;;
+    esac
+}
+
 # strip_file FILE BODY OWNER: remove from FILE the lines that hold one of
 # the keys in BODY (as $body), keeping every other line and FILE's mode,
-# and its owner when OWNER is "owner". Run as the account the file is
-# written as; says what it did.
+# and its owner when OWNER is "owner". Run as the account the file is written as; says
+# what it did, and when FILE could not be read.
 strip_file() {
     local file=$1 body=$2 tmp=
-    holds_key "$file" || return 0
+    holds_key "$file"
+    case $? in
+        1) return 0 ;;
+        2) unreadable "$file"; return 0 ;;
+    esac
     # shellcheck disable=SC2016  # awk's own variables
     if tmp=$(mktemp "$file.XXXXXX") &&
         awk -v types="$KEY_TYPES" -v b="$body" "$AWK_LIB"'
@@ -184,7 +235,8 @@ strip_file() {
 # strip_key UID GID ACCOUNT HOME: remove the keys' lines from
 # HOME/.ssh/authorized_keys, keeping every other line, its owner and its
 # mode. As root, written by root only where root alone can change the
-# home and the .ssh; elsewhere as ACCOUNT (UID, GID), whose they are.
+# home, the .ssh and every directory above them; elsewhere as ACCOUNT
+# (UID, GID), whose they are.
 strip_key() {
     local home dir file
     home=$(realpath -e -- "$4" 2>/dev/null) || return 0
@@ -196,15 +248,15 @@ strip_key() {
     fi
     [ -f "$file" ] || return 0
     # shellcheck disable=SC2090  # declare -p quotes them for that shell
-    if [ "$(id -u)" != 0 ] || { fit "$home" 0 && fit "$dir" 0; }; then
+    if (( EUID != 0 )) || { fit "$home" 0 && fit "$dir" 0 && root_above "$home"; }; then
         strip_file "$file" "$body" owner
     elif [ "$1" = 0 ] || ! fit "$home" "$1" || ! fit "$dir" "$1"; then
-        echo "$file is in a directory another account can change: it was left as it is; remove the panel's key from it by hand."
+        left "$file" "$file is in or under a directory another account can change: it was left as it is; remove the panel's key from it by hand."
     elif ! command -v setpriv >/dev/null; then
-        echo "$file belongs to $3, and without setpriv it is not changed as that account: remove the panel's key from it by hand."
+        left "$file" "$file belongs to $3, and without setpriv it is not changed as that account: remove the panel's key from it by hand."
     elif ! (cd / && setpriv --reuid="$1" --regid="$2" --init-groups -- \
-        bash -c "$(declare -p KEY_TYPES AWK_LIB; declare -f holds_key strip_file); strip_file \"\$@\"" \
-        strip_file "$file" "$body" ""); then
+        bash -c "$(declare -p KEY_TYPES AWK_LIB; declare -f holds_key unreadable strip_file); strip_file \"\$@\"" \
+        strip_file "$file" "$body" "" </dev/null); then
         echo "The panel's key could not be removed from $file as $3: remove its line by hand."
     fi
 }
