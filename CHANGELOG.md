@@ -16,7 +16,63 @@ the objects' prefixes, so the new copies started a chain the listing and
 the retention no longer saw beside the old one. A restore, which takes a
 copy first, then failed saying only "'Create backup' exited with status 1".
 
+### Added
+
+- **Backup downloads.** A setting of Settings › General › Backups,
+  `cloud.settings.backup_download_delivery`: where a backup asked for
+  download is kept. `auto` (the default) decides for each download with
+  the archive's size, measured on the server once it is packaged: the
+  panel keeps it while it is under 2 GiB, its filestore's disk keeps 5 GiB
+  free after it besides what other downloads still need, and the panel is
+  not on Odoo.sh (`ODOO_STAGE` set); otherwise the instance's server
+  serves it, and when that cannot be set up the panel keeps it after all
+  if it fits, Odoo.sh included. `panel` and `server` are tried alone, and
+  a download that cannot go that way fails before anything moves, saying
+  why and to set the setting back to Automatic. The instance's server's
+  way is not in this release: it is refused as not offered yet, so `auto`
+  keeps on the panel every backup that fits and `server` set by hand
+  fails. Read and saved with the General section, and by
+  `update_settings` of the MCP; only the three values are accepted.
+- **One check before a backup's file leaves the panel.**
+  `backup_delivery.authorized_backup_file` checks, as the user and before
+  anything is read as the superuser, the user's panel role now (Developer
+  or higher), the job, its instance, a finished job of a download type and
+  the exact attachment of that job. The agents' single-use link
+  (`/cloud/mcp/download/<token>`) runs it once the link is spent: a job no
+  longer finished or a file now hung off another job serves nothing.
+  `download_backup` says where the file comes from (`delivery`).
+
 ### Fixed
+
+- **A backup downloaded no longer passes through the panel's temporary
+  disk nor its memory whole.** `backup_download`,
+  `backup_download_neutralized`, a staging's `backup_create` and
+  `export_instance` fetched the archive into a temporary file of the panel,
+  read it whole into memory and stored it as an attachment (a staging's
+  copy through a base64 copy as well): three times its size on the panel,
+  and on Odoo.sh an archive of 2.9 GB failed with `[Errno 28] No space
+  left on device`. The pieces read by SFTP now go straight to a part in
+  the filestore (`incubacloud-parts/`), with their SHA-1 taken as they
+  pass, and the part becomes the attachment's file by a hard link, with
+  the core's own order: the row and its `store_fname` written and flushed
+  first, so the filestore's garbage collector waits for the transaction,
+  the file marked for it, and a file already there under that SHA-1
+  compared block by block, used when it is the same and refused as Odoo
+  refuses a collision otherwise; nothing is written over. `ir.attachment`
+  is inherited for it; Odoo's files are not changed. An archive of 2 GiB
+  or more, which an attachment cannot hold (`file_size` is an `int4`), is
+  refused before anything is fetched, as is one the disk has no room for.
+  A transfer cut or a full disk leaves no attachment and no part, and the
+  archive stays on the server; it is removed from there only once the
+  attachment is committed. A part unwritten for 6 hours is removed by the
+  hourly cleanup of backup attachments. A staging's copy records the size
+  measured on the server. The log says the fetch's progress every tenth,
+  as a relay between two servers does; "✓ Downloaded. Storing as
+  attachment…" is gone, and the job's last line is translated.
+- **A restore from a download the panel does not hold says so.** A
+  `restore_instance` in mode `from_job` whose download the instance's
+  server serves fails before it sends anything, saying the panel holds no
+  copy of it, rather than that no attachment was found.
 
 - **The backup container keeps its name.** A new field of
   `cloud.instance`, `backup_hostname` (read-only, not copied, at most 64

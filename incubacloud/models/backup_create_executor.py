@@ -1,14 +1,10 @@
-import base64
-import os
-import tempfile
-from contextlib import suppress
 from datetime import datetime
-from pathlib import Path
 
 from odoo import _, fields
 
 from ._odoo_versions import script_env
 from .abstract_executor import AbstractSSHExecutor
+from .backup_delivery import BackupDeliveryMixin
 from .backup_download_executor import RoomRefusalMixin
 
 
@@ -45,15 +41,18 @@ def failed_backup_note(job):
         error=error or job.env._("no cause was recorded"),
     )
 
-class BackupCreateExecutor(RoomRefusalMixin, AbstractSSHExecutor):
+class BackupCreateExecutor(
+    BackupDeliveryMixin, RoomRefusalMixin, AbstractSSHExecutor,
+):
     """Create a manual backup.
 
     Production instances: triggers the duplicity jobrunner inside the
     backup container (full backup to the instance's backup destination).
 
     Non-production instances: uses click-odoo-backupdb inside the odoo
-    container to create a ZIP (DB + filestore), then downloads it via
-    SFTP and stores it as an ir.attachment with a 2-hour TTL. The dump
+    container to create a ZIP (DB + filestore), then delivers it as the
+    setting Backup downloads says (``BackupDeliveryMixin``), with a
+    2-hour TTL, in a ``cloud.instance.backup`` row of its own. The dump
     is told the reserve to leave free, as a download's, and refuses
     saying so when the server's disk cannot take it
     (``RoomRefusalMixin``).
@@ -98,15 +97,16 @@ class BackupCreateExecutor(RoomRefusalMixin, AbstractSSHExecutor):
 
     @property
     def _outcome_needs_room(self):
-        """Whether the closing hooks fetch the archive through the panel.
+        """Whether the closing hooks may fetch the archive through the panel.
 
         Only outside production: a production's copy goes to the backup
-        store. An attempt that ran long leaves that fetch to a fresh one
-        (``OUTCOME_ROOM_FACTOR``).
+        store; and not when the setting Backup downloads keeps it off the
+        panel (``_may_fetch_into_panel``). An attempt that ran long leaves
+        that fetch to a fresh one (``OUTCOME_ROOM_FACTOR``).
 
         :rtype: bool
         """
-        return not self._is_production()
+        return not self._is_production() and self._may_fetch_into_panel()
 
     def _remote_tmp(self):
         """Return where the dump lands: the job's drop directory.
@@ -287,7 +287,6 @@ class BackupCreateExecutor(RoomRefusalMixin, AbstractSSHExecutor):
     async def after_commands(self, transport, results):
         if not self._is_production():
             await self._download_backup(transport)
-            await transport.run(f"rm -f {self._remote_tmp()}")
 
     async def on_success(self, results):
         """Say where a production's copy went, and that its chain was taken over.
@@ -359,52 +358,32 @@ class BackupCreateExecutor(RoomRefusalMixin, AbstractSSHExecutor):
         )
 
     async def _download_backup(self, transport):
-        """Download the non-prod backup ZIP via SFTP."""
+        """Deliver the non-production copy and record it as a backup row.
+
+        The row, with the archive's size as the server measured it, is
+        written once the attachment is committed: a row that failed
+        leaves an attachment the hourly cleanup removes.
+        """
         inst = self._inst()
-        remote_tmp = self._remote_tmp()
         ts = datetime.now().strftime('%Y%m%dT%H%M%S')
         filename = f"{inst.name}-backup-{ts}.zip"
-
-        self._sys("Downloading backup to Odoo server…")
-        local_fd, local_tmp = tempfile.mkstemp(
-            prefix=".incubacloud-backup-", suffix=".zip",
+        attachment_id, size = await self._deliver(
+            transport, self._remote_tmp(), filename,
         )
-        os.close(local_fd)
-        try:
-            await self._check_regular_file(transport, remote_tmp)
-            await transport.download_file(remote_tmp, local_tmp)
-
-            self._sys("✓ Downloaded. Storing as attachment…")
-            data = Path(local_tmp).read_bytes()
-            size = len(data)
-            with_filestore = bool(
-                (self.job.payload or {}).get('with_filestore', True)
-            )
-
-            with self._durable_env() as env:
-                att = env['ir.attachment'].create({
-                    'name': filename,
-                    'type': 'binary',
-                    'datas': base64.b64encode(data).decode('ascii'),
-                    'res_model': 'cloud.job',
-                    'res_id': self.job.id,
-                })
-                env['cloud.instance.backup'].create({
-                    'instance_id': inst.id,
-                    'kind': 'archive',
-                    'backup_type': 'Full',
-                    'backup_time': fields.Datetime.now(),
-                    'attachment_id': att.id,
-                    'with_filestore': with_filestore,
-                    'size': size,
-                })
-
-            self._sys(
-                "✓ Backup ready for download (expires in 2 hours)."
-            )
-        finally:
-            with suppress(OSError):
-                Path(local_tmp).unlink()
+        with_filestore = bool(
+            (self.job.payload or {}).get('with_filestore', True)
+        )
+        with self._durable_env() as env:
+            env['cloud.instance.backup'].create({
+                'instance_id': inst.id,
+                'kind': 'archive',
+                'backup_type': 'Full',
+                'backup_time': fields.Datetime.now(),
+                'attachment_id': attachment_id,
+                'with_filestore': with_filestore,
+                'size': size,
+            })
+        self._sys(self._ready_line())
 
     async def on_failure(self, results, errors):
         for err in errors:

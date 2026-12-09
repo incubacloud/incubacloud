@@ -277,6 +277,13 @@ msgstr ""
 
 #. module: incubacloud
 #. odoo-javascript
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_settings__backup_download_delivery
+#: code:addons/incubacloud/static/src/components/settings/core_sections.js:0
+msgid "Backup downloads"
+msgstr "Descarga de copias"
+
+#. module: incubacloud
+#. odoo-javascript
 #: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.xml:0
 msgid "Backup path"
 msgstr "Ruta de copia"
@@ -326,6 +333,16 @@ msgstr ""
 "aún tiene la contraseña predeterminada de Odoo y, solo en ese caso, le pone "
 "una aleatoria que no se guarda en ninguna parte y reinicia Odoo. Una "
 "contraseña que alguien haya establecido se deja como está."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/_data_load/_routes_crud.py:0
+msgid ""
+"Choose Automatic, Keep it on the panel or Serve it from the instance's "
+"server."
+msgstr ""
+"Elija Automático, Guardarla en el panel o Servirla desde el servidor de la "
+"instancia."
 
 #. module: incubacloud
 #. odoo-python
@@ -571,6 +588,13 @@ msgstr "Lectura del almacenamiento de una instancia"
 #: model:ir.model.fields.selection,name:incubacloud.selection__cloud_instance__admin_password_state__own
 msgid "Its own password"
 msgstr "Contraseña propia"
+
+#. module: incubacloud
+#. odoo-javascript
+#: model:ir.model.fields.selection,name:incubacloud.selection__cloud_settings__backup_download_delivery__panel
+#: code:addons/incubacloud/static/src/components/settings/core_settings_block.js:0
+msgid "Keep it on the panel"
+msgstr "Guardarla en el panel"
 
 #. module: incubacloud
 #. odoo-javascript
@@ -916,6 +940,13 @@ msgstr "Enviar notificaciones al webhook"
 
 #. module: incubacloud
 #. odoo-javascript
+#: model:ir.model.fields.selection,name:incubacloud.selection__cloud_settings__backup_download_delivery__server
+#: code:addons/incubacloud/static/src/components/settings/core_settings_block.js:0
+msgid "Serve it from the instance's server"
+msgstr "Servirla desde el servidor de la instancia"
+
+#. module: incubacloud
+#. odoo-javascript
 #: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.xml:0
 msgid "Server"
 msgstr "Servidor"
@@ -1030,6 +1061,16 @@ msgid "Testing this type of destination is not supported."
 msgstr "No se admite la prueba de este tipo de destino."
 
 #. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/restore_instance_executor.py:0
+msgid ""
+"That download is served from the instance's server and the panel holds no "
+"copy of it: it cannot be restored from the job."
+msgstr ""
+"Esa descarga la sirve el servidor de la instancia y el panel no tiene copia:"
+" no se puede restaurar desde el job."
+
+#. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/settings/github_settings_block.js:0
 msgid "The App belongs to %s on GitHub."
@@ -1078,6 +1119,12 @@ msgstr ""
 #: code:addons/incubacloud/models/cloud_backup_backend.py:0
 msgid "The SFTP port goes from 1 to 65535."
 msgstr "El puerto SFTP va de 1 a 65535."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/ir_attachment.py:0
+msgid "The attachment collides with an existing file."
+msgstr "El archivo adjunto choca con un archivo existente."
 
 #. module: incubacloud
 #. odoo-python
@@ -1167,6 +1214,16 @@ msgstr ""
 "una cadena de copias nueva: las copias anteriores se quedan donde estaban."
 
 #. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/export_instance_executor.py:0
+msgid ""
+"The export could not be stored on the panel (%(why)s). Nothing was "
+"downloaded."
+msgstr ""
+"No se ha podido guardar la exportación en el panel (%(why)s). No se ha "
+"descargado nada."
+
+#. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/instance_storage/instance_storage.xml:0
 msgid "The filestore took too long to measure."
@@ -1177,6 +1234,16 @@ msgstr "El filestore tardó demasiado en medirse."
 #: code:addons/incubacloud/static/src/components/instance_storage/instance_storage.xml:0
 msgid "The installed modules have not been read yet."
 msgstr "Aún no se han leído los módulos instalados."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/backup_delivery.py:0
+msgid ""
+"The instance's server cannot serve this backup (%(why)s): the panel keeps "
+"it."
+msgstr ""
+"El servidor de la instancia no puede servir esta copia (%(why)s): la guarda "
+"el panel."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -1209,6 +1276,16 @@ msgstr ""
 "Los módulos instalados o a punto de estarlo, con el repositorio del que "
 "viene cada uno. Se guardan solo en la última lectura de la instancia y se "
 "vacían cuando se sustituye su base de datos."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/backup_delivery.py:0
+msgid ""
+"The panel does not keep this backup (%(why)s): the instance's server serves "
+"it."
+msgstr ""
+"El panel no guarda esta copia (%(why)s): la sirve el servidor de la "
+"instancia."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -1347,6 +1424,41 @@ msgid ""
 msgstr ""
 "La versión de los módulos del panel instalada en esta base de datos, tal "
 "como la nombra el CHANGELOG."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/backup_delivery.py:0
+msgid ""
+"This backup could not be delivered. The instance's server cannot serve it "
+"(%(server_why)s) and the panel cannot keep it (%(panel_why)s). Nothing was "
+"downloaded."
+msgstr ""
+"No se ha podido entregar esta copia. El servidor de la instancia no puede "
+"servirla (%(server_why)s) y el panel no puede guardarla (%(panel_why)s). No "
+"se ha descargado nada."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/backup_delivery.py:0
+msgid ""
+"This backup could not be delivered: the instance's server cannot serve it "
+"(%(why)s). Nothing was downloaded. Set Backup downloads to Automatic in "
+"Settings."
+msgstr ""
+"No se ha podido entregar esta copia: el servidor de la instancia no puede "
+"servirla (%(why)s). No se ha descargado nada. Ponga «Descarga de copias» en "
+"Automático en Configuración."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/backup_delivery.py:0
+msgid ""
+"This backup could not be delivered: the panel cannot keep it (%(why)s). "
+"Nothing was downloaded. Set Backup downloads to Automatic in Settings."
+msgstr ""
+"No se ha podido entregar esta copia: el panel no puede guardarla (%(why)s). "
+"No se ha descargado nada. Ponga «Descarga de copias» en Automático en "
+"Configuración."
 
 #. module: incubacloud
 #. odoo-python
@@ -3201,6 +3313,19 @@ msgid "Applying…"
 msgstr "Aplicando…"
 
 #. module: incubacloud
+#. odoo-javascript
+#: model:ir.model.fields,help:incubacloud.field_cloud_settings__backup_download_delivery
+#: code:addons/incubacloud/static/src/components/settings/core_sections.js:0
+msgid ""
+"Where a backup asked for download is kept. Automatic keeps it on the panel "
+"while it is under 2 GiB and the panel's disk has room; otherwise, and always"
+" on Odoo.sh, the instance's server serves it."
+msgstr ""
+"Dónde se guarda una copia pedida para descargar. Automático la guarda en el "
+"panel si ocupa menos de 2 GiB y su disco tiene sitio; si no, y siempre en "
+"Odoo.sh, la sirve el servidor de la instancia."
+
+#. module: incubacloud
 #. odoo-python
 #: code:addons/incubacloud/models/cloud_first_step.py:0
 msgid "Your first steps changed meanwhile. Check them and try again."
@@ -3417,7 +3542,9 @@ msgstr "Auto-actualizar módulos al reconstruir"
 
 #. module: incubacloud
 #. odoo-javascript
+#: model:ir.model.fields.selection,name:incubacloud.selection__cloud_settings__backup_download_delivery__auto
 #: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.js:0
+#: code:addons/incubacloud/static/src/components/settings/core_settings_block.js:0
 msgid "Automatic"
 msgstr "Automático"
 
@@ -21495,6 +21622,28 @@ msgstr ""
 
 #. module: incubacloud
 #. odoo-python
+#: code:addons/incubacloud/models/backup_delivery.py:0
+msgid "it is 2 GiB or larger"
+msgstr "ocupa 2 GiB o más"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/backup_delivery.py:0
+msgid "it keeps its files in the database"
+msgstr "guarda sus ficheros en la base de datos"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/backup_delivery.py:0
+msgid ""
+"its disk has %(free)s free and the backup needs %(size)s with %(reserve)s "
+"kept free"
+msgstr ""
+"su disco tiene %(free)s libres y la copia necesita %(size)s dejando "
+"%(reserve)s libres"
+
+#. module: incubacloud
+#. odoo-python
 #: code:addons/incubacloud/models/cloud_instance_move.py:0
 msgid "its domain"
 msgstr "su dominio"
@@ -22147,10 +22296,22 @@ msgid "this instance in green"
 msgstr "esta instancia en verde"
 
 #. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/backup_delivery.py:0
+msgid "this panel runs on Odoo.sh"
+msgstr "este panel corre en Odoo.sh"
+
+#. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/git_providers_tab/git_providers_tab.js:0
 msgid "this panel's address"
 msgstr "la dirección de este panel"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/backup_delivery.py:0
+msgid "this version of the panel does not offer it yet"
+msgstr "esta versión del panel aún no lo ofrece"
 
 #. module: incubacloud
 #. odoo-javascript
@@ -22403,6 +22564,18 @@ msgstr "⚠ No se pudo deshacer lo que el trabajo había preparado: %s"
 #: code:addons/incubacloud/models/backup_create_executor.py:0
 msgid "✓ Backup created."
 msgstr "✓ Copia creada."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/backup_delivery.py:0
+msgid "✓ Backup ready for download (expires in 2 hours)."
+msgstr "✓ Copia lista para descargar (caduca en 2 horas)."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/backup_delivery.py:0
+msgid "✓ Neutralized backup ready for download (expires in 2 hours)."
+msgstr "✓ Copia neutralizada lista para descargar (caduca en 2 horas)."
 
 #. module: incubacloud
 #: model_terms:ir.ui.view,arch_db:incubacloud.cloud_instance_logs

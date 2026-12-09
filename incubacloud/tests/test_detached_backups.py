@@ -14,7 +14,6 @@ import asyncio
 import contextlib
 import json
 import time
-from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from odoo.tests.common import TransactionCase
@@ -292,16 +291,18 @@ class TestTheFreshAttemptFetchesWhatTheFirstMade(_BackupCase):
         transport = MagicMock(spec=SSHTransport)
 
         async def run(command, *_args, **_kwargs):
-            """Answer every check as a regular file that is there."""
+            """Answer every check as a regular file of three bytes."""
+            if command.startswith("stat -c %s "):
+                return CommandResult("3\n", 0)
             return CommandResult("", 0)
 
-        async def download(remote, local):
-            """Record what is fetched; write a small archive."""
+        async def chunks(remote, *_args, **_kwargs):
+            """Record what is fetched; send a small archive."""
             fetched.append(remote)
-            Path(local).write_bytes(b"zip")
+            yield b"zip"
 
         transport.run.side_effect = run
-        transport.download_file.side_effect = download
+        transport.read_chunks.side_effect = chunks
         lines = []
         with patch.object(
             cls, "_sys", autospec=True,

@@ -345,3 +345,55 @@ class TestGeneralSettingsSavePerSection(TransactionCase):
         self.assertEqual(self.settings.job_retention_days, 180)
         self.assertEqual(self.settings.staging_autopurge_days, 90)
         self.assertEqual(self.settings.container_log_max_size, '30m')
+
+
+class TestGeneralSettingsBackupDownloads(TransactionCase):
+    """Backup downloads (9-dec-2026): read and saved with the General
+    section, Automatic by default, and only its three ways."""
+
+    def setUp(self):
+        super().setUp()
+        self.controller = _routes_crud.CrudMixin()
+        self.controller._sec = lambda: self.env['cloud.security.mixin']
+        self.settings = self.env['cloud.settings'].sudo()._get()
+
+    def _request(self):
+        """A request of the test's environment, for the endpoints."""
+        fake_req = MagicMock(spec=Request)
+        fake_req.env = self.env
+        return patch.object(_routes_crud, 'request', fake_req)
+
+    def test_automatic_by_default(self):
+        """A new panel decides for each download."""
+        self.assertEqual(
+            self.env['cloud.settings'].default_get(['backup_download_delivery']),
+            {'backup_download_delivery': 'auto'},
+        )
+        with self._request():
+            data = self.controller.cloud_get_general_settings()
+        self.assertEqual(data['backup_download_delivery'], self.settings.backup_download_delivery)
+
+    def test_each_way_is_saved(self):
+        """The three ways, and what is not sent is left alone."""
+        for way in ('panel', 'server', 'auto'):
+            with self.subTest(way=way), self._request():
+                result = self.controller.cloud_save_general_settings(
+                    backup_download_delivery=way,
+                )
+                self.assertTrue(result['ok'], result)
+                self.assertEqual(self.settings.backup_download_delivery, way)
+        with self._request():
+            self.controller.cloud_save_general_settings(job_retention_days=40)
+        self.assertEqual(self.settings.backup_download_delivery, 'auto')
+
+    def test_another_value_is_refused_under_its_field(self):
+        """Nothing else is written, the way kept as it was."""
+        self.settings.backup_download_delivery = 'panel'
+        with self._request():
+            result = self.controller.cloud_save_general_settings(
+                backup_download_delivery='browser', job_retention_days=41,
+            )
+        self.assertFalse(result['ok'])
+        self.assertEqual(result['field'], 'backup_download_delivery')
+        self.assertEqual(self.settings.backup_download_delivery, 'panel')
+        self.assertNotEqual(self.settings.job_retention_days, 41)

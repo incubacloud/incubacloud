@@ -1,8 +1,5 @@
-import os
-import tempfile
 from contextlib import suppress
 from datetime import datetime
-from pathlib import Path
 
 from ..restore_space import RESERVE_BYTES
 from ._odoo_versions import script_env
@@ -14,6 +11,7 @@ from .abstract_executor import (
     handoff_sweep,
     validate_dup_time,
 )
+from .backup_delivery import BackupDeliveryMixin
 
 
 class RoomRefusalMixin:
@@ -106,7 +104,9 @@ class RoomRefusalMixin:
         return f"'{label}' exited with status {status}"
 
 
-class BackupDownloadExecutor(RoomRefusalMixin, AbstractSSHExecutor):
+class BackupDownloadExecutor(
+    BackupDeliveryMixin, RoomRefusalMixin, AbstractSSHExecutor,
+):
     """Download an exact-state backup as a ZIP file.
 
     Production: restore the requested timestamp from duplicity/S3 in
@@ -133,7 +133,8 @@ class BackupDownloadExecutor(RoomRefusalMixin, AbstractSSHExecutor):
             core's RAM (base64) and database; the handoff never moves
             it at all. Absent = the attachment behaviour, which remains
             the right one when a *person* is the consumer (the job's
-            download button in the SPA).
+            download button in the SPA), delivered as the setting Backup
+            downloads says (``BackupDeliveryMixin``).
     """
 
     _job_type = "backup_download"
@@ -155,14 +156,16 @@ class BackupDownloadExecutor(RoomRefusalMixin, AbstractSSHExecutor):
 
     @property
     def _outcome_needs_room(self):
-        """Whether the closing hooks fetch the archive through the panel.
+        """Whether the closing hooks may fetch the archive through the panel.
 
-        Not for a handoff, which leaves it on its server. An attempt that
-        ran long leaves that fetch to a fresh one (``OUTCOME_ROOM_FACTOR``).
+        Not for a handoff, which leaves it on its server, nor when the
+        setting Backup downloads keeps it off the panel
+        (``_may_fetch_into_panel``). An attempt that ran long leaves that
+        fetch to a fresh one (``OUTCOME_ROOM_FACTOR``).
 
         :rtype: bool
         """
-        return not self._handoff()
+        return not self._handoff() and self._may_fetch_into_panel()
 
     def _live(self):
         """Whether this download is a dump of the database as it runs.
@@ -428,9 +431,8 @@ class BackupDownloadExecutor(RoomRefusalMixin, AbstractSSHExecutor):
             )
 
     async def _download_zip(self, transport):
-        """Download the packaged ZIP via SFTP → ir.attachment."""
+        """Deliver the packaged ZIP as the setting Backup downloads says."""
         inst = self._inst()
-        archive = self._tmp_archive()
         payload = self.job.payload or {}
         raw = payload.get('time', 'unknown')
         # 'latest' and 'live' name a moment rather than a timestamp, so
@@ -442,44 +444,13 @@ class BackupDownloadExecutor(RoomRefusalMixin, AbstractSSHExecutor):
         mode = payload.get('download_type', 'dump')
         suffix = 'full' if mode == 'all' else 'dump'
         filename = f"{inst.name}-backup-{time_label}-{suffix}.zip"
-
-        self._sys("Downloading backup to Odoo server…")
-        local_fd, local_tmp = tempfile.mkstemp(
-            prefix=".incubacloud-bkdl-", suffix=".zip",
-        )
-        os.close(local_fd)
-        try:
-            await self._check_regular_file(transport, archive)
-            await transport.download_file(archive, local_tmp)
-
-            self._sys("✓ Downloaded. Storing as attachment…")
-            # ``raw`` takes the bytes straight to the filestore; going
-            # through ``datas`` would hold a second, base64 copy of the
-            # whole archive in RAM for nothing.
-            data = Path(local_tmp).read_bytes()
-
-            with self._durable_env() as env:
-                env['ir.attachment'].create({
-                    'name': filename,
-                    'type': 'binary',
-                    'raw': data,
-                    'res_model': 'cloud.job',
-                    'res_id': self.job.id,
-                })
-        finally:
-            with suppress(OSError):
-                Path(local_tmp).unlink()
-
-        # Cleanup remote temp file
-        await transport.run(f"rm -f {archive}")
+        await self._deliver(transport, self._tmp_archive(), filename)
 
     async def on_success(self, results):
         if self._handoff():
             self._sys("✓ Backup ready for the chained restore.")
             return
-        self._sys(
-            "✓ Backup ready for download (expires in 2 hours)."
-        )
+        self._sys(self._ready_line())
 
     async def on_failure(self, results, errors):
         for err in errors:

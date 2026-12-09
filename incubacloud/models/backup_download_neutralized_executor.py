@@ -1,8 +1,5 @@
-import os
-import tempfile
 from contextlib import suppress
 from datetime import datetime
-from pathlib import Path
 
 from ._odoo_versions import script_env
 from .abstract_executor import (
@@ -11,9 +8,10 @@ from .abstract_executor import (
     dup_time_arg,
     validate_dup_time,
 )
+from .backup_delivery import BackupDeliveryMixin
 
 
-class BackupDownloadNeutralizedExecutor(AbstractSSHExecutor):
+class BackupDownloadNeutralizedExecutor(BackupDeliveryMixin, AbstractSSHExecutor):
     """Download a neutralized copy of a backup.
 
     A neutralized dump is safe for testing / troubleshooting: crons are
@@ -32,6 +30,9 @@ class BackupDownloadNeutralizedExecutor(AbstractSSHExecutor):
               'latest' for the most recent S3 backup, or
               'live' to dump the current non-prod DB on the fly
         with_filestore: include filestore/ in the final ZIP (bool)
+
+    The ZIP is delivered as the setting Backup downloads says
+    (``BackupDeliveryMixin``).
     """
 
     _job_type = "backup_download_neutralized"
@@ -42,10 +43,20 @@ class BackupDownloadNeutralizedExecutor(AbstractSSHExecutor):
     #: small tmpfs (18-nov-2026).
     _job_dir_prefix = STAGING_JOB_DIR_PREFIX
 
-    #: The closing hooks fetch the archive through the panel: an attempt
-    #: that ran long leaves that fetch to a fresh one
-    #: (``OUTCOME_ROOM_FACTOR``).
-    _outcome_needs_room = True
+    #: What the log says before the archive is fetched into the panel.
+    _fetch_line = "Downloading neutralized backup to Odoo server…"
+
+    @property
+    def _outcome_needs_room(self):
+        """Whether the closing hooks may fetch the archive through the panel.
+
+        Unless the setting Backup downloads keeps it off the panel
+        (``_may_fetch_into_panel``). An attempt that ran long leaves that
+        fetch to a fresh one (``OUTCOME_ROOM_FACTOR``).
+
+        :rtype: bool
+        """
+        return self._may_fetch_into_panel()
 
     def _inst(self):
         return self.job.instance_id
@@ -202,8 +213,13 @@ class BackupDownloadNeutralizedExecutor(AbstractSSHExecutor):
         await self._download_zip(transport)
 
     async def _download_zip(self, transport):
+        """Deliver the neutralized ZIP as the setting Backup downloads says.
+
+        ``docker compose cp`` copies a link as a link, and the neutralizing
+        Odoo runs the instance's own modules: only a regular file is
+        delivered (``_measure_archive``).
+        """
         inst = self._inst()
-        archive = self._host_tmp_archive()
         payload = self.job.payload or {}
         raw = payload.get('time', 'live')
         time_label = (
@@ -212,41 +228,10 @@ class BackupDownloadNeutralizedExecutor(AbstractSSHExecutor):
         )
         suffix = 'full' if payload.get('with_filestore') else 'dump'
         filename = f"{inst.name}-neutralized-{time_label}-{suffix}.zip"
-
-        self._sys("Downloading neutralized backup to Odoo server…")
-        local_fd, local_tmp = tempfile.mkstemp(
-            prefix=".incubacloud-bkneu-", suffix=".zip",
-        )
-        os.close(local_fd)
-        try:
-            # ``docker compose cp`` copies a link as a link, and the
-            # neutralizing Odoo runs the instance's own modules.
-            await self._check_regular_file(transport, archive)
-            await transport.download_file(archive, local_tmp)
-
-            self._sys("✓ Downloaded. Storing as attachment…")
-            data = Path(local_tmp).read_bytes()
-
-            with self._durable_env() as env:
-                # ``raw`` skips the in-RAM base64 copy of the archive.
-                env['ir.attachment'].create({
-                    'name': filename,
-                    'type': 'binary',
-                    'raw': data,
-                    'res_model': 'cloud.job',
-                    'res_id': self.job.id,
-                })
-        finally:
-            with suppress(OSError):
-                Path(local_tmp).unlink()
-
-        # Remote cleanup of the final archive.
-        await transport.run(f"rm -f {archive}")
+        await self._deliver(transport, self._host_tmp_archive(), filename)
 
     async def on_success(self, results):
-        self._sys(
-            "✓ Neutralized backup ready for download (expires in 2 hours)."
-        )
+        self._sys(self._ready_line(neutralized=True))
 
     async def on_failure(self, results, errors):
         # Best-effort cleanup so a failed run does not leave an orphan

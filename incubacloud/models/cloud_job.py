@@ -29,6 +29,7 @@ from ..mail_layout import wrap_in_mail_layout
 from ..net.outbound import OutboundError, ping, post_json
 from ._concurrency import read_committed_cursor, run_after_commit
 from ._repo_requirements import create_pip_conflict_alert, detect_pip_conflicts
+from .backup_delivery import DOWNLOAD_TTL
 from .encrypted_char import EncryptedChar
 from .abstract_executor import (
     ALREADY_DONE,
@@ -7347,9 +7348,11 @@ class CloudJob(models.Model):
           pass A never sees them.  Match them by name pattern.
 
         Both passes are bounded to `res_model='cloud.job'` for
-        attachments — no risk of touching unrelated attachments.
+        attachments — no risk of touching unrelated attachments. Then the
+        parts a fetch into the filestore left behind, unwritten for hours
+        (``ir.attachment._ic_sweep_parts``).
         """
-        cutoff = fields.Datetime.now() - timedelta(hours=2)
+        cutoff = fields.Datetime.now() - DOWNLOAD_TTL
 
         # Pass A — rows + their attachments.
         Backup = self.env["cloud.instance.backup"].sudo()
@@ -7397,6 +7400,10 @@ class CloudJob(models.Model):
                 len(orphan),
             )
             orphan.unlink()
+
+        swept = self.env["ir.attachment"].sudo()._ic_sweep_parts()
+        if swept:
+            _logger.info("Removed %d stale backup part(s)", swept)
 
     # Private: the resolve endpoints and the panel's own code call it once
     # the conflict is gone; through ``call_kw`` it would queue a job past

@@ -30,7 +30,7 @@ from odoo.tools import config, file_path
 
 from odoo.addons.queue_job.exception import RetryableJobError
 
-from ..restore_space import STAGING_ROOT
+from ..restore_space import STAGING_ROOT, in_gib
 from ._concurrency import read_committed_cursor
 from ._job_server_limits import ATTEMPT_BUDGET_FACTOR, attempt_budget_seconds
 from ._repo_requirements import has_pip_conflicts
@@ -4299,6 +4299,34 @@ class AbstractExecutor(ABC):
                 f"(exit {result.exit_status})."
             )
         self._drop_dir_created = True
+
+    async def _relay_progress(self, chunks, offset, size, say=True):
+        """Yield *chunks* as they come, saying every tenth of *size*.
+
+        Never past *size*: what the source's file took on after it was
+        measured is not sent, so a file that grows cannot fill the disk
+        it lands on past the room checked for it (9-dec-2026). The relay
+        between two servers then compares its SHA-256; a backup fetched
+        into the panel (``BackupDeliveryMixin``), its size.
+
+        :param chunks: the pieces read on the source's server
+        :param int offset: the bytes already where they land
+        :param int size: the archive's whole size
+        :param bool say: whether the log says every tenth; a fetch of many
+            small archives in a row says none
+        """
+        done = offset
+        said = done * 10 // size if size else 10
+        async for data in chunks:
+            data = data[:size - done]
+            if not data:
+                return
+            done += len(data)
+            yield data
+            tenth = done * 10 // size if size else 10
+            if say and tenth > said:
+                said = tenth
+                self._sys(f"  {tenth * 10} % ({in_gib(done)} of {in_gib(size)})")
 
     async def _check_regular_file(self, transport, path):
         """Refuse to download *path* unless it is a regular file.
