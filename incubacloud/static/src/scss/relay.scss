@@ -326,10 +326,11 @@
     cursor:pointer; font-family:var(--rl-fb);
     &:hover { color:var(--rl-fg); }
     &.active { color:var(--rl-fg); border-block-end-color:var(--rl-fg2); font-weight:600; } }
-  // On a phone a tab is 6 px narrower: a short bar (a backup destination's
-  // three tabs in Spanish at 390 px) then fits whole, instead of scrolling
-  // 3 px under the fade that cut its last tab; a longer one still scrolls.
-  @media (max-width: 480px) { .rl-tab { padding-inline:10px; } }
+  // On a phone a tab is 12 px narrower: a short bar (a backup destination's
+  // three tabs in Spanish at 390 px, and New project's, whose Dependencias
+  // overflowed by some 9 px at 10 px) then fits whole, instead of scrolling
+  // under the fade that cut its last tab; a longer one still scrolls.
+  @media (max-width: 480px) { .rl-tab { padding-inline:7px; } }
 
   // ── Overview cards + services ────────────────────────────────────────────
   .rl-ovcards { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-block-end:18px; }

@@ -170,9 +170,8 @@ export class FirstSteps extends Component {
         const optional = left === 1
             ? _t("1 optional left")
             : _t("%(left)s optional left", { left });
-        return _t("First steps · %(count)s · %(optional)s", {
-            count: this.countText, optional,
-        });
+        // The card's title says First steps just above.
+        return `${this.countText} · ${optional}`;
     }
 
     /** @returns {string} what follows an optional step's title */
@@ -294,8 +293,9 @@ export class FirstSteps extends Component {
     }
 
     /**
-     * Run an action that calls «Create my Odoo» again (``call``): Retry.
-     * Its button is busy meanwhile; a refusal is said in a toast.
+     * Run an action that calls «Create my Odoo» again (``call``): Retry,
+     * with the project and the production it retries (``params``). Its
+     * button is busy meanwhile; a refusal is said in a toast.
      *
      * @param {object} action
      */
@@ -305,7 +305,7 @@ export class FirstSteps extends Component {
         }
         this.state.calling = action.code;
         try {
-            const answer = await createMyOdoo({});
+            const answer = await createMyOdoo(action.params || {});
             if (!answer || (!answer.ok && !answer.state)) {
                 this.failed();
                 return;

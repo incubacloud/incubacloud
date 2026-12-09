@@ -200,6 +200,16 @@
     .ic-fs-quick-notice-actions { margin-block-start: 6px; }
 }
 
+// «Create my Odoo» while something blocks it: readable, plainly off.
+// The primary green at half opacity left its white words at about 2:1.
+// Above relay.scss's ``:root .rl-btn:disabled`` and ``.rl-btn-primary``.
+.ic-fs .ic-fs-quick .rl-btn.ic-fs-quick-submit:disabled {
+    opacity: 1;
+    background: var(--rl-surf3);
+    border-color: var(--rl-line2);
+    color: var(--rl-muted);
+}
+
 .ic-fs-quick-fields {
     display: grid;
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
