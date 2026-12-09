@@ -531,7 +531,10 @@ class _Relay:
         # writing it all: ("cut", bytes) writes that many, then the link
         # is lost; ("cancel", bytes) writes that many, then the job is
         # stopped; ("cancel-cut", bytes) writes that many, then the job is
-        # stopped and the link's clean-up raises the cut in its place.
+        # stopped and the link's clean-up raises the cut in its place;
+        # ("cut-of-a-stop", bytes) writes that many, then raises the cut
+        # with the stop's ``CancelledError`` as its context, the task not
+        # marked (Python 3.10).
         self.faults = []
         self.corrupt = False
         self.src = self._link(source=True, free=free)
@@ -602,6 +605,11 @@ class _Relay:
                         raise asyncio.CancelledError()
                     if fault[0] == "cancel-cut":
                         asyncio.current_task().cancel()
+                    if fault[0] == "cut-of-a-stop":
+                        try:
+                            raise asyncio.CancelledError()
+                        except asyncio.CancelledError:
+                            raise asyncssh.ConnectionLost("cut for the test")
                     raise asyncssh.ConnectionLost("cut for the test")
                 held[position:position + len(data)] = data
                 position += len(data)
@@ -845,6 +853,41 @@ class TestTheRelayBetweenServers(_HandoffBase):
         relay.own.write_chunks.assert_awaited_once()
         self.assertNotIn(ex._job_path("restore.zip"), relay.disk)
         self.assertNotIn("The transfer was cut", self._log(ex))
+
+    def _without_cancelling(self):
+        """Patch ``asyncio.current_task`` to give a task without
+        ``cancelling``, as Python 3.10's: a ``Future`` spec'd mock."""
+        return patch.object(
+            restore_instance_executor.asyncio, "current_task",
+            return_value=create_autospec(asyncio.Future, instance=True),
+        )
+
+    def test_a_stop_that_comes_as_a_cut_is_not_resumed_on_3_10(self):
+        """No ``Task.cancelling``: the stop is read in the cut's context."""
+        _, ex = self._restore_pair(self.host_b)
+        relay = _Relay(self, self._ARCHIVE)
+        relay.faults = [("cut-of-a-stop", _PIECE + 1)]
+        with self._without_cancelling():
+            exc = self._run(relay, ex)
+        self.assertIsInstance(exc, asyncio.CancelledError)
+        relay.own.write_chunks.assert_awaited_once()
+        self.assertNotIn("The transfer was cut", self._log(ex))
+
+    def test_a_cut_goes_on_without_task_cancelling(self):
+        """No ``Task.cancelling`` and no stop in its context: a cut is
+        still gone on from."""
+        _, ex = self._restore_pair(self.host_b)
+        relay = _Relay(self, self._ARCHIVE)
+        relay.faults = [("cut", 2 * _PIECE + 2)]
+        with self._without_cancelling(), patch.object(
+            restore_instance_executor, "RELAY_CHUNK", _PIECE,
+        ):
+            self.assertIsNone(self._run(relay, ex))
+        self.assertEqual(relay.own.write_chunks.await_count, 2)
+        self.assertEqual(
+            bytes(relay.disk[ex._job_path("restore.zip")]), self._ARCHIVE,
+        )
+        self.assertIn("The transfer was cut (ConnectionLost)", self._log(ex))
 
     def test_a_digest_is_the_last_line_s_64_hexadecimal_digits(self):
         """What a server prints before ``sha256sum``'s line is not the
