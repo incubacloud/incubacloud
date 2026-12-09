@@ -39,10 +39,21 @@ export function scrollActiveTabIntoView(bar) {
  * the open one (``active`` class) and for the bars a render adds with one
  * already open (a page opened on a tab by ``?tab=``).
  *
+ * The bars already in the page when it starts are seen to as well, and
+ * again once the fonts are loaded: a page opened by its address is drawn
+ * before this starts, and a bar that fits with a fallback font may not
+ * with the real one.
+ *
  * @param {HTMLElement} [root=document.body] where to watch
  * @returns {function} stops watching
  */
 export function watchActiveTabs(root = document.body) {
+    let stopped = false;
+    const seeToAll = () => {
+        if (!stopped) root.querySelectorAll(".rl-tabs").forEach(scrollActiveTabIntoView);
+    };
+    seeToAll();
+    document.fonts?.ready.then(seeToAll);
     const observer = new MutationObserver((records) => {
         const bars = new Set();
         for (const record of records) {
@@ -66,5 +77,8 @@ export function watchActiveTabs(root = document.body) {
     observer.observe(root, {
         subtree: true, childList: true, attributes: true, attributeFilter: ["class"],
     });
-    return () => observer.disconnect();
+    return () => {
+        stopped = true;
+        observer.disconnect();
+    };
 }
