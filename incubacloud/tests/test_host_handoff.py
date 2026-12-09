@@ -52,6 +52,7 @@ from odoo.addons.incubacloud.models.abstract_executor import (
 from odoo.addons.incubacloud.models import restore_instance_executor
 from odoo.addons.incubacloud.models.registry import executor_registry
 from odoo.addons.incubacloud.models.restore_instance_executor import (
+    RELAY_RESUME_WAIT_S,
     RELAY_RESUMES,
     RestoreInstanceExecutor,
 )
@@ -509,7 +510,8 @@ class _Relay:
 
     The source (host A) holds the handoff, *data*; its link answers
     ``stat`` and ``sha256sum`` of it and yields it in pieces of
-    ``_PIECE`` from the offset asked for (``read_chunks``). The target
+    ``_PIECE`` from the offset asked for (``read_chunks``), followed by
+    ``grown``, what the file took on after it was measured. The target
     (host B) keeps what is written to it in ``disk``, by path, and
     answers ``stat``, ``sha256sum``, ``mv`` and ``rm`` from there: the
     job's own link (``own``) and every connection the relay opens to it
@@ -528,9 +530,14 @@ class _Relay:
         self.disk = {}
         self.events = []
         self.reads_closed = 0
+        self.grown = b""
+        # Set once a write hangs (``hang``).
+        self.hanging = None
         # Each a list of what a call of ``write_chunks`` does instead of
         # writing it all: ("cut", bytes) writes that many, then the link
-        # is lost; ("cancel", bytes) writes that many, then the job is
+        # is lost, or raises the exception given third; ("hang", bytes)
+        # writes that many, sets ``hanging`` and waits for ever;
+        # ("cancel", bytes) writes that many, then the job is
         # stopped; ("cancel-cut", bytes) writes that many, then the job is
         # stopped and the link's clean-up raises the cut in its place;
         # ("cut-of-a-stop", bytes) writes that many, then raises the cut
@@ -583,11 +590,13 @@ class _Relay:
 
             async def pieces():
                 """Yield the pieces; count the reads closed."""
+                held = self.data + self.grown
                 try:
-                    for start in range(offset, len(self.data), _PIECE):
-                        yield self.data[start:start + _PIECE]
+                    for start in range(offset, len(held), _PIECE):
+                        yield held[start:start + _PIECE]
                 finally:
                     self.reads_closed += 1
+                    self.events.append(("read-closed",))
 
             self.events.append(("read", offset))
             return pieces()
@@ -604,6 +613,9 @@ class _Relay:
                 if fault and position - offset + len(data) > fault[1]:
                     keep = fault[1] - (position - offset)
                     held[position:position + keep] = data[:keep]
+                    if fault[0] == "hang":
+                        self.hanging.set()
+                        await asyncio.Event().wait()
                     if fault[0] == "cancel":
                         raise asyncio.CancelledError()
                     if fault[0] == "cancel-cut":
@@ -617,6 +629,8 @@ class _Relay:
                         raise TimeoutError(
                             "timed out for the test",
                         ) from asyncio.CancelledError()
+                    if fault[2:]:
+                        raise fault[2]
                     raise asyncssh.ConnectionLost("cut for the test")
                 held[position:position + len(data)] = data
                 position += len(data)
@@ -657,6 +671,23 @@ class _Relay:
             if event[0] == "run" and event[1]
         ]
 
+    def reads_open_at_source_close(self):
+        """Return how many reads were open each time a connection to the
+        source closed: a read is closed before its connection, never
+        left to the garbage collector.
+
+        :rtype: list[int]
+        """
+        open_reads, counts = 0, []
+        for event in self.events:
+            if event[0] == "read":
+                open_reads += 1
+            elif event[0] == "read-closed":
+                open_reads -= 1
+            elif event == ("close", self.case.host_a.id):
+                counts.append(open_reads)
+        return counts
+
 
 class TestTheRelayBetweenServers(_HandoffBase):
     """A handoff on another host comes to this one through the panel's
@@ -668,16 +699,23 @@ class TestTheRelayBetweenServers(_HandoffBase):
     def _run(self, relay, ex):
         """Run *ex*'s preparation with *relay*'s hosts and no temporary file.
 
+        The waits between two tries are not waited: what they would have
+        been, in seconds, is left in ``self.waits``.
+
         :return: the exception it raised, or None
         """
         with relay.hosts(), patch.object(
             restore_instance_executor.tempfile, "mkstemp",
             side_effect=AssertionError("a temporary file of the panel"),
-        ):
+        ), patch.object(
+            restore_instance_executor.asyncio, "sleep", autospec=True,
+        ) as sleep:
             try:
                 asyncio.run(ex.before_execute(relay.own))
             except (Exception, asyncio.CancelledError) as exc:  # noqa: BLE001
                 return exc
+            finally:
+                self.waits = [call.args[0] for call in sleep.await_args_list]
         return None
 
     def _log(self, ex):
@@ -776,7 +814,13 @@ class TestTheRelayBetweenServers(_HandoffBase):
             self.host_a.id, self.host_b.id,
             self.host_a.id, self.host_b.id,
         ])
-        self.assertIn("The transfer was cut (ConnectionLost)", self._log(ex))
+        self.assertEqual(relay.reads_open_at_source_close(), [0, 0, 0])
+        self.assertIn(
+            "The transfer was cut (ConnectionLost); it goes on from where it"
+            f" stopped in {RELAY_RESUME_WAIT_S} s (1 of {RELAY_RESUMES})",
+            self._log(ex),
+        )
+        self.assertEqual(self.waits, [RELAY_RESUME_WAIT_S])
 
     def test_a_part_larger_than_the_archive_is_written_over(self):
         """Not this archive's: the next try starts from the beginning."""
@@ -831,14 +875,68 @@ class TestTheRelayBetweenServers(_HandoffBase):
         )
 
     def test_a_relay_cut_every_time_fails_after_its_resumes(self):
+        """Three tries in all, the plan's «three cuts, it fails», each
+        after a wait longer than the last."""
         _, ex = self._restore_pair(self.host_b)
         relay = _Relay(self, self._ARCHIVE)
-        relay.faults = [("cut", 3)] * (RELAY_RESUMES + 1)
+        relay.faults = [("cut", 3)] * 4
         exc = self._run(relay, ex)
         self.assertIsInstance(exc, asyncssh.ConnectionLost)
-        self.assertEqual(relay.own.write_chunks.await_count, RELAY_RESUMES + 1)
+        self.assertEqual(relay.own.write_chunks.await_count, 3)
+        self.assertEqual(
+            self.waits, [RELAY_RESUME_WAIT_S, 2 * RELAY_RESUME_WAIT_S],
+        )
         self.assertNotIn(ex._job_path("restore.zip"), relay.disk)
         self.assertEqual(relay.source_commands(), ["stat", "sha256sum"])
+
+    def test_a_lost_sftp_session_or_channel_is_a_cut(self):
+        """The SFTP session that lost its connection, and the one asked
+        for while its connection closed, are gone on from; a channel the
+        server refused is not."""
+        for error in (
+            asyncssh.SFTPConnectionLost("lost for the test"),
+            asyncssh.SFTPNoConnection("not open for the test"),
+            asyncssh.ChannelOpenError(
+                asyncssh.OPEN_CONNECT_FAILED, "SSH connection closed",
+            ),
+        ):
+            with self.subTest(error=type(error).__name__):
+                _, ex = self._restore_pair(self.host_b)
+                relay = _Relay(self, self._ARCHIVE)
+                relay.faults = [("cut", 2 * _PIECE + 2, error)]
+                with patch.object(
+                    restore_instance_executor, "RELAY_CHUNK", _PIECE,
+                ):
+                    self.assertIsNone(self._run(relay, ex))
+                self.assertEqual(relay.own.write_chunks.await_count, 2)
+                self.assertEqual(
+                    bytes(relay.disk[ex._job_path("restore.zip")]),
+                    self._ARCHIVE,
+                )
+                self.assertIn(
+                    f"The transfer was cut ({type(error).__name__})",
+                    self._log(ex),
+                )
+        _, ex = self._restore_pair(self.host_b)
+        relay = _Relay(self, self._ARCHIVE)
+        refused = asyncssh.ChannelOpenError(
+            asyncssh.OPEN_ADMINISTRATIVELY_PROHIBITED, "refused for the test",
+        )
+        relay.faults = [("cut", 3, refused)]
+        self.assertIs(self._run(relay, ex), refused)
+        relay.own.write_chunks.assert_awaited_once()
+
+    def test_a_source_that_grew_since_it_was_measured_sends_what_was(self):
+        """Not past the size read before anything was sent: what the file
+        took on since does not reach this server's disk."""
+        _, ex = self._restore_pair(self.host_b)
+        relay = _Relay(self, self._ARCHIVE)
+        relay.grown = b"y" * (3 * _PIECE)
+        self.assertIsNone(self._run(relay, ex))
+        self.assertEqual(
+            bytes(relay.disk[ex._job_path("restore.zip")]), self._ARCHIVE,
+        )
+        self.assertEqual(relay.reads_closed, 1)
 
     def test_a_refusal_of_the_server_is_not_tried_again(self):
         _, ex = self._restore_pair(self.host_b)
@@ -984,6 +1082,55 @@ class TestTheRelayBetweenServers(_HandoffBase):
         self.assertEqual(relay_events[-2:], [
             ("close", self.host_b.id), ("close", self.host_a.id),
         ])
+        self.assertEqual(relay.reads_open_at_source_close(), [0, 0])
+        self.assertEqual(relay.source_commands(), ["stat", "sha256sum"])
+
+    def test_a_stop_reaches_a_write_that_hangs(self):
+        """A person stops the job while a write to this server hangs. The
+        job's run cancels its attempt's task (``run``), and that reaches
+        the write: the read and both connections of the relay close, the
+        read before its connection, nothing is tried again, and the
+        restore's steps, its «Restore database» among them, never start."""
+        _, ex = self._restore_pair(self.host_b)
+        ex = RestoreInstanceExecutor(ex.job, ex.job.host_id)
+        relay = _Relay(self, self._ARCHIVE)
+        relay.faults = [("hang", _PIECE + 1)]
+
+        async def stopped_while_it_hangs():
+            """Start the attempt, and stop it once its write hangs.
+
+            :return: the attempt's task, done
+            """
+            relay.hanging = asyncio.Event()
+            attempt = asyncio.ensure_future(ex._async_entry())
+            await asyncio.wait_for(relay.hanging.wait(), 10)
+            attempt.cancel()
+            await asyncio.wait({attempt}, timeout=10)
+            return attempt
+
+        with relay.hosts(), patch.object(
+            RestoreInstanceExecutor, "_close_stale_checkpoint", autospec=True,
+        ), patch.object(
+            RestoreInstanceExecutor, "_run_steps", autospec=True,
+        ) as steps:
+            attempt = asyncio.run(stopped_while_it_hangs())
+        self.assertTrue(attempt.cancelled())
+        steps.assert_not_called()
+        relay.own.write_chunks.assert_awaited_once()
+        self.assertEqual(relay.reads_closed, 1)
+        self.assertEqual(relay.reads_open_at_source_close(), [0, 0])
+        a, b = self.host_a.id, self.host_b.id
+        self.assertEqual(
+            [e for e in relay.events if e[0] in ("open", "close")],
+            [
+                ("open", b),  # the job's own
+                ("open", a), ("close", a),  # the archive measured
+                ("open", a), ("open", b), ("close", b), ("close", a),
+                ("close", b),
+            ],
+        )
+        self.assertNotIn(ex._job_path("restore.zip"), relay.disk)
+        self.assertNotIn("The transfer was cut", self._log(ex))
         self.assertEqual(relay.source_commands(), ["stat", "sha256sum"])
 
 

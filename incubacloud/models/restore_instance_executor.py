@@ -129,16 +129,24 @@ _APART = {"stop_on_failure": True, "detached": True}
 #: How many times a relay between two servers that was cut goes on from
 #: where it stopped before the restore fails (8-dec-2026): each time both
 #: connections are opened again, and the piece being written when it was
-#: cut is written again.
-RELAY_RESUMES = 3
+#: cut is written again. Three tries in all, as the plan has it: the third
+#: cut fails the restore (9-dec-2026, Fable: 3 gave four).
+RELAY_RESUMES = 2
+
+#: How long the relay waits before it goes on after a cut, in seconds,
+#: times the resumes so far: 5 s, then 10 s (9-dec-2026, Fable: a server
+#: that refused the connection, its ``sshd`` restarting, had every resume
+#: spent within milliseconds).
+RELAY_RESUME_WAIT_S = 5
 
 
 def _relay_cut(exc):
     """Whether *exc* cut a relay between two servers, worth going on from.
 
-    A connection lost or refused, or an SFTP session that lost its
-    connection; never a server's refusal of a file, which a second try
-    would meet again.
+    A connection lost, refused or timed out, an SFTP session asked for
+    while its connection closed (``is_transient_connection_error``), or
+    an SFTP session that lost its connection; never a server's refusal of
+    a file, which a second try would meet again.
 
     :param Exception exc: what the relay raised
     :rtype: bool
@@ -913,7 +921,8 @@ class RestoreInstanceExecutor(
         disk here (``_check_room``).
 
         It lands as ``<archive>.part``. A cut goes on from where it
-        stopped, up to ``RELAY_RESUMES`` times, both connections opened
+        stopped, up to ``RELAY_RESUMES`` times, each after a wait longer
+        than the last (``RELAY_RESUME_WAIT_S``), both connections opened
         again. The SHA-256 of what arrived, and its size, must be those
         read on the source's server before it was sent; only then is it
         renamed to the archive. Otherwise the part is removed and the
@@ -963,11 +972,13 @@ class RestoreInstanceExecutor(
                     raise asyncio.CancelledError() from exc
                 if resumed == RELAY_RESUMES or not _relay_cut(exc):
                     raise
+                wait = RELAY_RESUME_WAIT_S * (resumed + 1)
                 self._sys(
                     f"The transfer was cut ({type(exc).__name__}); it goes on"
-                    f" from where it stopped ({resumed + 1} of"
+                    f" from where it stopped in {wait} s ({resumed + 1} of"
                     f" {RELAY_RESUMES})…"
                 )
+            await asyncio.sleep(wait)
         quoted_part = shlex.quote(part)
         arrived = await transport.run(f"stat -c %s -- {quoted_part}")
         arrived_size = (
@@ -1041,6 +1052,11 @@ class RestoreInstanceExecutor(
     async def _relay_progress(self, chunks, offset, size):
         """Yield *chunks* as they come, saying every tenth of *size*.
 
+        Never past *size*: what the source's file took on after it was
+        measured is not sent, so a file that grows cannot fill this
+        server's disk past the room checked for it (9-dec-2026, Codex).
+        Its SHA-256 then says whether what was sent is the archive.
+
         :param chunks: the pieces read on the source's server
         :param int offset: the bytes already on this server
         :param int size: the archive's whole size
@@ -1048,6 +1064,9 @@ class RestoreInstanceExecutor(
         done = offset
         said = done * 10 // size if size else 10
         async for data in chunks:
+            data = data[:size - done]
+            if not data:
+                return
             done += len(data)
             yield data
             tenth = done * 10 // size if size else 10
