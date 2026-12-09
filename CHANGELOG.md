@@ -46,11 +46,13 @@ copy first, then failed saying only "'Create backup' exited with status 1".
   panel's own addresses of a file, `/web/content` and `/web/image`, run it
   too for the files of a backup or an export (`ir.binary` inherited): the
   file of a job that failed after storing it, or is no longer finished,
-  is not found there any more. Nor is it read through the ORM
-  (`ir.attachment._check_access` inherited, the superuser aside): not by
-  RPC, nor zipped by Mail's `/mail/attachment/zip`, nor copied into
-  another attachment. The jobs list and a staging's backups list offer
-  its download only once its job is done.
+  is not found there any more. `ir.attachment._check_access` is
+  inherited (the superuser aside) so that `read`, `web_search_read`,
+  `copy` and Mail's `/mail/attachment/zip` refuse it too. A
+  `search_read` filtered on `res_model` still returns its `datas`, as
+  Odoo checks such a search through the job's rules: no more than a
+  Developer who reads the job could already ask for. The jobs list and a
+  staging's backups list offer its download only once its job is done.
 
 ### Fixed
 
