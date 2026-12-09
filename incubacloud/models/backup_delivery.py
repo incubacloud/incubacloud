@@ -21,6 +21,7 @@ part B):
 as the server measured it (:func:`resolve_delivery`).
 """
 import contextlib
+import errno
 import hashlib
 import os
 import shlex
@@ -33,7 +34,7 @@ from typing import NamedTuple
 from odoo import fields
 from odoo.exceptions import AccessError, MissingError
 
-from ..restore_space import RESERVE_BYTES, in_gib, parse_free
+from ..restore_space import GIB, RESERVE_BYTES, in_gib, parse_free
 
 #: The values of the setting, in the order the page offers them.
 DELIVERY = ("auto", "panel", "server")
@@ -44,10 +45,20 @@ DELIVERY = ("auto", "panel", "server")
 #: 9-dec-2026; it is now refused before anything is fetched.
 ATTACHMENT_MAX_BYTES = 2 ** 31 - 1
 
-#: What the panel's filestore disk keeps free after a backup lands there:
-#: the reserve the servers keep (``restore_space.RESERVE_BYTES``, 5 GiB),
-#: for the same reason, the rest of what the disk holds (9-dec-2026).
+#: The most the panel's filestore disk keeps free after a backup lands
+#: there: the reserve the servers keep (``restore_space.RESERVE_BYTES``,
+#: 5 GiB), for the same reason, the rest of what the disk holds
+#: (9-dec-2026). A small disk keeps :data:`PANEL_DISK_RESERVE_PCT` of its
+#: size instead (:func:`panel_disk_reserve`).
 PANEL_DISK_RESERVE = RESERVE_BYTES
+
+#: The share of its size, in percent, a disk smaller than 25 GiB keeps
+#: free instead of :data:`PANEL_DISK_RESERVE` (9-dec-2026). With 5 GiB
+#: fixed, Odoo.sh's disk of 11 GB with 6.5 free took backups of 1.5 GiB at
+#: most, and below 5 GiB free refused every download, export and nightly
+#: copy of the free servers; a fifth of it, 2.2 GB, still leaves the
+#: database and the rest of the filestore room to grow.
+PANEL_DISK_RESERVE_PCT = 20
 
 #: How long a backup fetched for download stays: the attachment's age the
 #: hourly cleanup removes it at (``cron_cleanup_backup_attachments``), as
@@ -66,6 +77,36 @@ SERVER_MODE_READY = False
 #: the downloads of a backup and the copy of an instance outside
 #: production.
 BACKUP_FILE_JOBS = ("backup_download", "backup_download_neutralized", "backup_create")
+
+#: The job types whose files ``/web/content`` hands out only through
+#: :func:`authorized_backup_file` (``ir_binary.py``): the backups and the
+#: export of an instance, as the agents' link (9-dec-2026).
+JOB_FILE_JOBS = (*BACKUP_FILE_JOBS, "export_instance")
+
+
+def panel_disk_reserve(total):
+    """Return what a filestore disk of *total* bytes keeps free.
+
+    :data:`PANEL_DISK_RESERVE`, or :data:`PANEL_DISK_RESERVE_PCT` of the
+    disk when that is less.
+
+    :param int total: the disk's size
+    :rtype: int
+    """
+    return min(PANEL_DISK_RESERVE, int(total) * PANEL_DISK_RESERVE_PCT // 100)
+
+
+def size_text(size):
+    """Return *size* as the messages say it: in GiB from 1 GiB, in MiB below.
+
+    ``in_gib`` alone says 0.0 GiB of an export of a few MiB.
+
+    :param int size: bytes
+    :rtype: str
+    """
+    if size >= GIB:
+        return in_gib(size)
+    return f"{size / 1024 ** 2:.1f} MiB"
 
 
 class DeliveryRefused(Exception):
@@ -109,6 +150,19 @@ class Plan(NamedTuple):
     refused: dict
 
 
+def offered_deliveries():
+    """Return the values of the setting this version offers.
+
+    The three of :data:`DELIVERY` once the instance's server serves
+    backups (:data:`SERVER_MODE_READY`); until then, not ``server``.
+
+    :rtype: tuple
+    """
+    if SERVER_MODE_READY:
+        return DELIVERY
+    return tuple(value for value in DELIVERY if value != "server")
+
+
 def on_odoo_sh():
     """Return whether this panel runs on Odoo.sh.
 
@@ -137,8 +191,8 @@ def attachment_refusal(env, size):
     :param int size: the archive's size
     :rtype: str | None
     """
-    if env["ir.attachment"]._storage() == "db":
-        return env._("it keeps its files in the database")
+    if env["ir.attachment"]._storage() != "file":
+        return env._("it does not keep its files on its own disk")
     if size > ATTACHMENT_MAX_BYTES:
         return env._("it is 2 GiB or larger")
     return None
@@ -148,28 +202,23 @@ def room_refusal(env, size):
     """Return why the filestore's disk cannot take *size* bytes more, or None.
 
     Its free bytes less what the parts other jobs are writing still need
-    (``ir.attachment._ic_reserved_bytes``) must hold the archive and
-    :data:`PANEL_DISK_RESERVE`. That narrows the race between two
-    downloads, without closing it: two that measure at the same instant
-    count the same bytes, and the one left without room then fails
-    cleanly, its part removed.
+    (``ir.attachment._ic_reserved_bytes``) must hold the archive and what
+    the disk keeps free (:func:`panel_disk_reserve`). A fetch measures it
+    again under the lock of the admissions
+    (``BackupDeliveryMixin._fetched_part``), so two downloads never count
+    the same bytes.
 
     :param env: an environment
     :param int size: the archive's size
     :rtype: str | None
     """
     attachments = env["ir.attachment"]
-    free = shutil.disk_usage(attachments._ic_parts_dir()).free
-    free -= attachments._ic_reserved_bytes()
-    if free >= size + PANEL_DISK_RESERVE:
+    usage = shutil.disk_usage(attachments._ic_parts_dir())
+    free = usage.free - attachments._ic_reserved_bytes()
+    reserve = panel_disk_reserve(usage.total)
+    if free >= size + reserve:
         return None
-    return env._(
-        "its disk has %(free)s free and the backup needs %(size)s with "
-        "%(reserve)s kept free",
-        free=in_gib(max(free, 0)),
-        size=in_gib(size),
-        reserve=in_gib(PANEL_DISK_RESERVE),
-    )
+    return attachments._ic_no_room(max(free, 0), size, reserve)
 
 
 def panel_refusal(env, size):
@@ -297,6 +346,30 @@ def authorized_backup_file(
     return attachment
 
 
+async def _no_more_than(chunks, size, archive):
+    """Yield *chunks* to their end, failing on a byte past *size*.
+
+    An archive that grew after it was measured would otherwise be cut at
+    *size* (``_relay_progress`` sends no more), its SHA-1 that of a
+    prefix, and the archive on the server removed as if it had arrived.
+    Read to the end, a growth shows before the part is handed over.
+
+    :param chunks: the pieces read on the server, to the end of the file
+    :param int size: the archive's size, measured on the server
+    :param str archive: its path there, for the error
+    :raise RuntimeError: when more than *size* bytes come
+    """
+    received = 0
+    async for data in chunks:
+        received += len(data)
+        if received > size:
+            raise RuntimeError(
+                f"{archive} grew while it was fetched: more than the {size}"
+                " bytes measured. Nothing was kept."
+            )
+        yield data
+
+
 class BackupDeliveryMixin:
     """How the download jobs deliver the archive they made.
 
@@ -315,14 +388,14 @@ class BackupDeliveryMixin:
 
         Read by ``_outcome_needs_room``: only then does an attempt that
         ran long leave the closing hooks to a fresh one. Not with
-        ``server`` set, nor where the panel keeps its files in the
-        database, nor with ``auto`` on Odoo.sh once the instance's server
+        ``server`` set, nor where the panel does not keep its files on
+        its own disk, nor with ``auto`` on Odoo.sh once the instance's server
         serves backups.
 
         :rtype: bool
         """
         choice = delivery_choice(self.env)
-        if choice == "server" or self.env["ir.attachment"]._storage() == "db":
+        if choice == "server" or self.env["ir.attachment"]._storage() != "file":
             return False
         return not (choice == "auto" and on_odoo_sh() and SERVER_MODE_READY)
 
@@ -448,8 +521,10 @@ class BackupDeliveryMixin:
         Refused, before anything is fetched, when the attachment cannot
         hold it or the filestore's disk has no room (:func:`panel_refusal`).
         Fetched into a part of the filestore (:meth:`_fetched_part`), the
-        part becomes the attachment's file on a durable cursor; only once
-        that is committed is the archive removed from the server.
+        part becomes the attachment's file on a durable cursor, in the
+        transaction that writes the rows that record it
+        (:meth:`_delivery_rows`); only once that is committed is the
+        archive removed from the server.
 
         :param transport: the job's open transport
         :param str archive: the archive on the job's server
@@ -473,20 +548,42 @@ class BackupDeliveryMixin:
                         "res_id": self.job.id,
                     },
                 ).id
+                for model, vals in self._delivery_rows(attachment_id, size):
+                    env[model].create(vals)
         await transport.run(f"rm -f {shlex.quote(archive)}")
         return attachment_id
+
+    def _delivery_rows(self, attachment_id, size):
+        """Return the rows that record a backup delivered, with its attachment.
+
+        None by default. The copy of a staging records its backup row
+        here: it is written in the attachment's transaction, so both are
+        committed together, before the archive leaves the server. The
+        instance's server's way, when it lands, writes them the same way.
+
+        :param int attachment_id: the attachment
+        :param int size: the archive's size, measured on the server
+        :return: ``(model, values)`` pairs, to create in that order
+        :rtype: list
+        """
+        return []
 
     @contextlib.asynccontextmanager
     async def _fetched_part(self, transport, archive, size, progress=True):
         """Fetch *archive* into a part of the filestore's disk.
 
-        Refused, before the part exists, without room for it
-        (:func:`room_refusal`). Its pieces go to the part and to a SHA-1
-        as they come (``_relay_progress``, which sends no more than *size*
-        and, with *progress*, says every tenth): the panel holds one piece
-        at a time. A transfer that comes short fails. The part is removed
-        when the block ends, however it ends, a full disk included; the
-        archive on the server is left as it is.
+        Admitted one at a time (``ir.attachment._ic_admission``): the
+        parts this job left in an attempt before are removed, the room is
+        measured (:func:`room_refusal`), and the part is created with its
+        blocks taken; without room it is refused before the part exists.
+        Its pieces go to the part and to a SHA-1 as they come, and with
+        *progress* the log says every tenth (``_relay_progress``): the
+        panel holds one piece at a time. A transfer that comes short
+        fails, and so does an archive that grew after it was measured
+        (:func:`_no_more_than`): it is read to its end, and one byte past
+        *size* fails it before the part is handed over. The part is
+        removed when the block ends, however it ends, a full disk
+        included; the archive on the server is left as it is.
 
         :param transport: the job's open transport
         :param str archive: the archive on the job's server
@@ -495,20 +592,36 @@ class BackupDeliveryMixin:
         :return: an asynchronous context manager yielding the part's path
             and its SHA-1, in hexadecimal
         :raise DeliveryRefused: without room on the filestore's disk
-        :raise RuntimeError: when fewer bytes than *size* came
+        :raise RuntimeError: when fewer or more bytes than *size* came
         """
-        why = room_refusal(self.env, size)
-        if why:
-            raise DeliveryRefused(why)
-        part = self.env["ir.attachment"]._ic_part_path(self.job.id, size)
+        attachments = self.env["ir.attachment"]
+        with attachments._ic_admission():
+            attachments._ic_drop_parts(self.job.id)
+            why = room_refusal(self.env, size)
+            if why:
+                raise DeliveryRefused(why)
+            try:
+                part = attachments._ic_part_path(self.job.id, size)
+            except OSError as exc:
+                if exc.errno != errno.ENOSPC:
+                    raise
+                # Another writer of the disk took the room since.
+                usage = shutil.disk_usage(attachments._ic_parts_dir())
+                raise DeliveryRefused(attachments._ic_no_room(
+                    usage.free, size, panel_disk_reserve(usage.total),
+                )) from None
         try:
             digest = hashlib.sha1()  # noqa: S324 — the filestore's own key
             written = 0
-            with open(part, "wb") as fp:
+            # ``r+b``: the part's blocks are taken already, and ``wb``
+            # would give them back.
+            with open(part, "r+b") as fp:
                 async with aclosing(
                     transport.read_chunks(archive),
                 ) as chunks, aclosing(
-                    self._relay_progress(chunks, 0, size, say=progress),
+                    _no_more_than(chunks, size, archive),
+                ) as exact, aclosing(
+                    self._relay_progress(exact, 0, size, say=progress),
                 ) as relayed:
                     async for data in relayed:
                         fp.write(data)

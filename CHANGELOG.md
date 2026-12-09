@@ -22,25 +22,31 @@ copy first, then failed saying only "'Create backup' exited with status 1".
   `cloud.settings.backup_download_delivery`: where a backup asked for
   download is kept. `auto` (the default) decides for each download with
   the archive's size, measured on the server once it is packaged: the
-  panel keeps it while it is under 2 GiB, its filestore's disk keeps 5 GiB
-  free after it besides what other downloads still need, and the panel is
-  not on Odoo.sh (`ODOO_STAGE` set); otherwise the instance's server
-  serves it, and when that cannot be set up the panel keeps it after all
-  if it fits, Odoo.sh included. `panel` and `server` are tried alone, and
-  a download that cannot go that way fails before anything moves, saying
-  why and to set the setting back to Automatic. The instance's server's
-  way is not in this release: it is refused as not offered yet, so `auto`
-  keeps on the panel every backup that fits and `server` set by hand
-  fails. Read and saved with the General section, and by
-  `update_settings` of the MCP; only the three values are accepted.
+  panel keeps it while it is under 2 GiB, its filestore's disk keeps free
+  after it 5 GiB, or a fifth of the disk when that is less, besides what
+  other downloads still need, and the panel is not on Odoo.sh
+  (`ODOO_STAGE` set); otherwise the instance's server serves it, and when
+  that cannot be set up the panel keeps it after all if it fits, Odoo.sh
+  included. `panel` and `server` are tried alone, and a download that
+  cannot go that way fails before anything moves, saying why and to set
+  the setting back to Automatic. The instance's server's way is not in
+  this release: the page offers only Automatic and Keep it on the panel,
+  the save refuses `server`, and `auto` keeps on the panel every backup
+  that fits. Read and saved with the General section, and by
+  `update_settings` of the MCP.
 - **One check before a backup's file leaves the panel.**
   `backup_delivery.authorized_backup_file` checks, as the user and before
   anything is read as the superuser, the user's panel role now (Developer
   or higher), the job, its instance, a finished job of a download type and
   the exact attachment of that job. The agents' single-use link
   (`/cloud/mcp/download/<token>`) runs it once the link is spent: a job no
-  longer finished or a file now hung off another job serves nothing.
-  `download_backup` says where the file comes from (`delivery`).
+  longer finished or a file now hung off another job serves nothing, and
+  the download is audited only once the file passed it.
+  `download_backup` says where the file comes from (`delivery`). The
+  panel's own addresses of a file, `/web/content` and `/web/image`, run it
+  too for the files of a backup or an export (`ir.binary` inherited): the
+  file of a job that failed after storing it, or is no longer finished,
+  is not found there any more.
 
 ### Fixed
 
@@ -61,14 +67,32 @@ copy first, then failed saying only "'Create backup' exited with status 1".
   refuses a collision otherwise; nothing is written over. `ir.attachment`
   is inherited for it; Odoo's files are not changed. An archive of 2 GiB
   or more, which an attachment cannot hold (`file_size` is an `int4`), is
-  refused before anything is fetched, as is one the disk has no room for.
-  A transfer cut or a full disk leaves no attachment and no part, and the
-  archive stays on the server; it is removed from there only once the
-  attachment is committed. A part unwritten for 6 hours is removed by the
-  hourly cleanup of backup attachments. A staging's copy records the size
-  measured on the server. The log says the fetch's progress every tenth,
+  refused before anything is fetched, as is one the disk has no room for,
+  or whose files are not kept on the panel's own disk. The fetches are
+  admitted one at a time (a lock in `incubacloud-parts/`): each removes
+  the parts its job left in an attempt before, measures the room and takes
+  its part's blocks on the disk at once where the filesystem can. The
+  archive is read to its end: one that grew after it was measured fails,
+  rather than a prefix kept as the backup. A transfer cut or a full disk
+  leaves no attachment and no part, and the archive stays on the server;
+  it is removed from there only once the attachment is committed, with a
+  staging's backup row in the same transaction. A part unwritten for 6
+  hours is removed by the hourly cleanup of backup attachments, which now
+  also runs the filestore's garbage collector when it deleted a file, so
+  an expired backup leaves the disk within the hour rather than at the
+  daily autovacuum. A staging's copy records the size measured on the
+  server. The log says the fetch's progress every tenth,
   as a relay between two servers does; "✓ Downloaded. Storing as
   attachment…" is gone, and the job's last line is translated.
+- **Odoo's own writer of the filestore never writes over a file.**
+  `ir.attachment._file_write` checked that a file was not there and then
+  opened it with `wb`: a file published in between, by a backup's part or
+  another worker writing the same bytes, was emptied and written again,
+  and a write cut then left a committed attachment truncated. Overridden:
+  the bytes go to a part in the filestore and are published with a hard
+  link, and a file already there is compared, as a backup's part is.
+  Where the filestore is not in use or the filesystem has no hard links,
+  Odoo's writer runs as it is.
 - **A restore from a download the panel does not hold says so.** A
   `restore_instance` in mode `from_job` whose download the instance's
   server serves fails before it sends anything, saying the panel holds no

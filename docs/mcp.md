@@ -384,7 +384,8 @@ A refusal spends the link too. A request carrying another
 user's session gets 404 and leaves the link as it was. `HEAD` answers 405
 without spending it (link previews send one). A file gone from the filestore
 answers 410. The file is served under a plain name, `no-store` and
-`no-referrer`, and the use is audited (`Agent: backup downloaded`). The answer
+`no-referrer`, and the use is audited (`Agent: backup downloaded`) once the
+file passed that check. The answer
 that gives the link says where the file comes from (`delivery`: `panel`). The
 panel's own `/web/content` link is never given: it needs the browser's
 cookie.

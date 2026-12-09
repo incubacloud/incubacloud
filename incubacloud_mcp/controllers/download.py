@@ -48,8 +48,9 @@ class McpDownloadLink(http.Controller):
         spending the link: link previews send one. Once spent, the file is
         checked as the link's user before anything is read with ``sudo``
         (``authorized_backup_file``: the role now, the job, its instance,
-        the exact attachment). A file gone from the filestore answers 410;
-        the file is saved under a plain name.
+        the exact attachment), and the download is audited only once that
+        check passed and the file is there. A file gone from the
+        filestore answers 410; the file is saved under a plain name.
 
         :param str token: the link's token (attacker-controlled)
         """
@@ -83,6 +84,7 @@ class McpDownloadLink(http.Controller):
                 "[mcp] the file of download link %s is gone", grant.id, exc_info=True
             )
             return request.make_response("", status=410)
+        grant._audit_download()
         stream.download_name = download_name(grant.attachment_id.name)
         response = stream.get_response(as_attachment=True)
         for name, value in _FILE_HEADERS.items():

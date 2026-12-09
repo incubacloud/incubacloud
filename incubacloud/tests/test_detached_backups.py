@@ -11,6 +11,7 @@ its throwaway database in the job's own directory, the one its checkpoint
 names, whoever closes it.
 """
 import asyncio
+import collections
 import contextlib
 import json
 import time
@@ -18,6 +19,7 @@ from unittest.mock import MagicMock, patch
 
 from odoo.tests.common import TransactionCase
 
+from ..models import backup_delivery
 from ..models.abstract_executor import JobCancelled
 from ..models.backup_create_executor import BackupCreateExecutor
 from ..models.backup_download_executor import BackupDownloadExecutor
@@ -29,6 +31,9 @@ from ..restore_space import RESERVE_BYTES
 
 #: A job directory pinned for the tests: it is random in a run.
 _JOB_DIR = "/tmp/.incubacloud-job-00112233aabbccdd"
+
+#: What ``shutil.disk_usage`` answers.
+_DiskUsage = collections.namedtuple("_DiskUsage", "total used free")
 
 
 class _BackupCase(TransactionCase):
@@ -259,6 +264,17 @@ class TestTheFreshAttemptFetchesWhatTheFirstMade(_BackupCase):
     nor ``get_commands``: what ``after_commands`` and ``on_success`` read
     comes from the job's payload, its instance and the checkpoint's
     directory, none of it set before the steps (no ``_carried``)."""
+
+    def setUp(self):
+        """Room on the filestore's disk, whatever the machine that runs
+        the test has left: the archive is fetched into a part there."""
+        super().setUp()
+        usage = patch.object(
+            backup_delivery.shutil, "disk_usage", autospec=True,
+            return_value=_DiskUsage(1000 * 2 ** 30, 0, 1000 * 2 ** 30),
+        )
+        usage.start()
+        self.addCleanup(usage.stop)
 
     def _resumed_at_the_fetch(self, cls, inst, payload):
         """An attempt of *cls* that resumed a job at its fetch.
