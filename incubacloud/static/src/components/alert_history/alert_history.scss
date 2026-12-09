@@ -20,8 +20,11 @@
 
 .ah-filters {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
+    gap: 8px 12px;
+    max-width: 100%;
+    min-width: 0;
 }
 
 .ah-filter-label {

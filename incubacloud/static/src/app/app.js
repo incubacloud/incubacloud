@@ -4,6 +4,7 @@ import { rpc } from "@web/core/network/rpc";
 import { _t } from "@web/core/l10n/translation";
 import { useService } from "@web/core/utils/hooks";
 import { useDebouncedBus } from "../utils/use_debounced_bus";
+import { watchActiveTabs } from "../utils/tab_scroll";
 import { createProjectStore } from "../store/project_store";
 import { ProjectDashboard } from "../components/project_dashboard/project_dashboard";
 import { ProjectDetail } from "../components/project_detail/project_detail";
@@ -44,7 +45,7 @@ export function registerRoute(name, parse, build) {
     _routeExtensions.push({ name, parse, build });
 }
 
-export function _parseRoute(pathname) {
+export function _parseRoute(pathname, search = window.location.search) {
     const path = pathname.startsWith(_BASE) ? pathname.slice(_BASE.length) : "/";
     const parts = path.split("/").filter(Boolean);
 
@@ -56,7 +57,11 @@ export function _parseRoute(pathname) {
             if (parts[1] === "new") return { route: "new_project", params: {} };
             const pid = parseInt(parts[1]);
             if (isNaN(pid)) return { route: "projects", params: {} };
-            if (parts[2] === "settings") return { route: "project_settings", params: { project_id: pid } };
+            if (parts[2] === "settings") {
+                // ?tab= opens one of its tabs (the first steps link to Archived).
+                const tab = new URLSearchParams(search).get("tab") || undefined;
+                return { route: "project_settings", params: { project_id: pid, ...(tab ? { tab } : {}) } };
+            }
             if (parts.length === 2) return { route: "project_detail", params: { project_id: pid } };
             if (parts[2] === "instances") {
                 if (parts.length === 3) return { route: "project_detail", params: { project_id: pid } };
@@ -127,7 +132,10 @@ export function _buildUrl(route, params = {}) {
         case "projects":          return `${_BASE}/projects`;
         case "new_project":        return `${_BASE}/projects/new`;
         case "project_detail":    return `${_BASE}/projects/${params.project_id}`;
-        case "project_settings":  return `${_BASE}/projects/${params.project_id}/settings`;
+        case "project_settings": {
+            const qs = params.tab ? `?tab=${encodeURIComponent(params.tab)}` : "";
+            return `${_BASE}/projects/${params.project_id}/settings${qs}`;
+        }
 
         case "create_instance": {
             const qs = params.environment ? `?env=${params.environment}` : "";
@@ -409,6 +417,7 @@ export class Chrome extends Component {
             this.props.disableLoader();
             window.addEventListener("popstate", this._onPopState);
             window.addEventListener("keydown", this._onGlobalKeydown);
+            this._stopWatchingTabs = watchActiveTabs();
             this._pollAlertCount();
             this._busService.subscribe("cloud_overview", this._onOverviewUpdate);
             this._busService.subscribe("cloud_jobs", this._onJobEvent);
@@ -418,6 +427,7 @@ export class Chrome extends Component {
         onWillUnmount(() => {
             window.removeEventListener("popstate", this._onPopState);
             window.removeEventListener("keydown", this._onGlobalKeydown);
+            this._stopWatchingTabs?.();
             this._busService.unsubscribe("cloud_overview", this._onOverviewUpdate);
             this._busService.unsubscribe("cloud_jobs", this._onJobEvent);
         });

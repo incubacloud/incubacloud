@@ -209,6 +209,14 @@
     .ic-host-detail .ic-host-placement.ic-form-grid { padding-inline: 16px; }
 }
 
+// On a phone the page's paddings stack (.ic-main 12 px, this 24, .rl-page 30
+// of the 390 of the screen) and left 258 px for a form and its tabs. The
+// desktop keeps its own.
+@media (max-width: 768px) {
+    .ic-host-detail { padding-inline: 4px; }
+    .ic-host-detail .rl-page { padding-inline: 8px; }
+}
+
 // A checkbox and the words beside it.
 .ic-host-check {
     display: flex;
