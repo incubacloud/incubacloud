@@ -696,12 +696,14 @@ class TestTheRelayBetweenServers(_HandoffBase):
 
     _ARCHIVE = b"PK" + bytes(range(1, 31))
 
-    def _run(self, relay, ex):
+    def _run(self, relay, ex, sleep_effect=None):
         """Run *ex*'s preparation with *relay*'s hosts and no temporary file.
 
         The waits between two tries are not waited: what they would have
         been, in seconds, is left in ``self.waits``.
 
+        :param sleep_effect: what a wait does instead, as a mock's
+            ``side_effect``; nothing when None
         :return: the exception it raised, or None
         """
         with relay.hosts(), patch.object(
@@ -709,6 +711,7 @@ class TestTheRelayBetweenServers(_HandoffBase):
             side_effect=AssertionError("a temporary file of the panel"),
         ), patch.object(
             restore_instance_executor.asyncio, "sleep", autospec=True,
+            side_effect=sleep_effect,
         ) as sleep:
             try:
                 asyncio.run(ex.before_execute(relay.own))
@@ -821,6 +824,12 @@ class TestTheRelayBetweenServers(_HandoffBase):
             self._log(ex),
         )
         self.assertEqual(self.waits, [RELAY_RESUME_WAIT_S])
+        # The job's own connection to this server is asked before the
+        # resume.
+        self.assertEqual(
+            [e for e in relay.events if e[0] == "write" or e[2:] == ("true",)],
+            [("write", 0), ("run", False, "true"), ("write", 2 * _PIECE)],
+        )
 
     def test_a_part_larger_than_the_archive_is_written_over(self):
         """Not this archive's: the next try starts from the beginning."""
@@ -888,6 +897,68 @@ class TestTheRelayBetweenServers(_HandoffBase):
         )
         self.assertNotIn(ex._job_path("restore.zip"), relay.disk)
         self.assertEqual(relay.source_commands(), ["stat", "sha256sum"])
+
+    def test_a_stop_during_the_wait_after_a_cut_tries_nothing_more(self):
+        """A person stops the job while it waits to go on after a cut: no
+        connection is opened again and nothing more is written."""
+        _, ex = self._restore_pair(self.host_b)
+        relay = _Relay(self, self._ARCHIVE)
+        relay.faults = [("cut", 3)]
+        exc = self._run(relay, ex, sleep_effect=asyncio.CancelledError)
+        self.assertIsInstance(exc, asyncio.CancelledError)
+        relay.own.write_chunks.assert_awaited_once()
+        self.assertEqual(
+            [e[1] for e in relay.events if e[0] == "open"],
+            [self.host_a.id, self.host_a.id, self.host_b.id],
+        )
+        self.assertEqual(self.waits, [RELAY_RESUME_WAIT_S])
+        self.assertNotIn(("run", False, "true"), relay.events)
+
+    def test_a_server_lost_before_a_resume_fails_there(self):
+        """Before each resume the job's own connection to this server,
+        which checks and renames what arrives, is asked, in a few seconds
+        at most: lost, failing or silent, the restore fails there saying
+        so, and nothing is sent again."""
+        for case in ("raises", "fails", "hangs"):
+            with self.subTest(case=case):
+                _, ex = self._restore_pair(self.host_b)
+                relay = _Relay(self, self._ARCHIVE)
+                relay.faults = [("cut", 3)]
+                answer = relay.own.run.side_effect
+
+                async def lost(command, *args, **kwargs):
+                    """Answer ``true`` as a lost connection would, as the
+                    case says; the rest from the target's files."""
+                    if command != "true":
+                        return answer(command, *args, **kwargs)
+                    if case == "raises":
+                        raise asyncssh.ConnectionLost("lost for the test")
+                    if case == "hangs":
+                        await asyncio.Event().wait()
+                    return CommandResult("", 255)
+
+                relay.own.run.side_effect = lost
+                with patch.object(
+                    restore_instance_executor, "RELAY_PROBE_S", 0.05,
+                ):
+                    exc = self._run(relay, ex)
+                self.assertIsInstance(exc, RuntimeError)
+                self.assertIn(
+                    f"The connection to {self.host_b.name} was lost",
+                    str(exc),
+                )
+                self.assertIn(
+                    f"The backup stays on {self.host_a.name}", str(exc),
+                )
+                relay.own.write_chunks.assert_awaited_once()
+                self.assertEqual(
+                    [e[1] for e in relay.events if e[0] == "open"],
+                    [self.host_a.id, self.host_a.id, self.host_b.id],
+                )
+                self.assertEqual(self.waits, [RELAY_RESUME_WAIT_S])
+                self.assertEqual(
+                    relay.source_commands(), ["stat", "sha256sum"],
+                )
 
     def test_a_lost_sftp_session_or_channel_is_a_cut(self):
         """The SFTP session that lost its connection, and the one asked

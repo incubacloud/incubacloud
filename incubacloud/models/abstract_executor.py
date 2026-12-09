@@ -165,12 +165,13 @@ def is_transient_connection_error(exc):
         socket connect fails (the ``Connect call failed`` case).
       * ``asyncio.TimeoutError``, which ``asyncio.wait_for`` raises and
         which is the builtin ``TimeoutError`` from Python 3.11 on only: on
-        3.10 a connection that timed out was not transient (9-dec-2026,
-        Codex).
-      * ``asyncssh.ChannelOpenError`` with ``OPEN_CONNECT_FAILED``: what
-        asyncssh raises for a session or an SFTP client asked for while
-        its connection closes (``SSH connection closed``, 9-dec-2026,
-        Fable). A server's refusal to open one has another code.
+        3.10 a connection that timed out was not transient (9-dec-2026).
+      * ``asyncssh.ChannelOpenError`` with ``OPEN_CONNECT_FAILED`` and the
+        reason ``SSH connection closed``: what asyncssh raises for a
+        session or an SFTP client asked for while its connection closes
+        (9-dec-2026). The code alone does not say it: OpenSSH refuses a
+        session past its ``MaxSessions`` with that same code ("open
+        failed"), and a second try would meet that refusal again.
       * any ``OSError`` whose errno is a known transient connection errno.
     """
     if isinstance(exc, asyncssh.ConnectionLost):
@@ -180,7 +181,10 @@ def is_transient_connection_error(exc):
     )):
         return True
     if isinstance(exc, asyncssh.ChannelOpenError):
-        return exc.code == asyncssh.OPEN_CONNECT_FAILED
+        return (
+            exc.code == asyncssh.OPEN_CONNECT_FAILED
+            and exc.reason == "SSH connection closed"
+        )
     if isinstance(exc, OSError) and exc.errno in _TRANSIENT_ERRNOS:
         return True
     return False

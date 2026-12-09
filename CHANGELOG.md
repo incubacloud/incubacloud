@@ -102,12 +102,15 @@ copy first, then failed saying only "'Create backup' exited with status 1".
   source, is checked against the free disk here, and no more than that
   size is sent should the file grow meanwhile. It lands as a `.part` that
   a cut connection resumes twice at most, after 5 s and then 10 s, so the
-  third cut fails the restore, and is renamed only when its SHA-256 and
-  size, read on this server, are the source's; otherwise the part is
-  removed and the restore fails, the archive still on the source's server
-  for a retry. The log says how far it went every tenth, and the SHA-256
-  compared. A restore cancelled while a connection hangs stops there, even
-  when closing that connection reports a cut: it is not resumed.
+  third cut fails the restore, and only once the job's own connection to
+  this server still runs `true` within 10 s; lost, the restore fails
+  there saying so, before the archive is sent again for nothing. The part
+  is renamed only when its SHA-256 and size, read on this server, are the
+  source's; otherwise it is removed and the restore fails, the archive
+  still on the source's server for a retry. The log says how far it went
+  every tenth, and the SHA-256 compared. A restore cancelled while a
+  connection hangs stops there, even when closing that connection reports
+  a cut: it is not resumed.
 - **A session asked for as its connection closes is a lost connection.**
   asyncssh raises `ChannelOpenError` with `OPEN_CONNECT_FAILED` ("SSH
   connection closed") for a command or an SFTP session asked for while
@@ -115,8 +118,10 @@ copy first, then failed saying only "'Create backup' exited with status 1".
   `asyncio.TimeoutError` that is not the builtin `TimeoutError`. Neither
   was taken for a lost connection (`is_transient_connection_error`): a
   relay between two servers failed instead of going on, and a job that
-  retries or parks when its server is out of reach failed. A channel the
-  server refuses still fails the job.
+  retries or parks when its server is out of reach failed. The code
+  alone is not read as a lost connection: OpenSSH refuses a session past
+  its `MaxSessions` with that same code ("open failed"), and a channel
+  the server refuses still fails the job.
 - **A job's log keeps its end past the cap.** Once a job has written its
   20 000 lines, the executor's own lines, among them the `✗` that says why
   the job failed, are still written as they come, up to 200 more
