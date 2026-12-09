@@ -189,6 +189,43 @@ class TestCloudRateLimitHitInARequest(TransactionCase):
         self.assertFalse(self._request_hit_after_rival(cap=2))
         self.assertEqual(self._stored_count(), 3)
 
+    def _request_run_again(self, hits_again):
+        """Hit after a rival, roll back as Odoo does to run the request again, hit again.
+
+        The request's transaction loses a race to the rival, so its hit is
+        counted on a cursor of its own; then it rolls back, as
+        ``odoo.service.model.retrying`` does on a serialization failure of
+        a later statement, and the run again hits *hits_again* times and
+        commits.
+
+        :param int hits_again: the hits of the run again
+        :return: whether each hit, of the first run then of the run again,
+            was within a cap of 2
+        :rtype: list
+        """
+        with self.env.registry.cursor() as cr:
+            env = api.Environment(cr, self.env.uid, {'force_rate_limit': True})
+            limit = env['cloud.rate.limit'].sudo()
+            cr.execute('SELECT 1')
+            self._committed_hit()
+            allowed = [limit.hit(self._BUCKET, max_per_window=2)]
+            cr.rollback()
+            allowed += [
+                limit.hit(self._BUCKET, max_per_window=2)
+                for _hit in range(hits_again)
+            ]
+            cr.commit()
+        return allowed
+
+    def test_a_request_run_again_does_not_count_its_hit_twice(self):
+        """The run again counted once more the hit counted apart (9-dec-2026)."""
+        self.assertEqual(self._request_run_again(1), [True, True])
+        self.assertEqual(self._stored_count(), 2)
+
+    def test_another_hit_of_the_run_again_is_counted(self):
+        self.assertEqual(self._request_run_again(2), [True, True, False])
+        self.assertEqual(self._stored_count(), 3)
+
 
 class TestCloudRateLimitGc(TransactionCase):
     """``_gc`` removes buckets whose window has fully aged out."""

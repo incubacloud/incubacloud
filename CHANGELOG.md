@@ -126,6 +126,13 @@ copy first, then failed saying only "'Create backup' exited with status 1".
   closed by a user, and only the menu's count of active alerts is read
   again. A dismissal the server refuses or a call that fails puts it back
   where it was, with the error toast as before.
+- **A rate-limit hit is not counted twice when Odoo runs a request
+  again.** A hit that lost its race was counted on a cursor of its own,
+  committed at once (`count_hit`); a serialization failure of a later
+  statement made Odoo roll the request back and run it again, and the run
+  again counted the same hit once more. The rollback now keeps that hit's
+  count on the request's cursor, and the same hit of the next run takes it
+  without counting again; another hit of the run is counted as before.
 
 ## [1.0.248] — unreleased
 
