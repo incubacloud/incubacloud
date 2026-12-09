@@ -25,6 +25,25 @@ describe("ProjectDetail — class structure", () => {
         expect(ProjectDetail.props.embedded.optional).toBe(true);
     });
 
+    test("props defines tab as an optional String", () => {
+        expect(ProjectDetail.props.tab.type).toBe(String);
+        expect(ProjectDetail.props.tab.optional).toBe(true);
+    });
+
+    test("?tab= opens Archived only while something is archived", () => {
+        const page = Object.create(ProjectDetail.prototype);
+        page.state = { tab: "general", archived: [], pipFocusName: null };
+        page._openLinkedTab("archived");
+        expect(page.state.tab).toBe("general");
+        page.state.archived = [{ id: 1 }];
+        page._openLinkedTab("archived");
+        expect(page.state.tab).toBe("archived");
+        page._openLinkedTab("nonsense");
+        expect(page.state.tab).toBe("archived");
+        page._openLinkedTab(undefined);
+        expect(page.state.tab).toBe("archived");
+    });
+
     test("components includes TagSelector and RepoEditor", () => {
         expect("TagSelector" in ProjectDetail.components).toBe(true);
         expect("RepoEditor" in ProjectDetail.components).toBe(true);

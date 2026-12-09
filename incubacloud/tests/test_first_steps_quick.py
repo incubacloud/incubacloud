@@ -493,8 +493,14 @@ class TestQuickState(_QuickCase, TransactionCase):
         self.assertEqual(quick["notice"], message)
         self.assertEqual(quick["notice_actions"], [{
             "code": "open_project", "label": "Open the project",
-            "route": "project_detail", "params": {"project_id": project.id},
+            "route": "project_settings",
+            "params": {"project_id": project.id, "tab": "archived"},
         }])
+        self.assertEqual(
+            [action["code"] for action in self._deploy_step()["actions"]],
+            ["create_odoo"],
+            "the notice leads to the project: no second button to the same page",
+        )
         Instance = self.env["cloud.instance"].with_context(active_test=False)
         before = Instance.search_count([("environment", "=", "production")])
         with mute_logger("odoo.sql_db"), self.assertRaisesRegex(UserError, message):

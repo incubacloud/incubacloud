@@ -158,6 +158,8 @@ export class ProjectDetail extends Component {
         // ``{name}``: open the Dependencies tab with that package
         // selected (the pip conflict dialog's "Edit Manually").
         pipFocus:   { type: Object, optional: true },
+        // ``?tab=`` of the settings address: the tab it opens on.
+        tab:        { type: String, optional: true },
     };
     static template = "incubacloud.ProjectDetail";
     static components = { TagSelector, RepoEditor, IcConfirmDialog, IcModal, RlSelect, SaveBar, SettingsBlock };
@@ -416,6 +418,7 @@ export class ProjectDetail extends Component {
                 this.state.aptDeps = p.apt_dependencies || "";
                 this.state.members = p.member_ids || [];
                 this.state.archived = archived;
+                this._openLinkedTab(this.props.tab);
                 this._snapshotForm();
             }
         } catch (e) {
@@ -423,6 +426,20 @@ export class ProjectDetail extends Component {
         } finally {
             this.state.loading = false;
         }
+    }
+
+    /**
+     * Open the tab the address names (``?tab=``), when the page has it.
+     *
+     * Archived exists only while something is archived; a name the page
+     * does not know leaves the first tab.
+     *
+     * @param {string} [tab] the tab asked for
+     */
+    _openLinkedTab(tab) {
+        const known = ["general", "repos", "deps"].includes(tab)
+            || (tab === "archived" && this.state.archived.length > 0);
+        if (known) this.setTab(tab);
     }
 
     setTab(tab) {

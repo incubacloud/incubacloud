@@ -114,7 +114,8 @@
                                        pipFocus="state.params.pip_focus"/>
                     </t>
                     <t t-if="state.route === 'project_settings'">
-                        <ProjectDetail project_id="state.params.project_id" embedded="true"/>
+                        <ProjectDetail project_id="state.params.project_id" embedded="true"
+                                       tab="state.params.tab"/>
                     </t>
 <t t-if="state.route === 'hosts' and env.permissions?.can_manage_hosts">
                         <HostsDashboard/>
