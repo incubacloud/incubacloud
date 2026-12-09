@@ -31787,11 +31787,12 @@ msgstr ""
 #: code:addons/incubacloud/models/cloud_host.py:0
 msgid ""
 "The SSH key of the server '%(name)s' is being rotated: wait for Rotate SSH "
-"Key to end, or cancel it, before changing its key, login type or user."
+"Key to end, or cancel it, before changing its key, login type, user, port, "
+"address or host key."
 msgstr ""
 "La clave SSH del servidor '%(name)s' se está rotando: espere a que termine "
 "Rotar clave SSH, o cancélela, antes de cambiar su clave, su tipo de inicio "
-"de sesión o su usuario."
+"de sesión, su usuario, su puerto, su dirección o su clave de host."
 
 #. module: incubacloud
 #. odoo-python
@@ -31916,10 +31917,52 @@ msgstr ""
 msgid ""
 "The SSH login of the server '%(name)s' was changed by hand while a rotation "
 "of its key was half done: the rotation was given up, and its accounts may "
-"still list these keys, which the panel no longer holds: %(keys)s. Remove "
-"them from the server's authorized_keys by hand."
+"still list the key %(key)s, which the panel no longer holds. Remove it from "
+"the server's authorized_keys by hand."
 msgstr ""
 "El inicio de sesión SSH del servidor '%(name)s' se cambió a mano con una "
 "rotación de su clave a medias: la rotación se abandonó, y sus cuentas pueden"
-" seguir listando estas claves, que el panel ya no tiene: %(keys)s. Quítelas "
-"a mano del authorized_keys del servidor."
+" seguir listando la clave %(key)s, que el panel ya no tiene. Quítela a mano "
+"del authorized_keys del servidor."
+
+#. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_host__key_file_previous
+msgid "SSH Key Replaced"
+msgstr "Clave SSH sustituida"
+
+#. module: incubacloud
+#: model:ir.model.fields,help:incubacloud.field_cloud_host__key_file_previous
+msgid ""
+"The private key a rotation replaced, until it is removed from the server's "
+"accounts: the rotation checks that the server refuses it."
+msgstr ""
+"La clave privada que una rotación sustituyó, hasta que se quita de las "
+"cuentas del servidor: la rotación comprueba que el servidor la rechaza."
+
+#. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_host__key_switch_undated
+msgid "SSH Key Switch Not Dated Yet"
+msgstr "Cambio de clave SSH aún sin fechar"
+
+#. module: incubacloud
+#: model:ir.model.fields,help:incubacloud.field_cloud_host__key_switch_undated
+msgid ""
+"A rotation switched the SSH key and has not dated the switch since it "
+"committed; its next attempt does."
+msgstr ""
+"Una rotación cambió la clave SSH y no ha fechado el cambio desde que lo "
+"confirmó; lo fecha su siguiente intento."
+
+#. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_host__discarded_key_public
+msgid "SSH Key Being Discarded"
+msgstr "Clave SSH en descarte"
+
+#. module: incubacloud
+#: model:ir.model.fields,help:incubacloud.field_cloud_host__discarded_key_public
+msgid ""
+"The public half of a key a rotation installed and gave up, until it is "
+"removed from the server's accounts."
+msgstr ""
+"La mitad pública de una clave que una rotación instaló y abandonó, hasta que"
+" se quita de las cuentas del servidor."

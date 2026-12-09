@@ -336,7 +336,7 @@ STUB
 @test "as root, without setpriv an account's own file is left, and that is said" {
     own_account mallory "$PANEL incubacloud"
     mkdir "$TMP/only"
-    for tool in bash awk cat chmod chown cut grep mkdir mktemp mv realpath rm stat; do
+    for tool in bash awk cat chmod chown cut grep mkdir mktemp mv realpath rm stat tr; do
         ln -s "$(command -v "$tool")" "$TMP/only/$tool"
     done
     for stub in getent id sudo userdel; do ln -s "$TMP/bin/$stub" "$TMP/only/$stub"; done
@@ -353,4 +353,29 @@ STUB
     [ "$status" -eq 0 ]
     [ "$(cat "$TMP/home/mallory/.ssh/authorized_keys")" = "$PANEL incubacloud" ]
     [[ "$output" == *"$TMP/home/mallory/.ssh/authorized_keys is in a directory another account can change"* ]]
+}
+
+@test "a line that names the panel's key in a comment or an option, or under another type, is another key's and stays" {
+    body=$(echo "$PANEL" | cut -d' ' -f2)
+    keys root "$OWNER see $body" "command=\"echo $body\" $OWNER cmd" \
+        "ssh-rsa $body wrong type" "no-pty $PANEL incubacloud"
+    IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$TMP/home/root/.ssh/authorized_keys")" = "$(printf '%s\n' "$OWNER see $body" "command=\"echo $body\" $OWNER cmd" "ssh-rsa $body wrong type")" ]
+}
+
+@test "a rotation's timer is stopped and its copies go before the keys" {
+    mkdir -p "$TMP/state/0123456789abcdef"
+    cat > "$TMP/bin/systemctl" <<'STUB'
+#!/usr/bin/env bash
+echo "systemctl $*" >> "$TMP/calls"
+STUB
+    chmod +x "$TMP/bin/systemctl"
+    keys root "$PANEL incubacloud"
+    IC_STATE_DIR="$TMP/state" IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    grep -q "^systemctl stop incubacloud-panel-key-\*.timer$" "$TMP/calls"
+    [ ! -e "$TMP/state" ]
+    [[ "$output" == *"Removed what a rotation of the panel's key left on the server."* ]]
+    [ ! -s "$TMP/home/root/.ssh/authorized_keys" ]
 }

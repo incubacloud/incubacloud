@@ -268,7 +268,8 @@ class CloudHost(models.Model):
             except Exception as exc:  # noqa: BLE001 — the key in use still counts
                 _logger.warning(
                     "[metrics] cannot read the key being installed on "
-                    "cloud.host(id=%s) for its fingerprint: %s", self.id, exc,
+                    "cloud.host(id=%s) for its fingerprint: %s", self.id,
+                    type(exc).__name__,
                 )
         return fingerprints
 

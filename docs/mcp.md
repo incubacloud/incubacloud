@@ -185,7 +185,9 @@ server created without a key its key; a key already stored is rotated instead:
 button (`host_key_rotation`) and answers its `job_id`, always with the user's
 approval, which says that the key in use leaves every account of the server.
 A server the panel cannot rotate (a password login, a key it cannot read, no
-trusted host key, or one a module refuses) is refused before anyone is asked.
+trusted host key, or one a module refuses) is refused before anyone is asked;
+one where the panel has no `root` (its account without `sudo`) or no
+`systemd` fails the job at its second step, nothing changed.
 
 `get_job` reads a clean view of the job's log, the same for every kind of
 job; the panel's log stays as it came. Terminal escape codes are taken out,

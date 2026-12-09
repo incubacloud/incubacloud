@@ -19,13 +19,16 @@ from unittest.mock import MagicMock, patch
 
 import asyncssh
 from psycopg2 import OperationalError
+from psycopg2.errors import LockNotAvailable
 
-from odoo import fields
+from odoo import api, fields
 from odoo.exceptions import AccessError, UserError
+from odoo.sql_db import Cursor
 from odoo.tests.common import TransactionCase, new_test_user
 from odoo.tools.misc import file_open
 
 from odoo.addons.queue_job.exception import RetryableJobError
+from odoo.addons.queue_job.job import Job as QueueJob
 
 from ..models import host_key_rotation_executor as rotation
 from ..models.abstract_executor import JobParked, JobRefused, JobWorkerLost
@@ -33,6 +36,8 @@ from ..models.cloud_host import KEY_ROTATION_STEP
 from ..models.cloud_security_events import CODE_FOREIGN, _Pass
 from ..models.delete_host_executor import DeleteHostExecutor
 from ..models.host_key_rotation_executor import (
+    EXIT_ALREADY_RESTORED,
+    EXIT_NOT_ARMED,
     OLD_KEY_GRACE_S,
     OLD_KEY_LEFT_ALERT,
     OLD_KEY_WAIT_MAX,
@@ -84,6 +89,10 @@ def _ns(moment):
     return int((moment - fields.Datetime.from_string("1970-01-01 00:00:00")).total_seconds()) * 10**9
 
 
+class _WorkerDied(BaseException):
+    """The worker's process ending under a step: nothing of the job catches it."""
+
+
 class RotationCase(TransactionCase):
     """A key server with a trusted host key, its rotation job, and the server."""
 
@@ -123,10 +132,15 @@ class RotationCase(TransactionCase):
         self.for_good = False
         self.broken = False
         self.saved = None
-        # The exit status the next drop ends with instead of its own, and
-        # whether the directory for its copies can be made.
+        # The exit status the next drop ends with instead of its own;
+        # whether the server can be set to put the old key back by itself
+        # (root and systemd); whether its timer put them back already, and
+        # the generations the drops named.
         self.drop_exit = None
-        self.no_backup = False
+        self.cannot_arm = False
+        self.fired = False
+        self.armed = False
+        self.generations = []
         # Keys the server lets in from somewhere other than the files, and
         # keys it lets in without letting them run a command.
         self.elsewhere = set()
@@ -194,8 +208,6 @@ class RotationCase(TransactionCase):
             if body not in self.sudo_bodies:
                 return CommandResult(stdout="sudo: a password is required", exit_status=1)
             words, as_root = words[2:], True
-        if words[0] == "rm" and self.no_backup:
-            return CommandResult(stdout="No space left on device", exit_status=1)
         if words == ["true"] or words[0] in ("mkdir", "rm"):
             return _OK
         self.assertEqual(words[0], "bash", command)
@@ -208,7 +220,15 @@ class RotationCase(TransactionCase):
         self.script_calls.append(mode)
         if mode == "restore":
             self.accounts, self.broken = self.saved, self.for_good
+            self.armed = False
             return CommandResult(stdout="Put the lines back.", exit_status=0)
+        if mode == "disarm":
+            if self.fired:
+                return CommandResult(stdout="Already put back.", exit_status=6)
+            self.armed = False
+            return CommandResult(stdout="Disarmed.", exit_status=0)
+        if self.cannot_arm and (mode == "add" or len(args) > 4):
+            return CommandResult(stdout="No systemd.", exit_status=EXIT_NOT_ARMED)
         account, keep = args[1], args[2].split()[1]
         homes = list(self.accounts) if as_root else [account]
         if keep not in self.accounts[account]:
@@ -226,7 +246,11 @@ class RotationCase(TransactionCase):
         if self.drop_exit is not None:
             return CommandResult(stdout="Stopped.", exit_status=self.drop_exit)
         if len(args) > 4:
-            self.saved = copy.deepcopy(self.accounts)
+            # A later drop of the same generation keeps the first copies.
+            if args[4] not in self.generations:
+                self.saved = copy.deepcopy(self.accounts)
+            self.generations.append(args[4])
+            self.armed = True
         for home in homes:
             # Only where the key kept is beside it.
             if home not in self.stuck and keep in self.accounts[home]:
@@ -311,6 +335,7 @@ class RotationCase(TransactionCase):
         asyncio.run(first._install(transport, self.old, pending))
         asyncio.run(first._test(transport, self.old, pending))
         first._switch(self.old, pending)
+        first._date_the_switch(self.old, pending)
         self._age_the_change()
         self.env.invalidate_all()
         return pending
@@ -357,12 +382,15 @@ class TestTheRotation(RotationCase):
         self.assertEqual(self._everywhere(new), ["incubacloud", "root", "ubuntu"])
         self.assertEqual(self._everywhere(self.old), [])
         self.assertIn("OwnerKeyOwnerKey", self.accounts["ubuntu"])
-        self.assertEqual(self.script_calls, ["add", "drop"])
+        self.assertEqual(self.script_calls, ["add", "drop", "disarm"])
+        self.assertFalse(self.armed)
         self.sleep.assert_any_await(OLD_KEY_GRACE_S)
         # The new key alone, before step 4 and after step 5; the old one
         # was refused at the end.
         self.assertEqual(self.signed_in, [_body(new), _body(new)])
         host = self.host.sudo()
+        self.assertFalse(host.key_file_previous)
+        self.assertFalse(host.key_switch_undated)
         self.assertEqual(host.security_previous_key_fingerprint, _fingerprint(self.old))
         self.assertTrue(host.security_key_changed_at)
         audit = self.env["cloud.audit.log"].sudo().search([
@@ -516,7 +544,7 @@ class TestAStepThatFails(RotationCase):
             executor._switch(self.old, pending)
         self.assertEqual(self._state()["key"], pending)
 
-        self.host.sudo().with_context(**{KEY_ROTATION_STEP: True}).write({
+        self.host._write_key_rotation_step({
             "key_file": self.old, "key_file_pending": pending,
             "previous_key_public": False,
         })
@@ -558,19 +586,17 @@ class TestSudo(RotationCase):
         later = host.security_key_changed_at + timedelta(minutes=5)
         self.assertFalse(events._security_previous_key(host, tested, _ns(later)))
 
-    def test_without_sudo_only_its_own_keys_change_and_the_alert_says_so(self):
-        """The other accounts keep the old key: the rotation ends with a
-        warning naming what is left."""
+    def test_without_sudo_the_rotation_does_not_start(self):
+        """Codex's 3: without root the server cannot be set to put the old
+        key back by itself, so nothing is installed."""
         self.sudo_bodies = set()
-        executor = self._attempt()
-        new = self._state()["key"]
-        self.assertEqual(self._everywhere(new), ["incubacloud"])
-        self.assertEqual(self._everywhere(self.old), ["root", "ubuntu"])
-        self.assertFalse(self._state()["previous"])
-        asyncio.run(executor.on_success({}))
-        alert = self._alert(OLD_KEY_LEFT_ALERT)
-        self.assertEqual(alert.level, "warning")
-        self.assertIn("cannot run sudo", alert.message)
+        caught = self._raises(KeyRotationFailed, self._attempt)
+        self.assertEqual(caught.step, 2)
+        self.assertIn("cannot run sudo", str(caught))
+        self.assertEqual(self.script_calls, [])
+        state = self._state()
+        self.assertEqual(state["key"], self.old)
+        self.assertFalse(state["pending"] or state["discarded"])
 
 
 class TestAWorkerThatDies(RotationCase):
@@ -588,7 +614,7 @@ class TestAWorkerThatDies(RotationCase):
         asyncio.run(first._install(self._transport(self.old), self.old, pending))
         self._attempt()
         self.assertEqual(self.accounts["root"], [_body(pending)])
-        self.assertEqual(self.script_calls, ["add", "add", "drop"])
+        self.assertEqual(self.script_calls, ["add", "add", "drop", "disarm"])
 
     def test_after_step_4_the_next_attempt_only_removes_the_old_key(self):
         """It waits as long as the old key may be in use, then removes it,
@@ -599,16 +625,19 @@ class TestAWorkerThatDies(RotationCase):
         asyncio.run(first._install(transport, self.old, pending))
         asyncio.run(first._test(transport, self.old, pending))
         first._switch(self.old, pending)
+        first._date_the_switch(self.old, pending)
         self.assertEqual(self._state()["previous"], first._public_line(self.old))
         with self.assertRaises(RetryableJobError):
             HostKeyRotationExecutor(self.job, self.host).pre_run_checks()
         self._age_the_change()
-        self._attempt()
+        executor = self._attempt()
         state = self._state()
         self.assertEqual(state["key"], pending)
         self.assertFalse(state["previous"])
         self.assertEqual(self._everywhere(self.old), [])
-        self.assertEqual(self.script_calls, ["add", "drop"])
+        self.assertEqual(self.script_calls, ["add", "drop", "disarm"])
+        # A later attempt still holds the old key, to prove it refused.
+        self.assertEqual(executor._old_key_left, "")
 
     def test_two_runs_at_once_never_take_off_the_key_in_use(self):
         """A run that lost the race to step 4 finds the key switched: it
@@ -664,6 +693,7 @@ class TestTheOldKeyWaits(RotationCase):
         asyncio.run(first._install(transport, self.old, pending))
         asyncio.run(first._test(transport, self.old, pending))
         first._switch(self.old, pending)
+        first._date_the_switch(self.old, pending)
         self._age_the_change()
         self._started_job(fields.Datetime.now())
         HostKeyRotationExecutor(self.job, self.host).pre_run_checks()
@@ -677,6 +707,7 @@ class TestTheOldKeyWaits(RotationCase):
         asyncio.run(first._install(transport, self.old, pending))
         asyncio.run(first._test(transport, self.old, pending))
         first._switch(self.old, pending)
+        first._date_the_switch(self.old, pending)
         long_ago = fields.Datetime.now() - OLD_KEY_WAIT_MAX - timedelta(minutes=1)
         self.env.invalidate_all()
         self.host.sudo().security_key_changed_at = long_ago
@@ -711,9 +742,11 @@ class TestStepFive(RotationCase):
         executor = self._attempt()
         self.assertFalse(self._state()["previous"])
         asyncio.run(executor.on_success({}))
-        message = self._alert(OLD_KEY_LEFT_ALERT).message
-        self.assertNotIn("put back", message)
-        self.assertIn("no longer held it", message)
+        # The same generation, its first copies kept; the old key proven
+        # refused, and its warning closed.
+        self.assertEqual(len(set(self.generations)), 1)
+        self.assertEqual(len(self.generations), 2)
+        self.assertFalse(self._alert(OLD_KEY_LEFT_ALERT))
 
     def test_a_file_that_cannot_be_changed_ends_the_rotation_with_a_warning(self):
         """What a new run could not remove either is left to a person."""
@@ -798,9 +831,10 @@ class TestWhereARotationIsOffered(RotationCase):
             self.env["cloud.job"].enqueue(self.host.id, False, "host_key_rotation")
 
     def test_the_login_cannot_change_while_the_rotation_s_job_runs(self):
-        """Key (cleared too), login type and user, from a person or with
-        superuser rights; the same values pass, and the rotation's own
-        step."""
+        """Key (cleared too), login type, address and host key, from a
+        person or with superuser rights, while the job has not ended; user
+        and port while it runs. The same values pass, and the rotation's own
+        step; a context sent with a call does not pass for it."""
         self.job.state = "pending"
         HostKeyRotationExecutor(self.job, self.host)._store_pending(self.old)
         self.env.invalidate_all()
@@ -808,11 +842,16 @@ class TestWhereARotationIsOffered(RotationCase):
             self.env, login="rotation-manager",
             groups="base.group_user,incubacloud.group_cloud_manager",
         )
-        for host in (self.host.with_user(manager), self.host.sudo()):
-            for vals in (
-                {"key_file": _new_key_file()}, {"key_file": False},
-                {"login_type": "password"}, {"user": "ubuntu"},
-            ):
+        refused = (
+            {"key_file": _new_key_file()}, {"key_file": False},
+            {"login_type": "password"}, {"ip_address": "192.0.2.99"},
+            {"known_hosts_key": _known_hosts("192.0.2.90")},
+        )
+        for host in (
+            self.host.with_user(manager), self.host.sudo(),
+            self.host.sudo().with_context(**{KEY_ROTATION_STEP: True}),
+        ):
+            for vals in refused:
                 with self.subTest(su=host.env.su, vals=vals), self.assertRaisesRegex(
                     UserError, "being rotated",
                 ):
@@ -821,16 +860,37 @@ class TestWhereARotationIsOffered(RotationCase):
             {"user": self.USER, "login_type": "ssh_key", "name": "renamed"},
         )
         self.assertEqual(self.host.name, "renamed")
-        self.host.sudo().with_context(**{KEY_ROTATION_STEP: True}).write(
-            {"user": "ubuntu"},
-        )
+        # The same host key filed under another port is the same machine.
+        relabelled = self.host.known_hosts_key.replace("192.0.2.90", "[192.0.2.90]:2222")
+        self.host.sudo().write({"known_hosts_key": relabelled})
+        self.job.state = "started"
+        for vals in ({"user": "ubuntu"}, {"port": 2222}):
+            with self.subTest(vals=vals), self.assertRaisesRegex(UserError, "being rotated"):
+                self.host.with_user(manager).write(vals)
+        self.host._write_key_rotation_step({"user": "ubuntu"})
         self.assertEqual(self.host.user, "ubuntu")
+
+    def test_hardening_ahead_of_a_queued_rotation_moves_its_account_and_port(self):
+        """N1: a rotation queued behind hardening, half done: hardening's
+        ``on_success`` writes the operator account and the new port as it
+        does, and they pass while the rotation waits in the queue."""
+        self.job.state = "queued"
+        HostKeyRotationExecutor(self.job, self.host)._store_pending(self.old)
+        self.env.invalidate_all()
+        self.host.sudo().with_context(skip_endpoint_change_guard=True).write(
+            {"user": "incubacloud", "port": 2222},
+        )
+        self.host._relabel_known_hosts_entry()
+        self.env.invalidate_all()
+        self.assertEqual((self.host.user, self.host.port), ("incubacloud", 2222))
+        self.assertTrue(self._state()["pending"])
 
     def test_a_new_key_by_hand_with_no_job_running_gives_the_rotation_up(self):
         """M2: a rotation that cannot go on (its job ended) does not keep
         the server's key from being fixed by hand. Its keys leave the
-        panel, the audit and a warning name them; a new user alone keeps
-        the rotation."""
+        panel, the audit and a warning a key name the ones the panel no
+        longer holds, the rotation's new key among them; a new user alone
+        keeps the rotation."""
         self.job.state = "failed"
         new = self._switched()
         self.env.invalidate_all()
@@ -845,15 +905,38 @@ class TestWhereARotationIsOffered(RotationCase):
         state = self._state()
         self.assertEqual(state["key"], mine)
         self.assertFalse(state["previous"] or state["pending"] or state["discarded"])
+        self.assertFalse(self.host.sudo().key_file_previous)
         audit = self.env["cloud.audit.log"].sudo().search([
             ("host_id", "=", self.host.id),
             ("action", "=", "Host SSH key rotation given up"),
         ])
-        self.assertEqual(audit.details, _fingerprint(self.old))
-        alert = self._alert(OLD_KEY_LEFT_ALERT)
-        self.assertEqual(alert.level, "warning")
-        self.assertIn(_fingerprint(self.old), alert.message)
-        self.assertNotIn(_fingerprint(new), alert.message)
+        self.assertEqual(
+            sorted(audit.details.split(", ")),
+            sorted([_fingerprint(self.old), _fingerprint(new)]),
+        )
+        alerts = self._alert(OLD_KEY_LEFT_ALERT)
+        self.assertEqual(
+            sorted(alerts.mapped("dedup_key")),
+            sorted([_fingerprint(self.old), _fingerprint(new)]),
+        )
+        self.assertEqual(set(alerts.mapped("level")), {"warning"})
+
+    def test_the_old_key_put_back_by_hand_is_not_named_but_the_new_one_is(self):
+        """Codex's 5: after step 4, the old key back by hand: the panel
+        holds it again, so the warning names the rotation's new key, which
+        it no longer holds, and not the old one."""
+        self.job.state = "failed"
+        new = self._switched()
+        self.env.invalidate_all()
+        self.host.sudo().write({"key_file": self.old})
+        audit = self.env["cloud.audit.log"].sudo().search([
+            ("host_id", "=", self.host.id),
+            ("action", "=", "Host SSH key rotation given up"),
+        ])
+        self.assertEqual(audit.details, _fingerprint(new))
+        self.assertEqual(
+            self._alert(OLD_KEY_LEFT_ALERT).mapped("dedup_key"), [_fingerprint(new)],
+        )
 
     def test_the_pending_key_counts_as_the_panel_s_and_leaves_with_the_server(self):
         """While a rotation tests a new key, its sign-ins are the panel's;
@@ -877,6 +960,23 @@ class TestWhereARotationIsOffered(RotationCase):
             [executor._public_line(self.old), executor._public_line(pending)],
         )
 
+    def test_deleting_the_server_forgets_the_replaced_key(self):
+        """Fable's decision: the replaced key's private half leaves the
+        panel with the server."""
+        self._switched()
+        self.assertTrue(self.host.sudo().key_file_previous)
+        delete = self.env["cloud.job"].create({
+            "name": "Delete Host", "host_id": self.host.id,
+            "job_type_id": self.env["cloud.job.type"].search(
+                [("code", "=", "delete_host")], limit=1,
+            ).id,
+        })
+        asyncio.run(DeleteHostExecutor(delete, self.host).on_success({}))
+        self.env.invalidate_all()
+        host = self.host.sudo().with_context(active_test=False)
+        self.assertFalse(host.active)
+        self.assertFalse(host.key_file_previous or host.previous_key_public)
+
     def test_a_neutralized_copy_forgets_the_rotation(self):
         """``neutralize.sql`` clears the pending key, the one to remove and
         the one given up."""
@@ -884,12 +984,16 @@ class TestWhereARotationIsOffered(RotationCase):
         self.host.sudo().write({
             "previous_key_public": "ssh-ed25519 AAAAPrevious incubacloud",
             "discarded_key_public": "ssh-ed25519 AAAADiscarded incubacloud",
+            "key_file_previous": _new_key_file(),
+            "key_switch_undated": True,
         })
         self.env.flush_all()
         with file_open("incubacloud/data/neutralize.sql") as sql:
             self.env.cr.execute(sql.read())
         state = self._state()
         self.assertFalse(state["pending"] or state["previous"] or state["discarded"])
+        self.assertFalse(self.host.sudo().key_file_previous)
+        self.assertFalse(self.host.sudo().key_switch_undated)
 
     def test_the_same_key_on_the_same_machine_twice_is_refused(self):
         """Another server of the panel that signs in to this machine with
@@ -927,7 +1031,10 @@ class TestWhereARotationIsOffered(RotationCase):
             groups="base.group_user,incubacloud.group_cloud_manager",
         )
         for user in (member, manager):
-            for field in ("key_file_pending", "previous_key_public", "discarded_key_public"):
+            for field in (
+                "key_file_pending", "previous_key_public", "discarded_key_public",
+                "key_file_previous",
+            ):
                 with self.subTest(user=user.login, field=field), self.assertRaises(AccessError):
                     self.host.with_user(user).read([field])
 
@@ -935,19 +1042,60 @@ class TestWhereARotationIsOffered(RotationCase):
 class TestTheRemovalIsProven(RotationCase):
     """Step 5 removes the old key only with a copy, and says what it proved."""
 
-    def test_without_a_copy_of_the_lines_nothing_is_removed(self):
-        """C1: the directory for the copy cannot be made: no drop, the
-        rotation stays for a new run, with a warning."""
+    def test_a_server_that_cannot_put_the_old_key_back_has_nothing_removed(self):
+        """Codex's 3: at step 5 the server cannot be set to put the lines
+        back by itself: no removal, the rotation stays for a new run, with
+        a warning; at step 2 the rotation does not start."""
         self._switched()
-        self.no_backup = True
+        self.cannot_arm = True
         executor = self._attempt()
-        self.assertEqual(self.script_calls, ["add"])
+        self.assertEqual(self.script_calls, ["add", "drop"])
         self.assertTrue(self._state()["previous"])
         self.assertEqual(self._everywhere(self.old), ["incubacloud", "root", "ubuntu"])
         asyncio.run(executor.on_success({}))
         message = self._alert(OLD_KEY_LEFT_ALERT).message
-        self.assertIn("removed none", message)
+        self.assertIn("nothing was removed", message)
         self.assertIn("counts as the panel's", message)
+
+    def test_a_server_that_cannot_put_the_old_key_back_is_refused_at_step_2(self):
+        self.cannot_arm = True
+        caught = self._raises(KeyRotationFailed, self._attempt)
+        self.assertEqual(caught.step, 2)
+        self.assertIn("put the old key back by itself", str(caught))
+        state = self._state()
+        self.assertEqual(state["key"], self.old)
+        self.assertFalse(state["pending"] or state["discarded"])
+
+    def test_lines_the_server_put_back_by_itself_keep_the_rotation(self):
+        """Codex's 3: the timer put the lines back before the panel
+        disarmed it: the rotation is not over, a new run removes them."""
+        self._switched()
+        self.fired = True
+        executor = self._attempt()
+        self.assertEqual(self.script_calls, ["add", "drop", "disarm"])
+        self.assertTrue(self._state()["previous"])
+        self.assertIn("put its lines back by itself", executor._old_key_left)
+
+    def test_a_worker_lost_after_the_removal_leaves_the_server_armed(self):
+        """Codex's 3: the worker dies after the drop, before the new key
+        signed in: the timer stays set (the server puts the lines back),
+        and the next attempt removes them again under the same generation."""
+        self._switched()
+        real = HostKeyRotationExecutor._try_key
+
+        async def lost(*_args, **_kwargs):
+            """The worker dies as it tries the new key."""
+            raise _WorkerDied
+
+        with patch.object(HostKeyRotationExecutor, "_try_key", autospec=True, side_effect=lost):
+            self._raises(_WorkerDied, self._attempt)
+        self.assertTrue(self.armed)
+        self.assertTrue(self._state()["previous"])
+        with patch.object(HostKeyRotationExecutor, "_try_key", autospec=True, side_effect=real):
+            self._attempt()
+        self.assertFalse(self.armed)
+        self.assertFalse(self._state()["previous"])
+        self.assertEqual(len(set(self.generations)), 1)
 
     def test_a_removal_that_stopped_keeps_the_rotation_for_a_new_run(self):
         """Fable's lows 3 and 4: only exits 0 and 4 end it; another says
@@ -958,7 +1106,7 @@ class TestTheRemovalIsProven(RotationCase):
                 self.drop_exit = status
                 self.script_calls = []
                 executor = self._attempt()
-                self.assertEqual(self.script_calls, ["drop"])
+                self.assertEqual(self.script_calls, ["drop", "disarm"])
                 self.assertTrue(self._state()["previous"])
                 self.assertNotIn("put back", executor._old_key_left)
                 if status == 3:
@@ -980,11 +1128,12 @@ class TestTheRemovalIsProven(RotationCase):
         self.assertFalse(self._alert(OLD_KEY_LEFT_ALERT))
 
     def test_an_old_key_let_in_from_elsewhere_is_not_proven_gone(self):
-        """C2: only a refusal at authentication proves it."""
+        """C2: only a refusal at authentication proves it, and for the
+        account tried."""
         self.elsewhere.add(_body(self.old))
         executor = self._attempt()
         self.assertFalse(self._state()["previous"])
-        self.assertIn("still lets it in", executor._old_key_left)
+        self.assertIn("still lets it in as root", executor._old_key_left)
 
     def test_an_old_key_let_in_without_a_command_is_not_proven_gone(self):
         """C2: a session that opened and refused ``true`` is a sign-in."""
@@ -993,15 +1142,28 @@ class TestTheRemovalIsProven(RotationCase):
         executor = self._attempt()
         self.assertIn("still lets it in", executor._old_key_left)
 
-    def test_a_later_attempt_says_it_could_not_check(self):
-        """C2: an attempt that no longer holds the old key keeps the
-        warning."""
+    def test_a_later_attempt_still_checks_the_old_key_is_refused(self):
+        """C2 and Fable's decision of 9-dec: the old key's private half is
+        kept encrypted from step 4 (``key_file_previous``), so an attempt
+        after a park proves it refused; one it signs in with is named, for
+        the account it was tried as."""
         self._switched()
+        self.assertTrue(self.host.sudo().key_file_previous)
         executor = self._attempt()
         self.assertFalse(self._state()["previous"])
-        self.assertIn("no longer held it", executor._old_key_left)
-        asyncio.run(executor.on_success({}))
-        self.assertIn("no longer held it", self._alert(OLD_KEY_LEFT_ALERT).message)
+        self.assertEqual(executor._old_key_left, "")
+        self.assertFalse(self.host.sudo().key_file_previous)
+
+    def test_a_warning_of_another_key_is_not_closed_by_a_rotation(self):
+        """Codex's 8: warnings are a key's, by its fingerprint; the end of
+        a rotation closes its own old key's only."""
+        other = "SHA256:AnotherKeyStillAuthorized"
+        self.env["cloud.alert"].sudo().raise_alert(
+            OLD_KEY_LEFT_ALERT, "Another key may still sign in.",
+            level="warning", host=self.host, key=other,
+        )
+        self._attempt()
+        self.assertEqual(self._alert(OLD_KEY_LEFT_ALERT).mapped("dedup_key"), [other])
 
     def test_the_new_key_is_tried_alone(self):
         """C2: no agent, password, keyboard-interactive, GSS or host-based
@@ -1075,7 +1237,7 @@ class TestAWorkerThatDiesLate(RotationCase):
 
         async def another_rotation(_seconds):
             """Play a second rotation's step 4, as the worker waits."""
-            self.host.sudo().with_context(**{KEY_ROTATION_STEP: True}).write({
+            self.host._write_key_rotation_step({
                 "key_file": newer, "previous_key_public": newer_line,
             })
             self.env.flush_all()
@@ -1127,25 +1289,152 @@ class TestTheEndsOfAJob(RotationCase):
         )
         HostKeyRotationExecutor(self.job, self.host).pre_run_checks()
 
-    def test_a_park_keeps_the_job_running_for_the_queue(self):
-        """Fable's low 14: the queue job stored pending by the park leaves
-        the cloud job one that has not ended, which still guards the login
-        and holds the server's queue."""
-        self.job.state = "started"
-        uuid = f"rotation-self-{self.job.id}"
-        qjob = self.env["queue.job"].sudo().create({
-            "uuid": uuid, "name": uuid, "state": "started",
-            "date_started": fields.Datetime.now(), "method_name": "noop",
-            "model_name": "cloud.job", "func_string": "noop()",
-        })
-        self.job.sudo().write({"queue_job_uuid": uuid, "queue_job_id": qjob.id})
-        HostKeyRotationExecutor(self.job, self.host)._store_pending(self.old)
-        qjob.write({
-            "state": "pending", "result": "The old key waits for the jobs that read it.",
-            "eta": fields.Datetime.now() + timedelta(seconds=OLD_KEY_GRACE_S),
-        })
+    def test_a_worker_lost_tells_no_text_of_its_own(self):
+        """Codex's 11: a lost worker is told in the panel's words."""
+        self._switched()
+        executor = HostKeyRotationExecutor(self.job, self.host)
+        asyncio.run(executor.on_abort(JobWorkerLost("enc:c2VjcmV0 PRIVATE KEY")))
+        for text in (self._alert(OLD_KEY_LEFT_ALERT).message, self._logged(executor)):
+            self.assertIn("the job's worker was lost", text)
+            self.assertNotIn("enc:", text)
+
+    def test_an_email_that_fails_is_told_by_its_type(self):
+        """Codex's 11: the notice's error text stays out of the log."""
+        executor = HostKeyRotationExecutor(self.job, self.host)
+        with patch.object(
+            type(self.env["cloud.session.notice"]), "_session_notify", autospec=True,
+            side_effect=ValueError("enc:c2VjcmV0 PRIVATE KEY"),
+        ), self.assertLogs(rotation._logger.name, "WARNING") as logs:
+            executor._tell_rotation(self.env, self.host)
+        self.assertIn("ValueError", logs.output[0])
+        self.assertNotIn("enc:", "\n".join(logs.output))
+
+    def test_two_administrators_are_both_told(self):
+        """Fable's low 14: every Administrator gets the notice."""
+        self.env["ir.config_parameter"].sudo().set_param(
+            "incubacloud.session_guard.notices", "on",
+        )
+        for login in ("rotation-admin-1", "rotation-admin-2"):
+            new_test_user(
+                self.env, login=login, email=f"{login}@example.com",
+                groups="base.group_user,incubacloud.group_cloud_manager",
+            )
+        self._attempt()
+        mails = self.env["mail.mail"].sudo().search([
+            ("subject", "=", "The panel's SSH key for rotate-host was rotated"),
+        ])
+        addresses = " ".join(
+            mails.mapped("email_to") + mails.mapped("recipient_ids.email"),
+        )
+        self.assertIn("rotation-admin-1@example.com", addresses)
+        self.assertIn("rotation-admin-2@example.com", addresses)
+
+    def test_a_lock_another_attempt_holds_puts_the_job_back(self):
+        """Codex's 7: a busy lock is not a state another run moved: the
+        attempt goes back in the queue, and nothing is done."""
+        executor = HostKeyRotationExecutor(self.job, self.host)
+
+        @contextmanager
+        def busy(_executor):
+            """A durable environment whose advisory lock times out."""
+            env = MagicMock(spec=api.Environment)
+            env.cr = MagicMock(spec=Cursor)
+            env.cr.execute.side_effect = LockNotAvailable("lock timeout")
+            yield env
+
+        with patch.object(
+            HostKeyRotationExecutor, "_durable_env", autospec=True, side_effect=busy,
+        ):
+            self._raises(RetryableJobError, lambda: asyncio.run(executor._change_server(
+                self._transport(self.old), lambda _state: True, "add", "root", "a", "b",
+            )))
+        self.assertEqual(self.script_calls, [])
+
+    def test_a_server_moved_meanwhile_is_not_changed(self):
+        """Codex's 4: the state read under the lock names another server
+        than the one the attempt connected to: nothing runs."""
+        executor = HostKeyRotationExecutor(self.job, self.host)
+        executor._target = ("192.0.2.200", 22, "root", ())
+        status = asyncio.run(executor._change_server(
+            self._transport(self.old), lambda _state: True,
+            "add", "root", executor._public_line(self.old), "ssh-ed25519 AAAA x",
+        ))
+        self.assertIsNone(status)
+        self.assertEqual(self.script_calls, [])
+
+    def test_a_switch_the_worker_did_not_date_is_dated_by_the_next_attempt(self):
+        """Codex's 10: step 4 committed and the worker died before dating
+        it: the next attempt dates it and waits from then."""
+        first = HostKeyRotationExecutor(self.job, self.host)
+        pending = first._store_pending(self.old)
+        transport = self._transport(self.old)
+        asyncio.run(first._install(transport, self.old, pending))
+        asyncio.run(first._test(transport, self.old, pending))
+        first._switch(self.old, pending)
         self.env.invalidate_all()
-        self.assertIn(self.job.state, self.env["cloud.job"]._running_states)
+        self.assertTrue(self.host.sudo().key_switch_undated)
+        self._age_the_change(seconds=3600)
+        self._raises(
+            RetryableJobError, HostKeyRotationExecutor(self.job, self.host).pre_run_checks,
+        )
+        self.env.invalidate_all()
+        host = self.host.sudo()
+        self.assertFalse(host.key_switch_undated)
+        self.assertGreater(
+            host.security_key_changed_at, fields.Datetime.now() - timedelta(minutes=1),
+        )
+
+    def test_a_key_given_up_and_not_removed_stops_the_next_rotation(self):
+        """Fable's low: a key given up whose removal stopped is not
+        replaced by the next one given up: the next rotation removes it
+        first, and makes no new key while it cannot."""
+        executor = HostKeyRotationExecutor(self.job, self.host)
+        given_up = _new_key_file()
+        line = executor._public_line(given_up)
+        for keys in self.accounts.values():
+            keys.append(_body(given_up))
+        self.host._write_key_rotation_step({"discarded_key_public": line})
+        self.drop_exit = 7
+        caught = self._raises(KeyRotationFailed, self._attempt)
+        self.assertEqual(caught.step, 1)
+        self.assertEqual(self.script_calls, ["drop"])
+        state = self._state()
+        self.assertEqual(state["discarded"], line)
+        self.assertFalse(state["pending"])
+        self.assertEqual(state["key"], self.old)
+
+    def test_a_job_without_a_state_does_not_hold_the_login(self):
+        """Fable's low: ``not in`` counted a job without a state as one
+        that has not ended."""
+        self.job.state = False
+        HostKeyRotationExecutor(self.job, self.host)._store_pending(self.old)
+        self.env.invalidate_all()
+        self.assertFalse(self.host._key_rotation_job_running())
+
+    def test_a_park_through_the_queue_keeps_the_rotation_s_job_not_ended(self):
+        """Fable's low 14: the park stored as queue_job's runner stores it
+        (``retry_postpone``) leaves a job that has not ended, which still
+        guards the login."""
+        job = self.env["cloud.job"].browse(
+            self.env["cloud.job"].enqueue(self.host.id, False, "host_key_rotation"),
+        )
+        stored = QueueJob.load(self.env, job.queue_job_id.uuid)
+        stored.set_started()
+        stored.store()
+        self.env.flush_all()
+        self._started_job(fields.Datetime.now() - timedelta(minutes=10))
+        executor = HostKeyRotationExecutor(job, self.host)
+        executor.pre_run_checks()
+        parked = self._raises(JobParked, lambda: asyncio.run(
+            executor.before_execute(self._transport(self.old)),
+        ))
+        stored.postpone(result=str(parked), seconds=parked.seconds)
+        stored.set_pending(reset_retry=False)
+        stored.store()
+        self.env.flush_all()
+        self.env.invalidate_all()
+        self.assertEqual(job.queue_job_id.state, "pending")
+        self.assertIn(job.state, self.env["cloud.job"]._running_states)
         self.assertTrue(self.host._key_rotation_job_running())
         with self.assertRaisesRegex(UserError, "being rotated"):
-            self.host.sudo().write({"user": "ubuntu"})
+            self.host.sudo().write({"key_file": _new_key_file()})

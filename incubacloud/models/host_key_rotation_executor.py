@@ -11,8 +11,10 @@ job, goes on from where the last one stopped:
 - nothing half done: the next run starts at step 1;
 - ``key_file_pending``, a new key installed or being installed: it goes on
   from step 2 with that key;
-- ``previous_key_public``, an old key replaced and still on the server: it
-  only removes it (step 5), and never replaces the key again;
+- ``previous_key_public``, an old key replaced and still on the server
+  (its private half kept encrypted in ``key_file_previous``, to check the
+  server refuses it): it only removes it (step 5), and never replaces the
+  key again;
 - ``discarded_key_public``, a new key given up and maybe still on the
   server: it is removed first, and the rotation goes on;
 - none of them, and this job's own rotation in the audit: an earlier
@@ -20,16 +22,21 @@ job, goes on from where the last one stopped:
 
 Every change of the server runs under a lock of the host's rotation, held
 until the script ended, once the database read under it still says what
-this attempt expects (:meth:`_change_server`): two attempts of the job
-never change the server at once, nor one on a state another moved.
+this attempt expects, on the server (address, port, user and host key)
+this attempt connected to (:meth:`_change_server`): two attempts of the
+job never change the server at once, nor one on a state another moved. A
+lock another attempt holds puts this one back in the queue.
 
 The steps:
 
 1. A new Ed25519 key, stored encrypted in ``key_file_pending`` and
    committed before anything reaches the server.
 2. With the old key, ``rotate_panel_key.sh add``: the new key beside the
-   old one in every account that lists it, with the same options. Whether
-   the panel's account runs ``sudo`` without a password is measured here.
+   old one in every account that lists it, with the same options. Only as
+   root (the panel's account, or its ``sudo`` without a password, measured
+   here) on a server with systemd: step 5 needs the server to put the old
+   key back by itself, and a server that cannot is refused here, nothing
+   changed.
 3. A connection of its own with the new key only (same user, port and
    pinned host key): ``true``, and ``sudo -n true`` where the old key had
    sudo. A refused login or sudo undoes steps 1 and 2: the pending key is
@@ -39,29 +46,37 @@ The steps:
    connection that cannot be made is tried again; if it never is, the new
    key stays installed beside the old one and the job fails.
 4. One transaction: ``key_file`` takes the new key, ``key_file_pending`` is
-   cleared, ``previous_key_public`` takes the old one, and the audit and the
-   notice say so. Written only when the database still holds what step 3
-   tested; a commit that raised is read back before anything else. Once
-   committed, the change is dated again (``security_key_changed_at``): a
-   job that started before that instant may have read the old key.
+   cleared, ``previous_key_public`` and ``key_file_previous`` take the old
+   one, ``key_switch_undated`` is set, and the audit and the notice say so.
+   Written only when the database still holds what step 3 tested; a commit
+   that raised is read back before anything else. Once committed, the
+   change is dated again (``security_key_changed_at``) and
+   ``key_switch_undated`` cleared: a job that started before that instant
+   may have read the old key. A worker that died before leaves the next
+   attempt to date it.
 5. Once no job of the panel whose attempt started before step 4 still
    runs (they read the old key as they started and may connect with it
    again), and at least :data:`OLD_KEY_GRACE_S` after it: the lines of
-   the old key are copied to the server, then ``rotate_panel_key.sh
-   drop`` removes them from every account that has the new key beside
-   them; then a new connection with the new key, before the session that
-   removed it closes; if that fails, the lines are put back from that
-   session and the new key tried again. The old key's own connection must
-   then be refused at authentication, when this attempt still holds it.
-   ``previous_key_public`` is cleared, the change dated then
-   (``security_key_changed_at``), and the alerts settled, in one
+   the old key are copied on the server, in a directory of root's alone
+   kept for this removal (its generation), and a systemd timer is set to
+   put them back by itself ten minutes later (the script's
+   ``ARM_SECONDS``); then ``rotate_panel_key.sh drop`` removes them from
+   every account that has the new key beside them; then a new connection
+   with the new key, before the session that removed it closes; if that
+   fails, the lines are put back from that session and the new key tried
+   again; if it signs in, the timer is disarmed. A worker that dies in
+   between leaves the timer to put the lines back. The old key's own
+   connection must then be refused at authentication
+   (``key_file_previous``) for the account the panel connects as.
+   ``previous_key_public`` and ``key_file_previous`` are cleared, the change
+   dated then (``security_key_changed_at``), and the alerts settled, in one
    transaction.
 
 The server accepts a key the panel has not stored in two cases only, both
 written in the alerts and the documentation: between steps 4 and 5 the old
-key, which the panel held until step 4; and a line the panel could not
-remove (an account without sudo, a file it must not change, a key let in
-from elsewhere, a rotation given up by hand).
+key, which the panel still holds then (``key_file_previous``); and a line
+the panel could not remove (a file it must not change, an account without
+the new key, a key let in from elsewhere, a rotation given up by hand).
 
 A failure in steps 1 to 4 raises ``host_key_rotation_failed`` (critical), as
 does a new key that does not sign in even once the old key's lines are put
@@ -69,16 +84,18 @@ back. Any other end of step 5 raises ``host_key_old_not_removed`` (warning),
 as the panel signs in with the new key. Where a new run can do better (a
 wait past :data:`OLD_KEY_WAIT_MAX`, a removal that stopped, a new key that
 did not sign in after the removal) ``previous_key_public`` stays, and
-Rotate SSH Key again repeats step 5; where it cannot (no sudo, a file that
-cannot be changed, an account without the new key, a key let in from
-elsewhere) the rotation ends and the alert says what is left by hand. A
-rotation that completes closes both alerts. No private key, plain or
+Rotate SSH Key again repeats step 5; where it cannot (a file that cannot
+be changed, an account without the new key, a key let in from elsewhere) the rotation ends and the alert says what is left by hand. A
+rotation that completes closes both alerts, its warning the one of its
+old key's fingerprint (a warning is raised a key, by its fingerprint, so
+that another key's is never closed with it). No private key, plain or
 encrypted, goes to the job's log, payload or checkpoint, the audit or an
 alert, and an error the panel did not word itself is told by its type.
 """
 import asyncio
 import base64
 import errno
+import hashlib
 import logging
 import shlex
 from contextlib import asynccontextmanager
@@ -101,7 +118,7 @@ from .abstract_executor import (
     JobWorkerLost,
     is_transient_connection_error,
 )
-from .cloud_host import KEY_ROTATION_STEP, OLD_KEY_LEFT_ALERT, PUBLIC_KEY_COMMENT
+from .cloud_host import OLD_KEY_LEFT_ALERT, PUBLIC_KEY_COMMENT
 from .transport import SSHTransport
 
 _logger = logging.getLogger(__name__)
@@ -114,6 +131,15 @@ SCRIPT = "rotate_panel_key.sh"
 #: ``rotate_panel_key.sh``: the key to keep is not in the account's own
 #: file, and nothing was touched.
 EXIT_KEEP_MISSING = 3
+#: ``rotate_panel_key.sh``: the server cannot be set to put the old key
+#: back by itself (no root, no systemd), and nothing was touched.
+EXIT_NOT_ARMED = 5
+#: ``rotate_panel_key.sh disarm``: the server's timer had already put the
+#: old key's lines back.
+EXIT_ALREADY_RESTORED = 6
+#: ``rotate_panel_key.sh drop``: a file changed meanwhile, or its copy
+#: could not be written; a new run may finish it.
+EXIT_AGAIN = 7
 #: Seconds from step 4 before the old key may go: a connection that read
 #: the old key just before it is given 30 s to connect and 30 s to sign in
 #: (``cloud.host.ssh_connect_kwargs``), and 15 s more.
@@ -234,6 +260,12 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
     _finished = False
     #: Whether an earlier attempt of this job finished the rotation.
     _done_before = False
+    #: The server this attempt connected to (address, port, user, host
+    #: key), as the database said when it began: every change of the
+    #: server and of the rotation's state is checked against it.
+    _target = None
+    #: The fingerprint of the key this rotation replaces: its warning's.
+    _old_fingerprint = None
 
     @staticmethod
     def _enqueue_refusal(env, host_id, instance_id):
@@ -259,19 +291,70 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
         committed since this one started is seen.
 
         :return: ``key`` (``key_file``), ``pending``, ``previous``,
-            ``discarded``, ``changed_at`` and ``user``
+            ``previous_key`` (``key_file_previous``), ``discarded``,
+            ``changed_at``, ``undated``, ``user`` and ``target``
         :rtype: dict
         """
         with self.env["cloud.job"]._fresh_env() as env:
-            host = env["cloud.host"].browse(self._host().id)
+            host = env["cloud.host"].sudo().browse(self._host().id)
             return {
                 "key": host.key_file or "",
                 "pending": host.key_file_pending or "",
                 "previous": host.previous_key_public or "",
+                "previous_key": host.key_file_previous or "",
                 "discarded": host.discarded_key_public or "",
                 "changed_at": host.security_key_changed_at,
+                "undated": host.key_switch_undated,
                 "user": host.user,
+                "target": self._target_of(host),
             }
+
+    @staticmethod
+    def _target_of(host):
+        """Return the server *host* signs in to: address, port, user, host key.
+
+        :param host: a ``cloud.host``
+        :rtype: tuple
+        """
+        return (
+            host.ip_address or "", host.port, host.user or "",
+            host._known_hosts_material(host.known_hosts_key),
+        )
+
+    def _on_target(self, target):
+        """Return whether *target* is still the server this attempt began on.
+
+        :param tuple target: as :meth:`_target_of` returns it
+        :rtype: bool
+        """
+        return self._target is None or target == self._target
+
+    def _generation(self, new, old_line):
+        """Return the name of the removal of *old_line* for the new key *new*.
+
+        The server keeps that removal's copies and timer under it
+        (``rotate_panel_key.sh``): every attempt that removes the same old
+        key for the same new one goes on with them.
+
+        :param str new: the key in use, as ``key_file`` stores one
+        :param str old_line: the public line of the key removed
+        :rtype: str
+        """
+        seed = "\n".join((
+            str(self._host().id), old_line.split()[1], _import(new).export_public_key("openssh").decode().split()[1],
+        ))
+        return hashlib.sha256(seed.encode()).hexdigest()[:32]
+
+    def _fingerprint_of_line(self, line):
+        """Return the SHA256 fingerprint of a public line, or None.
+
+        :param str line: an OpenSSH public line
+        :rtype: str | None
+        """
+        try:
+            return asyncssh.import_public_key(line).get_fingerprint("sha256")
+        except Exception:  # noqa: BLE001 — a line that cannot be read has none
+            return None
 
     def _locked_host(self, env):
         """Return the job's host on *env*, its row locked until *env* commits.
@@ -365,6 +448,9 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
         :raises RetryableJobError: while it waits
         """
         state = self._read_state()
+        if state["previous"] and state["undated"]:
+            self._date_the_switch_late(state)
+            state = self._read_state()
         changed_at = state["changed_at"]
         if not state["previous"] or not changed_at:
             return
@@ -385,6 +471,29 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
             seconds=OLD_KEY_WAIT_RETRY_S, ignore_retry=True,
         )
 
+    def _date_the_switch_late(self, state):
+        """Date step 4 now, for an attempt that died before it dated it.
+
+        ``key_switch_undated``, set with step 4 and cleared once it was
+        dated after its commit: still set, the worker died in between, and
+        a job may have started with the old key after the date step 4
+        wrote. Dating it now makes the removal wait for every job that
+        started before this instant (:meth:`_wait_for_old_key_users`).
+
+        :param dict state: the rotation's state, as read
+        """
+        with self._durable_env() as env:
+            host = self._locked_host(env)
+            if (
+                host.key_switch_undated and host.key_file == state["key"]
+                and host.previous_key_public == state["previous"]
+            ):
+                host.write({
+                    "security_key_changed_at": fields.Datetime.now(),
+                    "key_switch_undated": False,
+                })
+                self._sys("The switch to the new key was dated now: the attempt that made it stopped before.")
+
     # ── The run ───────────────────────────────────────────────────────────
 
     def get_commands(self):
@@ -401,12 +510,19 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
             waits for the jobs that read it
         """
         state = self._read_state()
+        self._target = state["target"]
         if state["previous"]:
             await self._remove_old_key(transport, state)
             return
         if state["discarded"]:
             self._sys("A key a rotation gave up may still be on the server: removing it first.")
             await self._drop_discarded(transport)
+            if self._read_state()["discarded"]:
+                raise KeyRotationFailed(1, (
+                    "A key an earlier rotation gave up could not be removed from "
+                    "the server yet (see the job's log): nothing was rotated. "
+                    "Run Rotate SSH Key again, which removes it first."
+                ))
         if not state["pending"] and self._rotated_before():
             self._done_before = True
             self._sys("✓ An earlier attempt of this job finished the rotation.")
@@ -418,6 +534,7 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
                 "was rotated. Run Rotate SSH Key again."
             )
         self._old_key_file = old
+        self._old_fingerprint = _import(old).get_fingerprint("sha256")
         self._step = 1
         pending = state["pending"] or self._store_pending(old)
         self._sys(
@@ -456,7 +573,10 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
         """
         with self._durable_env() as env:
             host = self._locked_host(env)
-            if host.previous_key_public or host.key_file != old:
+            if (
+                host.previous_key_public or host.key_file != old
+                or not self._on_target(self._target_of(host))
+            ):
                 raise JobRefused(
                     "The server's SSH key changed while this job started: "
                     "nothing was rotated. Run Rotate SSH Key again."
@@ -508,14 +628,17 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
         (:data:`ROTATION_LOCK_NS`), on a cursor of its own held until the
         script ended: no other attempt changes the server meanwhile. The
         state is read again once the lock is held, on a fresh cursor; one
-        that no longer is what this attempt expects runs nothing. A lock
-        that another attempt holds past ``DURABLE_LOCK_TIMEOUT`` is the
-        same: the state is moving.
+        that no longer is what this attempt expects, or no longer names the
+        server this attempt connected to, runs nothing: another run moved
+        the rotation on, and it is its own. A lock that another attempt
+        holds past ``DURABLE_LOCK_TIMEOUT`` is not that: this attempt is
+        put back in the queue, and the next one reads where it stands.
 
         :param transport: a session on the server
         :param expect: called with :meth:`_read_state`; True to go on
         :return: the script's exit status, or None when nothing ran
         :rtype: int | None
+        :raises RetryableJobError: when another attempt holds the lock
         """
         try:
             with self._durable_env() as env:
@@ -523,13 +646,17 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
                     "SELECT pg_advisory_xact_lock(%s, %s)",
                     (ROTATION_LOCK_NS, self._host().id),
                 )
-                if not expect(self._read_state()):
+                state = self._read_state()
+                if not expect(state) or not self._on_target(state["target"]):
                     self._sys("Another run of this job changed the rotation: the server was left as it is.")
                     return None
                 return await self._run_script(transport, *args)
-        except LockNotAvailable:
-            self._sys("Another run of this job is changing the server: it was left to it.")
-            return None
+        except LockNotAvailable as exc:
+            self._sys("Another run of this job is changing the server: this one tries again later.")
+            raise RetryableJobError(
+                "Another attempt holds the rotation's lock; trying again.",
+                seconds=OLD_KEY_WAIT_RETRY_S,
+            ) from exc
 
     async def _install(self, transport, old, pending):
         """Step 2: put the new key beside the old one on the server.
@@ -544,10 +671,13 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
         self._sudo = await self._measure_sudo(transport)
         user = self._read_state()["user"]
         if self._sudo is False:
-            self._sys(
-                f"⚠ {user} cannot run sudo without a password: only its own "
-                "keys are rotated, other accounts keep the old one."
-            )
+            await self._discard(transport, old, pending, signed_in=False, on_server=False)
+            raise KeyRotationFailed(2, (
+                f"{user} cannot run sudo without a password: the rotation "
+                "needs root on the server, to set it to put the old key back "
+                "by itself should the new one fail once the old one is "
+                "removed. Nothing was changed."
+            ))
         status = await self._change_server(
             transport,
             lambda state: state["key"] == old and state["pending"] == pending,
@@ -560,11 +690,18 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
                 "Another run of this job changed the rotation while this one "
                 "installed the new key: this one stopped there."
             ))
-        refused = status == EXIT_KEEP_MISSING
+        refused = status in (EXIT_KEEP_MISSING, EXIT_NOT_ARMED)
         left = await self._discard(
             transport, old, pending, signed_in=False, on_server=not refused,
         )
-        if refused:
+        if status == EXIT_NOT_ARMED:
+            raise KeyRotationFailed(2, (
+                "The server cannot be set to put the old key back by itself "
+                "should the new one fail once the old one is removed (it takes "
+                "systemd, see the job's log): the key cannot be rotated from "
+                "the panel. Nothing was changed."
+            ))
+        if status == EXIT_KEEP_MISSING:
             raise KeyRotationFailed(2, (
                 f"The panel's key is not in the authorized_keys of {user}: "
                 "the server lets the panel in some other way, so the key "
@@ -698,7 +835,17 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
             host = self._locked_host(env)
             if host.key_file_pending == pending:
                 vals = {"key_file_pending": False}
-                if on_server:
+                if on_server and host.discarded_key_public:
+                    # Another key given up still waits for its removal
+                    # (before_execute removes it first): kept, and this
+                    # one named in the log for a person to remove.
+                    _logger.warning(
+                        "host_key_rotation: job %s gave up the key %s while another "
+                        "one given up was still on cloud.host(id=%s)",
+                        self.job.id, _import(pending).get_fingerprint("sha256"),
+                        host.id,
+                    )
+                elif on_server:
                     vals["discarded_key_public"] = self._public_line(pending)
                 if signed_in:
                     vals.update({
@@ -768,13 +915,18 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
         try:
             with self._durable_env() as env:
                 host = self._locked_host(env)
-                if host.key_file != old or host.key_file_pending != pending:
+                if (
+                    host.key_file != old or host.key_file_pending != pending
+                    or not self._on_target(self._target_of(host))
+                ):
                     return
                 self._sys(f"The panel signs in with the new key {new_fingerprint} from now on.")
-                host.with_context(**{KEY_ROTATION_STEP: True}).write({
+                host._write_key_rotation_step({
                     "key_file": pending,
                     "key_file_pending": False,
                     "previous_key_public": self._public_line(old),
+                    "key_file_previous": old,
+                    "key_switch_undated": True,
                 })
                 env["cloud.audit.log"].sudo().create({
                     "action": "Host SSH key rotated",
@@ -813,7 +965,10 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
             with self._durable_env() as env:
                 host = self._locked_host(env)
                 if host.key_file == pending and host.previous_key_public == old_line:
-                    host.write({"security_key_changed_at": fields.Datetime.now()})
+                    host.write({
+                        "security_key_changed_at": fields.Datetime.now(),
+                        "key_switch_undated": False,
+                    })
         except Exception as exc:  # noqa: BLE001 — the margin covers it
             if is_concurrency_error(exc):
                 raise
@@ -849,9 +1004,9 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
         except Exception as exc:  # noqa: BLE001 - the rotation stands
             if is_concurrency_error(exc):
                 raise
-            _logger.exception(
+            _logger.warning(
                 "host_key_rotation: could not tell of the rotation on "
-                "cloud.host(id=%s)", host.id,
+                "cloud.host(id=%s): %s", host.id, _diagnosis(exc),
             )
 
     # ── Step 5 ────────────────────────────────────────────────────────────
@@ -905,6 +1060,7 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
         :param dict state: the rotation's state
         """
         self._step = 5
+        self._old_fingerprint = self._fingerprint_of_line(state["previous"])
         if self._wait_over:
             self._old_key_left = (
                 f"jobs {', '.join(f'#{i}' for i in self._wait_over)} started with "
@@ -914,7 +1070,7 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
             return
         try:
             over = await self._remove_from_server(transport, state)
-        except (JobCancelled, NewKeyLost):
+        except (JobCancelled, NewKeyLost, RetryableJobError):
             raise
         except Exception as exc:  # noqa: BLE001 — the new key is in use
             if is_concurrency_error(exc):
@@ -934,12 +1090,15 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
     async def _remove_from_server(self, transport, state):
         """Remove the old key, prove the new one, put the lines back if not.
 
-        Through *transport*, whose session outlives the removal. The lines
-        removed are written to the server first, in a directory of the job
-        made for them: without it nothing is removed. Then a new connection
-        with the new key, before that session closes; a failure puts the
-        lines back from it (``restore``, its exit read) and tries the new
-        key once more.
+        Through *transport*, whose session outlives the removal. The script
+        copies the lines it removes to a directory of root's on the server
+        kept for this removal (:meth:`_generation`), and sets a timer that
+        puts them back by itself unless disarmed: a server where it cannot
+        has nothing removed. Then a new connection with the new key, before
+        that session closes: one that signs in disarms the timer; a failure
+        puts the lines back from the session (``restore``, its exit read)
+        and tries the new key once more. A worker that dies in between
+        leaves the timer to put them back.
 
         :param transport: a session on the server
         :param dict state: the rotation's state
@@ -947,20 +1106,20 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
         :rtype: bool
         :raises NewKeyLost: when the new key does not sign in even with the
             old key's lines back
+        :raises RetryableJobError: when a file changed while the old key
+            was removed: the next attempt finishes it
         """
         new, old_line = state["key"], state["previous"]
         user = state["user"]
         self._sudo = await self._measure_sudo(transport)
-        backup = shlex.quote(self._job_path("keys-before"))
-        await self._ensure_job_dir(transport)
-        made = await transport.run(f"rm -rf {backup} && mkdir -m 700 {backup}")
-        if made.exit_status != 0:
+        if self._sudo is False:
             self._old_key_left = (
-                "the panel could not make a directory on the server to keep "
-                "the lines it removes, so it removed none. Run Rotate SSH Key "
-                "again to remove it."
+                f"{user} cannot run sudo without a password, so the server "
+                "cannot be set to put the old key back by itself should the "
+                "new one fail: nothing was removed"
             )
-            return False
+            return True
+        generation = self._generation(new, old_line)
         self._pass_no_return("Remove the old key")
 
         def unchanged(now):
@@ -969,14 +1128,21 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
 
         status = await self._change_server(
             transport, unchanged,
-            "drop", user, self._public_line(new), old_line, self._job_path("keys-before"),
+            "drop", user, self._public_line(new), old_line, generation,
         )
         if status is None:
+            return False
+        if status == EXIT_NOT_ARMED:
+            self._old_key_left = (
+                "the server could not be set to put it back by itself should "
+                "the new key fail (see the job's log), so nothing was removed. "
+                "Run Rotate SSH Key again to remove it."
+            )
             return False
         sudo = bool(self._sudo)
         if await self._try_key(new, sudo) != "ok":
             restored = await self._change_server(
-                transport, unchanged, "restore", self._job_path("keys-before"),
+                transport, unchanged, "restore", generation,
             )
             again = await self._try_key(new, sudo)
             if again in ("denied", "command", "sudo"):
@@ -1003,6 +1169,22 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
                 + ". Run Rotate SSH Key again to remove it."
             )
             return False
+        disarmed = await self._change_server(transport, unchanged, "disarm", generation)
+        if disarmed != 0:
+            self._old_key_left = (
+                "the server put its lines back by itself, as the new key took "
+                "too long to sign in"
+                if disarmed == EXIT_ALREADY_RESTORED else
+                "the panel could not stop the server from putting its lines "
+                "back by itself (see the job's log)"
+            ) + ". Run Rotate SSH Key again to remove it."
+            return False
+        if status == EXIT_AGAIN:
+            self._sys("A file changed while the old key was removed: trying again.")
+            raise RetryableJobError(
+                "A file changed while the old key was removed; trying again.",
+                seconds=OLD_KEY_WAIT_RETRY_S,
+            )
         if status not in DROP_OVER:
             self._old_key_left = (
                 f"the new key is not in the authorized_keys of {user}, so the "
@@ -1019,40 +1201,39 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
                 "a file the panel must not change, or an account without the "
                 "new key beside it, still lists it (see the job's log)"
             )
-        if self._sudo is False:
-            left.append(
-                f"{user} cannot run sudo without a password, so only its own "
-                "keys were changed and other accounts may still list it"
-            )
-        left.append(await self._old_key_refused())
+        left.append(await self._old_key_refused(state))
         left = [item for item in left if item]
         if left:
             self._old_key_left = "; ".join(left) + ". Remove it by hand."
         return True
 
-    async def _old_key_refused(self):
+    async def _old_key_refused(self, state):
         """Prove the server refuses the old key, or say why it is not proven.
 
-        Only a refusal at authentication proves it, for the account the
-        panel connects as; and only an attempt that still holds the old
-        key (steps 1 to 5 in one attempt) can try it.
+        Only a refusal at authentication proves it, and only for the
+        account the panel connects as: other accounts, and an
+        ``AuthorizedKeysCommand``, may still take it. Tried with the old
+        key's private half, kept since step 4 (``key_file_previous``).
 
+        :param dict state: the rotation's state
         :return: ``""`` when refused, else what is left, as a clause
         :rtype: str
         """
-        if not self._old_key_file:
+        old = state["previous_key"] or self._old_key_file
+        user = state["user"]
+        if not old:
             return (
                 "the panel no longer held it to check that the server refuses "
-                "it, having waited for the jobs that used it"
+                f"it for {user}"
             )
-        verdict = await self._try_key(self._old_key_file, False, attempts=1)
+        verdict = await self._try_key(old, False, attempts=1)
         if verdict == "denied":
             return ""
         if verdict == "unreachable":
-            return "the server could not be reached to check that it refuses it"
+            return f"the server could not be reached to check that it refuses it for {user}"
         return (
-            "the server still lets it in, from somewhere other than an "
-            "account's authorized_keys"
+            f"the server still lets it in as {user}, from a file or a command "
+            "the panel did not change"
         )
 
     def _finish(self, state):
@@ -1072,10 +1253,12 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
             if (
                 host.previous_key_public != state["previous"]
                 or host.key_file != state["key"]
+                or not self._on_target(self._target_of(host))
             ):
                 return
             host.write({
                 "previous_key_public": False,
+                "key_file_previous": False,
                 "security_key_changed_at": fields.Datetime.now(),
             })
             Alert = env["cloud.alert"].sudo()
@@ -1084,15 +1267,18 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
             if self._old_key_left:
                 Alert.raise_alert(
                     OLD_KEY_LEFT_ALERT, self._old_key_left_message(host),
-                    level="warning", host=host, job=job,
+                    level="warning", host=host, job=job, key=self._old_fingerprint,
                 )
             else:
-                Alert.resolve_alert(OLD_KEY_LEFT_ALERT, host=host)
+                Alert.resolve_alert(OLD_KEY_LEFT_ALERT, host=host, key=self._old_fingerprint)
         self._finished = True
         if self._old_key_left:
             self._sys(f"⚠ {self._old_key_left_message(self._host())}")
         else:
-            self._sys("✓ The old key was removed from the server.")
+            self._sys(
+                "✓ The old key was removed from the authorized_keys the panel "
+                f"could change, and the server refuses it for {state['user']}."
+            )
 
     def _old_key_left_message(self, host, kept=False):
         """Return the warning that the old key may still sign in.
@@ -1104,7 +1290,8 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
         """
         message = (
             f"The panel signs in to {host.name} with its new SSH key, but the "
-            f"old one may still sign in there: {self._old_key_left}"
+            f"old one{f' ({self._old_fingerprint})' if self._old_fingerprint else ''} "
+            f"may still sign in there: {self._old_key_left}"
         )
         if kept:
             message += (
@@ -1135,6 +1322,7 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
         self._sys(f"⚠ {message}")
         Alert.raise_alert(
             OLD_KEY_LEFT_ALERT, message, level="warning", host=host, job=self.job,
+            key=self._old_fingerprint,
         )
 
     async def on_abort(self, exc):
@@ -1149,7 +1337,9 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
 
         :param Exception exc: what stopped the run
         """
-        if isinstance(exc, (JobRefused, JobWorkerLost)):
+        if isinstance(exc, JobWorkerLost):
+            reason = "the job's worker was lost"
+        elif isinstance(exc, JobRefused):
             reason = str(exc)
         else:
             reason = _diagnosis(exc)
@@ -1158,7 +1348,10 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
             return
         step = getattr(exc, "step", None) or self._step
         host = self._host()
-        switched = bool(self._read_state()["previous"])
+        state = self._read_state()
+        switched = bool(state["previous"])
+        if switched and not self._old_fingerprint:
+            self._old_fingerprint = self._fingerprint_of_line(state["previous"])
         if switched and not isinstance(exc, NewKeyLost) and (
             step in (None, 5) or not isinstance(exc, KeyRotationFailed)
         ):
@@ -1168,7 +1361,7 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
             )
             self.env["cloud.alert"].raise_alert(
                 OLD_KEY_LEFT_ALERT, self._old_key_left_message(host, kept=True),
-                level="warning", host=host, job=self.job,
+                level="warning", host=host, job=self.job, key=self._old_fingerprint,
             )
             action = "Host SSH key rotation stopped"
         else:

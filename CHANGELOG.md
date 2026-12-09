@@ -25,24 +25,37 @@ server had it.
   encrypted, system administrators only, not copied) before anything
   reaches the server; `scripts/rotate_panel_key.sh add` puts it beside the
   old one in every account that lists the old one, with its options, as
-  root through `sudo -n` when the panel's account has it; a connection with
+  root (the panel's account, or its `sudo -n`) on a server with systemd,
+  any other refused with nothing changed; a connection with
   the new key alone, and its `sudo` where the old key had it; one
-  transaction switching `key_file` and keeping the old public half in
-  `previous_key_public` (new), with the audit's «Host SSH key rotated» and
-  an email to the Administrators and whoever asked, the switch dated again
-  once committed; then, once no job of the panel whose attempt started
+  transaction switching `key_file` and keeping the old key in
+  `previous_key_public` (new, its public half) and `key_file_previous`
+  (new, encrypted, its private half until the removal is proven), with
+  the audit's «Host SSH key rotated» and an email to the Administrators
+  and whoever asked, the switch dated again once committed
+  (`key_switch_undated`, new, leaves it to the next attempt when the
+  worker dies first); then, once no job of the panel whose attempt started
   before the switch still runs (75 s at least, six hours at most, the
   server's queue held meanwhile), the old key's lines are copied on the
-  server and `rotate_panel_key.sh drop` removes them where the new key is
-  beside them, a new connection proves the new key, and a refusal at
-  authentication proves the old one gone; a new key that fails gets the
-  lines put back from the same session. Every change of the server runs
-  under an advisory lock of the host's rotation, once the database still
-  says what the attempt expects. The script reads each line as sshd does
-  (options, quoted values, key types), changes a file only where sshd
-  would read it (real directories nobody else can write to, one name)
-  and only when it did not change meanwhile, and puts back lines, not
-  files.
+  server to a directory of root's alone kept for this removal
+  (`/var/lib/incubacloud/panel-key/<generation>`), a systemd timer is set
+  to put them back by itself ten minutes later, `rotate_panel_key.sh drop`
+  removes them where the new key is beside them, a new connection proves
+  the new key and only then disarms the timer, and a refusal at
+  authentication proves the old one gone for the account the panel signs
+  in as; a new key that fails gets the lines put back from the same
+  session, and a worker that dies in between leaves them to the timer.
+  Every change of the server runs under an advisory lock of the host's
+  rotation, once the database still says what the attempt expects on the
+  server it connected to; a lock another attempt holds puts the job back
+  in the queue. The script reads each line as sshd does (options, quoted
+  values, key types, ssh-rsa under its three names), changes a file only
+  where sshd would read it (real directories nobody else can write to, one
+  name), as the account whose home or .ssh it is (setpriv) and never as
+  root there, and only when it did not change meanwhile, copies the lines
+  it removes before and removes only those, puts back lines, not files,
+  after checking each copy and its index entry, and tells a stop a new run
+  may finish (exit 7) from one it would not (exit 4).
 - **What a step that fails leaves.** A new key the server refuses, or
   that lacks the old key's `sudo`, is cleared from the database first and
   only then from the server; a server that cannot be reached keeps both
@@ -55,6 +68,9 @@ server had it.
   its line left the server. A job whose rotation ended does not start
   another. Rotate SSH Key again finishes a rotation left half way. An
   error the panel did not word itself is told by its type.
+- **Its warnings, a key each.** `host_key_old_not_removed` is raised for
+  the old key's fingerprint, so that the end of one rotation never closes
+  the warning of another key still authorized.
 - **The security events.** The key being installed counts as the panel's,
   and so does the old one until its removal, which dates the change
   (`security_key_changed_at`); a new key that signed in and was discarded
@@ -62,19 +78,37 @@ server had it.
 
 ### Changed
 
-- A key (cleared included), a login type or a user changed while a
-  rotation is half done and its job has not ended is refused, whoever
-  writes it, but the rotation's own step; with its job ended, a new key or
-  login type gives the rotation up, audited, with a warning naming the
-  keys it may have left on the server.
+- A key (cleared included), a login type, an address or a host key
+  changed while a rotation is half done and its job has not ended is
+  refused, whoever writes it, and so are a user and a port while the job
+  runs, but for the rotation's own step (`_write_key_rotation_step`, as the
+  superuser with a marker no call can send); a user and a port written
+  while it waits in the queue pass, as hardening ahead of it writes them;
+  a host key filed again under a new port is no change. With its job
+  ended, a new key, login type, address or host key gives the rotation
+  up, audited, with a warning for each key it may have left on the server
+  that the panel no longer holds, the rotation's new key included and the
+  key written by hand never.
 - Deleting a server removes the key a rotation left half way too
-  (`remove_panel_access.sh` takes one key a line).
-- `neutralize.sql` clears `key_file_pending`, `previous_key_public` and
-  `discarded_key_public`, and the MCP masks the pending key as a structured
-  secret.
+  (`remove_panel_access.sh` takes one key a line, reads each line as sshd
+  does, and stops a rotation's timer and removes its copies first), and
+  forgets the replaced key.
+- `neutralize.sql` clears `key_file_pending`, `previous_key_public`,
+  `discarded_key_public`, `key_file_previous` and `key_switch_undated`, and
+  the MCP masks the pending and the replaced keys as structured secrets.
 - `generate_key` on a server with a key says to rotate it.
 
-No migration: the three columns are new and empty.
+### Security
+
+- Deleting a server let an account of it reach root's files:
+  `remove_panel_access.sh` wrote each account's new `authorized_keys` as
+  root in the account's own `.ssh`, then gave it the old file's owner and
+  mode, so a link the account swapped in for the new file had root write,
+  chown and chmod its target. Such a file is now written as its account
+  (setpriv); one without setpriv, or in a directory a third account can
+  change, is left and said.
+
+No migration: the five columns are new and empty.
 
 ---
 
