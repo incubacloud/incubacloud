@@ -28,6 +28,7 @@ from odoo.addons.incubacloud.models._concurrency import try_advisory_xact_lock
 from odoo.addons.incubacloud.models.cloud_first_step import CloudFirstSteps
 from odoo.addons.incubacloud.models.cloud_instance import _GLOBAL_BACKUP_PARAM
 from odoo.addons.incubacloud.models.cloud_job import CloudJob
+from odoo.addons.incubacloud.models.deploy_instance_executor import DeployInstanceExecutor
 
 from .test_first_steps import _keep_first_steps_on
 
@@ -500,22 +501,63 @@ class TestQuickState(_QuickCase, TransactionCase):
             self._create()
         self.assertEqual(Instance.search_count([("environment", "=", "production")]), before)
 
-    def test_a_deploy_waiting_for_an_alert_does_not_say_it_is_deploying(self):
-        production = self._production()
-        alert = self.Job._create_job_failed_alert(
-            self._job("deploy_instance", production), exc_message="boom",
-        )
-        self._job("deploy_instance", production, state="queued", blocked_alert_id=alert.id)
-        production.sudo()._transition("deploying")
+    def _assert_held_on(self, alert, production):
+        """The deploy step says the deploy waits for *alert* and leads to it.
+
+        :param alert: the ``cloud.alert`` the deploy waits for
+        :param production: the ``cloud.instance`` shown
+        """
         step = self._deploy_step()
-        self.assertEqual(step["quick"], {"phase": "deploying", "held": True})
+        self.assertNotEqual(step["state"], "done", "a deploy that waits ran nothing")
+        self.assertEqual(
+            step["quick"], {"phase": "deploying", "held": True, "alert_id": alert.id},
+        )
         self.assertFalse(step["progress"])
         self.assertEqual(
             step["help"],
             "Your Odoo's deploy waits for an alert. Resolve it in Alerts and the "
             "deploy starts by itself.",
         )
-        self.assertEqual([action["code"] for action in step["actions"]], ["view_log"])
+        self.assertEqual(
+            [(a["code"], a.get("alert_id"), a.get("client")) for a in step["actions"]],
+            [("open_alert", alert.id, True), ("view_log", None, None)],
+        )
+        self.assertEqual(step["actions"][0]["label"], "Open the alert")
+        self.assertEqual(step["actions"][1]["params"]["instance_id"], production.id)
+
+    def test_a_deploy_blocked_when_asked_for_waits_for_its_alert(self):
+        production = self._production()
+        production.pip_dependencies = (
+            "<<<<<<< existing\nlibx==1.0\n=======\nlibx==2.0\n>>>>>>> repo-a\n"
+        )
+        job = self.Job.browse(self._create()["job_id"])
+        alert = job.blocked_alert_id
+        self.assertEqual(alert.code, "pip_conflict")
+        self.assertEqual(production.state, "draft")
+        self._assert_held_on(alert, production)
+        alert.state = "dismissed"
+        self.assertEqual(self._deploy_step()["quick"]["phase"], "form")
+
+    def test_a_deploy_blocked_in_its_pre_flight_waits_for_its_alert(self):
+        production = self._production()
+        job = self.Job.browse(self._create()["job_id"])
+        self.assertEqual(production.state, "deploying")
+        alert = production._raise_addon_conflict_alert(
+            [{"addon": "web_notify", "repos": ["web", "acme"]}], job=job,
+        )
+        job._block_on(DeployInstanceExecutor(job, production.host_id), alert)
+        # What queue_job then stores: the job ended, blocked.
+        job.sudo().with_context(ic_skip_state_hook=True).write({"state": "done"})
+        self.assertEqual(production.state, "draft")
+        self._assert_held_on(alert, production)
+
+    def test_a_deploy_queued_behind_a_failure_waits_for_its_alert(self):
+        production = self._production()
+        restore = self._job("restore_instance", production)
+        alert = self.Job._create_job_failed_alert(restore, exc_message="boom")
+        job = self.Job.browse(self._create()["job_id"])
+        self.assertEqual((job.state, production.state), ("queued", "deploying"))
+        self._assert_held_on(alert, production)
 
 
 @tagged("-at_install", "post_install")
@@ -751,7 +793,8 @@ class TestCreateMyOdoo(_QuickCase, TransactionCase):
         )
         waiting = self.Job.browse(production.with_user(self.manager).deploy())
         self.assertEqual(waiting.blocked_alert_id.code, "pip_conflict")
-        self.assertEqual(self._deploy_step()["quick"]["phase"], "form")
+        # The card does not offer it again: it says the deploy waits.
+        self.assertTrue(self._deploy_step()["quick"]["held"])
         with self.assertRaisesRegex(UserError, "is waiting for an alert"):
             self._create()
         self.assertEqual(len(self._deploys(production)), 1)

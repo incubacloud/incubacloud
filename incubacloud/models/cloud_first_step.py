@@ -268,7 +268,9 @@ class CloudFirstSteps(models.AbstractModel):
         """The date of the oldest job of *types*, or None.
 
         :param tuple types: job type codes
-        :param str state: only jobs in this state, or any
+        :param str state: only jobs in this state, or any; ``done`` leaves
+            out a job that ended blocked on an alert, which ran nothing
+            (``cloud.job._block_on``)
         :param domain: more conditions
         :param str when: ``created`` for the job's creation, ``done`` for
             when it ended (``date_done``, else its last write)
@@ -278,6 +280,8 @@ class CloudFirstSteps(models.AbstractModel):
         search = [("job_type_id.code", "in", list(types)), *domain]
         if state:
             search.append(("state", "=", state))
+        if state == "done":
+            search.append(("blocked_alert_id", "=", False))
         job = self._jobs().search(search, order="id", limit=1)
         if not job:
             return None
@@ -384,7 +388,10 @@ class CloudFirstSteps(models.AbstractModel):
         }
 
     def _derive_push(self):
-        """Done: the first rebuild a push asked for that ended done, boot test on."""
+        """Done: the first rebuild a push asked for that ended done, boot test on.
+
+        One that ended blocked on an alert ran nothing and is left out.
+        """
         types = self._job_types()["push"].get("done")
         if not types:
             return {}
@@ -396,6 +403,7 @@ class CloudFirstSteps(models.AbstractModel):
               JOIN cloud_job_type t ON t.id = j.job_type_id
               JOIN cloud_instance i ON i.id = j.instance_id
              WHERE t.code IN %s AND j.state = 'done' AND i.boot_test
+               AND j.blocked_alert_id IS NULL
                AND j.payload IS NOT NULL
                AND (j.payload::jsonb ->> 'trigger') IN %s
              ORDER BY j.id
@@ -964,27 +972,49 @@ class CloudFirstSteps(models.AbstractModel):
 
     @api.model
     def _deploy_held(self, production):
-        """Whether the deploy of *production* waits for an alert to be resolved.
+        """The alert the deploy of *production* waits for, or an empty recordset.
+
+        A deploy refused before it started waits outside the queue, the
+        production in ``draft``: blocked at ``enqueue`` (a pip or an
+        addon conflict) or in its pre-flight (``on_blocked``), with its
+        alert still open (``cloud.instance._deploy_waiting_for_alert``).
+        A deploy queued waits behind a failure that holds the
+        production's queue when it does not pass the hold
+        (``cloud.job._queue_holding_alerts``, ``_passes_hold``): then the
+        newest alert of that hold.
 
         :param production: a ``cloud.instance``, or an empty recordset
-        :rtype: bool
+        :return: a ``cloud.alert`` of 0 or 1 record
         """
+        Alert = self.env["cloud.alert"].sudo()
         if not production:
-            return False
-        Job = self.env["cloud.job"]
-        return bool(self._jobs().search_count([
+            return Alert
+        production = production.sudo()
+        if production.state == "draft":
+            alert = production._deploy_waiting_for_alert().blocked_alert_id
+            if alert.state == "active":
+                return alert
+        Job = self._jobs()
+        queued = Job.search([
             ("instance_id", "=", production.id),
             ("job_type_id.code", "=", "deploy_instance"),
-            ("state", "in", Job._active_states),
-            ("blocked_alert_id", "!=", False),
-        ], limit=1))
+            ("state", "=", "queued"),
+            ("blocked_alert_id", "=", False),
+        ], order="id desc", limit=1)
+        # Its place in its queue, when it waits in one: at most one.
+        for scope, _position, entry in queued._queue_places().values():
+            holding = Job._queue_holding_alerts(*scope)
+            if holding and not Job._passes_hold(entry[:1], holding.mapped("job_id")):
+                return holding[:1]
+        return Alert
 
     def _deploy_quick(self):
         """What the ``deploy`` step shows while Odoo is not deployed, or None.
 
         The phase, from the project and production of ``_quick_target``:
-        ``deploying`` (``_production_deploying``; ``held`` while its deploy
-        waits for an alert, ``_deploy_held``), ``failed`` (a draft
+        ``deploying`` (``_production_deploying``, or a draft production
+        whose deploy waits for an alert; ``held`` and ``alert_id`` while
+        it waits for one, ``_deploy_held``), ``failed`` (a draft
         production whose last deploy failed), ``form`` (a draft
         production, or a ready server for a new one), ``waiting_server``
         (no ready server, one being set up). None leaves the step as it
@@ -998,9 +1028,12 @@ class CloudFirstSteps(models.AbstractModel):
         """
         project, production = self._quick_target()
         if production:
-            if self._production_deploying(production):
-                if self._deploy_held(production):
-                    return {"phase": "deploying", "held": True}
+            deploying = self._production_deploying(production)
+            if deploying or production.state == "draft":
+                alert = self._deploy_held(production)
+                if alert:
+                    return {"phase": "deploying", "held": True, "alert_id": alert.id}
+            if deploying:
                 return {"phase": "deploying"}
             if production.state != "draft" or not production.host_id:
                 return None
@@ -1057,7 +1090,9 @@ class CloudFirstSteps(models.AbstractModel):
         while something runs. Every action leads to the project or the
         production of ``_quick_target``, the ones shown: in ``form``, More
         options without a project, else the page of the production or of
-        the project, as the step offered before. Nothing
+        the project, as the step offered before; a deploy that waits for
+        an alert leads first to that alert, in Alerts (``client``: the
+        JavaScript opens it). Nothing
         changes once the ``deploy`` mark is achieved or without a phase.
 
         :param dict step: the ``deploy`` step of ``_steps``
@@ -1082,6 +1117,11 @@ class CloudFirstSteps(models.AbstractModel):
                     "Your Odoo's deploy waits for an alert. Resolve it in "
                     "Alerts and the deploy starts by itself."
                 )
+                step["actions"] = [{
+                    "code": "open_alert", "label": _("Open the alert"),
+                    "screen": _("Alerts"), "client": True,
+                    "alert_id": quick["alert_id"],
+                }, *step["actions"]]
             else:
                 step["progress"] = True
         elif phase == "failed":

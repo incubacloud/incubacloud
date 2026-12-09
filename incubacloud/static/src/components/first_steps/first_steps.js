@@ -35,6 +35,9 @@ export function firstStepsHeader() {
     return _headerComponent;
 }
 
+// A deploy that waits for an alert leads to it: the alerts panel, open on it.
+registerFirstStepAction("open_alert", (env, action) => env.openAlert(action.alert_id));
+
 // ── Shared state ─────────────────────────────────────────────────────────────
 // The home page's card, its link under the title and the entry of the user
 // menu read the same answer of ``/cloud/first_steps``.
@@ -173,6 +176,11 @@ export class FirstSteps extends Component {
             : _t("%(left)s optional left", { left });
         // The card's title says First steps just above.
         return `${this.countText} · ${optional}`;
+    }
+
+    /** @returns {string} the folded line's name, First steps said: the title is not in it */
+    get foldLabel() {
+        return _t("First steps: %(line)s", { line: this.foldText });
     }
 
     /** @returns {string} what follows an optional step's title */

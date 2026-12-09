@@ -2914,6 +2914,8 @@ msgstr "Alerta no encontrada o ya resuelta"
 
 #. module: incubacloud
 #. odoo-javascript
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_first_step.py:0
 #: code:addons/incubacloud/static/src/components/app_header/app_header.xml:0
 #: code:addons/incubacloud/static/src/components/slide_over/slide_over.js:0
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_host__alert_ids
@@ -22578,6 +22580,8 @@ msgstr "Una alerta requiere antes su atención. Resuélvala para continuar."
 
 #. module: incubacloud
 #. odoo-javascript
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_first_step.py:0
 #: code:addons/incubacloud/static/src/components/host_detail/host_detail.xml:0
 #: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
 msgid "Open the alert"
@@ -29339,6 +29343,12 @@ msgstr "Hoy (en vivo)"
 #: code:addons/incubacloud/static/src/components/first_steps/first_steps.js:0
 msgid "%(done)s of %(required)s done"
 msgstr "%(done)s de %(required)s hechos"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/first_steps/first_steps.js:0
+msgid "First steps: %(line)s"
+msgstr "Primeros pasos: %(line)s"
 
 #. module: incubacloud
 #. odoo-javascript

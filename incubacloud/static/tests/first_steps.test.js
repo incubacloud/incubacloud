@@ -192,6 +192,18 @@ describe("FirstSteps — the card", () => {
         expect(ran).toEqual(["open_dialog"]);
     });
 
+    test("Open the alert opens the alerts panel on the alert the deploy waits for", async () => {
+        const opened = [];
+        const data = stateOf();
+        data.steps[2] = {
+            ...data.steps[2], state: "started", progress: false,
+            actions: [{ code: "open_alert", label: "Open the alert", client: true, alert_id: 41 }],
+        };
+        await mountCard(data, { openAlert: (alertId) => opened.push(alertId) });
+        await click(".ic-fs-action:contains(Open the alert)");
+        expect(opened).toEqual([41]);
+    });
+
     test("× closes it for this user", async () => {
         const calls = [];
         patchWithCleanup(rpc, {
@@ -212,6 +224,9 @@ describe("FirstSteps — the card", () => {
         await mountCard(stateOf({ collapsed: true, done: 3, next: "domain" }));
         expect("ol.ic-fs-steps").toHaveCount(0);
         expect("button.ic-fs-fold [aria-live]").toHaveText("3 of 3 done · 2 optional left");
+        expect("button.ic-fs-fold").toHaveAttribute(
+            "aria-label", "First steps: 3 of 3 done · 2 optional left",
+        );
         expect("button.ic-fs-fold").toHaveAttribute("aria-expanded", "false");
         await click("button.ic-fs-fold");
         await animationFrame();
