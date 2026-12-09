@@ -23,14 +23,16 @@ own caps, buckets and GC cadence) as a sibling rather than reusing
 this one — keeping the modules decoupled and letting each evolve
 independently.
 
-The counter is deliberately simple: single row per bucket updated via
-ORM write. Under concurrent contention two writers may both read the
-same count and both increment — the actual throughput may exceed the
-configured cap by a small factor. For our use case (preventing brute
-force and cost DoS) that is acceptable; tightening to a strict atomic
-cap would require ``SELECT ... FOR UPDATE`` or Redis.
+The counter is one row per bucket, counted by one atomic upsert
+(``INSERT ... ON CONFLICT DO UPDATE ... RETURNING count``): PostgreSQL's
+row lock hands each hit its own count, so parallel hits never pass the
+cap. A hit that loses its race to a row committed after the request's
+snapshot is counted on a READ COMMITTED cursor of its own
+(:func:`count_hit`), once even when Odoo runs the request again.
 """
+import weakref
 from datetime import timedelta
+from functools import partial
 
 import psycopg2
 
@@ -105,6 +107,13 @@ def consume_quota(env, bucket, **hit_kwargs):
         return allowed
 
 
+# The hits a request counted on a cursor of their own (``count_hit``)
+# before its transaction rolled back, by the request's cursor: the hit of
+# the run Odoo starts again after a serialization failure is already
+# counted, and takes its count from here.
+_HITS_COUNTED_APART = weakref.WeakKeyDictionary()
+
+
 def count_hit(env, query, params):
     """Run *query*, a bucket's upsert ending in ``RETURNING count``; return the count.
 
@@ -121,6 +130,13 @@ def count_hit(env, query, params):
     :func:`consume_quota` counts: it waits for the row and adds to it, so
     parallel hits still never pass the cap. The request goes on.
 
+    That hit is not rolled back with the request: when Odoo runs the
+    request again after a serialization failure of a later statement, the
+    run again would count it a second time. The request's rollback keeps
+    the hit and its count on the cursor, and the same hit of the next run
+    on it takes that count without counting again, as often as Odoo runs
+    it again.
+
     :param env: an Odoo environment, whose cursor counts the hit first
     :param query: the upsert, as ``cr.execute`` takes it
     :param tuple params: its parameters
@@ -128,6 +144,14 @@ def count_hit(env, query, params):
     :rtype: int
     """
     cr = env.cr
+    key = (query, tuple(params))
+    hits = _HITS_COUNTED_APART.get(cr, {})
+    carried = hits.get(key)
+    if carried:
+        count = carried.pop(0)
+        # Kept again for the run after this one, should it roll back too.
+        cr.postrollback.add(partial(_carry_hit, hits, key, count))
+        return count
     try:
         with cr.savepoint(flush=False):
             cr.execute(query, params, log_exceptions=False)
@@ -138,7 +162,21 @@ def count_hit(env, query, params):
         own.execute(query, params)
         count = own.fetchone()[0]
         own.commit()
-        return count
+    hits = _HITS_COUNTED_APART.setdefault(cr, {})
+    cr.postrollback.add(partial(_carry_hit, hits, key, count))
+    return count
+
+
+def _carry_hit(hits, key, count):
+    """Keep a hit :func:`count_hit` counted apart for the request's next run.
+
+    Run when the request's transaction rolls back (``postrollback``).
+
+    :param dict hits: the cursor's entry of ``_HITS_COUNTED_APART``
+    :param tuple key: the hit's query and parameters
+    :param int count: the bucket's count after the hit
+    """
+    hits.setdefault(key, []).append(count)
 
 
 def refund_quota(env, bucket):
