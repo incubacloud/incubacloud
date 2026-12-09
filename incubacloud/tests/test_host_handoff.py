@@ -32,7 +32,7 @@ import shlex
 import subprocess
 import tempfile
 import time
-from contextlib import asynccontextmanager
+from contextlib import ExitStack, asynccontextmanager
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import create_autospec, patch
@@ -534,7 +534,9 @@ class _Relay:
         # stopped and the link's clean-up raises the cut in its place;
         # ("cut-of-a-stop", bytes) writes that many, then raises the cut
         # with the stop's ``CancelledError`` as its context, the task not
-        # marked (Python 3.10).
+        # marked (Python 3.10); ("timeout", bytes) writes that many, then
+        # raises a ``TimeoutError`` from a ``CancelledError``, as
+        # ``asyncio.wait_for`` does.
         self.faults = []
         self.corrupt = False
         self.src = self._link(source=True, free=free)
@@ -610,6 +612,10 @@ class _Relay:
                             raise asyncio.CancelledError()
                         except asyncio.CancelledError:
                             raise asyncssh.ConnectionLost("cut for the test")
+                    if fault[0] == "timeout":
+                        raise TimeoutError(
+                            "timed out for the test",
+                        ) from asyncio.CancelledError()
                     raise asyncssh.ConnectionLost("cut for the test")
                 held[position:position + len(data)] = data
                 position += len(data)
@@ -888,6 +894,31 @@ class TestTheRelayBetweenServers(_HandoffBase):
             bytes(relay.disk[ex._job_path("restore.zip")]), self._ARCHIVE,
         )
         self.assertIn("The transfer was cut (ConnectionLost)", self._log(ex))
+
+    def test_a_timeout_is_gone_on_from(self):
+        """A timeout raised from ``asyncio.wait_for``'s own
+        ``CancelledError`` is a cut, not a stop: with ``Task.cancelling``
+        and without it (Python 3.10)."""
+        for cancelling in (True, False):
+            with self.subTest(cancelling=cancelling):
+                _, ex = self._restore_pair(self.host_b)
+                relay = _Relay(self, self._ARCHIVE)
+                relay.faults = [("timeout", 2 * _PIECE + 2)]
+                with ExitStack() as stack:
+                    stack.enter_context(patch.object(
+                        restore_instance_executor, "RELAY_CHUNK", _PIECE,
+                    ))
+                    if not cancelling:
+                        stack.enter_context(self._without_cancelling())
+                    self.assertIsNone(self._run(relay, ex))
+                self.assertEqual(relay.own.write_chunks.await_count, 2)
+                self.assertEqual(
+                    bytes(relay.disk[ex._job_path("restore.zip")]),
+                    self._ARCHIVE,
+                )
+                self.assertIn(
+                    "The transfer was cut (TimeoutError)", self._log(ex),
+                )
 
     def test_a_digest_is_the_last_line_s_64_hexadecimal_digits(self):
         """What a server prints before ``sha256sum``'s line is not the
