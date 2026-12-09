@@ -265,12 +265,15 @@ export class AlertHistory extends Component {
     }
 
     /**
-     * Dismiss one alert for all users, then reload.
+     * Dismiss one alert for all users, without reloading the list.
      *
      * An orphan VM alert asks first: closing it releases the order's
      * project, and nothing releases the server left at the provider.
-     * An answer ``{ok: false, error}`` (the alert is not found, or the
-     * user may not close it) or a failed call shows as an error toast.
+     * The alert leaves the list at once and the others stay as they
+     * are: the reload of the whole list blinked through its skeleton
+     * (9-dec-2026). An answer ``{ok: false, error}`` (the alert is not
+     * found, or the user may not close it) or a failed call puts the
+     * alert back and shows an error toast.
      *
      * @param {Object} alert alert entry from ``get_alert_history``
      * @returns {Promise<void>} when the alert is dismissed or the
@@ -292,17 +295,54 @@ export class AlertHistory extends Component {
                 return;
             }
         }
+        const putBack = this._showDismissed(alert);
+        let failure = null;
         try {
             const res = await rpc("/cloud/dismiss_alert", { alert_id: alert.id });
             if (res && res.ok === false) {
-                this.env.toast?.error(
-                    res.error || _t("Failed to dismiss the alert"),
-                );
+                failure = res.error || _t("Failed to dismiss the alert");
             }
         } catch (_e) {
-            this.env.toast?.error(_t("Failed to dismiss the alert"));
+            failure = _t("Failed to dismiss the alert");
         }
-        await this.loadAlerts();
+        if (failure) {
+            putBack();
+            this.env.toast?.error(failure);
+            return;
+        }
+        this.env.refreshAlertCount?.();
+    }
+
+    /**
+     * Show *alert* as dismissed in the list shown, without asking the
+     * server for the list again.
+     *
+     * Under "All" it stays in its place, closed by a user; under any
+     * other filter it leaves the list and the count. A list reloaded
+     * in the meantime (another filter, another page) is left alone.
+     *
+     * @param {Object} alert alert entry from ``get_alert_history``
+     * @returns {Function} puts the alert back as it was
+     */
+    _showDismissed(alert) {
+        const alerts = this.state.alerts;
+        const index = alerts.findIndex((a) => a.id === alert.id);
+        if (index < 0) {
+            return () => {};
+        }
+        const entry = alerts[index];
+        if (this.state.stateFilter === "all") {
+            const { state, resolution } = entry;
+            Object.assign(entry, { state: "dismissed", resolution: "manual" });
+            return () => Object.assign(entry, { state, resolution });
+        }
+        alerts.splice(index, 1);
+        this.state.total -= 1;
+        return () => {
+            if (this.state.alerts !== alerts) return;
+            alerts.splice(Math.min(index, alerts.length), 0, entry);
+            this.state.total += 1;
+        };
     }
 
     /**

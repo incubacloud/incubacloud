@@ -232,18 +232,43 @@ describe("AlertHistory — method existence", () => {
 
 /**
  * A stand-in of the list holding what ``dismissAlert`` reads: the shipped
- * method runs on it, with the toasts recorded and the reload counted.
+ * method runs on it, with the toasts recorded and the reloads of the list
+ * and of the alert count counted.
  *
+ * @param {string} [stateFilter] the filter the list shows
  * @returns {object} the stand-in
  */
-function list() {
+function list(stateFilter = "active") {
     const comp = Object.create(AlertHistory.prototype);
-    comp.state = { confirmDialog: null };
+    comp.state = {
+        confirmDialog: null,
+        stateFilter,
+        alerts: [
+            { id: 5, code: ORPHAN_VM_ALERT_CODE, state: "active", resolution: false },
+            { id: 6, code: "instance_error_logs", state: "active", resolution: false },
+            { id: 7, code: "job_failed", state: "active", resolution: false },
+        ],
+        total: 3,
+    };
     comp.errors = [];
     comp.reloads = 0;
-    comp.env = { toast: { error: (msg) => comp.errors.push(String(msg)) } };
+    comp.countRefreshes = 0;
+    comp.env = {
+        toast: { error: (msg) => comp.errors.push(String(msg)) },
+        refreshAlertCount: () => { comp.countRefreshes += 1; },
+    };
     comp.loadAlerts = async () => { comp.reloads += 1; };
     return comp;
+}
+
+/**
+ * The ids of the alerts the stand-in lists, in their order.
+ *
+ * @param {object} comp the stand-in of :func:`list`
+ * @returns {number[]} the ids
+ */
+function listedIds(comp) {
+    return comp.state.alerts.map((a) => a.id);
 }
 
 describe("AlertHistory — dismissAlert", () => {
@@ -267,7 +292,8 @@ describe("AlertHistory — dismissAlert", () => {
         comp.state.confirmDialog.onConfirm();
         await done;
         expect(urls).toEqual(["/cloud/dismiss_alert"]);
-        expect(comp.reloads).toBe(1);
+        expect(listedIds(comp)).toEqual([6, 7]);
+        expect(comp.reloads).toBe(0);
     });
 
     test("cancelling the dialog dismisses nothing", async () => {
@@ -283,6 +309,7 @@ describe("AlertHistory — dismissAlert", () => {
         comp.state.confirmDialog.onCancel();
         await done;
         expect(urls).toEqual([]);
+        expect(listedIds(comp)).toEqual([5, 6, 7]);
         expect(comp.reloads).toBe(0);
     });
 
@@ -299,7 +326,6 @@ describe("AlertHistory — dismissAlert", () => {
         expect(comp.state.confirmDialog).toBe(null);
         expect(calls).toEqual([["/cloud/dismiss_alert", { alert_id: 6 }]]);
         expect(comp.errors).toEqual([]);
-        expect(comp.reloads).toBe(1);
     });
 
     test("an {ok: false} answer shows its error as a toast, not a crash", async () => {
@@ -309,7 +335,6 @@ describe("AlertHistory — dismissAlert", () => {
         const comp = list();
         await comp.dismissAlert({ id: 6, code: "instance_error_logs" });
         expect(comp.errors).toEqual(["Only a manager closes this alert"]);
-        expect(comp.reloads).toBe(1);
     });
 
     test("a call that fails shows an error toast too", async () => {
@@ -317,6 +342,76 @@ describe("AlertHistory — dismissAlert", () => {
         const comp = list();
         await comp.dismissAlert({ id: 6, code: "instance_error_logs" });
         expect(comp.errors).toEqual(["Failed to dismiss the alert"]);
+    });
+});
+
+describe("AlertHistory — dismissing one alert leaves the others as they are", () => {
+    beforeEach(() => allowTranslations());
+
+    test("the alert leaves the list and the count, and the list is not reloaded", async () => {
+        patchWithCleanup(rpc, { _rpc: () => Promise.resolve({ ok: true }) });
+        const comp = list();
+        await comp.dismissAlert(comp.state.alerts[1]);
+        expect(listedIds(comp)).toEqual([5, 7]);
+        expect(comp.state.total).toBe(2);
+        expect(comp.reloads).toBe(0);
+        expect(comp.countRefreshes).toBe(1);
+    });
+
+    test("it leaves before the server answers", async () => {
+        let answer;
+        patchWithCleanup(rpc, {
+            _rpc: () => new Promise((resolve) => { answer = resolve; }),
+        });
+        const comp = list();
+        const done = comp.dismissAlert(comp.state.alerts[1]);
+        expect(listedIds(comp)).toEqual([5, 7]);
+        answer({ ok: true });
+        await done;
+        expect(listedIds(comp)).toEqual([5, 7]);
+    });
+
+    test("a refused dismissal puts it back in its place", async () => {
+        patchWithCleanup(rpc, {
+            _rpc: () => Promise.resolve({ ok: false, error: "Only a manager closes this alert" }),
+        });
+        const comp = list();
+        await comp.dismissAlert(comp.state.alerts[1]);
+        expect(listedIds(comp)).toEqual([5, 6, 7]);
+        expect(comp.state.total).toBe(3);
+        expect(comp.errors).toEqual(["Only a manager closes this alert"]);
+        expect(comp.reloads).toBe(0);
+        expect(comp.countRefreshes).toBe(0);
+    });
+
+    test("a call that fails puts it back in its place", async () => {
+        patchWithCleanup(rpc, { _rpc: () => Promise.reject(new Error("offline")) });
+        const comp = list();
+        await comp.dismissAlert(comp.state.alerts[2]);
+        expect(listedIds(comp)).toEqual([5, 6, 7]);
+        expect(comp.state.total).toBe(3);
+        expect(comp.errors).toEqual(["Failed to dismiss the alert"]);
+        expect(comp.reloads).toBe(0);
+    });
+
+    test("under All it stays in its place, closed by a user", async () => {
+        patchWithCleanup(rpc, { _rpc: () => Promise.resolve({ ok: true }) });
+        const comp = list("all");
+        await comp.dismissAlert(comp.state.alerts[1]);
+        expect(listedIds(comp)).toEqual([5, 6, 7]);
+        expect(comp.state.alerts[1].state).toBe("dismissed");
+        expect(comp.state.alerts[1].resolution).toBe("manual");
+        expect(comp.state.total).toBe(3);
+        expect(comp.reloads).toBe(0);
+    });
+
+    test("under All a failed call opens it again", async () => {
+        patchWithCleanup(rpc, { _rpc: () => Promise.reject(new Error("offline")) });
+        const comp = list("all");
+        await comp.dismissAlert(comp.state.alerts[1]);
+        expect(comp.state.alerts[1].state).toBe("active");
+        expect(comp.state.alerts[1].resolution).toBe(false);
+        expect(comp.reloads).toBe(0);
     });
 });
 
