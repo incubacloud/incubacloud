@@ -189,16 +189,18 @@ class TestCloudRateLimitHitInARequest(TransactionCase):
         self.assertFalse(self._request_hit_after_rival(cap=2))
         self.assertEqual(self._stored_count(), 3)
 
-    def _request_run_again(self, hits_again):
+    def _request_run_again(self, hits_again, rollbacks=1):
         """Hit after a rival, roll back as Odoo does to run the request again, hit again.
 
         The request's transaction loses a race to the rival, so its hit is
         counted on a cursor of its own; then it rolls back, as
         ``odoo.service.model.retrying`` does on a serialization failure of
         a later statement, and the run again hits *hits_again* times and
-        commits.
+        commits. With *rollbacks* above one, each run but the last hits
+        once and rolls back too.
 
         :param int hits_again: the hits of the run again
+        :param int rollbacks: how many runs roll back before the last
         :return: whether each hit, of the first run then of the run again,
             was within a cap of 2
         :rtype: list
@@ -210,6 +212,9 @@ class TestCloudRateLimitHitInARequest(TransactionCase):
             self._committed_hit()
             allowed = [limit.hit(self._BUCKET, max_per_window=2)]
             cr.rollback()
+            for _run in range(rollbacks - 1):
+                allowed.append(limit.hit(self._BUCKET, max_per_window=2))
+                cr.rollback()
             allowed += [
                 limit.hit(self._BUCKET, max_per_window=2)
                 for _hit in range(hits_again)
@@ -220,6 +225,11 @@ class TestCloudRateLimitHitInARequest(TransactionCase):
     def test_a_request_run_again_does_not_count_its_hit_twice(self):
         """The run again counted once more the hit counted apart (9-dec-2026)."""
         self.assertEqual(self._request_run_again(1), [True, True])
+        self.assertEqual(self._stored_count(), 2)
+
+    def test_a_request_run_a_third_time_does_not_count_its_hit_again(self):
+        """The hit was kept for one run again only: the third counted it."""
+        self.assertEqual(self._request_run_again(1, rollbacks=2), [True, True, True])
         self.assertEqual(self._stored_count(), 2)
 
     def test_another_hit_of_the_run_again_is_counted(self):

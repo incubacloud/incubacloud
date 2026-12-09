@@ -23,12 +23,12 @@ own caps, buckets and GC cadence) as a sibling rather than reusing
 this one — keeping the modules decoupled and letting each evolve
 independently.
 
-The counter is deliberately simple: single row per bucket updated via
-ORM write. Under concurrent contention two writers may both read the
-same count and both increment — the actual throughput may exceed the
-configured cap by a small factor. For our use case (preventing brute
-force and cost DoS) that is acceptable; tightening to a strict atomic
-cap would require ``SELECT ... FOR UPDATE`` or Redis.
+The counter is one row per bucket, counted by one atomic upsert
+(``INSERT ... ON CONFLICT DO UPDATE ... RETURNING count``): PostgreSQL's
+row lock hands each hit its own count, so parallel hits never pass the
+cap. A hit that loses its race to a row committed after the request's
+snapshot is counted on a READ COMMITTED cursor of its own
+(:func:`count_hit`), once even when Odoo runs the request again.
 """
 import weakref
 from datetime import timedelta
@@ -134,7 +134,8 @@ def count_hit(env, query, params):
     request again after a serialization failure of a later statement, the
     run again would count it a second time. The request's rollback keeps
     the hit and its count on the cursor, and the same hit of the next run
-    on it takes that count without counting again.
+    on it takes that count without counting again, as often as Odoo runs
+    it again.
 
     :param env: an Odoo environment, whose cursor counts the hit first
     :param query: the upsert, as ``cr.execute`` takes it
@@ -144,9 +145,13 @@ def count_hit(env, query, params):
     """
     cr = env.cr
     key = (query, tuple(params))
-    carried = _HITS_COUNTED_APART.get(cr, {}).get(key)
+    hits = _HITS_COUNTED_APART.get(cr, {})
+    carried = hits.get(key)
     if carried:
-        return carried.pop(0)
+        count = carried.pop(0)
+        # Kept again for the run after this one, should it roll back too.
+        cr.postrollback.add(partial(_carry_hit, hits, key, count))
+        return count
     try:
         with cr.savepoint(flush=False):
             cr.execute(query, params, log_exceptions=False)
