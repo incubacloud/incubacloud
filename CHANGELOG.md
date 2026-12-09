@@ -119,6 +119,13 @@ copy first, then failed saying only "'Create backup' exited with status 1".
   are over. An attempt that parks during a step writes no tail: the job
   goes on in the next one, which carries the counts past the cap. Before,
   everything past the cap was dropped, the failure included.
+- **Dismissing an alert leaves the others as they are.** The alert
+  history, as a page and in the slide-over, reloaded its whole list after
+  a Dismiss and blinked through its loading skeleton. The alert now leaves
+  the list and its count at once, or, under All, shows in its place as
+  closed by a user, and only the menu's count of active alerts is read
+  again. A dismissal the server refuses or a call that fails puts it back
+  where it was, with the error toast as before.
 
 ## [1.0.248] — unreleased
 
