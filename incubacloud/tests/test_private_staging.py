@@ -20,6 +20,7 @@ random, created 0700 only if nothing is at the path, removed when the
 run ends. Secrets in it are created 0600 (``_upload_private_files``).
 """
 import asyncio
+import collections
 import contextlib
 import hashlib
 import os
@@ -36,6 +37,7 @@ from odoo.exceptions import UserError
 
 from odoo.addons.incubacloud.models import (
     acme_store,
+    backup_delivery,
     cloud_restore_upload_grant,
     restore_upload_key_executors,
 )
@@ -90,6 +92,8 @@ from ._certs import make_pair
 from ._transport import take_the_tar, uploaded_scripts
 
 _BACKUP_ENV = "AWS_SECRET_ACCESS_KEY=not-for-other-accounts\n"
+#: What ``shutil.disk_usage`` answers.
+_DiskUsage = collections.namedtuple("_DiskUsage", "total used free")
 _STORE = '{"le": {"Certificates": []}}'
 _JOB_DIR = re.compile(re.escape(JOB_DIR_PREFIX) + r"[0-9a-f]{16}")
 #: Every path a command names under /tmp, or /var/tmp (a restore's).
@@ -861,8 +865,16 @@ class TestWhatTheHostProducesStaysInTheJobDirectory(_StagingCase):
     """
 
     def setUp(self):
-        """A deployed staging instance beside the production one."""
+        """A deployed staging instance beside the production one, and room
+        on the filestore's disk whatever the machine that runs the test
+        has left (the archives are fetched into a part there)."""
         super().setUp()
+        usage = patch.object(
+            backup_delivery.shutil, "disk_usage", autospec=True,
+            return_value=_DiskUsage(1000 * 2 ** 30, 0, 1000 * 2 ** 30),
+        )
+        usage.start()
+        self.addCleanup(usage.stop)
         self.inst.with_context(cloud_state_transition=True).write(
             {"state": "deployed"},
         )
@@ -930,10 +942,20 @@ class TestWhatTheHostProducesStaysInTheJobDirectory(_StagingCase):
         )
         with self.assertRaisesRegex(RuntimeError, re.escape(archive)):
             asyncio.run(executor.after_commands(transport, {}))
-        transport.download_file.assert_not_awaited()
-        transport.run.side_effect = None
+        transport.read_chunks.assert_not_called()
+        transport.run.side_effect = lambda command, *_a, **_kw: (
+            CommandResult("2\n", 0) if command.startswith("stat -c %s ")
+            else CommandResult("", 0)
+        )
+
+        async def chunks(*_args, **_kwargs):
+            """The archive, in one piece."""
+            yield b"PK"
+
+        transport.read_chunks.side_effect = chunks
         asyncio.run(executor.after_commands(transport, {}))
-        transport.download_file.assert_awaited_once()
+        transport.read_chunks.assert_called_once()
+        self.assertEqual(transport.read_chunks.call_args.args[0], archive)
         runs = self._runs(transport)
         self.assertLess(runs.index(checked, 1), runs.index(f"rm -f {archive}"))
 
@@ -1002,16 +1024,26 @@ class TestWhatTheHostProducesStaysInTheJobDirectory(_StagingCase):
         """The copy holds the project before its secrets are stripped."""
         executor = self._on(ExportInstanceExecutor, "export_instance", self.inst)
         transport = self._transport()
-        transport.run.return_value = CommandResult("SIZE:1K", 0)
+        transport.run.side_effect = lambda command, *_a, **_kw: (
+            CommandResult("3\n", 0) if command.startswith("stat -c %s ")
+            else CommandResult("SIZE:1K", 0)
+        )
+
+        async def chunks(*_args, **_kwargs):
+            """The tarball, in one piece."""
+            yield b"tgz"
+
+        transport.read_chunks.side_effect = chunks
         asyncio.run(executor.before_execute(transport))
         sanitize = next(c for c in self._runs(transport) if "export_sanitize.sh" in c)
         for path in _TMP_PATHS.findall(sanitize):
             self.assertInJobDir(executor, path)
         self.assertInJobDir(executor, executor._remote_tmp())
-        transport.download_file.assert_awaited_once()
+        transport.read_chunks.assert_called_once()
         self.assertEqual(
-            transport.download_file.await_args.args[0], executor._remote_tmp(),
+            transport.read_chunks.call_args.args[0], executor._remote_tmp(),
         )
+        transport.download_file.assert_not_awaited()
 
 
 class TestTheSshAllowlistDirectory(_StagingCase):

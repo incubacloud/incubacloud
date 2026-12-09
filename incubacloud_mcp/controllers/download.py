@@ -6,6 +6,13 @@ import posixpath
 from odoo import http
 from odoo.http import request
 
+from odoo.addons.incubacloud.models.backup_delivery import (
+    BackupFileRefused,
+    authorized_backup_file,
+)
+
+from ..models.mcp_tools_guarded import DOWNLOAD_JOBS
+
 _logger = logging.getLogger(__name__)
 
 #: Headers of the file: never cached, its address never sent on.
@@ -38,7 +45,11 @@ class McpDownloadLink(http.Controller):
         """Serve the backup of a live, unused link; 404 otherwise.
 
         A HEAD (which the routing accepts with a GET) is refused without
-        spending the link: link previews send one. A file gone from the
+        spending the link: link previews send one. Once spent, the file is
+        checked as the link's user before anything is read with ``sudo``
+        (``authorized_backup_file``: the role now, the job, its instance,
+        the exact attachment), and the download is audited only once that
+        check passed and the file is there. A file gone from the
         filestore answers 410; the file is saved under a plain name.
 
         :param str token: the link's token (attacker-controlled)
@@ -53,6 +64,17 @@ class McpDownloadLink(http.Controller):
         if not grant:
             return request.not_found()
         try:
+            authorized_backup_file(
+                request.env(user=grant.user_id.id),
+                grant.job_id.id,
+                attachment_id=grant.attachment_id.id,
+                job_types=DOWNLOAD_JOBS,
+            )
+        except BackupFileRefused as refused:
+            if refused.status == 410:
+                return request.make_response("", status=410)
+            return request.not_found()
+        try:
             stream = (
                 request.env["ir.binary"].sudo()._get_stream_from(grant.attachment_id)
             )
@@ -62,6 +84,7 @@ class McpDownloadLink(http.Controller):
                 "[mcp] the file of download link %s is gone", grant.id, exc_info=True
             )
             return request.make_response("", status=410)
+        grant._audit_download()
         stream.download_name = download_name(grant.attachment_id.name)
         response = stream.get_response(as_attachment=True)
         for name, value in _FILE_HEADERS.items():

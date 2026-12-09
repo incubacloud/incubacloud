@@ -1239,6 +1239,30 @@ class TestFromJobStillWorks(_HandoffBase):
         with self.assertRaises(ValueError):
             asyncio.run(ex.before_execute(self._transport()))
 
+    def test_from_job_refuses_a_download_the_instance_s_server_serves(self):
+        """A download the instance's server serves (Backup downloads,
+        ``server``) leaves the job an attachment of type ``url``: the panel
+        holds no copy, and the restore says so before it sends anything."""
+        source = self._create_job("backup_download", self.host_a, self.prod)
+        self.env["ir.attachment"].create({
+            "name": "ho-prod-backup-x-full.zip",
+            "type": "url",
+            "url": f"/cloud/job/{source.id}/backup_file/{'a' * 32}",
+            "res_model": "cloud.job",
+            "res_id": source.id,
+        })
+        restore = self._create_job(
+            "restore_instance", self.host_a, self.staging,
+        )
+        restore.payload = {"mode": "from_job", "source_job_id": source.id}
+        ex = self._make_restore_executor(restore)
+        own = self._transport()
+        with self.assertRaisesRegex(
+            ValueError, "served from the instance's server and the panel holds no copy",
+        ):
+            asyncio.run(ex.before_execute(own))
+        own.upload_file.assert_not_called()
+
 
 class TestARestoreRetriedAfterAFailure(_HandoffBase):
     """A restore that fails keeps the handoff; the next attempt uses it

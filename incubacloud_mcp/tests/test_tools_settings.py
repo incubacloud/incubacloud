@@ -201,6 +201,27 @@ class TestSettingsTools(
         self.assertFalse(result["isError"], result)
         self.assertEqual(sent, [{"job_log_retention_days": 45}])
 
+    def test_an_agent_reads_and_sets_backup_downloads(self):
+        """Where a downloaded backup is kept is a general setting: an agent
+        reads it, sets one of its three ways, and a fourth is refused."""
+        self.assertEqual(self._general()["backup_download_delivery"], "auto")
+        result = self._call_tool(
+            self.key,
+            "update_settings",
+            {"section": "general", "values": {"backup_download_delivery": "panel"}},
+        )
+        self.assertFalse(result["isError"], result)
+        self.settings.invalidate_recordset(["backup_download_delivery"])
+        self.assertEqual(self.settings.backup_download_delivery, "panel")
+        result = self._call_tool(
+            self.key,
+            "update_settings",
+            {"section": "general", "values": {"backup_download_delivery": "browser"}},
+        )
+        self.assertIn("Choose Automatic", json.dumps(result))
+        self.settings.invalidate_recordset(["backup_download_delivery"])
+        self.assertEqual(self.settings.backup_download_delivery, "panel")
+
     def test_changing_the_app_id_keeps_the_installation(self):
         """A GitHub App change keeps the fields not given; others are refused."""
         app = self.github_app

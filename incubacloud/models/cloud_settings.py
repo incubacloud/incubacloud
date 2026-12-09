@@ -455,6 +455,27 @@ class CloudSettings(models.Model):
              'value.',
     )
 
+    # ── Backup downloads ──────────────────────────────────────────────────
+    # Where a backup asked for download is kept (9-dec-2026,
+    # ``backup_delivery``): the panel's filestore, written in pieces, or
+    # the instance's server, which serves it. ``auto`` decides for each
+    # download with the archive's size. Until the instance's server's way
+    # lands (``backup_delivery.SERVER_MODE_READY``), the page offers only
+    # Automatic and the panel, and the help says what they do now.
+    backup_download_delivery = fields.Selection(
+        [
+            ('auto', 'Automatic'),
+            ('panel', 'Keep it on the panel'),
+            ('server', "Serve it from the instance's server"),
+        ],
+        string='Backup downloads',
+        required=True,
+        default='auto',
+        help="Where a backup asked for download is kept. The panel keeps it "
+             "for two hours while it is under 2 GiB and its disk has room; "
+             "otherwise the download fails before anything moves, saying why.",
+    )
+
     # ── Observability ──────────────────────────────────────────────────────
     # Agents push metrics outbound to a central VictoriaMetrics; the panel
     # reads it back over PromQL to evaluate ``cloud.metric.rule``. All of

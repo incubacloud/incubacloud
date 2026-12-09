@@ -1211,12 +1211,21 @@ class TestCronCleanupBackupAttachments(TransactionCase):
     Pass B — purge orphan attachments produced by one-shot download
     jobs (``BackupDownloadExecutor``, ``BackupDownloadNeutralizedExecutor``)
     that live on ``cloud.job`` and never got linked to a row.
+
+    Then the filestore's garbage collector, when either removed one. It
+    commits, which a test may not: it is patched, and its calls counted.
     """
 
     def setUp(self):
         super().setUp()
+        from unittest.mock import patch
         from odoo import fields
         self.fields = fields
+        collector = patch.object(
+            type(self.env['ir.attachment']), '_gc_file_store', autospec=True,
+        )
+        self.collector = collector.start()
+        self.addCleanup(collector.stop)
         self.host = self.env['cloud.host'].create({
             'name': 'cron-host',
             'ip_address': '10.0.0.1',
@@ -1271,6 +1280,29 @@ class TestCronCleanupBackupAttachments(TransactionCase):
         self.env['cloud.job'].cron_cleanup_backup_attachments()
         self.assertFalse(row.exists(), "expired row must be unlinked")
         self.assertFalse(att.exists(), "expired attachment must be unlinked")
+        # Its file leaves the disk now, not at the daily autovacuum.
+        self.collector.assert_called_once()
+
+    def test_nothing_removed_runs_no_collector(self):
+        att = self._attachment()
+        self._row(att, self.fresh)
+        self.env['cloud.job'].cron_cleanup_backup_attachments()
+        self.collector.assert_not_called()
+
+    def test_a_collector_that_gave_up_runs_again_the_next_hour(self):
+        """It found the attachments' table busy: the next hours run it
+        though nothing more was deleted, until it ran."""
+        self._row(self._attachment(), self.expired)
+        cleanup = self.env['cloud.job'].cron_cleanup_backup_attachments
+        self.collector.return_value = False
+        cleanup()
+        cleanup()
+        self.assertEqual(self.collector.call_count, 2)
+        self.collector.return_value = None
+        cleanup()
+        self.assertEqual(self.collector.call_count, 3)
+        cleanup()
+        self.assertEqual(self.collector.call_count, 3)
 
     def test_passA_keeps_fresh_rows(self):
         att = self._attachment()
@@ -1313,6 +1345,7 @@ class TestCronCleanupBackupAttachments(TransactionCase):
         orphan.invalidate_recordset(['create_date'])
         self.env['cloud.job'].cron_cleanup_backup_attachments()
         self.assertFalse(orphan.exists())
+        self.collector.assert_called_once()
 
     def test_passB_purges_orphan_neutralized_attachment(self):
         orphan = self._attachment('cron-inst-neutralized-20260101-dump.zip')

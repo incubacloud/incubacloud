@@ -100,17 +100,26 @@ class McpDownload(models.Model):
             grant.job_id.with_user(user).check_access("read")
         except AccessError:
             return self.browse()
+        return grant
+
+    def _audit_download(self):
+        """Audit the download of this link's file (``Agent: backup downloaded``).
+
+        Called by the link's route once the file passed the panel's check
+        (``authorized_backup_file``), just before it is sent: a link spent
+        on a file that is refused audits nothing.
+        """
+        self.ensure_one()
         self.env["cloud.audit.log"].sudo().create(
             {
-                "user_id": user.id,
+                "user_id": self.user_id.id,
                 "action": "Agent: backup downloaded",
-                "instance_id": grant.job_id.instance_id.id or False,
-                "job_id": grant.job_id.id,
-                "details": grant.attachment_id.name or "",
-                "via_client": grant.via_client or "",
+                "instance_id": self.job_id.instance_id.id or False,
+                "job_id": self.job_id.id,
+                "details": self.attachment_id.name or "",
+                "via_client": self.via_client or "",
             }
         )
-        return grant
 
     @api.autovacuum
     def _gc_expired(self):

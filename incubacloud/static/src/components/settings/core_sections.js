@@ -99,6 +99,12 @@ settingsBlocks.add("core-general", {
             synonyms: ["backup", "quota", "disk", "alert", "storage usage"],
         },
         {
+            id: "backup_download_delivery", type: "select", width: "l", block: _t("Backups"),
+            label: _t("Backup downloads"),
+            help: _t("Where a backup asked for download is kept. The panel keeps it for two hours while it is under 2 GiB and its disk has room; otherwise the download fails before anything moves, saying why."),
+            synonyms: ["download", "backup", "disk", "filestore", "odoo.sh", "server"],
+        },
+        {
             id: "panel_version", type: "custom", block: _t("Version"),
             label: _t("Version running"),
             help: _t("The version of the panel's modules installed in this database, as the CHANGELOG names it."),

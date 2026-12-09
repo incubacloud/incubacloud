@@ -376,12 +376,17 @@ staging's clock.
 (no approval); with the `job_id` of a finished one it asks for approval and
 answers `/cloud/mcp/download/<token>` (`incubacloud.mcp.download`): one use,
 15 minutes, for the user who approved it. The link is spent before anything
-else, in one statement; then the user's developer role and access to the job
-are checked again, and a refusal spends it too. A request carrying another
+else, in one statement; then, as the user and before the file is read as the
+superuser, the panel's one check of a backup's file runs
+(`backup_delivery.authorized_backup_file`): the developer role now, the job,
+its instance, a finished download or export, and the exact file of that job.
+A refusal spends the link too. A request carrying another
 user's session gets 404 and leaves the link as it was. `HEAD` answers 405
 without spending it (link previews send one). A file gone from the filestore
 answers 410. The file is served under a plain name, `no-store` and
-`no-referrer`, and the use is audited (`Agent: backup downloaded`). The
+`no-referrer`, and the use is audited (`Agent: backup downloaded`) once the
+file passed that check. The answer
+that gives the link says where the file comes from (`delivery`: `panel`). The
 panel's own `/web/content` link is never given: it needs the browser's
 cookie.
 

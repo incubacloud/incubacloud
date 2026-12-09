@@ -120,6 +120,7 @@ NOT_THE_ORM = {
     ("_write_private", "fh"): "writes a local file, 0600, for Ansible",
     ("_conf_content", "cp"): "ConfigParser rendering odoo.conf to a string",
     ("_conf_content", "base_cp"): "ConfigParser rendering odoo.conf to a string",
+    ("_fetched_part", "fp"): "writes a piece of a backup into its part in the filestore",
 }
 
 

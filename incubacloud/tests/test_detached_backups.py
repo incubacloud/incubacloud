@@ -11,14 +11,15 @@ its throwaway database in the job's own directory, the one its checkpoint
 names, whoever closes it.
 """
 import asyncio
+import collections
 import contextlib
 import json
 import time
-from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from odoo.tests.common import TransactionCase
 
+from ..models import backup_delivery
 from ..models.abstract_executor import JobCancelled
 from ..models.backup_create_executor import BackupCreateExecutor
 from ..models.backup_download_executor import BackupDownloadExecutor
@@ -30,6 +31,9 @@ from ..restore_space import RESERVE_BYTES
 
 #: A job directory pinned for the tests: it is random in a run.
 _JOB_DIR = "/tmp/.incubacloud-job-00112233aabbccdd"
+
+#: What ``shutil.disk_usage`` answers.
+_DiskUsage = collections.namedtuple("_DiskUsage", "total used free")
 
 
 class _BackupCase(TransactionCase):
@@ -261,6 +265,17 @@ class TestTheFreshAttemptFetchesWhatTheFirstMade(_BackupCase):
     comes from the job's payload, its instance and the checkpoint's
     directory, none of it set before the steps (no ``_carried``)."""
 
+    def setUp(self):
+        """Room on the filestore's disk, whatever the machine that runs
+        the test has left: the archive is fetched into a part there."""
+        super().setUp()
+        usage = patch.object(
+            backup_delivery.shutil, "disk_usage", autospec=True,
+            return_value=_DiskUsage(1000 * 2 ** 30, 0, 1000 * 2 ** 30),
+        )
+        usage.start()
+        self.addCleanup(usage.stop)
+
     def _resumed_at_the_fetch(self, cls, inst, payload):
         """An attempt of *cls* that resumed a job at its fetch.
 
@@ -292,16 +307,18 @@ class TestTheFreshAttemptFetchesWhatTheFirstMade(_BackupCase):
         transport = MagicMock(spec=SSHTransport)
 
         async def run(command, *_args, **_kwargs):
-            """Answer every check as a regular file that is there."""
+            """Answer every check as a regular file of three bytes."""
+            if command.startswith("stat -c %s "):
+                return CommandResult("3\n", 0)
             return CommandResult("", 0)
 
-        async def download(remote, local):
-            """Record what is fetched; write a small archive."""
+        async def chunks(remote, *_args, **_kwargs):
+            """Record what is fetched; send a small archive."""
             fetched.append(remote)
-            Path(local).write_bytes(b"zip")
+            yield b"zip"
 
         transport.run.side_effect = run
-        transport.download_file.side_effect = download
+        transport.read_chunks.side_effect = chunks
         lines = []
         with patch.object(
             cls, "_sys", autospec=True,

@@ -141,7 +141,8 @@ class OpsMixin:
                     "chain_start": (
                         b.chain_start.isoformat() if b.chain_start else None
                     ),
-                    "attachment_id": b.attachment_id.id if b.attachment_id else None,
+                    # Only while the job that made it is done.
+                    "attachment_id": b._offered_attachment().id or None,
                     # ``size`` is now stored on the row uniformly:
                     # non-prod populates it from the attachment at create
                     # time, prod populates it from a boto3 listing in the

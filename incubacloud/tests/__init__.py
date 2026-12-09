@@ -364,3 +364,4 @@ from . import test_backup_times_utc
 from . import test_addons_paths
 from . import test_backup_hostname
 from . import test_backup_create_rebind
+from . import test_backup_delivery
