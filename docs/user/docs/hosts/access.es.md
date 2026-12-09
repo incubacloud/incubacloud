@@ -35,7 +35,10 @@ que cambie fuera del panel también es suyo.
 **Rotar clave SSH**, entre las acciones del servidor, sustituye la clave con
 la que inicia sesión el panel por una nueva, en el servidor y en el panel. Se
 ofrece en un servidor en el que el panel inicia sesión con una clave que puede
-leer y cuya clave de host conoce; no en uno que conectó con contraseña.
+leer y cuya clave de host conoce; no en uno que conectó con contraseña, ni en
+uno cuya clave usa otro servidor del panel para iniciar sesión en la misma
+máquina: la rotación también le quitaría el acceso a ese servidor. Dé antes a
+cada uno su propia clave.
 
 La tarea:
 
@@ -48,22 +51,40 @@ La tarea:
    actual podía. Si el servidor la rechaza, la clave nueva se quita y el
    panel conserva la actual;
 4. pasa el panel a la clave nueva;
-5. quita la clave antigua de esas cuentas, cuando ya no se ejecuta ninguna
-   tarea del panel que empezó con ella, y comprueba que la nueva sigue
-   iniciando sesión. Si no, los archivos vuelven a quedar como estaban.
+5. quita la clave antigua de las cuentas que tienen la nueva a su lado,
+   cuando ya no se ejecuta ninguna tarea del panel que empezó con ella (6
+   horas como máximo, y mientras tanto las demás tareas del servidor esperan
+   detrás de la rotación), y comprueba que la nueva sigue iniciando sesión y
+   que el servidor rechaza la antigua. Si la nueva no inicia sesión, las
+   líneas quitadas vuelven a su sitio.
 
-En ningún momento acepta el servidor una clave que el panel no tenga. Una
-rotación que se detuvo a medias la termina la siguiente. Los Administradores
-reciben un correo cuando cambia la clave, y **Clave cambiada por última vez**
-en esta pestaña dice cuándo.
+Una rotación que se detuvo a medias la termina la siguiente. Mientras está a
+medias, la clave, el tipo de inicio de sesión y el usuario del servidor no se
+pueden cambiar en el panel hasta que acabe su tarea; una vez acabada, una
+clave o un tipo de inicio de sesión nuevos puestos a mano abandonan la
+rotación, y una alerta de aviso nombra las claves que puede haber dejado en
+el servidor. Los Administradores reciben un correo cuando cambia la clave, y
+**Clave cambiada por última vez** en esta pestaña dice cuándo.
 
 La clave antigua sale de todas las cuentas que la listan: si usted, o una
 herramienta suya, inicia sesión con la clave del panel, ese acceso se va con
 ella, y en un servidor endurecido no queda contraseña ni inicio de sesión de
 `root` a los que recurrir. Cuando la clave antigua no se pudo quitar de todas
 partes (la cuenta del panel sin `sudo`, un archivo que es un enlace o que no
-se puede cambiar, una clave que el servidor deja entrar desde otro sitio), la
-tarea termina con una alerta de aviso que dice qué queda por quitar a mano.
+se puede cambiar, una clave que el servidor deja entrar desde otro sitio, una
+cuenta en la que no se pudo añadir la nueva), la tarea termina con una alerta
+de aviso que dice qué queda por quitar a mano.
+
+Tenga en cuenta:
+
+- Entre el paso a la clave nueva y la retirada de la antigua, el servidor
+  sigue aceptando la antigua, y un inicio de sesión con ella desde las
+  direcciones del panel cuenta como del panel.
+- Una herramienta que reescribe `authorized_keys` (un gestor de
+  configuración, un agente del proveedor) puede volver a poner la clave
+  antigua o quitar la nueva.
+- Una copia del panel restaurada de antes de la rotación tiene la clave
+  antigua, que el servidor ya no acepta.
 
 ## Últimos inicios de sesión { #last-sign-ins }
 

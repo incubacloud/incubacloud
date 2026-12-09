@@ -17,7 +17,8 @@ server had it.
 
 - **Rotate SSH Key** (`host_key_rotation`), an action of the server's page
   and `manage_host`'s `rotate_key` in the MCP, for a server that signs in
-  with a key the panel can read and whose host key it trusts
+  with a key the panel can read and whose host key it trusts, and whose
+  key no other server of the panel uses on the same machine
   (`cloud.host._key_rotation_refusal`, asked when it is queued, by the
   page and by the MCP, and again as the job starts). In five steps, each
   one repeatable: a new Ed25519 key stored in `key_file_pending` (new,
@@ -28,18 +29,32 @@ server had it.
   the new key alone, and its `sudo` where the old key had it; one
   transaction switching `key_file` and keeping the old public half in
   `previous_key_public` (new), with the audit's «Host SSH key rotated» and
-  an email to the Administrators and whoever asked; then, once no job of
-  the panel that started before the switch still runs (75 s at least, six
-  hours at most), `rotate_panel_key.sh drop` removes the old key, a new
-  connection proves the new one, and the files are put back from the same
-  session if it does not.
+  an email to the Administrators and whoever asked, the switch dated again
+  once committed; then, once no job of the panel whose attempt started
+  before the switch still runs (75 s at least, six hours at most, the
+  server's queue held meanwhile), the old key's lines are copied on the
+  server and `rotate_panel_key.sh drop` removes them where the new key is
+  beside them, a new connection proves the new key, and a refusal at
+  authentication proves the old one gone; a new key that fails gets the
+  lines put back from the same session. Every change of the server runs
+  under an advisory lock of the host's rotation, once the database still
+  says what the attempt expects. The script reads each line as sshd does
+  (options, quoted values, key types), changes a file only where sshd
+  would read it (real directories nobody else can write to, one name)
+  and only when it did not change meanwhile, and puts back lines, not
+  files.
 - **What a step that fails leaves.** A new key the server refuses, or
   that lacks the old key's `sudo`, is cleared from the database first and
   only then from the server; a server that cannot be reached keeps both
   keys, and the next run goes on with the same new key. Steps 1 to 4 raise
-  `host_key_rotation_failed` (critical), the removal
-  `host_key_old_not_removed` (warning), and a rotation that completes
-  closes both. Rotate SSH Key again finishes a rotation left half way.
+  `host_key_rotation_failed` (critical), as does a new key that does not
+  sign in even with the old key's lines back; anything else of the
+  removal `host_key_old_not_removed` (warning), settled in the same
+  transaction that ends the rotation, and a rotation that completes closes
+  both. A new key given up is kept in `discarded_key_public` (new) until
+  its line left the server. A job whose rotation ended does not start
+  another. Rotate SSH Key again finishes a rotation left half way. An
+  error the panel did not word itself is told by its type.
 - **The security events.** The key being installed counts as the panel's,
   and so does the old one until its removal, which dates the change
   (`security_key_changed_at`); a new key that signed in and was discarded
@@ -47,15 +62,19 @@ server had it.
 
 ### Changed
 
-- A key, a login type or a user changed by a person while a rotation is
-  half done is refused; the panel's own writes are not.
+- A key (cleared included), a login type or a user changed while a
+  rotation is half done and its job has not ended is refused, whoever
+  writes it, but the rotation's own step; with its job ended, a new key or
+  login type gives the rotation up, audited, with a warning naming the
+  keys it may have left on the server.
 - Deleting a server removes the key a rotation left half way too
   (`remove_panel_access.sh` takes one key a line).
-- `neutralize.sql` clears `key_file_pending` and `previous_key_public`, and
-  the MCP masks the pending key as a structured secret.
+- `neutralize.sql` clears `key_file_pending`, `previous_key_public` and
+  `discarded_key_public`, and the MCP masks the pending key as a structured
+  secret.
 - `generate_key` on a server with a key says to rotate it.
 
-No migration: both columns are new and empty.
+No migration: the three columns are new and empty.
 
 ---
 
