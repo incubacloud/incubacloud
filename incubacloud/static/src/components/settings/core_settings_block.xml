@@ -30,6 +30,8 @@
                     <SettingField id="'default_backup_backend_id'" form="form"
                                   options="backupBackendOptions" emptyLabel.translate="None"/>
                     <SettingField id="'default_backup_alert_threshold_pct'" form="form"/>
+                    <SettingField id="'backup_download_delivery'" form="form"
+                                  options="backupDeliveryOptions"/>
                 </SettingsBlock>
                 <SettingsBlock title.translate="Version"
                                how.translate="The panel does not update itself: it is installed in too many different ways for that to be safe. Update the panel, in the install guide, has the steps.">

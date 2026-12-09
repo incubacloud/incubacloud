@@ -1,13 +1,9 @@
-import os
-import tempfile
-from contextlib import suppress
-from pathlib import Path
-
 from ._odoo_versions import script_env
 from .abstract_executor import STAGING_JOB_DIR_PREFIX, AbstractSSHExecutor
+from .backup_delivery import BackupDeliveryMixin, DeliveryRefused
 
 
-class ExportInstanceExecutor(AbstractSSHExecutor):
+class ExportInstanceExecutor(BackupDeliveryMixin, AbstractSSHExecutor):
     """Package the instance folder as a downloadable development copy.
 
     ``scripts/export_sanitize.sh`` copies the project with ``rsync`` and
@@ -19,7 +15,10 @@ class ExportInstanceExecutor(AbstractSSHExecutor):
     points ``docker-compose.yml`` at ``devel.yaml`` and adds a
     ``DEVELOPMENT.md`` with the steps to start it.
 
-    The tarball is stored as an ``ir.attachment`` linked to the job.
+    The tarball is stored as an ``ir.attachment`` linked to the job,
+    fetched in pieces straight into the filestore
+    (``BackupDeliveryMixin._store_in_panel``): the panel keeps it whatever
+    the setting Backup downloads says, which is for backups.
     ``cloud.job._format()`` derives the download URL from that
     attachment, so we never write to ``cloud_job`` from inside the
     executor (which would cause a PostgreSQL SSI serialisation conflict
@@ -89,36 +88,23 @@ class ExportInstanceExecutor(AbstractSSHExecutor):
                 " Downloading to Odoo server…"
             )
 
-            # Download via SFTP to a local temp file on the Odoo server.
-            local_fd, local_tmp = tempfile.mkstemp(
-                prefix=".incubacloud-export-", suffix=".tar.gz"
-            )
-            os.close(local_fd)
+            filename = f"{inst.name}-export.tar.gz"
+            size = await self._measure_archive(transport, remote_tmp)
             try:
-                await transport.download_file(remote_tmp, local_tmp)
-
-                self._sys("✓ Downloaded. Storing as attachment…")
-
-                data = Path(local_tmp).read_bytes()
-
-                filename = f"{inst.name}-export.tar.gz"
-                with self._durable_env() as env:
-                    # ``raw`` skips the in-RAM base64 copy of the tarball.
-                    attachment = env["ir.attachment"].create({
-                        "name": filename,
-                        "type": "binary",
-                        "raw": data,
-                        "res_model": "cloud.job",
-                        "res_id": self.job.id,
-                    })
-                    self._attachment_id = attachment.id
-
-                self._sys(
-                    "✓ Ready. Open the Jobs panel and click Download."
+                self._attachment_id = await self._store_in_panel(
+                    transport, remote_tmp, filename, size,
+                    mimetype="application/gzip",
                 )
-            finally:
-                with suppress(OSError):
-                    Path(local_tmp).unlink()
+            except DeliveryRefused as exc:
+                raise RuntimeError(self.env._(
+                    "The export could not be stored on the panel (%(why)s). "
+                    "Nothing was downloaded.",
+                    why=exc.why,
+                )) from None
+
+            self._sys(
+                "✓ Ready. Open the Jobs panel and click Download."
+            )
 
         except Exception:
             # Best-effort remote cleanup; ignore errors.

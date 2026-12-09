@@ -1,0 +1,536 @@
+"""Where a backup asked for download is delivered (9-dec-2026).
+
+A download used to fetch the whole archive into a temporary file of the
+panel, read it into memory and store it as an attachment: three times its
+size on the panel, which on Odoo.sh's disk failed with ``[Errno 28]`` for
+an archive of 2.9 GB. The setting ``cloud.settings.backup_download_delivery``
+picks one of two ways instead (planes-mejoras/plan-copia-previa-restaurar.md,
+part B):
+
+* ``panel``: the panel keeps it. The pieces read by SFTP go straight to a
+  part in the filestore, with their SHA-1 taken as they pass, and the part
+  becomes the attachment's file (``ir_attachment.py``). Only under 2 GiB,
+  the most ``ir.attachment.file_size`` (an ``int4``) holds, and only with
+  room left on the filestore's disk.
+* ``server``: the instance's server serves it, and the panel only
+  authorizes and redirects. Not in this version: it comes in a branch of
+  its own after a spike on a disposable server (:data:`SERVER_MODE_READY`,
+  ``BackupDeliveryMixin._serve_from_server``).
+
+``auto``, the default, decides for each download with the archive's size
+as the server measured it (:func:`resolve_delivery`).
+"""
+import contextlib
+import hashlib
+import os
+import shlex
+import shutil
+from contextlib import aclosing
+from datetime import timedelta
+from pathlib import Path
+from typing import NamedTuple
+
+from odoo import fields
+from odoo.exceptions import AccessError, MissingError
+
+from ..restore_space import RESERVE_BYTES, in_gib, parse_free
+
+#: The values of the setting, in the order the page offers them.
+DELIVERY = ("auto", "panel", "server")
+
+#: The largest file an attachment holds: ``ir.attachment.file_size`` is an
+#: ``int4`` (Odoo 19, ``ir_attachment.py``), and the core's column is not
+#: redefined here. A larger archive fails to save there, as it did before
+#: 9-dec-2026; it is now refused before anything is fetched.
+ATTACHMENT_MAX_BYTES = 2 ** 31 - 1
+
+#: What the panel's filestore disk keeps free after a backup lands there:
+#: the reserve the servers keep (``restore_space.RESERVE_BYTES``, 5 GiB),
+#: for the same reason, the rest of what the disk holds (9-dec-2026).
+PANEL_DISK_RESERVE = RESERVE_BYTES
+
+#: How long a backup fetched for download stays: the attachment's age the
+#: hourly cleanup removes it at (``cron_cleanup_backup_attachments``), as
+#: the job's last line says it.
+DOWNLOAD_TTL = timedelta(hours=2)
+
+#: Whether the instance's server can serve a backup (``server``). False
+#: until that mode lands, after its spike (planes-mejoras/
+#: plan-copia-previa-restaurar.md, part B §4, §5 and §9): until then
+#: :meth:`BackupDeliveryMixin._serve_from_server` refuses before anything
+#: moves, ``auto`` keeps every backup that fits on the panel, Odoo.sh's
+#: too, and ``server`` set by hand fails saying so.
+SERVER_MODE_READY = False
+
+#: The job types whose files :func:`authorized_backup_file` hands out:
+#: the downloads of a backup and the copy of an instance outside
+#: production.
+BACKUP_FILE_JOBS = ("backup_download", "backup_download_neutralized", "backup_create")
+
+
+class DeliveryRefused(Exception):
+    """A way of delivering this backup that cannot take it.
+
+    Raised before anything is fetched or moved, so the next way may be
+    tried.
+
+    :param str why: the reason, translated, as the job's log says it
+    """
+
+    def __init__(self, why):
+        super().__init__(why)
+        self.why = why
+
+
+class BackupFileRefused(Exception):
+    """A request for a backup's file that is refused.
+
+    :param int status: ``404`` for every refusal, so a file the user may
+        not read cannot be told from one that does not exist; ``410`` for
+        a file the user may read whose time is over
+    """
+
+    def __init__(self, status=404):
+        super().__init__(status)
+        self.status = status
+
+
+class Plan(NamedTuple):
+    """How one backup is delivered (:func:`resolve_delivery`).
+
+    :ivar str choice: the setting, ``auto``, ``panel`` or ``server``
+    :ivar tuple modes: the ways to try, in order
+    :ivar dict refused: why a way cannot take the backup, known before
+        trying it, by way
+    """
+
+    choice: str
+    modes: tuple
+    refused: dict
+
+
+def on_odoo_sh():
+    """Return whether this panel runs on Odoo.sh.
+
+    Odoo.sh sets ``ODOO_STAGE`` in production, staging and development
+    (read by the owner on his production, 9-dec-2026).
+
+    :rtype: bool
+    """
+    return bool(os.environ.get("ODOO_STAGE"))
+
+
+def delivery_choice(env):
+    """Return the setting Backup downloads: ``auto``, ``panel`` or ``server``.
+
+    :param env: an environment
+    :rtype: str
+    """
+    value = env["cloud.settings"].sudo()._get().backup_download_delivery
+    return value if value in DELIVERY else "auto"
+
+
+def attachment_refusal(env, size):
+    """Return why the panel cannot hold *size* bytes as an attachment, or None.
+
+    :param env: an environment
+    :param int size: the archive's size
+    :rtype: str | None
+    """
+    if env["ir.attachment"]._storage() == "db":
+        return env._("it keeps its files in the database")
+    if size > ATTACHMENT_MAX_BYTES:
+        return env._("it is 2 GiB or larger")
+    return None
+
+
+def room_refusal(env, size):
+    """Return why the filestore's disk cannot take *size* bytes more, or None.
+
+    Its free bytes less what the parts other jobs are writing still need
+    (``ir.attachment._ic_reserved_bytes``) must hold the archive and
+    :data:`PANEL_DISK_RESERVE`. That narrows the race between two
+    downloads, without closing it: two that measure at the same instant
+    count the same bytes, and the one left without room then fails
+    cleanly, its part removed.
+
+    :param env: an environment
+    :param int size: the archive's size
+    :rtype: str | None
+    """
+    attachments = env["ir.attachment"]
+    free = shutil.disk_usage(attachments._ic_parts_dir()).free
+    free -= attachments._ic_reserved_bytes()
+    if free >= size + PANEL_DISK_RESERVE:
+        return None
+    return env._(
+        "its disk has %(free)s free and the backup needs %(size)s with "
+        "%(reserve)s kept free",
+        free=in_gib(max(free, 0)),
+        size=in_gib(size),
+        reserve=in_gib(PANEL_DISK_RESERVE),
+    )
+
+
+def panel_refusal(env, size):
+    """Return why the panel cannot keep a backup of *size* bytes, or None.
+
+    :param env: an environment
+    :param int size: the archive's size
+    :rtype: str | None
+    """
+    return attachment_refusal(env, size) or room_refusal(env, size)
+
+
+def resolve_delivery(env, size):
+    """Return how a backup of *size* bytes is delivered.
+
+    ``panel`` and ``server`` are tried alone. ``auto`` keeps the backup on
+    the panel when it fits and the panel is not on Odoo.sh, and has the
+    instance's server serve it otherwise; when that way cannot be set up,
+    the panel keeps it after all if it fits, also on Odoo.sh. A way
+    refused before it is tried has its reason in the plan.
+
+    :param env: an environment
+    :param int size: the archive's size, measured on the server
+    :rtype: Plan
+    """
+    choice = delivery_choice(env)
+    if choice == "server":
+        return Plan(choice, ("server",), {})
+    why = panel_refusal(env, size)
+    refused = {"panel": why} if why else {}
+    if choice == "panel":
+        return Plan(choice, () if why else ("panel",), refused)
+    if why:
+        return Plan(choice, ("server",), refused)
+    if on_odoo_sh():
+        return Plan(
+            choice, ("server", "panel"),
+            {"panel": env._("this panel runs on Odoo.sh")},
+        )
+    return Plan(choice, ("panel", "server"), {})
+
+
+def backup_file_path(job_id, generation):
+    """Return the panel's address of a backup the instance's server serves.
+
+    :param int job_id: the job that delivered it
+    :param str generation: the delivery's random generation
+    :rtype: str
+    """
+    return f"/cloud/job/{int(job_id)}/backup_file/{generation}"
+
+
+def authorized_backup_file(
+    env, job_id, *, attachment_id=None, generation=None, job_types=BACKUP_FILE_JOBS,
+):
+    """Return the backup file of job *job_id* that ``env.user`` may download.
+
+    The one check every way out of the panel makes before anything is read
+    with ``sudo()``, all of it as the user: an internal user with a role
+    in the panel; that role, as it is now, Developer or higher
+    (``_check_can_manage_backups``, the role that asks for a download);
+    the job, read as the user, so the rule that keeps a project's jobs to
+    its members applies; its instance, read as the user; a finished job of
+    one of *job_types*; and the exact attachment, of that job, read as the
+    user, so the rule that hides a job's files below Developer applies.
+    That is the attachment *attachment_id*, or the one the instance's
+    server serves under *generation*. A file the instance's server serves
+    is refused as expired :data:`DOWNLOAD_TTL` after it was made; a file
+    the panel keeps expires by the hourly cleanup, as before.
+
+    :param env: the environment of the user who asks, not a superuser one
+    :param int job_id: the job
+    :param int attachment_id: the attachment asked for
+    :param str generation: the delivery the instance's server serves
+    :param tuple job_types: the job types whose files may be handed out
+    :return: the attachment, in the user's environment
+    :raise BackupFileRefused: 404 for any refusal, 410 for an expired file
+    """
+    if env.su or bool(attachment_id) == bool(generation):
+        raise BackupFileRefused()
+    user = env.user
+    security = env["cloud.security.mixin"]
+    if (
+        not user.active
+        or not user._is_internal()
+        or not security._has_cloud_group("group_cloud_developer")
+    ):
+        raise BackupFileRefused()
+    try:
+        job = env["cloud.job"].browse(int(job_id)).exists()
+        if not job:
+            raise BackupFileRefused()
+        job.check_access("read")
+        instance = job.instance_id
+        if not instance:
+            raise BackupFileRefused()
+        instance.check_access("read")
+        if job.job_type_id.code not in job_types or job.state != "done":
+            raise BackupFileRefused()
+        attachments = env["ir.attachment"]
+        if generation:
+            attachment = attachments.search([
+                ("res_model", "=", "cloud.job"),
+                ("res_id", "=", job.id),
+                ("type", "=", "url"),
+                ("url", "=", backup_file_path(job.id, generation)),
+            ], limit=1)
+        else:
+            attachment = attachments.browse(int(attachment_id)).exists()
+            if attachment:
+                attachment.check_access("read")
+        if (
+            not attachment
+            or attachment.res_model != "cloud.job"
+            or attachment.res_id != job.id
+        ):
+            raise BackupFileRefused()
+    except (AccessError, MissingError, TypeError, ValueError):
+        raise BackupFileRefused() from None
+    if (
+        attachment.type == "url"
+        and attachment.create_date + DOWNLOAD_TTL <= fields.Datetime.now()
+    ):
+        raise BackupFileRefused(410)
+    return attachment
+
+
+class BackupDeliveryMixin:
+    """How the download jobs deliver the archive they made.
+
+    Inherited by ``backup_download``, ``backup_download_neutralized`` and
+    ``backup_create`` (outside production), which deliver as the setting
+    says (:meth:`_deliver`), and by ``export_instance``, which keeps its
+    archive on the panel (:meth:`_store_in_panel`). None of them stages
+    the archive on the panel's ``/tmp`` or holds it whole in memory.
+    """
+
+    #: What the log says before the archive is fetched into the panel.
+    _fetch_line = "Downloading backup to Odoo server…"
+
+    def _may_fetch_into_panel(self):
+        """Whether the closing hooks may fetch the archive into the panel.
+
+        Read by ``_outcome_needs_room``: only then does an attempt that
+        ran long leave the closing hooks to a fresh one. Not with
+        ``server`` set, nor where the panel keeps its files in the
+        database, nor with ``auto`` on Odoo.sh once the instance's server
+        serves backups.
+
+        :rtype: bool
+        """
+        choice = delivery_choice(self.env)
+        if choice == "server" or self.env["ir.attachment"]._storage() == "db":
+            return False
+        return not (choice == "auto" and on_odoo_sh() and SERVER_MODE_READY)
+
+    async def _measure_archive(self, transport, archive):
+        """Return the size of *archive* on the job's server, a regular file.
+
+        :param transport: the job's open transport
+        :param str archive: the archive's path there
+        :rtype: int
+        :raise RuntimeError: when it is not a regular file, or cannot be
+            measured
+        """
+        await self._check_regular_file(transport, archive)
+        result = await transport.run(f"stat -c %s -- {shlex.quote(archive)}")
+        size = parse_free(result.stdout) if result.exit_status == 0 else None
+        if size is None:
+            raise RuntimeError(
+                f"{archive} could not be measured on the host: not downloaded."
+            )
+        return size
+
+    async def _deliver(self, transport, archive, filename):
+        """Deliver *archive* as the setting Backup downloads says.
+
+        Measured first; each way of :func:`resolve_delivery` is tried in
+        turn, and one that refuses before anything moved
+        (:class:`DeliveryRefused`) gives way to the next, the log saying
+        why. A way that fails once it started fails the job.
+
+        :param transport: the job's open transport
+        :param str archive: the archive on the job's server
+        :param str filename: the name the file is downloaded under
+        :return: the attachment's id and the archive's size
+        :rtype: tuple
+        :raise RuntimeError: when no way can take it; nothing was fetched
+        """
+        size = await self._measure_archive(transport, archive)
+        plan = resolve_delivery(self.env, size)
+        refused = dict(plan.refused)
+        for mode in plan.modes:
+            try:
+                if mode == "panel":
+                    if "server" in refused:
+                        self._sys(self.env._(
+                            "The instance's server cannot serve this backup "
+                            "(%(why)s): the panel keeps it.",
+                            why=refused["server"],
+                        ))
+                    self._sys(self._fetch_line)
+                    attachment_id = await self._store_in_panel(
+                        transport, archive, filename, size,
+                    )
+                else:
+                    attachment_id = await self._serve_from_server(
+                        transport, archive, filename, size,
+                    )
+                    if "panel" in refused:
+                        self._sys(self.env._(
+                            "The panel does not keep this backup (%(why)s): "
+                            "the instance's server serves it.",
+                            why=refused["panel"],
+                        ))
+            except DeliveryRefused as exc:
+                refused[mode] = exc.why
+                continue
+            return attachment_id, size
+        raise RuntimeError(self._undelivered(plan.choice, refused))
+
+    def _undelivered(self, choice, refused):
+        """Return the error of a backup no way could take.
+
+        :param str choice: the setting
+        :param dict refused: why each way refused it
+        :rtype: str
+        """
+        if choice == "panel":
+            return self.env._(
+                "This backup could not be delivered: the panel cannot keep it "
+                "(%(why)s). Nothing was downloaded. Set Backup downloads to "
+                "Automatic in Settings.",
+                why=refused.get("panel", "?"),
+            )
+        if choice == "server":
+            return self.env._(
+                "This backup could not be delivered: the instance's server "
+                "cannot serve it (%(why)s). Nothing was downloaded. Set Backup "
+                "downloads to Automatic in Settings.",
+                why=refused.get("server", "?"),
+            )
+        return self.env._(
+            "This backup could not be delivered. The instance's server cannot "
+            "serve it (%(server_why)s) and the panel cannot keep it "
+            "(%(panel_why)s). Nothing was downloaded.",
+            server_why=refused.get("server", "?"),
+            panel_why=refused.get("panel", "?"),
+        )
+
+    async def _serve_from_server(self, transport, archive, filename, size):
+        """Have the instance's server serve *archive* (the mode ``server``).
+
+        Not in this version (:data:`SERVER_MODE_READY`): refused before
+        anything moves. The branch that brings the mode replaces this
+        body with the handover, the file server and the attachment of type
+        ``url`` under :func:`backup_file_path` (planes-mejoras/
+        plan-copia-previa-restaurar.md, part B §4), and returns that
+        attachment's id.
+
+        :param transport: the job's open transport
+        :param str archive: the archive on the job's server
+        :param str filename: the name the file is downloaded under
+        :param int size: the archive's size
+        :raise DeliveryRefused: always, for now
+        """
+        raise DeliveryRefused(
+            self.env._("this version of the panel does not offer it yet")
+        )
+
+    async def _store_in_panel(
+        self, transport, archive, filename, size, mimetype="application/zip",
+    ):
+        """Keep *archive* on the panel, as an attachment of the job.
+
+        Refused, before anything is fetched, when the attachment cannot
+        hold it or the filestore's disk has no room (:func:`panel_refusal`).
+        Fetched into a part of the filestore (:meth:`_fetched_part`), the
+        part becomes the attachment's file on a durable cursor; only once
+        that is committed is the archive removed from the server.
+
+        :param transport: the job's open transport
+        :param str archive: the archive on the job's server
+        :param str filename: the attachment's name
+        :param int size: the archive's size, measured on the server
+        :param str mimetype: the attachment's type
+        :return: the attachment's id
+        :rtype: int
+        :raise DeliveryRefused: when the panel cannot keep it
+        """
+        why = attachment_refusal(self.env, size)
+        if why:
+            raise DeliveryRefused(why)
+        async with self._fetched_part(transport, archive, size) as (part, checksum):
+            with self._durable_env() as env:
+                attachment_id = env["ir.attachment"]._ic_create_from_file(
+                    part, checksum, size, {
+                        "name": filename,
+                        "mimetype": mimetype,
+                        "res_model": "cloud.job",
+                        "res_id": self.job.id,
+                    },
+                ).id
+        await transport.run(f"rm -f {shlex.quote(archive)}")
+        return attachment_id
+
+    @contextlib.asynccontextmanager
+    async def _fetched_part(self, transport, archive, size, progress=True):
+        """Fetch *archive* into a part of the filestore's disk.
+
+        Refused, before the part exists, without room for it
+        (:func:`room_refusal`). Its pieces go to the part and to a SHA-1
+        as they come (``_relay_progress``, which sends no more than *size*
+        and, with *progress*, says every tenth): the panel holds one piece
+        at a time. A transfer that comes short fails. The part is removed
+        when the block ends, however it ends, a full disk included; the
+        archive on the server is left as it is.
+
+        :param transport: the job's open transport
+        :param str archive: the archive on the job's server
+        :param int size: its size, measured there
+        :param bool progress: whether the log says every tenth
+        :return: an asynchronous context manager yielding the part's path
+            and its SHA-1, in hexadecimal
+        :raise DeliveryRefused: without room on the filestore's disk
+        :raise RuntimeError: when fewer bytes than *size* came
+        """
+        why = room_refusal(self.env, size)
+        if why:
+            raise DeliveryRefused(why)
+        part = self.env["ir.attachment"]._ic_part_path(self.job.id, size)
+        try:
+            digest = hashlib.sha1()  # noqa: S324 — the filestore's own key
+            written = 0
+            with open(part, "wb") as fp:
+                async with aclosing(
+                    transport.read_chunks(archive),
+                ) as chunks, aclosing(
+                    self._relay_progress(chunks, 0, size, say=progress),
+                ) as relayed:
+                    async for data in relayed:
+                        fp.write(data)
+                        digest.update(data)
+                        written += len(data)
+            if written != size:
+                raise RuntimeError(
+                    f"{archive} came short: {written} of {size} bytes."
+                    " Nothing was kept."
+                )
+            yield part, digest.hexdigest()
+        finally:
+            Path(part).unlink(missing_ok=True)
+
+    def _ready_line(self, neutralized=False):
+        """Return the job's last line for a backup the panel keeps.
+
+        :param bool neutralized: whether it is a neutralized copy
+        :rtype: str
+        """
+        if neutralized:
+            return self.env._(
+                "✓ Neutralized backup ready for download (expires in 2 hours)."
+            )
+        return self.env._("✓ Backup ready for download (expires in 2 hours).")

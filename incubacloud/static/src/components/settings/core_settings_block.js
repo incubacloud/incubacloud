@@ -22,7 +22,8 @@ import { useSettingsSave } from "../settings_form/use_settings_save";
 export const CORE_PARTS = Object.freeze({
     general: [
         "autoassign_enabled", "default_backup_backend_id",
-        "default_backup_alert_threshold_pct", "update_check_enabled",
+        "default_backup_alert_threshold_pct", "backup_download_delivery",
+        "update_check_enabled",
     ],
     instances: [
         "move_frozen_source_hours", "move_cut_alert_seconds", "staging_autopurge_days",
@@ -54,6 +55,7 @@ const DEFAULTS = {
     autoassign_enabled: false,
     default_backup_backend_id: null,
     default_backup_alert_threshold_pct: 80,
+    backup_download_delivery: "auto",
     update_check_enabled: true,
     move_frozen_source_hours: 48,
     move_cut_alert_seconds: 90,
@@ -284,6 +286,15 @@ export class CoreSettingsBlock extends Component {
     /** @returns {{value: number, label: string}[]} the destinations */
     get backupBackendOptions() {
         return this.state.backupBackends.map((bb) => ({ value: bb.id, label: bb.name }));
+    }
+
+    /** @returns {{value: string, label: string}[]} where a downloaded backup is kept */
+    get backupDeliveryOptions() {
+        return [
+            { value: "auto", label: _t("Automatic") },
+            { value: "panel", label: _t("Keep it on the panel") },
+            { value: "server", label: _t("Serve it from the instance's server") },
+        ];
     }
 
     /** @returns {string} the version running, or a dash when unknown */

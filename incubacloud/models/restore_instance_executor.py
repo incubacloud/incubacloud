@@ -1086,31 +1086,6 @@ class RestoreInstanceExecutor(
             ) as relayed:
                 await dst_transport.write_chunks(part, relayed, offset=offset)
 
-    async def _relay_progress(self, chunks, offset, size):
-        """Yield *chunks* as they come, saying every tenth of *size*.
-
-        Never past *size*: what the source's file took on after it was
-        measured is not sent, so a file that grows cannot fill this
-        server's disk past the room checked for it (9-dec-2026).
-        Its SHA-256 then says whether what was sent is the archive.
-
-        :param chunks: the pieces read on the source's server
-        :param int offset: the bytes already on this server
-        :param int size: the archive's whole size
-        """
-        done = offset
-        said = done * 10 // size if size else 10
-        async for data in chunks:
-            data = data[:size - done]
-            if not data:
-                return
-            done += len(data)
-            yield data
-            tenth = done * 10 // size if size else 10
-            if tenth > said:
-                said = tenth
-                self._sys(f"  {tenth * 10} % ({in_gib(done)} of {in_gib(size)})")
-
     # ── AbstractSSHExecutor hooks ──────────────────────────────────────────
 
     async def before_execute(self, transport):
@@ -1165,6 +1140,14 @@ class RestoreInstanceExecutor(
                 ('res_model', '=', 'cloud.job'),
                 ('res_id', '=', int(source_job_id)),
             ], limit=1, order='id desc')
+            if att.type == 'url':
+                # Served by the instance's server (the setting Backup
+                # downloads): the panel holds no copy to send.
+                raise ValueError(self.env._(
+                    "That download is served from the instance's server and "
+                    "the panel holds no copy of it: it cannot be restored "
+                    "from the job."
+                ))
             # ``raw`` reads the filestore bytes directly; ``datas`` would
             # materialise a second, base64 copy of the archive in RAM.
             data = att.raw if att else b""

@@ -15,7 +15,7 @@ import {
     editDistance, fold, markMatch, scoreField, searchElsewhere, searchSettings, suggestion,
 } from "@incubacloud/components/settings/settings_search";
 import {
-    centralAction, coreForm, CORE_PARTS, coreSaveVals,
+    centralAction, coreForm, CORE_PARTS, coreSaveVals, CoreSettingsBlock,
 } from "@incubacloud/components/settings/core_settings_block";
 import { SettingField, SettingRow } from "@incubacloud/components/settings_form/settings_form";
 import { GithubSettingsBlock } from "@incubacloud/components/settings/github_settings_block";
@@ -210,10 +210,13 @@ describe("Settings — the search", () => {
         expect(logs.fields.length + logs.more >= 3).toBe(true);
     });
 
-    test("backup finds the default destination first", () => {
+    test("backup finds General's backup settings first", () => {
+        // Backup downloads starts with the word, so its label ranks first.
         const { groups } = searchSettings(index, "backup");
         expect(groups[0].section).toBe("general");
-        expect(groups[0].fields[0].id).toBe("default_backup_backend_id");
+        expect(groups[0].fields.map((f) => f.id).slice(0, 2)).toEqual([
+            "backup_download_delivery", "default_backup_backend_id",
+        ]);
     });
 
     test("a typo is offered the word it missed", () => {
@@ -253,6 +256,19 @@ describe("Settings — unsaved changes", () => {
         expect(form.autoassign_enabled).toBe(true);
         expect(form.default_backup_backend_id).toBe(null);
         expect(form.default_backup_alert_threshold_pct).toBe(80);
+    });
+
+    test("Backup downloads sits in Backups with its three ways, Automatic first", () => {
+        const field = settingField("backup_download_delivery");
+        expect(field.type).toBe("select");
+        expect(String(field.block)).toBe("Backups");
+        expect(CORE_PARTS.general).toInclude("backup_download_delivery");
+        expect(coreForm("general", {}).backup_download_delivery).toBe("auto");
+        expect(coreForm("general", { backup_download_delivery: "panel" }).backup_download_delivery)
+            .toBe("panel");
+        const block = Object.create(CoreSettingsBlock.prototype);
+        expect(block.backupDeliveryOptions.map((option) => option.value))
+            .toEqual(["auto", "panel", "server"]);
     });
 
     test("a retention of 0 stays 0; a log bound of 0 is its default", () => {

@@ -18,7 +18,7 @@ _USER = "group_cloud_user"
 _DEVELOPER = "group_cloud_developer"
 _MANAGER = "group_cloud_manager"
 #: The jobs that prepare a file for download: a backup, or an export.
-_DOWNLOAD_JOBS = ("backup_download", "backup_download_neutralized", "export_instance")
+DOWNLOAD_JOBS = ("backup_download", "backup_download_neutralized", "export_instance")
 
 TOOLS = (
     ToolSpec(
@@ -290,7 +290,7 @@ class McpToolsGuarded(models.AbstractModel):
         """
         self.env["cloud.security.mixin"]._check_can_manage_backups()
         job = self._record("cloud.job", job_id, self.env._("Job not found"))
-        if job.job_type_id.code not in _DOWNLOAD_JOBS:
+        if job.job_type_id.code not in DOWNLOAD_JOBS:
             raise UserError(
                 self.env._("This job did not prepare a backup download nor an export.")
             )
@@ -350,6 +350,9 @@ class McpToolsGuarded(models.AbstractModel):
                 "file_name": attachment.name,
                 "expires_in_seconds": 900,
                 "single_use": True,
+                # Where the file comes from: the panel, or the instance's
+                # server once that way of Backup downloads exists.
+                "delivery": "server" if attachment.type == "url" else "panel",
             }
         if not args.get("instance_id"):
             raise UserError(

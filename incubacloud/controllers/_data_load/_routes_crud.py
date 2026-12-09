@@ -36,6 +36,7 @@ from ...models._odoo_versions import (
     picker_facts,
     pinned_template_ref,
 )
+from ...models.backup_delivery import DELIVERY
 from ...models.cloud_instance import ADDON_CHECK_SECONDS
 from ...models.cloud_instance_coverage import (
     InstalledModulesLeftOut,
@@ -2126,6 +2127,9 @@ class CrudMixin:
             'default_backup_alert_threshold_pct': (
                 settings.default_backup_alert_threshold_pct or 0
             ),
+            'backup_download_delivery': (
+                settings.backup_download_delivery or 'auto'
+            ),
             'github_event_retention_days': (
                 settings.github_event_retention_days or 0
             ),
@@ -2237,6 +2241,7 @@ class CrudMixin:
         metrics_central_direct_host=None, acme_dns_cloudflare_token=None,
         metrics_central_single_path=None, metrics_central_write_access=None,
         cron_heartbeat_url=None, update_check_enabled=None,
+        backup_download_delivery=None,
     ):
         """Save the settings a Settings section sent, and only those.
 
@@ -2311,6 +2316,19 @@ class CrudMixin:
                         retention[name] = max(0, _safe_int(value, default))
                 if retention:
                     request.env['cloud.settings'].sudo()._get().write(retention)
+                if backup_download_delivery is not None:
+                    # Only the three ways the downloads know.
+                    if backup_download_delivery not in DELIVERY:
+                        raise _SettingRefused(
+                            'backup_download_delivery',
+                            ValidationError(_(
+                                'Choose Automatic, Keep it on the panel or '
+                                "Serve it from the instance's server."
+                            )),
+                        )
+                    request.env['cloud.settings'].sudo()._get().write({
+                        'backup_download_delivery': backup_download_delivery,
+                    })
 
                 # ── Staging autopurge ─────────────────────────────────────
                 # Written only when the client sent it, and through the model so

@@ -220,3 +220,41 @@ class TestDownload(
         )
         self.assertTrue(result["isError"])
         self.assertIn("did not prepare a backup download", result["content"][0]["text"])
+
+    def test_the_tool_says_the_panel_serves_the_file(self):
+        """The link's answer says where the file comes from: the panel,
+        for a file the panel keeps."""
+        payload = self._payload(
+            self._confirmed_call(self.key, "download_backup", {"job_id": self.job.id})
+        )
+        self.assertEqual(payload["delivery"], "panel")
+
+    def test_a_job_no_longer_finished_serves_nothing(self):
+        """The file is checked again when the link is used, as its user,
+        before it is read as the superuser: a job that is not done any
+        more serves nothing (``authorized_backup_file``)."""
+        path = self._link()
+        self.job.sudo().state = "failed"
+        self.env.flush_all()
+        self.assertEqual(self._get(path).status_code, 404)
+
+    def test_a_file_moved_to_another_job_serves_nothing(self):
+        """The link serves the exact file of the job it was issued for: the
+        same attachment, hung off another job since, serves nothing."""
+        path = self._link()
+        other = (
+            self.env["cloud.job"]
+            .sudo()
+            .create(
+                {
+                    "name": "another download",
+                    "instance_id": self.production.id,
+                    "host_id": self.host.id,
+                    "job_type_id": self.job.job_type_id.id,
+                    "state": "done",
+                }
+            )
+        )
+        self.attachment.sudo().res_id = other.id
+        self.env.flush_all()
+        self.assertEqual(self._get(path).status_code, 404)

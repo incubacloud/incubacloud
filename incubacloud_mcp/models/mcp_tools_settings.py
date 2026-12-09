@@ -22,6 +22,7 @@ SAVE_GENERAL_PARAMS = (
     "job_retention_days",
     "staging_autopurge_days",
     "default_backup_alert_threshold_pct",
+    "backup_download_delivery",
     "github_event_retention_days",
     "github_event_truncate_days",
     "metrics_enabled",

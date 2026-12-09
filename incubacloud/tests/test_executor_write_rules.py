@@ -227,3 +227,70 @@ class TestTheRelayKeepsOffThePanelsDisk(BaseCase):
         self.assertEqual(sorted(found), [
             "_fetch: mkstemp", "_fetch: tempfile", "_fetch: upload_file",
         ])
+
+
+#: What staged a fetched backup on the panel's disk and read it whole into
+#: memory (``tempfile``, ``mkstemp``, ``download_file``, ``read_bytes``),
+#: or held a second, base64 copy of it (``b64encode``) (9-dec-2026).
+_WHOLE_FETCH = frozenset({
+    "tempfile", "mkstemp", "download_file", "read_bytes", "b64encode",
+})
+
+#: The code that fetches a backup or an export into the panel.
+_FETCHES = (
+    "backup_download_executor.py",
+    "backup_download_neutralized_executor.py",
+    "backup_create_executor.py",
+    "export_instance_executor.py",
+    "backup_delivery.py",
+)
+
+
+def whole_fetch_uses(source):
+    """Return each name of ``_WHOLE_FETCH`` *source* uses, with its line.
+
+    :param str source: Python code
+    :return: ``["<line>: <name>"]``, empty when it uses none
+    :rtype: list
+    """
+    found = []
+    for node in ast.walk(ast.parse(source)):
+        name = (
+            node.id if isinstance(node, ast.Name)
+            else node.attr if isinstance(node, ast.Attribute)
+            else node.name if isinstance(node, ast.alias)
+            else None
+        )
+        if name in _WHOLE_FETCH:
+            found.append(f"{getattr(node, 'lineno', '?')}: {name}")
+    return found
+
+
+class TestTheBackupFetchesKeepOffThePanelsDisk(BaseCase):
+    """A backup or an export fetched into the panel goes in pieces into the
+    filestore (``BackupDeliveryMixin``): through a temporary file and
+    memory it took three times its size, and Odoo.sh's disk ran out
+    (``[Errno 28]``, 9-dec-2026)."""
+
+    def test_the_fetches_stage_nothing_on_the_panel(self):
+        for name in _FETCHES:
+            with self.subTest(file=name):
+                found = whole_fetch_uses((_ADDON / "models" / name).read_text())
+                self.assertEqual(found, [], "\n" + "\n".join(found))
+
+    def test_the_check_sees_the_old_fetch(self):
+        """Fed the fetch as it was, the check fires."""
+        found = whole_fetch_uses(textwrap.dedent("""
+            import base64
+            import tempfile
+
+            async def fetch(transport, archive):
+                fd, local = tempfile.mkstemp()
+                await transport.download_file(archive, local)
+                data = Path(local).read_bytes()
+                return base64.b64encode(data)
+        """))
+        self.assertEqual(sorted(n.split(": ")[1] for n in found), [
+            "b64encode", "download_file", "mkstemp", "read_bytes", "tempfile",
+            "tempfile",
+        ])
