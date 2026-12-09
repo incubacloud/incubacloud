@@ -20,6 +20,16 @@
 
 .ah-filters {
     display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    max-width: 100%;
+    min-width: 0;
+}
+
+// A label with its chips: they wrap together.
+.ah-filter {
+    display: flex;
     align-items: center;
     gap: 12px;
 }

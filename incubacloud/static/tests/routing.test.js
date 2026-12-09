@@ -26,6 +26,12 @@ describe("_parseRoute", () => {
         expect(params).toEqual({ project_id: 123 });
     });
 
+    test("/cloud/projects/123/settings?tab=archived opens that tab", () => {
+        const { route, params } = _parseRoute("/cloud/projects/123/settings", "?tab=archived");
+        expect(route).toBe("project_settings");
+        expect(params).toEqual({ project_id: 123, tab: "archived" });
+    });
+
     test("/cloud/projects/123/instances/456 returns instance_detail", () => {
         const { route, params } = _parseRoute("/cloud/projects/123/instances/456");
         expect(route).toBe("instance_detail");
@@ -105,6 +111,13 @@ describe("_buildUrl", () => {
 
     test("host_detail opens a tab by ?tab=", () => {
         expect(_buildUrl("host_detail", { host_id: 10, tab: "metrics" })).toBe("/cloud/hosts/10?tab=metrics");
+    });
+
+    test("project_settings opens a tab by ?tab=", () => {
+        expect(_buildUrl("project_settings", { project_id: 3, tab: "archived" })).toBe(
+            "/cloud/projects/3/settings?tab=archived"
+        );
+        expect(_buildUrl("project_settings", { project_id: 3 })).toBe("/cloud/projects/3/settings");
     });
 
     test("settings route builds /cloud/settings", () => {

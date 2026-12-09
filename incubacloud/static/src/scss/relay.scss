@@ -313,7 +313,8 @@
   // The fade follows the bar's own scroll. A bar that fits has no scroll, so
   // its timeline is inactive and nothing fades; a browser without scroll
   // timelines shows no fade either. The second mask layer keeps the bottom
-  // pixel, the bar's rule, whole. The bar's own mask-image, two opaque
+  // pixel, the bar's rule, whole. The open tab is kept 28px clear of the
+  // fade by utils/tab_scroll.js (TABS_FADE there). The bar's own mask-image, two opaque
   // layers, is what gives mask-size and mask-position their two values: on
   // a bar with none, Chrome keeps only the first and the rule is lost.
   @supports (animation-timeline: scroll()) {
