@@ -474,9 +474,12 @@ class TestIsTransientConnectionError(BaseCase):
         )))
 
     def test_a_channel_the_server_refused_is_not_transient(self):
+        """OpenSSH refuses a session past its ``MaxSessions`` with the
+        same code as a connection that closed, its reason «open failed»:
+        a refusal all the same."""
         import asyncssh
         self.assertFalse(self.f(asyncssh.ChannelOpenError(
-            asyncssh.OPEN_ADMINISTRATIVELY_PROHIBITED, "refused",
+            asyncssh.OPEN_CONNECT_FAILED, "open failed",
         )))
 
     def test_connection_refused_is_transient(self):
