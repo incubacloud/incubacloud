@@ -5,7 +5,9 @@
 # The accounts are lines of $TMP/passwd, their homes directories of this
 # test, each account's uid the test's own so that the script finds the
 # homes owned by their accounts. ``getent`` answers from that file, and
-# ``id -u`` says $STUB_UID, 0 (root) unless a test says otherwise.
+# ``id -u`` says $STUB_UID, 0 (root) unless a test says otherwise. Run by
+# another user than root, ``setpriv`` records its call in $TMP/calls and
+# runs the command after its ``--`` as it is.
 
 setup() {
     SCRIPT="${BATS_TEST_DIRNAME}/../../scripts/rotate_panel_key.sh"
@@ -28,6 +30,18 @@ STUB
 #!/usr/bin/env bash
 echo "${STUB_UID:-0}"
 STUB
+    if [ "$REAL_UID" != 0 ]; then
+        # The homes are the test's own, not root's: the script, told it is
+        # root, writes them through setpriv as their account, which only
+        # root can really become.
+        cat > "$TMP/bin/setpriv" <<'STUB'
+#!/usr/bin/env bash
+echo "setpriv $*" >> "$TMP/calls"
+while [ "$1" != -- ]; do shift; done
+shift
+exec "$@"
+STUB
+    fi
     chmod +x "$TMP/bin/"*
     export PATH="$TMP/bin:$PATH"
 
@@ -301,4 +315,101 @@ file() {
     [ "$status" -eq 0 ]
     [ "$(cat "$TMP/home/root/kept")" = "$OLD incubacloud" ]
     [[ "$output" == *"$(file root) has other names (hard links): it was left as it is."* ]]
+}
+
+# own_account NAME LINE...: an account whose home and .ssh are its own and
+# not root's, with LINE... as its authorized_keys. As root, uid 65534
+# (nobody) owns them and the real setpriv runs; otherwise the test's own
+# uid, with the stub of setup.
+own_account() {
+    local name=$1 uid gid
+    shift
+    mkdir -p "$TMP/home/$name/.ssh"
+    chmod 755 "$TMP/home/$name" "$TMP/home/$name/.ssh"
+    keys "$name" "$@"
+    if [ "$REAL_UID" = 0 ]; then
+        uid=65534 gid=65534
+        chmod 755 "$TMP"
+        chown -R "$uid:$gid" "$TMP/home/$name"
+    else
+        uid=$REAL_UID gid=$(command -p id -g)
+    fi
+    echo "$name:x:$uid:$gid::$TMP/home/$name:/bin/bash" >> "$TMP/passwd"
+    OWN_UID=$uid OWN_GID=$gid
+}
+
+@test "as root, an account's own file is changed and put back as that account" {
+    own_account mallory "$OWNER owner" "$OLD incubacloud"
+    keys root "$OLD incubacloud"
+    run bash "$SCRIPT" add root "$OLD" "$NEW incubacloud"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$(file mallory)")" = "$(printf '%s\n' "$OWNER owner" "$OLD incubacloud" "$NEW incubacloud")" ]
+    [ "$(stat -c %u:%a "$(file mallory)")" = "$OWN_UID:600" ]
+    run bash "$SCRIPT" drop root "$NEW" "$OLD" "$TMP/backup"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$(file mallory)")" = "$(printf '%s\n' "$OWNER owner" "$NEW incubacloud")" ]
+    [ "$(stat -c %u "$(file mallory)")" = "$OWN_UID" ]
+    run bash "$SCRIPT" restore "$TMP/backup"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$(file mallory)")" = "$(printf '%s\n' "$OWNER owner" "$NEW incubacloud" "$OLD incubacloud")" ]
+    [ "$(stat -c %u "$(file mallory)")" = "$OWN_UID" ]
+    if [ "$REAL_UID" != 0 ]; then
+        grep -q "^setpriv --reuid=$OWN_UID --regid=$OWN_GID --init-groups -- " "$TMP/calls"
+    fi
+}
+
+@test "as root, a link the account puts in place of the new file reaches nothing of root's" {
+    [ "$REAL_UID" = 0 ] || skip "only root can be led through a link"
+    own_account mallory "$OWNER owner" "$OLD incubacloud" "$NEW incubacloud"
+    keys root "$OLD incubacloud" "$NEW incubacloud"
+    echo "root's own" > "$TMP/victim"
+    chmod 600 "$TMP/victim"
+    # The account wins the race: the name mktemp gives in its .ssh is its
+    # link to a file of root's by the time the new file is written.
+    cat > "$TMP/bin/mktemp" <<STUB
+#!/usr/bin/env bash
+case "\${1:-}" in
+    $TMP/home/mallory/*) ln -s "$TMP/victim" "\${1%XXXXXX}race" && echo "\${1%XXXXXX}race" ;;
+    *) exec /usr/bin/mktemp "\$@" ;;
+esac
+STUB
+    chmod +x "$TMP/bin/mktemp"
+    before=$(cat "$(file mallory)")
+    run bash "$SCRIPT" drop root "$NEW" "$OLD" "$TMP/backup"
+    [ "$status" -eq 4 ]
+    [ "$(cat "$TMP/victim")" = "root's own" ]
+    [ "$(stat -c %u:%a "$TMP/victim")" = 0:600 ]
+    [ "$(cat "$(file mallory)")" = "$before" ]
+    [ "$(cat "$(file root)")" = "$NEW incubacloud" ]
+    [[ "$output" == *"The key could not be removed from $(file mallory)."* ]]
+}
+
+@test "as root, without setpriv an account's own file is left, and that is said" {
+    own_account mallory "$OLD incubacloud" "$NEW incubacloud"
+    keys root "$OLD incubacloud" "$NEW incubacloud"
+    mkdir "$TMP/only"
+    for tool in bash awk cat chmod chown cksum cut dirname grep mkdir mktemp mv realpath rm stat wc; do
+        ln -s "$(command -v "$tool")" "$TMP/only/$tool"
+    done
+    for stub in getent id; do ln -s "$TMP/bin/$stub" "$TMP/only/$stub"; done
+    PATH="$TMP/only" run bash "$SCRIPT" drop mallory "$NEW" "$OLD" "$TMP/backup"
+    [ "$status" -eq 3 ]
+    [ "$(cat "$(file mallory)")" = "$(printf '%s\n' "$OLD incubacloud" "$NEW incubacloud")" ]
+    [ "$(cat "$(file root)")" = "$(printf '%s\n' "$OLD incubacloud" "$NEW incubacloud")" ]
+    [[ "$output" == *"$(file mallory) is the account's own, and without setpriv it is not changed as that account: it was left as it is. Nothing was changed."* ]]
+}
+
+@test "drop copies the lines it removes before the file changes, and a file changed meanwhile is left" {
+    keys root "$OLD incubacloud" "$NEW incubacloud"
+    # cat runs between the two looks at the file: it changes it meanwhile.
+    cat > "$TMP/bin/cat" <<STUB
+#!/usr/bin/env bash
+/bin/cat "\$@"
+case "\$*" in *"$TMP/home/root/.ssh/authorized_keys"*) echo "$OTHER other" >> "$TMP/home/root/.ssh/authorized_keys" ;; esac
+STUB
+    chmod +x "$TMP/bin/cat"
+    run bash "$SCRIPT" drop root "$NEW" "$OLD" "$TMP/backup"
+    [ "$status" -eq 4 ]
+    [[ "$output" == *"$(file root) changed while it was read: it was left as it is."* ]]
+    [ "$(/bin/cat "$(file root)")" = "$(printf '%s\n' "$OLD incubacloud" "$NEW incubacloud" "$OTHER other")" ]
 }
