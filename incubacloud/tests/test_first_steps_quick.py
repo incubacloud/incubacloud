@@ -28,6 +28,7 @@ from odoo.addons.incubacloud.models._concurrency import try_advisory_xact_lock
 from odoo.addons.incubacloud.models.cloud_first_step import CloudFirstSteps
 from odoo.addons.incubacloud.models.cloud_instance import _GLOBAL_BACKUP_PARAM
 from odoo.addons.incubacloud.models.cloud_job import CloudJob
+from odoo.addons.incubacloud.models.deploy_instance_executor import DeployInstanceExecutor
 
 from .test_first_steps import _keep_first_steps_on
 
@@ -292,6 +293,10 @@ class TestQuickState(_QuickCase, TransactionCase):
             [action["code"] for action in step["actions"]], ["create_odoo", "open_instance"],
         )
         self.assertEqual(step["actions"][1]["params"]["instance_id"], production.id)
+        self.assertEqual(
+            (quick["project_id"], quick["instance_id"]),
+            (production.project_id.id, production.id),
+        )
 
     def test_no_backup_destination_blocks_and_says_so(self):
         self._core_blockers()
@@ -301,10 +306,12 @@ class TestQuickState(_QuickCase, TransactionCase):
         self.assertEqual(
             quick["notice"], "Production needs a backup destination before it deploys.",
         )
-        self.assertEqual(quick["notice_actions"], [{
-            "code": "new_backup_backend", "label": "Add a backup destination",
-            "route": "new_backup_backend", "params": {},
-        }])
+        # The backups step, just above, offers the door: drawn once.
+        self.assertEqual(quick["notice_actions"], [])
+        self.assertIn(
+            "new_backup_backend",
+            [action["code"] for action in self._step("backups")["actions"]],
+        )
 
     def test_the_only_destination_is_taken_and_several_block(self):
         production = self._production(backend=False)
@@ -346,6 +353,9 @@ class TestQuickState(_QuickCase, TransactionCase):
         )
         self.assertEqual(step["actions"][0]["params"]["instance_id"], production.id)
         self.assertTrue(step["actions"][1]["call"])
+        self.assertEqual(step["actions"][1]["params"], {
+            "project_id": production.project_id.id, "instance_id": production.id,
+        })
 
     def test_backups_with_a_destination_do_not_hold_next(self):
         host = self._host()
@@ -446,7 +456,108 @@ class TestQuickState(_QuickCase, TransactionCase):
             none[0]["message"],
             "Choose the default backup destination in Settings, or use More options.",
         )
-        self.assertEqual(none[0]["actions"], [])
+        self.assertEqual(
+            [(a["code"], a["route"], a["params"]) for a in none[0]["actions"]],
+            [("default_backup_backend", "settings",
+              {"section": "general", "field": "default_backup_backend_id"})],
+        )
+
+    def test_several_destinations_lead_the_backups_step_to_choosing_one(self):
+        self._skip_unless_no_project()
+        self._core_blockers()
+        self._host()
+        self._backend()
+        self._backend()
+        backups = self._step("backups")
+        self.assertEqual(backups["state"], "started")
+        self.assertEqual(
+            [action["code"] for action in backups["actions"]], ["default_backup_backend"],
+        )
+        quick = self._deploy_step()["quick"]
+        self.assertTrue(quick["blocked"])
+        self.assertEqual(quick["notice_actions"], [], "the backups step offers it")
+
+    def test_an_archived_production_blocks_with_its_reason(self):
+        self._skip_unless_no_project()
+        self._core_blockers()
+        archived = self._production()
+        archived.active = False
+        project = archived.project_id
+        self.assertEqual(self.Steps._quick_target(), (project, self.env["cloud.instance"]))
+        quick = self._deploy_step()["quick"]
+        message = (
+            "This project's production instance is archived. Revive it or delete "
+            "it in the project's Archived tab."
+        )
+        self.assertTrue(quick["blocked"])
+        self.assertEqual(quick["notice"], message)
+        self.assertEqual(quick["notice_actions"], [{
+            "code": "open_project", "label": "Open the project",
+            "route": "project_detail", "params": {"project_id": project.id},
+        }])
+        Instance = self.env["cloud.instance"].with_context(active_test=False)
+        before = Instance.search_count([("environment", "=", "production")])
+        with mute_logger("odoo.sql_db"), self.assertRaisesRegex(UserError, message):
+            self._create()
+        self.assertEqual(Instance.search_count([("environment", "=", "production")]), before)
+
+    def _assert_held_on(self, alert, production):
+        """The deploy step says the deploy waits for *alert* and leads to it.
+
+        :param alert: the ``cloud.alert`` the deploy waits for
+        :param production: the ``cloud.instance`` shown
+        """
+        step = self._deploy_step()
+        self.assertNotEqual(step["state"], "done", "a deploy that waits ran nothing")
+        self.assertEqual(
+            step["quick"], {"phase": "deploying", "held": True, "alert_id": alert.id},
+        )
+        self.assertFalse(step["progress"])
+        self.assertEqual(
+            step["help"],
+            "Your Odoo's deploy waits for an alert. Resolve it in Alerts and the "
+            "deploy starts by itself.",
+        )
+        self.assertEqual(
+            [(a["code"], a.get("alert_id"), a.get("client")) for a in step["actions"]],
+            [("open_alert", alert.id, True), ("view_log", None, None)],
+        )
+        self.assertEqual(step["actions"][0]["label"], "Open the alert")
+        self.assertEqual(step["actions"][1]["params"]["instance_id"], production.id)
+
+    def test_a_deploy_blocked_when_asked_for_waits_for_its_alert(self):
+        production = self._production()
+        production.pip_dependencies = (
+            "<<<<<<< existing\nlibx==1.0\n=======\nlibx==2.0\n>>>>>>> repo-a\n"
+        )
+        job = self.Job.browse(self._create()["job_id"])
+        alert = job.blocked_alert_id
+        self.assertEqual(alert.code, "pip_conflict")
+        self.assertEqual(production.state, "draft")
+        self._assert_held_on(alert, production)
+        alert.state = "dismissed"
+        self.assertEqual(self._deploy_step()["quick"]["phase"], "form")
+
+    def test_a_deploy_blocked_in_its_pre_flight_waits_for_its_alert(self):
+        production = self._production()
+        job = self.Job.browse(self._create()["job_id"])
+        self.assertEqual(production.state, "deploying")
+        alert = production._raise_addon_conflict_alert(
+            [{"addon": "web_notify", "repos": ["web", "acme"]}], job=job,
+        )
+        job._block_on(DeployInstanceExecutor(job, production.host_id), alert)
+        # What queue_job then stores: the job ended, blocked.
+        job.sudo().with_context(ic_skip_state_hook=True).write({"state": "done"})
+        self.assertEqual(production.state, "draft")
+        self._assert_held_on(alert, production)
+
+    def test_a_deploy_queued_behind_a_failure_waits_for_its_alert(self):
+        production = self._production()
+        restore = self._job("restore_instance", production)
+        alert = self.Job._create_job_failed_alert(restore, exc_message="boom")
+        job = self.Job.browse(self._create()["job_id"])
+        self.assertEqual((job.state, production.state), ("queued", "deploying"))
+        self._assert_held_on(alert, production)
 
 
 @tagged("-at_install", "post_install")
@@ -613,6 +724,37 @@ class TestCreateMyOdoo(_QuickCase, TransactionCase):
         self.assertEqual(self.Job.browse(result["job_id"]).retry_of_id, failed)
         self.assertEqual(production.state, "deploying")
 
+    def test_what_the_card_showed_must_be_what_there_is(self):
+        production = self._production()
+        project = production.project_id
+        for seen in (
+            {"project_id": project.id, "instance_id": production.id + 1},
+            {"project_id": False, "instance_id": False},
+            {"project_id": project.id, "instance_id": False},
+            {"project_id": str(project.id), "instance_id": [production.id]},
+        ):
+            with self.subTest(seen=seen), self.assertRaisesRegex(
+                UserError, "Your first steps changed meanwhile.",
+            ):
+                self._create(**seen)
+        self.assertFalse(self._deploys(production))
+        result = self._create(project_id=project.id, instance_id=production.id)
+        self.assertEqual(self._deploys(production).ids, [result["job_id"]])
+
+    def test_a_retry_never_creates(self):
+        production = self._production()
+        self._failed_deploy(production)
+        retry = next(
+            a for a in self._deploy_step()["actions"] if a["code"] == "retry_deploy"
+        )
+        # The production the card showed goes, its project stays.
+        production.sudo().active = False
+        Instance = self.env["cloud.instance"].with_context(active_test=False)
+        before = Instance.search_count([("environment", "=", "production")])
+        with self.assertRaisesRegex(UserError, "Your first steps changed meanwhile."):
+            self._create(**retry["params"])
+        self.assertEqual(Instance.search_count([("environment", "=", "production")]), before)
+
     def test_a_dismissed_failure_takes_a_new_deploy(self):
         production = self._production()
         failed = self._failed_deploy(production)
@@ -651,7 +793,8 @@ class TestCreateMyOdoo(_QuickCase, TransactionCase):
         )
         waiting = self.Job.browse(production.with_user(self.manager).deploy())
         self.assertEqual(waiting.blocked_alert_id.code, "pip_conflict")
-        self.assertEqual(self._deploy_step()["quick"]["phase"], "form")
+        # The card does not offer it again: it says the deploy waits.
+        self.assertTrue(self._deploy_step()["quick"]["held"])
         with self.assertRaisesRegex(UserError, "is waiting for an alert"):
             self._create()
         self.assertEqual(len(self._deploys(production)), 1)
@@ -815,8 +958,13 @@ class TestQuickRoutes(_QuickCase, HttpCase):
     def test_only_the_panel_s_own_refusals_are_said(self):
         self._production()
         generic = "Your Odoo could not be created. Try again in a moment."
+        # A constraint answers the same on every try: no «try again».
+        invalid = (
+            "Your Odoo could not be created with these settings. Create it step "
+            "by step from Projects to see what to change."
+        )
         cases = (
-            (ValidationError("Project «Hidden» already has that name."), generic),
+            (ValidationError("Project «Hidden» already has that name."), invalid),
             (MissingError("Record does not exist: cloud.host(7,)"), generic),
             (UserError("A layer says no."), "A layer says no."),
         )
@@ -848,7 +996,7 @@ class TestQuickRoutes(_QuickCase, HttpCase):
         other = self._host(exclude_from_autoassign=True)
         self._backend()
         answer = self._call({
-            "name": "Client", "host_id": other.id, "project_id": 1,
+            "name": "Client", "host_id": other.id,
             "environment": "staging",
             "context": {
                 "default_host_id": other.id, "default_environment": "staging",
@@ -874,10 +1022,10 @@ class TestQuickRoutes(_QuickCase, HttpCase):
         create = self.StepsClass._create_my_odoo
         state = self.StepsClass._state
 
-        def create_spy(model, name=None, odoo_version=None):
+        def create_spy(model, name=None, odoo_version=None, **seen):
             """The action, its context kept."""
             contexts.append(dict(model.env.context))
-            return create(model, name=name, odoo_version=odoo_version)
+            return create(model, name=name, odoo_version=odoo_version, **seen)
 
         def state_spy(model, user):
             """The card's state, its context kept."""
@@ -902,9 +1050,9 @@ class TestQuickRoutes(_QuickCase, HttpCase):
     def test_a_refusal_after_the_deploy_leaves_nothing(self):
         original = self.StepsClass._create_my_odoo
 
-        def refused(model, name=None, odoo_version=None):
+        def refused(model, name=None, odoo_version=None, **seen):
             """A layer that refuses once core created and deployed."""
-            original(model, name=name, odoo_version=odoo_version)
+            original(model, name=name, odoo_version=odoo_version, **seen)
             raise UserError("A layer says no.")
 
         if self._new_panel():

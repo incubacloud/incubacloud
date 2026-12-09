@@ -11,8 +11,8 @@ export const CREATE_ODOO_ROUTE = "/cloud/first_steps/create_odoo";
  * Ask the panel to make what is missing of the first Odoo: its project,
  * its production and its deploy.
  *
- * @param {object} params - ``{name, odoo_version}`` from the form, ``{}``
- *     for Retry
+ * @param {object} params - ``{project_id, instance_id}`` of what the card
+ *     shows, with ``{name, odoo_version}`` from a form that asks for them
  * @returns {Promise<object|null>} the route's answer, ``null`` when the
  *     call failed without one (a server error, or a request Odoo repeated
  *     until it gave up)
@@ -120,9 +120,15 @@ export class FirstStepsQuick extends Component {
         this.state.busy = true;
         this.state.error = "";
         this.state.field = null;
-        const params = this.quick.needs_name
-            ? { name: this.state.name, odoo_version: this.state.version }
-            : {};
+        // What the card shows goes with the call: the panel refuses it when
+        // the project or the production changed meanwhile.
+        const params = {
+            project_id: this.quick.project_id || false,
+            instance_id: this.quick.instance_id || false,
+            ...(this.quick.needs_name
+                ? { name: this.state.name, odoo_version: this.state.version }
+                : {}),
+        };
         const answer = await createMyOdoo(params);
         this.state.busy = false;
         if (!answer || (!answer.ok && !answer.state)) {

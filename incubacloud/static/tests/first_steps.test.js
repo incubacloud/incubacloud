@@ -84,7 +84,9 @@ describe("FirstSteps — the card", () => {
 
     test("the state in words, never by colour alone, and optional said", async () => {
         await mountCard(stateOf());
-        expect(queryAllTexts(".ic-fs-state-text")).toEqual(["To do", "Started", "Done", "To do"]);
+        expect(queryAllTexts(".ic-fs-state-text")).toEqual(["To do", "Failed", "Done", "To do"]);
+        // A step whose last attempt failed says so, in words and colour.
+        expect(".ic-fs-state--failed .ic-fs-state-text").toHaveText("Failed");
         expect(".ic-fs-optional").toHaveCount(1);
         expect(".ic-fs-optional").toHaveText("· optional");
         expect(".ic-fs-help--failed").toHaveCount(1);
@@ -113,7 +115,7 @@ describe("FirstSteps — the card", () => {
             guide_url: "https://docs.incubacloud.io/getting-started/first-deploy/",
         };
         await mountCard(state);
-        expect(queryAllTexts(".ic-fs-state-text")).toEqual(["To do", "Started", "Running", "To do"]);
+        expect(queryAllTexts(".ic-fs-state-text")).toEqual(["To do", "Failed", "Running", "To do"]);
         expect(".ic-fs-step--done .ic-fs-action").toHaveText("Open Odoo");
         expect(".ic-fs-step--done .ic-fs-action").toHaveClass("rl-btn-ghost");
         expect(".ic-fs-step--done .ic-fs-guide").toHaveCount(0);
@@ -190,6 +192,18 @@ describe("FirstSteps — the card", () => {
         expect(ran).toEqual(["open_dialog"]);
     });
 
+    test("Open the alert opens the alerts panel on the alert the deploy waits for", async () => {
+        const opened = [];
+        const data = stateOf();
+        data.steps[2] = {
+            ...data.steps[2], state: "started", progress: false,
+            actions: [{ code: "open_alert", label: "Open the alert", client: true, alert_id: 41 }],
+        };
+        await mountCard(data, { openAlert: (alertId) => opened.push(alertId) });
+        await click(".ic-fs-action:contains(Open the alert)");
+        expect(opened).toEqual([41]);
+    });
+
     test("× closes it for this user", async () => {
         const calls = [];
         patchWithCleanup(rpc, {
@@ -209,7 +223,10 @@ describe("FirstSteps — the card", () => {
     test("with the required steps done it is one line that unfolds", async () => {
         await mountCard(stateOf({ collapsed: true, done: 3, next: "domain" }));
         expect("ol.ic-fs-steps").toHaveCount(0);
-        expect("button.ic-fs-fold [aria-live]").toHaveText("First steps · 3 of 3 done · 2 optional left");
+        expect("button.ic-fs-fold [aria-live]").toHaveText("3 of 3 done · 2 optional left");
+        expect("button.ic-fs-fold").toHaveAttribute(
+            "aria-label", "First steps: 3 of 3 done · 2 optional left",
+        );
         expect("button.ic-fs-fold").toHaveAttribute("aria-expanded", "false");
         await click("button.ic-fs-fold");
         await animationFrame();
@@ -219,7 +236,7 @@ describe("FirstSteps — the card", () => {
 
     test("one optional step left is said in the singular", async () => {
         await mountCard(stateOf({ collapsed: true, done: 3, optional_left: 1 }));
-        expect("button.ic-fs-fold [aria-live]").toHaveText("First steps · 3 of 3 done · 1 optional left");
+        expect("button.ic-fs-fold [aria-live]").toHaveText("3 of 3 done · 1 optional left");
     });
 
     test("nothing is drawn when it is off or does not show", async () => {

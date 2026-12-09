@@ -386,7 +386,8 @@ class TestFirstStepsState(_FirstStepsBase):
         project.member_ids |= self.manager
         state = self._state()
         deploy = self._step(state, "deploy")
-        self.assertEqual(deploy["state"], "started")
+        # A project alone starts nothing: only a deploy asked for does.
+        self.assertEqual(deploy["state"], "todo")
         self.assertEqual(deploy["actions"][0]["code"], "new_production")
         self.assertEqual(deploy["actions"][0]["params"], {"project_id": project.id})
         instance = self.env["cloud.instance"].create({
@@ -396,6 +397,7 @@ class TestFirstStepsState(_FirstStepsBase):
         })
         # A production in draft: «Create my Odoo», then its page.
         deploy = self._step(self._state(), "deploy")
+        self.assertEqual(deploy["state"], "todo")
         self.assertEqual(deploy["quick"]["phase"], "form")
         self.assertEqual(
             [action["code"] for action in deploy["actions"]],

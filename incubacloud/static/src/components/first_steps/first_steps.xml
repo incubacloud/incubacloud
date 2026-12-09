@@ -17,6 +17,7 @@
 
             <t t-if="folded">
                 <button type="button" class="ic-fs-fold" aria-expanded="false"
+                        t-att-aria-label="foldLabel"
                         t-on-click="() => this.toggleExpanded()">
                     <span class="ic-fs-fold-icon" aria-hidden="true">▸</span>
                     <span aria-live="polite" t-esc="foldText"/>
@@ -52,7 +53,7 @@
                     <t t-foreach="data.steps || []" t-as="step" t-key="step.code">
                         <li t-att-class="'ic-fs-step ic-fs-step--' + step.state + (step.code === data.next ? ' ic-fs-step--next' : '') + (step.progress ? ' ic-fs-step--progress' : '')"
                             t-att-aria-current="step.code === data.next ? 'step' : undefined">
-                            <span t-att-class="'ic-fs-state ic-fs-state--' + step.state">
+                            <span t-att-class="'ic-fs-state ic-fs-state--' + step.state + (step.failed and step.state !== 'done' ? ' ic-fs-state--failed' : '')">
                                 <t t-if="step.state === 'done'"><t t-out="env.icon('check', 14)"/></t>
                                 <t t-elif="step.failed"><t t-out="env.icon('alert', 14)"/></t>
                                 <t t-elif="step.state === 'started'"><span class="ic-fs-dot ic-fs-dot--half" aria-hidden="true"/></t>

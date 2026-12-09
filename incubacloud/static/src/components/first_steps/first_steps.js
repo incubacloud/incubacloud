@@ -35,6 +35,9 @@ export function firstStepsHeader() {
     return _headerComponent;
 }
 
+// A deploy that waits for an alert leads to it: the alerts panel, open on it.
+registerFirstStepAction("open_alert", (env, action) => env.openAlert(action.alert_id));
+
 // ── Shared state ─────────────────────────────────────────────────────────────
 // The home page's card, its link under the title and the entry of the user
 // menu read the same answer of ``/cloud/first_steps``.
@@ -93,6 +96,7 @@ export const PROGRESS_POLL_LIMIT_MS = 30 * 60 * 1000;
 const STATE_LABELS = {
     done: () => _t("Done"),
     started: () => _t("Started"),
+    failed: () => _t("Failed"),
     todo: () => _t("To do"),
 };
 
@@ -170,9 +174,13 @@ export class FirstSteps extends Component {
         const optional = left === 1
             ? _t("1 optional left")
             : _t("%(left)s optional left", { left });
-        return _t("First steps · %(count)s · %(optional)s", {
-            count: this.countText, optional,
-        });
+        // The card's title says First steps just above.
+        return `${this.countText} · ${optional}`;
+    }
+
+    /** @returns {string} the folded line's name, First steps said: the title is not in it */
+    get foldLabel() {
+        return _t("First steps: %(line)s", { line: this.foldText });
     }
 
     /** @returns {string} what follows an optional step's title */
@@ -203,11 +211,15 @@ export class FirstSteps extends Component {
     /**
      * @param {object} step
      * @returns {string} what its state says in words: a layer's word for a
-     *     done step (``done_label``), else the state's own
+     *     done step (``done_label``), «Failed» for a step not done whose last
+     *     attempt failed, else the state's own
      */
     stepStateText(step) {
         if (step.state === "done" && step.done_label) {
             return step.done_label;
+        }
+        if (step.state !== "done" && step.failed) {
+            return this.stepStateLabel("failed");
         }
         return this.stepStateLabel(step.state);
     }
@@ -294,8 +306,9 @@ export class FirstSteps extends Component {
     }
 
     /**
-     * Run an action that calls «Create my Odoo» again (``call``): Retry.
-     * Its button is busy meanwhile; a refusal is said in a toast.
+     * Run an action that calls «Create my Odoo» again (``call``): Retry,
+     * with the project and the production it retries (``params``). Its
+     * button is busy meanwhile; a refusal is said in a toast.
      *
      * @param {object} action
      */
@@ -305,7 +318,7 @@ export class FirstSteps extends Component {
         }
         this.state.calling = action.code;
         try {
-            const answer = await createMyOdoo({});
+            const answer = await createMyOdoo(action.params || {});
             if (!answer || (!answer.ok && !answer.state)) {
                 this.failed();
                 return;

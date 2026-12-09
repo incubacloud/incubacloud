@@ -268,7 +268,9 @@ class CloudFirstSteps(models.AbstractModel):
         """The date of the oldest job of *types*, or None.
 
         :param tuple types: job type codes
-        :param str state: only jobs in this state, or any
+        :param str state: only jobs in this state, or any; ``done`` leaves
+            out a job that ended blocked on an alert, which ran nothing
+            (``cloud.job._block_on``)
         :param domain: more conditions
         :param str when: ``created`` for the job's creation, ``done`` for
             when it ended (``date_done``, else its last write)
@@ -278,6 +280,8 @@ class CloudFirstSteps(models.AbstractModel):
         search = [("job_type_id.code", "in", list(types)), *domain]
         if state:
             search.append(("state", "=", state))
+        if state == "done":
+            search.append(("blocked_alert_id", "=", False))
         job = self._jobs().search(search, order="id", limit=1)
         if not job:
             return None
@@ -384,7 +388,10 @@ class CloudFirstSteps(models.AbstractModel):
         }
 
     def _derive_push(self):
-        """Done: the first rebuild a push asked for that ended done, boot test on."""
+        """Done: the first rebuild a push asked for that ended done, boot test on.
+
+        One that ended blocked on an alert ran nothing and is left out.
+        """
         types = self._job_types()["push"].get("done")
         if not types:
             return {}
@@ -396,6 +403,7 @@ class CloudFirstSteps(models.AbstractModel):
               JOIN cloud_job_type t ON t.id = j.job_type_id
               JOIN cloud_instance i ON i.id = j.instance_id
              WHERE t.code IN %s AND j.state = 'done' AND i.boot_test
+               AND j.blocked_alert_id IS NULL
                AND j.payload IS NOT NULL
                AND (j.payload::jsonb ->> 'trigger') IN %s
              ORDER BY j.id
@@ -840,14 +848,34 @@ class CloudFirstSteps(models.AbstractModel):
     def _quick_blockers(self, project):
         """What keeps «Create my Odoo» from deploying, with what to do about it.
 
-        In core, the backup destination (``_quick_backup_backend``). A
-        layer changes a blocker's message and actions or adds its own.
+        In core, a production of *project* that is archived (a new one
+        cannot be made beside it) and the backup destination
+        (``_quick_backup_backend``). A layer changes a blocker's message
+        and actions or adds its own.
 
         :param project: a ``cloud.project``, or an empty recordset
         :return: ``[{code, message, actions}]``, the first one shown
         :rtype: list
         """
         _ = self.env._
+        if project and self.env["cloud.instance"].sudo().with_context(
+            active_test=False,
+        ).search_count([
+            ("project_id", "=", project.id), ("environment", "=", "production"),
+            ("active", "=", False),
+        ], limit=1):
+            return [{
+                "code": "archived_production",
+                "message": _(
+                    "This project's production instance is archived. Revive it "
+                    "or delete it in the project's Archived tab."
+                ),
+                "actions": [{
+                    "code": "open_project", "label": _("Open the project"),
+                    "screen": _("The project's page"),
+                    "route": "project_detail", "params": {"project_id": project.id},
+                }],
+            }]
         _backend, code = self._quick_backup_backend(project)
         if code == "no_backup_destination":
             return [{
@@ -878,15 +906,24 @@ class CloudFirstSteps(models.AbstractModel):
                 "message": _(
                     "Choose the default backup destination in Settings, or use More options."
                 ),
-                "actions": [],
+                "actions": [{
+                    "code": "default_backup_backend",
+                    "label": _("Choose the default destination"),
+                    "screen": _("Settings"),
+                    "route": "settings",
+                    "params": {"section": "general", "field": "default_backup_backend_id"},
+                }],
             }]
         return []
 
-    def _quick_action(self, code):
+    def _quick_action(self, code, project=None, production=None):
         """The action *code* of the short form: ``create_odoo`` or ``retry_deploy``.
 
         :param str code: ``create_odoo`` (drawn by the form) or
-            ``retry_deploy`` (calls the same route without parameters)
+            ``retry_deploy`` (calls the same route with the project and the
+            production it retries, ``_quick_seen``)
+        :param project: for ``retry_deploy``, the ``cloud.project`` shown
+        :param production: for ``retry_deploy``, the ``cloud.instance`` shown
         :rtype: dict
         """
         _ = self.env._
@@ -896,25 +933,107 @@ class CloudFirstSteps(models.AbstractModel):
                 "code": code, "label": _("Create my Odoo"), "screen": screen,
                 "quick": True,
             }
-        return {"code": code, "label": _("Retry"), "screen": screen, "call": True}
+        return {
+            "code": code, "label": _("Retry"), "screen": screen, "call": True,
+            "params": {
+                "project_id": project.id if project else False,
+                "instance_id": production.id if production else False,
+            },
+        }
+
+    @staticmethod
+    def _quick_seen(project, production, project_id, instance_id):
+        """Whether the card that called showed *project* and *production*.
+
+        The card sends the ids of the project and the production it shows
+        (``project_id`` and ``instance_id`` of ``quick`` and of Retry's
+        ``params``, False for none). A call that sends neither (None) is
+        not checked.
+
+        :param project: the ``cloud.project`` of ``_quick_target`` now
+        :param production: the ``cloud.instance`` of ``_quick_target`` now
+        :param project_id: the project the card showed, False or None
+        :param instance_id: the production the card showed, False or None
+        :rtype: bool
+        """
+        if project_id is None is instance_id:
+            return True
+
+        def as_id(value):
+            """*value* as a record id, or False."""
+            if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+                return value
+            return False
+
+        return (
+            as_id(project_id) == (project.id or False)
+            and as_id(instance_id) == (production.id or False)
+        )
+
+    @api.model
+    def _deploy_held(self, production):
+        """The alert the deploy of *production* waits for, or an empty recordset.
+
+        A deploy refused before it started waits outside the queue, the
+        production in ``draft``: blocked at ``enqueue`` (a pip or an
+        addon conflict) or in its pre-flight (``on_blocked``), with its
+        alert still open (``cloud.instance._deploy_waiting_for_alert``).
+        A deploy queued waits behind a failure that holds the
+        production's queue when it does not pass the hold
+        (``cloud.job._queue_holding_alerts``, ``_passes_hold``): then the
+        newest alert of that hold.
+
+        :param production: a ``cloud.instance``, or an empty recordset
+        :return: a ``cloud.alert`` of 0 or 1 record
+        """
+        Alert = self.env["cloud.alert"].sudo()
+        if not production:
+            return Alert
+        production = production.sudo()
+        if production.state == "draft":
+            alert = production._deploy_waiting_for_alert().blocked_alert_id
+            if alert.state == "active":
+                return alert
+        Job = self._jobs()
+        queued = Job.search([
+            ("instance_id", "=", production.id),
+            ("job_type_id.code", "=", "deploy_instance"),
+            ("state", "=", "queued"),
+            ("blocked_alert_id", "=", False),
+        ], order="id desc", limit=1)
+        # Its place in its queue, when it waits in one: at most one.
+        for scope, _position, entry in queued._queue_places().values():
+            holding = Job._queue_holding_alerts(*scope)
+            if holding and not Job._passes_hold(entry[:1], holding.mapped("job_id")):
+                return holding[:1]
+        return Alert
 
     def _deploy_quick(self):
         """What the ``deploy`` step shows while Odoo is not deployed, or None.
 
         The phase, from the project and production of ``_quick_target``:
-        ``deploying`` (``_production_deploying``), ``failed`` (a draft
+        ``deploying`` (``_production_deploying``, or a draft production
+        whose deploy waits for an alert; ``held`` and ``alert_id`` while
+        it waits for one, ``_deploy_held``), ``failed`` (a draft
         production whose last deploy failed), ``form`` (a draft
         production, or a ready server for a new one), ``waiting_server``
         (no ready server, one being set up). None leaves the step as it
         was: no ready server and none being set up, a production deployed
-        or being deleted, or one without a server.
+        or being deleted, or one without a server. ``form`` carries the
+        ids of the project and the production it shows (``project_id``,
+        ``instance_id``, False for none), which the card sends back.
 
         :return: ``{phase, …}`` as ``step["quick"]`` says, or None
         :rtype: dict
         """
         project, production = self._quick_target()
         if production:
-            if self._production_deploying(production):
+            deploying = self._production_deploying(production)
+            if deploying or production.state == "draft":
+                alert = self._deploy_held(production)
+                if alert:
+                    return {"phase": "deploying", "held": True, "alert_id": alert.id}
+            if deploying:
                 return {"phase": "deploying"}
             if production.state != "draft" or not production.host_id:
                 return None
@@ -942,6 +1061,8 @@ class CloudFirstSteps(models.AbstractModel):
         blockers = self._quick_blockers(project)
         quick = {
             "phase": "form",
+            "project_id": project.id if project else False,
+            "instance_id": production.id if production else False,
             "needs_name": needs_name,
             "project_name": project.name if project else "",
             "versions": [] if not needs_name else [
@@ -969,7 +1090,9 @@ class CloudFirstSteps(models.AbstractModel):
         while something runs. Every action leads to the project or the
         production of ``_quick_target``, the ones shown: in ``form``, More
         options without a project, else the page of the production or of
-        the project, as the step offered before. Nothing
+        the project, as the step offered before; a deploy that waits for
+        an alert leads first to that alert, in Alerts (``client``: the
+        JavaScript opens it). Nothing
         changes once the ``deploy`` mark is achieved or without a phase.
 
         :param dict step: the ``deploy`` step of ``_steps``
@@ -981,28 +1104,39 @@ class CloudFirstSteps(models.AbstractModel):
         if not quick:
             return
         _ = self.env._
-        production = self._quick_target()[1]
+        project, production = self._quick_target()
         phase = quick["phase"]
         if phase == "deploying":
             step["help"] = _("Deploying your Odoo. It takes a few minutes.")
             step["actions"] = [self._instance_action(
                 "view_log", _("View the log"), _("The instance's page"), production,
             )]
-            step["progress"] = True
+            if quick.get("held"):
+                # Nothing moves until the alert is resolved: no asking again.
+                step["help"] = _(
+                    "Your Odoo's deploy waits for an alert. Resolve it in "
+                    "Alerts and the deploy starts by itself."
+                )
+                step["actions"] = [{
+                    "code": "open_alert", "label": _("Open the alert"),
+                    "screen": _("Alerts"), "client": True,
+                    "alert_id": quick["alert_id"],
+                }, *step["actions"]]
+            else:
+                step["progress"] = True
         elif phase == "failed":
             step["actions"] = [
                 self._instance_action(
                     "see_failure", _("See what failed"),
                     _("The instance's page"), production,
                 ),
-                self._quick_action("retry_deploy"),
+                self._quick_action("retry_deploy", project, production),
             ]
         elif phase == "waiting_server":
             step["help"] = _("Your server is being set up. Your Odoo comes next.")
             step["actions"] = []
             step["progress"] = True
         else:
-            project = self._quick_target()[0]
             if quick["needs_name"]:
                 other = {
                     "code": "more_options", "label": _("More options"),
@@ -1041,7 +1175,8 @@ class CloudFirstSteps(models.AbstractModel):
         return projects, productions
 
     @api.model
-    def _create_my_odoo(self, name=None, odoo_version=None):
+    def _create_my_odoo(self, name=None, odoo_version=None, project_id=None,
+                        instance_id=None):
         """Make what is missing of the project, its production and its deploy.
 
         One action for the short form, for a project left without
@@ -1059,14 +1194,19 @@ class CloudFirstSteps(models.AbstractModel):
         :param str name: the new project's name; only read without a project
         :param str odoo_version: the new project's series; the newest
             offered when empty
+        :param project_id: the project the card showed, False for none;
+            None (not sent) is not checked (``_quick_seen``)
+        :param instance_id: the production the card showed, False for
+            none: a Retry sends its own, so it never creates one
         :return: ``{created, instance_id, job_id}``: ``created`` when this
             call created the production; ``job_id`` False when it was
             deployed or being deployed and nothing was done
         :rtype: dict
         :raises AccessError: without the Manager role or with ``_enabled`` off
         :raises UserError: refused (``ValidationError`` for the name and
-            the series, with ``first_steps_field`` saying which); the
-            route's savepoint undoes it
+            the series, with ``first_steps_field`` saying which), also when
+            the card showed another project or production than there is
+            now; the route's savepoint undoes it
         :raises ConcurrencyError: another request committed a project or a
             production this transaction does not see; Odoo repeats the
             request
@@ -1089,6 +1229,10 @@ class CloudFirstSteps(models.AbstractModel):
                 "First steps: a project or a production was committed meanwhile",
             )
         project, production = self._quick_target()
+        if not self._quick_seen(project, production, project_id, instance_id):
+            raise UserError(_(
+                "Your first steps changed meanwhile. Check them and try again."
+            ))
         if production:
             if (
                 production.deployed or production.state != "draft"
@@ -1328,6 +1472,29 @@ class CloudFirstSteps(models.AbstractModel):
             }
         return None
 
+    @staticmethod
+    def _quick_notice_once(steps):
+        """Leave out of the short form's notice the actions another step offers.
+
+        The notice of a missing or unchosen destination repeats the doors
+        of the backups step, drawn just above it: each button is drawn once.
+
+        :param list steps: ``_compute``'s steps, changed in place
+        """
+        deploy = next((s for s in steps if s["code"] == "deploy"), None)
+        quick = (deploy or {}).get("quick") or {}
+        if not quick.get("notice_actions"):
+            return
+        offered = {
+            action["code"]
+            for step in steps if step is not deploy
+            for action in step["actions"]
+        }
+        quick["notice_actions"] = [
+            action for action in quick["notice_actions"]
+            if action["code"] not in offered
+        ]
+
     def _user_display(self, user):
         """How *user* chose to see the list: ``auto``, ``hidden`` or ``shown``."""
         return user.sudo().cloud_first_steps_display or "auto"
@@ -1346,7 +1513,15 @@ class CloudFirstSteps(models.AbstractModel):
         ``failed`` is. A done step keeps no ``quick`` nor ``progress``.
         The ``backups`` step started while Odoo is not deployed, with a
         destination «Create my Odoo» can use, is ``waiting``: nothing to do
-        there, no action, and it is not the next one.
+        there, no action, and it is not the next one. With destinations but
+        none «Create my Odoo» may take, it leads where one is chosen (the
+        blocker's actions). The short form's notice leaves out what another
+        step offers (``_quick_notice_once``).
+
+        A step is ``started`` when one of its marks was tried
+        (``_started``); for ``deploy``, a deploy asked for, not a project
+        nor a draft production alone. A started step whose last attempt
+        failed carries ``failed``, which the card says as «Failed».
 
         :return: ``(steps, rows, next_code)`` with every step carrying
             ``state`` (``done``, ``started``, ``todo``), ``failed`` and
@@ -1367,10 +1542,11 @@ class CloudFirstSteps(models.AbstractModel):
                 state = "done"
             elif any(
                 self._started(code, rows.get(code)) for code in step["marks"]
-            ) or (
-                step["code"] == "deploy" and rows.get("project")
-                and rows["project"].achieved_at
             ):
+                # Plan #24's rule had ``deploy`` started once a project
+                # existed; since 9-dec-2026 (Z's visual pass) only a deploy
+                # asked for starts it: a project or a draft production
+                # alone is still to do.
                 state = "started"
             else:
                 state = "todo"
@@ -1395,17 +1571,27 @@ class CloudFirstSteps(models.AbstractModel):
         if (
             backups and backups["state"] == "started" and not backups["failed"]
             and not deploy_done
-            and not self._quick_backup_backend(self._quick_target()[0])[1]
         ):
-            backups["waiting"] = True
-            backups["actions"] = []
-            backups["help"] = self.env._(
-                "Your backup destination is set. The first backup runs after your first deployment."
-            )
+            project = self._quick_target()[0]
+            backup_code = self._quick_backup_backend(project)[1]
+            if not backup_code:
+                backups["waiting"] = True
+                backups["actions"] = []
+                backups["help"] = self.env._(
+                    "Your backup destination is set. The first backup runs after your first deployment."
+                )
+            elif backup_code == "choose_backup_destination":
+                # Destinations exist: what is missing is choosing one.
+                blocker = next((
+                    b for b in self._quick_blockers(project) if b["code"] == backup_code
+                ), None)
+                if blocker and blocker["actions"]:
+                    backups["actions"] = list(blocker["actions"])
         for step in steps:
             step["after_deploy"] = step["optional"] and not deploy_done
             if step["after_deploy"]:
                 step["actions"] = []
+        self._quick_notice_once(steps)
         required = [s for s in steps if not s["optional"]]
         optional = [s for s in steps if s["optional"]]
         pending = [
