@@ -18,23 +18,27 @@
 
     <!-- Filters -->
     <div class="ah-filters">
-        <span class="ah-filter-label">Show</span>
-        <div class="ah-chips">
-            <button t-att-class="'ah-chip' + (state.stateFilter === 'all' ? ' active' : '')"
-                    t-on-click="() => this.setFilter('all')">All</button>
-            <button t-att-class="'ah-chip' + (state.stateFilter === 'active' ? ' active' : '')"
-                    t-on-click="() => this.setFilter('active')">Active</button>
-            <button t-att-class="'ah-chip' + (state.stateFilter === 'dismissed' ? ' active' : '')"
-                    t-on-click="() => this.setFilter('dismissed')">Dismissed</button>
+        <div class="ah-filter">
+            <span class="ah-filter-label">Show</span>
+            <div class="ah-chips">
+                <button t-att-class="'ah-chip' + (state.stateFilter === 'all' ? ' active' : '')"
+                        t-on-click="() => this.setFilter('all')">All</button>
+                <button t-att-class="'ah-chip' + (state.stateFilter === 'active' ? ' active' : '')"
+                        t-on-click="() => this.setFilter('active')">Active</button>
+                <button t-att-class="'ah-chip' + (state.stateFilter === 'dismissed' ? ' active' : '')"
+                        t-on-click="() => this.setFilter('dismissed')">Dismissed</button>
+            </div>
         </div>
-        <span class="ah-filter-label">Level</span>
-        <div class="ah-chips">
-            <button t-att-class="'ah-chip' + (state.levelFilter === 'all' ? ' active' : '')"
-                    t-on-click="() => this.setLevelFilter('all')">All</button>
-            <button t-att-class="'ah-chip' + (state.levelFilter === 'critical' ? ' active' : '')"
-                    t-on-click="() => this.setLevelFilter('critical')">Critical</button>
-            <button t-att-class="'ah-chip' + (state.levelFilter === 'warning' ? ' active' : '')"
-                    t-on-click="() => this.setLevelFilter('warning')">Warning</button>
+        <div class="ah-filter">
+            <span class="ah-filter-label">Level</span>
+            <div class="ah-chips">
+                <button t-att-class="'ah-chip' + (state.levelFilter === 'all' ? ' active' : '')"
+                        t-on-click="() => this.setLevelFilter('all')">All</button>
+                <button t-att-class="'ah-chip' + (state.levelFilter === 'critical' ? ' active' : '')"
+                        t-on-click="() => this.setLevelFilter('critical')">Critical</button>
+                <button t-att-class="'ah-chip' + (state.levelFilter === 'warning' ? ' active' : '')"
+                        t-on-click="() => this.setLevelFilter('warning')">Warning</button>
+            </div>
         </div>
         <t t-if="canDismissAll">
             <button class="rl-tl-abtn"
