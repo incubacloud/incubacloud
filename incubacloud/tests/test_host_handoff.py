@@ -35,6 +35,7 @@ import time
 from contextlib import ExitStack, asynccontextmanager
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import skipUnless
 from unittest.mock import create_autospec, patch
 
 import asyncssh
@@ -847,6 +848,11 @@ class TestTheRelayBetweenServers(_HandoffBase):
         self.assertIsInstance(exc, asyncssh.SFTPPermissionDenied)
         relay.own.write_chunks.assert_awaited_once()
 
+    @skipUnless(
+        hasattr(asyncio.Task, "cancelling"),
+        "the stop is read from Task.cancelling(), from Python 3.11 on;"
+        " 3.10 has its own test",
+    )
     def test_a_stop_that_comes_as_a_cut_is_not_resumed(self):
         """A person cancels the job while its link here is stuck, and the
         clean-up of that link raises the cut in place of the stop: the
