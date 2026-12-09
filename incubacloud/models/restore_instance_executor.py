@@ -148,6 +148,33 @@ def _relay_cut(exc):
     )
 
 
+def _relay_stopped(exc):
+    """Whether *exc*, raised by a relay, stands in for a stop of the job.
+
+    The clean-up of a connection that hangs can raise a cut in place of
+    the ``CancelledError`` of a stop: the task is then being cancelled
+    (``Task.cancelling``, Python 3.11 on), or the ``CancelledError`` is in
+    the cut's chain of causes and contexts, which is all Python 3.10
+    tells.
+
+    :param Exception exc: what the relay raised
+    :rtype: bool
+    """
+    cancelling = getattr(asyncio.current_task(), "cancelling", None)
+    if cancelling is not None and cancelling():
+        return True
+    seen, chain = set(), [exc.__cause__, exc.__context__]
+    while chain:
+        link = chain.pop()
+        if link is None or id(link) in seen:
+            continue
+        if isinstance(link, asyncio.CancelledError):
+            return True
+        seen.add(id(link))
+        chain += [link.__cause__, link.__context__]
+    return False
+
+
 #: What ``sha256sum`` prints for a file: 64 lowercase hexadecimal digits.
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 
@@ -928,7 +955,7 @@ class RestoreInstanceExecutor(
                 # A stop whose cut connection's clean-up raised the cut in
                 # place of ``CancelledError`` is still a stop, never a cut
                 # to go on from.
-                if asyncio.current_task().cancelling():
+                if _relay_stopped(exc):
                     raise asyncio.CancelledError() from exc
                 if resumed == RELAY_RESUMES or not _relay_cut(exc):
                     raise
