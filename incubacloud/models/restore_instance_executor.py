@@ -152,18 +152,21 @@ def _relay_stopped(exc):
     """Whether *exc*, raised by a relay, stands in for a stop of the job.
 
     The clean-up of a connection that hangs can raise a cut in place of
-    the ``CancelledError`` of a stop: the task is then being cancelled
-    (``Task.cancelling``, Python 3.11 on), or the ``CancelledError`` is in
-    the cut's chain of causes and contexts, which is all Python 3.10
-    tells.
+    the ``CancelledError`` of a stop. From Python 3.11 on the task says
+    whether it is being cancelled (``Task.cancelling``), and that alone
+    is read. Python 3.10 has no such method: there the ``CancelledError``
+    is looked for in the cut's chain of causes and contexts, never below
+    a timeout, as ``asyncio.wait_for`` raises every timeout from a
+    ``CancelledError`` of its own (9-dec-2026, Fable: a connection that
+    timed out became a stop nobody asked for).
 
     :param Exception exc: what the relay raised
     :rtype: bool
     """
     cancelling = getattr(asyncio.current_task(), "cancelling", None)
-    if cancelling is not None and cancelling():
-        return True
-    seen, chain = set(), [exc.__cause__, exc.__context__]
+    if cancelling is not None:
+        return bool(cancelling())
+    seen, chain = set(), [exc]
     while chain:
         link = chain.pop()
         if link is None or id(link) in seen:
@@ -171,7 +174,8 @@ def _relay_stopped(exc):
         if isinstance(link, asyncio.CancelledError):
             return True
         seen.add(id(link))
-        chain += [link.__cause__, link.__context__]
+        if not isinstance(link, (TimeoutError, asyncio.TimeoutError)):
+            chain += [link.__cause__, link.__context__]
     return False
 
 
