@@ -328,12 +328,13 @@ A backup asked for download (a download, a neutralized copy, a staging's copy)
 is kept on the panel for two hours, as an attachment whose pieces go straight
 from the server into the filestore: never `/tmp`, never the whole file in
 memory. The panel keeps it only under 2 GiB, the most an attachment holds, and
-when the project's disk keeps 5 GiB free after it, besides what other
-downloads still need; otherwise the job fails before anything moves, saying
-why. Settings › General › Backup downloads chooses where it goes: Automatic,
-the default, has the instance's server serve it on Odoo.sh, a way that is not
-in this release yet, and until it is keeps on the panel every backup that
-fits.
+when the project's disk keeps free after it 5 GiB, or a fifth of the disk when
+that is less (2.2 GB of a disk of 11 GB), besides what other downloads still
+need; otherwise the job fails before anything moves, saying why. Settings ›
+General › Backup downloads chooses where it goes: Automatic, the default, will
+have the instance's server serve it on Odoo.sh, a way that is not in this
+release yet, and until it is keeps on the panel every backup that fits. An
+expired backup leaves the disk within the hour.
 
 Ansible jobs (Harden Host, maintenance, the observability agents, Delete Host)
 run on Odoo.sh too. Odoo.sh mounts `/dev/shm` read-only, where Ansible keeps the

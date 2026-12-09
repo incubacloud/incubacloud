@@ -4307,7 +4307,8 @@ class AbstractExecutor(ABC):
         measured is not sent, so a file that grows cannot fill the disk
         it lands on past the room checked for it (9-dec-2026). The relay
         between two servers then compares its SHA-256; a backup fetched
-        into the panel (``BackupDeliveryMixin``), its size.
+        into the panel (``BackupDeliveryMixin``) is read to its end
+        before it gets here, and fails on a byte past *size*.
 
         :param chunks: the pieces read on the source's server
         :param int offset: the bytes already where they land

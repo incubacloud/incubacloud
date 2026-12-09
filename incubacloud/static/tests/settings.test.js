@@ -258,7 +258,7 @@ describe("Settings — unsaved changes", () => {
         expect(form.default_backup_alert_threshold_pct).toBe(80);
     });
 
-    test("Backup downloads sits in Backups with its three ways, Automatic first", () => {
+    test("Backup downloads sits in Backups with the ways offered, Automatic first", () => {
         const field = settingField("backup_download_delivery");
         expect(field.type).toBe("select");
         expect(String(field.block)).toBe("Backups");
@@ -267,8 +267,10 @@ describe("Settings — unsaved changes", () => {
         expect(coreForm("general", { backup_download_delivery: "panel" }).backup_download_delivery)
             .toBe("panel");
         const block = Object.create(CoreSettingsBlock.prototype);
+        // The instance's server serves no backup in this version.
         expect(block.backupDeliveryOptions.map((option) => option.value))
-            .toEqual(["auto", "panel", "server"]);
+            .toEqual(["auto", "panel"]);
+        expect(String(field.help)).not.toInclude("instance's server");
     });
 
     test("a retention of 0 stays 0; a log bound of 0 is its default", () => {

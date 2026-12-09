@@ -237,6 +237,15 @@ class TestDownload(
         self.job.sudo().state = "failed"
         self.env.flush_all()
         self.assertEqual(self._get(path).status_code, 404)
+        # Spent, but nothing was downloaded: nothing audited as such.
+        self.assertFalse(
+            self.env["cloud.audit.log"].search(
+                [
+                    ("job_id", "=", self.job.id),
+                    ("action", "=", "Agent: backup downloaded"),
+                ]
+            )
+        )
 
     def test_a_file_moved_to_another_job_serves_nothing(self):
         """The link serves the exact file of the job it was issued for: the

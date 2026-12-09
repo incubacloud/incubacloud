@@ -358,32 +358,40 @@ class BackupCreateExecutor(
         )
 
     async def _download_backup(self, transport):
-        """Deliver the non-production copy and record it as a backup row.
+        """Deliver the non-production copy, recorded as a backup row.
 
-        The row, with the archive's size as the server measured it, is
-        written once the attachment is committed: a row that failed
-        leaves an attachment the hourly cleanup removes.
+        The row is written with the attachment (:meth:`_delivery_rows`).
         """
         inst = self._inst()
         ts = datetime.now().strftime('%Y%m%dT%H%M%S')
         filename = f"{inst.name}-backup-{ts}.zip"
-        attachment_id, size = await self._deliver(
-            transport, self._remote_tmp(), filename,
-        )
-        with_filestore = bool(
-            (self.job.payload or {}).get('with_filestore', True)
-        )
-        with self._durable_env() as env:
-            env['cloud.instance.backup'].create({
-                'instance_id': inst.id,
-                'kind': 'archive',
-                'backup_type': 'Full',
-                'backup_time': fields.Datetime.now(),
-                'attachment_id': attachment_id,
-                'with_filestore': with_filestore,
-                'size': size,
-            })
+        await self._deliver(transport, self._remote_tmp(), filename)
         self._sys(self._ready_line())
+
+    def _delivery_rows(self, attachment_id, size):
+        """Return the backup row of the copy, written with its attachment.
+
+        With the archive's size as the server measured it. Committed
+        together with the attachment, before the archive leaves the
+        server: a row that fails leaves neither, and the archive where it
+        was (``BackupDeliveryMixin._store_in_panel``).
+
+        :param int attachment_id: the attachment
+        :param int size: the archive's size
+        :return: the ``cloud.instance.backup`` row's values
+        :rtype: list
+        """
+        return [('cloud.instance.backup', {
+            'instance_id': self._inst().id,
+            'kind': 'archive',
+            'backup_type': 'Full',
+            'backup_time': fields.Datetime.now(),
+            'attachment_id': attachment_id,
+            'with_filestore': bool(
+                (self.job.payload or {}).get('with_filestore', True)
+            ),
+            'size': size,
+        })]
 
     async def on_failure(self, results, errors):
         for err in errors:
