@@ -18,7 +18,12 @@
 #    image gave the same key (Ubuntu's ``ubuntu`` on some providers). Each
 #    line that holds its base64 as a field goes, whatever its options and
 #    comment. The other lines stay, and the file keeps its owner and mode.
-#    A file that is a link is left as it is, and that is said.
+#    A file that is a link is left as it is, and that is said. A file in a
+#    home or .ssh of another account than root is written as that account
+#    (setpriv), never by root: the account could otherwise put a link in
+#    place of the new file and have root write or hand it a file of
+#    root's. Without setpriv, or in a directory a third account can
+#    change, the file is left as it is, and that is said.
 # 2. The operator account goes, its home kept, only when it is one the
 #    panel made: no key is left in its authorized_keys, so nobody else
 #    logs in with it, and without hardening's grant it has no
@@ -81,22 +86,26 @@ own_sudo() {
     sudo -n -l -U "$1" 2>/dev/null | grep -q 'NOPASSWD: *ALL'
 }
 
-# strip_key HOME: remove the key's lines from HOME/.ssh/authorized_keys,
-# keeping every other line, its owner and its mode.
-strip_key() {
-    local file tmp=
-    file=$1/.ssh/authorized_keys
-    if [ -L "$file" ]; then
-        echo "$file is a link: it was left as it is."
-        return 0
-    fi
-    if [ ! -f "$file" ] || ! holds_key "$file"; then
-        return 0
-    fi
+# fit DIR UID: whether DIR is a real directory owned by root or UID that no
+# other account can write to.
+fit() {
+    local owner perms
+    [ -d "$1" ] && [ ! -L "$1" ] || return 1
+    owner=$(stat -c %u -- "$1") && perms=$(stat -c %a -- "$1") || return 1
+    { [ "$owner" = 0 ] || [ "$owner" = "$2" ]; } && (( (8#$perms & 8#022) == 0 ))
+}
+
+# strip_file FILE BODY OWNER: remove from FILE the lines that hold the
+# key's base64 BODY as a field, keeping every other line and FILE's mode,
+# and its owner when OWNER is "owner". Run as the account the file is
+# written as; says what it did.
+strip_file() {
+    local file=$1 body=$2 tmp=
+    holds_key "$file" || return 0
     if tmp=$(mktemp "$file.XXXXXX") &&
         awk -v b="$body" '{for (i = 1; i <= NF; i++) if ($i == b) next}
             {print}' "$file" > "$tmp" &&
-        chown --reference="$file" "$tmp" &&
+        { [ "$3" != owner ] || chown --reference="$file" "$tmp"; } &&
         chmod --reference="$file" "$tmp" &&
         mv -f "$tmp" "$file"; then
         echo "Removed the panel's key from $file."
@@ -104,17 +113,46 @@ strip_key() {
         [ -z "$tmp" ] || rm -f "$tmp"
         echo "The panel's key could not be removed from $file: remove its line by hand."
     fi
+    return 0
+}
+
+# strip_key UID GID ACCOUNT HOME: remove the key's lines from
+# HOME/.ssh/authorized_keys, keeping every other line, its owner and its
+# mode. As root, written by root only where root alone can change the
+# home and the .ssh; elsewhere as ACCOUNT (UID, GID), whose they are.
+strip_key() {
+    local home dir file
+    home=$(realpath -e -- "$4" 2>/dev/null) || return 0
+    dir=$home/.ssh
+    file=$dir/authorized_keys
+    if [ -L "$file" ]; then
+        echo "$file is a link: it was left as it is."
+        return 0
+    fi
+    [ -f "$file" ] || return 0
+    if [ "$(id -u)" != 0 ] || { fit "$home" 0 && fit "$dir" 0; }; then
+        strip_file "$file" "$body" owner
+    elif [ "$1" = 0 ] || ! fit "$home" "$1" || ! fit "$dir" "$1"; then
+        echo "$file is in a directory another account can change: it was left as it is; remove the panel's key from it by hand."
+    elif ! command -v setpriv >/dev/null; then
+        echo "$file belongs to $3, and without setpriv it is not changed as that account: remove the panel's key from it by hand."
+    elif ! (cd / && setpriv --reuid="$1" --regid="$2" --init-groups -- \
+        bash -c "$(declare -f holds_key strip_file); strip_file \"\$@\"" \
+        strip_file "$file" "$body" ""); then
+        echo "The panel's key could not be removed from $file as $3: remove its line by hand."
+    fi
 }
 
 if [ -n "$body" ]; then
     # Root, the connecting and the operator account first, then the rest;
     # each home once.
     { for account in root "$connect" "$operator"; do
-          [ -z "$account" ] || home_of "$account"
+          [ -z "$account" ] || getent passwd "$account"
       done
-      getent passwd | cut -d: -f6; } | awk 'NF && !seen[$0]++' |
-        while read -r home; do
-            strip_key "$home"
+      getent passwd; } |
+        awk -F: 'NF >= 6 && $6 != "" && !seen[$6]++ {print $3 ":" $4 ":" $1 ":" $6}' |
+        while IFS=: read -r uid gid name home; do
+            strip_key "$uid" "$gid" "$name" "$home"
         done
 fi
 
