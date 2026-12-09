@@ -84,7 +84,9 @@ describe("FirstSteps — the card", () => {
 
     test("the state in words, never by colour alone, and optional said", async () => {
         await mountCard(stateOf());
-        expect(queryAllTexts(".ic-fs-state-text")).toEqual(["To do", "Started", "Done", "To do"]);
+        expect(queryAllTexts(".ic-fs-state-text")).toEqual(["To do", "Failed", "Done", "To do"]);
+        // A step whose last attempt failed says so, in words and colour.
+        expect(".ic-fs-state--failed .ic-fs-state-text").toHaveText("Failed");
         expect(".ic-fs-optional").toHaveCount(1);
         expect(".ic-fs-optional").toHaveText("· optional");
         expect(".ic-fs-help--failed").toHaveCount(1);
@@ -113,7 +115,7 @@ describe("FirstSteps — the card", () => {
             guide_url: "https://docs.incubacloud.io/getting-started/first-deploy/",
         };
         await mountCard(state);
-        expect(queryAllTexts(".ic-fs-state-text")).toEqual(["To do", "Started", "Running", "To do"]);
+        expect(queryAllTexts(".ic-fs-state-text")).toEqual(["To do", "Failed", "Running", "To do"]);
         expect(".ic-fs-step--done .ic-fs-action").toHaveText("Open Odoo");
         expect(".ic-fs-step--done .ic-fs-action").toHaveClass("rl-btn-ghost");
         expect(".ic-fs-step--done .ic-fs-guide").toHaveCount(0);

@@ -7205,6 +7205,7 @@ msgstr "Webhook externo"
 
 #. module: incubacloud
 #. odoo-javascript
+#: code:addons/incubacloud/static/src/components/first_steps/first_steps.js:0
 #: code:addons/incubacloud/static/src/utils/job_queue.js:0
 #: model:ir.model.fields.selection,name:incubacloud.selection__cloud_job__state__failed
 msgid "Failed"
