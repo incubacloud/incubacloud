@@ -51,6 +51,14 @@ class TestAccessSummary(TransactionCase):
         self.assertEqual(summary["sign_ins"], {"state": "off"})
         read.assert_called_once_with(self.host, range_key="7d", detail=True)
 
+    def test_it_says_when_the_key_last_changed(self):
+        """A rotation, or any change of the key, dates it; none reads empty."""
+        summary, _read = self._summary({"ok": True, "state": "off"})
+        self.assertEqual(summary["panel_key_changed_at"], "")
+        self.host.sudo().security_key_changed_at = "2026-12-09 10:30:00"
+        summary, _read = self._summary({"ok": True, "state": "off"})
+        self.assertEqual(summary["panel_key_changed_at"], "2026-12-09T10:30:00Z")
+
     def test_without_a_key_it_reads_empty(self):
         summary, _read = self._summary({"ok": True, "state": "off"}, fingerprints=())
         self.assertEqual(summary["panel_key_fingerprint"], "")

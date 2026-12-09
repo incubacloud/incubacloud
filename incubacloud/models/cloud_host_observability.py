@@ -20,6 +20,7 @@ replaces that one-shot event with a state that converges: it is the
 authority, the setup chain is only an accelerator, and turning
 observability on is itself the instruction to enrol everything pending.
 """
+import base64
 import ipaddress
 import json
 import logging
@@ -230,14 +231,18 @@ class CloudHost(models.Model):
         return True
 
     def _panel_key_fingerprints(self):
-        """Return the SHA256 fingerprints of the panel's key for this host.
+        """Return the SHA256 fingerprints of the panel's keys for this host.
 
         In the form ``ssh-keygen -lf`` prints and sshd logs them
-        (``SHA256:…``), so a sign-in with it counts as the panel's. Empty
+        (``SHA256:…``), so a sign-in with them counts as the panel's. Empty
         for a host that logs in with a password, or whose key cannot be
         read (a passphrase): every sign-in then counts as another's.
 
-        :return: zero or one fingerprint.
+        The key it signs in with first; then, while a rotation installs
+        and tests a new one (``key_file_pending``), that one: the rotation
+        signs in with it before it replaces the other.
+
+        :return: zero to two fingerprints, the key in use first.
         :rtype: list[str]
         """
         self.ensure_one()
@@ -248,13 +253,24 @@ class CloudHost(models.Model):
             if not raw:
                 return []
             key = asyncssh.import_private_key(raw)
-            return [key.get_fingerprint("sha256")]
+            fingerprints = [key.get_fingerprint("sha256")]
         except Exception as exc:  # noqa: BLE001 — the install goes on without it
             _logger.warning(
                 "[metrics] cannot read the key of cloud.host(id=%s) for its "
                 "fingerprint: %s", self.id, exc,
             )
             return []
+        pending = self.sudo().key_file_pending
+        if pending:
+            try:
+                key = asyncssh.import_private_key(base64.b64decode(pending))
+                fingerprints.append(key.get_fingerprint("sha256"))
+            except Exception as exc:  # noqa: BLE001 — the key in use still counts
+                _logger.warning(
+                    "[metrics] cannot read the key being installed on "
+                    "cloud.host(id=%s) for its fingerprint: %s", self.id, exc,
+                )
+        return fingerprints
 
     # ── The panel's addresses ─────────────────────────────────────────────
 

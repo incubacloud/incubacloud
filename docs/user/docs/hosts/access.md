@@ -25,6 +25,41 @@ scheduled ones (backups, health checks, security updates), and the consoles
 you open from the panel. Root access stays yours: you can sign in with your
 own keys at any time, and what you change outside the panel is yours too.
 
+## Rotating the panel's key
+
+**Rotate SSH Key**, among the server's actions, replaces the key the panel
+signs in with by a new one, on the server and in the panel. It is offered on
+a server the panel signs in to with a key it can read, whose host key it
+trusts; not on one you connected with a password.
+
+The job:
+
+1. makes a new key, which the panel keeps encrypted;
+2. adds it beside the current one in every account whose `authorized_keys`
+   lists the current one, with the same options (`from=`, `command=`,
+   `restrict`), as `root` through `sudo` when the panel's account has it,
+   or in that account alone when it does not;
+3. signs in with the new key alone, and runs `sudo` with it where the
+   current one could. If the server refuses it, the new key is removed
+   and the panel keeps the current one;
+4. switches the panel to the new key;
+5. removes the old key from those accounts, once no job of the panel that
+   started with it still runs, and checks that the new key still signs in.
+   If it does not, the files are put back as they were.
+
+At no moment does the server accept a key the panel does not hold. A
+rotation stopped half way is finished by the next one. The Administrators
+are emailed when the key changes, and **Key last changed** on this tab says
+when.
+
+The old key leaves every account that lists it: if you, or a tool of yours,
+sign in with the panel's key, that access goes with it, and on a hardened
+server there is no password or `root` login to fall back on. When the old
+key could not be removed everywhere (the panel's account without `sudo`, a
+file that is a link or cannot be changed, a key the server lets in from
+somewhere else), the job ends with a warning alert saying what is left to
+remove by hand.
+
 ## Last sign-ins
 
 The last ten sign-ins over SSH of the past seven days, newest first, each

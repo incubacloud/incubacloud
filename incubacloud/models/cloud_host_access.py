@@ -18,7 +18,7 @@ what went wrong goes to the server's log.
 """
 import logging
 
-from odoo import models
+from odoo import fields, models
 
 _logger = logging.getLogger(__name__)
 
@@ -36,6 +36,8 @@ class CloudHost(models.Model):
 
         :return: ``user``, ``address``, ``port``, ``login_type``,
             ``panel_key_fingerprint`` (``''`` without a key it can read),
+            ``panel_key_changed_at`` (when that key last changed, a
+            rotation's included, as ISO UTC, or ``''``),
             ``host_key_fingerprint``, ``hardened`` and ``sign_ins``: its
             ``state`` (``ready``, ``off``, ``unavailable`` or ``error``),
             and when ready its ``rows`` (newest first, at most
@@ -44,12 +46,17 @@ class CloudHost(models.Model):
         """
         self.ensure_one()
         fingerprints = self.sudo()._panel_key_fingerprints()
+        changed = self.sudo().security_key_changed_at
         return {
             "user": self.user or "",
             "address": self.ip_address or "",
             "port": self.port,
             "login_type": self.login_type,
             "panel_key_fingerprint": fingerprints[0] if fingerprints else "",
+            "panel_key_changed_at": (
+                f"{fields.Datetime.to_string(changed).replace(' ', 'T')}Z"
+                if changed else ""
+            ),
             "host_key_fingerprint": self.known_hosts_fingerprint or "",
             "hardened": bool(self.hardened),
             "sign_ins": self._access_sign_ins(),

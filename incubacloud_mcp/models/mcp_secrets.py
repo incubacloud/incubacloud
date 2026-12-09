@@ -39,6 +39,7 @@ STRUCTURED_SECRET_FIELDS = frozenset(
         "private_key",
         "tls_default_key",
         "key_file",
+        "key_file_pending",
         "_creds_buffer",
         "origin_key",
         "private_key_pem",

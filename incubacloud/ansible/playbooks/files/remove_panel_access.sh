@@ -5,41 +5,23 @@
 # it has run, the panel can no longer log in there.
 #
 # Environment:
-#   IC_PANEL_KEY      the panel's public key, "<type> <base64> [comment]";
-#                     empty when the panel logs in without one
+#   IC_PANEL_KEY      the panel's public keys, "<type> <base64> [comment]",
+#                     one a line: the key it logs in with, and the one a
+#                     rotation of it left half way (installed and not yet
+#                     used, or replaced and not yet removed); empty when
+#                     the panel logs in without one
 #   IC_CONNECT_USER   the account the panel connects as
 #   IC_OPERATOR_USER  the account hardening creates when the panel
 #                     connected as root
 #   IC_SUDOERS_FILE   hardening's sudo grant, by default
 #                     /etc/sudoers.d/incubacloud-system
 #
-# 1. The panel's key comes off the authorized_keys of every account: root,
+# 1. The panel's keys come off the authorized_keys of every account: root,
 #    the connecting account, the operator account, and any other a cloud
 #    image gave the same key (Ubuntu's ``ubuntu`` on some providers). Each
-#    line that holds it goes, whatever its options and comment; a line is
-#    read as sshd reads it (options, quoted strings included, then the
-#    key's type and base64), so a comment or an option's value that names
-#    it is another key's line and stays. The other lines stay, and the file
-#    keeps its owner and mode; a line's last carriage return (CRLF) does
-#    not hide the key. Root writes a file only where no other account can
-#    change the way to it: every directory from / to the .ssh, as the
-#    account's home is written in passwd (no link followed), a real
-#    directory of root's that no other account can write to (one with the
-#    sticky bit, as /tmp, passes on the way, the entry below it root's).
-#    Elsewhere the file is written as its account (setpriv), never by root,
-#    when the home and the .ssh are the account's or root's and no other
-#    account can change them or a directory above the home (as root's
-#    check has it): the account could otherwise put a link in place of the
-#    new file, or of a directory on the way, and have root write or hand it
-#    a file of root's. A file that is a link, one of an account of uid 0
-#    elsewhere, one without setpriv, or one in or under a directory a third
-#    account can change is left as it is, and that is said when its account
-#    finds the key in it or when that could not be checked: root never
-#    opens a file in an account's tree, and the account's reads stop after
-#    60 seconds. A file that could not be read, or whose presence could not
-#    be told (an error is not taken for no file), is said too, and so is an
-#    account list that could not be read; a last line counts the files
-#    that may still hold the key.
+#    line that holds the base64 of one of them as a field goes, whatever its
+#    options and comment. The other lines stay, and the file keeps its owner and mode.
+#    A file that is a link is left as it is, and that is said.
 # 2. The operator account goes, its home kept, only when it is one the
 #    panel made: its authorized_keys, in its home as passwd has it, is
 #    seen to be missing or to hold no key, so nobody else logs in with it
@@ -68,79 +50,20 @@ sudoers=${IC_SUDOERS_FILE:-/etc/sudoers.d/incubacloud-system}
 # while sudo is asked what the accounts can do without it.
 aside=$sudoers.removing
 
-# The key types sshd reads in authorized_keys, certificates included.
-KEY_TYPES='^(ssh-ed25519|ssh-rsa|ssh-dss|rsa-sha2-256|rsa-sha2-512|ecdsa-sha2-nistp256|ecdsa-sha2-nistp384|ecdsa-sha2-nistp521|sk-ssh-ed25519|sk-ecdsa-sha2-nistp256|webauthn-sk-ecdsa-sha2-nistp256|ssh-xmss)(-cert-v01)?(@openssh[.]com)?$'
+# The keys' base64, the one part of a line nobody rewrites, separated by
+# spaces.
+body=$(printf '%s\n' "$key" | awk 'NF {printf "%s%s", sep, $2; sep = " "}')
+case $body in
+    '')
+        echo "The panel logs in without a key here: there is no key to remove." ;;
+    *[!A-Za-z0-9+/=\ ]*)
+        echo "The panel's key does not read as a public key: no key was removed."
+        body= ;;
+esac
 
-# The awk functions the programs below share, as scripts/rotate_panel_key.sh
-# has them: parse(line) reads a line as sshd does (auth2-pubkeyfile.c), a
-# key at its start, or else options up to the first blank outside quotes
-# (a \" does not end them), then a key, a line's last carriage return
-# (CRLF) left out; it sets kkey, the key's type (ssh-rsa for each name of
-# an RSA key) and base64, and says whether the line holds a key.
-# shellcheck disable=SC2016,SC2089  # awk's own variables and quotes
-AWK_LIB='
-function keyat(s,    f, t) {
-    if (split(s, f, /[ \t]+/) < 2) return 0
-    if (f[1] !~ types || f[2] !~ /^[A-Za-z0-9+\/]+=*$/) return 0
-    t = f[1]
-    if (t == "rsa-sha2-256" || t == "rsa-sha2-512") t = "ssh-rsa"
-    kkey = t " " f[2]
-    return 1
-}
-function parse(line,    i, n, c, q, rest) {
-    sub(/\r$/, "", line)
-    sub(/^[ \t]+/, "", line)
-    if (line == "" || substr(line, 1, 1) == "#") return 0
-    if (keyat(line)) return 1
-    n = length(line)
-    q = 0
-    for (i = 1; i <= n; i++) {
-        c = substr(line, i, 1)
-        if (c == "\\" && substr(line, i + 1, 1) == "\"") { i++; continue }
-        if (c == "\"") q = !q
-        else if (!q && (c == " " || c == "\t")) break
-    }
-    if (q || i > n) return 0
-    rest = substr(line, i + 1)
-    sub(/^[ \t]+/, "", rest)
-    return keyat(rest)
-}
-BEGIN { split(b, list, ","); for (k in list) key[list[k]] = 1 }'
-
-# The key, its type and base64 as parse() sets kkey; empty when it does
-# not read as a public key.
-body=$(printf '%s\n' "$key" | awk -v types="$KEY_TYPES" '
-    NF {
-        if (NF < 2 || $1 !~ types || $2 !~ /^[A-Za-z0-9+\/]+=*$/) { bad = 1; exit }
-        t = $1
-        if (t == "rsa-sha2-256" || t == "rsa-sha2-512") t = "ssh-rsa"
-        out = out sep t " " $2
-        sep = ","
-    }
-    END { if (!bad) print out }')
-if [ -z "$(printf '%s' "$key" | tr -d '[:space:]')" ]; then
-    echo "The panel logs in without a key here: there is no key to remove."
-    body=
-elif [ -z "$body" ]; then
-    echo "The panel's key does not read as a public key: no key was removed."
-fi
-
-# What an account's reader (look) exits with when it found none: a code of
-# its own, so that a setpriv, timeout or shell that fails before the reader
-# answers (1, 124, 125...) is never taken for none.
-NONE=73
-
-# present PATH: whether there is an entry at PATH, as lstat sees it (a link
-# is one, wherever it points): 0 when there is, 1 when there is none (no
-# such entry, or a component on the way that is not a directory, which
-# sshd cannot read through either), 2 when that could not be told.
-present() {
-    local err
-    err=$(LC_ALL=C stat -c %F -- "$1" 2>&1 > /dev/null) && return 0
-    case $err in
-        *": No such file or directory" | *": Not a directory") return 1 ;;
-    esac
-    return 2
+# home_of ACCOUNT: print the account's home, nothing for no such account.
+home_of() {
+    getent passwd "$1" | cut -d: -f6
 }
 
 # exists ACCOUNT: whether the account exists.
@@ -148,20 +71,12 @@ exists() {
     [ -n "$1" ] && id -u "$1" >/dev/null 2>&1
 }
 
-# holds_key FILE: whether a line of FILE holds the key ($body): 0 when one
-# does, 1 when none does, 2 when FILE could not be read.
+# holds_key FILE: whether a line of FILE has the base64 of one of the keys
+# as a field.
 holds_key() {
-    local found
-    # shellcheck disable=SC2016  # awk's own variables
-    found=$(awk -v types="$KEY_TYPES" -v b="$body" "$AWK_LIB"'
-        parse($0) && kkey in key {found = 1; exit}
-        END {print found + 0}' < "$1") || return 2
-    [ "$found" = 1 ]
-}
-
-# unreadable FILE: say that FILE could not be read.
-unreadable() {
-    echo "$1 could not be read: whether it holds the panel's key is not known; remove the panel's key from it by hand if it does."
+    awk -v b="$body" 'BEGIN {split(b, keys, " "); for (k in keys) key[keys[k]] = 1}
+        {for (i = 1; i <= NF; i++) if ($i in key) found = 1}
+        END {exit !found}' "$1"
 }
 
 # keys_left FILE: whether FILE has a line other than a comment or a blank:
@@ -177,81 +92,14 @@ own_sudo() {
     sudo -n -l -U "$1" 2>/dev/null | grep -q 'NOPASSWD: *ALL'
 }
 
-# fit DIR UID: whether DIR is a real directory owned by root or UID that no
-# other account can write to.
-fit() {
-    local owner perms
-    [ -d "$1" ] && [ ! -L "$1" ] || return 1
-    owner=$(stat -c %u -- "$1") && perms=$(stat -c %a -- "$1") || return 1
-    { [ "$owner" = 0 ] || [ "$owner" = "$2" ]; } && (( (8#$perms & 8#022) == 0 ))
-}
-
-# root_path DIR: whether DIR, as written, and every directory on the way to
-# it from / are real directories of root's (none a link, none followed)
-# that no other account can write to; one on the way with the sticky bit
-# (as /tmp) passes, the entry below it being root's, which only root can
-# then move. Checked from / down, so that nothing checked can change after.
-root_path() {
-    local path='' part perms last parts i
-    [[ $1 == /* ]] || return 1
-    IFS=/ read -ra parts <<< "$1"
-    last=$(( ${#parts[@]} - 1 ))
-    for i in "${!parts[@]}"; do
-        part=${parts[$i]}
-        if [ -z "$part" ]; then
-            [ -z "$path" ] || continue
-            path=/
-        else
-            path=${path%/}/$part
-        fi
-        [ -d "$path" ] && [ ! -L "$path" ] && perms=$(stat -c %u:%a -- "$path") || return 1
-        [ "${perms%%:*}" = 0 ] || return 1
-        perms=${perms#*:}
-        if (( (8#$perms & 8#022) != 0 )); then
-            (( i < last && (8#$perms & 8#1000) != 0 )) || return 1
-        fi
-    done
-}
-
-# as_account UID GID COMMAND...: run COMMAND as the account UID (GID, its
-# groups), from /, its input empty, stopped after 60 seconds, so that a
-# FIFO put in place of a file never holds the teardown.
-as_account() {
-    local uid=$1 gid=$2
-    shift 2
-    (cd / && timeout 60 setpriv --reuid="$uid" --regid="$gid" --init-groups -- "$@" < /dev/null)
-}
-
-# look UID GID FUNC FILE: what FUNC (holds_key or keys_left) says of FILE,
-# 0 or 1, read by root only where root alone can change the way to it
-# (root_path), else by its account UID (GID), whose 1 is told by $NONE;
-# 2 when it could not be checked: FILE not a regular file, an account of
-# uid 0 or no setpriv where root does not read, a setpriv or shell that
-# failed, or no answer in time. Root never opens a file in an account's
-# tree.
-look() {
-    local status
-    if (( EUID != 0 )) || root_path "${4%/*}"; then
-        [ -f "$4" ] && [ ! -L "$4" ] || return 2
-        "$3" "$4"
-        status=$?
-    elif [ "$1" != 0 ] && command -v setpriv >/dev/null; then
-        # shellcheck disable=SC2016,SC2090  # expanded by that shell
-        as_account "$1" "$2" bash -c "$(declare -p KEY_TYPES AWK_LIB body NONE; declare -f holds_key keys_left)"'
-            [ -f "$2" ] && [ ! -L "$2" ] || exit 2
-            "$1" "$2"
-            case $? in
-                0) exit 0 ;;
-                1) exit "$NONE" ;;
-            esac
-            exit 2' look "$3" "$4"
-        case $? in
-            0) status=0 ;;
-            "$NONE") status=1 ;;
-            *) status=2 ;;
-        esac
-    else
-        return 2
+# strip_key HOME: remove the keys' lines from HOME/.ssh/authorized_keys,
+# keeping every other line, its owner and its mode.
+strip_key() {
+    local file tmp=
+    file=$1/.ssh/authorized_keys
+    if [ -L "$file" ]; then
+        echo "$file is a link: it was left as it is."
+        return 0
     fi
     (( status <= 1 )) || return 2
     return "$status"
@@ -288,8 +136,8 @@ strip_file() {
     esac
     # shellcheck disable=SC2016  # awk's own variables
     if tmp=$(mktemp "$file.XXXXXX") &&
-        awk -v types="$KEY_TYPES" -v b="$body" "$AWK_LIB"'
-            parse($0) && kkey in key {next}
+        awk -v b="$body" 'BEGIN {split(b, keys, " "); for (k in keys) key[keys[k]] = 1}
+            {for (i = 1; i <= NF; i++) if ($i in key) next}
             {print}' "$file" > "$tmp" &&
         { [ "$3" != owner ] || chown --reference="$file" "$tmp"; } &&
         chmod --reference="$file" "$tmp" &&

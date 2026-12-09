@@ -33,9 +33,9 @@ class DeleteHostExecutor(AnsibleExecutor):
         """Hand the playbook what it needs to take the panel's access off.
 
         ``ic_panel_key`` is the public half of the key the panel logs in
-        with (empty for a password login, or a key it cannot read), the
-        line the playbook removes from every ``authorized_keys`` of the
-        server.
+        with (empty for a password login, or a key it cannot read), and of
+        the key a rotation left half way, one a line: the lines the
+        playbook removes from every ``authorized_keys`` of the server.
         ``ic_operator_user`` is the account hardening creates when the
         panel connected as root, which the playbook removes only when the
         panel made it (``files/remove_panel_access.sh``).
@@ -44,8 +44,9 @@ class DeleteHostExecutor(AnsibleExecutor):
         :rtype: dict
         """
         host = self._host()
+        keys = [host._ssh_public_key(), *host._key_rotation_public_lines()] if host else []
         return {
-            "ic_panel_key": host._ssh_public_key() if host else "",
+            "ic_panel_key": "\n".join(key for key in keys if key),
             "ic_operator_user": DEFAULT_HARDENED_USER,
         }
 

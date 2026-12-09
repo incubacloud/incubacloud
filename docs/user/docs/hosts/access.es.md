@@ -1,5 +1,5 @@
 ---
-translates: e4d636ad4458
+translates: 1f6ff7a9aab9
 ---
 # Acceso { #access }
 
@@ -29,6 +29,41 @@ programadas (copias de seguridad, comprobaciones de salud, actualizaciones de
 seguridad), y las consolas que abre desde el panel. El acceso root sigue siendo
 suyo: puede iniciar sesión con sus propias claves en cualquier momento, y lo
 que cambie fuera del panel también es suyo.
+
+## Rotar la clave del panel { #rotating-the-panels-key }
+
+**Rotar clave SSH**, entre las acciones del servidor, sustituye la clave con
+la que inicia sesión el panel por una nueva, en el servidor y en el panel. Se
+ofrece en un servidor en el que el panel inicia sesión con una clave que puede
+leer y cuya clave de host conoce; no en uno que conectó con contraseña.
+
+La tarea:
+
+1. crea una clave nueva, que el panel guarda cifrada;
+2. la añade junto a la actual en todas las cuentas cuyo `authorized_keys`
+   lista la actual, con las mismas opciones (`from=`, `command=`,
+   `restrict`), como `root` mediante `sudo` cuando la cuenta del panel lo
+   tiene, o solo en esa cuenta cuando no;
+3. inicia sesión solo con la clave nueva, y ejecuta `sudo` con ella donde la
+   actual podía. Si el servidor la rechaza, la clave nueva se quita y el
+   panel conserva la actual;
+4. pasa el panel a la clave nueva;
+5. quita la clave antigua de esas cuentas, cuando ya no se ejecuta ninguna
+   tarea del panel que empezó con ella, y comprueba que la nueva sigue
+   iniciando sesión. Si no, los archivos vuelven a quedar como estaban.
+
+En ningún momento acepta el servidor una clave que el panel no tenga. Una
+rotación que se detuvo a medias la termina la siguiente. Los Administradores
+reciben un correo cuando cambia la clave, y **Clave cambiada por última vez**
+en esta pestaña dice cuándo.
+
+La clave antigua sale de todas las cuentas que la listan: si usted, o una
+herramienta suya, inicia sesión con la clave del panel, ese acceso se va con
+ella, y en un servidor endurecido no queda contraseña ni inicio de sesión de
+`root` a los que recurrir. Cuando la clave antigua no se pudo quitar de todas
+partes (la cuenta del panel sin `sudo`, un archivo que es un enlace o que no
+se puede cambiar, una clave que el servidor deja entrar desde otro sitio), la
+tarea termina con una alerta de aviso que dice qué queda por quitar a mano.
 
 ## Últimos inicios de sesión { #last-sign-ins }
 

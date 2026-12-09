@@ -8,54 +8,56 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [1.0.250] — unreleased
 
-«Freeze» pinned the commit a repository's branch pointed to when it was
-pressed, which is not always the one the instance runs: after a push the
-branch is ahead of the last rebuild, and freezing then took code the
-instance had never run into its next rebuild.
+The SSH key the panel signs in to a server with could not be changed once
+the server used it: `generate_key` gave a key only to a server without
+one, and a key uploaded by hand replaced the panel's copy before the
+server had it.
 
 ### Added
 
-- **The commit each repository runs.** After the step that puts an image in
-  service (a deploy's «Start instance», a rebuild's «Restart instance»; in a
-  move's cutover, before its health check, so the cut does not wait for
-  it), a step «Read the running commits» reads, with
-  `deploy.sh running-heads`, the `incubacloud-heads.txt` that the build
-  copied into the image of the service's `odoo` container (not a one-off
-  of `compose run`): the container is created from that image, never
-  started, the file copied out and the container removed with its
-  anonymous volume. The hook keeps it in `cloud.instance.running_heads` (Json, by
-  alias), in the write it already makes on the instance, only once the
-  restart began: a rebuild stopped by its boot test, or failed or stopped
-  before its restart, keeps what was kept; one whose reading did not come
-  whole leaves nothing kept. The deploy of a move's destination reads
-  nothing: the cutover does. The step never fails a job. No migration: each
-  instance shows «Not recorded yet» until its next rebuild.
-- **Odoo's row in Repositories**, first in the list, with its running commit
-  and its lock (`odoo_commit_sha`, `/cloud/freeze_odoo`). Each row shows the
-  commit it runs, linked to its page on GitHub or GitLab, whether it is
-  frozen at another one (rebuild to apply), or whether it changed since the
-  last rebuild.
-- **`get_instance`** answers `odoo_running_commit`, `odoo_running_state`,
-  `odoo_running_commit_url`, `running_commits_read_at`, `freeze_refusal`,
-  and on each repository `running_commit`, `running_state` and
-  `running_commit_url`.
+- **Rotate SSH Key** (`host_key_rotation`), an action of the server's page
+  and `manage_host`'s `rotate_key` in the MCP, for a server that signs in
+  with a key the panel can read and whose host key it trusts
+  (`cloud.host._key_rotation_refusal`, asked when it is queued, by the
+  page and by the MCP, and again as the job starts). In five steps, each
+  one repeatable: a new Ed25519 key stored in `key_file_pending` (new,
+  encrypted, system administrators only, not copied) before anything
+  reaches the server; `scripts/rotate_panel_key.sh add` puts it beside the
+  old one in every account that lists the old one, with its options, as
+  root through `sudo -n` when the panel's account has it; a connection with
+  the new key alone, and its `sudo` where the old key had it; one
+  transaction switching `key_file` and keeping the old public half in
+  `previous_key_public` (new), with the audit's «Host SSH key rotated» and
+  an email to the Administrators and whoever asked; then, once no job of
+  the panel that started before the switch still runs (75 s at least, six
+  hours at most), `rotate_panel_key.sh drop` removes the old key, a new
+  connection proves the new one, and the files are put back from the same
+  session if it does not.
+- **What a step that fails leaves.** A new key the server refuses, or
+  that lacks the old key's `sudo`, is cleared from the database first and
+  only then from the server; a server that cannot be reached keeps both
+  keys, and the next run goes on with the same new key. Steps 1 to 4 raise
+  `host_key_rotation_failed` (critical), the removal
+  `host_key_old_not_removed` (warning), and a rotation that completes
+  closes both. Rotate SSH Key again finishes a rotation left half way.
+- **The security events.** The key being installed counts as the panel's,
+  and so does the old one until its removal, which dates the change
+  (`security_key_changed_at`); a new key that signed in and was discarded
+  stays the panel's for its sign-ins until then.
 
 ### Changed
 
-- **«Freeze» pins the commit the instance runs**, and its branch's current
-  commit only when that one is not known (a line added or changed since the
-  last rebuild, an instance not rebuilt since this version), saying so in
-  the lock's title and in a warning. `/cloud/freeze_repo` answers `source`
-  (`running` or `branch_head`) for an instance's line; a project's line
-  answers as before. Freezing is refused while a deploy, a rebuild or a
-  move's cutover of the instance is queued or running.
-- **«Freeze all» takes Odoo too** (`/cloud/freeze_all_repos` with
-  `instance_id` and `odoo`), and says how many were frozen at the commit
-  they run and how many at their branch's; «Unfreeze all» releases Odoo
-  too.
-- **MCP `freeze_repos`** freezes at the commit the instance runs, takes
-  `instance_id` and `odoo` for Odoo, and on a production asks only for what
-  would bring new code: a line or Odoo frozen at what it runs asks nothing.
+- A key, a login type or a user changed by a person while a rotation is
+  half done is refused; the panel's own writes are not.
+- Deleting a server removes the key a rotation left half way too
+  (`remove_panel_access.sh` takes one key a line).
+- `neutralize.sql` clears `key_file_pending` and `previous_key_public`, and
+  the MCP masks the pending key as a structured secret.
+- `generate_key` on a server with a key says to rotate it.
+
+No migration: both columns are new and empty.
+
+---
 
 ## [1.0.249] — unreleased
 
