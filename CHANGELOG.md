@@ -104,7 +104,9 @@ copy first, then failed saying only "'Create backup' exited with status 1".
   when its SHA-256 and size, read on this server, are the source's;
   otherwise the part is removed and the restore fails, the archive still on
   the source's server for a retry. The log says how far it went every
-  tenth, and the SHA-256 compared.
+  tenth, and the SHA-256 compared. A restore cancelled while a connection
+  hangs stops there, even when closing that connection reports a cut: it
+  is not resumed.
 - **A job's log keeps its end past the cap.** Once a job has written its
   20 000 lines, the executor's own lines, among them the `✗` that says why
   the job failed, are still written as they come, up to 200 more

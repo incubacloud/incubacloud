@@ -530,7 +530,8 @@ class _Relay:
         # Each a list of what a call of ``write_chunks`` does instead of
         # writing it all: ("cut", bytes) writes that many, then the link
         # is lost; ("cancel", bytes) writes that many, then the job is
-        # stopped.
+        # stopped; ("cancel-cut", bytes) writes that many, then the job is
+        # stopped and the link's clean-up raises the cut in its place.
         self.faults = []
         self.corrupt = False
         self.src = self._link(source=True, free=free)
@@ -599,6 +600,8 @@ class _Relay:
                     held[position:position + keep] = data[:keep]
                     if fault[0] == "cancel":
                         raise asyncio.CancelledError()
+                    if fault[0] == "cancel-cut":
+                        asyncio.current_task().cancel()
                     raise asyncssh.ConnectionLost("cut for the test")
                 held[position:position + len(data)] = data
                 position += len(data)
@@ -778,8 +781,36 @@ class TestTheRelayBetweenServers(_HandoffBase):
             return await write(path, chunks, offset=offset)
 
         relay.own.write_chunks.side_effect = grown_then_written
-        self.assertIsNone(self._run(relay, ex))
+        # Pieces smaller than the part: without the check of its size the
+        # next try would go on from its last piece.
+        with patch.object(restore_instance_executor, "RELAY_CHUNK", _PIECE):
+            self.assertIsNone(self._run(relay, ex))
         self.assertEqual(offsets, [0, 0])
+        self.assertEqual(
+            bytes(relay.disk[ex._job_path("restore.zip")]), self._ARCHIVE,
+        )
+
+    def test_a_start_from_the_beginning_removes_the_part_first(self):
+        """A part that holds less than a piece is written from the start,
+        and removed before: a late write of the try that was cut must not
+        leave it longer than the archive."""
+        _, ex = self._restore_pair(self.host_b)
+        relay = _Relay(self, self._ARCHIVE)
+        part = f"{ex._job_path('restore.zip')}.part"
+        relay.disk[part] = bytearray(b"PK")
+        write = relay.own.write_chunks.side_effect
+        present = []
+
+        async def seen_then_written(path, chunks, offset=0):
+            """Note whether the part is there when the write starts."""
+            present.append((offset, path in relay.disk))
+            return await write(path, chunks, offset=offset)
+
+        relay.own.write_chunks.side_effect = seen_then_written
+        with patch.object(restore_instance_executor, "RELAY_CHUNK", _PIECE):
+            self.assertIsNone(self._run(relay, ex))
+        self.assertEqual(present, [(0, False)])
+        self.assertIn(("run", False, f"rm -f -- {part}"), relay.events)
         self.assertEqual(
             bytes(relay.disk[ex._job_path("restore.zip")]), self._ARCHIVE,
         )
@@ -801,6 +832,57 @@ class TestTheRelayBetweenServers(_HandoffBase):
         exc = self._run(relay, ex)
         self.assertIsInstance(exc, asyncssh.SFTPPermissionDenied)
         relay.own.write_chunks.assert_awaited_once()
+
+    def test_a_stop_that_comes_as_a_cut_is_not_resumed(self):
+        """A person cancels the job while its link here is stuck, and the
+        clean-up of that link raises the cut in place of the stop: the
+        stop goes on, nothing is tried again."""
+        _, ex = self._restore_pair(self.host_b)
+        relay = _Relay(self, self._ARCHIVE)
+        relay.faults = [("cancel-cut", _PIECE + 1)]
+        exc = self._run(relay, ex)
+        self.assertIsInstance(exc, asyncio.CancelledError)
+        relay.own.write_chunks.assert_awaited_once()
+        self.assertNotIn(ex._job_path("restore.zip"), relay.disk)
+        self.assertNotIn("The transfer was cut", self._log(ex))
+
+    def test_a_digest_is_the_last_line_s_64_hexadecimal_digits(self):
+        """What a server prints before ``sha256sum``'s line is not the
+        digest, nor is a word of 64 characters that are not hexadecimal."""
+        digest = _digest(self._ARCHIVE)
+        for stdout, status, expected in (
+            (f"{digest}  restore.zip\n", 0, digest),
+            (f"Welcome to the server\n{digest}  restore.zip\n", 0, digest),
+            (f"{digest}  restore.zip\nBye\n", 0, None),
+            (f"{'z' * 64}  restore.zip\n", 0, None),
+            (f"{digest[:63]}  restore.zip\n", 0, None),
+            (f"{digest}  restore.zip\n", 1, None),
+            ("", 0, None),
+        ):
+            with self.subTest(stdout=stdout, status=status):
+                self.assertEqual(
+                    restore_instance_executor._sha256_of(
+                        CommandResult(stdout, status),
+                    ),
+                    expected,
+                )
+
+    def test_a_source_that_prints_no_digest_sends_nothing(self):
+        _, ex = self._restore_pair(self.host_b)
+        relay = _Relay(self, self._ARCHIVE)
+        answer = relay.src.run.side_effect
+
+        def no_digest(command, *args, **kwargs):
+            """Answer ``sha256sum`` with 64 characters that are no digest."""
+            if command.startswith("sha256sum"):
+                return CommandResult(f"{'z' * 64}  restore.zip\n", 0)
+            return answer(command, *args, **kwargs)
+
+        relay.src.run.side_effect = no_digest
+        exc = self._run(relay, ex)
+        self.assertIsInstance(exc, RuntimeError)
+        self.assertIn("could not be read there", str(exc))
+        relay.own.write_chunks.assert_not_called()
 
     def test_a_relay_stopped_halfway_closes_both_connections(self):
         """A person cancels the job while it relays: the read and both

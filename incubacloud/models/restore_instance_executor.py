@@ -1,6 +1,8 @@
+import asyncio
 import logging
 import os
 import posixpath
+import re
 import shlex
 import tempfile
 from contextlib import aclosing, suppress
@@ -146,14 +148,23 @@ def _relay_cut(exc):
     )
 
 
+#: What ``sha256sum`` prints for a file: 64 lowercase hexadecimal digits.
+_SHA256 = re.compile(r"[0-9a-f]{64}")
+
+
 def _sha256_of(result):
     """Return the digest a ``sha256sum`` printed, or None.
+
+    Read on the output's last line, which ``sha256sum`` writes last: what a
+    server prints before it (a shell's banner) is not the digest. Only 64
+    hexadecimal digits are one.
 
     :param result: the ``CommandResult`` of ``sha256sum -- <file>``
     :rtype: str or None
     """
-    found = (result.stdout or "").split()[:1]
-    if result.exit_status != 0 or not found or len(found[0]) != 64:
+    lines = (result.stdout or "").strip().splitlines()
+    found = lines[-1].split()[:1] if lines else []
+    if result.exit_status != 0 or not found or not _SHA256.fullmatch(found[0]):
         return None
     return found[0]
 
@@ -914,6 +925,11 @@ class RestoreInstanceExecutor(
                 await self._relay_once(source, src_path, part, size)
                 break
             except Exception as exc:
+                # A stop whose cut connection's clean-up raised the cut in
+                # place of ``CancelledError`` is still a stop, never a cut
+                # to go on from.
+                if asyncio.current_task().cancelling():
+                    raise asyncio.CancelledError() from exc
                 if resumed == RELAY_RESUMES or not _relay_cut(exc):
                     raise
                 self._sys(
@@ -955,10 +971,12 @@ class RestoreInstanceExecutor(
 
         Both servers through connections of their own, closed when it
         ends, is cut or is cancelled. A part larger than the archive is
-        not this archive's: it is written over from the start. Otherwise
-        the piece being written when an earlier try was cut is written
-        again: its requests run in parallel, so what follows its start
-        may have holes. A line reaches the job's log every tenth.
+        not this archive's: it is written over from the start, as is one
+        that holds less than a piece, each removed first so a late write
+        of the try that was cut cannot leave it longer. Otherwise the
+        piece being written when an earlier try was cut is written again:
+        its requests run in parallel, so what follows its start may have
+        holes. A line reaches the job's log every tenth.
 
         :param source: the ``backup_download`` job that handed it over
         :param str src_path: the archive on the source's server
@@ -976,6 +994,10 @@ class RestoreInstanceExecutor(
                 offset = (have - 1) // RELAY_CHUNK * RELAY_CHUNK
             if offset:
                 self._sys(f"Going on from {in_gib(offset)}…")
+            else:
+                # Removed first: a write of a try that was cut, still
+                # landing, would otherwise leave the part longer.
+                await dst_transport.run(f"rm -f -- {shlex.quote(part)}")
             # Closed whatever ends the write: the source's file and its
             # SFTP session go with it.
             async with aclosing(
