@@ -46,7 +46,11 @@ copy first, then failed saying only "'Create backup' exited with status 1".
   panel's own addresses of a file, `/web/content` and `/web/image`, run it
   too for the files of a backup or an export (`ir.binary` inherited): the
   file of a job that failed after storing it, or is no longer finished,
-  is not found there any more.
+  is not found there any more. Nor is it read through the ORM
+  (`ir.attachment._check_access` inherited, the superuser aside): not by
+  RPC, nor zipped by Mail's `/mail/attachment/zip`, nor copied into
+  another attachment. The jobs list and a staging's backups list offer
+  its download only once its job is done.
 
 ### Fixed
 
@@ -68,31 +72,31 @@ copy first, then failed saying only "'Create backup' exited with status 1".
   is inherited for it; Odoo's files are not changed. An archive of 2 GiB
   or more, which an attachment cannot hold (`file_size` is an `int4`), is
   refused before anything is fetched, as is one the disk has no room for,
-  or whose files are not kept on the panel's own disk. The fetches are
-  admitted one at a time (a lock in `incubacloud-parts/`): each removes
-  the parts its job left in an attempt before, measures the room and takes
-  its part's blocks on the disk at once where the filesystem can. The
-  archive is read to its end: one that grew after it was measured fails,
-  rather than a prefix kept as the backup. A transfer cut or a full disk
-  leaves no attachment and no part, and the archive stays on the server;
-  it is removed from there only once the attachment is committed, with a
-  staging's backup row in the same transaction. A part unwritten for 6
-  hours is removed by the hourly cleanup of backup attachments, which now
-  also runs the filestore's garbage collector when it deleted a file, so
-  an expired backup leaves the disk within the hour rather than at the
-  daily autovacuum. A staging's copy records the size measured on the
-  server. The log says the fetch's progress every tenth,
+  or whose files are not kept on the panel's own disk, or whose disk
+  makes no hard links (a FUSE without `link`, tried on a probe): nothing
+  is ever written under a file's final name. The fetches are admitted one
+  at a time (a lock in `incubacloud-parts/`): each removes the parts its
+  job left in an attempt before, before the room is first measured,
+  measures the room and takes its part's blocks on the disk at once where
+  the filesystem can; a full disk or quota there refuses the fetch, and
+  another error of the disk fails it. A part is written through the file
+  that created it and held by it (`flock`) until the fetch ends: a retry
+  or the sweep removes only a part no one holds. The archive is read to
+  its end: one that grew after it was measured fails, rather than a
+  prefix kept as the backup. The file and its directory are synced to
+  the disk before the attachment is committed. A transfer cut or a full
+  disk leaves no attachment and no part, and the archive stays on the
+  server; it is removed from there only once the attachment is committed,
+  with a staging's backup row in the same transaction. The hourly cleanup
+  of backup attachments removes the parts of a job that ended at once,
+  and the others unwritten for 6 hours; it now also runs the filestore's
+  garbage collector when it deleted a file, so an expired backup leaves
+  the disk within the hour rather than at the daily autovacuum, and when
+  the collector gives up on a busy table the next hour runs it again. A
+  staging's copy records the size measured on the server. The refusals
+  say a small archive's size in MiB or KiB. The log says the fetch's progress every tenth,
   as a relay between two servers does; "✓ Downloaded. Storing as
   attachment…" is gone, and the job's last line is translated.
-- **Odoo's own writer of the filestore never writes over a file.**
-  `ir.attachment._file_write` checked that a file was not there and then
-  opened it with `wb`: a file published in between, by a backup's part or
-  another worker writing the same bytes, was emptied and written again,
-  and a write cut then left a committed attachment truncated. Overridden:
-  the bytes go to a part in the filestore and are published with a hard
-  link, and a file already there is compared, as a backup's part is.
-  Where the filestore is not in use or the filesystem has no hard links,
-  Odoo's writer runs as it is.
 - **A restore from a download the panel does not hold says so.** A
   `restore_instance` in mode `from_job` whose download the instance's
   server serves fails before it sends anything, saying the panel holds no

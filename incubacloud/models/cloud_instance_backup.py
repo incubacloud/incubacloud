@@ -78,3 +78,22 @@ class CloudInstanceBackup(models.Model):
                     'An archive backup cannot belong to a duplicity '
                     'chain.'
                 ))
+
+    def _offered_attachment(self):
+        """Return the file of this backup the panel offers for download.
+
+        Its attachment while the job that made it is done: the file of a
+        job that failed after storing it, or that is still running, is
+        not offered, as it is not read (``ir.attachment._check_access``,
+        10-dec-2026). Read as the superuser; only its id is for the page.
+
+        :return: the attachment, or an empty one
+        :rtype: ir.attachment recordset
+        """
+        self.ensure_one()
+        attachment = self.sudo().attachment_id
+        if attachment.res_model == 'cloud.job':
+            job = self.env['cloud.job'].sudo().browse(attachment.res_id).exists()
+            if job.state != 'done':
+                return attachment.browse()
+        return attachment
