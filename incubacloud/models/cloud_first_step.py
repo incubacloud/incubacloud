@@ -872,8 +872,9 @@ class CloudFirstSteps(models.AbstractModel):
                 ),
                 "actions": [{
                     "code": "open_project", "label": _("Open the project"),
-                    "screen": _("The project's page"),
-                    "route": "project_detail", "params": {"project_id": project.id},
+                    "screen": _("The project's settings"),
+                    "route": "project_settings",
+                    "params": {"project_id": project.id, "tab": "archived"},
                 }],
             }]
         _backend, code = self._quick_backup_backend(project)
@@ -1090,7 +1091,9 @@ class CloudFirstSteps(models.AbstractModel):
         while something runs. Every action leads to the project or the
         production of ``_quick_target``, the ones shown: in ``form``, More
         options without a project, else the page of the production or of
-        the project, as the step offered before; a deploy that waits for
+        the project, as the step offered before (none beside the button
+        while the notice of an archived production leads to the project
+        already); a deploy that waits for
         an alert leads first to that alert, in Alerts (``client``: the
         JavaScript opens it). Nothing
         changes once the ``deploy`` mark is achieved or without a phase.
@@ -1147,6 +1150,10 @@ class CloudFirstSteps(models.AbstractModel):
                     "open_instance", _("Open the instance"),
                     _("The instance's page"), production,
                 )
+            elif any(a["code"] == "open_project" for a in quick["notice_actions"]):
+                # The archived production's notice already leads to the
+                # project: a second button would lead to the same page.
+                other = None
             else:
                 other = {
                     "code": "new_production",
@@ -1154,7 +1161,9 @@ class CloudFirstSteps(models.AbstractModel):
                     "screen": _("The project's page"),
                     "route": "project_detail", "params": {"project_id": project.id},
                 }
-            step["actions"] = [self._quick_action("create_odoo"), other]
+            step["actions"] = [self._quick_action("create_odoo")]
+            if other:
+                step["actions"].append(other)
         step["quick"] = quick
 
     @api.model
