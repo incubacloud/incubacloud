@@ -271,3 +271,114 @@ own_rule() {
     [[ "$output" == *"does not read as a public key"* ]]
     [ "$(cat "$TMP/home/root/.ssh/authorized_keys")" = "$PANEL incubacloud" ]
 }
+
+# own_account NAME LINE...: an account whose home and .ssh are its own,
+# with LINE... as its authorized_keys. As root, uid 65534 (nobody) owns
+# them and the real setpriv runs; otherwise the test's own uid does, ``id
+# -u`` says 0, and ``setpriv`` records its call and runs the command after
+# its ``--`` as it is.
+own_account() {
+    local name=$1 uid gid
+    shift
+    mkdir -p "$TMP/home/$name/.ssh"
+    chmod 755 "$TMP/home/$name" "$TMP/home/$name/.ssh"
+    keys "$name" "$@"
+    if [ "$(command -p id -u)" = 0 ]; then
+        uid=65534 gid=65534
+        chmod 755 "$TMP"
+        chown -R "$uid:$gid" "$TMP/home/$name"
+    else
+        uid=$(command -p id -u) gid=$(command -p id -g)
+        export STUB_UID=0
+        cat > "$TMP/bin/setpriv" <<'STUB'
+#!/usr/bin/env bash
+echo "setpriv $*" >> "$TMP/calls"
+while [ "$1" != -- ]; do shift; done
+shift
+exec "$@"
+STUB
+        chmod +x "$TMP/bin/setpriv"
+    fi
+    echo "$name:x:$uid:$gid::$TMP/home/$name:/bin/bash" >> "$TMP/passwd"
+    OWN_UID=$uid OWN_GID=$gid
+}
+
+@test "as root, an account's own file is written as that account" {
+    own_account mallory "$OWNER owner" "$PANEL incubacloud"
+    IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$TMP/home/mallory/.ssh/authorized_keys")" = "$OWNER owner" ]
+    [ "$(stat -c %u "$TMP/home/mallory/.ssh/authorized_keys")" = "$OWN_UID" ]
+    [ "$(stat -c %a "$TMP/home/mallory/.ssh/authorized_keys")" = 600 ]
+    [[ "$output" == *"Removed the panel's key from $TMP/home/mallory/.ssh/authorized_keys."* ]]
+    if [ "$(command -p id -u)" != 0 ]; then
+        grep -q "^setpriv --reuid=$OWN_UID --regid=$OWN_GID --init-groups -- " "$TMP/calls"
+    fi
+}
+
+@test "as root, a link the account puts in place of the new file reaches nothing of root's" {
+    [ "$(command -p id -u)" = 0 ] || skip "only root can be led through a link"
+    own_account mallory "$OWNER owner" "$PANEL incubacloud"
+    echo "root's own" > "$TMP/victim"
+    chmod 600 "$TMP/victim"
+    # The account wins the race: the name mktemp gives is its link to a
+    # file of root's by the time the new file is written.
+    cat > "$TMP/bin/mktemp" <<STUB
+#!/usr/bin/env bash
+ln -s "$TMP/victim" "\${1%XXXXXX}race" && echo "\${1%XXXXXX}race"
+STUB
+    chmod +x "$TMP/bin/mktemp"
+    IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$TMP/victim")" = "root's own" ]
+    [ "$(stat -c %u:%a "$TMP/victim")" = 0:600 ]
+    [ "$(cat "$TMP/home/mallory/.ssh/authorized_keys")" = "$(printf '%s\n' "$OWNER owner" "$PANEL incubacloud")" ]
+    [[ "$output" == *"could not be removed from $TMP/home/mallory/.ssh/authorized_keys"* ]]
+}
+
+@test "as root, without setpriv an account's own file is left, and that is said" {
+    own_account mallory "$PANEL incubacloud"
+    mkdir "$TMP/only"
+    for tool in bash awk cat chmod chown cut grep mkdir mktemp mv realpath rm stat tr; do
+        ln -s "$(command -v "$tool")" "$TMP/only/$tool"
+    done
+    for stub in getent id sudo userdel; do ln -s "$TMP/bin/$stub" "$TMP/only/$stub"; done
+    PATH="$TMP/only" IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$TMP/home/mallory/.ssh/authorized_keys")" = "$PANEL incubacloud" ]
+    [[ "$output" == *"$TMP/home/mallory/.ssh/authorized_keys belongs to mallory, and without setpriv"* ]]
+}
+
+@test "as root, a .ssh another account can write to is left as it is" {
+    own_account mallory "$PANEL incubacloud"
+    chmod 775 "$TMP/home/mallory/.ssh"
+    IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$TMP/home/mallory/.ssh/authorized_keys")" = "$PANEL incubacloud" ]
+    [[ "$output" == *"$TMP/home/mallory/.ssh/authorized_keys is in a directory another account can change"* ]]
+}
+
+@test "a line that names the panel's key in a comment or an option, or under another type, is another key's and stays" {
+    body=$(echo "$PANEL" | cut -d' ' -f2)
+    keys root "$OWNER see $body" "command=\"echo $body\" $OWNER cmd" \
+        "ssh-rsa $body wrong type" "no-pty $PANEL incubacloud"
+    IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$TMP/home/root/.ssh/authorized_keys")" = "$(printf '%s\n' "$OWNER see $body" "command=\"echo $body\" $OWNER cmd" "ssh-rsa $body wrong type")" ]
+}
+
+@test "a rotation's timer is stopped and its copies go before the keys" {
+    mkdir -p "$TMP/state/0123456789abcdef"
+    cat > "$TMP/bin/systemctl" <<'STUB'
+#!/usr/bin/env bash
+echo "systemctl $*" >> "$TMP/calls"
+STUB
+    chmod +x "$TMP/bin/systemctl"
+    keys root "$PANEL incubacloud"
+    IC_STATE_DIR="$TMP/state" IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    grep -q "^systemctl stop incubacloud-panel-key-\*.timer$" "$TMP/calls"
+    [ ! -e "$TMP/state" ]
+    [[ "$output" == *"Removed what a rotation of the panel's key left on the server."* ]]
+    [ ! -s "$TMP/home/root/.ssh/authorized_keys" ]
+}

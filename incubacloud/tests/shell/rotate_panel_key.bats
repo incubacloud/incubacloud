@@ -7,14 +7,18 @@
 # homes owned by their accounts. ``getent`` answers from that file, and
 # ``id -u`` says $STUB_UID, 0 (root) unless a test says otherwise. Run by
 # another user than root, ``setpriv`` records its call in $TMP/calls and
-# runs the command after its ``--`` as it is.
+# runs the command after its ``--`` as it is. ``systemd-run`` and
+# ``systemctl`` record theirs there too; ``systemctl show-environment``
+# fails with STUB_NO_SYSTEMD, as on a server without systemd, and so does
+# ``systemd-run`` with STUB_RUN_FAILS. The generations' directory is
+# $TMP/state ($IC_STATE_DIR).
 
 setup() {
     SCRIPT="${BATS_TEST_DIRNAME}/../../scripts/rotate_panel_key.sh"
     TMP="$(mktemp -d)"
     export TMP
     mkdir -p "$TMP/bin" "$TMP/home/root/.ssh" "$TMP/home/incubacloud/.ssh" \
-        "$TMP/home/ubuntu/.ssh" "$TMP/backup"
+        "$TMP/home/ubuntu/.ssh"
     chmod 755 "$TMP/home" "$TMP/home/"* "$TMP/home/"*/.ssh
     REAL_UID=$(id -u)
     cat > "$TMP/passwd" <<EOF
@@ -30,6 +34,18 @@ STUB
 #!/usr/bin/env bash
 echo "${STUB_UID:-0}"
 STUB
+    cat > "$TMP/bin/systemctl" <<'STUB'
+#!/usr/bin/env bash
+echo "systemctl $*" >> "$TMP/calls"
+[ "$1" != show-environment ] || [ -z "${STUB_NO_SYSTEMD:-}" ]
+STUB
+    cat > "$TMP/bin/systemd-run" <<'STUB'
+#!/usr/bin/env bash
+echo "systemd-run $*" >> "$TMP/calls"
+[ -z "${STUB_RUN_FAILS:-}" ]
+STUB
+    export IC_STATE_DIR="$TMP/state"
+    GEN=0123456789abcdef0123456789abcdef
     if [ "$REAL_UID" != 0 ]; then
         # The homes are the test's own, not root's: the script, told it is
         # root, writes them through setpriv as their account, which only
@@ -145,14 +161,25 @@ file() {
     [[ "$output" == *"$(file incubacloud) is a link: it was left as it is. Nothing was changed."* ]]
 }
 
-@test "as another user than root, only that account's keys are looked at" {
+@test "as another user than root, nothing is added, and only that account's keys are dropped" {
+    # Without root the server cannot be set to put the old key back by
+    # itself: a rotation does not start.
     keys root "$OLD incubacloud"
     keys incubacloud "$OLD incubacloud"
     STUB_UID=1000 run bash "$SCRIPT" add incubacloud "$OLD" "$NEW incubacloud"
+    [ "$status" -eq 5 ]
+    [ "$(cat "$(file incubacloud)")" = "$OLD incubacloud" ]
+    keys root "$OLD incubacloud" "$NEW incubacloud"
+    keys incubacloud "$OLD incubacloud" "$NEW incubacloud"
+    STUB_UID=1000 run bash "$SCRIPT" drop incubacloud "$OLD" "$NEW"
     [ "$status" -eq 0 ]
-    [ "$(cat "$(file root)")" = "$OLD incubacloud" ]
-    [ "$(sed -n 2p "$(file incubacloud)")" = "$NEW incubacloud" ]
+    [ "$(cat "$(file root)")" = "$(printf '%s\n' "$OLD incubacloud" "$NEW incubacloud")" ]
+    [ "$(cat "$(file incubacloud)")" = "$OLD incubacloud" ]
     [[ "$output" == *"Not run as root: only the keys of incubacloud were looked at."* ]]
+    keys incubacloud "$OLD incubacloud" "$NEW incubacloud"
+    STUB_UID=1000 run bash "$SCRIPT" drop incubacloud "$NEW" "$OLD" "$GEN"
+    [ "$status" -eq 5 ]
+    [ "$(cat "$(file incubacloud)")" = "$(printf '%s\n' "$OLD incubacloud" "$NEW incubacloud")" ]
 }
 
 @test "a file that cannot be written: another account's is said, the account's own fails" {
@@ -178,14 +205,14 @@ file() {
     keys ubuntu "$OWNER owner"
     chmod 640 "$(file root)"
     root_before=$(cat "$(file root)")
-    run bash "$SCRIPT" drop incubacloud "$NEW" "$OLD" "$TMP/backup"
+    run bash "$SCRIPT" drop incubacloud "$NEW" "$OLD" "$GEN"
     [ "$status" -eq 0 ]
     [ "$(cat "$(file root)")" = "$(printf '%s\n' "$OWNER owner" "$NEW incubacloud")" ]
     [ "$(cat "$(file incubacloud)")" = "$NEW incubacloud" ]
     [ "$(stat -c %a "$(file root)")" = 640 ]
     [[ "$output" == *"Removed the key from $(file root)."* ]]
     [ "$root_before" != "$(cat "$(file root)")" ]
-    run bash "$SCRIPT" restore "$TMP/backup"
+    run bash "$SCRIPT" restore "$GEN"
     [ "$status" -eq 0 ]
     [ "$(cat "$(file root)")" = "$(printf '%s\n' "$OWNER owner" "$NEW incubacloud" "$OLD incubacloud")" ]
     [ "$(stat -c %a "$(file root)")" = 640 ]
@@ -194,14 +221,14 @@ file() {
 
 @test "restore puts back only the lines drop removed, not what changed since" {
     keys root "$OWNER owner" "$OLD incubacloud" "$NEW incubacloud"
-    run bash "$SCRIPT" drop root "$NEW" "$OLD" "$TMP/backup"
+    run bash "$SCRIPT" drop root "$NEW" "$OLD" "$GEN"
     [ "$status" -eq 0 ]
     # The owner revokes their key meanwhile, and adds another.
     keys root "$NEW incubacloud" "$OTHER other"
-    run bash "$SCRIPT" restore "$TMP/backup"
+    run bash "$SCRIPT" restore "$GEN"
     [ "$status" -eq 0 ]
     [ "$(cat "$(file root)")" = "$(printf '%s\n' "$NEW incubacloud" "$OTHER other" "$OLD incubacloud")" ]
-    run bash "$SCRIPT" restore "$TMP/backup"
+    run bash "$SCRIPT" restore "$GEN"
     [ "$(grep -c "${OLD#ssh-ed25519 }" "$(file root)")" -eq 1 ]
 }
 
@@ -245,7 +272,7 @@ file() {
 }
 
 @test "restore without anything saved puts nothing back" {
-    run bash "$SCRIPT" restore "$TMP/backup"
+    run bash "$SCRIPT" restore "$GEN"
     [ "$status" -eq 0 ]
     [[ "$output" == *"Nothing to put back."* ]]
 }
@@ -258,7 +285,7 @@ file() {
     run bash "$SCRIPT" add root "$OLD" "$NEW incubacloud"
     [ "$status" -eq 0 ]
     [ "$(cat "$(file root)")" = "$(printf '%s\n' "$before" "$NEW incubacloud")" ]
-    run bash "$SCRIPT" drop root "$NEW" "$OLD" "$TMP/backup"
+    run bash "$SCRIPT" drop root "$NEW" "$OLD" "$GEN"
     [ "$status" -eq 0 ]
     [ "$(cat "$(file root)")" = "$(printf '%s\n' "$before" "$NEW incubacloud" | grep -v "^$OLD")" ]
 }
@@ -281,7 +308,7 @@ file() {
     keys incubacloud "$OLD incubacloud" "$NEW incubacloud"
     keys ubuntu "$OLD incubacloud"
     keys root "from=\"10.0.0.1\" $OLD incubacloud" "$NEW incubacloud"
-    run bash "$SCRIPT" drop incubacloud "$NEW" "$OLD" "$TMP/backup"
+    run bash "$SCRIPT" drop incubacloud "$NEW" "$OLD" "$GEN"
     [ "$status" -eq 4 ]
     [ "$(cat "$(file incubacloud)")" = "$NEW incubacloud" ]
     [ "$(cat "$(file ubuntu)")" = "$OLD incubacloud" ]
@@ -303,8 +330,8 @@ file() {
     [ "$status" -eq 0 ]
     [ "$(cat "$TMP/target/.ssh/authorized_keys")" = "$OLD incubacloud" ]
     [ "$(cat "$(file ubuntu)")" = "$OLD incubacloud" ]
-    [[ "$output" == *"$(file root) is in a directory that is a link or that another account can change: it was left as it is."* ]]
-    [[ "$output" == *"$(file ubuntu) is in a directory that is a link or that another account can change: it was left as it is."* ]]
+    [[ "$output" == *"$(file root) is in a directory that is a link: it was left as it is."* ]]
+    [[ "$output" == *"$(file ubuntu) is in a directory its group or other accounts can write to, so sshd's StrictModes would not read it either: it was left as it is."* ]]
 }
 
 @test "a file with another name is left as it is" {
@@ -345,11 +372,11 @@ own_account() {
     [ "$status" -eq 0 ]
     [ "$(cat "$(file mallory)")" = "$(printf '%s\n' "$OWNER owner" "$OLD incubacloud" "$NEW incubacloud")" ]
     [ "$(stat -c %u:%a "$(file mallory)")" = "$OWN_UID:600" ]
-    run bash "$SCRIPT" drop root "$NEW" "$OLD" "$TMP/backup"
+    run bash "$SCRIPT" drop root "$NEW" "$OLD" "$GEN"
     [ "$status" -eq 0 ]
     [ "$(cat "$(file mallory)")" = "$(printf '%s\n' "$OWNER owner" "$NEW incubacloud")" ]
     [ "$(stat -c %u "$(file mallory)")" = "$OWN_UID" ]
-    run bash "$SCRIPT" restore "$TMP/backup"
+    run bash "$SCRIPT" restore "$GEN"
     [ "$status" -eq 0 ]
     [ "$(cat "$(file mallory)")" = "$(printf '%s\n' "$OWNER owner" "$NEW incubacloud" "$OLD incubacloud")" ]
     [ "$(stat -c %u "$(file mallory)")" = "$OWN_UID" ]
@@ -375,7 +402,7 @@ esac
 STUB
     chmod +x "$TMP/bin/mktemp"
     before=$(cat "$(file mallory)")
-    run bash "$SCRIPT" drop root "$NEW" "$OLD" "$TMP/backup"
+    run bash "$SCRIPT" drop root "$NEW" "$OLD" "$GEN"
     [ "$status" -eq 4 ]
     [ "$(cat "$TMP/victim")" = "root's own" ]
     [ "$(stat -c %u:%a "$TMP/victim")" = 0:600 ]
@@ -392,7 +419,7 @@ STUB
         ln -s "$(command -v "$tool")" "$TMP/only/$tool"
     done
     for stub in getent id; do ln -s "$TMP/bin/$stub" "$TMP/only/$stub"; done
-    PATH="$TMP/only" run bash "$SCRIPT" drop mallory "$NEW" "$OLD" "$TMP/backup"
+    PATH="$TMP/only" run bash "$SCRIPT" drop mallory "$NEW" "$OLD" "$GEN"
     [ "$status" -eq 3 ]
     [ "$(cat "$(file mallory)")" = "$(printf '%s\n' "$OLD incubacloud" "$NEW incubacloud")" ]
     [ "$(cat "$(file root)")" = "$(printf '%s\n' "$OLD incubacloud" "$NEW incubacloud")" ]
@@ -408,8 +435,98 @@ STUB
 case "\$*" in *"$TMP/home/root/.ssh/authorized_keys"*) echo "$OTHER other" >> "$TMP/home/root/.ssh/authorized_keys" ;; esac
 STUB
     chmod +x "$TMP/bin/cat"
-    run bash "$SCRIPT" drop root "$NEW" "$OLD" "$TMP/backup"
-    [ "$status" -eq 4 ]
-    [[ "$output" == *"$(file root) changed while it was read: it was left as it is."* ]]
+    run bash "$SCRIPT" drop root "$NEW" "$OLD" "$GEN"
+    [ "$status" -eq 7 ]
+    [[ "$output" == *"$(file root) changed while it was read: it was left as it is for now."* ]]
     [ "$(/bin/cat "$(file root)")" = "$(printf '%s\n' "$OLD incubacloud" "$NEW incubacloud" "$OTHER other")" ]
+}
+
+@test "drop sets the timer before it changes anything, and disarm stops it and forgets the copies" {
+    keys root "$OLD incubacloud" "$NEW incubacloud"
+    run bash "$SCRIPT" drop root "$NEW" "$OLD" "$GEN"
+    [ "$status" -eq 0 ]
+    grep -q "^systemd-run --quiet --collect --unit=incubacloud-panel-key-$GEN --on-active=600s .* /bin/bash $TMP/state/$GEN/rotate_panel_key.sh fire $GEN$" "$TMP/calls"
+    [ "$(stat -c %a "$TMP/state" "$TMP/state/$GEN")" = "$(printf '700\n700')" ]
+    [ -e "$TMP/state/$GEN/armed" ]
+    cmp -s "$SCRIPT" "$TMP/state/$GEN/rotate_panel_key.sh"
+    [[ "$output" == *"puts the old key's lines back by itself in 600 s"* ]]
+    run bash "$SCRIPT" disarm "$GEN"
+    [ "$status" -eq 0 ]
+    [ ! -e "$TMP/state/$GEN" ]
+    grep -q "^systemctl stop incubacloud-panel-key-$GEN.timer$" "$TMP/calls"
+    # The timer, had it not been stopped in time, finds nothing to do.
+    run bash "$SCRIPT" fire "$GEN"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$(file root)")" = "$NEW incubacloud" ]
+}
+
+@test "the timer puts the lines back when the new key did not sign in, and disarm then says so" {
+    keys root "$OLD incubacloud" "$NEW incubacloud"
+    run bash "$SCRIPT" drop root "$NEW" "$OLD" "$GEN"
+    [ "$status" -eq 0 ]
+    run bash "$TMP/state/$GEN/rotate_panel_key.sh" fire "$GEN"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$(file root)")" = "$(printf '%s\n' "$NEW incubacloud" "$OLD incubacloud")" ]
+    run bash "$SCRIPT" disarm "$GEN"
+    [ "$status" -eq 6 ]
+    run bash "$SCRIPT" fire "$GEN"
+    [ "$status" -eq 0 ]
+    [ "$(grep -c "${OLD#ssh-ed25519 }" "$(file root)")" -eq 1 ]
+}
+
+@test "restore leaves the timer nothing to do, and a later drop sets it again keeping the copies" {
+    keys root "$OLD incubacloud" "$NEW incubacloud"
+    keys ubuntu "$OLD incubacloud" "$NEW incubacloud"
+    run bash "$SCRIPT" drop root "$NEW" "$OLD" "$GEN"
+    run bash "$SCRIPT" restore "$GEN"
+    [ "$status" -eq 0 ]
+    [ ! -e "$TMP/state/$GEN/armed" ]
+    # A second attempt: the root file changed by hand meanwhile.
+    keys root "$NEW incubacloud"
+    run bash "$SCRIPT" drop root "$NEW" "$OLD" "$GEN"
+    [ "$status" -eq 0 ]
+    [ -e "$TMP/state/$GEN/armed" ]
+    [ "$(cut -f1 "$TMP/state/$GEN/index" | tr '\n' ' ')" = "1 2 3 " ]
+    run bash "$SCRIPT" restore "$GEN"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$(file root)")" = "$(printf '%s\n' "$NEW incubacloud" "$OLD incubacloud")" ]
+    [ "$(cat "$(file ubuntu)")" = "$(printf '%s\n' "$NEW incubacloud" "$OLD incubacloud")" ]
+}
+
+@test "without systemd, or a timer that cannot be set, nothing is added nor removed" {
+    keys root "$OLD incubacloud" "$NEW incubacloud"
+    STUB_NO_SYSTEMD=1 run bash "$SCRIPT" add root "$OLD" "$OTHER incubacloud"
+    [ "$status" -eq 5 ]
+    STUB_NO_SYSTEMD=1 run bash "$SCRIPT" drop root "$NEW" "$OLD" "$GEN"
+    [ "$status" -eq 5 ]
+    STUB_RUN_FAILS=1 run bash "$SCRIPT" drop root "$NEW" "$OLD" "$GEN"
+    [ "$status" -eq 5 ]
+    [ ! -e "$TMP/state/$GEN/armed" ]
+    [ "$(cat "$(file root)")" = "$(printf '%s\n' "$OLD incubacloud" "$NEW incubacloud")" ]
+}
+
+@test "a copy or an index entry that is not what drop wrote is not put back" {
+    keys root "$OLD incubacloud" "$NEW incubacloud"
+    keys ubuntu "$OLD incubacloud" "$NEW incubacloud"
+    run bash "$SCRIPT" drop root "$NEW" "$OLD" "$GEN"
+    [ "$status" -eq 0 ]
+    echo "$OTHER planted" >> "$TMP/state/$GEN/1"
+    printf '2\t%s\t0\t%s\n' "$REAL_UID" "$TMP/elsewhere/.ssh/authorized_keys" >> "$TMP/state/$GEN/index"
+    run bash "$SCRIPT" restore "$GEN"
+    [ "$status" -eq 4 ]
+    [[ "$output" == *"holds a line other than the old key's: it was not put back."* ]]
+    [[ "$output" == *"does not name a copy and an account's file: it was not put back."* ]]
+    ! grep -q planted "$(file root)" "$(file ubuntu)"
+}
+
+@test "the base64 of a key under another type is not that key" {
+    body=${OLD#ssh-ed25519 }
+    keys root "ssh-rsa $body wrong type" "$NEW incubacloud"
+    run bash "$SCRIPT" add root "$OLD" "$OTHER incubacloud"
+    [ "$status" -eq 3 ]
+    run bash "$SCRIPT" drop root "$OLD" "$NEW"
+    [ "$status" -eq 3 ]
+    run bash "$SCRIPT" drop root "$NEW" "$OLD" "$GEN"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$(file root)")" = "$(printf '%s\n' "ssh-rsa $body wrong type" "$NEW incubacloud")" ]
 }

@@ -147,7 +147,7 @@ class TestSecrets(TransactionCase):
         self.assertLessEqual(
             {
                 "secret_payload", "private_key", "tls_default_key", "key_file",
-                "key_file_pending",
+                "key_file_pending", "key_file_previous",
             },
             self.Secrets._structured_secret_fields(),
         )

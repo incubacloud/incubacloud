@@ -89,6 +89,7 @@ class DeleteHostExecutor(AnsibleExecutor):
             )
         self._sys(f"✓ Host '{name}' cleaned up. Archiving record.")
         if host:
+            host._forget_key_rotation()
             host.write({'active': False})
 
     async def on_failure(self, results, errors):
@@ -116,6 +117,7 @@ class DeleteHostExecutor(AnsibleExecutor):
                 "the authorized_keys of root and of the user the panel "
                 "connected as, and /etc/sudoers.d/incubacloud-system."
             )
+            host._forget_key_rotation()
             host.write({'active': False})
 
     async def on_cancelled_running(self, results, exc):

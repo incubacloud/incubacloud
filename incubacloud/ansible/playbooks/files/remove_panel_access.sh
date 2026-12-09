@@ -19,9 +19,17 @@
 # 1. The panel's keys come off the authorized_keys of every account: root,
 #    the connecting account, the operator account, and any other a cloud
 #    image gave the same key (Ubuntu's ``ubuntu`` on some providers). Each
-#    line that holds the base64 of one of them as a field goes, whatever its
-#    options and comment. The other lines stay, and the file keeps its owner and mode.
-#    A file that is a link is left as it is, and that is said.
+#    line that holds one of them goes, whatever its options and comment; a
+#    line is read as sshd reads it (options, quoted strings included, then
+#    the key's type and base64), so a comment or an option's value that
+#    names one, or its base64 under another type, is another key's line and
+#    stays. The other lines stay, and the file keeps its owner and mode.
+#    A file that is a link is left as it is, and that is said. A file in a
+#    home or .ssh of another account than root is written as that account
+#    (setpriv), never by root: the account could otherwise put a link in
+#    place of the new file and have root write or hand it a file of
+#    root's. Without setpriv, or in a directory a third account can
+#    change, the file is left as it is, and that is said.
 # 2. The operator account goes, its home kept, only when it is one the
 #    panel made: its authorized_keys, in its home as passwd has it, is
 #    seen to be missing or to hold no key, so nobody else logs in with it
@@ -34,6 +42,10 @@
 # 3. Hardening's grant goes when the account it names no longer exists,
 #    or still runs sudo without a password by a rule of its own. Otherwise
 #    it stays, and that is said: it is how that account reaches root.
+#
+# Before that, a timer a rotation of the panel's key left set
+# (scripts/rotate_panel_key.sh, which puts an old key back unless disarmed)
+# is stopped, and its copies go.
 #
 # Root's account, other accounts and their keys, sshd's configuration and
 # the homes are never touched. Every step says what it did. The script
@@ -50,16 +62,66 @@ sudoers=${IC_SUDOERS_FILE:-/etc/sudoers.d/incubacloud-system}
 # while sudo is asked what the accounts can do without it.
 aside=$sudoers.removing
 
-# The keys' base64, the one part of a line nobody rewrites, separated by
-# spaces.
-body=$(printf '%s\n' "$key" | awk 'NF {printf "%s%s", sep, $2; sep = " "}')
-case $body in
-    '')
-        echo "The panel logs in without a key here: there is no key to remove." ;;
-    *[!A-Za-z0-9+/=\ ]*)
-        echo "The panel's key does not read as a public key: no key was removed."
-        body= ;;
-esac
+# Where a rotation of the panel's key keeps its copies, and the prefix of
+# its timers (scripts/rotate_panel_key.sh).
+rotation_state=${IC_STATE_DIR:-/var/lib/incubacloud/panel-key}
+rotation_units=incubacloud-panel-key-
+
+# The key types sshd reads in authorized_keys, certificates included.
+KEY_TYPES='^(ssh-ed25519|ssh-rsa|ssh-dss|rsa-sha2-256|rsa-sha2-512|ecdsa-sha2-nistp256|ecdsa-sha2-nistp384|ecdsa-sha2-nistp521|sk-ssh-ed25519|sk-ecdsa-sha2-nistp256|webauthn-sk-ecdsa-sha2-nistp256|ssh-xmss)(-cert-v01)?(@openssh[.]com)?$'
+
+# The awk functions the programs below share, as scripts/rotate_panel_key.sh
+# has them: parse(line) reads a line as sshd does (auth2-pubkeyfile.c), a
+# key at its start, or else options up to the first blank outside quotes
+# (a \" does not end them), then a key; it sets kkey, the key's type (ssh-rsa
+# for each name of an RSA key) and base64, and says whether the line holds
+# a key.
+# shellcheck disable=SC2016,SC2089  # awk's own variables and quotes
+AWK_LIB='
+function keyat(s,    f, t) {
+    if (split(s, f, /[ \t]+/) < 2) return 0
+    if (f[1] !~ types || f[2] !~ /^[A-Za-z0-9+\/]+=*$/) return 0
+    t = f[1]
+    if (t == "rsa-sha2-256" || t == "rsa-sha2-512") t = "ssh-rsa"
+    kkey = t " " f[2]
+    return 1
+}
+function parse(line,    i, n, c, q, rest) {
+    sub(/^[ \t]+/, "", line)
+    if (line == "" || substr(line, 1, 1) == "#") return 0
+    if (keyat(line)) return 1
+    n = length(line)
+    q = 0
+    for (i = 1; i <= n; i++) {
+        c = substr(line, i, 1)
+        if (c == "\\" && substr(line, i + 1, 1) == "\"") { i++; continue }
+        if (c == "\"") q = !q
+        else if (!q && (c == " " || c == "\t")) break
+    }
+    if (q || i > n) return 0
+    rest = substr(line, i + 1)
+    sub(/^[ \t]+/, "", rest)
+    return keyat(rest)
+}
+BEGIN { split(b, list, ","); for (k in list) key[list[k]] = 1 }'
+
+# The keys, each its type and base64 as parse() sets kkey, separated by
+# commas; empty when one does not read as a public key.
+body=$(printf '%s\n' "$key" | awk -v types="$KEY_TYPES" '
+    NF {
+        if (NF < 2 || $1 !~ types || $2 !~ /^[A-Za-z0-9+\/]+=*$/) { bad = 1; exit }
+        t = $1
+        if (t == "rsa-sha2-256" || t == "rsa-sha2-512") t = "ssh-rsa"
+        out = out sep t " " $2
+        sep = ","
+    }
+    END { if (!bad) print out }')
+if [ -z "$(printf '%s' "$key" | tr -d '[:space:]')" ]; then
+    echo "The panel logs in without a key here: there is no key to remove."
+    body=
+elif [ -z "$body" ]; then
+    echo "The panel's key does not read as a public key: no key was removed."
+fi
 
 # home_of ACCOUNT: print the account's home, nothing for no such account.
 home_of() {
@@ -71,11 +133,11 @@ exists() {
     [ -n "$1" ] && id -u "$1" >/dev/null 2>&1
 }
 
-# holds_key FILE: whether a line of FILE has the base64 of one of the keys
-# as a field.
+# holds_key FILE: whether a line of FILE holds one of the keys ($body).
 holds_key() {
-    awk -v b="$body" 'BEGIN {split(b, keys, " "); for (k in keys) key[keys[k]] = 1}
-        {for (i = 1; i <= NF; i++) if ($i in key) found = 1}
+    # shellcheck disable=SC2016  # awk's own variables
+    awk -v types="$KEY_TYPES" -v b="$body" "$AWK_LIB"'
+        parse($0) && kkey in key {found = 1; exit}
         END {exit !found}' "$1"
 }
 
@@ -105,39 +167,17 @@ strip_key() {
     return "$status"
 }
 
-# left FILE WHY UID GID: say that FILE, which WHY, was left as it is, when
-# its account (UID, GID) finds the key in it, or when that could not be
-# checked (look); returns 1 then, 0 when FILE does not hold the key.
-left() {
-    look "$3" "$4" holds_key "$1"
-    case $? in
-        1) return 0 ;;
-        0) echo "$2: it was left as it is; remove the panel's key from it by hand." ;;
-        *) echo "$2: it was left as it is, and whether it holds the panel's key could not be checked; remove the key from it by hand if it does." ;;
-    esac
-    return 1
-}
-
-# strip_file FILE BODY OWNER: remove from FILE the lines that hold the key
-# BODY (as $body), keeping every other line and FILE's mode, and its owner
-# when OWNER is "owner". Run as the account the file is written as; says
-# what it did. Returns 0 when FILE no longer holds the key, 3 when it may
-# (it said why).
+# strip_file FILE BODY OWNER: remove from FILE the lines that hold one of
+# the keys in BODY (as $body), keeping every other line and FILE's mode,
+# and its owner when OWNER is "owner". Run as the account the file is
+# written as; says what it did.
 strip_file() {
     local file=$1 body=$2 tmp=
-    if [ ! -f "$file" ] || [ -L "$file" ]; then
-        echo "$file is not a regular file: it was left as it is; remove the panel's key from it by hand if it holds it."
-        return 3
-    fi
-    holds_key "$file"
-    case $? in
-        1) return 0 ;;
-        2) unreadable "$file"; return 3 ;;
-    esac
+    holds_key "$file" || return 0
     # shellcheck disable=SC2016  # awk's own variables
     if tmp=$(mktemp "$file.XXXXXX") &&
-        awk -v b="$body" 'BEGIN {split(b, keys, " "); for (k in keys) key[keys[k]] = 1}
-            {for (i = 1; i <= NF; i++) if ($i in key) next}
+        awk -v types="$KEY_TYPES" -v b="$body" "$AWK_LIB"'
+            parse($0) && kkey in key {next}
             {print}' "$file" > "$tmp" &&
         { [ "$3" != owner ] || chown --reference="$file" "$tmp"; } &&
         chmod --reference="$file" "$tmp" &&
@@ -175,29 +215,33 @@ strip_key() {
             ;;
     esac
     if [ -L "$file" ]; then
-        left "$file" "$file is a link" "$1" "$2" || unchecked=$((unchecked + 1))
-    elif (( EUID != 0 )) || { root_path "$dir" && [ -f "$file" ]; }; then
-        strip_file "$file" "$body" owner || unchecked=$((unchecked + 1))
-    elif [ "$1" = 0 ] || ! root_path "${up:-/}" || ! fit "$home" "$1" || ! fit "$dir" "$1"; then
-        left "$file" "$file is in or under a directory another account can change" "$1" "$2" ||
-            unchecked=$((unchecked + 1))
+        echo "$file is a link: it was left as it is."
+        return 0
+    fi
+    [ -f "$file" ] || return 0
+    # shellcheck disable=SC2090  # declare -p quotes them for that shell
+    if [ "$(id -u)" != 0 ] || { fit "$home" 0 && fit "$dir" 0; }; then
+        strip_file "$file" "$body" owner
+    elif [ "$1" = 0 ] || ! fit "$home" "$1" || ! fit "$dir" "$1"; then
+        echo "$file is in a directory another account can change: it was left as it is; remove the panel's key from it by hand."
     elif ! command -v setpriv >/dev/null; then
-        left "$file" "$file belongs to $3, and without setpriv it is not changed as that account" "$1" "$2" ||
-            unchecked=$((unchecked + 1))
-    else
-        # shellcheck disable=SC2090  # declare -p quotes them for that shell
-        as_account "$1" "$2" bash -c "$(declare -p KEY_TYPES AWK_LIB; declare -f holds_key unreadable strip_file); strip_file \"\$@\"" \
-            strip_file "$file" "$body" ""
-        status=$?
-        if [ "$status" != 0 ]; then
-            [ "$status" = 3 ] ||
-                echo "The panel's key could not be removed from $file as $3: remove its line by hand."
-            unchecked=$((unchecked + 1))
-        fi
+        echo "$file belongs to $3, and without setpriv it is not changed as that account: remove the panel's key from it by hand."
+    elif ! (cd / && setpriv --reuid="$1" --regid="$2" --init-groups -- \
+        bash -c "$(declare -p KEY_TYPES AWK_LIB; declare -f holds_key strip_file); strip_file \"\$@\"" \
+        strip_file "$file" "$body" ""); then
+        echo "The panel's key could not be removed from $file as $3: remove its line by hand."
     fi
 }
 
-unchecked=0
+if [ -d "$rotation_state" ] && [ ! -L "$rotation_state" ]; then
+    systemctl stop "$rotation_units*.timer" >/dev/null 2>&1
+    if rm -rf -- "$rotation_state"; then
+        echo "Removed what a rotation of the panel's key left on the server."
+    else
+        echo "What a rotation of the panel's key left in $rotation_state could not be removed."
+    fi
+fi
+
 if [ -n "$body" ]; then
     if ! accounts=$(getent passwd); then
         echo "The server's accounts could not be listed: the panel's key could not be looked for in their authorized_keys; remove it from them by hand."
