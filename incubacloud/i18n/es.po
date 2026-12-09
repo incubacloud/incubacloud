@@ -328,6 +328,12 @@ msgstr ""
 "contraseña que alguien haya establecido se deja como está."
 
 #. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_first_step.py:0
+msgid "Choose the default destination"
+msgstr "Elegir el destino por defecto"
+
+#. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.xml:0
 msgid "Chosen when creating: it cannot change afterwards."
@@ -749,6 +755,12 @@ msgstr "Solo un destino SFTP tiene clave."
 #: code:addons/incubacloud/models/cloud_backup_backend.py:0
 msgid "Only an SFTP destination has a server key."
 msgstr "Solo un destino SFTP tiene clave de servidor."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_first_step.py:0
+msgid "Open the project"
+msgstr "Abrir el proyecto"
 
 #. module: incubacloud
 #. odoo-python
@@ -1360,6 +1372,16 @@ msgstr ""
 "Este no es un nombre de organización de GitHub: use el que aparece en la URL "
 "de la organización, con letras, dígitos y guiones sueltos, de 39 caracteres "
 "como máximo."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_first_step.py:0
+msgid ""
+"This project's production instance is archived. Revive it or delete it in "
+"the project's Archived tab."
+msgstr ""
+"La instancia de producción de este proyecto está archivada. Revívala o "
+"elimínela en la pestaña «Archivadas» del proyecto."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -3175,6 +3197,34 @@ msgstr "Aplicar seleccionados"
 #: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
 msgid "Applying…"
 msgstr "Aplicando…"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_first_step.py:0
+msgid "Your first steps changed meanwhile. Check them and try again."
+msgstr ""
+"Sus primeros pasos cambiaron mientras tanto. Revíselos y vuelva a "
+"intentarlo."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/first_steps.py:0
+msgid ""
+"Your Odoo could not be created with these settings. Create it step by step "
+"from Projects to see what to change."
+msgstr ""
+"No se pudo crear su Odoo con estos ajustes. Créelo paso a paso desde "
+"Proyectos para ver qué cambiar."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_first_step.py:0
+msgid ""
+"Your Odoo's deploy waits for an alert. Resolve it in Alerts and the deploy "
+"starts by itself."
+msgstr ""
+"El despliegue de su Odoo espera a que se resuelva una alerta. Resuélvala en "
+"Alertas y el despliegue empezará solo."
 
 #. module: incubacloud
 #: model:ir.model.fields.selection,name:incubacloud.selection__cloud_instance_backup__kind__archive
@@ -16601,6 +16651,8 @@ msgstr "Configurar a mano →"
 
 #. module: incubacloud
 #. odoo-javascript
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_first_step.py:0
 #: code:addons/incubacloud/static/src/app/app.xml:0
 #: code:addons/incubacloud/static/src/components/project_detail/project_detail.xml:0
 #: code:addons/incubacloud/static/src/components/project_sidebar/project_sidebar.xml:0
@@ -29298,12 +29350,6 @@ msgstr "queda 1 opcional"
 #: code:addons/incubacloud/static/src/components/first_steps/first_steps.js:0
 msgid "%(left)s optional left"
 msgstr "quedan %(left)s opcionales"
-
-#. module: incubacloud
-#. odoo-javascript
-#: code:addons/incubacloud/static/src/components/first_steps/first_steps.js:0
-msgid "First steps · %(count)s · %(optional)s"
-msgstr "Primeros pasos · %(count)s · %(optional)s"
 
 #. module: incubacloud
 #. odoo-javascript

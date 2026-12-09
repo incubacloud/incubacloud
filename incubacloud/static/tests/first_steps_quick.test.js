@@ -139,7 +139,9 @@ describe("FirstStepsQuick — Create my Odoo", () => {
         await animationFrame();
         expect("button.ic-fs-quick-submit").toHaveAttribute("disabled");
         expect("button.ic-fs-quick-submit").toHaveText("Creating…");
-        expect(calls).toEqual([[CREATE_ODOO_ROUTE, { name: "Acme", odoo_version: "19.0" }]]);
+        expect(calls).toEqual([[CREATE_ODOO_ROUTE, {
+            project_id: false, instance_id: false, name: "Acme", odoo_version: "19.0",
+        }]]);
         answer.resolve({ ok: true, state: stateWith(deployStep({ quick: { phase: "deploying" } })) });
         await animationFrame();
         expect("form.ic-fs-quick").toHaveCount(0);
@@ -208,7 +210,22 @@ describe("FirstStepsQuick — Create my Odoo", () => {
         expect(calls).toEqual([]);
     });
 
-    test("Retry calls the route without parameters and shows what it answers", async () => {
+    test("without a name to ask, the button sends what the card shows", async () => {
+        const calls = answerCalls({
+            [CREATE_ODOO_ROUTE]: () => ({ ok: true, state: stateWith(deployStep({ quick: { phase: "deploying" } })) }),
+        });
+        const deploy = deployStep();
+        deploy.quick = {
+            ...deploy.quick, needs_name: false, project_name: "Acme", versions: [],
+            project_id: 1, instance_id: 2,
+        };
+        await mountCard(stateWith(deploy));
+        await click("button.ic-fs-quick-submit");
+        await animationFrame();
+        expect(calls).toEqual([[CREATE_ODOO_ROUTE, { project_id: 1, instance_id: 2 }]]);
+    });
+
+    test("Retry sends the project and the production it retries and shows what it answers", async () => {
         const calls = answerCalls({
             [CREATE_ODOO_ROUTE]: () => ({
                 ok: true, state: stateWith(deployStep({ quick: { phase: "deploying" }, actions: [] })),
@@ -220,12 +237,13 @@ describe("FirstStepsQuick — Create my Odoo", () => {
             actions: [
                 { code: "see_failure", label: "See what failed", route: "instance_detail",
                   params: { project_id: 1, instance_id: 2 } },
-                { code: "retry_deploy", label: "Retry", call: true },
+                { code: "retry_deploy", label: "Retry", call: true,
+                  params: { project_id: 1, instance_id: 2 } },
             ],
         })));
         await click(".ic-fs-action:contains(Retry)");
         await animationFrame();
-        expect(calls).toEqual([[CREATE_ODOO_ROUTE, {}]]);
+        expect(calls).toEqual([[CREATE_ODOO_ROUTE, { project_id: 1, instance_id: 2 }]]);
         expect(".ic-fs-action:contains(Retry)").toHaveCount(0);
     });
 
