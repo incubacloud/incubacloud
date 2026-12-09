@@ -22,12 +22,15 @@ never writes over a file, and synced to the disk before the archive
 leaves its server. Every other attachment is written by Odoo's own
 writer, as it is (10-dec-2026).
 
-The file of a backup or an export is read, through the ORM, only while
-its job is done (:meth:`IrAttachment._check_access`).
+The file of a backup or an export is refused to ``read``, a copy and
+Mail's zip while its job is not done (:meth:`IrAttachment._check_access`).
+A ``search_read`` filtered on ``res_model`` is checked by Odoo through the
+job's rules alone, and still returns it to whoever reads the job.
 """
 import contextlib
 import errno
 import fcntl
+import logging
 import os
 import re
 import secrets
@@ -40,6 +43,8 @@ from odoo.exceptions import UserError
 from odoo.addons.base.models.ir_attachment import IrAttachment as BaseIrAttachment
 
 from .backup_delivery import JOB_FILE_JOBS, size_text
+
+_logger = logging.getLogger(__name__)
 
 #: The directory of the filestore the parts are written in: on the same
 #: disk as the files they become, so publishing one is a link.
@@ -94,14 +99,22 @@ def _same_file(first, second):
                 return True
 
 
-def _sync(path):
+def _sync(path, directory=False):
     """Write the file or directory at *path* to the disk (``fsync``).
 
+    A filesystem that cannot sync a directory answers ``EINVAL``; then the
+    directory is left as it is, as Odoo leaves every one. A file's
+    ``fsync`` fails on any error.
+
     :param str path: a file, or a directory
+    :param bool directory: whether *path* is a directory
     """
     fd = os.open(path, os.O_RDONLY)
     try:
         os.fsync(fd)
+    except OSError as exc:
+        if not (directory and exc.errno == errno.EINVAL):
+            raise
     finally:
         os.close(fd)
 
@@ -111,19 +124,26 @@ def _remove_unheld(path):
 
     A part is held, with ``flock``, for as long as the fetch that writes
     it lives (``IrAttachment._ic_part``): one this takes without waiting
-    is no one's any more, and is removed while it is held here.
+    is no one's any more, and is removed while it is held here. Opened
+    for writing: on NFS an exclusive ``flock`` needs it. A lock that
+    cannot be taken for any other reason leaves the part as it is, for
+    the sweep after the job ends to try again, rather than failing the
+    hourly cleanup or the job's retry.
 
     :param str path: the part
     :rtype: bool
     """
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        fd = os.open(path, os.O_RDWR | os.O_NOFOLLOW)
     except OSError:
         return False
     try:
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
+            return False
+        except OSError as exc:
+            _logger.warning("Part %s left: its lock cannot be taken (%s)", path, exc)
             return False
         try:
             Path(path).unlink()
@@ -436,8 +456,8 @@ class IrAttachment(models.Model):
                 error=os.strerror(exc.errno),
             )) from None
         _sync(full_path)
-        _sync(str(directory))
-        _sync(str(directory.parent))
+        _sync(str(directory), directory=True)
+        _sync(str(directory.parent), directory=True)
 
     @api.model
     def _ic_ended_jobs(self, job_ids):

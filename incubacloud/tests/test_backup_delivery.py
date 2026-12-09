@@ -15,6 +15,7 @@ import fcntl
 import hashlib
 import io
 import os
+import stat
 import time
 from datetime import timedelta
 from pathlib import Path
@@ -584,10 +585,10 @@ class TestThePanelKeepsItInPieces(_DeliveryCase):
         synced = []
         sync = ir_attachment._sync
 
-        def noted(path):
+        def noted(path, directory=False):
             """Note *path*, and how many commands ran before."""
             synced.append((str(path), len(self.ran)))
-            sync(path)
+            sync(path, directory)
 
         with patch.object(ir_attachment, "_sync", autospec=True, side_effect=noted):
             self._deliver(executor, self._transport(self._DATA))
@@ -597,6 +598,53 @@ class TestThePanelKeepsItInPieces(_DeliveryCase):
         )
         removal = self.ran.index(f"rm -f {executor._tmp_archive()}")
         self.assertTrue(all(ran <= removal for _path, ran in synced))
+
+    def test_a_directory_that_cannot_be_synced_is_left(self):
+        """A filesystem whose directories answer ``EINVAL`` to ``fsync``
+        still keeps the backup; a file that cannot be synced fails it."""
+        fsync = os.fsync
+
+        def no_directories(fd):
+            """``EINVAL`` for a directory, the real ``fsync`` otherwise."""
+            if stat.S_ISDIR(os.fstat(fd).st_mode):
+                raise OSError(errno.EINVAL, "Invalid argument")
+            fsync(fd)
+
+        executor = self._executor()
+        with patch.object(os, "fsync", autospec=True, side_effect=no_directories):
+            self._deliver(executor, self._transport(self._DATA))
+        self.assertEqual(self._attachments(executor.job).raw, self._DATA)
+        with patch.object(
+            os, "fsync", autospec=True,
+            side_effect=OSError(errno.EINVAL, "Invalid argument"),
+        ), self.assertRaises(OSError):
+            ir_attachment._sync(self._left_part(999993, 1))
+
+    def test_a_lock_that_cannot_be_taken_leaves_the_part(self):
+        """On NFS a ``flock`` may fail with ``EBADF``: the part stays,
+        and neither the sweep, the hourly cleanup nor a retry fail."""
+        job = self._executor().job
+        job.state = "failed"
+        left = self._left_part(job.id, 10)
+        flock = fcntl.flock
+
+        def no_try_lock(fd, operation):
+            """``EBADF`` for a lock tried without waiting."""
+            if operation & fcntl.LOCK_NB:
+                raise OSError(errno.EBADF, "Bad file descriptor")
+            return flock(fd, operation)
+
+        attachments = self.env["ir.attachment"]
+        with patch.object(
+            fcntl, "flock", autospec=True, side_effect=no_try_lock,
+        ), patch.object(
+            type(attachments), "_gc_file_store", autospec=True,
+        ):
+            self.assertEqual(attachments._ic_sweep_parts(), 0)
+            self.env["cloud.job"].cron_cleanup_backup_attachments()
+            with attachments._ic_admission():
+                self.assertEqual(attachments._ic_drop_parts(job.id), 0)
+        self.assertTrue(left.exists())
 
     def test_other_attachments_are_written_by_odoo_s_own_writer(self):
         """Without hard links, an attachment of anything else is written
