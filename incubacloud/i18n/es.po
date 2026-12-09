@@ -21658,6 +21658,22 @@ msgstr ""
 
 #. module: incubacloud
 #. odoo-python
+#: code:addons/incubacloud/models/ir_attachment.py:0
+msgid "its filestore's disk makes no hard links (%(error)s)"
+msgstr "el disco de su filestore no admite enlaces físicos (%(error)s)"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/ir_attachment.py:0
+msgid ""
+"The panel cannot keep this file: its filestore's disk makes no hard links "
+"(%(error)s). Nothing was kept."
+msgstr ""
+"El panel no puede guardar este archivo: el disco de su filestore no admite "
+"enlaces físicos (%(error)s). No se ha guardado nada."
+
+#. module: incubacloud
+#. odoo-python
 #: code:addons/incubacloud/models/cloud_instance_move.py:0
 msgid "its domain"
 msgstr "su dominio"

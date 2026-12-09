@@ -29,7 +29,7 @@ from ..mail_layout import wrap_in_mail_layout
 from ..net.outbound import OutboundError, ping, post_json
 from ._concurrency import read_committed_cursor, run_after_commit
 from ._repo_requirements import create_pip_conflict_alert, detect_pip_conflicts
-from .backup_delivery import DOWNLOAD_TTL
+from .backup_delivery import DOWNLOAD_TTL, GC_PENDING_PARAM
 from .encrypted_char import EncryptedChar
 from .abstract_executor import (
     ALREADY_DONE,
@@ -6476,11 +6476,13 @@ class CloudJob(models.Model):
     def _format(self):
         # Build a map of job_id → attachment_id for jobs that have a
         # downloadable file (e.g. export_instance).  Uses a single query
-        # instead of per-job lookups.
+        # instead of per-job lookups. Only a job that is done offers its
+        # file: the file of one that failed after storing it is not read
+        # (``ir.attachment._check_access``), nor offered (10-dec-2026).
         attachments = self.env["ir.attachment"].search(
             [
                 ("res_model", "=", "cloud.job"),
-                ("res_id", "in", self.ids),
+                ("res_id", "in", self.filtered(lambda job: job.state == "done").ids),
             ],
             order="id desc",
         )
@@ -7358,8 +7360,9 @@ class CloudJob(models.Model):
         the disk until the daily autovacuum, long after the backup
         expired (9-dec-2026). It commits this transaction first, as it
         does when the autovacuum runs it, and gives up without waiting
-        when another holds the attachments' table; the next hour tries
-        again.
+        when another holds the attachments' table. Then the parameter
+        :data:`GC_PENDING_PARAM` keeps it owed, and the next hour runs it
+        again though it deleted nothing (10-dec-2026).
         """
         cutoff = fields.Datetime.now() - DOWNLOAD_TTL
 
@@ -7384,8 +7387,9 @@ class CloudJob(models.Model):
             attachments.exists().unlink()
             removed = True
 
-        # Pass B — orphan attachments from one-shot download jobs.
-        orphan = self.env["ir.attachment"].search(
+        # Pass B — orphan attachments from one-shot download jobs. As
+        # the superuser: the file of a job not done is not read otherwise.
+        orphan = self.env["ir.attachment"].sudo().search(
             [
                 ("res_model", "=", "cloud.job"),
                 ("create_date", "<", cutoff),
@@ -7416,8 +7420,13 @@ class CloudJob(models.Model):
         swept = self.env["ir.attachment"].sudo()._ic_sweep_parts()
         if swept:
             _logger.info("Removed %d stale backup part(s)", swept)
-        if removed:
-            self.env["ir.attachment"].sudo()._gc_file_store()
+        params = self.env["ir.config_parameter"].sudo()
+        owed = params.get_param(GC_PENDING_PARAM)
+        if removed or owed:
+            if self.env["ir.attachment"].sudo()._gc_file_store() is False:
+                params.set_param(GC_PENDING_PARAM, "1")
+            elif owed:
+                params.set_param(GC_PENDING_PARAM, False)
 
     # Private: the resolve endpoints and the panel's own code call it once
     # the conflict is gone; through ``call_kw`` it would queue a job past

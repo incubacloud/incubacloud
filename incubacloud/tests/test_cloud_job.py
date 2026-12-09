@@ -1289,6 +1289,21 @@ class TestCronCleanupBackupAttachments(TransactionCase):
         self.env['cloud.job'].cron_cleanup_backup_attachments()
         self.collector.assert_not_called()
 
+    def test_a_collector_that_gave_up_runs_again_the_next_hour(self):
+        """It found the attachments' table busy: the next hours run it
+        though nothing more was deleted, until it ran."""
+        self._row(self._attachment(), self.expired)
+        cleanup = self.env['cloud.job'].cron_cleanup_backup_attachments
+        self.collector.return_value = False
+        cleanup()
+        cleanup()
+        self.assertEqual(self.collector.call_count, 2)
+        self.collector.return_value = None
+        cleanup()
+        self.assertEqual(self.collector.call_count, 3)
+        cleanup()
+        self.assertEqual(self.collector.call_count, 3)
+
     def test_passA_keeps_fresh_rows(self):
         att = self._attachment()
         row = self._row(att, self.fresh)

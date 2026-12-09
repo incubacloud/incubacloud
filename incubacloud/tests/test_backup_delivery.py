@@ -9,6 +9,7 @@ refused before anything moves.
 """
 import asyncio
 import collections
+import contextlib
 import errno
 import fcntl
 import hashlib
@@ -17,10 +18,10 @@ import os
 import time
 from datetime import timedelta
 from pathlib import Path
-from unittest.mock import MagicMock, create_autospec, patch
+from unittest.mock import MagicMock, patch
 
 from odoo import SUPERUSER_ID, api, fields
-from odoo.exceptions import MissingError, UserError
+from odoo.exceptions import AccessError, UserError
 from odoo.modules.registry import Registry
 from odoo.tests import new_test_user, tagged
 from odoo.tests.common import BaseCase, HttpCase, TransactionCase, get_db_name
@@ -153,6 +154,23 @@ class _DeliveryCase(TransactionCase):
         parts = Path(self.env["ir.attachment"]._ic_parts_dir())
         return sorted(p.name for p in parts.glob(f"{job.id}-*"))
 
+    def _left_part(self, job_id, size, content=b""):
+        """A part of *job_id* that a worker that died left: no one holds it.
+
+        :param int job_id: the job in its name
+        :param int size: the size in its name
+        :param bytes content: what it holds
+        :return: its path
+        :rtype: Path
+        """
+        path = Path(
+            self.env["ir.attachment"]._ic_parts_dir(),
+            f"{job_id}-{size}-{os.urandom(4).hex()}",
+        )
+        path.write_bytes(content)
+        self.addCleanup(path.unlink, missing_ok=True)
+        return path
+
 
 class TestTheSetting(_DeliveryCase):
     """Backup downloads: Automatic unless set."""
@@ -206,14 +224,16 @@ class TestAutoResolves(_DeliveryCase):
         """A part of 2 GiB of which 4 bytes are written takes what it
         still needs: 4 bytes are left above the reserve."""
         self.free = PANEL_DISK_RESERVE + 2 * GIB
-        part = self.env["ir.attachment"]._ic_part_path(999999, 2 * GIB, reserve=False)
-        self.addCleanup(os.unlink, part)
-        Path(part).write_bytes(b"PK..")
-        self.assertEqual(
-            self.env["ir.attachment"]._ic_reserved_bytes(), 2 * GIB - 4,
-        )
-        self.assertEqual(resolve_delivery(self.env, 5).modes, ("server",))
-        self.assertEqual(resolve_delivery(self.env, 4).modes[0], "panel")
+        with self.env["ir.attachment"]._ic_part(
+            999999, 2 * GIB, reserve=False,
+        ) as (_part, fp):
+            fp.write(b"PK..")
+            fp.flush()
+            self.assertEqual(
+                self.env["ir.attachment"]._ic_reserved_bytes(), 2 * GIB - 4,
+            )
+            self.assertEqual(resolve_delivery(self.env, 5).modes, ("server",))
+            self.assertEqual(resolve_delivery(self.env, 4).modes[0], "panel")
 
     def test_files_kept_off_its_disk_go_to_the_server(self):
         """In the database, or in any store but the filestore."""
@@ -247,6 +267,26 @@ class TestAutoResolves(_DeliveryCase):
         self.free = PANEL_DISK_RESERVE
         why = room_refusal(self.env, 3 * 1024 ** 2)
         self.assertIn("the archive needs 3.0 MiB with 5.0 GiB kept free", why)
+
+    def test_a_refusal_says_an_archive_of_kib_in_kib(self):
+        """Nor one of a few KiB as 0.0 MiB."""
+        self.free = PANEL_DISK_RESERVE
+        why = room_refusal(self.env, 3 * 1024)
+        self.assertIn("the archive needs 3.0 KiB with 5.0 GiB kept free", why)
+
+    def test_a_disk_without_hard_links_keeps_no_backup(self):
+        """A FUSE without ``link``, or a disk that refuses one: the panel
+        is refused before anything is fetched, saying why."""
+        for code in (errno.ENOSYS, errno.EPERM, errno.EXDEV, errno.EOPNOTSUPP):
+            with self.subTest(errno=errno.errorcode[code]), patch.object(
+                os, "link", autospec=True, side_effect=OSError(code, os.strerror(code)),
+            ):
+                plan = resolve_delivery(self.env, 10)
+                self.assertEqual(plan.modes, ("server",))
+                self.assertIn("makes no hard links", plan.refused["panel"])
+        parts = Path(self.env["ir.attachment"]._ic_parts_dir())
+        self.assertEqual(list(parts.glob(".link-probe-*")), [])
+        self.assertIsNone(backup_delivery.attachment_refusal(self.env, 10))
 
     def test_set_by_hand(self):
         self.settings.backup_download_delivery = "panel"
@@ -331,27 +371,34 @@ class TestThePanelKeepsItInPieces(_DeliveryCase):
         self.assertEqual(self._parts(executor.job), [])
         self.assertFalse(any(c.startswith("rm -f") for c in self.ran))
 
-    def _full_disk_file(self, where):
-        """A part's file that fails with ``ENOSPC`` on a write or its close.
+    def _full_disk_part(self, where):
+        """Patch the parts so that their file fails with ``ENOSPC`` on *where*.
 
-        :param str where: ``write`` or ``close``
-        :rtype: MagicMock
+        The part is the real one, created and held as always; only its
+        file's *where* fails.
+
+        :param str where: ``write`` or ``flush``
+        :return: the patch
         """
-        part = MagicMock(spec=io.BufferedRandom)
-        part.__enter__.return_value = part
-        # A ``with`` whose exit answers true would swallow the fault.
-        part.__exit__.return_value = False
-        fault = OSError(errno.ENOSPC, "No space left on device")
-        if where == "write":
-            part.write.side_effect = fault
-        else:
-            part.__exit__.side_effect = fault
-        return part
+        model = type(self.env["ir.attachment"])
+        create = model._ic_part
 
-    def test_a_full_disk_on_write_close_or_link_leaves_nothing(self):
+        @contextlib.contextmanager
+        def failing(attachments, job_id, size, reserve=True):
+            """The real part, its file failing on *where*."""
+            with create(attachments, job_id, size, reserve) as (path, fp):
+                part = MagicMock(spec=io.BufferedWriter, wraps=fp)
+                getattr(part, where).side_effect = OSError(
+                    errno.ENOSPC, "No space left on device",
+                )
+                yield path, part
+
+        return patch.object(model, "_ic_part", autospec=True, side_effect=failing)
+
+    def test_a_full_disk_on_write_flush_or_link_leaves_nothing(self):
         """Wherever the disk fills, no attachment, no part, the archive
         still on the server."""
-        for where in ("write", "close", "link"):
+        for where in ("write", "flush", "link"):
             with self.subTest(where=where):
                 self.ran.clear()
                 executor = self._executor()
@@ -362,12 +409,7 @@ class TestThePanelKeepsItInPieces(_DeliveryCase):
                         side_effect=OSError(errno.ENOSPC, "No space left on device"),
                     )
                 else:
-                    fault = patch.object(
-                        backup_delivery, "open", create=True,
-                        new=create_autospec(
-                            open, return_value=self._full_disk_file(where),
-                        ),
-                    )
+                    fault = self._full_disk_part(where)
                 with fault, self.assertRaises(OSError) as raised:
                     self._deliver(executor, transport)
                 self.assertEqual(raised.exception.errno, errno.ENOSPC)
@@ -376,18 +418,53 @@ class TestThePanelKeepsItInPieces(_DeliveryCase):
                 self.assertFalse(any(c.startswith("rm -f") for c in self.ran))
 
     def test_no_room_for_the_part_s_blocks_moves_nothing(self):
-        """The part takes its blocks when it is admitted: a disk that
-        cannot give them refuses before a byte is read."""
+        """The part takes its blocks when it is admitted: a disk, or a
+        quota, that cannot give them refuses before a byte is read."""
+        for code in (errno.ENOSPC, errno.EDQUOT):
+            with self.subTest(errno=errno.errorcode[code]):
+                executor = self._executor()
+                transport = self._transport(self._DATA)
+                with patch.object(
+                    os, "posix_fallocate", autospec=True,
+                    side_effect=OSError(code, os.strerror(code)),
+                ), self.assertRaisesRegex(RuntimeError, "could not be delivered"):
+                    self._deliver(executor, transport)
+                transport.read_chunks.assert_not_called()
+                self.assertFalse(self._attachments(executor.job))
+                self.assertEqual(self._parts(executor.job), [])
+
+    def test_a_disk_error_taking_the_blocks_fails_and_leaves_nothing(self):
+        """``EIO`` is not a filesystem without the call: the fetch fails,
+        and no part is left."""
         executor = self._executor()
         transport = self._transport(self._DATA)
         with patch.object(
             os, "posix_fallocate", autospec=True,
-            side_effect=OSError(errno.ENOSPC, "No space left on device"),
-        ), self.assertRaisesRegex(RuntimeError, "could not be delivered"):
+            side_effect=OSError(errno.EIO, "Input/output error"),
+        ), self.assertRaises(OSError) as raised:
             self._deliver(executor, transport)
+        self.assertEqual(raised.exception.errno, errno.EIO)
         transport.read_chunks.assert_not_called()
         self.assertFalse(self._attachments(executor.job))
         self.assertEqual(self._parts(executor.job), [])
+
+    def test_a_filesystem_that_cannot_take_blocks_ahead_still_keeps_it(self):
+        """Without the call, or a filesystem that does not offer it, the
+        part is written without its blocks taken."""
+        for code in (errno.EOPNOTSUPP, errno.ENOSYS, None):
+            with self.subTest(errno=code and errno.errorcode[code]):
+                executor = self._executor()
+                if code is None:
+                    # As on a system whose ``os`` has no such function.
+                    fault = patch.object(os, "posix_fallocate", None)
+                else:
+                    fault = patch.object(
+                        os, "posix_fallocate", autospec=True,
+                        side_effect=OSError(code, os.strerror(code)),
+                    )
+                with fault:
+                    self._deliver(executor, self._transport(self._DATA))
+                self.assertEqual(self._attachments(executor.job).raw, self._DATA)
 
     def test_the_room_is_measured_under_the_admission_lock(self):
         """Two downloads are admitted one after the other: when the fetch
@@ -416,11 +493,30 @@ class TestThePanelKeepsItInPieces(_DeliveryCase):
 
     def test_a_part_an_attempt_before_left_is_removed(self):
         executor = self._executor()
-        left = self.env["ir.attachment"]._ic_part_path(executor.job.id, 10 ** 6)
-        self.addCleanup(Path(left).unlink, missing_ok=True)
+        left = self._left_part(executor.job.id, 10 ** 6)
         self._deliver(executor, self._transport(self._DATA))
-        self.assertFalse(Path(left).exists())
+        self.assertFalse(left.exists())
         self.assertEqual(self._parts(executor.job), [])
+
+    def test_a_part_of_its_own_does_not_refuse_the_first_measure(self):
+        """A part this job left, claiming 1 GiB more than the disk has,
+        is removed before the room is first measured: the panel keeps it."""
+        executor = self._executor()
+        self.free = PANEL_DISK_RESERVE + GIB
+        left = self._left_part(executor.job.id, 2 * GIB)
+        self._deliver(executor, self._transport(self._DATA))
+        self.assertFalse(left.exists())
+        self.assertEqual(self._attachments(executor.job).raw, self._DATA)
+
+    def test_a_part_still_held_is_not_removed_by_a_retry(self):
+        """An attempt that overlaps another of the same job leaves the
+        part the other is writing."""
+        attachments = self.env["ir.attachment"]
+        with attachments._ic_part(999995, 10) as (path, _fp):
+            with attachments._ic_admission():
+                self.assertEqual(attachments._ic_drop_parts(999995), 0)
+            self.assertTrue(Path(path).exists())
+        self.assertFalse(Path(path).exists())
 
     def _existing(self, content):
         """Put *content* where the archive's file goes; return its path."""
@@ -460,57 +556,101 @@ class TestThePanelKeepsItInPieces(_DeliveryCase):
         self.assertEqual(full.read_bytes(), other)
         self.assertFalse(self._attachments(executor.job))
 
-    def test_the_core_s_writer_never_writes_over_a_file(self):
-        """A file published between Odoo's check and its write is compared,
-        not emptied and written again (``_file_write``)."""
-        data = os.urandom(64)
-        sha = hashlib.sha1(data).hexdigest()  # noqa: S324
+    def test_a_disk_without_hard_links_writes_nothing_under_the_name(self):
+        """Should the link fail once the archive is fetched, nothing is
+        written under its file's name: the delivery fails saying why."""
+        executor = self._executor()
+        sha = hashlib.sha1(self._DATA).hexdigest()  # noqa: S324
         full = Path(self.env["ir.attachment"]._full_path(f"{sha[:2]}/{sha}"))
-        full.parent.mkdir(parents=True, exist_ok=True)
-        full.write_bytes(data)
-        self.addCleanup(full.unlink, missing_ok=True)
-        past = time.time() - 3600
-        os.utime(full, (past, past))
-        before = full.stat().st_mtime_ns
-        exists, path_exists = os.path.exists, Path.exists
-
-        def not_there_yet(path):
-            """The destination is not there when Odoo looks."""
-            return False if str(path) == str(full) else exists(path)
-
-        def path_not_there_yet(path, *args, **kwargs):
-            """The same, asked through ``pathlib``."""
-            if str(path) == str(full):
-                return False
-            return path_exists(path, *args, **kwargs)
-
         with patch.object(
-            os.path, "exists", autospec=True, side_effect=not_there_yet,
+            type(self.env["ir.attachment"]), "_ic_links_refusal", autospec=True,
+            return_value=None,
         ), patch.object(
-            Path, "exists", autospec=True, side_effect=path_not_there_yet,
+            os, "link", autospec=True,
+            side_effect=OSError(errno.ENOSYS, "Function not implemented"),
+        ), self.assertRaisesRegex(UserError, "makes no hard links"):
+            self._deliver(executor, self._transport(self._DATA))
+        self.assertFalse(full.exists())
+        self.assertFalse(self._attachments(executor.job))
+        self.assertEqual(self._parts(executor.job), [])
+        self.assertFalse(any(c.startswith("rm -f") for c in self.ran))
+
+    def test_the_file_is_on_the_disk_before_the_archive_leaves(self):
+        """The file and its directory are synced before the archive is
+        removed from its server."""
+        executor = self._executor()
+        sha = hashlib.sha1(self._DATA).hexdigest()  # noqa: S324
+        full = self.env["ir.attachment"]._full_path(f"{sha[:2]}/{sha}")
+        synced = []
+        sync = ir_attachment._sync
+
+        def noted(path):
+            """Note *path*, and how many commands ran before."""
+            synced.append((str(path), len(self.ran)))
+            sync(path)
+
+        with patch.object(ir_attachment, "_sync", autospec=True, side_effect=noted):
+            self._deliver(executor, self._transport(self._DATA))
+        self.assertEqual(
+            [path for path, _ran in synced],
+            [full, os.path.dirname(full), os.path.dirname(os.path.dirname(full))],
+        )
+        removal = self.ran.index(f"rm -f {executor._tmp_archive()}")
+        self.assertTrue(all(ran <= removal for _path, ran in synced))
+
+    def test_other_attachments_are_written_by_odoo_s_own_writer(self):
+        """Without hard links, an attachment of anything else is written
+        as Odoo writes it: only a backup's part is published by a link."""
+        self.assertNotIn("_file_write", vars(ir_attachment.IrAttachment))
+        data = os.urandom(64)
+        with patch.object(
+            os, "link", autospec=True,
+            side_effect=OSError(errno.ENOSYS, "Function not implemented"),
         ):
             attachment = self.env["ir.attachment"].create(
-                {"name": "same-bytes.bin", "raw": data},
+                {"name": "no-links.bin", "raw": data},
             )
-        self.assertEqual(full.stat().st_mtime_ns, before)
         self.assertEqual(attachment.raw, data)
-        parts = Path(self.env["ir.attachment"]._ic_parts_dir())
-        self.assertEqual(list(parts.glob("0-64-*")), [])
 
     def test_the_sweep_takes_an_old_part_and_leaves_a_new_one(self):
-        attachments = self.env["ir.attachment"]
-        old = attachments._ic_part_path(999998, 10)
-        new = attachments._ic_part_path(999997, 10)
-        self.addCleanup(lambda: [Path(p).unlink(missing_ok=True) for p in (old, new)])
+        """Of a job still running, only the part unwritten for hours."""
+        executor = self._executor()
+        executor.job.state = "started"
+        old = self._left_part(executor.job.id, 10)
+        new = self._left_part(executor.job.id, 10)
         past = time.time() - PART_STALE_S - 60
         os.utime(old, (past, past))
-        self.assertGreaterEqual(attachments._ic_sweep_parts(), 1)
-        self.assertFalse(Path(old).exists())
-        self.assertTrue(Path(new).exists())
+        self.assertGreaterEqual(self.env["ir.attachment"]._ic_sweep_parts(), 1)
+        self.assertFalse(old.exists())
+        self.assertTrue(new.exists())
+
+    def test_the_sweep_takes_the_part_of_an_ended_job_at_once(self):
+        """Its job done, failed, cancelled or deleted: a fresh part is
+        what a worker that died left."""
+        for state in ("done", "failed", "cancelled", "deleted"):
+            with self.subTest(state=state):
+                job = self._executor().job
+                left = self._left_part(job.id, 10)
+                if state == "deleted":
+                    job.unlink()
+                else:
+                    job.state = state
+                self.env["ir.attachment"]._ic_sweep_parts()
+                self.assertFalse(left.exists())
+
+    def test_the_sweep_leaves_a_part_someone_holds(self):
+        """Even of an ended job, even unwritten for hours."""
+        attachments = self.env["ir.attachment"]
+        job = self._executor().job
+        job.state = "failed"
+        with attachments._ic_part(job.id, 10) as (path, _fp):
+            past = time.time() - PART_STALE_S - 60
+            os.utime(path, (past, past))
+            attachments._ic_sweep_parts()
+            self.assertTrue(Path(path).exists())
 
     def test_the_hourly_cleanup_sweeps_the_parts(self):
-        old = self.env["ir.attachment"]._ic_part_path(999996, 10)
-        self.addCleanup(Path(old).unlink, missing_ok=True)
+        old = self._left_part(999996, 10)
         past = time.time() - PART_STALE_S - 60
         os.utime(old, (past, past))
         with patch.object(
@@ -640,10 +780,9 @@ class TestAFreshAttemptOnlyForAFetch(_DeliveryCase):
             self.assertEqual(set(self._needs().values()), {False})
 
 
-class TestTheOneCheck(CloudSecurityBase):
-    """``authorized_backup_file``: every refusal is a 404, an expired file
-    the instance's server serves a 410, and nothing is read as the
-    superuser (part B §5)."""
+class _JobFileCase(CloudSecurityBase):
+    """A developer and a stakeholder of a project, a finished download of
+    one of its instances, its file and the file its server serves."""
 
     def setUp(self):
         """A developer, a stakeholder, a finished download and its file."""
@@ -679,6 +818,12 @@ class TestTheOneCheck(CloudSecurityBase):
             ).id,
             "state": state,
         })
+
+
+class TestTheOneCheck(_JobFileCase):
+    """``authorized_backup_file``: every refusal is a 404, an expired file
+    the instance's server serves a 410, and nothing is read as the
+    superuser (part B §5)."""
 
     def _as(self, user, **kwargs):
         """Run the check as *user*; return the attachment or the status."""
@@ -755,6 +900,88 @@ class TestTheOneCheck(CloudSecurityBase):
         self.assertEqual(self._as(self.dev, attachment_id=self.binary.id), self.binary)
 
 
+class TestAJobFileIsReadOnlyWhenItsJobIsDone(_JobFileCase):
+    """``ir.attachment._check_access``: the file of a backup or an export
+    is not read through the ORM while its job is not done, by RPC, by
+    Mail's zip of attachments, nor by a copy; the lists offer it only
+    then (10-dec-2026)."""
+
+    def _failed(self):
+        """Fail the job; return the developer's view of its file."""
+        self.job.state = "failed"
+        return self.binary.with_user(self.dev)
+
+    def test_a_done_job_s_file_is_read(self):
+        self.assertEqual(self.binary.with_user(self.dev).raw, b"PK")
+
+    def test_rpc_does_not_read_a_failed_job_s_file(self):
+        mine = self._failed()
+        with self.assertRaises(AccessError):
+            mine.read(["name", "datas"])
+        self.assertEqual(self.binary.sudo().raw, b"PK")
+
+    def test_mail_s_zip_does_not_stream_it(self):
+        """What ``/mail/attachment/zip`` runs for each file, as the user
+        who asks (``mail.controllers.attachment._make_zip``)."""
+        mine = self._failed()
+        with self.assertRaises(AccessError):
+            self.env["ir.binary"].with_user(self.dev)._get_stream_from(mine, "raw")
+
+    def test_a_copy_does_not_take_its_bytes(self):
+        mine = self._failed()
+        with self.assertRaises(AccessError):
+            mine.copy({"res_model": False, "res_id": False})
+
+    def test_a_job_that_hands_out_no_file_keeps_odoo_s_rules(self):
+        other = self._job(self.job.host_id, self.job.instance_id, "rebuild_instance")
+        other.state = "failed"
+        log = self.env["ir.attachment"].create({
+            "name": "rebuild.log", "raw": b"LOG",
+            "res_model": "cloud.job", "res_id": other.id,
+        })
+        self.assertEqual(log.with_user(self.dev).raw, b"LOG")
+
+    def test_the_jobs_list_offers_it_only_once_done(self):
+        """Without failing on the file it may not read."""
+        # The list offers the job's newest file: the panel's own here.
+        self.served.unlink()
+        job = self.job.with_user(self.dev)
+        url = f"/web/content/{self.binary.id}?download=true"
+        self.assertEqual(job._format()[0]["download_url"], url)
+        for state in ("failed", "started"):
+            self.job.state = state
+            self.assertIsNone(job._format()[0]["download_url"], state)
+
+    def test_the_backups_list_offers_it_only_once_done(self):
+        row = self.env["cloud.instance.backup"].create({
+            "instance_id": self.job.instance_id.id, "kind": "archive",
+            "backup_type": "Full", "backup_time": fields.Datetime.now(),
+            "attachment_id": self.binary.id,
+        })
+        self.assertEqual(row._offered_attachment(), self.binary)
+        self.job.state = "failed"
+        self.assertFalse(row._offered_attachment())
+
+    def test_the_job_stores_its_file_while_it_runs(self):
+        """The job, as its creator, stores the file before it is done;
+        its file is read once it is."""
+        self.job.state = "started"
+        attachments = self.env["ir.attachment"].with_user(self.dev)
+        data = os.urandom(16)
+        sha = hashlib.sha1(data).hexdigest()  # noqa: S324
+        with attachments._ic_part(self.job.id, len(data)) as (part, fp):
+            fp.write(data)
+            fp.flush()
+            stored = attachments._ic_create_from_file(part, sha, len(data), {
+                "name": "running.zip", "res_model": "cloud.job",
+                "res_id": self.job.id,
+            })
+        with self.assertRaises(AccessError):
+            stored.read(["datas"])
+        self.job.state = "done"
+        self.assertEqual(stored.raw, data)
+
+
 class TestTheCollectorWaitsForThePublish(BaseCase):
     """The filestore's garbage collector against a file published from a
     part, with two real connections (part B §3): while the transaction
@@ -776,13 +1003,13 @@ class TestTheCollectorWaitsForThePublish(BaseCase):
         """Publish a part of fresh bytes in *env*; return the attachment."""
         data = os.urandom(32)
         attachments = env["ir.attachment"]
-        part = attachments._ic_part_path(0, len(data))
-        self.addCleanup(Path(part).unlink, missing_ok=True)
-        Path(part).write_bytes(data)
         sha = hashlib.sha1(data).hexdigest()  # noqa: S324
-        return attachments._ic_create_from_file(
-            part, sha, len(data), {"name": "collector-probe.zip"},
-        )
+        with attachments._ic_part(0, len(data)) as (part, fp):
+            fp.write(data)
+            fp.flush()
+            return attachments._ic_create_from_file(
+                part, sha, len(data), {"name": "collector-probe.zip"},
+            )
 
     def test_the_collector_waits_then_collects(self):
         publisher, collector = self._env(), self._env()
@@ -874,7 +1101,8 @@ class TestAJobFileByItsAddress(HttpCase):
         self.assertEqual(
             self.env["ir.binary"]._find_record(res_id=self.file.id), self.file,
         )
-        with self.assertRaises(MissingError):
+        # Odoo's own check refuses it first (``ir.attachment._check_access``).
+        with self.assertRaises(AccessError):
             self.env["ir.binary"].with_user(self.dev)._find_record(res_id=self.file.id)
 
     def test_another_job_s_file_is_served_as_before(self):

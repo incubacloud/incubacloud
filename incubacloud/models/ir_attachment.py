@@ -16,9 +16,14 @@ it, so a transaction rolled back leaves nothing behind. The write of
 does: the core's own ``write`` drops those fields. That is not public
 API: a port to another series checks its ``ir_attachment.py`` again.
 
-A file is published only where none is (``os.link``), never written over:
-the core's own writer (``_file_write``) is overridden to do the same, so
-neither can truncate a file the other published (9-dec-2026).
+Only the files of backups and exports are published this way
+(:meth:`IrAttachment._ic_create_from_file`): with ``os.link``, which
+never writes over a file, and synced to the disk before the archive
+leaves its server. Every other attachment is written by Odoo's own
+writer, as it is (10-dec-2026).
+
+The file of a backup or an export is read, through the ORM, only while
+its job is done (:meth:`IrAttachment._check_access`).
 """
 import contextlib
 import errno
@@ -34,15 +39,16 @@ from odoo.exceptions import UserError
 
 from odoo.addons.base.models.ir_attachment import IrAttachment as BaseIrAttachment
 
-from .backup_delivery import size_text
+from .backup_delivery import JOB_FILE_JOBS, size_text
 
 #: The directory of the filestore the parts are written in: on the same
 #: disk as the files they become, so publishing one is a link.
 PARTS_DIR = "incubacloud-parts"
 
 #: How long a part may go unwritten before the hourly cleanup removes it,
-#: in seconds. A part being written grows every few seconds, and no job
-#: lasts this long; one older was left by a worker that died.
+#: in seconds, when its job has not ended. A part being written grows
+#: every few seconds, and no job lasts this long; one older was left by a
+#: worker that died.
 PART_STALE_S = 6 * 3600
 
 #: A part's name: the job, the size it will have, and a random tail, so
@@ -56,9 +62,15 @@ _ADMISSION_LOCK = ".admission.lock"
 #: How many bytes the comparison of two files reads at a time.
 _COMPARE_BLOCK = 1024 * 1024
 
-#: What ``os.link`` raises where the filesystem has no hard links: the
-#: core's writer is then used as it is (``_file_write``).
-_NO_LINK = frozenset({errno.EPERM, errno.EXDEV, errno.EOPNOTSUPP, errno.ENOTSUP})
+#: What ``os.link`` raises where the filesystem has no hard links. The
+#: panel then keeps no backup (``backup_delivery.attachment_refusal``).
+_NO_LINK = frozenset({
+    errno.EPERM, errno.EXDEV, errno.EOPNOTSUPP, errno.ENOTSUP, errno.ENOSYS,
+})
+
+#: What ``posix_fallocate`` raises where the filesystem cannot take a
+#: file's blocks ahead: the part is then written without them.
+_NO_FALLOCATE = frozenset({errno.EOPNOTSUPP, errno.ENOTSUP, errno.ENOSYS})
 
 
 def _same_file(first, second):
@@ -82,10 +94,98 @@ def _same_file(first, second):
                 return True
 
 
+def _sync(path):
+    """Write the file or directory at *path* to the disk (``fsync``).
+
+    :param str path: a file, or a directory
+    """
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def _remove_unheld(path):
+    """Remove the part at *path* when no one holds it; return whether it went.
+
+    A part is held, with ``flock``, for as long as the fetch that writes
+    it lives (``IrAttachment._ic_part``): one this takes without waiting
+    is no one's any more, and is removed while it is held here.
+
+    :param str path: the part
+    :rtype: bool
+    """
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    except OSError:
+        return False
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return False
+        try:
+            Path(path).unlink()
+        except FileNotFoundError:
+            return False
+        return True
+    finally:
+        os.close(fd)
+
+
 class IrAttachment(models.Model):
     """Attachments stored from a file of the filestore's disk."""
 
     _inherit = "ir.attachment"
+
+    def _check_access(self, operation):
+        """Refuse, besides Odoo's rules, to read the file of a job not done.
+
+        The file of a backup or an export (a ``cloud.job`` of
+        :data:`JOB_FILE_JOBS`) is handed out only while its job is done:
+        read by RPC, zipped by Mail (``/mail/attachment/zip``) or copied
+        into another attachment, the file of a job that failed after
+        storing it is refused as the panel's own addresses refuse it
+        (``ir_binary.py``). The superuser is not checked.
+
+        :param str operation: ``read``, ``write``, ``create`` or ``unlink``
+        :return: as Odoo's: ``None``, or the forbidden attachments and a
+            function that makes their error
+        """
+        result = super()._check_access(operation)
+        if operation != "read" or self.env.su or not self:
+            return result
+        forbidden = self._ic_unfinished_job_files()
+        if not forbidden:
+            return result
+        if result:
+            return result[0] | forbidden, result[1]
+
+        def error():
+            """The error for the files of jobs not done."""
+            return self.env["ir.rule"]._make_access_error("read", forbidden)
+
+        return forbidden, error
+
+    def _ic_unfinished_job_files(self):
+        """Return those of these attachments whose job, of a file, is not done.
+
+        The jobs of :data:`JOB_FILE_JOBS` only; read as the superuser.
+
+        :rtype: ir.attachment recordset
+        """
+        files = self.sudo().filtered(
+            lambda att: att.id and att.res_model == "cloud.job" and att.res_id,
+        )
+        if not files:
+            return self.browse()
+        jobs = self.env["cloud.job"].sudo().browse(set(files.mapped("res_id")))
+        unfinished = {
+            job.id for job in jobs.exists()
+            if job.job_type_id.code in JOB_FILE_JOBS and job.state != "done"
+        }
+        return self.browse([att.id for att in files if att.res_id in unfinished])
 
     @api.model
     def _ic_parts_dir(self):
@@ -106,7 +206,9 @@ class IrAttachment(models.Model):
         workers of every process of this filestore share: two downloads
         that measure the room at the same instant are admitted one after
         the other, each seeing the part of the one before
-        (``backup_delivery.BackupDeliveryMixin._fetched_part``).
+        (``backup_delivery.BackupDeliveryMixin._fetched_part``). The
+        removals of parts left behind hold it too, so a part is never
+        taken between its creation and its own lock.
 
         :return: a context manager
         """
@@ -119,46 +221,62 @@ class IrAttachment(models.Model):
                 fcntl.flock(lock, fcntl.LOCK_UN)
 
     @api.model
-    def _ic_part_path(self, job_id, size, reserve=True):
-        """Create a part for an archive of *size* bytes; return its path.
+    @contextlib.contextmanager
+    def _ic_part(self, job_id, size, reserve=True):
+        """Create a part for an archive of *size* bytes, held while the block runs.
 
         Its name says how large it will be: from the moment it exists, the
         other downloads count the room it still needs
-        (:meth:`_ic_reserved_bytes`). With *reserve*, its blocks are
-        taken on the disk at once (``posix_fallocate``), so no other
-        writer of the disk can take them; where the filesystem cannot,
-        the part starts empty and its name keeps the count.
+        (:meth:`_ic_reserved_bytes`). It is opened once, to be created,
+        and held with ``flock`` by that file until the block ends, when
+        it is removed and closed: a retry or the hourly sweep removes
+        only a part no one holds. With *reserve*, its blocks are taken on
+        the disk at once (``posix_fallocate``), so no other writer of the
+        disk can take them; where the filesystem cannot, the part starts
+        empty and its name keeps the count.
 
         :param int job_id: the job that fetches the archive
         :param int size: the archive's size
         :param bool reserve: whether to take its blocks now
-        :rtype: str
-        :raise OSError: ``ENOSPC`` when the disk has no room for it; no
-            part is left
+        :return: a context manager yielding the part's path and its file,
+            open for writing from its start
+        :raise OSError: ``ENOSPC`` or ``EDQUOT`` when the disk has no room
+            for it, or what else the disk answers; no part is left
         """
         path = os.path.join(
             self._ic_parts_dir(),
             f"{int(job_id)}-{int(size)}-{secrets.token_hex(4)}",
         )
-        with open(path, "xb") as fp:
-            if not (reserve and size):
-                return path
-            try:
-                os.posix_fallocate(fp.fileno(), 0, int(size))
-            except OSError as exc:
-                if exc.errno != errno.ENOSPC:
-                    return path
+        fp = open(path, "xb")  # noqa: SIM115 — closed below, or when the block ends
+        try:
+            fcntl.flock(fp, fcntl.LOCK_EX)
+            allocate = getattr(os, "posix_fallocate", None)
+            if reserve and size and allocate is not None:
+                try:
+                    allocate(fp.fileno(), 0, int(size))
+                except OSError as exc:
+                    if exc.errno not in _NO_FALLOCATE:
+                        raise
+        except BaseException:
+            Path(path).unlink(missing_ok=True)
+            fp.close()
+            raise
+        try:
+            yield path, fp
+        finally:
+            Path(path).unlink(missing_ok=True)
+            # Its bytes are no one's: a disk full now loses nothing.
+            with contextlib.suppress(OSError):
                 fp.close()
-                Path(path).unlink(missing_ok=True)
-                raise
-        return path
 
     @api.model
     def _ic_drop_parts(self, job_id):
         """Remove the parts of job *job_id* that an attempt before left.
 
-        Called when the job starts a fetch: the parts of an attempt whose
-        worker died would otherwise hold room until the sweep.
+        Called, under the lock of the admissions, when the job starts a
+        fetch: the parts of an attempt whose worker died would otherwise
+        hold room until the sweep. One still held, by an attempt that
+        overlaps this one, is left.
 
         :param int job_id: the job
         :return: how many were removed
@@ -168,10 +286,7 @@ class IrAttachment(models.Model):
         with os.scandir(self._ic_parts_dir()) as entries:
             for entry in entries:
                 match = _PART_NAME.fullmatch(entry.name)
-                if not match or int(match[1]) != int(job_id):
-                    continue
-                with contextlib.suppress(FileNotFoundError):
-                    Path(entry.path).unlink()
+                if match and int(match[1]) == int(job_id) and _remove_unheld(entry.path):
                     removed += 1
         return removed
 
@@ -218,24 +333,55 @@ class IrAttachment(models.Model):
         return total
 
     @api.model
+    def _ic_links_refusal(self):
+        """Return why the filestore cannot publish a part, or None.
+
+        A part becomes its file with a hard link (:meth:`_ic_publish`),
+        and nothing is ever written under a file's final name: where the
+        filesystem makes none (a FUSE without ``link``, some network
+        disks), the panel keeps no backup. Tried on a probe, from
+        :data:`PARTS_DIR` to the filestore, before anything is fetched.
+        Another failure of the probe is left to the fetch, which meets it
+        again.
+
+        :rtype: str | None
+        """
+        tail = secrets.token_hex(4)
+        probe = os.path.join(self._ic_parts_dir(), f".link-probe-{tail}")
+        target = os.path.join(self._filestore(), f".incubacloud-link-probe-{tail}")
+        try:
+            Path(probe).touch(exist_ok=False)
+            os.link(probe, target)
+        except OSError as exc:
+            if exc.errno in _NO_LINK:
+                return self.env._(
+                    "its filestore's disk makes no hard links (%(error)s)",
+                    error=os.strerror(exc.errno),
+                )
+            return None
+        finally:
+            Path(target).unlink(missing_ok=True)
+            Path(probe).unlink(missing_ok=True)
+        return None
+
+    @api.model
     def _ic_create_from_file(self, path, checksum, size, vals):
         """Create an attachment whose file is the finished part at *path*.
 
         In the core's order: the row without content, then its
         ``store_fname``, ``checksum`` and ``file_size`` written and
         flushed, then the file marked for the garbage collector and
-        published with ``os.link``, which never writes over a file. When
-        the file is there already, the two are compared block by block:
-        the same content is used as it is; another fails as the core
-        fails on a SHA-1 collision.
+        published (:meth:`_ic_publish`), which never writes over a file
+        and syncs it to the disk before the caller commits.
 
-        :param str path: the part, in :data:`PARTS_DIR`
+        :param str path: the part, in :data:`PARTS_DIR`, its bytes flushed
         :param str checksum: its SHA-1, in hexadecimal
         :param int size: its size in bytes, under 2 GiB
         :param dict vals: the attachment's other values (``name``,
             ``mimetype``, ``res_model``, ``res_id``), without content
         :return: the attachment
-        :raise UserError: when another file has the same SHA-1
+        :raise UserError: when another file has the same SHA-1, or the
+            filesystem makes no hard links
         """
         attachment = self.create({**vals, "type": "binary"})
         fname = f"{checksum[:2]}/{checksum}"
@@ -254,19 +400,26 @@ class IrAttachment(models.Model):
 
     @api.model
     def _ic_publish(self, path, full_path):
-        """Make the file at *path* the filestore's file *full_path*.
+        """Make the file at *path* the filestore's file *full_path*, on the disk.
 
-        With ``os.link``, which never writes over a file: a file that is
-        there already is compared to *path* to its last byte, and used
-        when it holds the same bytes. The caller has marked *full_path*
-        for the garbage collector.
+        With ``os.link``, which never writes over a file: one there
+        already, however it came there, is compared to *path* to its last
+        byte, and used when it holds the same bytes. Either way the file
+        and its directory are synced to the disk (``fsync``) before this
+        returns: the archive on the server is removed once the caller
+        commits, and a crash of the host then must not lose its only
+        copy. Where the filesystem makes no hard links, nothing is
+        written under *full_path*: the delivery fails, saying so. The
+        caller has marked *full_path* for the garbage collector.
 
         :param str path: the finished file, on the filestore's disk
         :param str full_path: where the filestore keeps it
-        :raise UserError: when another file has the same SHA-1
-        :raise OSError: when the link cannot be made
+        :raise UserError: when another file has the same SHA-1, or the
+            filesystem makes no hard links
+        :raise OSError: when the link cannot be made for another reason
         """
-        Path(full_path).parent.mkdir(parents=True, exist_ok=True)
+        directory = Path(full_path).parent
+        directory.mkdir(parents=True, exist_ok=True)
         try:
             os.link(path, full_path)
         except FileExistsError:
@@ -274,66 +427,61 @@ class IrAttachment(models.Model):
                 raise UserError(
                     self.env._("The attachment collides with an existing file.")
                 ) from None
-
-    @api.model
-    def _file_write(self, bin_value, checksum):
-        """Write *bin_value* into the filestore as the core does, never over a file.
-
-        The core checks that the file is not there, then opens it with
-        ``wb``. A file published between the two (:meth:`_ic_publish`, or
-        another worker's write of the same bytes) would be emptied and
-        written again, and a write cut then would leave a committed
-        attachment truncated. Here the bytes go to a part of the
-        filestore's disk and the part is published with a link: a file is
-        never there half written, and one that is there is compared, not
-        written over. Elsewhere than in the filestore, or where the
-        filesystem has no hard links, the core's writer runs as it is.
-
-        :param bytes bin_value: the content
-        :param str checksum: its SHA-1, in hexadecimal
-        :return: the file's name in the filestore
-        :rtype: str
-        :raise UserError: when another file has the same SHA-1
-        """
-        if self._storage() != "file":
-            return super()._file_write(bin_value, checksum)
-        fname, full_path = self._get_path(bin_value, checksum)
-        if Path(full_path).exists():
-            return fname
-        self._mark_for_gc(fname)
-        part = self._ic_part_path(0, len(bin_value), reserve=False)
-        try:
-            Path(part).write_bytes(bin_value)
-            self._ic_publish(part, full_path)
         except OSError as exc:
             if exc.errno not in _NO_LINK:
                 raise
-            return super()._file_write(bin_value, checksum)
-        finally:
-            Path(part).unlink(missing_ok=True)
-        return fname
+            raise UserError(self.env._(
+                "The panel cannot keep this file: its filestore's disk makes "
+                "no hard links (%(error)s). Nothing was kept.",
+                error=os.strerror(exc.errno),
+            )) from None
+        _sync(full_path)
+        _sync(str(directory))
+        _sync(str(directory.parent))
+
+    @api.model
+    def _ic_ended_jobs(self, job_ids):
+        """Return those of *job_ids* whose job ended, or no longer exists.
+
+        :param set job_ids: ids of ``cloud.job``
+        :rtype: set
+        """
+        Job = self.env["cloud.job"].sudo()
+        jobs = Job.browse(job_ids).exists()
+        live = {job.id for job in jobs if job.state not in Job._terminal_states}
+        return set(job_ids) - live
 
     @api.model
     def _ic_sweep_parts(self):
-        """Remove the parts unwritten for :data:`PART_STALE_S` seconds.
+        """Remove the parts no one holds whose job ended or that went stale.
 
-        What a worker that died while it fetched left behind. Called by
-        the hourly cleanup of backup attachments.
+        A part's job is in its name: once that job is done, failed,
+        cancelled or deleted, its part is what a worker that died left
+        behind. A part of a job still running is removed only when it
+        went unwritten for :data:`PART_STALE_S` seconds. Either way only
+        a part no one holds is removed (:func:`_remove_unheld`), under
+        the lock of the admissions. Called by the hourly cleanup of
+        backup attachments.
 
         :return: how many were removed
         :rtype: int
         """
         removed = 0
         stale = time.time() - PART_STALE_S
-        with os.scandir(self._ic_parts_dir()) as entries:
-            for entry in entries:
-                if not _PART_NAME.fullmatch(entry.name):
-                    continue
-                try:
-                    if entry.stat(follow_symlinks=False).st_mtime >= stale:
+        with self._ic_admission():
+            parts = []
+            with os.scandir(self._ic_parts_dir()) as entries:
+                for entry in entries:
+                    match = _PART_NAME.fullmatch(entry.name)
+                    if not match:
                         continue
-                    Path(entry.path).unlink()
-                except FileNotFoundError:
-                    continue
-                removed += 1
+                    try:
+                        mtime = entry.stat(follow_symlinks=False).st_mtime
+                    except FileNotFoundError:
+                        continue
+                    parts.append((entry.path, int(match[1]), mtime))
+            ended = self._ic_ended_jobs({job for _path, job, _mtime in parts if job})
+            for path, job, mtime in parts:
+                if (job in ended or mtime < stale) and _remove_unheld(path):
+                    removed += 1
         return removed

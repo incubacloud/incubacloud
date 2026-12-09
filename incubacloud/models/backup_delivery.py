@@ -28,7 +28,6 @@ import shlex
 import shutil
 from contextlib import aclosing
 from datetime import timedelta
-from pathlib import Path
 from typing import NamedTuple
 
 from odoo import fields
@@ -83,6 +82,16 @@ BACKUP_FILE_JOBS = ("backup_download", "backup_download_neutralized", "backup_cr
 #: export of an instance, as the agents' link (9-dec-2026).
 JOB_FILE_JOBS = (*BACKUP_FILE_JOBS, "export_instance")
 
+#: The parameter that keeps a run of the filestore's garbage collector
+#: owed by the hourly cleanup of backups, when the run gave up on a busy
+#: table (``cloud.job.cron_cleanup_backup_attachments``, 10-dec-2026).
+GC_PENDING_PARAM = "incubacloud.backup_files_gc_pending"
+
+#: What the disk answers when it, or the account's quota on it, has no
+#: room for a part: the fetch is refused as without room, before a byte
+#: is read (10-dec-2026).
+NO_ROOM = frozenset({errno.ENOSPC, errno.EDQUOT})
+
 
 def panel_disk_reserve(total):
     """Return what a filestore disk of *total* bytes keeps free.
@@ -97,16 +106,19 @@ def panel_disk_reserve(total):
 
 
 def size_text(size):
-    """Return *size* as the messages say it: in GiB from 1 GiB, in MiB below.
+    """Return *size* as the messages say it: in GiB from 1 GiB, MiB from 1 MiB, KiB below.
 
-    ``in_gib`` alone says 0.0 GiB of an export of a few MiB.
+    ``in_gib`` alone says 0.0 GiB of an export of a few MiB, and MiB alone
+    0.0 MiB of one of a few KiB.
 
     :param int size: bytes
     :rtype: str
     """
     if size >= GIB:
         return in_gib(size)
-    return f"{size / 1024 ** 2:.1f} MiB"
+    if size >= 1024 ** 2:
+        return f"{size / 1024 ** 2:.1f} MiB"
+    return f"{size / 1024:.1f} KiB"
 
 
 class DeliveryRefused(Exception):
@@ -187,15 +199,20 @@ def delivery_choice(env):
 def attachment_refusal(env, size):
     """Return why the panel cannot hold *size* bytes as an attachment, or None.
 
+    Its files must be kept on its own disk, the archive under 2 GiB, and
+    that disk must make hard links, which publish a part as its file
+    (``ir.attachment._ic_links_refusal``).
+
     :param env: an environment
     :param int size: the archive's size
     :rtype: str | None
     """
-    if env["ir.attachment"]._storage() != "file":
+    attachments = env["ir.attachment"]
+    if attachments._storage() != "file":
         return env._("it does not keep its files on its own disk")
     if size > ATTACHMENT_MAX_BYTES:
         return env._("it is 2 GiB or larger")
-    return None
+    return attachments._ic_links_refusal()
 
 
 def room_refusal(env, size):
@@ -433,6 +450,7 @@ class BackupDeliveryMixin:
         :raise RuntimeError: when no way can take it; nothing was fetched
         """
         size = await self._measure_archive(transport, archive)
+        self._drop_own_parts()
         plan = resolve_delivery(self.env, size)
         refused = dict(plan.refused)
         for mode in plan.modes:
@@ -463,6 +481,21 @@ class BackupDeliveryMixin:
                 continue
             return attachment_id, size
         raise RuntimeError(self._undelivered(plan.choice, refused))
+
+    def _drop_own_parts(self):
+        """Remove the parts this job left in an attempt before, under the lock.
+
+        Before the room is first measured (:func:`resolve_delivery`): a
+        part of the job's own, left by a worker that died, would refuse
+        the panel's way by the room it still claims. Under the lock of
+        the admissions (``ir.attachment._ic_admission``), and only the
+        parts no one holds (``ir.attachment._ic_drop_parts``).
+        """
+        attachments = self.env["ir.attachment"]
+        if attachments._storage() != "file":
+            return
+        with attachments._ic_admission():
+            attachments._ic_drop_parts(self.job.id)
 
     def _undelivered(self, choice, refused):
         """Return the error of a backup no way could take.
@@ -575,15 +608,19 @@ class BackupDeliveryMixin:
         Admitted one at a time (``ir.attachment._ic_admission``): the
         parts this job left in an attempt before are removed, the room is
         measured (:func:`room_refusal`), and the part is created with its
-        blocks taken; without room it is refused before the part exists.
-        Its pieces go to the part and to a SHA-1 as they come, and with
-        *progress* the log says every tenth (``_relay_progress``): the
-        panel holds one piece at a time. A transfer that comes short
-        fails, and so does an archive that grew after it was measured
-        (:func:`_no_more_than`): it is read to its end, and one byte past
-        *size* fails it before the part is handed over. The part is
-        removed when the block ends, however it ends, a full disk
-        included; the archive on the server is left as it is.
+        blocks taken (``ir.attachment._ic_part``); without room, or
+        without quota (:data:`NO_ROOM`), it is refused before a byte is
+        read. The part is written through the file that created it, and
+        held by it until the block ends, so no retry nor sweep removes it
+        meanwhile. Its pieces go to the part and to a SHA-1 as they come,
+        and with *progress* the log says every tenth
+        (``_relay_progress``): the panel holds one piece at a time. A
+        transfer that comes short fails, and so does an archive that grew
+        after it was measured (:func:`_no_more_than`): it is read to its
+        end, and one byte past *size* fails it before the part is handed
+        over, its bytes flushed. The part is removed when the block ends,
+        however it ends, a full disk included; the archive on the server
+        is left as it is.
 
         :param transport: the job's open transport
         :param str archive: the archive on the job's server
@@ -595,46 +632,44 @@ class BackupDeliveryMixin:
         :raise RuntimeError: when fewer or more bytes than *size* came
         """
         attachments = self.env["ir.attachment"]
-        with attachments._ic_admission():
-            attachments._ic_drop_parts(self.job.id)
-            why = room_refusal(self.env, size)
-            if why:
-                raise DeliveryRefused(why)
-            try:
-                part = attachments._ic_part_path(self.job.id, size)
-            except OSError as exc:
-                if exc.errno != errno.ENOSPC:
-                    raise
-                # Another writer of the disk took the room since.
-                usage = shutil.disk_usage(attachments._ic_parts_dir())
-                raise DeliveryRefused(attachments._ic_no_room(
-                    usage.free, size, panel_disk_reserve(usage.total),
-                )) from None
-        try:
+        with contextlib.ExitStack() as held:
+            with attachments._ic_admission():
+                attachments._ic_drop_parts(self.job.id)
+                why = room_refusal(self.env, size)
+                if why:
+                    raise DeliveryRefused(why)
+                try:
+                    part, fp = held.enter_context(
+                        attachments._ic_part(self.job.id, size),
+                    )
+                except OSError as exc:
+                    if exc.errno not in NO_ROOM:
+                        raise
+                    # Another writer of the disk took the room since.
+                    usage = shutil.disk_usage(attachments._ic_parts_dir())
+                    raise DeliveryRefused(attachments._ic_no_room(
+                        usage.free, size, panel_disk_reserve(usage.total),
+                    )) from None
             digest = hashlib.sha1()  # noqa: S324 — the filestore's own key
             written = 0
-            # ``r+b``: the part's blocks are taken already, and ``wb``
-            # would give them back.
-            with open(part, "r+b") as fp:
-                async with aclosing(
-                    transport.read_chunks(archive),
-                ) as chunks, aclosing(
-                    _no_more_than(chunks, size, archive),
-                ) as exact, aclosing(
-                    self._relay_progress(exact, 0, size, say=progress),
-                ) as relayed:
-                    async for data in relayed:
-                        fp.write(data)
-                        digest.update(data)
-                        written += len(data)
+            async with aclosing(
+                transport.read_chunks(archive),
+            ) as chunks, aclosing(
+                _no_more_than(chunks, size, archive),
+            ) as exact, aclosing(
+                self._relay_progress(exact, 0, size, say=progress),
+            ) as relayed:
+                async for data in relayed:
+                    fp.write(data)
+                    digest.update(data)
+                    written += len(data)
             if written != size:
                 raise RuntimeError(
                     f"{archive} came short: {written} of {size} bytes."
                     " Nothing was kept."
                 )
+            fp.flush()
             yield part, digest.hexdigest()
-        finally:
-            Path(part).unlink(missing_ok=True)
 
     def _ready_line(self, neutralized=False):
         """Return the job's last line for a backup the panel keeps.
