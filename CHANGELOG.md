@@ -91,6 +91,22 @@ copy first, then failed saying only "'Create backup' exited with status 1".
   archive's size: the list of a filestore filled the job log up to its cap,
   and the lines after it, the one that says why a step failed among them,
   were dropped.
+- **An archive handed from one server to another no longer passes through
+  the panel's disk.** A clone, a refresh of a staging and a move between
+  two servers fetched the archive into a temporary file of the panel and
+  sent it from there: on a panel short of disk, as on Odoo.sh, an archive
+  of 3 GB failed with `[Errno 28] No space left on device` while both
+  servers had room. The restore now reads it on the source's server and
+  writes it on its own in pieces of 4 MiB held in the panel's memory, both
+  legs at once. Before anything is sent the archive's size, read on the
+  source, is checked against the free disk here. It lands as a `.part`
+  that a cut connection resumes, up to three times, and is renamed only
+  when its SHA-256 and size, read on this server, are the source's;
+  otherwise the part is removed and the restore fails, the archive still on
+  the source's server for a retry. The log says how far it went every
+  tenth, and the SHA-256 compared. A restore cancelled while a connection
+  hangs stops there, even when closing that connection reports a cut: it
+  is not resumed.
 - **A job's log keeps its end past the cap.** Once a job has written its
   20 000 lines, the executor's own lines, among them the `✗` that says why
   the job failed, are still written as they come, up to 200 more

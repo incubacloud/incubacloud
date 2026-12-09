@@ -1,11 +1,15 @@
+import asyncio
 import logging
 import os
 import posixpath
+import re
 import shlex
 import tempfile
-from contextlib import suppress
+from contextlib import aclosing, suppress
 from pathlib import Path
 from urllib.parse import urlsplit
+
+import asyncssh
 
 from ..net.outbound import OutboundError
 from ..net.restore_source import (
@@ -37,6 +41,7 @@ from .abstract_executor import (
     handoff_archive_path,
     handoff_dir,
     handoff_sweep,
+    is_transient_connection_error,
     same_chain,
     sql_escape_literal,
 )
@@ -45,6 +50,7 @@ from .move_steps_executor import parse_fingerprint
 from .password_utils import merge_secret_key_lines
 from ._admin_password import LABEL_ADMIN_PASSWORD, AdminPasswordMixin
 from .secret_key_escrow import SecretKeyEscrowMixin
+from .transport import RELAY_CHUNK
 
 _logger = logging.getLogger(__name__)
 
@@ -119,6 +125,79 @@ MOVE_CONTACT_GRACE_S = 120
 #: What every step marked ``detached`` of a restore runs with: apart on the
 #: server, the run stopped when it fails.
 _APART = {"stop_on_failure": True, "detached": True}
+
+#: How many times a relay between two servers that was cut goes on from
+#: where it stopped before the restore fails (8-dec-2026): each time both
+#: connections are opened again, and the piece being written when it was
+#: cut is written again.
+RELAY_RESUMES = 3
+
+
+def _relay_cut(exc):
+    """Whether *exc* cut a relay between two servers, worth going on from.
+
+    A connection lost or refused, or an SFTP session that lost its
+    connection; never a server's refusal of a file, which a second try
+    would meet again.
+
+    :param Exception exc: what the relay raised
+    :rtype: bool
+    """
+    return is_transient_connection_error(exc) or isinstance(
+        exc, (asyncssh.SFTPConnectionLost, asyncssh.SFTPNoConnection),
+    )
+
+
+def _relay_stopped(exc):
+    """Whether *exc*, raised by a relay, stands in for a stop of the job.
+
+    The clean-up of a connection that hangs can raise a cut in place of
+    the ``CancelledError`` of a stop. From Python 3.11 on the task says
+    whether it is being cancelled (``Task.cancelling``), and that alone
+    is read. Python 3.10 has no such method: there the ``CancelledError``
+    is looked for in the cut's chain of causes and contexts, never below
+    a timeout, as ``asyncio.wait_for`` raises every timeout from a
+    ``CancelledError`` of its own (9-dec-2026, Fable: a connection that
+    timed out became a stop nobody asked for).
+
+    :param Exception exc: what the relay raised
+    :rtype: bool
+    """
+    cancelling = getattr(asyncio.current_task(), "cancelling", None)
+    if cancelling is not None:
+        return bool(cancelling())
+    seen, chain = set(), [exc]
+    while chain:
+        link = chain.pop()
+        if link is None or id(link) in seen:
+            continue
+        if isinstance(link, asyncio.CancelledError):
+            return True
+        seen.add(id(link))
+        if not isinstance(link, (TimeoutError, asyncio.TimeoutError)):
+            chain += [link.__cause__, link.__context__]
+    return False
+
+
+#: What ``sha256sum`` prints for a file: 64 lowercase hexadecimal digits.
+_SHA256 = re.compile(r"[0-9a-f]{64}")
+
+
+def _sha256_of(result):
+    """Return the digest a ``sha256sum`` printed, or None.
+
+    Read on the output's last line, which ``sha256sum`` writes last: what a
+    server prints before it (a shell's banner) is not the digest. Only 64
+    hexadecimal digits are one.
+
+    :param result: the ``CommandResult`` of ``sha256sum -- <file>``
+    :rtype: str or None
+    """
+    lines = (result.stdout or "").strip().splitlines()
+    found = lines[-1].split()[:1] if lines else []
+    if result.exit_status != 0 or not found or not _SHA256.fullmatch(found[0]):
+        return None
+    return found[0]
 
 
 def rsync_path(instance_id):
@@ -821,6 +900,161 @@ class RestoreInstanceExecutor(
         if refusal:
             raise RuntimeError(refusal)
 
+    async def _relay_from_host(self, transport, source, src_path):
+        """Bring the archive handed over on another server into this job's.
+
+        The panel reads it there and writes it here piece by piece
+        (``transport.read_chunks`` and ``write_chunks``), so nothing of it
+        touches the panel's disk and its memory holds one piece
+        (8-dec-2026: through a temporary file of the panel, an archive of
+        3 GB filled Odoo.sh's disk and the refresh of a staging on another
+        server failed with ``[Errno 28]``). Before anything is sent, the
+        archive's size, read on its server, is checked against the free
+        disk here (``_check_room``).
+
+        It lands as ``<archive>.part``. A cut goes on from where it
+        stopped, up to ``RELAY_RESUMES`` times, both connections opened
+        again. The SHA-256 of what arrived, and its size, must be those
+        read on the source's server before it was sent; only then is it
+        renamed to the archive. Otherwise the part is removed and the
+        restore fails. The source's copy is not touched here: it goes in
+        ``on_success`` alone, so a restore that fails can be run again.
+        No message names a path of the handoff.
+
+        :param transport: the job's open transport (this job's server)
+        :param source: the ``backup_download`` job that handed it over
+        :param str src_path: the archive on the source's server
+        :raise RuntimeError: without room here, when the archive cannot be
+            read there, or when what arrived is not what was sent
+        """
+        quoted_src = shlex.quote(src_path)
+        name = source.host_id.name
+        self._sys(f"Reading the backup handed over on {name}…")
+        async with source.host_id.get_transport() as src_transport:
+            sized = await src_transport.run(f"stat -c %s -- {quoted_src}")
+            size = (
+                parse_free(sized.stdout) if sized.exit_status == 0 else None
+            )
+            digest = _sha256_of(
+                await src_transport.run(f"sha256sum -- {quoted_src}"),
+            )
+        if size is None or digest is None:
+            raise RuntimeError(
+                f"The backup handed over on {name} could not be read there:"
+                " not restored."
+            )
+        await self._ensure_job_dir(transport)
+        # Not sent without room for it and its unpacking
+        # (``restore_space``).
+        await self._check_room(
+            transport, self._remote_path(), copies=1, size=size,
+        )
+        part = f"{self._remote_path()}.part"
+        self._sys(f"Sending the backup ({in_gib(size)}) from {name} to this host…")
+        for resumed in range(RELAY_RESUMES + 1):
+            try:
+                await self._relay_once(source, src_path, part, size)
+                break
+            except Exception as exc:
+                # A stop whose cut connection's clean-up raised the cut in
+                # place of ``CancelledError`` is still a stop, never a cut
+                # to go on from.
+                if _relay_stopped(exc):
+                    raise asyncio.CancelledError() from exc
+                if resumed == RELAY_RESUMES or not _relay_cut(exc):
+                    raise
+                self._sys(
+                    f"The transfer was cut ({type(exc).__name__}); it goes on"
+                    f" from where it stopped ({resumed + 1} of"
+                    f" {RELAY_RESUMES})…"
+                )
+        quoted_part = shlex.quote(part)
+        arrived = await transport.run(f"stat -c %s -- {quoted_part}")
+        arrived_size = (
+            parse_free(arrived.stdout) if arrived.exit_status == 0 else None
+        )
+        arrived_digest = _sha256_of(
+            await transport.run(f"sha256sum -- {quoted_part}"),
+        )
+        if arrived_size != size or arrived_digest != digest:
+            with suppress(Exception):
+                await transport.run(f"rm -f -- {quoted_part}")
+            raise RuntimeError(
+                f"The backup that arrived from {name} is not the one handed"
+                " over there (its SHA-256 or size differs): not restored."
+                f" The backup stays on {name}; run the restore again."
+            )
+        moved = await transport.run(
+            f"mv -f -- {quoted_part} {shlex.quote(self._remote_path())}",
+        )
+        if moved.exit_status != 0:
+            raise RuntimeError(
+                "The backup that arrived could not be put in place"
+                f" (exit {moved.exit_status}): not restored."
+            )
+        self._sys(
+            f"✓ Backup transferred to this host ({in_gib(size)}; SHA-256"
+            f" the same on both servers: {digest[:12]}…)."
+        )
+
+    async def _relay_once(self, source, src_path, part, size):
+        """Relay the archive into *part* once, from what *part* holds.
+
+        Both servers through connections of their own, closed when it
+        ends, is cut or is cancelled. A part larger than the archive is
+        not this archive's: it is written over from the start, as is one
+        that holds less than a piece, each removed first so a late write
+        of the try that was cut cannot leave it longer. Otherwise the
+        piece being written when an earlier try was cut is written again:
+        its requests run in parallel, so what follows its start may have
+        holes. A line reaches the job's log every tenth.
+
+        :param source: the ``backup_download`` job that handed it over
+        :param str src_path: the archive on the source's server
+        :param str part: where it lands on this job's server
+        :param int size: the archive's size on the source's server
+        """
+        async with source.host_id.get_transport() as src_transport, \
+                self.job.host_id.get_transport() as dst_transport:
+            held = await dst_transport.run(
+                f"stat -c %s -- {shlex.quote(part)}",
+            )
+            have = parse_free(held.stdout) if held.exit_status == 0 else None
+            offset = 0
+            if have and have <= size:
+                offset = (have - 1) // RELAY_CHUNK * RELAY_CHUNK
+            if offset:
+                self._sys(f"Going on from {in_gib(offset)}…")
+            else:
+                # Removed first: a write of a try that was cut, still
+                # landing, would otherwise leave the part longer.
+                await dst_transport.run(f"rm -f -- {shlex.quote(part)}")
+            # Closed whatever ends the write: the source's file and its
+            # SFTP session go with it.
+            async with aclosing(
+                src_transport.read_chunks(src_path, offset=offset),
+            ) as chunks, aclosing(
+                self._relay_progress(chunks, offset, size),
+            ) as relayed:
+                await dst_transport.write_chunks(part, relayed, offset=offset)
+
+    async def _relay_progress(self, chunks, offset, size):
+        """Yield *chunks* as they come, saying every tenth of *size*.
+
+        :param chunks: the pieces read on the source's server
+        :param int offset: the bytes already on this server
+        :param int size: the archive's whole size
+        """
+        done = offset
+        said = done * 10 // size if size else 10
+        async for data in chunks:
+            done += len(data)
+            yield data
+            tenth = done * 10 // size if size else 10
+            if tenth > said:
+                said = tenth
+                self._sys(f"  {tenth * 10} % ({in_gib(done)} of {in_gib(size)})")
+
     # ── AbstractSSHExecutor hooks ──────────────────────────────────────────
 
     async def before_execute(self, transport):
@@ -927,33 +1161,7 @@ class RestoreInstanceExecutor(
                 )
                 self._sys("Using the backup handed over on this host.")
             else:
-                # Cross-host: relay through the core's *disk* — both SFTP
-                # legs stream file-to-file, so memory stays flat no matter
-                # the archive size. The source copy is only removed in
-                # on_success, which keeps a failed restore retryable.
-                self._sys(
-                    f"Fetching backup from {source.host_id.name}…"
-                )
-                fd, local_path = tempfile.mkstemp(
-                    prefix=".incubacloud-handoff-", suffix=".zip",
-                )
-                os.close(fd)
-                try:
-                    async with source.host_id.get_transport() as src_transport:
-                        await src_transport.download_file(src_path, local_path)
-                    await self._ensure_job_dir(transport)
-                    # Not sent without room for it and its unpacking
-                    # (``restore_space``): its size is the copy here.
-                    await self._check_room(
-                        transport, self._remote_path(), copies=1,
-                        size=os.path.getsize(local_path),
-                    )
-                    self._sys("Uploading backup to this host via SFTP…")
-                    await transport.upload_file(local_path, self._remote_path())
-                finally:
-                    with suppress(OSError):
-                        Path(local_path).unlink()
-                self._sys("✓ Backup transferred to this host.")
+                await self._relay_from_host(transport, source, src_path)
 
         elif mode == 'rsync':
             agreed = self._rsync_path()

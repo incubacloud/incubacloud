@@ -4,6 +4,7 @@ The rule and why it exists are in ``executor_write_rules``. The second
 class matters as much as the first: a checker that never fires passes
 every repository, so it is fed code that breaks the rule on purpose.
 """
+import ast
 import textwrap
 from pathlib import Path
 
@@ -17,6 +18,68 @@ from .executor_write_rules import (
 )
 
 _ADDON = Path(__file__).resolve().parent.parent
+
+#: What stages a file on the panel's disk, or sends one from there: none of
+#: it may come back into the relay between two servers (8-dec-2026).
+_PANEL_DISK = frozenset({
+    "tempfile", "mkstemp", "NamedTemporaryFile", "TemporaryDirectory",
+    "gettempdir", "download_file", "upload_file", "write_bytes",
+})
+
+
+def relay_disk_uses(source):
+    """Return what the ``from_host`` relay of *source* stages on the panel.
+
+    The branch of ``before_execute`` taken for ``mode == 'from_host'``, and
+    every method of the class it calls on ``self``, followed through the
+    methods those call: each name of ``_PANEL_DISK`` met there, with the
+    method it is in.
+
+    :param str source: the code of ``restore_instance_executor.py``
+    :return: ``["<method>: <name>"]``, empty when the relay keeps off the
+        panel's disk
+    :rtype: list
+    :raise AssertionError: when the branch is not found, so the check
+        cannot pass by missing it
+    """
+    tree = ast.parse(source)
+    methods = {
+        node.name: node for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
+    branch = next((
+        node for node in ast.walk(methods["before_execute"])
+        if isinstance(node, ast.If)
+        and isinstance(node.test, ast.Compare)
+        and isinstance(node.test.left, ast.Name)
+        and node.test.left.id == "mode"
+        and any(
+            isinstance(c, ast.Constant) and c.value == "from_host"
+            for c in node.test.comparators
+        )
+    ), None)
+    assert branch is not None, "no from_host branch in before_execute"
+    found, seen = [], set()
+    todo = [("before_execute[from_host]", branch.body)]
+    while todo:
+        where, body = todo.pop()
+        for node in (n for stmt in body for n in ast.walk(stmt)):
+            name = (
+                node.id if isinstance(node, ast.Name)
+                else node.attr if isinstance(node, ast.Attribute) else None
+            )
+            if name in _PANEL_DISK:
+                found.append(f"{where}: {name}")
+            if (
+                isinstance(node, ast.Attribute)
+                and isinstance(node.value, ast.Name)
+                and node.value.id == "self"
+                and node.attr in methods
+                and node.attr not in seen
+            ):
+                seen.add(node.attr)
+                todo.append((node.attr, methods[node.attr].body))
+    return found
 
 
 class TestCoreExecutorsFollowTheWriteRule(BaseCase):
@@ -134,3 +197,33 @@ class TestTheCheckerCatchesWhatItMust(BaseCase):
             def action(self):
                 self.write({'x': 1})
         """, base="models.Model"), [])
+
+
+class TestTheRelayKeepsOffThePanelsDisk(BaseCase):
+    """An archive handed over on another server reaches this one through
+    the panel's memory: through its disk, a few GB filled Odoo.sh's
+    (8-dec-2026, ``[Errno 28]``)."""
+
+    def test_the_from_host_relay_stages_nothing_on_the_panel(self):
+        source = (_ADDON / "models" / "restore_instance_executor.py").read_text()
+        found = relay_disk_uses(source)
+        self.assertEqual(found, [], "\n" + "\n".join(found))
+
+    def test_the_check_sees_a_temporary_file_one_call_away(self):
+        """Fed the relay as it was, through a helper, the check fires."""
+        found = relay_disk_uses(textwrap.dedent("""
+            class RestoreInstanceExecutor:
+                async def before_execute(self, transport):
+                    mode = 'from_host'
+                    if mode == 'from_job':
+                        tempfile.mkstemp()
+                    elif mode == 'from_host':
+                        await self._fetch(transport)
+
+                async def _fetch(self, transport):
+                    fd, local = tempfile.mkstemp()
+                    await transport.upload_file(local, '/x')
+        """))
+        self.assertEqual(sorted(found), [
+            "_fetch: mkstemp", "_fetch: tempfile", "_fetch: upload_file",
+        ])
