@@ -1,5 +1,5 @@
 import { describe, expect, test } from "@odoo/hoot";
-import { scrollActiveTabIntoView, TABS_FADE } from "@incubacloud/utils/tab_scroll";
+import { scrollActiveTabIntoView, TABS_FADE, watchActiveTabs } from "@incubacloud/utils/tab_scroll";
 
 /**
  * A 200 px tab bar of five 100 px tabs, the ``active``-th one open.
@@ -60,5 +60,51 @@ describe("scrollActiveTabIntoView", () => {
         bar.style.width = "600px";
         expect(scrollActiveTabIntoView(bar)).toBe(false);
         bar.remove();
+    });
+});
+
+describe("watchActiveTabs", () => {
+    /** Let the observer's callback run. */
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    test("a bar added later with its tab open is scrolled", async () => {
+        const stop = watchActiveTabs();
+        const bar = makeBar(3);
+        await settle();
+        expect(bar.scrollLeft).toBeGreaterThan(0);
+        stop();
+        bar.remove();
+    });
+
+    test("a tab that becomes the open one is scrolled to", async () => {
+        const bar = makeBar(0);
+        const stop = watchActiveTabs();
+        const tabs = bar.querySelectorAll(".rl-tab");
+        tabs[0].classList.remove("active");
+        tabs[3].classList.add("active");
+        await settle();
+        expect(bar.scrollLeft).toBeGreaterThan(0);
+        stop();
+        bar.remove();
+    });
+
+    test("a bar already in the page when it starts is scrolled", () => {
+        const bar = makeBar(3);
+        const stop = watchActiveTabs();
+        expect(bar.scrollLeft).toBeGreaterThan(0);
+        stop();
+        bar.remove();
+    });
+
+    test("a bar inside a block added later is scrolled", async () => {
+        const stop = watchActiveTabs();
+        const block = document.createElement("div");
+        document.body.append(block);
+        const bar = makeBar(3);
+        block.append(bar);
+        await settle();
+        expect(bar.scrollLeft).toBeGreaterThan(0);
+        stop();
+        block.remove();
     });
 });
