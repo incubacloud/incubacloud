@@ -163,12 +163,24 @@ def is_transient_connection_error(exc):
       * builtin ``TimeoutError`` / ``ConnectionError`` and
         ``socket.gaierror`` (DNS) — raised when asyncssh's underlying
         socket connect fails (the ``Connect call failed`` case).
+      * ``asyncio.TimeoutError``, which ``asyncio.wait_for`` raises and
+        which is the builtin ``TimeoutError`` from Python 3.11 on only: on
+        3.10 a connection that timed out was not transient (9-dec-2026,
+        Codex).
+      * ``asyncssh.ChannelOpenError`` with ``OPEN_CONNECT_FAILED``: what
+        asyncssh raises for a session or an SFTP client asked for while
+        its connection closes (``SSH connection closed``, 9-dec-2026,
+        Fable). A server's refusal to open one has another code.
       * any ``OSError`` whose errno is a known transient connection errno.
     """
     if isinstance(exc, asyncssh.ConnectionLost):
         return True
-    if isinstance(exc, (TimeoutError, ConnectionError, socket.gaierror)):
+    if isinstance(exc, (
+        TimeoutError, asyncio.TimeoutError, ConnectionError, socket.gaierror,
+    )):
         return True
+    if isinstance(exc, asyncssh.ChannelOpenError):
+        return exc.code == asyncssh.OPEN_CONNECT_FAILED
     if isinstance(exc, OSError) and exc.errno in _TRANSIENT_ERRNOS:
         return True
     return False

@@ -6,6 +6,7 @@ Tier 1 — Pure-Python unit tests for standalone utility functions:
   - _normalize_domain / _parse_github_repo_path (data_load controller)
 """
 import unittest
+from unittest.mock import patch
 
 from odoo.tests.common import BaseCase
 
@@ -453,6 +454,30 @@ class TestIsTransientConnectionError(BaseCase):
     def test_builtin_timeout_is_transient(self):
         # asyncssh surfaces a socket connect timeout as TimeoutError.
         self.assertTrue(self.f(TimeoutError(110, 'Connect call failed')))
+
+    def test_asyncio_timeout_is_transient_on_python_3_10(self):
+        """``asyncio.wait_for`` raises ``asyncio.TimeoutError``, which on
+        Python 3.10, core's CI job, is not the builtin: given a class of
+        its own here, as 3.10 has it."""
+        import asyncio
+
+        class TimeoutOf310(Exception):
+            """``asyncio.TimeoutError`` as Python 3.10 defines it."""
+
+        with patch.object(asyncio, "TimeoutError", TimeoutOf310):
+            self.assertTrue(self.f(TimeoutOf310()))
+
+    def test_a_channel_asked_for_as_its_connection_closed_is_transient(self):
+        import asyncssh
+        self.assertTrue(self.f(asyncssh.ChannelOpenError(
+            asyncssh.OPEN_CONNECT_FAILED, "SSH connection closed",
+        )))
+
+    def test_a_channel_the_server_refused_is_not_transient(self):
+        import asyncssh
+        self.assertFalse(self.f(asyncssh.ChannelOpenError(
+            asyncssh.OPEN_ADMINISTRATIVELY_PROHIBITED, "refused",
+        )))
 
     def test_connection_refused_is_transient(self):
         self.assertTrue(self.f(ConnectionRefusedError()))
