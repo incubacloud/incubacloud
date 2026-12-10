@@ -46,6 +46,9 @@ class TestTheBackupFileRoute(HttpCase):
             "name": "served-staging", "project_id": project.id,
             "environment": "staging", "host_id": host.id, "state": "deployed",
         })
+        self.domain = self.env["cloud.instance.domain"].create({
+            "instance_id": self.instance.id, "hostname": "shop.example.com",
+        })
         self.job = self.env["cloud.job"].sudo().create({
             "name": "backup_download", "host_id": host.id,
             "instance_id": self.instance.id, "state": "done",
@@ -89,7 +92,8 @@ class TestTheBackupFileRoute(HttpCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(
             response.headers["Location"],
-            f"https://shop.example.com/.incubacloud/dl/{self.token}/archive.zip",
+            f"https://shop.example.com/.incubacloud/dl/{self.generation[:16]}/"
+            f"{self.token}/archive.zip",
         )
         self.assertEqual(response.headers["Cache-Control"], "no-store")
         self.assertEqual(response.headers["Referrer-Policy"], "no-referrer")
@@ -182,8 +186,8 @@ class TestTheBackupFileRoute(HttpCase):
         self.assertFalse(self._audits())
 
     def test_the_jobs_list_links_only_the_route_of_a_delivery(self):
-        """Another attachment of type ``url``, newer, is offered through
-        ``/web/content``: its address never reaches the link."""
+        """Another attachment of type ``url``, newer, gets no link: its
+        address never reaches one, and ``/web/content`` refuses it."""
         for url in (
             "javascript:alert(document.cookie)",
             "https://elsewhere.example.com/backup.zip",
@@ -193,14 +197,28 @@ class TestTheBackupFileRoute(HttpCase):
             with self.subTest(url=url):
                 other = self.env["ir.attachment"].sudo().create({
                     "name": "other.zip", "type": "url", "url": url,
+                    "description": "shop.example.com",
                     "res_model": "cloud.job", "res_id": self.job.id,
                 })
                 job = self.env["cloud.job"].with_user(self.dev).browse(self.job.id)
-                self.assertEqual(
-                    job._format()[0]["download_url"],
-                    f"/web/content/{other.id}?download=true",
+                self.assertIsNone(job._format()[0]["download_url"])
+                self.authenticate("served-dev", "served-dev-pw")
+                response = self.url_open(
+                    f"/web/content/{other.id}?download=true", allow_redirects=False,
                 )
+                self.assertEqual(response.status_code, 404)
                 other.unlink()
+
+    def test_a_domain_the_instance_no_longer_has_is_404_both_ways(self):
+        """The route and ``/web/content`` refuse a delivery whose domain
+        left the instance: nothing points at a name someone else may own."""
+        self.domain.unlink()
+        self.assertEqual(self._get().status_code, 404)
+        response = self.url_open(
+            f"/web/content/{self.served.id}?download=true", allow_redirects=False,
+        )
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(self._audits())
 
     def test_only_the_panel_writes_the_address_of_a_job_s_file(self):
         """A Developer, who may write the job, may not create nor change

@@ -37,15 +37,24 @@ copy first, then failed saying only "'Create backup' exited with status 1".
   `nginxinc/nginx-unprivileged` container, pinned by digest, serves it
   behind the server's Traefik (`backup_download.sh serve`) under the
   instance's first domain with a certificate, at
-  `/.incubacloud/dl/<credential>/archive.zip`, with `Range`: the browser
+  `/.incubacloud/dl/<generation>/<credential>/archive.zip`, with `Range`: the browser
   shows its name, size and progress and can pause and resume it. The
   container runs as the panel's account (root's keeps its workers root,
   `user root;`, or nginx does not start without capabilities) with a
   read-only root, no capability, `--init`, its memory and processes bounded and no log, on
   the proxy's network; it mounts only that directory, read only, and its
-  own configuration, which answers 404 to any other path. Its router
+  own configuration, which answers 404 to any other path. The credential
+  is written in that configuration alone (0400, in the 0700 directory),
+  from a file the panel uploads owner-only: no command line, mount, label
+  nor router rule holds it, so `ps`, `/proc/<pid>/mountinfo` and `docker
+  inspect` do not show it, and the probe that waits for the file asks
+  the container's loopback for `/archive.zip`. `serve` then waits for the
+  server's Traefik to load the router, by its count of reloads on the
+  loopback metrics port, or 3 s when that cannot be read, so the first
+  request does not reach the instance's own Odoo. Its router
   (priority 1500: a staging asleep serves its backup without waking)
-  takes `GET` and `HEAD` only, with the domain's certificate, and adds
+  answers the generation's prefix, `GET` and `HEAD` only, with the
+  domain's certificate, and adds
   `Content-Disposition`, `Cache-Control: private, no-store`,
   `X-Robots-Tag: noindex`, `Referrer-Policy: no-referrer` and
   `nosniff`; it is not named after the instance, so Recent requests does
@@ -57,17 +66,20 @@ copy first, then failed saying only "'Create backup' exited with status 1".
   (`authorized_backup_file`), audits "Backup download link opened" and
   answers a 302 to that address (only the panel, as the superuser, writes
   an attachment of type `url` of a job, and the jobs list links only such
-  a route): no byte of the backup passes through
+  a route; any other attachment of type `url` of a job, or a delivery
+  whose domain the instance no longer has, gets no link and answers 404
+  on every way, the agents' link included): no byte of the backup passes through
   the panel, its disk or a worker. The address works for two hours
   without a session, for whoever has it (approved by the owner on
   10-dec-2026), a download under way finishing; past them the route
-  answers 410 saying the download expired, nginx takes no new request,
-  and it is killed six hours later. The hourly cleanup stops it and
+  answers 410 saying the download expired, nginx takes no new request
+  two minutes later, and it is killed six hours after that. The hourly cleanup stops it and
   removes the directory on the server (`discard_handoff` with the
   generation, `backup_download.sh unserve`); the day's sweep of handoffs
   takes what a server that did not answer kept. An instance without a
   domain with a certificate, or a server without the panel's proxy,
-  cannot use it, and neither can a file server that does not start: with
+  cannot use it, and neither can a file server that does not start
+  within two minutes: with
   Automatic the panel keeps the backup when it fits, the archive put back
   first; otherwise the job fails with both reasons and nothing
   downloaded; a failed handover or file server writes the script's reason
@@ -75,8 +87,10 @@ copy first, then failed saying only "'Create backup' exited with status 1".
   download there gets no fresh attempt for a fetch that does not come,
   unless the instance has no domain with a certificate. A worker that
   dies while the backup is set up leaves its generation in the job's
-  checkpoint: the attempt that resumes the job stops that file server and
-  puts the archive back first. The job's last line says the instance's server sends it, with its
+  checkpoint, with the archive's size: the attempt that resumes the job
+  takes that delivery as its own when its attachment was recorded, and
+  otherwise stops that file server and puts the archive back first. The
+  job's last line says the instance's server sends it, with its
   size. The agents' link (`/cloud/mcp/download/<token>`) of such a backup
   answers a 302 to the same address once spent and checked, which `curl
   -L -C -` resumes until the backup expires, audited "Agent: backup

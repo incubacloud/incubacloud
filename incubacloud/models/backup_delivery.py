@@ -16,13 +16,14 @@ part B):
   authorizes and redirects (``BackupDeliveryMixin._serve_from_server``,
   ``controllers/backup_file.py``): the archive stays on that server, a
   short-lived nginx publishes it behind its Traefik under the instance's
-  domain, at an address whose last part is the credential
-  (:func:`download_token`), for :data:`DOWNLOAD_TTL` (the owner's
+  domain, at an address that carries the credential
+  (:func:`download_path`), for :data:`DOWNLOAD_TTL` (the owner's
   decision of 10-dec-2026).
 
 ``auto``, the default, decides for each download with the archive's size
 as the server measured it (:func:`resolve_delivery`).
 """
+import asyncio
 import contextlib
 import errno
 import hashlib
@@ -78,6 +79,12 @@ DOWNLOAD_TTL = timedelta(hours=2)
 #: it (10-dec-2026). Six hours: a backup of tens of GiB to a slow line.
 SERVE_GRACE_S = 6 * 3600
 
+#: How long past :data:`DOWNLOAD_TTL` the instance's server still takes
+#: new requests, in seconds: the panel's route answers 410 by then, so an
+#: address it gave near the end of the two hours still reaches nginx
+#: (10-dec-2026).
+SERVE_MARGIN_S = 120
+
 #: The priority of the router a backup is served under (10-dec-2026):
 #: above the instance's own routers and Sablier's waiting page (1000), so
 #: a staging asleep serves its backup without waking; below the edge
@@ -96,18 +103,21 @@ DOWNLOAD_SERVER_IMAGE = (
     "f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03"
 )
 
-#: Where a served backup lives under the instance's domain: the
-#: credential follows, then ``archive.zip`` (``backup_download.sh
-#: serve``, whose nginx serves ``/srv``).
+#: Where a served backup lives under the instance's domain: the first
+#: part of the generation follows, then the credential and
+#: ``archive.zip`` (:func:`download_path`).
 DOWNLOAD_ROOT = "/.incubacloud/dl"
 
 #: The proxy's network a file server joins (``shared_guard.sh``).
 SHARED_NETWORK = "inverseproxy_shared"
 
 #: How long ``backup_download.sh serve`` may take, in seconds: the pull
-#: of the image the first time, and the 30 seconds it waits for the file
-#: to answer. Below an attempt's time on Odoo.sh (360 s), so a server
-#: that hangs fails the way rather than the attempt (10-dec-2026).
+#: of the image the first time, the 30 seconds it waits for the file to
+#: answer, and the 13 at most it waits for the proxy to load the router.
+#: Below an attempt's time on Odoo.sh (360 s). A server that takes longer
+#: refuses the way, like one that does not start: the file server is
+#: stopped and the archive put back, and with Automatic the panel keeps
+#: the backup when it fits (10-dec-2026).
 SERVE_TIMEOUT_S = 120
 
 #: A delivery's generation: 32 hexadecimals (``secrets.token_hex(16)``).
@@ -333,9 +343,9 @@ def download_token(env, job_id, generation):
     """Return the credential of a backup the instance's server serves.
 
     An HMAC-SHA256 of the panel's ``database.secret`` over the job and the
-    delivery's generation: the last part of the address, and the only
-    path the file server's router answers. The panel does not store it:
-    it computes it when it redirects.
+    delivery's generation: a part of the address (:func:`download_path`),
+    which only the file server's configuration holds on the server. The
+    panel does not store it: it computes it when it redirects.
 
     :param env: an environment
     :param int job_id: the job that delivered the backup
@@ -348,6 +358,23 @@ def download_token(env, job_id, generation):
         f"download-link:{int(job_id)}:{generation}".encode(),
         hashlib.sha256,
     ).hexdigest()
+
+
+def download_path(env, job_id, generation):
+    """Return the path a backup the instance's server serves answers at.
+
+    ``/.incubacloud/dl/<the generation's first 16>/<credential>/archive.zip``:
+    the router answers the generation's prefix (:func:`download_labels`),
+    which holds no credential; the file server answers this one path,
+    written only in its configuration (``backup_download.sh serve``).
+
+    :param env: an environment
+    :param int job_id: the job that delivered the backup
+    :param str generation: the delivery's random generation
+    :rtype: str
+    """
+    token = download_token(env, job_id, generation)
+    return f"{DOWNLOAD_ROOT}/{generation[:16]}/{token}/archive.zip"
 
 
 def download_container(generation):
@@ -374,11 +401,12 @@ def download_filename(name):
     return plain or "backup.zip"
 
 
-def download_labels(job_id, generation, public_name, cert_resolver, filename, token):
+def download_labels(job_id, generation, public_name, cert_resolver, filename):
     """Return the labels the file server of a delivery is published with.
 
     One router, ``Host(<public_name>) && PathPrefix(/.incubacloud/dl/
-    <token>/)``, ``GET`` and ``HEAD`` only, on the ``https`` entry point,
+    <generation's first 16>/)``, ``GET`` and ``HEAD`` only, on the
+    ``https`` entry point,
     with the TLS of the domain's group (the certificate it already has:
     its resolver, or the host's default certificate), at
     :data:`DOWNLOAD_ROUTER_PRIORITY`; a headers middleware of its own
@@ -392,8 +420,8 @@ def download_labels(job_id, generation, public_name, cert_resolver, filename, to
     :param cert_resolver: the domain's resolver, or True for the host's
         default certificate
     :param str filename: the name the file is saved under
-    :param str token: the credential (:func:`download_token`)
-    :return: ``{label: value}``
+    :return: ``{label: value}``, without the credential: ``docker
+        inspect`` and the proxy's API show them
     :rtype: dict
     """
     name = download_container(generation)
@@ -403,7 +431,7 @@ def download_labels(job_id, generation, public_name, cert_resolver, filename, to
         "traefik.enable": "true",
         "traefik.docker.network": SHARED_NETWORK,
         f"{router}.rule": (
-            f"Host(`{public_name}`) && PathPrefix(`{DOWNLOAD_ROOT}/{token}/`)"
+            f"Host(`{public_name}`) && PathPrefix(`{DOWNLOAD_ROOT}/{generation[:16]}/`)"
             " && (Method(`GET`) || Method(`HEAD`))"
         ),
         f"{router}.entrypoints": "https",
@@ -459,8 +487,8 @@ def served_generation(job, attachment):
 def server_download_url(env, job, attachment):
     """Return the address the instance's server serves *attachment* at.
 
-    ``https://<domain>/.incubacloud/dl/<credential>/archive.zip``, the
-    domain kept as the attachment's description when it was served.
+    ``https://<domain>`` and :func:`download_path`, the domain kept as
+    the attachment's description when it was served.
 
     :param env: an environment
     :param job: the ``cloud.job`` that delivered it
@@ -477,9 +505,9 @@ def server_download_url(env, job, attachment):
         or not attachment.sudo().description
     ):
         raise ValueError("not a backup the instance's server serves")
-    token = download_token(env, job.id, generation)
     return (
-        f"https://{attachment.sudo().description}{DOWNLOAD_ROOT}/{token}/archive.zip"
+        f"https://{attachment.sudo().description}"
+        f"{download_path(env, job.id, generation)}"
     )
 
 
@@ -498,9 +526,13 @@ def authorized_backup_file(
     user, so the rule that hides a job's files below Developer applies.
     That is the attachment *attachment_id*, or the one the instance's
     server serves under *generation*, which must be one the panel makes
-    (:data:`GENERATION_RE`). A file the instance's server serves
-    is refused as expired :data:`DOWNLOAD_TTL` after it was made; a file
-    the panel keeps expires by the hourly cleanup, as before.
+    (:data:`GENERATION_RE`). An attachment of type ``url`` is handed out
+    only when it is a delivery to the instance's server
+    (:func:`served_generation`) under a domain the instance still has:
+    any other is refused, whichever way asks for it (10-dec-2026). A file
+    the instance's server serves is refused as expired
+    :data:`DOWNLOAD_TTL` after it was made; a file the panel keeps
+    expires by the hourly cleanup, as before.
 
     :param env: the environment of the user who asks, not a superuser one
     :param int job_id: the job
@@ -549,6 +581,14 @@ def authorized_backup_file(
             not attachment
             or attachment.res_model != "cloud.job"
             or attachment.res_id != job.id
+        ):
+            raise BackupFileRefused()
+        if attachment.type == "url" and (
+            not served_generation(job, attachment)
+            or attachment.sudo().description not in {
+                entry["hosts"][0]
+                for entry in instance._copier_domain_entries(cert_resolver=False)
+            }
         ):
             raise BackupFileRefused()
     except (AccessError, MissingError, TypeError, ValueError):
@@ -605,12 +645,14 @@ class BackupDeliveryMixin:
     _delivered_size = 0
 
     #: The generation of the delivery to the instance's server under way,
-    #: kept in the checkpoint before the archive is handed over
-    #: (:meth:`_keep_serving_generation`): an attempt that resumes the
-    #: closing hooks after a worker died stops its file server and puts
-    #: the archive back first (:meth:`_take_back_served`).
-    _carried = ("_serving_generation",)
+    #: and the archive's size, kept in the checkpoint before the archive
+    #: is handed over (:meth:`_keep_serving_generation`): an attempt that
+    #: resumes the closing hooks after a worker died adopts that delivery
+    #: when its attachment was committed, and otherwise stops its file
+    #: server and puts the archive back first (:meth:`_take_back_served`).
+    _carried = ("_serving_generation", "_serving_size")
     _serving_generation = None
+    _serving_size = 0
 
     def _may_fetch_into_panel(self):
         """Whether the closing hooks may fetch the archive into the panel.
@@ -657,10 +699,11 @@ class BackupDeliveryMixin:
     async def _deliver(self, transport, archive, filename):
         """Deliver *archive* as the setting Backup downloads says.
 
-        A delivery to the instance's server an earlier attempt left
-        half-way is undone first (:meth:`_take_back_served`). Then the
-        archive is measured, and each way of :func:`resolve_delivery` is
-        tried in turn, and one that refuses before anything moved
+        A delivery to the instance's server an earlier attempt confirmed
+        is adopted as this one, and one it left half-way is undone first
+        (:meth:`_take_back_served`). Then the archive is measured, and
+        each way of :func:`resolve_delivery` is tried in turn, and one
+        that refuses before anything moved
         (:class:`DeliveryRefused`) gives way to the next, the log saying
         why. A way that fails once it started fails the job.
 
@@ -671,7 +714,10 @@ class BackupDeliveryMixin:
         :rtype: tuple
         :raise RuntimeError: when no way can take it; nothing was fetched
         """
-        await self._take_back_served(transport, archive)
+        adopted = await self._take_back_served(transport, archive)
+        if adopted:
+            self._delivery, self._delivered_size = "server", adopted[1]
+            return adopted
         size = await self._measure_archive(transport, archive)
         self._drop_own_parts()
         plan = resolve_delivery(self.env, size)
@@ -706,41 +752,57 @@ class BackupDeliveryMixin:
             return attachment_id, size
         raise RuntimeError(self._undelivered(plan.choice, refused))
 
-    def _keep_serving_generation(self, generation):
+    def _keep_serving_generation(self, generation, size=0):
         """Remember *generation* as the delivery under way, durably.
 
         Written in the checkpoint's carried state on a cursor of its own,
         before the handover moves the archive: the generation lives
         nowhere else until the attachment is committed, and an attempt
         that resumes the closing hooks after a worker died would find no
-        archive to measure. A job without a checkpoint keeps it in memory
-        only: no attempt resumes its hooks.
+        archive to measure. The archive's size goes with it, for the job's
+        last line when that attempt adopts the delivery. A job without a
+        checkpoint keeps them in memory only: no attempt resumes its hooks.
 
         :param str generation: the delivery's generation, or None
+        :param int size: the archive's size, measured on the server
         """
         self._serving_generation = generation
+        self._serving_size = size
         if not self._checkpoint or self._checkpoint_data is None:
             return
         self._checkpoint_data["carried"] = self._carried_state()
         self._write_checkpoint({"data": json.dumps(self._checkpoint_data)})
 
     async def _take_back_served(self, transport, archive):
-        """Undo a delivery to the instance's server an earlier attempt left.
+        """Adopt or undo a delivery to the instance's server an earlier attempt left.
 
-        With a generation in the checkpoint (:meth:`_keep_serving_generation`),
-        that delivery's file server is stopped and the archive put back
-        at *archive* (``backup_download.sh unserve``), so the job goes on
-        as a new delivery. ``unserve`` does nothing to a container or a
-        directory already gone. When it fails, the log says why and the
-        archive's measure fails the job.
+        With a generation in the checkpoint (:meth:`_keep_serving_generation`)
+        whose attachment was committed (read on a cursor of its own), the
+        backup is served and recorded: nothing is stopped, and that
+        delivery is this job's. Otherwise that delivery's file server is
+        stopped and the archive put back at *archive* (``backup_download.sh
+        unserve``), so the job goes on as a new delivery. ``unserve`` does
+        nothing to a container or a directory already gone. When it fails,
+        the log says why and the archive's measure fails the job.
 
         :param transport: the job's open transport
         :param str archive: where the archive was made
+        :return: the adopted attachment's id and the archive's size, or None
+        :rtype: tuple | None
         """
         generation = self._serving_generation
         if not generation:
-            return
+            return None
         if GENERATION_RE.match(str(generation)):
+            with self._durable_env() as env:
+                served = env["ir.attachment"].sudo().search([
+                    ("res_model", "=", "cloud.job"),
+                    ("res_id", "=", self.job.id),
+                    ("type", "=", "url"),
+                    ("url", "=", backup_file_path(self.job.id, generation)),
+                ], limit=1).id
+            if served:
+                return served, self._serving_size
             unserve = self.run_script("backup_download.sh", [
                 "unserve", download_container(generation),
                 handoff_dir(self.env, self.job.id, generation), archive,
@@ -750,6 +812,7 @@ class BackupDeliveryMixin:
             if result.exit_status != 0:
                 self._say_last_line(result.stdout, generation)
         self._serving_generation = None
+        return None
 
     def _say_last_line(self, output, generation):
         """Write the last line *output* has in the job log, if any.
@@ -845,20 +908,22 @@ class BackupDeliveryMixin:
         deliveries of the same job, or of two panels cloned with the same
         secret, never share one. The day-old handoffs are swept first;
         the archive is handed over (``backup_download.sh handover``), the
-        router's labels uploaded to the job's directory, and the file
-        server started (``serve``). Then an attachment of type ``url``
+        router's labels and the file's address uploaded to the job's
+        directory, and the file server started (``serve``), which serves
+        :data:`SERVE_MARGIN_S` past :data:`DOWNLOAD_TTL`. Then an attachment of type ``url``
         records it, on a durable cursor with the rows of
         :meth:`_delivery_rows`: its address is the panel's route
         (:func:`backup_file_path`), its description the domain. Not a
         byte crosses the panel.
 
         The generation is kept in the checkpoint before the handover
-        (:meth:`_keep_serving_generation`), and the labels, which hold the
-        credential, go up owner-only. When the handover or the file
-        server fails, the log says the script's last line, the file
-        server is stopped and the archive put back where it was made
-        (``unserve``), and the way is refused, so the panel may keep the
-        backup instead. Anything else that fails after the handover
+        (:meth:`_keep_serving_generation`), and the address, which holds
+        the credential, goes up owner-only, as do the labels. When the
+        handover or the file server fails, or the file server takes
+        longer than :data:`SERVE_TIMEOUT_S` to start, the log says the
+        script's last line, the file server is stopped and the archive put
+        back where it was made (``unserve``), and the way is refused, so
+        the panel may keep the backup instead. Anything else that fails after the handover
         stops it the same way, without hiding the failure.
 
         :param transport: the job's open transport
@@ -874,19 +939,19 @@ class BackupDeliveryMixin:
         job_id = self.job.id
         directory = handoff_dir(self.env, job_id, generation)
         container = download_container(generation)
-        token = download_token(self.env, job_id, generation)
         labels_path = self._job_path(f"download-{generation[:16]}.labels")
+        address_path = self._job_path(f"download-{generation[:16]}.path")
         labels = download_labels(
-            job_id, generation, public_name, cert_resolver, filename, token,
+            job_id, generation, public_name, cert_resolver, filename,
         )
         script = "backup_download.sh"
         handover = self.run_script(script, [
             "handover", self._inst_dir(self._inst()), archive, directory,
         ])
         serve = self.run_script(script, [
-            "serve", directory, container, DOWNLOAD_SERVER_IMAGE,
-            f"/srv{DOWNLOAD_ROOT}/{token}",
-            int(DOWNLOAD_TTL.total_seconds()), SERVE_GRACE_S, labels_path,
+            "serve", directory, container, DOWNLOAD_SERVER_IMAGE, address_path,
+            int(DOWNLOAD_TTL.total_seconds()) + SERVE_MARGIN_S, SERVE_GRACE_S,
+            labels_path,
         ])
         unserve = self.run_script(script, ["unserve", container, directory, archive])
         await self._upload_scripts(transport)
@@ -894,8 +959,9 @@ class BackupDeliveryMixin:
             await transport.run(handoff_sweep(self.env, self.job.host_id))
         await self._upload_private_files(transport, {
             labels_path: "".join(f"{key}={value}\n" for key, value in labels.items()),
+            address_path: download_path(self.env, job_id, generation) + "\n",
         })
-        self._keep_serving_generation(generation)
+        self._keep_serving_generation(generation, size)
         handed = False
         try:
             result = await transport.run(f"{handover} 2>&1")
@@ -905,7 +971,12 @@ class BackupDeliveryMixin:
                     self.env._("the archive could not be handed over"),
                 )
             handed = True
-            result = await transport.run(f"{serve} 2>&1", timeout=SERVE_TIMEOUT_S)
+            try:
+                result = await transport.run(f"{serve} 2>&1", timeout=SERVE_TIMEOUT_S)
+            except asyncio.TimeoutError:
+                raise DeliveryRefused(
+                    self.env._("the file server did not start"),
+                ) from None
             if result.exit_status != 0:
                 self._say_last_line(result.stdout, generation)
                 raise DeliveryRefused(self.env._("the file server did not start"))
