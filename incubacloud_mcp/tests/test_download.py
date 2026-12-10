@@ -355,19 +355,17 @@ class TestDownloadServedByTheServer(
         self.assertNotIn(token, response.text)
         self.assertIn("no-store", response.headers["Cache-Control"])
         self.assertEqual(self._get(path).status_code, 404)
-        self.assertTrue(
-            self.env["cloud.audit.log"].search(
-                [("job_id", "=", self.job.id), ("action", "=", "Agent: backup downloaded")]
-            )
-        )
+        audits = self.env["cloud.audit.log"].search([("job_id", "=", self.job.id)])
+        self.assertEqual(audits.mapped("action"), ["Agent: backup download link opened"])
 
     def test_the_tool_says_where_it_comes_from_and_until_when(self):
         self._link()
         self.assertEqual(self.payload["delivery"], "server")
         self.assertEqual(
             self.payload["expires_at"],
-            fields.Datetime.to_string(self.attachment.create_date + DOWNLOAD_TTL),
+            (self.attachment.create_date + DOWNLOAD_TTL).strftime("%Y-%m-%dT%H:%M:%SZ"),
         )
+        self.assertTrue(self.payload["expires_at"].endswith("Z"))
 
     def test_another_session_or_a_lost_role_gets_404(self):
         path = self._link()
