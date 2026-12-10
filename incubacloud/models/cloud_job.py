@@ -29,7 +29,13 @@ from ..mail_layout import wrap_in_mail_layout
 from ..net.outbound import OutboundError, ping, post_json
 from ._concurrency import read_committed_cursor, run_after_commit
 from ._repo_requirements import create_pip_conflict_alert, detect_pip_conflicts
-from .backup_delivery import DOWNLOAD_TTL, GC_PENDING_PARAM, GENERATION_RE, backup_file_path
+from .backup_delivery import (
+    DOWNLOAD_TTL,
+    GC_PENDING_PARAM,
+    GENERATION_RE,
+    backup_file_path,
+    served_generation,
+)
 from .encrypted_char import EncryptedChar
 from .abstract_executor import (
     ALREADY_DONE,
@@ -6579,9 +6585,11 @@ class CloudJob(models.Model):
                 "last_system_message": job._get_last_system_message(),
                 # A backup the instance's server serves: the panel's route,
                 # which checks and redirects (``controllers/backup_file``).
+                # Only that route: the address of any other attachment of
+                # type ``url`` goes nowhere near a link.
                 "download_url": (
                     None if job.id not in att_map
-                    else att_map[job.id].url if att_map[job.id].type == "url"
+                    else att_map[job.id].url if served_generation(job, att_map[job.id])
                     else f"/web/content/{att_map[job.id].id}?download=true"
                 ),
                 "retry_of_id": job.retry_of_id.id if job.retry_of_id else None,
@@ -7446,6 +7454,8 @@ class CloudJob(models.Model):
         and ``generation``: it stops the file server, when it still runs,
         and removes the backup's directory. A job or server gone queues
         nothing; the day's sweep of handoffs takes what is left there.
+        Each in a savepoint of its own: one that cannot be queued is
+        logged and skipped, and the rest of the hourly cleanup goes on.
 
         :param attachments: ``ir.attachment`` records, with ``sudo``
         """
@@ -7459,10 +7469,18 @@ class CloudJob(models.Model):
                 or attachment.url != backup_file_path(job.id, generation)
             ):
                 continue
-            self.sudo().enqueue(
-                job.host_id.id, False, "discard_handoff",
-                payload={"source_job_id": job.id, "generation": generation},
-            )
+            try:
+                with self.env.cr.savepoint():
+                    self.sudo().enqueue(
+                        job.host_id.id, False, "discard_handoff",
+                        payload={"source_job_id": job.id, "generation": generation},
+                    )
+            except Exception:  # noqa: BLE001 — the cleanup goes on
+                _logger.warning(
+                    "Could not queue the stop of the backup job %s serves; "
+                    "the file server ends by itself and the day's sweep "
+                    "takes its directory", job.id, exc_info=True,
+                )
 
     # Private: the resolve endpoints and the panel's own code call it once
     # the conflict is gone; through ``call_kw`` it would queue a job past

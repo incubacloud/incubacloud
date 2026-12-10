@@ -13838,6 +13838,12 @@ msgstr ""
 
 #. module: incubacloud
 #. odoo-python
+#: code:addons/incubacloud/models/ir_attachment.py:0
+msgid "Only the panel writes the address of a job's file."
+msgstr "Solo el panel escribe la dirección del archivo de un trabajo."
+
+#. module: incubacloud
+#. odoo-python
 #: code:addons/incubacloud/models/cloud_job.py:0
 msgid ""
 "Only the platform may put a job at the head of its queue or past a queue "
@@ -31940,6 +31946,12 @@ msgstr "Elija una de las versiones de Odoo que se ofrecen."
 #: code:addons/incubacloud/models/backup_delivery.py:0
 msgid "its server has no proxy"
 msgstr "su servidor no tiene proxy"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/backup_delivery.py:0
+msgid "the archive could not be handed over"
+msgstr "no se ha podido entregar el archivo"
 
 #. module: incubacloud
 #. odoo-python

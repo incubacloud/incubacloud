@@ -12,6 +12,7 @@ from unittest.mock import patch
 import asyncssh
 
 from odoo import fields
+from odoo.exceptions import AccessError
 from odoo.tests import new_test_user, tagged
 from odoo.tests.common import HttpCase
 
@@ -168,3 +169,70 @@ class TestTheBackupFileRoute(HttpCase):
         )
         self.assertIn(response.status_code, (301, 302, 303))
         self.assertTrue(response.headers["Location"].endswith(self.served.url))
+
+    def test_an_odd_generation_is_a_page_that_does_not_exist(self):
+        """Not one the panel makes: 404, never an error of the server."""
+        self.env["ir.attachment"].sudo().create({
+            "name": "odd.zip", "type": "url",
+            "url": backup_file_path(self.job.id, "not-a-generation"),
+            "description": "shop.example.com",
+            "res_model": "cloud.job", "res_id": self.job.id,
+        })
+        self.assertEqual(self._get(generation="not-a-generation").status_code, 404)
+        self.assertFalse(self._audits())
+
+    def test_the_jobs_list_links_only_the_route_of_a_delivery(self):
+        """Another attachment of type ``url``, newer, is offered through
+        ``/web/content``: its address never reaches the link."""
+        for url in (
+            "javascript:alert(document.cookie)",
+            "https://elsewhere.example.com/backup.zip",
+            backup_file_path(self.job.id, "not-a-generation"),
+            backup_file_path(self.job.id + 1, self.generation),
+        ):
+            with self.subTest(url=url):
+                other = self.env["ir.attachment"].sudo().create({
+                    "name": "other.zip", "type": "url", "url": url,
+                    "res_model": "cloud.job", "res_id": self.job.id,
+                })
+                job = self.env["cloud.job"].with_user(self.dev).browse(self.job.id)
+                self.assertEqual(
+                    job._format()[0]["download_url"],
+                    f"/web/content/{other.id}?download=true",
+                )
+                other.unlink()
+
+    def test_only_the_panel_writes_the_address_of_a_job_s_file(self):
+        """A Developer, who may write the job, may not create nor change
+        an attachment of type ``url`` of it."""
+        attachments = self.env["ir.attachment"].with_user(self.dev)
+        with self.assertRaises(AccessError):
+            attachments.create({
+                "name": "x.zip", "type": "url",
+                "url": "javascript:alert(document.cookie)",
+                "res_model": "cloud.job", "res_id": self.job.id,
+            })
+        with self.assertRaises(AccessError):
+            self.served.with_user(self.dev).write({"description": "elsewhere.example.com"})
+        binary = self.env["ir.attachment"].sudo().create({
+            "name": "notes.txt", "raw": b"notes",
+            "res_model": "cloud.job", "res_id": self.job.id,
+        })
+        with self.assertRaises(AccessError):
+            binary.with_user(self.dev).write({"type": "url", "url": "javascript:alert(1)"})
+        self.assertEqual(self.served.description, "shop.example.com")
+
+    def test_web_content_of_an_expired_one_says_it_expired(self):
+        """Odoo's address of the attachment leads to the route, which
+        answers 410, as it does before the hourly cleanup removes it."""
+        self.env.cr.execute(
+            "UPDATE ir_attachment SET create_date = %s WHERE id = %s",
+            (fields.Datetime.now() - timedelta(hours=2, minutes=1), self.served.id),
+        )
+        self.authenticate("served-dev", "served-dev-pw")
+        response = self.url_open(
+            f"/web/content/{self.served.id}?download=true", allow_redirects=False,
+        )
+        self.assertIn(response.status_code, (301, 302, 303))
+        self.assertTrue(response.headers["Location"].endswith(self.served.url))
+        self.assertEqual(self._get().status_code, 410)

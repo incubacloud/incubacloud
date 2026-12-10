@@ -751,3 +751,24 @@ serve() {
     [ "$status" -eq 1 ]
     [ -d "$TMP/elsewhere" ]
 }
+
+@test "serve refuses a time that is not a number, though the other is" {
+    serve_fixture
+    run bash "$SCRIPT" serve "$HANDOFF" "$NAME" "$IMAGE" "$MOUNT" "" 21600 "$LABELS"
+    [ "$status" -eq 1 ]
+    run bash "$SCRIPT" serve "$HANDOFF" "$NAME" "$IMAGE" "$MOUNT" 7200 "" "$LABELS"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"the times are not numbers of seconds"* ]]
+    [[ "$(cat "$CALLS")" != *"docker run"* ]]
+}
+
+@test "serve and unserve refuse a handoff's directory that is not absolute" {
+    serve_fixture
+    cd "$TMP"
+    run bash "$SCRIPT" serve "$(basename "$HANDOFF")" "$NAME" "$IMAGE" "$MOUNT" 7200 21600 "$LABELS"
+    [ "$status" -eq 1 ]
+    [[ "$(cat "$CALLS")" != *"docker run"* ]]
+    run bash "$SCRIPT" unserve "$NAME" "$(basename "$HANDOFF")"
+    [ "$status" -eq 1 ]
+    [ -d "$HANDOFF" ]
+}
