@@ -122,6 +122,9 @@ Before the panel forgets the server, its deletion job takes off it:
 - the metrics and security log agents, and their schedules;
 - the proxy (Traefik) and its directory, and the guard on the proxy network;
 - the panel's key, from every account whose `authorized_keys` lists it;
+- what a rotation of that key left half way, its `systemd` timer and its
+  copies in `/var/lib/incubacloud/panel-key`; a rotation of another key, of
+  another server of the panel on the same machine, keeps its own;
 - the operator account and its `sudo` rule, when the panel's hardening made
   them and no other key signs in with that account. With another key in it,
   the account stays: the hardening copied root's keys there when it turned

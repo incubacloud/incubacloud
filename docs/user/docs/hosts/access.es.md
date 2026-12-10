@@ -133,6 +133,10 @@ Antes de que el panel olvide el servidor, su tarea de eliminación le quita:
 - los agentes de métricas y de registros de seguridad, y sus programaciones;
 - el proxy (Traefik) y su directorio, y la guarda de la red del proxy;
 - la clave del panel, de todas las cuentas cuyo `authorized_keys` la lista;
+- lo que una rotación de esa clave dejó a medias, su temporizador de
+  `systemd` y sus copias en `/var/lib/incubacloud/panel-key`; la rotación de
+  otra clave, de otro servidor del panel en la misma máquina, conserva lo
+  suyo;
 - la cuenta operador y su regla de `sudo`, cuando las creó el endurecimiento
   del panel y ninguna otra clave inicia sesión con esa cuenta. Si hay otra
   clave en ella, la cuenta se queda: el endurecimiento copió allí las claves
