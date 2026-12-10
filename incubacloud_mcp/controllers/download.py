@@ -78,7 +78,7 @@ class McpDownloadLink(http.Controller):
         attachment = grant.attachment_id.sudo()
         if attachment.type == "url":
             location = server_download_url(request.env, grant.job_id, attachment)
-            grant._audit_download()
+            grant._audit_download(redirected=True)
             response = request.redirect(location, code=302, local=False)
             # Werkzeug's page repeats the address: only ``Location`` carries it.
             response.set_data(b"")

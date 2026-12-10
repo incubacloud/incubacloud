@@ -7,7 +7,7 @@ production, how much of the audit goes, which backup leaves.
 (``mcp_tools_settings``); ``run_host_command`` is in ``mcp_tools_command``.
 """
 
-from odoo import api, fields, models
+from odoo import api, models
 from odoo.exceptions import UserError
 
 from odoo.addons.incubacloud.models.backup_delivery import DOWNLOAD_TTL
@@ -365,9 +365,10 @@ class McpToolsGuarded(models.AbstractModel):
                 "delivery": "server" if attachment.type == "url" else "panel",
             }
             if attachment.type == "url":
-                result["expires_at"] = fields.Datetime.to_string(
+                # In UTC, saying so: an agent reads it in its own zone.
+                result["expires_at"] = (
                     attachment.create_date + DOWNLOAD_TTL
-                )
+                ).strftime("%Y-%m-%dT%H:%M:%SZ")
             return result
         if not args.get("instance_id"):
             raise UserError(

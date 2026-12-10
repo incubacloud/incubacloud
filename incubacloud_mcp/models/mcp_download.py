@@ -102,18 +102,28 @@ class McpDownload(models.Model):
             return self.browse()
         return grant
 
-    def _audit_download(self):
-        """Audit the download of this link's file (``Agent: backup downloaded``).
+    def _audit_download(self, redirected=False):
+        """Audit the download of this link's file.
 
         Called by the link's route once the file passed the panel's check
         (``authorized_backup_file``), just before it is sent: a link spent
-        on a file that is refused audits nothing.
+        on a file that is refused audits nothing. ``Agent: backup
+        downloaded`` when the panel sends the file; ``Agent: backup
+        download link opened`` when it redirects to the instance's server,
+        which is all the panel knows then, as its own route audits.
+
+        :param bool redirected: whether the link redirects to the
+            instance's server
         """
         self.ensure_one()
         self.env["cloud.audit.log"].sudo().create(
             {
                 "user_id": self.user_id.id,
-                "action": "Agent: backup downloaded",
+                "action": (
+                    "Agent: backup download link opened"
+                    if redirected
+                    else "Agent: backup downloaded"
+                ),
                 "instance_id": self.job_id.instance_id.id or False,
                 "job_id": self.job_id.id,
                 "details": self.attachment_id.name or "",
