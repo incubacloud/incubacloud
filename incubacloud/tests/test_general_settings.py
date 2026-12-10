@@ -14,7 +14,6 @@ from odoo.tests.common import TransactionCase
 from odoo.tools.misc import file_open
 
 from odoo.addons.incubacloud.controllers._data_load import _routes_crud
-from odoo.addons.incubacloud.models import backup_delivery
 
 
 class TestGeneralSettingsGithubRetention(TransactionCase):
@@ -374,29 +373,23 @@ class TestGeneralSettingsBackupDownloads(TransactionCase):
             data = self.controller.cloud_get_general_settings()
         self.assertEqual(data['backup_download_delivery'], self.settings.backup_download_delivery)
 
-    def test_the_server_s_way_is_refused_until_it_lands(self):
-        """This version serves no backup from the instance's server: the
-        page does not offer it, and the save refuses it saying so."""
+    def test_a_way_not_offered_is_refused(self):
+        """Only Automatic, the panel and the instance's server are saved."""
         with self._request():
             result = self.controller.cloud_save_general_settings(
-                backup_download_delivery='server',
+                backup_download_delivery='elsewhere',
             )
         self.assertFalse(result['ok'])
         self.assertEqual(result['field'], 'backup_download_delivery')
-        self.assertIn('Choose Automatic or Keep it on the panel', str(result))
+        self.assertIn(
+            "Choose Automatic, Keep it on the panel or Serve it from the "
+            "instance's server", str(result),
+        )
         self.assertEqual(self.settings.backup_download_delivery, 'auto')
-        with self._request(), patch.object(
-            backup_delivery, 'SERVER_MODE_READY', True,
-        ):
-            result = self.controller.cloud_save_general_settings(
-                backup_download_delivery='server',
-            )
-        self.assertTrue(result['ok'], result)
-        self.assertEqual(self.settings.backup_download_delivery, 'server')
 
     def test_each_way_is_saved(self):
         """The ways offered, and what is not sent is left alone."""
-        for way in ('panel', 'auto'):
+        for way in ('panel', 'server', 'auto'):
             with self.subTest(way=way), self._request():
                 result = self.controller.cloud_save_general_settings(
                     backup_download_delivery=way,

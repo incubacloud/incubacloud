@@ -8,6 +8,12 @@ from odoo.exceptions import UserError
 from odoo.tests import tagged
 from odoo.tests.common import HttpCase
 
+from odoo.addons.incubacloud.models.backup_delivery import (
+    DOWNLOAD_TTL,
+    backup_file_path,
+    download_token,
+)
+
 from .common import (
     ACCEPT,
     FORM_CAPABILITIES,
@@ -267,3 +273,114 @@ class TestDownload(
         self.attachment.sudo().res_id = other.id
         self.env.flush_all()
         self.assertEqual(self._get(path).status_code, 404)
+
+
+@tagged("post_install", "-at_install")
+class TestDownloadServedByTheServer(
+    ConfirmMixin, PanelFixtureMixin, McpUsersMixin, McpHttpMixin, HttpCase
+):
+    """A backup the instance's server serves: the link redirects there,
+    once, and the address takes ``Range`` until the backup expires
+    (Backup downloads, mode ``server``, 10-dec-2026)."""
+
+    def setUp(self):
+        """A developer's agent, and a finished download its server serves."""
+        super().setUp()
+        self._resource_here()
+        self._panel_fixture()
+        self.dev = self._cloud_user("mcp-srv-dev")
+        self.key = self._api_key(self.dev)
+        self.job = (
+            self.env["cloud.job"]
+            .sudo()
+            .create(
+                {
+                    "name": "download",
+                    "instance_id": self.production.id,
+                    "host_id": self.host.id,
+                    "job_type_id": self.env["cloud.job.type"]
+                    .search([("code", "=", "backup_download")], limit=1)
+                    .id,
+                    "state": "done",
+                }
+            )
+        )
+        self.generation = "ab" * 16
+        self.attachment = (
+            self.env["ir.attachment"]
+            .sudo()
+            .create(
+                {
+                    "name": "mcp-acme-served.zip",
+                    "type": "url",
+                    "url": backup_file_path(self.job.id, self.generation),
+                    "description": "shop.example.com",
+                    "res_model": "cloud.job",
+                    "res_id": self.job.id,
+                }
+            )
+        )
+
+    def _link(self):
+        """Approve the link and return its path on the test server."""
+        result = self._confirmed_call(self.key, "download_backup", {"job_id": self.job.id})
+        self.payload = self._payload(result)
+        return self.payload["url"].split(self.base_url().split("://", 1)[1], 1)[1]
+
+    def _get(self, path):
+        """GET *path* as an agent does, without following the redirect."""
+        self.env.flush_all()
+        return self.url_open(
+            path,
+            headers={"X-Odoo-Database": self.env.cr.dbname},
+            allow_redirects=False,
+        )
+
+    def test_the_link_redirects_to_the_server_once(self):
+        first = self._call_tool(
+            self.key, "download_backup", {"job_id": self.job.id}, FORM_CAPABILITIES
+        )
+        self.assertIn(
+            "The instance's server serves it until the backup expires",
+            first["inputRequests"]["confirm"]["params"]["message"],
+        )
+        path = self._link()
+        response = self._get(path)
+        self.assertEqual(response.status_code, 302)
+        token = download_token(self.env, self.job.id, self.generation)
+        self.assertEqual(
+            response.headers["Location"],
+            f"https://shop.example.com/.incubacloud/dl/{token}/archive.zip",
+        )
+        self.assertIn("no-store", response.headers["Cache-Control"])
+        self.assertEqual(self._get(path).status_code, 404)
+        self.assertTrue(
+            self.env["cloud.audit.log"].search(
+                [("job_id", "=", self.job.id), ("action", "=", "Agent: backup downloaded")]
+            )
+        )
+
+    def test_the_tool_says_where_it_comes_from_and_until_when(self):
+        self._link()
+        self.assertEqual(self.payload["delivery"], "server")
+        self.assertEqual(
+            self.payload["expires_at"],
+            fields.Datetime.to_string(self.attachment.create_date + DOWNLOAD_TTL),
+        )
+
+    def test_another_session_or_a_lost_role_gets_404(self):
+        path = self._link()
+        self._cloud_user("mcp-srv-other")
+        self.authenticate("mcp-srv-other", "mcp-srv-other")
+        self.assertEqual(self.url_open(path, allow_redirects=False).status_code, 404)
+        self.authenticate(None, None)
+        self.dev.group_ids = [(3, self.env.ref("incubacloud.group_cloud_developer").id)]
+        self.assertEqual(self._get(path).status_code, 404)
+
+    def test_an_expired_backup_is_gone(self):
+        path = self._link()
+        self.env.cr.execute(
+            "UPDATE ir_attachment SET create_date = %s WHERE id = %s",
+            (fields.Datetime.now() - timedelta(hours=2, minutes=1), self.attachment.id),
+        )
+        self.assertEqual(self._get(path).status_code, 410)

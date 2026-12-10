@@ -327,7 +327,7 @@ def _handoff_find(roots, names=""):
 HANDOFF_SWEEP = _handoff_find(HANDOFF_ROOTS)
 
 
-def handoff_dir(env, job_id):
+def handoff_dir(env, job_id, generation=None):
     """Return the directory a handoff of job *job_id* is handed over in.
 
     Named with the panel's ``database.secret``: the consumer
@@ -338,17 +338,23 @@ def handoff_dir(env, job_id):
     the restore removes it, or a cancelled chain, or the sweep a day
     later. Module level because both executors must agree on it.
 
+    With *generation*, the directory of a backup the instance's server
+    serves (``backup_delivery``, mode ``server``): one per delivery, so a
+    retry or a panel cloned with the same secret never takes another's.
+
     :param env: an environment to read the secret with
     :param int job_id: id of the ``cloud.job`` that produced the archive
+    :param str generation: the delivery's random generation, if any
     :return: absolute path on the producing job's host
     :raise RuntimeError: when the database has no secret to name it with
     """
     secret = env["ir.config_parameter"].sudo().get_param("database.secret")
     if not secret:
         raise RuntimeError("database.secret is not set: cannot name a handoff.")
-    digest = hmac.new(
-        secret.encode(), f"handoff:{int(job_id)}".encode(), hashlib.sha256,
-    ).hexdigest()
+    message = f"handoff:{int(job_id)}"
+    if generation:
+        message = f"{message}:{generation}"
+    digest = hmac.new(secret.encode(), message.encode(), hashlib.sha256).hexdigest()
     return f"{HANDOFF_PREFIX}{digest[:16]}"
 
 

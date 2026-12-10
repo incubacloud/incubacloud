@@ -288,16 +288,12 @@ export class CoreSettingsBlock extends Component {
         return this.state.backupBackends.map((bb) => ({ value: bb.id, label: bb.name }));
     }
 
-    /**
-     * The ways this version offers: the instance's server serves no backup
-     * yet (``backup_delivery.SERVER_MODE_READY``), and the save refuses it.
-     *
-     * @returns {{value: string, label: string}[]} where a downloaded backup is kept
-     */
+    /** @returns {{value: string, label: string}[]} where a downloaded backup is kept */
     get backupDeliveryOptions() {
         return [
             { value: "auto", label: _t("Automatic") },
             { value: "panel", label: _t("Keep it on the panel") },
+            { value: "server", label: _t("Serve it from the instance's server") },
         ];
     }
 

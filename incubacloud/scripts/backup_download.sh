@@ -8,6 +8,9 @@
 #   backup_download.sh restore-full <dir> <dbname> <time> <archive>
 #   backup_download.sh package-full <dir> <dbname> <tmpdir> <archive>
 #   backup_download.sh handover     <dir> <archive> <handoff_dir>
+#   backup_download.sh serve        <handoff_dir> <container> <image> <mount>
+#                                   <seconds> <grace> <labels>
+#   backup_download.sh unserve      <container> <handoff_dir> [<put_back>]
 #
 # Two families, because the two environments store backups differently:
 #
@@ -33,6 +36,31 @@
 # it prints never names <handoff_dir>: the job log is read by more people
 # than the host's account. It is in this step's command line while the
 # step runs, for ``ps`` to show to whoever is on the host then.
+#
+# ``serve`` has the instance's server serve a backup handed over for
+# download (the setting Backup downloads, mode ``server``; 10-dec-2026).
+# It starts <container>, a pinned nginx (<image>, by digest) that serves
+# <handoff_dir>/archive.zip under <mount>, behind the host's Traefik
+# with the router of <labels> (a ``--label-file`` the panel uploaded):
+# on the proxy's network, as this account (``--user``), with a read-only
+# root, no capability, no new privilege, its memory and processes
+# bounded and no log. Only <handoff_dir> is mounted, read only, and the
+# configuration written in it, which serves that one file and answers
+# 404 to the rest. ``--init``: without it nginx is PID 1, and the KILL
+# of ``timeout -k`` is ignored (the spike of 9-dec-2026). It stops
+# taking requests after <seconds> (QUIT: those under way finish) and is
+# killed <grace> seconds later; ``--rm`` removes it, and its router
+# with it. Only this account's directory is served, holding a regular
+# archive this account reads, left 0400 when it is its own. ``serve``
+# waits up to 30 seconds for the file to answer, and otherwise removes
+# the container and ends with 27. What it prints never names
+# <handoff_dir> nor <mount>, whose last part is the link's credential.
+#
+# ``unserve`` stops <container> with QUIT, when it runs, and removes
+# <handoff_dir>: nginx finishes what it is sending, the room is freed
+# once it ends. With <put_back>, the archive goes back there first,
+# when the file server could not be set up and the panel keeps the
+# backup instead. A container already gone is not an error.
 #
 # <time> is 'latest' for "most recent" (duplicity's default, no --time
 # flag) or a duplicity timestamp already validated panel-side by
@@ -66,6 +94,8 @@
 #       a dump that failed; the free host backup fails the instance's step
 #       on it like on any other, for now, with this script's message in
 #       the job log
+#   27  ``serve``: the file server did not start, or did not answer; no
+#       container is left
 #   *   anything else failed; the job log says what
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=lib/common.sh
@@ -77,8 +107,164 @@ readonly CTR_TMP=/tmp/bkdl
 readonly EXIT_DB_STOPPED=25
 # Not enough free disk for the archive (see above).
 readonly EXIT_NO_ROOM=26
+# ``serve``: the file server did not start or did not answer (see above).
+readonly EXIT_NOT_SERVED=27
+# The name of a file server, as the panel makes it.
+readonly SERVER_NAME_RE='^ic-dl-[0-9a-f]{16}$'
+
+# serve_conf: print the file server's nginx configuration. It serves
+# <mount>/archive.zip alone, one range at a time, and answers 404 to any
+# other path; every file nginx writes goes to its tmpfs.
+serve_conf() {
+    cat <<'CONF'
+worker_processes 1;
+pid /tmp/nginx.pid;
+error_log /dev/stderr warn;
+events {
+    worker_connections 64;
+}
+http {
+    access_log off;
+    server_tokens off;
+    client_body_temp_path /tmp/client_temp;
+    proxy_temp_path /tmp/proxy_temp;
+    fastcgi_temp_path /tmp/fastcgi_temp;
+    uwsgi_temp_path /tmp/uwsgi_temp;
+    scgi_temp_path /tmp/scgi_temp;
+    default_type application/octet-stream;
+    sendfile on;
+    sendfile_max_chunk 1m;
+    tcp_nopush on;
+    max_ranges 1;
+    keepalive_timeout 30s;
+    send_timeout 300s;
+    autoindex off;
+    etag on;
+    if_modified_since exact;
+    server {
+        listen 8080;
+        server_name _;
+        root /srv;
+        location ~ ^/\.incubacloud/dl/[0-9a-f]+/archive\.zip$ {
+            limit_except GET { deny all; }
+            types { }
+            default_type application/zip;
+            add_header Cache-Control "private, no-store" always;
+            add_header X-Content-Type-Options "nosniff" always;
+        }
+        location / {
+            return 404;
+        }
+    }
+}
+CONF
+}
+
+# serve_op <handoff_dir> <container> <image> <mount> <seconds> <grace>
+#   <labels>: start the file server of a handed-over backup (see above).
+serve_op() {
+    ic_require_args 7 "$#" \
+        "backup_download.sh serve <handoff_dir> <container> <image> <mount> <seconds> <grace> <labels>"
+    local handoff="$1" name="$2" image="$3" mount="$4" seconds="$5" grace="$6"
+    local labels="$7" zip conf out path i
+    [[ "$name" =~ $SERVER_NAME_RE ]] || ic_die "not a file server's name: $name"
+    [[ "$image" == *@sha256:* ]] || ic_die "the file server's image is not pinned by digest"
+    [[ "$mount" =~ ^/srv/\.incubacloud/dl/[0-9a-f]{64}$ ]] \
+        || ic_die "the file's path is not one the panel makes: nothing served"
+    case "$seconds$grace" in ''|*[!0-9]*) ic_die "the times are not numbers of seconds" ;; esac
+    if [ ! -f "$labels" ] || [ -L "$labels" ]; then
+        ic_die "no file of labels: nothing served"
+    fi
+    case "$(basename -- "$handoff")" in
+        .incubacloud-handoff-*) ;;
+        *) ic_die "not a handoff's directory: nothing served" ;;
+    esac
+    if [ ! -d "$handoff" ] || [ -L "$handoff" ] || [ ! -O "$handoff" ]; then
+        ic_die "the handoff's directory is not this account's: nothing served"
+    fi
+    zip="$handoff/archive.zip"
+    if [ ! -f "$zip" ] || [ -L "$zip" ]; then
+        ic_die "no regular archive to serve: nothing served"
+    fi
+    if [ -O "$zip" ]; then
+        chmod 0400 "$zip"
+    elif [ "$EUID" -eq 0 ]; then
+        # Root's container has no capability: it reads only its own files.
+        chown 0:0 "$zip" && chmod 0400 "$zip"
+    elif [ ! -r "$zip" ]; then
+        ic_die "this account cannot read the archive: nothing served"
+    fi
+    conf="$handoff/nginx.conf"
+    rm -f -- "$conf"
+    serve_conf > "$conf"
+    chmod 0400 "$conf"
+    if ! out="$(docker run -d --rm --init --name "$name" \
+            --network "${IC_SHARED_NETWORK:-inverseproxy_shared}" \
+            --user "$(id -u):$(id -g)" --read-only --tmpfs /tmp:size=16m,mode=1777 \
+            --cap-drop ALL --security-opt no-new-privileges \
+            --memory 128m --pids-limit 64 --log-driver none \
+            --label-file "$labels" \
+            -v "$conf:/etc/nginx/nginx.conf:ro" -v "$handoff:$mount:ro" \
+            "$image" timeout -s QUIT -k "$grace" "$seconds" nginx -g 'daemon off;' 2>&1)"; then
+        # Docker's words may quote the paths: neither leaves this script.
+        out="${out//"$mount"/<path>}"
+        printf '[incubacloud] ERROR: %s\n' \
+            "the file server did not start: ${out//"$handoff"/<directory>}" >&2
+        docker rm -f "$name" >/dev/null 2>&1 || true
+        exit "$EXIT_NOT_SERVED"
+    fi
+    path="${mount#/srv}/archive.zip"
+    for (( i = 0; i < ${IC_SERVE_WAIT:-30}; i++ )); do
+        if docker exec "$name" wget -q --spider "http://127.0.0.1:8080$path" \
+                >/dev/null 2>&1; then
+            ic_log "the file server answers"
+            return 0
+        fi
+        sleep 1
+    done
+    docker rm -f "$name" >/dev/null 2>&1 || true
+    printf '[incubacloud] ERROR: %s\n' \
+        "the file server did not answer within ${IC_SERVE_WAIT:-30}s: it was removed" >&2
+    exit "$EXIT_NOT_SERVED"
+}
+
+# unserve_op <container> <handoff_dir> [<put_back>]: stop a file server
+# and remove what it served (see above).
+unserve_op() {
+    ic_require_args 2 "$#" \
+        "backup_download.sh unserve <container> <handoff_dir> [<put_back>]"
+    local name="$1" handoff="$2" back="${3:-}"
+    [[ "$name" =~ $SERVER_NAME_RE ]] || ic_die "not a file server's name: $name"
+    case "$(basename -- "$handoff")" in
+        .incubacloud-handoff-*) ;;
+        *) ic_die "not a handoff's directory: nothing removed" ;;
+    esac
+    if docker kill -s QUIT "$name" >/dev/null 2>&1; then
+        ic_log "the file server stops once what it sends is sent"
+    else
+        ic_log "no file server was running"
+    fi
+    if [ -L "$handoff" ] || { [ -e "$handoff" ] && { [ ! -d "$handoff" ] || [ ! -O "$handoff" ]; }; }; then
+        ic_die "the handoff's directory is not this account's: nothing removed"
+    fi
+    [ -d "$handoff" ] || { ic_log "the backup's directory was already gone"; return 0; }
+    if [ -n "$back" ] && [ -f "$handoff/archive.zip" ] && [ ! -L "$handoff/archive.zip" ] \
+            && [ ! -e "$back" ] && [ ! -L "$back" ]; then
+        mv -- "$handoff/archive.zip" "$back"
+        ic_log "the archive is back where it was made"
+    fi
+    rm -rf -- "$handoff"
+    ic_log "the backup's directory is gone"
+}
 
 ic_require_args 3 "$#" "backup_download.sh <operation> <dir> ..."
+
+# ``serve`` and ``unserve`` work on a handoff's directory, not on an
+# instance's: the instance may be gone when its backup's server stops.
+case "$1" in
+    serve) shift; serve_op "$@"; exit 0 ;;
+    unserve) shift; unserve_op "$@"; exit 0 ;;
+esac
 
 op="$1"
 dir="$(ic_expand_home "$2")"

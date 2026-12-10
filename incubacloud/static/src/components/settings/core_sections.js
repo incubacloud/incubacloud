@@ -101,7 +101,7 @@ settingsBlocks.add("core-general", {
         {
             id: "backup_download_delivery", type: "select", width: "l", block: _t("Backups"),
             label: _t("Backup downloads"),
-            help: _t("Where a backup asked for download is kept. The panel keeps it for two hours while it is under 2 GiB and its disk has room; otherwise the download fails before anything moves, saying why."),
+            help: _t("Where a backup asked for download is kept. Automatic keeps it on the panel while it is under 2 GiB and the panel's disk has room; otherwise, and always on Odoo.sh, the instance's server serves it."),
             synonyms: ["download", "backup", "disk", "filestore", "odoo.sh", "server"],
         },
         {
