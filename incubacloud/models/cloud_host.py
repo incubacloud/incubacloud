@@ -1829,10 +1829,7 @@ class CloudHost(models.Model):
                     "while a rotation of its key was half done: the rotation was "
                     "given up, and its accounts may still list the key "
                     "%(key)s, which the panel no longer holds. Remove it from "
-                    "the server's authorized_keys by hand. If the rotation was "
-                    "removing the old key, the server may put its lines back by "
-                    "itself up to 10 minutes after the removal began: look "
-                    "again after that.",
+                    "the server's authorized_keys by hand.",
                     name=self.name, key=fingerprint,
                 ),
                 level="warning", host=self, key=fingerprint,
@@ -3244,7 +3241,9 @@ class CloudHost(models.Model):
         """Guard the SSH login of a host whose key rotation is half done.
 
         The rotation reads the login as it goes on, and the server holds a
-        key it installed or has yet to remove. While its job has not ended,
+        key it installed or has yet to remove, or one it gave up and has yet
+        to remove (``discarded_key_public``), which the next run looks for
+        on the server the login names. While its job has not ended,
         a change of the key, the login type, the address or the host key
         (:data:`KEY_ROTATION_LOGIN_FIELDS`) is refused, whoever writes it
         (superuser rights included), and so is a change of the user or the
@@ -3291,7 +3290,7 @@ class CloudHost(models.Model):
                 "key_file_pending", "previous_key_public", "discarded_key_public",
                 *watched,
             ])
-            if not host._key_rotation_half_done():
+            if not (host._key_rotation_half_done() or host.discarded_key_public):
                 continue
             changing = {
                 field for field in watched

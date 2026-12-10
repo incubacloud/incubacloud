@@ -31918,16 +31918,12 @@ msgid ""
 "The SSH login of the server '%(name)s' was changed by hand while a rotation "
 "of its key was half done: the rotation was given up, and its accounts may "
 "still list the key %(key)s, which the panel no longer holds. Remove it from "
-"the server's authorized_keys by hand. If the rotation was removing the old "
-"key, the server may put its lines back by itself up to 10 minutes after the "
-"removal began: look again after that."
+"the server's authorized_keys by hand."
 msgstr ""
 "El inicio de sesión SSH del servidor '%(name)s' se cambió a mano con una "
 "rotación de su clave a medias: la rotación se abandonó, y sus cuentas pueden"
 " seguir listando la clave %(key)s, que el panel ya no tiene. Quítela a mano "
-"del authorized_keys del servidor. Si la rotación estaba quitando la clave "
-"antigua, el servidor puede volver a poner sus líneas por sí solo hasta 10 "
-"minutos después de empezar a quitarla: vuelva a mirarlo pasado ese tiempo."
+"del authorized_keys del servidor."
 
 #. module: incubacloud
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_host__key_file_previous

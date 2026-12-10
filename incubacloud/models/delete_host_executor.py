@@ -17,6 +17,8 @@ Prerequisites (enforced at the controller level):
     for a job queued before the central moved there).
 """
 
+import asyncssh
+
 from .abstract_executor import CANCELLED_WHILE_RUNNING, JobRefused
 from .ansible_executor import AnsibleExecutor
 from .host_hardening_executor import DEFAULT_HARDENED_USER
@@ -34,8 +36,11 @@ class DeleteHostExecutor(AnsibleExecutor):
 
         ``ic_panel_key`` is the public half of the key the panel logs in
         with (empty for a password login, or a key it cannot read), and of
-        the key a rotation left half way, one a line: the lines the
-        playbook removes from every ``authorized_keys`` of the server.
+        the keys a rotation left half way, one a line: the lines the
+        playbook removes from every ``authorized_keys`` of the server. A
+        key another active server of the panel still signs in to the same
+        machine with (``cloud.host._key_rotation_twins``) is left out: its
+        removal would take that server's access away.
         ``ic_operator_user`` is the account hardening creates when the
         panel connected as root, which the playbook removes only when the
         panel made it (``files/remove_panel_access.sh``).
@@ -43,12 +48,73 @@ class DeleteHostExecutor(AnsibleExecutor):
         :return: the playbook's extra-vars
         :rtype: dict
         """
-        host = self._host()
-        keys = [host._ssh_public_key(), *host._key_rotation_public_lines()] if host else []
         return {
-            "ic_panel_key": "\n".join(key for key in keys if key),
+            "ic_panel_key": "\n".join(self._keys_to_remove()),
             "ic_operator_user": DEFAULT_HARDENED_USER,
         }
+
+    def _keys_to_remove(self):
+        """Return the panel's public lines the teardown takes off the server.
+
+        The key the panel signs in with and the ones a rotation left half
+        way (``cloud.host._key_rotation_public_lines``), each once, but for
+        a key another active server of the panel signs in to the same
+        machine with, which stays and is named in the job's log.
+
+        :return: OpenSSH public lines
+        :rtype: list[str]
+        """
+        host = self._host()
+        if not host:
+            return []
+        keys, seen = [], set()
+        for line in (host._ssh_public_key(), *host._key_rotation_public_lines()):
+            body = (line or "").split()[1:2]
+            if not body or body[0] in seen:
+                continue
+            seen.add(body[0])
+            twins = host._key_rotation_twins(body[0])
+            if twins:
+                self._sys(
+                    f"The key {self._fingerprint(line)} stays on the server: "
+                    + ", ".join(f"'{twin.name}'" for twin in twins)
+                    + " still signs in to the same machine with it."
+                )
+                continue
+            keys.append(line)
+        return keys
+
+    @staticmethod
+    def _fingerprint(line):
+        """Return the SHA256 fingerprint of an OpenSSH public line, or ``?``.
+
+        :param str line: ``<type> <base64> [comment]``
+        :rtype: str
+        """
+        try:
+            return asyncssh.import_public_key(line).get_fingerprint("sha256")
+        except Exception:  # noqa: BLE001 — a line that cannot be read has none
+            return "?"
+
+    def _rotation_keys_note(self, host):
+        """Return the sentence naming the rotation's keys left by a failed teardown.
+
+        Read before the rotation's state is forgotten: the keys a rotation
+        left half way, by their SHA256 fingerprints, which may still be on
+        the server since the playbook failed.
+
+        :param host: the ``cloud.host`` being archived
+        :return: a sentence to append, or ``""``
+        :rtype: str
+        """
+        prints = [self._fingerprint(line) for line in host._key_rotation_public_lines()]
+        if not prints:
+            return ""
+        return (
+            " A rotation of its key was half done: the keys "
+            + ", ".join(prints)
+            + " may still be there too."
+        )
 
     def pre_run_checks(self):
         """Refuse to tear down the server the metrics central runs on.
@@ -110,12 +176,15 @@ class DeleteHostExecutor(AnsibleExecutor):
             self._sys(f"✗ {err}")
         host = self._host()
         if host and not host.traefik_deployed:
+            key = host._ssh_public_key()
             self._sys(
                 f"⚠ Host '{host.name}' had no proxy deployed: its record is "
                 "archived all the same. What the panel left on the server may "
-                "still be there: as root on it, remove the panel's key from "
-                "the authorized_keys of root and of the user the panel "
-                "connected as, and /etc/sudoers.d/incubacloud-system."
+                "still be there: as root on it, remove the panel's key"
+                + (f" ({self._fingerprint(key)})" if key else "")
+                + " from the authorized_keys of root and of the user the "
+                "panel connected as, and /etc/sudoers.d/incubacloud-system."
+                + self._rotation_keys_note(host)
             )
             host._forget_key_rotation()
             host.write({'active': False})

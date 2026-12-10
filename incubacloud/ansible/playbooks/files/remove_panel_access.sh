@@ -57,12 +57,6 @@
 #    or still runs sudo without a password by a rule of its own. Otherwise
 #    it stays, and that is said: it is how that account reaches root.
 #
-# Before that, a timer a rotation of the panel's key left set
-# (scripts/rotate_panel_key.sh, which puts an old key back unless disarmed)
-# is stopped, and its copies go: each generation whose old key (its gone
-# file) is one of the keys above, and no other, as another server of the
-# panel may sign in to the same machine with a rotation of its own.
-#
 # Root's account, other accounts and their keys, sshd's configuration and
 # the homes are never touched. Every step says what it did. The script
 # exits 0, or 3 when an authorized_keys may still hold the panel's key
@@ -77,11 +71,6 @@ sudoers=${IC_SUDOERS_FILE:-/etc/sudoers.d/incubacloud-system}
 # The grant set aside, under a name sudo does not read (it holds a dot),
 # while sudo is asked what the accounts can do without it.
 aside=$sudoers.removing
-
-# Where a rotation of the panel's key keeps its copies, and the prefix of
-# its timers (scripts/rotate_panel_key.sh).
-rotation_state=${IC_STATE_DIR:-/var/lib/incubacloud/panel-key}
-rotation_units=incubacloud-panel-key-
 
 # The key types sshd reads in authorized_keys, certificates included.
 KEY_TYPES='^(ssh-ed25519|ssh-rsa|ssh-dss|rsa-sha2-256|rsa-sha2-512|ecdsa-sha2-nistp256|ecdsa-sha2-nistp384|ecdsa-sha2-nistp521|sk-ssh-ed25519|sk-ecdsa-sha2-nistp256|webauthn-sk-ecdsa-sha2-nistp256|ssh-xmss)(-cert-v01)?(@openssh[.]com)?$'
@@ -363,28 +352,6 @@ strip_key() {
         fi
     fi
 }
-
-if [ -n "$body" ] && [ -d "$rotation_state" ] && [ ! -L "$rotation_state" ]; then
-    rotations=0
-    for gen_dir in "$rotation_state"/*/; do
-        gen_dir=${gen_dir%/}
-        gen=${gen_dir##*/}
-        # A generation's real directory whose old key is one of the keys.
-        if ! [[ $gen =~ ^[0-9a-f]{16,64}$ ]] || [ ! -d "$gen_dir" ] || [ -L "$gen_dir" ] ||
-            [ ! -f "$gen_dir/gone" ] || [ -L "$gen_dir/gone" ] || ! holds_key "$gen_dir/gone"; then
-            continue
-        fi
-        systemctl stop "$rotation_units$gen.timer" "$rotation_units$gen.service" >/dev/null 2>&1
-        if rm -rf -- "$gen_dir"; then
-            rotations=$((rotations + 1))
-        else
-            echo "What a rotation of the panel's key left in $gen_dir could not be removed."
-        fi
-    done
-    (( rotations == 0 )) || echo "Removed what a rotation of the panel's key left on the server."
-    # Gone once no other generation is left in it.
-    rmdir -- "$rotation_state" 2>/dev/null
-fi
 
 unchecked=0
 if [ -n "$body" ]; then
