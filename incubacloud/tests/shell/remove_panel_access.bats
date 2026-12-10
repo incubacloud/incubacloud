@@ -4,7 +4,8 @@
 #
 # The accounts are lines of $TMP/passwd, their homes directories of this
 # test. ``getent`` and ``id`` answer from that file (``getent passwd``
-# alone fails, with STUB_GETENT_FAILS), ``userdel`` records
+# alone fails, with STUB_GETENT_FAILS; ``getent passwd ACCOUNT``, with
+# STUB_GETENT_ONE_FAILS), ``userdel`` records
 # its call and removes the line (or fails, with STUB_USERDEL_FAILS),
 # ``id -u`` alone says the test's own uid (or fails without a word, with
 # STUB_ID_FAILS), and
@@ -25,7 +26,7 @@ ubuntu:x:1001:1001::$TMP/home/ubuntu:/bin/bash
 EOF
     cat > "$TMP/bin/getent" <<'STUB'
 #!/usr/bin/env bash
-if [ -n "${2:-}" ]; then grep "^$2:" "$TMP/passwd"; else [ -z "${STUB_GETENT_FAILS:-}" ] || exit 2; cat "$TMP/passwd"; fi
+if [ -n "${2:-}" ]; then [ -z "${STUB_GETENT_ONE_FAILS:-}" ] || exit 2; grep "^$2:" "$TMP/passwd"; else [ -z "${STUB_GETENT_FAILS:-}" ] || exit 2; cat "$TMP/passwd"; fi
 STUB
     cat > "$TMP/bin/id" <<'STUB'
 #!/usr/bin/env bash
@@ -213,7 +214,7 @@ own_rule() {
     keys root "$PANEL incubacloud"
     ln -s "$TMP/home/root/.ssh/authorized_keys" "$TMP/home/ubuntu/.ssh/authorized_keys"
     IC_CONNECT_USER=ubuntu IC_OPERATOR_USER="" run bash "$SCRIPT"
-    [ "$status" -eq 0 ]
+    [ "$status" -eq 3 ]
     [ -L "$TMP/home/ubuntu/.ssh/authorized_keys" ]
     [[ "$output" == *"$TMP/home/ubuntu/.ssh/authorized_keys is a link"* ]]
 }
@@ -295,7 +296,7 @@ as_root() {
     fi
     IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
     chmod 600 "$file"
-    [ "$status" -eq 0 ]
+    [ "$status" -eq 3 ]
     [ "$(cat "$file")" = "$PANEL incubacloud" ]
     [[ "$output" == *"$file could not be read"* ]]
     [[ "$output" != *"$TMP/home/ubuntu/.ssh/authorized_keys"* ]]
@@ -326,7 +327,7 @@ ln -s "$TMP/victim" "\${1%XXXXXX}race" && echo "\${1%XXXXXX}race"
 STUB
     chmod +x "$TMP/bin/mktemp"
     IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
-    [ "$status" -eq 0 ]
+    [ "$status" -eq 3 ]
     [ "$(cat "$TMP/victim")" = "root's own" ]
     [ "$(stat -c %u:%a "$TMP/victim")" = 0:600 ]
     [ "$(cat "$TMP/home/mallory/.ssh/authorized_keys")" = "$(printf '%s\n' "$OWNER owner" "$PANEL incubacloud")" ]
@@ -342,7 +343,7 @@ STUB
     done
     for stub in getent id sudo userdel; do ln -s "$TMP/bin/$stub" "$TMP/only/$stub"; done
     PATH="$TMP/only" IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
-    [ "$status" -eq 0 ]
+    [ "$status" -eq 3 ]
     [ "$(cat "$TMP/home/mallory/.ssh/authorized_keys")" = "$PANEL incubacloud" ]
     [[ "$output" == *"$TMP/home/mallory/.ssh/authorized_keys belongs to mallory, and without setpriv"* ]]
 }
@@ -352,7 +353,7 @@ STUB
     own_account mallory "$PANEL incubacloud"
     chmod 775 "$TMP/home/mallory/.ssh"
     IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
-    [ "$status" -eq 0 ]
+    [ "$status" -eq 3 ]
     [ "$(cat "$TMP/home/mallory/.ssh/authorized_keys")" = "$PANEL incubacloud" ]
     [[ "$output" == *"$TMP/home/mallory/.ssh/authorized_keys is in or under a directory another account can change"* ]]
 }
@@ -369,7 +370,7 @@ STUB
     printf '%s\n' "$PANEL incubacloud" > "$TMP/mal/root/.ssh/authorized_keys"
     chmod 600 "$TMP/mal/root/.ssh/authorized_keys"
     IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
-    [ "$status" -eq 0 ]
+    [ "$status" -eq 3 ]
     [ "$(cat "$TMP/mal/root/.ssh/authorized_keys")" = "$PANEL incubacloud" ]
     [[ "$output" == *"$TMP/mal/root/.ssh/authorized_keys is in or under a directory another account can change"* ]]
 }
@@ -379,7 +380,7 @@ STUB
     own_account mallory "$PANEL incubacloud"
     chmod 775 "$TMP/home/mallory/.ssh"
     STUB_ID_FAILS=1 IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
-    [ "$status" -eq 0 ]
+    [ "$status" -eq 3 ]
     [ "$(cat "$TMP/home/mallory/.ssh/authorized_keys")" = "$PANEL incubacloud" ]
     [[ "$output" == *"$TMP/home/mallory/.ssh/authorized_keys is in or under a directory another account can change"* ]]
 }
@@ -405,7 +406,7 @@ STUB
 @test "an account list that could not be read is said, and counted" {
     keys root "$PANEL incubacloud"
     STUB_GETENT_FAILS=1 IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
-    [ "$status" -eq 0 ]
+    [ "$status" -eq 3 ]
     [[ "$output" == *"The server's accounts could not be listed"* ]]
     [[ "$output" == *"The panel's key may still be in 1 authorized_keys of this server"* ]]
     [ ! -s "$TMP/home/root/.ssh/authorized_keys" ]
@@ -418,7 +419,7 @@ STUB
     sed -i '/^root:/d' "$TMP/passwd"
     echo "root:x:0:0::$TMP/root-link:/bin/bash" >> "$TMP/passwd"
     IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
-    [ "$status" -eq 0 ]
+    [ "$status" -eq 3 ]
     [ "$(cat "$TMP/home/root/.ssh/authorized_keys")" = "$PANEL incubacloud" ]
     [[ "$output" == *"$TMP/root-link/.ssh/authorized_keys is in or under a directory another account can change: it was left as it is, and whether it holds the panel's key could not be checked"* ]]
 }
@@ -431,6 +432,71 @@ STUB
     mkfifo "$TMP/home/mallory/.ssh/authorized_keys"
     chown 65534:65534 "$TMP/home/mallory/.ssh/authorized_keys"
     IC_CONNECT_USER=root IC_OPERATOR_USER="" run timeout 30 bash "$SCRIPT"
-    [ "$status" -eq 0 ]
+    [ "$status" -eq 3 ]
     [[ "$output" == *"$TMP/home/mallory/.ssh/authorized_keys is in or under a directory another account can change: it was left as it is, and whether it holds the panel's key could not be checked"* ]]
+}
+
+@test "an operator account whose entry could not be read is kept" {
+    keys root "$PANEL incubacloud"
+    rm -r "$TMP/home/incubacloud/.ssh"
+    grant incubacloud
+    STUB_GETENT_ONE_FAILS=1 IC_CONNECT_USER=root run bash "$SCRIPT"
+    ! grep -q userdel "$TMP/calls" || false
+    grep -q "^incubacloud:" "$TMP/passwd"
+    [[ "$output" == *"Kept the account incubacloud: whether other keys log in with it could not be checked."* ]]
+    [ "$status" -eq 0 ]
+}
+
+@test "an authorized_keys that could not be looked for is not taken for none, and keeps the operator" {
+    keys root "$PANEL incubacloud"
+    # A home whose path loops: stat fails, and not because nothing is there.
+    ln -s "$TMP/loop" "$TMP/loop"
+    sed -i '/^incubacloud:/d' "$TMP/passwd"
+    echo "incubacloud:x:1000:1000::$TMP/loop:/bin/bash" >> "$TMP/passwd"
+    grant incubacloud
+    IC_CONNECT_USER=root run bash "$SCRIPT"
+    ! grep -q userdel "$TMP/calls" || false
+    [[ "$output" == *"Whether $TMP/loop/.ssh/authorized_keys exists could not be checked"* ]]
+    [[ "$output" == *"Kept the account incubacloud: whether other keys log in with it could not be checked."* ]]
+    [[ "$output" == *"The panel's key may still be in 1 authorized_keys of this server"* ]]
+    [ "$status" -eq 3 ]
+}
+
+@test "as root, a setpriv that fails before the account's reader runs keeps the operator" {
+    as_root
+    own_account mallory "$OWNER owner"
+    printf '#!/bin/sh\nexit 1\n' > "$TMP/bin/setpriv"
+    chmod +x "$TMP/bin/setpriv"
+    IC_CONNECT_USER=root IC_OPERATOR_USER=mallory run bash "$SCRIPT"
+    ! grep -q userdel "$TMP/calls" || false
+    grep -q "^mallory:" "$TMP/passwd"
+    [[ "$output" == *"Kept the account mallory: whether other keys log in with it could not be checked."* ]]
+    [ "$status" -eq 3 ]
+}
+
+@test "as root, a home under a directory a third account can change is not written as its account" {
+    as_root
+    own_account mallory "$OWNER owner" "$PANEL incubacloud"
+    mkdir "$TMP/mal"
+    chmod 755 "$TMP/mal"
+    mv "$TMP/home/mallory" "$TMP/mal/mallory"
+    chown 65533:65533 "$TMP/mal"
+    sed -i '/^mallory:/d' "$TMP/passwd"
+    echo "mallory:x:65534:65534::$TMP/mal/mallory:/bin/bash" >> "$TMP/passwd"
+    IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
+    [ "$(cat "$TMP/mal/mallory/.ssh/authorized_keys")" = "$(printf '%s\n' "$OWNER owner" "$PANEL incubacloud")" ]
+    [[ "$output" == *"$TMP/mal/mallory/.ssh/authorized_keys is in or under a directory another account can change: it was left as it is; remove the panel's key from it by hand."* ]]
+    [[ "$output" == *"The panel's key may still be in 1 authorized_keys of this server"* ]]
+    [ "$status" -eq 3 ]
+}
+
+@test "a file that may still hold the key ends the script with 3, a clean run with 0" {
+    keys root "$PANEL incubacloud"
+    ln -s "$TMP/home/root/.ssh/authorized_keys" "$TMP/home/ubuntu/.ssh/authorized_keys"
+    IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
+    [ "$status" -eq 3 ]
+    rm "$TMP/home/ubuntu/.ssh/authorized_keys"
+    keys root "$PANEL incubacloud"
+    IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
 }

@@ -26,23 +26,27 @@
 #    account's home is written in passwd (no link followed), a real
 #    directory of root's that no other account can write to (one with the
 #    sticky bit, as /tmp, passes on the way, the entry below it root's).
-#    Elsewhere the file is written as its account (setpriv), never by root:
-#    the account could otherwise put a link in place of the new file, or
-#    of a directory on the way, and have root write or hand it a file of
-#    root's. A file that is a link, one of an account of uid 0 elsewhere,
-#    one without setpriv, or one in or under a directory a third account
-#    can change is left as it is, and that is said when its account finds
-#    the key in it or when that could not be checked: root never opens a
-#    file in an account's tree, and the account's reads stop after 60
-#    seconds. A file that could not be read is said too, and so is an
+#    Elsewhere the file is written as its account (setpriv), never by root,
+#    when the home and the .ssh are the account's or root's and no other
+#    account can change them or a directory above the home (as root's
+#    check has it): the account could otherwise put a link in place of the
+#    new file, or of a directory on the way, and have root write or hand it
+#    a file of root's. A file that is a link, one of an account of uid 0
+#    elsewhere, one without setpriv, or one in or under a directory a third
+#    account can change is left as it is, and that is said when its account
+#    finds the key in it or when that could not be checked: root never
+#    opens a file in an account's tree, and the account's reads stop after
+#    60 seconds. A file that could not be read, or whose presence could not
+#    be told (an error is not taken for no file), is said too, and so is an
 #    account list that could not be read; a last line counts the files
 #    that may still hold the key.
 # 2. The operator account goes, its home kept, only when it is one the
-#    panel made: no key is left in its authorized_keys, so nobody else
-#    logs in with it, and without hardening's grant it has no
-#    passwordless sudo, so the server's owner did not make it for the
-#    panel (a user made by hand for the panel has a rule of its own, as
-#    hardening requires of one). With a key left it stays: hardening
+#    panel made: its authorized_keys, in its home as passwd has it, is
+#    seen to be missing or to hold no key, so nobody else logs in with it
+#    (an entry, a file or a reader that fails keeps it), and without
+#    hardening's grant it has no passwordless sudo, so the server's owner
+#    did not make it for the panel (a user made by hand for the panel has
+#    a rule of its own, as hardening requires of one). With a key left it stays: hardening
 #    copied root's keys into it and turned root's own SSH login off, so it
 #    is how the holders of those keys reach root.
 # 3. Hardening's grant goes when the account it names no longer exists,
@@ -50,8 +54,10 @@
 #    it stays, and that is said: it is how that account reaches root.
 #
 # Root's account, other accounts and their keys, sshd's configuration and
-# the homes are never touched. Every step says what it did, and the
-# script always exits 0: what it leaves never stops the teardown.
+# the homes are never touched. Every step says what it did. The script
+# exits 0, or 3 when an authorized_keys may still hold the panel's key
+# (the last line counts them): host_teardown.yml takes both as done, so
+# what it leaves never stops the teardown, and the panel warns on 3.
 set -u
 
 key=${IC_PANEL_KEY:-}
@@ -118,6 +124,24 @@ if [ -z "$(printf '%s' "$key" | tr -d '[:space:]')" ]; then
 elif [ -z "$body" ]; then
     echo "The panel's key does not read as a public key: no key was removed."
 fi
+
+# What an account's reader (look) exits with when it found none: a code of
+# its own, so that a setpriv, timeout or shell that fails before the reader
+# answers (1, 124, 125...) is never taken for none.
+NONE=73
+
+# present PATH: whether there is an entry at PATH, as lstat sees it (a link
+# is one, wherever it points): 0 when there is, 1 when there is none (no
+# such entry, or a component on the way that is not a directory, which
+# sshd cannot read through either), 2 when that could not be told.
+present() {
+    local err
+    err=$(LC_ALL=C stat -c %F -- "$1" 2>&1 > /dev/null) && return 0
+    case $err in
+        *": No such file or directory" | *": Not a directory") return 1 ;;
+    esac
+    return 2
+}
 
 # exists ACCOUNT: whether the account exists.
 exists() {
@@ -200,10 +224,11 @@ as_account() {
 
 # look UID GID FUNC FILE: what FUNC (holds_key or keys_left) says of FILE,
 # 0 or 1, read by root only where root alone can change the way to it
-# (root_path), else by its account UID (GID); 2 when it could not be
-# checked: FILE not a regular file, an account of uid 0 or no setpriv
-# where root does not read, or no answer in time. Root never opens a file
-# in an account's tree.
+# (root_path), else by its account UID (GID), whose 1 is told by $NONE;
+# 2 when it could not be checked: FILE not a regular file, an account of
+# uid 0 or no setpriv where root does not read, a setpriv or shell that
+# failed, or no answer in time. Root never opens a file in an account's
+# tree.
 look() {
     local status
     if (( EUID != 0 )) || root_path "${4%/*}"; then
@@ -212,10 +237,19 @@ look() {
         status=$?
     elif [ "$1" != 0 ] && command -v setpriv >/dev/null; then
         # shellcheck disable=SC2016,SC2090  # expanded by that shell
-        as_account "$1" "$2" bash -c "$(declare -p KEY_TYPES AWK_LIB body; declare -f holds_key keys_left)"'
+        as_account "$1" "$2" bash -c "$(declare -p KEY_TYPES AWK_LIB body NONE; declare -f holds_key keys_left)"'
             [ -f "$2" ] && [ ! -L "$2" ] || exit 2
-            "$1" "$2"' look "$3" "$4"
-        status=$?
+            "$1" "$2"
+            case $? in
+                0) exit 0 ;;
+                1) exit "$NONE" ;;
+            esac
+            exit 2' look "$3" "$4"
+        case $? in
+            0) status=0 ;;
+            "$NONE") status=1 ;;
+            *) status=2 ;;
+        esac
     else
         return 2
     fi
@@ -272,19 +306,31 @@ strip_file() {
 # HOME/.ssh/authorized_keys, keeping every other line, its owner and its
 # mode. As root, written by root only where root alone can change the way
 # to it from / (root_path), no link followed; elsewhere as ACCOUNT (UID,
-# GID), whose it is, or left and said. Counts in $unchecked a file that
-# may still hold the key.
+# GID), whose it is, when no other account can change the home, the .ssh
+# or a directory above the home (root_path), or left and said. Counts in
+# $unchecked a file that may still hold the key.
 strip_key() {
-    local home=$4 dir file status
+    local home=$4 dir file status up
     dir=${home%/}/.ssh
     file=$dir/authorized_keys
-    # No home, no .ssh or no file: nothing to remove (root sees them all).
-    [ -e "$file" ] || [ -L "$file" ] || return 0
+    # The directory the home is in; / for a home at /.
+    up=${home%/}
+    up=${up%/*}
+    # No home, no .ssh or no file: nothing to remove. An error is not that.
+    present "$file"
+    case $? in
+        1) return 0 ;;
+        2)
+            echo "Whether $file exists could not be checked: whether it holds the panel's key is not known; remove the panel's key from it by hand if it does."
+            unchecked=$((unchecked + 1))
+            return 0
+            ;;
+    esac
     if [ -L "$file" ]; then
         left "$file" "$file is a link" "$1" "$2" || unchecked=$((unchecked + 1))
     elif (( EUID != 0 )) || { root_path "$dir" && [ -f "$file" ]; }; then
         strip_file "$file" "$body" owner || unchecked=$((unchecked + 1))
-    elif [ "$1" = 0 ] || ! fit "$home" "$1" || ! fit "$dir" "$1"; then
+    elif [ "$1" = 0 ] || ! root_path "${up:-/}" || ! fit "$home" "$1" || ! fit "$dir" "$1"; then
         left "$file" "$file is in or under a directory another account can change" "$1" "$2" ||
             unchecked=$((unchecked + 1))
     elif ! command -v setpriv >/dev/null; then
@@ -333,12 +379,18 @@ if [ -f "$sudoers" ]; then
 fi
 
 if [ "$operator" != root ] && exists "$operator"; then
-    IFS=: read -r _ _ ouid ogid _ ohome _ <<< "$(getent passwd "$operator")"
-    file=${ohome%/}/.ssh/authorized_keys
-    others=1
-    if [ -e "$file" ] || [ -L "$file" ]; then
-        look "$ouid" "$ogid" keys_left "$file"
+    # 0: other keys, 1: seen to have none, 2: not known, which keeps it.
+    others=2
+    if entry=$(getent passwd "$operator") &&
+        IFS=: read -r _ _ ouid ogid _ ohome _ <<< "$entry" &&
+        [[ $ouid =~ ^[0-9]+$ && $ogid =~ ^[0-9]+$ && $ohome == /* ]]; then
+        file=${ohome%/}/.ssh/authorized_keys
+        present "$file"
         others=$?
+        if [ "$others" = 0 ]; then
+            look "$ouid" "$ogid" keys_left "$file"
+            others=$?
+        fi
     fi
     if [ "$others" = 0 ]; then
         echo "Kept the account $operator: other keys log in with it."
@@ -366,4 +418,6 @@ if [ -e "$aside" ]; then
         echo "Kept the sudo grant $sudoers: without it $grantee could not run sudo without a password."
     fi
 fi
+# 3: an authorized_keys may still hold the panel's key (counted above).
+(( unchecked == 0 )) || exit 3
 exit 0
