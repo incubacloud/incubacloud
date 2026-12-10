@@ -947,10 +947,9 @@ class TestBackupCreateAfterCommands(BaseCase):
         _run(ex.after_commands(transport, {}))
 
         ex._download_backup.assert_called_once_with(transport)
-        transport.run.assert_called_once()
-        # cleanup command should reference the remote tmp path
-        cleanup_cmd = transport.run.call_args[0][0]
-        self.assertEqual(cleanup_cmd, f"rm -f {ex._remote_tmp()}")
+        # The delivery removes the archive once it is kept or served
+        # (``BackupDeliveryMixin._deliver``, d0be0d39): nothing else runs.
+        transport.run.assert_not_called()
 
     def test_production_does_not_download(self):
         ex = self._make_executor(environment="production")
