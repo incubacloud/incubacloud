@@ -15,6 +15,7 @@ import errno
 import fcntl
 import hashlib
 import io
+import json
 import os
 import stat
 import time
@@ -105,12 +106,14 @@ class _DeliveryCase(TransactionCase):
         self.ran = []
         self.lines = []
 
-    def _executor(self, cls=BackupDownloadExecutor, payload=None):
+    def _executor(self, cls=BackupDownloadExecutor, payload=None, job=None):
         """An executor of *cls* for a job of its type on the staging.
 
+        :param job: the job to run again, as another worker does; a new
+            one by default
         :rtype: AbstractExecutor
         """
-        job = self.env["cloud.job"].sudo().create({
+        job = job or self.env["cloud.job"].sudo().create({
             "name": cls._job_type, "host_id": self.host.id,
             "instance_id": self.staging.id,
             "job_type_id": self.env["cloud.job.type"].search(
@@ -1185,10 +1188,15 @@ class TestAJobFileByItsAddress(HttpCase):
         self.assertEqual(self._get(attachment).content, b"NOT-A-BACKUP")
 
 
+class _WorkerDied(BaseException):
+    """The worker's process ends here: nothing after it runs."""
+
+
 class _ServerCase(_DeliveryCase):
     """The staging with a domain of its own and a proxy on its server;
     the setting on the instance's server. ``handover`` and ``serve`` exit
-    as :attr:`exits` says."""
+    as :attr:`exits` says, print what :attr:`said` says, and the worker
+    dies in those of :attr:`dies`."""
 
     def setUp(self):
         """A domain, the proxy, the setting, and what each script answers.
@@ -1206,6 +1214,9 @@ class _ServerCase(_DeliveryCase):
         })
         self.settings.backup_download_delivery = "server"
         self.exits = {}
+        self.said = {}
+        self.dies = set()
+        self.timeouts = {}
 
     def _transport(self, data, size=None, fault=None, after=None):
         """The archive's transport; ``backup_download.sh`` exits as told.
@@ -1215,33 +1226,42 @@ class _ServerCase(_DeliveryCase):
         transport = super()._transport(data, size, fault, after)
         measured = len(data) if size is None else size
 
-        async def run(command, *_args, **_kwargs):
+        async def run(command, *_args, **kwargs):
             """Answer ``stat``, and each operation of the script."""
             self.ran.append(command)
             if command.startswith("stat -c %s "):
                 return CommandResult(f"{measured}\n", 0)
-            for op, status in self.exits.items():
+            for op in ("handover", "serve", "unserve"):
                 if f"backup_download.sh {op} " in command:
-                    return CommandResult("", status)
+                    self.timeouts[op] = kwargs.get("timeout")
+                    if op in self.dies:
+                        raise _WorkerDied()
+                    return CommandResult(self.said.get(op, ""), self.exits.get(op, 0))
             return CommandResult("", 0)
 
         transport.run.side_effect = run
         return transport
 
-    def _executor(self, cls=BackupDownloadExecutor, payload=None):
+    def _executor(self, cls=BackupDownloadExecutor, payload=None, job=None):
         """An executor whose uploads are recorded, not sent.
 
         :rtype: AbstractExecutor
         """
-        executor = super()._executor(cls, payload)
+        executor = super()._executor(cls, payload, job)
         self.uploaded = {}
+        self.private = {}
 
         async def upload_files(_transport, files):
             """Keep what would go to the job's directory."""
             self.uploaded.update(files)
 
+        async def upload_private_files(_transport, files):
+            """Keep what would go to the job's directory owner-only."""
+            self.private.update(files)
+
         for name, side_effect in (
             ("_upload_scripts", None), ("_upload_files", upload_files),
+            ("_upload_private_files", upload_private_files),
         ):
             patcher = patch.object(
                 executor, name, autospec=True, side_effect=side_effect,
@@ -1287,7 +1307,7 @@ class TestTheServerServesIt(_ServerCase):
             serve,
         )
         self.assertLess(self.ran.index(handover), self.ran.index(serve))
-        (labels,) = self.uploaded.values()
+        (labels,) = self.private.values()
         self.assertIn(f"PathPrefix(`/.incubacloud/dl/{token}/`)", labels)
         self.assertEqual(self._op("unserve"), [])
         self.assertFalse(any(c.startswith("rm -f") for c in self.ran))
@@ -1397,7 +1417,7 @@ class TestTheServerServesIt(_ServerCase):
     def test_a_handover_that_fails_serves_nothing(self):
         self.exits["handover"] = 1
         executor = self._executor()
-        with self.assertRaisesRegex(RuntimeError, "the file server did not start"):
+        with self.assertRaisesRegex(RuntimeError, "the archive could not be handed over"):
             asyncio.run(executor._download_zip(self._transport(b"PK")))
         self.assertEqual((self._op("serve"), self._op("unserve")), ([], []))
 
@@ -1426,6 +1446,119 @@ class TestTheServerServesIt(_ServerCase):
             f"traefik.http.routers.{download_container(generation)}.tls.certresolver",
             labels,
         )
+
+
+    def test_the_labels_go_up_owner_only(self):
+        """They hold the credential: the job's directory keeps them 0600."""
+        executor = self._executor()
+        asyncio.run(executor._download_zip(self._transport(b"PK")))
+        _attachment, generation = self._served(executor.job)
+        self.assertEqual(self.uploaded, {})
+        (labels,) = self.private.values()
+        self.assertIn(download_token(self.env, executor.job.id, generation), labels)
+
+    def test_a_handover_or_a_server_that_fails_says_why(self):
+        """The script's last line reaches the job log, the handoff's
+        directory masked, and the handover has a reason of its own."""
+        self.settings.backup_download_delivery = "auto"
+        os.environ["ODOO_STAGE"] = "production"
+        self.exits["handover"] = 1
+        self.said["handover"] = (
+            "[incubacloud] ERROR: could not move the archive into the "
+            "handoff's directory\n"
+        )
+        executor = self._executor()
+        asyncio.run(executor._download_zip(self._transport(b"PK")))
+        self.assertIn(
+            "[incubacloud] ERROR: could not move the archive into the "
+            "handoff's directory",
+            self.lines,
+        )
+        self.assertIn(
+            "The instance's server cannot serve this backup (the archive "
+            "could not be handed over): the panel keeps it.",
+            self.lines,
+        )
+        self.assertTrue(self._op("handover")[0].endswith(" 2>&1"))
+        del self.exits["handover"], self.said["handover"]
+        self.exits["serve"] = 27
+        directory = "/tmp/.incubacloud-handoff-0123456789abcdef"
+        self.said["serve"] = f"[incubacloud] ERROR: the file server did not start: {directory}\n"
+        executor = self._executor()
+        with patch.object(
+            backup_delivery, "handoff_dir", autospec=True, return_value=directory,
+        ):
+            asyncio.run(executor._download_zip(self._transport(b"PK")))
+        self.assertIn(
+            "[incubacloud] ERROR: the file server did not start: <directory>",
+            self.lines,
+        )
+        self.assertFalse(any(directory in line for line in self.lines))
+        self.assertTrue(self._op("serve")[-1].endswith(" 2>&1"))
+
+    def test_the_file_server_has_two_minutes_to_start(self):
+        """Within an attempt's time on Odoo.sh (360 s)."""
+        executor = self._executor()
+        asyncio.run(executor._download_zip(self._transport(b"PK")))
+        self.assertEqual(self.timeouts["serve"], 120)
+
+    def test_a_worker_that_died_while_serving_leaves_the_next_attempt_a_way(self):
+        """The generation is in the checkpoint before the handover; the
+        attempt that resumes the closing hooks stops that file server and
+        puts the archive back before it measures it, then serves it anew."""
+        first = self._executor()
+        first._checkpoint = True
+        first._checkpoint_data = {
+            "plan": [], "results": {}, "job_dir": _JOB_DIR, "private_uploads": [],
+            "carried": first._carried_state(),
+        }
+        row = self.env["cloud.job.checkpoint"].sudo().create({
+            "job_id": first.job.id, "host_id": self.host.id,
+            "next_index": 0, "data": json.dumps(first._checkpoint_data),
+        })
+        self.dies = {"serve", "unserve"}
+        # Not ``assertRaises``: Odoo's rolls its savepoint back, and the
+        # durable writes of the tests ride on the test's transaction.
+        died = False
+        try:
+            asyncio.run(first._download_zip(self._transport(b"PK")))
+        except _WorkerDied:
+            died = True
+        self.assertTrue(died)
+        (serve,) = self._op("serve")
+        directory = serve.split(" serve ", 1)[1].split(" ", 1)[0]
+        self.assertFalse(self._attachments(first.job))
+        self.dies = set()
+        self.ran.clear()
+        row.invalidate_recordset()
+        self.assertEqual(
+            row._data()["carried"].get("_serving_generation"),
+            first._serving_generation,
+        )
+        second = self._executor(job=first.job)
+        second._adopt_checkpoint(row)
+        self.assertEqual(second._serving_generation, first._serving_generation)
+        asyncio.run(second._download_zip(self._transport(b"PK")))
+        (unserve,) = self._op("unserve")
+        self.assertIn(f" {directory} {second._tmp_archive()}", unserve)
+        stat = next(i for i, c in enumerate(self.ran) if c.startswith("stat -c %s "))
+        self.assertLess(self.ran.index(unserve), stat)
+        attachment, generation = self._served(second.job)
+        self.assertEqual(len(attachment), 1)
+        self.assertNotEqual(handoff_dir(self.env, first.job.id, generation), directory)
+
+    def test_on_odoo_sh_a_server_that_cannot_serve_leaves_the_panel_room(self):
+        """Automatic on Odoo.sh: without a domain with a certificate the
+        panel keeps the backup, so a long attempt leaves it to a fresh one."""
+        os.environ["ODOO_STAGE"] = "production"
+        self.settings.backup_download_delivery = "auto"
+        executor = self._executor()
+        self.assertFalse(executor._outcome_needs_room)
+        self.staging.domain_ids.cert_resolver = "none"
+        self.assertTrue(executor._outcome_needs_room)
+        self.staging.domain_ids.cert_resolver = "letsencrypt"
+        self.host.traefik_deployed = False
+        self.assertTrue(executor._outcome_needs_room)
 
 
 class TestTheServedLabels(_ServerCase):
@@ -1566,6 +1699,32 @@ class TestTheCleanupStopsServing(_ServerCase):
         self.env["cloud.job"].cron_cleanup_backup_attachments()
         self.assertFalse(self._attachments(executor.job))
         self.assertFalse(self._discards())
+
+    def test_a_stop_that_cannot_be_queued_does_not_stop_the_cleanup(self):
+        """The next backup's stop is queued and the expired files go."""
+        served = [
+            self._served_backup(DOWNLOAD_TTL + timedelta(minutes=1))
+            for _backup in range(2)
+        ]
+        Job = type(self.env["cloud.job"])
+        enqueue = Job.enqueue
+        calls = []
+
+        def enqueue_once_failing(job_model, *args, **kwargs):
+            """The first enqueue fails; the next ones queue as always."""
+            calls.append(args)
+            if len(calls) == 1:
+                raise RuntimeError("the queue refused it")
+            return enqueue(job_model, *args, **kwargs)
+
+        with patch.object(
+            Job, "enqueue", autospec=True, side_effect=enqueue_once_failing,
+        ):
+            self.env["cloud.job"].cron_cleanup_backup_attachments()
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(len(self._discards()), 1)
+        for _job, attachment, _generation in served:
+            self.assertFalse(attachment.exists())
 
     def _discard_executor(self, payload):
         """A ``discard_handoff`` executor with *payload*."""

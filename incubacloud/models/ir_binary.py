@@ -12,7 +12,12 @@ leaves the panel by these routes.
 from odoo import models
 from odoo.exceptions import MissingError
 
-from .backup_delivery import JOB_FILE_JOBS, BackupFileRefused, authorized_backup_file
+from .backup_delivery import (
+    JOB_FILE_JOBS,
+    BackupFileRefused,
+    authorized_backup_file,
+    served_generation,
+)
 
 
 class IrBinary(models.AbstractModel):
@@ -29,8 +34,11 @@ class IrBinary(models.AbstractModel):
         An attachment of a ``cloud.job`` of :data:`JOB_FILE_JOBS` is
         handed out only when ``authorized_backup_file`` accepts it for
         the user who asks, an access token included; otherwise the route
-        answers as for a record that does not exist. Code that runs as
-        the superuser is not checked.
+        answers as for a record that does not exist. A backup the
+        instance's server serves whose time is over is let through: Odoo
+        redirects to its route (``controllers/backup_file``), which says
+        it expired (410) rather than 404. Code that runs as the superuser
+        is not checked.
 
         :return: the record, as Odoo's ``_find_record`` returns it
         :raise MissingError: when the panel's check refuses the file
@@ -52,6 +60,8 @@ class IrBinary(models.AbstractModel):
                 self.env, job.id, attachment_id=attachment.id,
                 job_types=JOB_FILE_JOBS,
             )
-        except BackupFileRefused:
+        except BackupFileRefused as refused:
+            if refused.status == 410 and served_generation(job, attachment):
+                return record
             raise MissingError(self.env._("This file does not exist.")) from None
         return record

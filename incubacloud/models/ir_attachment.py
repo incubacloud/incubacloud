@@ -26,6 +26,11 @@ The file of a backup or an export is refused to ``read``, a copy and
 Mail's zip while its job is not done (:meth:`IrAttachment._check_access`).
 A ``search_read`` filtered on ``res_model`` is checked by Odoo through the
 job's rules alone, and still returns it to whoever reads the job.
+
+An attachment of type ``url`` of a job is the address of a backup the
+instance's server serves: only the panel writes one, as the superuser
+(:meth:`IrAttachment._ic_check_job_url`). Written by a user who may write
+the job, it would put any address in the jobs list's link (10-dec-2026).
 """
 import contextlib
 import errno
@@ -38,7 +43,7 @@ import time
 from pathlib import Path
 
 from odoo import api, models
-from odoo.exceptions import UserError
+from odoo.exceptions import AccessError, UserError
 
 from odoo.addons.base.models.ir_attachment import IrAttachment as BaseIrAttachment
 
@@ -158,6 +163,53 @@ class IrAttachment(models.Model):
     """Attachments stored from a file of the filestore's disk."""
 
     _inherit = "ir.attachment"
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        """Create the attachments; one of type ``url`` of a job only as the superuser.
+
+        :raise AccessError: for such an attachment asked by anyone else
+        """
+        context = self.env.context
+        for vals in vals_list:
+            self._ic_check_job_url(
+                vals.get("type", context.get("default_type")),
+                vals.get("res_model", context.get("default_res_model")),
+            )
+        return super().create(vals_list)
+
+    def write(self, vals):
+        """Write the attachments; one of type ``url`` of a job only as the superuser.
+
+        Refused when an attachment is one before the write or would be
+        one after it.
+
+        :raise AccessError: for such an attachment written by anyone else
+        """
+        if not self.env.su:
+            for attachment in self.sudo():
+                self._ic_check_job_url(attachment.type, attachment.res_model)
+                self._ic_check_job_url(
+                    vals.get("type", attachment.type),
+                    vals.get("res_model", attachment.res_model),
+                )
+        return super().write(vals)
+
+    def _ic_check_job_url(self, att_type, res_model):
+        """Refuse an attachment of type ``url`` of a ``cloud.job`` but as the superuser.
+
+        Such an attachment is the address of a backup the instance's
+        server serves, which only the panel writes
+        (``backup_delivery.BackupDeliveryMixin._serve_from_server``).
+
+        :param str att_type: the attachment's type
+        :param str res_model: the model it is attached to
+        :raise AccessError: when it is one and the caller is not the superuser
+        """
+        if not self.env.su and att_type == "url" and res_model == "cloud.job":
+            raise AccessError(self.env._(
+                "Only the panel writes the address of a job's file."
+            ))
 
     def _check_access(self, operation):
         """Refuse, besides Odoo's rules, to read the file of a job not done.

@@ -114,8 +114,15 @@ readonly SERVER_NAME_RE='^ic-dl-[0-9a-f]{16}$'
 
 # serve_conf: print the file server's nginx configuration. It serves
 # <mount>/archive.zip alone, one range at a time, and answers 404 to any
-# other path; every file nginx writes goes to its tmpfs.
+# other path; every file nginx writes goes to its tmpfs. Run as root,
+# nginx gives its workers the image's account (101) and hands its
+# temporary paths to it with ``chown``, which a container with no
+# capability cannot do: it does not start (10-dec-2026). As root, the
+# workers stay root, which reads the archive this account owns.
 serve_conf() {
+    if [ "$EUID" -eq 0 ]; then
+        printf 'user root;\n'
+    fi
     cat <<'CONF'
 worker_processes 1;
 pid /tmp/nginx.pid;
@@ -160,6 +167,16 @@ http {
 CONF
 }
 
+# handoff_named <handoff_dir>: whether it is a handoff's directory as the
+# panel names it: an absolute path whose last part is
+# ``.incubacloud-handoff-*``. A relative one would be read from wherever
+# the script runs.
+handoff_named() {
+    case "$1" in /*) ;; *) return 1 ;; esac
+    case "$(basename -- "$1")" in .incubacloud-handoff-*) return 0 ;; esac
+    return 1
+}
+
 # serve_op <handoff_dir> <container> <image> <mount> <seconds> <grace>
 #   <labels>: start the file server of a handed-over backup (see above).
 serve_op() {
@@ -171,14 +188,13 @@ serve_op() {
     [[ "$image" == *@sha256:* ]] || ic_die "the file server's image is not pinned by digest"
     [[ "$mount" =~ ^/srv/\.incubacloud/dl/[0-9a-f]{64}$ ]] \
         || ic_die "the file's path is not one the panel makes: nothing served"
-    case "$seconds$grace" in ''|*[!0-9]*) ic_die "the times are not numbers of seconds" ;; esac
+    for i in "$seconds" "$grace"; do
+        case "$i" in ''|*[!0-9]*) ic_die "the times are not numbers of seconds" ;; esac
+    done
     if [ ! -f "$labels" ] || [ -L "$labels" ]; then
         ic_die "no file of labels: nothing served"
     fi
-    case "$(basename -- "$handoff")" in
-        .incubacloud-handoff-*) ;;
-        *) ic_die "not a handoff's directory: nothing served" ;;
-    esac
+    handoff_named "$handoff" || ic_die "not a handoff's directory: nothing served"
     if [ ! -d "$handoff" ] || [ -L "$handoff" ] || [ ! -O "$handoff" ]; then
         ic_die "the handoff's directory is not this account's: nothing served"
     fi
@@ -186,18 +202,19 @@ serve_op() {
     if [ ! -f "$zip" ] || [ -L "$zip" ]; then
         ic_die "no regular archive to serve: nothing served"
     fi
+    # Quiet: their errors would name <handoff_dir>.
     if [ -O "$zip" ]; then
-        chmod 0400 "$zip"
+        chmod 0400 "$zip" 2>/dev/null || ic_die "could not protect the archive: nothing served"
     elif [ "$EUID" -eq 0 ]; then
         # Root's container has no capability: it reads only its own files.
-        chown 0:0 "$zip" && chmod 0400 "$zip"
+        chown 0:0 "$zip" 2>/dev/null || ic_die "could not take the archive: nothing served"
+        chmod 0400 "$zip" 2>/dev/null || ic_die "could not protect the archive: nothing served"
     elif [ ! -r "$zip" ]; then
         ic_die "this account cannot read the archive: nothing served"
     fi
     conf="$handoff/nginx.conf"
-    rm -f -- "$conf"
-    serve_conf > "$conf"
-    chmod 0400 "$conf"
+    { rm -f -- "$conf" && serve_conf > "$conf" && chmod 0400 "$conf"; } 2>/dev/null \
+        || ic_die "could not write the file server's configuration: nothing served"
     if ! out="$(docker run -d --rm --init --name "$name" \
             --network "${IC_SHARED_NETWORK:-inverseproxy_shared}" \
             --user "$(id -u):$(id -g)" --read-only --tmpfs /tmp:size=16m,mode=1777 \
@@ -235,10 +252,7 @@ unserve_op() {
         "backup_download.sh unserve <container> <handoff_dir> [<put_back>]"
     local name="$1" handoff="$2" back="${3:-}"
     [[ "$name" =~ $SERVER_NAME_RE ]] || ic_die "not a file server's name: $name"
-    case "$(basename -- "$handoff")" in
-        .incubacloud-handoff-*) ;;
-        *) ic_die "not a handoff's directory: nothing removed" ;;
-    esac
+    handoff_named "$handoff" || ic_die "not a handoff's directory: nothing removed"
     if docker kill -s QUIT "$name" >/dev/null 2>&1; then
         ic_log "the file server stops once what it sends is sent"
     else
@@ -572,7 +586,9 @@ case "$op" in
         fi
         mkdir -m 700 "$handoff" 2>/dev/null \
             || ic_die "could not create the handoff's directory"
-        mv "$archive" "$handoff/archive.zip"
+        # Quiet: mv's error would name <handoff_dir>.
+        mv "$archive" "$handoff/archive.zip" 2>/dev/null \
+            || ic_die "could not move the archive into the handoff's directory"
         ic_log "archive handed over"
         ;;
 
