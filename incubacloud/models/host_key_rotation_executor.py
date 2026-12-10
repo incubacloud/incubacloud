@@ -1116,9 +1116,10 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
             self._old_key_left = (
                 f"{user} cannot run sudo without a password, so the server "
                 "cannot be set to put the old key back by itself should the "
-                "new one fail: nothing was removed"
+                "new one fail: nothing was removed. Run Rotate SSH Key again "
+                "once it can, to remove it."
             )
-            return True
+            return False
         generation = self._generation(new, old_line)
         self._pass_no_return("Remove the old key")
 
@@ -1356,8 +1357,9 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
             step in (None, 5) or not isinstance(exc, KeyRotationFailed)
         ):
             self._old_key_left = (
-                f"the rotation stopped while removing it ({reason}). Run "
-                "Rotate SSH Key again to remove it."
+                f"the rotation stopped while removing it ({reason}), and the "
+                "server may put its lines back by itself up to 10 minutes "
+                "after the removal began. Run Rotate SSH Key again to remove it."
             )
             self.env["cloud.alert"].raise_alert(
                 OLD_KEY_LEFT_ALERT, self._old_key_left_message(host, kept=True),
