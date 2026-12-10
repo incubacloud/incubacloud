@@ -347,7 +347,13 @@ unserve_op() {
         if [ -e "$back" ] || [ -L "$back" ]; then
             ic_die "something is where the archive goes back: nothing removed"
         fi
-        mv -- "$handoff/archive.zip" "$back"
+        # ``-n``: a file that appears at *back* after the check above is
+        # kept, not overwritten; the archive then stays and so does the
+        # handoff. Silent: its message would name both paths.
+        mv -nT -- "$handoff/archive.zip" "$back" 2>/dev/null || true
+        if [ -e "$handoff/archive.zip" ] || [ -L "$handoff/archive.zip" ]; then
+            ic_die "something took the archive's place while it went back: nothing removed"
+        fi
         ic_log "the archive is back where it was made"
     fi
     rm -rf -- "$handoff"
