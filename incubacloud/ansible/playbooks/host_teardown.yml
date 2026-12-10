@@ -162,6 +162,9 @@
             IC_OPERATOR_USER: "{{ ic_operator_user | default('') }}"
           register: ic_panel_access
           changed_when: "'Removed' in ic_panel_access.stdout"
+          # 3: done, but an authorized_keys may still hold the panel's key
+          # (the script names it); the panel warns, the teardown goes on.
+          failed_when: ic_panel_access.rc not in [0, 3]
 
         - name: Say what was done with the panel's access
           ansible.builtin.debug:
@@ -175,3 +178,11 @@
               As root on this server, remove the panel's key from the
               authorized_keys of {{ ansible_facts['user_id'] }} and of root, and
               /etc/sudoers.d/incubacloud-system.
+      always:
+        # On the controller, as what comes before: tells DeleteHostExecutor
+        # whether the panel's key may be left on the server.
+        - name: Hand the panel whether its key may be left
+          ansible.builtin.set_stats:
+            aggregate: false
+            data:
+              ic_panel_key_left: "{{ (ic_panel_access.rc | default(1)) != 0 }}"
