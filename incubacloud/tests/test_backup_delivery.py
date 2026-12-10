@@ -848,9 +848,17 @@ class TestAFreshAttemptOnlyForAFetch(_DeliveryCase):
         self.assertEqual(set(self._needs().values()), {False})
 
     def test_automatic_on_odoo_sh_fetches_nothing(self):
-        """The instance's server serves it there: no fresh attempt for a
-        fetch that does not come first."""
+        """The instance's server serves it there, with its proxy and a
+        domain with a certificate: no fresh attempt for a fetch that does
+        not come first."""
         os.environ["ODOO_STAGE"] = "production"
+        self.host.traefik_deployed = True
+        self.staging.domain_ids.unlink()
+        self.env["cloud.instance.domain"].create({
+            "instance_id": self.staging.id,
+            "hostname": "shop.example.com",
+            "cert_resolver": "letsencrypt",
+        })
         self.assertEqual(set(self._needs().values()), {False})
         self.settings.backup_download_delivery = "panel"
         self.assertEqual(set(self._needs().values()), {True})
