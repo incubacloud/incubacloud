@@ -1472,6 +1472,9 @@ class TestTheEndsOfAJob(RotationCase):
 
         The job's transaction keeps the port it read to open the session;
         the database is changed under it, as another transaction would.
+        The refusal is the check of the session against the database: its
+        own message, the target it kept being the session's, port 22, and
+        the database's then being port 2222.
 
         :return: what the attempt raised
         :rtype: JobRefused
@@ -1479,19 +1482,30 @@ class TestTheEndsOfAJob(RotationCase):
         self.env.invalidate_all()
         executor = HostKeyRotationExecutor(self.job, self.host)
         executor.pre_run_checks()
-        self.assertEqual(executor._target_of(self.host.sudo())[1], 22)
+        session = executor._target_of(self.host.sudo())
+        self.assertEqual(session[1], 22)
         self.env.cr.execute(
             "UPDATE cloud_host SET port = 2222 WHERE id = %s", (self.host.id,),
         )
-        return self._raises(JobRefused, lambda: asyncio.run(
+        caught = self._raises(JobRefused, lambda: asyncio.run(
             executor.before_execute(self._transport(self.old)),
         ))
+        self.assertIs(type(caught), JobRefused)
+        self.assertIn(
+            "The server's address, port, user or host key changed while "
+            "this job started: nothing was done.", str(caught),
+        )
+        self.assertEqual(executor._target, session)
+        self.assertEqual(executor._target_of(self.host.sudo()), session)
+        self.assertEqual(
+            executor._read_state()["target"], (session[0], 2222, *session[2:]),
+        )
+        return caught
 
     def test_a_server_moved_before_the_rotation_began_is_not_touched(self):
         """Fable's 3: the session signed in to another server than the
         database names: no key is made and the script never runs."""
-        caught = self._attempt_on_a_moved_server()
-        self.assertNotIsInstance(caught, KeyRotationFailed)
+        self._attempt_on_a_moved_server()
         self.assertEqual(self.script_calls, [])
         state = self._state()
         self.assertFalse(state["pending"])
