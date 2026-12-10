@@ -3,7 +3,8 @@
 # of host_teardown.yml on a server.
 #
 # The accounts are lines of $TMP/passwd, their homes directories of this
-# test. ``getent`` and ``id`` answer from that file, ``userdel`` records
+# test. ``getent`` and ``id`` answer from that file (``getent passwd``
+# alone fails, with STUB_GETENT_FAILS), ``userdel`` records
 # its call and removes the line (or fails, with STUB_USERDEL_FAILS),
 # ``id -u`` alone says the test's own uid (or fails without a word, with
 # STUB_ID_FAILS), and
@@ -24,7 +25,7 @@ ubuntu:x:1001:1001::$TMP/home/ubuntu:/bin/bash
 EOF
     cat > "$TMP/bin/getent" <<'STUB'
 #!/usr/bin/env bash
-if [ -n "${2:-}" ]; then grep "^$2:" "$TMP/passwd"; else cat "$TMP/passwd"; fi
+if [ -n "${2:-}" ]; then grep "^$2:" "$TMP/passwd"; else [ -z "${STUB_GETENT_FAILS:-}" ] || exit 2; cat "$TMP/passwd"; fi
 STUB
     cat > "$TMP/bin/id" <<'STUB'
 #!/usr/bin/env bash
@@ -298,6 +299,7 @@ as_root() {
     [ "$(cat "$file")" = "$PANEL incubacloud" ]
     [[ "$output" == *"$file could not be read"* ]]
     [[ "$output" != *"$TMP/home/ubuntu/.ssh/authorized_keys"* ]]
+    [[ "$output" == *"The panel's key may still be in 1 authorized_keys of this server"* ]]
 }
 
 @test "as root, an account's own file is written as that account" {
@@ -335,7 +337,7 @@ STUB
     as_root
     own_account mallory "$PANEL incubacloud"
     mkdir "$TMP/only"
-    for tool in bash awk cat chmod chown cut grep mkdir mktemp mv realpath rm stat tr; do
+    for tool in bash awk cat chmod chown cut grep mkdir mktemp mv rm stat tr; do
         ln -s "$(command -v "$tool")" "$TMP/only/$tool"
     done
     for stub in getent id sudo userdel; do ln -s "$TMP/bin/$stub" "$TMP/only/$stub"; done
@@ -389,4 +391,46 @@ STUB
     IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
     [ "$status" -eq 0 ]
     [[ "$output" != *"$TMP/home/mallory/.ssh/authorized_keys"* ]]
+}
+
+@test "a file of CRLF lines loses the panel's key and keeps the others" {
+    printf '%s\r\n' "$OWNER a" "$PANEL" "$OWNER b" > "$TMP/home/root/.ssh/authorized_keys"
+    chmod 600 "$TMP/home/root/.ssh/authorized_keys"
+    IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$TMP/home/root/.ssh/authorized_keys")" = "$(printf '%s\r\n' "$OWNER a" "$OWNER b")" ]
+    [[ "$output" == *"Removed the panel's key from $TMP/home/root/.ssh/authorized_keys."* ]]
+}
+
+@test "an account list that could not be read is said, and counted" {
+    keys root "$PANEL incubacloud"
+    STUB_GETENT_FAILS=1 IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"The server's accounts could not be listed"* ]]
+    [[ "$output" == *"The panel's key may still be in 1 authorized_keys of this server"* ]]
+    [ ! -s "$TMP/home/root/.ssh/authorized_keys" ]
+}
+
+@test "as root, a home reached through a link is not written by root" {
+    as_root
+    keys root "$PANEL incubacloud"
+    ln -s "$TMP/home/root" "$TMP/root-link"
+    sed -i '/^root:/d' "$TMP/passwd"
+    echo "root:x:0:0::$TMP/root-link:/bin/bash" >> "$TMP/passwd"
+    IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$TMP/home/root/.ssh/authorized_keys")" = "$PANEL incubacloud" ]
+    [[ "$output" == *"$TMP/root-link/.ssh/authorized_keys is in or under a directory another account can change: it was left as it is, and whether it holds the panel's key could not be checked"* ]]
+}
+
+@test "as root, a FIFO an account puts in place of its file holds nothing up, and root never opens it" {
+    as_root
+    own_account mallory "$PANEL incubacloud"
+    chmod 775 "$TMP/home/mallory/.ssh"
+    rm "$TMP/home/mallory/.ssh/authorized_keys"
+    mkfifo "$TMP/home/mallory/.ssh/authorized_keys"
+    chown 65534:65534 "$TMP/home/mallory/.ssh/authorized_keys"
+    IC_CONNECT_USER=root IC_OPERATOR_USER="" run timeout 30 bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"$TMP/home/mallory/.ssh/authorized_keys is in or under a directory another account can change: it was left as it is, and whether it holds the panel's key could not be checked"* ]]
 }
