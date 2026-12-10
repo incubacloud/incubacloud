@@ -803,7 +803,9 @@
                                                                 <a
                                     class="rl-tl-abtn"
                                     t-att-href="job.download_url"
-                                    download=""
+                                    t-att-download="job.download_url.startsWith('/web/content')"
+                                    t-att-target="job.download_url.startsWith('/web/content') ? false : '_blank'"
+                                    t-att-rel="job.download_url.startsWith('/web/content') ? false : 'noopener noreferrer'"
                                     t-on-click.stop=""
                                   >
                                                                     <t

@@ -6,6 +6,8 @@ address, which carries the credential, only after the one check of every
 way out (``backup_delivery.authorized_backup_file``). The route opens no
 connection to the server.
 """
+import pathlib
+import re
 from datetime import timedelta
 from unittest.mock import patch
 
@@ -157,6 +159,57 @@ class TestTheBackupFileRoute(HttpCase):
         self.assertIn("This download has expired.", response.text)
         self.assertEqual(response.headers["Cache-Control"], "no-store")
         self.assertFalse(self._audits())
+
+    def test_the_expired_page_is_a_page_of_the_panel(self):
+        """Language, title, heading, the sentence, a way back, the panel's
+        fonts and no other asset: in the user's language."""
+        self.env.cr.execute(
+            "UPDATE ir_attachment SET create_date = %s WHERE id = %s",
+            (fields.Datetime.now() - timedelta(hours=2, minutes=1), self.served.id),
+        )
+        response = self._get()
+        self.assertEqual(response.status_code, 410)
+        page = response.text
+        self.assertIn('<html lang="en-US">', page)
+        self.assertIn("<title>Download expired</title>", page)
+        self.assertIn("<h1>Download expired</h1>", page)
+        self.assertIn("This download has expired.", page)
+        self.assertIn('<a href="/cloud">Back to the panel</a>', page)
+        self.assertIn("Hanken Grotesk", page)
+        self.assertIn("#f3f7f4", page)
+        self.assertEqual(
+            re.findall(r'(?:href|src)="([^"]+)"', page),
+            [
+                "/incubacloud/static/src/img/icon-solid.svg",
+                "/incubacloud/static/fonts/fonts.css",
+                "/cloud",
+            ],
+        )
+        self.assertEqual(response.headers["Cache-Control"], "no-store")
+        self.env["res.lang"]._activate_lang("es_ES")
+        self.dev.lang = "es_ES"
+        spanish = self._get().text
+        self.assertIn('<html lang="es-ES">', spanish)
+        self.assertIn("<h1>Descarga caducada</h1>", spanish)
+        self.assertIn('<a href="/cloud">Volver al panel</a>', spanish)
+
+    def test_the_download_button_forces_a_download_only_for_the_panel_s_file(self):
+        """``download`` on the link to the route made the browser save the
+        expired page as ``<generation>.html``: only ``/web/content``, which
+        forces the download by its header, carries it; the route opens in
+        its own tab, which shows the 410 page when the link expired."""
+        template = (
+            pathlib.Path(__file__).resolve().parent.parent / "static" / "src"
+            / "components" / "instance_detail" / "instance_detail.xml"
+        ).read_text()
+        start = template.index('t-att-href="job.download_url"')
+        link = template[start:template.index("</a>", start)]
+        self.assertNotIn('download=""', link)
+        self.assertIn(
+            't-att-download="job.download_url.startsWith(\'/web/content\')"', link,
+        )
+        self.assertIn("? false : '_blank'", link)
+        self.assertIn("? false : 'noopener noreferrer'", link)
 
     def test_a_head_is_refused(self):
         self.assertEqual(self._get(method="HEAD").status_code, 405)
