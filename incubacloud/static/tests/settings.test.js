@@ -270,6 +270,16 @@ describe("Settings — unsaved changes", () => {
         expect(block.backupDeliveryOptions.map((option) => option.value))
             .toEqual(["auto", "panel", "server"]);
         expect(String(field.help)).toInclude("always on Odoo.sh, the instance's server serves it");
+        // One sentence for each other way, as long as the field's width fits.
+        expect(String(field.help)).toInclude(
+            "Keep it on the panel works up to 2 GiB and only with enough room; "
+            + "otherwise the job fails before anything moves."
+        );
+        expect(String(field.help)).toInclude(
+            "Serve it from the instance's server needs a domain with a certificate "
+            + "on a server with the panel's proxy; its link works for 2 hours."
+        );
+        expect(field.width).toBe("m");
     });
 
     test("a retention of 0 stays 0; a log bound of 0 is its default", () => {

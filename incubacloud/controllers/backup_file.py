@@ -21,6 +21,18 @@ from ..models.backup_delivery import (
 #: Headers of the redirect: never cached, its address never sent on.
 _REDIRECT_HEADERS = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
 
+#: Look of the expired page: the panel's fonts (loaded from its own
+#: ``fonts.css``, with system ones behind them), paper, text and link.
+_EXPIRED_STYLE = (
+    "body{margin:0;background:#f3f7f4;color:#0e1512;line-height:1.5;"
+    "font-family:'Hanken Grotesk',system-ui,-apple-system,'Segoe UI',"
+    "Roboto,sans-serif}"
+    "main{max-width:40rem;margin:4rem auto;padding:0 1rem}"
+    "h1{font-family:'Space Grotesk','Hanken Grotesk',system-ui,sans-serif;"
+    "font-size:1.5rem;line-height:1.25;margin:0 0 .75rem}"
+    "p{margin:0 0 1rem}a{color:#0c7a55}"
+)
+
 
 class BackupFile(http.Controller):
     """Hand out the address of a backup the instance's server serves."""
@@ -79,19 +91,32 @@ class BackupFile(http.Controller):
     def _expired(self):
         """Return the page of a backup whose two hours are over (410).
 
+        A small page in the panel's own look (its fonts, which the panel
+        serves, and its colours), in the user's language, with the title
+        and heading that say what happened, the sentence that tells what
+        to do, and a link back to the panel. Always 410 and never cached.
+
         :rtype: werkzeug.wrappers.Response
         """
-        text = request.env._(
+        env = request.env
+        title = env._("Download expired")
+        text = env._(
             "This download has expired. Ask for the backup again from the "
             "instance's Backups tab."
         )
+        back = env._("Back to the panel")
+        lang = (env.lang or "en_US").replace("_", "-")
         body = (
-            '<!DOCTYPE html><html><head><meta charset="utf-8">'
+            f'<!DOCTYPE html><html lang="{escape(lang)}"><head>'
+            '<meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width, initial-scale=1">'
-            f"<title>{escape(text)}</title></head>"
-            '<body style="font-family: sans-serif; max-width: 40rem; '
-            'margin: 4rem auto; padding: 0 1rem; line-height: 1.5">'
-            f"<p>{escape(text)}</p></body></html>"
+            f"<title>{escape(title)}</title>"
+            '<link rel="icon" type="image/svg+xml" '
+            'href="/incubacloud/static/src/img/icon-solid.svg">'
+            '<link rel="stylesheet" href="/incubacloud/static/fonts/fonts.css">'
+            f"<style>{_EXPIRED_STYLE}</style></head>"
+            f"<body><main><h1>{escape(title)}</h1><p>{escape(text)}</p>"
+            f'<p><a href="/cloud">{escape(back)}</a></p></main></body></html>'
         )
         return request.make_response(
             body,

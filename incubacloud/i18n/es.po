@@ -3325,11 +3325,18 @@ msgstr "Aplicando…"
 msgid ""
 "Where a backup asked for download is kept. Automatic keeps it on the panel "
 "while it is under 2 GiB and the panel's disk has room; otherwise, and "
-"always on Odoo.sh, the instance's server serves it."
+"always on Odoo.sh, the instance's server serves it. Keep it on the panel "
+"works up to 2 GiB and only with enough room; otherwise the job fails before "
+"anything moves. Serve it from the instance's server needs a domain with a "
+"certificate on a server with the panel's proxy; its link works for 2 hours."
 msgstr ""
 "Dónde se guarda una copia pedida para descargar. Automático la guarda en el "
 "panel si ocupa menos de 2 GiB y su disco tiene sitio; si no, y siempre en "
-"Odoo.sh, la sirve el servidor de la instancia."
+"Odoo.sh, la sirve el servidor de la instancia. Guardarla en el panel admite "
+"hasta 2 GiB y solo si hay sitio suficiente; si no, el trabajo falla antes de "
+"mover nada. Servirla desde el servidor de la instancia necesita un dominio "
+"con certificado en un servidor con el proxy del panel; su enlace funciona "
+"durante 2 horas."
 
 #. module: incubacloud
 #. odoo-python
@@ -31984,3 +31991,15 @@ msgstr "✓ Copia neutralizada lista para descargar (%(size)s, caduca en 2 horas
 #: code:addons/incubacloud/controllers/backup_file.py:0
 msgid "This download has expired. Ask for the backup again from the instance's Backups tab."
 msgstr "Esta descarga ha caducado. Vuelva a pedir la copia desde la pestaña Copias de seguridad de la instancia."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/backup_file.py:0
+msgid "Download expired"
+msgstr "Descarga caducada"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/backup_file.py:0
+msgid "Back to the panel"
+msgstr "Volver al panel"

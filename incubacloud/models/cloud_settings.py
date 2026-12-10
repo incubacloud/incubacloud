@@ -472,7 +472,11 @@ class CloudSettings(models.Model):
         help="Where a backup asked for download is kept. Automatic keeps it "
              "on the panel while it is under 2 GiB and the panel's disk has "
              "room; otherwise, and always on Odoo.sh, the instance's server "
-             "serves it.",
+             "serves it. Keep it on the panel works up to 2 GiB and only with "
+             "enough room; otherwise the job fails before anything moves. "
+             "Serve it from the instance's server needs a domain with a "
+             "certificate on a server with the panel's proxy; its link works "
+             "for 2 hours.",
     )
 
     # ── Observability ──────────────────────────────────────────────────────
