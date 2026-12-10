@@ -572,13 +572,14 @@ dpkg -s python3-pip python3-venv >/dev/null 2>&1 \
 
 # pipx pinned: 1.19.3 (6-dec-2026) creates each tool's venv and then fails
 # with "Cannot write the shared pip path" while exiting 0, so copier, invoke
-# and pre-commit were never installed on a new server.
-IC_PIPX_VERSION="1.18.0"
-ic_log "Installing pipx ${IC_PIPX_VERSION}..."
-# A server set up while 1.19 was the latest has it: put the pinned one back.
+# and pre-commit were never installed on a new server. Below 1.19 and not
+# pinned: 1.18.0 needs Python 3.11, so Ubuntu 22.04 (3.10) gets 1.17.12.
+IC_PIPX_SPEC="pipx<1.19"
+ic_log "Installing ${IC_PIPX_SPEC}..."
+# A server set up while 1.19 was the latest has it: put one below it back.
 { command -v pipx >/dev/null 2>&1 && ! pipx --version 2>/dev/null | grep -q '^1\.19\.'; } \
-    || python3 -m pip install --break-system-packages --user "pipx==${IC_PIPX_VERSION}" 2>/dev/null \
-    || python3 -m pip install --user "pipx==${IC_PIPX_VERSION}" \
+    || python3 -m pip install --break-system-packages --user "${IC_PIPX_SPEC}" 2>/dev/null \
+    || python3 -m pip install --user "${IC_PIPX_SPEC}" \
     || ic_die "pipx install failed"
 
 ic_log "Ensuring ~/.local/bin on PATH in ~/.bashrc..."

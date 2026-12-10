@@ -176,6 +176,12 @@ copy first, then failed saying only "'Create backup' exited with status 1".
   server serves fails before it sends anything, saying the panel holds no
   copy of it, rather than that no attachment was found.
 
+- **A server on Ubuntu 22.04 gets its Full Setup again.** Since 1.0.243
+  the Full Setup installed exactly pipx 1.18.0, which needs Python 3.11;
+  Ubuntu 22.04 has 3.10, so pip found no such version and the setup
+  stopped at "Install host tools" without copier, invoke, pre-commit or
+  zip. It installs a pipx below 1.19 instead: 1.18.0 where Python is 3.11
+  or later, 1.17.12 on 3.10, and still never the 1.19 that broke the tools.
 - **The backup container keeps its name.** A new field of
   `cloud.instance`, `backup_hostname` (read-only, not copied, at most 64
   letters, digits, dots, hyphens and underscores), is set over the
