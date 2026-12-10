@@ -357,7 +357,9 @@ each with its own review and QA.
   without leaving the server. Deleting the
   instance does not stop it: the panel's route refuses the backup from
   then on, but an address it already gave works until its two hours are
-  over. The
+  over. The route refuses it too once the instance moved to another
+  server, where its domain points then: the address would take the
+  credential there. The
   playbooks measured in production ended within two and a half minutes.
   A playbook is stopped `PLAYBOOK_LIMIT_MARGIN_S` (60 s) before what its
   attempt has left of the server's `limit_time_real`

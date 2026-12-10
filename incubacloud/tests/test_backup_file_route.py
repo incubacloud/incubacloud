@@ -220,6 +220,23 @@ class TestTheBackupFileRoute(HttpCase):
         self.assertEqual(response.status_code, 404)
         self.assertFalse(self._audits())
 
+    def test_an_instance_moved_to_another_server_is_404_both_ways(self):
+        """Downloaded, then moved: the domain now points at the new
+        server, which never had that file server, so the route and
+        ``/web/content`` refuse the delivery instead of sending the
+        address and its credential there."""
+        other = self.env["cloud.host"].create({
+            "name": "served-new", "ip_address": "10.0.0.88",
+            "user": "ubuntu", "wildcard_domain": "served-new.example.com",
+        })
+        self.instance.sudo().write({"host_id": other.id})
+        self.assertEqual(self._get().status_code, 404)
+        response = self.url_open(
+            f"/web/content/{self.served.id}?download=true", allow_redirects=False,
+        )
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(self._audits())
+
     def test_only_the_panel_writes_the_address_of_a_job_s_file(self):
         """A Developer, who may write the job, may not create nor change
         an attachment of type ``url`` of it."""
