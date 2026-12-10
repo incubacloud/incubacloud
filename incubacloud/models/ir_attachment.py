@@ -366,8 +366,9 @@ class IrAttachment(models.Model):
     def _ic_no_room(self, free, size, reserve):
         """Return why the filestore's disk cannot take an archive, as the log says it.
 
-        A tenant's panel shares its server's disk with others, and says it
-        without the figures (``incubacloud_tenant``).
+        A module that extends the panel may override it: a managed panel
+        that shares its server's disk with others says it without the
+        figures.
 
         :param int free: the bytes free, less what other parts still need
         :param int size: the archive's size
