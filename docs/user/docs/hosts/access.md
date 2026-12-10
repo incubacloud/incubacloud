@@ -60,7 +60,9 @@ The job:
    and the next run removes it again. If the new key does not sign in, the
    lines removed are put back at once. Last, it checks that the server
    refuses the old key for the account the panel signs in as; the panel
-   keeps the old key, encrypted, until then.
+   keeps the old key, encrypted, until then. If another server of the
+   panel signs in to the same machine with the old key by then, nothing is
+   removed, and a warning alert names that server.
 
 A rotation stopped half way is finished by the next one. While it is half
 done, the server's key, login type, address and host key cannot be changed

@@ -1590,18 +1590,21 @@ class CloudHost(models.Model):
             )
         return None
 
-    def _key_rotation_twins(self):
+    def _key_rotation_twins(self, body=None):
         """Return the other servers of the panel that sign in here with this key.
 
         Same machine: the same address, or the same trusted host key. Same
         key: the same public half. Archived servers are left out: they no
         longer connect.
 
+        :param str body: the base64 of the public key to look for; by
+            default the one this host signs in with (a rotation's step 5
+            asks with the old key it is about to remove)
         :return: ``cloud.host`` records, as the superuser
         """
         self.ensure_one()
         host = self.sudo()
-        mine = host._ssh_public_key().split()[1:2]
+        mine = [body] if body else host._ssh_public_key().split()[1:2]
         if not mine:
             return self.browse()
         domain = [("ip_address", "=", host.ip_address)]

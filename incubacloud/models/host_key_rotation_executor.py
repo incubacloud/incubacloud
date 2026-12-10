@@ -83,7 +83,9 @@ does a new key that does not sign in even once the old key's lines are put
 back. Any other end of step 5 raises ``host_key_old_not_removed`` (warning),
 as the panel signs in with the new key. Where a new run can do better (a
 wait past :data:`OLD_KEY_WAIT_MAX`, a removal that stopped, a new key that
-did not sign in after the removal) ``previous_key_public`` stays, and
+did not sign in after the removal, another server of the panel that signs
+in to the same machine with the old key, which nothing is removed for)
+``previous_key_public`` stays, and
 Rotate SSH Key again repeats step 5; where it cannot (a file that cannot
 be changed, an account without the new key, a key let in from elsewhere) the rotation ends and the alert says what is left by hand. A
 rotation that completes closes both alerts, its warning the one of its
@@ -1061,10 +1063,12 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
         a removal that ended (:data:`DROP_OVER`), whatever it could not
         remove: a new run would not remove it either, and the alert says
         what is left. It is not when the wait ran out, the removal did not
-        run or stopped half way, or the new key failed and the lines were
-        put back: a new run repeats this step. None of these fails the job,
-        as the panel signs in with the new key; a new key that does not
-        sign in even with the lines back does (:class:`NewKeyLost`).
+        run or stopped half way, the new key failed and the lines were put
+        back, or another server of the panel signs in to the same machine
+        with the old key (``cloud.host._key_rotation_twins``, which the
+        warning names): a new run repeats this step. None of these fails
+        the job, as the panel signs in with the new key; a new key that
+        does not sign in even with the lines back does (:class:`NewKeyLost`).
 
         :param transport: a session on the server
         :param dict state: the rotation's state
@@ -1128,6 +1132,22 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
                 "cannot be set to put the old key back by itself should the "
                 "new one fail: nothing was removed. Run Rotate SSH Key again "
                 "once it can, to remove it."
+            )
+            return False
+        # Another server of the panel that signs in to this machine with
+        # the old key, given it since the rotation began, would lose its
+        # access with it.
+        with self.env["cloud.job"]._fresh_env() as env:
+            twins = env["cloud.host"].browse(self._host().id)._key_rotation_twins(
+                old_line.split()[1],
+            )
+            names = ", ".join(f"'{twin.name}'" for twin in twins)
+        if names:
+            self._old_key_left = (
+                f"the panel also signs in to this machine with it as {names}, "
+                "so it was not removed: that access would go with it. Give "
+                "each server its own key, then run Rotate SSH Key again to "
+                "remove it."
             )
             return False
         generation = self._generation(new, old_line)

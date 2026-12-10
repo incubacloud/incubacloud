@@ -67,7 +67,9 @@ La tarea:
    sesión, las líneas quitadas vuelven a su sitio en el acto. Por último,
    comprueba que el servidor rechaza la antigua para la cuenta con la que
    inicia sesión el panel; hasta entonces el panel conserva la clave
-   antigua, cifrada.
+   antigua, cifrada. Si para entonces otro servidor del panel inicia sesión
+   en la misma máquina con la clave antigua, no se quita nada y una alerta
+   de aviso nombra ese servidor.
 
 Una rotación que se detuvo a medias la termina la siguiente. Mientras está a
 medias, la clave, el tipo de inicio de sesión, la dirección y la clave de
