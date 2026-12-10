@@ -850,6 +850,27 @@ serve() {
     [ "$(cat "$HANDOFF/archive.zip")" = PK ]
 }
 
+@test "unserve keeps both when something takes the archive's place during the move" {
+    serve_fixture
+    mkdir -p "$TMP/job"
+    real_mv="$(command -v mv)"
+    cat > "$TMP/bin/mv" <<STUB
+#!/bin/bash
+printf 'late' > "$TMP/job/backup.zip"
+exec "$real_mv" "\$@"
+STUB
+    chmod +x "$TMP/bin/mv"
+    run bash "$SCRIPT" unserve "$NAME" "$HANDOFF" "$TMP/job/backup.zip"
+    rm -f "$TMP/bin/mv"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"something took the archive's place while it went back: nothing removed"* ]]
+    [[ "$output" != *"$HANDOFF"* ]]
+    [[ "$output" != *"$TMP/job"* ]]
+    [ "$(cat "$TMP/job/backup.zip")" = late ]
+    [ -d "$HANDOFF" ]
+    [ "$(cat "$HANDOFF/archive.zip")" = PK ]
+}
+
 @test "unserve refuses another directory and a link" {
     serve_fixture
     mkdir "$TMP/elsewhere"
