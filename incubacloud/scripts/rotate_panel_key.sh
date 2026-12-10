@@ -41,7 +41,8 @@
 # fire     The timer's: restore, unless disarm or restore came first.
 #
 # Every copy is checked before it is put back: its file is one the index
-# names for an account of the server, and each of its lines holds GONE.
+# names for an account of the server, it holds as many lines as drop copied
+# to it, and each of its lines holds GONE.
 #
 # A line is read as sshd reads it: its options, quoted strings included,
 # then a key type sshd knows, then the key's base64; a comment, an option's
@@ -88,7 +89,8 @@
 # authorized_keys, and nothing was touched; 4 not done whole for good, a
 # new run would not do better: after add, ACCOUNT's file without NEW;
 # after drop, GONE in a file that must not change or without KEEP beside
-# it; after restore, a file not put back; 5 the server cannot be set to put
+# it; after restore, a file not put back, or a generation's directory that
+# is not root's alone; 5 the server cannot be set to put
 # the old key back, and nothing was touched; 6 disarm found the lines put
 # back already; 7 drop stopped for now in a file (it changed meanwhile, or
 # its copy could not be written), which a new run may finish. Each file
@@ -532,7 +534,7 @@ DROP_AWK='
 # generation's directory by this script's user. Sets $left for what a new
 # run would leave too, $again for what it may finish.
 drop_from() {
-    local status saved before again_id copy expect
+    local status saved before again_id copy expect lines
     target "$3" "$1" "$2"
     status=$?
     if [ "$status" = 2 ]; then
@@ -586,7 +588,8 @@ drop_from() {
         saved=$gen_dir/$copies
         if ! awk -v types="$KEY_TYPES" -v keep="$keep_key" -v gone="$gone_key" \
                 "$AWK_LIB$DROP_AWK" "$copy" "$copy" > "$saved" ||
-            ! printf '%s\t%s\t%s\t%s\n' "$copies" "$1" "$2" "$file" >> "$gen_dir/index"; then
+            ! lines=$(wc -l < "$saved") ||
+            ! printf '%s\t%s\t%s\t%s\t%s\n' "$copies" "$1" "$2" "$file" "$lines" >> "$gen_dir/index"; then
             rm -f "$copy"
             echo "$file could not be copied before the change: it was left as it is for now."
             again=1
@@ -627,13 +630,18 @@ account_file() {
     return 1
 }
 
-# put_back N UID GID FILE: add back to FILE the lines of the copy N it
-# lacks, once the index entry and the copy check out.
+# put_back N UID GID FILE LINES: add back to FILE the lines of the copy N
+# it lacks, once the index entry and the copy check out: the copy holds
+# the LINES lines drop copied, each of the old key.
 put_back() {
-    local home
-    if ! [[ $1 =~ ^[0-9]+$ && $2 =~ ^[0-9]+$ && $3 =~ ^[0-9]+$ ]] ||
+    local home status
+    if ! [[ $1 =~ ^[0-9]+$ && $2 =~ ^[0-9]+$ && $3 =~ ^[0-9]+$ && $5 =~ ^[0-9]+$ ]] ||
         [ ! -f "$gen_dir/$1" ] || [ -L "$gen_dir/$1" ] || ! account_file "$2" "$3" "$4"; then
         echo "An entry of the copies' index does not name a copy and an account's file: it was not put back."
+        return 1
+    fi
+    if [ "$(wc -l < "$gen_dir/$1")" != "$5" ]; then
+        echo "The copy for $4 does not hold the lines drop copied: it was not put back."
         return 1
     fi
     # shellcheck disable=SC2016  # awk's own variables
@@ -745,8 +753,16 @@ arm() {
 # restore_all: put back every copy of the generation. Ends the script: 0,
 # or 4 when a file was not put back.
 restore_all() {
-    local status=0 n uid gid path
-    if [ ! -f "$gen_dir/index" ] || ! own_dir "$gen_dir" 700; then
+    local status=0 n uid gid path lines
+    if [ ! -e "$gen_dir" ] && [ ! -L "$gen_dir" ]; then
+        echo "Nothing to put back."
+        exit 0
+    fi
+    if ! own_dir "$gen_dir" 700; then
+        echo "$gen_dir is not a directory of root's alone: nothing was put back."
+        exit 4
+    fi
+    if [ ! -f "$gen_dir/index" ]; then
         echo "Nothing to put back."
         exit 0
     fi
@@ -756,8 +772,8 @@ restore_all() {
         exit 4
     fi
     gone_key=$(key_id "$gone")
-    while IFS=$'\t' read -r n uid gid path; do
-        put_back "$n" "$uid" "$gid" "$path" || status=4
+    while IFS=$'\t' read -r n uid gid path lines; do
+        put_back "$n" "$uid" "$gid" "$path" "$lines" || status=4
     done < "$gen_dir/index"
     exit "$status"
 }
