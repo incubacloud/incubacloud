@@ -262,6 +262,10 @@ class TestQuickState(_QuickCase, TransactionCase):
         self.assertEqual(quick["host_name"], "your server")
 
     def test_a_project_without_production_asks_no_name(self):
+        # On a copy of a running panel the first project is one of before,
+        # whose production the isolation archived: its notice, not
+        # Create the production instance, leads to the project.
+        self._skip_unless_no_project()
         self._project()
         self._host()
         self._backend()
