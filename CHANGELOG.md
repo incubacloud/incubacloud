@@ -29,11 +29,52 @@ copy first, then failed saying only "'Create backup' exited with status 1".
   that cannot be set up the panel keeps it after all if it fits, Odoo.sh
   included. `panel` and `server` are tried alone, and a download that
   cannot go that way fails before anything moves, saying why and to set
-  the setting back to Automatic. The instance's server's way is not in
-  this release: the page offers only Automatic and Keep it on the panel,
-  the save refuses `server`, and `auto` keeps on the panel every backup
-  that fits. Read and saved with the General section, and by
-  `update_settings` of the MCP.
+  the setting back to Automatic. Read and saved with the General section,
+  and by `update_settings` of the MCP.
+- **The instance's server serves a backup** (Backup downloads, `server`).
+  The archive stays on the server: it is handed over into a directory of
+  its own (`backup_download.sh handover`) and a short-lived
+  `nginxinc/nginx-unprivileged` container, pinned by digest, serves it
+  behind the server's Traefik (`backup_download.sh serve`) under the
+  instance's first domain with a certificate, at
+  `/.incubacloud/dl/<credential>/archive.zip`, with `Range`: the browser
+  shows its name, size and progress and can pause and resume it. The
+  container runs as the panel's account with a read-only root, no
+  capability, `--init`, its memory and processes bounded and no log, on
+  the proxy's network; it mounts only that directory, read only, and its
+  own configuration, which answers 404 to any other path. Its router
+  (priority 1500: a staging asleep serves its backup without waking)
+  takes `GET` and `HEAD` only, with the domain's certificate, and adds
+  `Content-Disposition`, `Cache-Control: private, no-store`,
+  `X-Robots-Tag: noindex`, `Referrer-Policy: no-referrer` and
+  `nosniff`; it is not named after the instance, so Recent requests does
+  not show it. A generation drawn for each delivery names the directory,
+  the container and the credential, an HMAC of `database.secret` over the
+  job and the generation that the panel computes and never stores. The
+  job keeps an attachment of type `url` pointing to the panel's route
+  `/cloud/job/<id>/backup_file/<generation>`, which checks the user
+  (`authorized_backup_file`), audits "Backup download link opened" and
+  answers a 302 to that address: no byte of the backup passes through
+  the panel, its disk or a worker. The address works for two hours
+  without a session, for whoever has it (approved by the owner on
+  10-dec-2026), a download under way finishing; past them the route
+  answers 410 saying the download expired, nginx takes no new request,
+  and it is killed six hours later. The hourly cleanup stops it and
+  removes the directory on the server (`discard_handoff` with the
+  generation, `backup_download.sh unserve`); the day's sweep of handoffs
+  takes what a server that did not answer kept. An instance without a
+  domain with a certificate, or a server without the panel's proxy,
+  cannot use it, and neither can a file server that does not start: with
+  Automatic the panel keeps the backup when it fits, the archive put back
+  first; otherwise the job fails with both reasons and nothing
+  downloaded. On Odoo.sh Automatic always tries the server first, and a
+  download there no longer gets a fresh attempt for a fetch that does not
+  come. The job's last line says the instance's server sends it, with its
+  size. The agents' link (`/cloud/mcp/download/<token>`) of such a backup
+  answers a 302 to the same address once spent and checked, which `curl
+  -L -C -` resumes until the backup expires; `download_backup` says
+  `delivery: server` and `expires_at`, and its approval says so. Settings
+  offers the three ways.
 - **One check before a backup's file leaves the panel.**
   `backup_delivery.authorized_backup_file` checks, as the user and before
   anything is read as the superuser, the user's panel role now (Developer
