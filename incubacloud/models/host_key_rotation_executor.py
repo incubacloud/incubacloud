@@ -53,7 +53,8 @@ The steps:
    change is dated again (``security_key_changed_at``) and
    ``key_switch_undated`` cleared: a job that started before that instant
    may have read the old key. A worker that died before leaves the next
-   attempt to date it.
+   attempt to date it, and so does an attempt that could not date it,
+   which parks the job without removing the old key.
 5. Once no job of the panel whose attempt started before step 4 still
    runs (they read the old key as they started and may connect with it
    again), and at least :data:`OLD_KEY_GRACE_S` after it: the lines of
@@ -524,7 +525,7 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
             nothing touched: the next attempt waits for the new pair
         :raises KeyRotationFailed: when a step failed
         :raises JobParked: once the new key is in use, while the old one
-            waits for the jobs that read it
+            waits for the jobs that read it, or for step 4 to be dated
         """
         state = self._read_state()
         # The server the session signed in to: the job's transaction, as
@@ -589,6 +590,19 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
             # Another run of this job got here first and removed the old key.
             self._sys("✓ Another run of this job finished the rotation.")
             return
+        if state["undated"]:
+            # Not dated after its commit: a job may have read the old key
+            # since the date step 4 wrote. The next attempt dates it
+            # (_date_the_switch_late) and waits from then.
+            self._sys(
+                "The switch to the new key could not be dated: the old key is "
+                "removed by the next attempt."
+            )
+            await self._discard_staging(transport)
+            raise JobParked(
+                "The switch to the new key waits to be dated.",
+                seconds=OLD_KEY_WAIT_RETRY_S,
+            )
         await self._wait_then_remove(transport, state)
 
     # ── Steps 1 to 4 ──────────────────────────────────────────────────────
@@ -988,7 +1002,8 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
         again here, after the commit, it is the instant from which every
         job reads the new one (:meth:`_jobs_with_old_key`). Not written
         when the database no longer holds the switch; one that fails
-        leaves the first date, which :data:`STARTED_BEFORE_MARGIN` covers.
+        leaves ``key_switch_undated`` set, and ``before_execute`` parks the
+        job for the next attempt to date it (:meth:`_date_the_switch_late`).
 
         :param str old: the key replaced
         :param str pending: the key in use since step 4
@@ -1002,7 +1017,7 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
                         "security_key_changed_at": fields.Datetime.now(),
                         "key_switch_undated": False,
                     })
-        except Exception as exc:  # noqa: BLE001 — the margin covers it
+        except Exception as exc:  # noqa: BLE001 — the next attempt dates it
             if is_concurrency_error(exc):
                 raise
             _logger.warning(

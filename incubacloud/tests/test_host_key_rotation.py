@@ -1530,6 +1530,20 @@ class TestTheEndsOfAJob(RotationCase):
             host.security_key_changed_at, fields.Datetime.now() - timedelta(minutes=1),
         )
 
+    def test_a_switch_that_could_not_be_dated_parks_and_removes_nothing(self):
+        """Fable's 7: dating step 4 after its commit failed: the attempt
+        parks without removing the old key, and the next one dates it."""
+        with patch.object(HostKeyRotationExecutor, "_date_the_switch", autospec=True):
+            self._raises(JobParked, self._attempt)
+        self.assertNotIn("drop", self.script_calls)
+        self.assertTrue(self._state()["previous"])
+        self.assertTrue(self.host.sudo().key_switch_undated)
+        self._raises(
+            RetryableJobError, HostKeyRotationExecutor(self.job, self.host).pre_run_checks,
+        )
+        self.env.invalidate_all()
+        self.assertFalse(self.host.sudo().key_switch_undated)
+
     def test_a_key_given_up_and_not_removed_stops_the_next_rotation(self):
         """Fable's low: a key given up whose removal stopped is not
         replaced by the next one given up: the next rotation removes it
