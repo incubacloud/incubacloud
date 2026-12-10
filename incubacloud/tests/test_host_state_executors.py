@@ -436,6 +436,27 @@ class TestDeleteHostArchive(HostStateCase):
         _run(ex.on_success({}))
         self.assertFalse(host.active)
 
+    def test_a_key_that_may_be_left_is_warned_and_the_host_archived(self):
+        """The access script found an authorized_keys it could not see
+        clean: the panel says so, and the deletion goes on."""
+        host = self._host()
+        ex = self._executor(
+            DeleteHostExecutor, host=host, facts={"ic_panel_key_left": True},
+        )
+        _run(ex.on_success({}))
+        self.assertFalse(host.active)
+        said = " ".join(line for line, _src in ex._log_buffer)
+        self.assertIn("⚠ The panel's key may still be on the server", said)
+
+    def test_a_clean_access_step_warns_nothing(self):
+        for facts in ({"ic_panel_key_left": "False"}, {}):
+            host = self._host()
+            ex = self._executor(DeleteHostExecutor, host=host, facts=facts)
+            _run(ex.on_success({}))
+            self.assertFalse(host.active)
+            said = " ".join(line for line, _src in ex._log_buffer)
+            self.assertNotIn("⚠", said)
+
     def test_a_failed_teardown_keeps_a_host_with_its_proxy(self):
         """It can run again: the proxy and the agents are still there."""
         host = self._host(traefik_deployed=True)
@@ -537,7 +558,21 @@ class TestDeleteHostTakesThePanelsAccess(HostStateCase):
         said = step["rescue"][0]["ansible.builtin.debug"]["msg"]
         self.assertIn("ansible_failed_result", said)
         self.assertIn("/etc/sudoers.d/incubacloud-system", said)
-        self.assertIn("exit 0", _ACCESS_SCRIPT.read_text().splitlines()[-1])
+        lines = _ACCESS_SCRIPT.read_text().splitlines()
+        self.assertIn("exit 0", lines[-1])
+        self.assertIn("|| exit 3", lines[-2])
+
+    def test_a_key_that_may_be_left_is_handed_to_the_panel(self):
+        """The script's 3 (an authorized_keys may still hold the key) is
+        not a failure, and the panel learns of it, as of a failed step."""
+        step = self._access_step()
+        run = step["block"][0]
+        self.assertEqual(run["failed_when"], "ic_panel_access.rc not in [0, 3]")
+        (stats,) = step["always"]
+        self.assertEqual(
+            stats["ansible.builtin.set_stats"]["data"],
+            {"ic_panel_key_left": "{{ (ic_panel_access.rc | default(1)) != 0 }}"},
+        )
 
     def test_the_script_removes_what_hardening_puts_in(self):
         """The grant's file and the operator's name are hardening's."""

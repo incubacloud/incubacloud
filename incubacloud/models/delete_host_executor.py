@@ -69,8 +69,24 @@ class DeleteHostExecutor(AnsibleExecutor):
             raise JobRefused(problem)
 
     async def on_success(self, results):
+        """Archive the host, warning first when the panel's key may be left.
+
+        ``ic_panel_key_left`` is the playbook's word that the access step
+        ended without seeing the key gone from every ``authorized_keys``:
+        the script said which ones may still hold it, or the step failed.
+        The deletion goes on all the same.
+
+        :param dict results: the playbook's result
+        """
         host = self._host()
         name = host.name if host else "?"
+        left = self.playbook_facts().get("ic_panel_key_left")
+        if str(left).strip().lower() in ("true", "1", "yes"):
+            self._sys(
+                "⚠ The panel's key may still be on the server: the output "
+                "above names the authorized_keys it may be in; remove it "
+                "from them by hand."
+            )
         self._sys(f"✓ Host '{name}' cleaned up. Archiving record.")
         if host:
             host._forget_key_rotation()
