@@ -73,8 +73,10 @@
 # <handoff_dir>: nginx finishes what it is sending, the room is freed
 # once it ends. With <put_back>, the archive goes back there first,
 # when the file server could not be set up and the panel keeps the
-# backup instead: an absolute path, or nothing is done. A container
-# already gone is not an error.
+# backup instead: an absolute path, or nothing is done. When something
+# is already there (a copy a move across disks left half made), nothing
+# is removed and ``unserve`` fails: the archive in <handoff_dir> may be
+# the only whole one. A container already gone is not an error.
 #
 # <time> is 'latest' for "most recent" (duplicity's default, no --time
 # flag) or a duplicity timestamp already validated panel-side by
@@ -341,8 +343,10 @@ unserve_op() {
         ic_die "the handoff's directory is not this account's: nothing removed"
     fi
     [ -d "$handoff" ] || { ic_log "the backup's directory was already gone"; return 0; }
-    if [ -n "$back" ] && [ -f "$handoff/archive.zip" ] && [ ! -L "$handoff/archive.zip" ] \
-            && [ ! -e "$back" ] && [ ! -L "$back" ]; then
+    if [ -n "$back" ] && [ -f "$handoff/archive.zip" ] && [ ! -L "$handoff/archive.zip" ]; then
+        if [ -e "$back" ] || [ -L "$back" ]; then
+            ic_die "something is where the archive goes back: nothing removed"
+        fi
         mv -- "$handoff/archive.zip" "$back"
         ic_log "the archive is back where it was made"
     fi

@@ -95,7 +95,10 @@ copy first, then failed saying only "'Create backup' exited with status 1".
   dies while the backup is set up leaves its generation in the job's
   checkpoint, with the archive's size: the attempt that resumes the job
   takes that delivery as its own when its attachment was recorded, and
-  otherwise stops that file server and puts the archive back first. The
+  otherwise stops that file server and puts the archive back first; when
+  something is already where it goes back (a copy across disks left half
+  made), `unserve` removes nothing and the job fails, the archive kept in
+  its directory on the server. The
   job's last line says the instance's server sends it, with its
   size. The agents' link (`/cloud/mcp/download/<token>`) of such a backup
   answers a 302 to the same address once spent and checked, which `curl

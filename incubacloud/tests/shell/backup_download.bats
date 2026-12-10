@@ -836,6 +836,20 @@ serve() {
     [ ! -e "$HANDOFF" ]
 }
 
+@test "unserve with something where the archive goes back removes nothing" {
+    serve_fixture
+    mkdir -p "$TMP/job"
+    printf 'half' > "$TMP/job/backup.zip"
+    run bash "$SCRIPT" unserve "$NAME" "$HANDOFF" "$TMP/job/backup.zip"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"something is where the archive goes back: nothing removed"* ]]
+    [[ "$output" != *"$HANDOFF"* ]]
+    [[ "$output" != *"$TMP/job"* ]]
+    [ "$(cat "$TMP/job/backup.zip")" = half ]
+    [ -d "$HANDOFF" ]
+    [ "$(cat "$HANDOFF/archive.zip")" = PK ]
+}
+
 @test "unserve refuses another directory and a link" {
     serve_fixture
     mkdir "$TMP/elsewhere"
