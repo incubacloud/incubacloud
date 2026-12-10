@@ -67,14 +67,19 @@
 # write to (one with the sticky bit, as /tmp, passes on the way, the entry
 # below it root's). Elsewhere, a file is read and written as its account
 # (setpriv), never by root, the account's commands stopped after 60
-# seconds so that a FIFO holds nothing up: the account could otherwise put
-# a link in place of the new file, or of a directory on the way, and have
-# root write or hand it a file of root's. Without setpriv, or for an
-# account of uid 0 elsewhere, the file is left as it is, and that is said;
-# root never opens a file in an account's tree, not even to say whether it
-# matters. Root is told by Bash's EUID there, not by ``id``. A file that
-# could not be read, and an account list that could not be read, are said
-# (4 for drop). A line's last carriage return (CRLF) hides no key.
+# seconds so that a FIFO holds nothing up, and only when no other account
+# can change a directory above the home either (as root's check has it):
+# the account could otherwise put a link in place of the new file, or of a
+# directory on the way, and have root write or hand it a file of root's.
+# Without setpriv, or for an account of uid 0 elsewhere, the file is left
+# as it is, and that is said; root never opens a file in an account's
+# tree, not even to say whether it matters. Root is told by Bash's EUID
+# there, not by ``id``. A file that could not be read, or whose presence
+# could not be told (an error is not taken for no file), and an account
+# list that could not be read, are said (4 for drop); so is a setpriv,
+# timeout or shell that failed before the account's reader answered,
+# which never reads as a file without the key. A line's last carriage
+# return (CRLF) hides no key.
 # The lines drop removes are copied by this script's own user before the
 # file changes, from what the account read, and the file changes only
 # while it is still what was copied and loses only the lines copied.
@@ -103,6 +108,10 @@ STATE_DIR=${IC_STATE_DIR:-/var/lib/incubacloud/panel-key}
 ARM_SECONDS=600
 # The systemd units of the timers: this prefix, then the generation.
 UNIT_PREFIX=incubacloud-panel-key-
+# What an account's reader (holds) exits with when the file lacks the key:
+# a code of its own, so that a setpriv, timeout or shell that fails before
+# the reader answers (1, 124, 125...) is never taken for that.
+NONE=73
 
 # usage: say how the script is run, and end with 2.
 usage() {
@@ -206,14 +215,35 @@ holds_in() {
 }
 
 # holds FILE KEY: holds_in, read as the account FILE is written as
-# ($runas): 0, 1, or 2 when FILE could not be read in time.
+# ($runas), whose 1 is told by $NONE: 0, 1, or 2 when FILE could not be
+# read in time, or the reader did not answer.
 holds() {
-    local status
-    # shellcheck disable=SC2090  # declare -p quotes them for that shell
-    as_owner bash -c "$(declare -p KEY_TYPES AWK_LIB; declare -f holds_in); holds_in \"\$@\"" holds_in "$1" "$2"
-    status=$?
-    (( status <= 1 )) || return 2
-    return "$status"
+    # shellcheck disable=SC2016,SC2090  # expanded by that shell
+    as_owner bash -c "$(declare -p KEY_TYPES AWK_LIB NONE; declare -f holds_in)"'
+        holds_in "$@"
+        case $? in
+            0) exit 0 ;;
+            1) exit "$NONE" ;;
+        esac
+        exit 2' holds_in "$1" "$2"
+    case $? in
+        0) return 0 ;;
+        "$NONE") return 1 ;;
+    esac
+    return 2
+}
+
+# present PATH: whether there is an entry at PATH, as lstat sees it (a link
+# is one, wherever it points): 0 when there is, 1 when there is none (no
+# such entry, or a component on the way that is not a directory, which
+# sshd cannot read through either), 2 when that could not be told.
+present() {
+    local err
+    err=$(LC_ALL=C stat -c %F -- "$1" 2>&1 > /dev/null) && return 0
+    case $err in
+        *": No such file or directory" | *": Not a directory") return 1 ;;
+    esac
+    return 2
 }
 
 # fit DIR UID: whether DIR is a real directory owned by root or UID that no
@@ -259,15 +289,26 @@ root_path() {
 
 # target HOME UID GID: set $dir and $file to HOME's .ssh and
 # authorized_keys, and $runas to the account they are read and written as.
-# Returns 1 when the file is there but must not be changed, $why saying
-# why; 2 when there is no such file.
+# Returns 1 when the file is there but must not be changed, or whether it
+# is there could not be told, $why saying why; 2 when there is no such
+# file.
 target() {
-    local home
+    local home up
     why='' runas=''
     home=$1
     dir=${home%/}/.ssh
     file=$dir/authorized_keys
-    [ -e "$file" ] || [ -L "$file" ] || return 2
+    # The directory the home is in; / for a home at /.
+    up=${home%/}
+    up=${up%/*}
+    present "$file"
+    case $? in
+        1) return 2 ;;
+        2)
+            why="Whether $file exists could not be checked: it was left as it is."
+            return 1
+            ;;
+    esac
     if ! fit "$home" "$2" || ! fit "$dir" "$2"; then
         case $unfit in
             writable) why="$file is in a directory its group or other accounts can write to, so sshd's StrictModes would not read it either: it was left as it is." ;;
@@ -279,8 +320,9 @@ target() {
     if (( EUID == 0 )) && ! root_path "$dir"; then
         # The home or the .ssh is the account's (fit), or a directory on the
         # way is a link or another account's to change: root does not write
-        # there, and an account of uid 0 is root.
-        if [ "$2" = 0 ]; then
+        # there, and an account of uid 0 is root. The account writes only
+        # where no other one can change a directory above the home.
+        if [ "$2" = 0 ] || ! root_path "${up:-/}"; then
             why="$file is under a directory another account can change: it was left as it is."
             return 1
         fi

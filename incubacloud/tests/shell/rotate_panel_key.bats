@@ -671,3 +671,60 @@ STUB
     [ "$status" -eq 4 ]
     [[ "$output" == *"$(file mallory) is in a directory its group or other accounts can write to"*"Whether it still has the key could not be checked."* ]]
 }
+
+@test "as root, a setpriv that fails before the account's reader answers is not taken for a file without the key" {
+    as_root
+    own_account mallory "$OLD incubacloud" "$NEW incubacloud"
+    keys root "$OLD incubacloud" "$NEW incubacloud"
+    # setpriv works for every look but the one that reads the keys.
+    cat > "$TMP/bin/setpriv" <<'STUB'
+#!/usr/bin/env bash
+case " $* " in *" holds_in "*) exit 1 ;; esac
+exec /usr/bin/setpriv "$@"
+STUB
+    chmod +x "$TMP/bin/setpriv"
+    run bash "$SCRIPT" drop root "$NEW" "$OLD" "$GEN"
+    [ "$(cat "$(file mallory)")" = "$(printf '%s\n' "$OLD incubacloud" "$NEW incubacloud")" ]
+    [[ "$output" == *"$(file mallory) could not be read: whether it still has the key is not known."* ]]
+    [ "$status" -eq 4 ]
+}
+
+@test "as root, a home under a directory a third account can change is not written as its account" {
+    as_root
+    own_account mallory "$OLD incubacloud" "$NEW incubacloud"
+    keys root "$OLD incubacloud" "$NEW incubacloud"
+    mkdir "$TMP/mal"
+    chmod 755 "$TMP/mal"
+    mv "$TMP/home/mallory" "$TMP/mal/mallory"
+    chown 65533:65533 "$TMP/mal"
+    sed -i '/^mallory:/d' "$TMP/passwd"
+    echo "mallory:x:65534:65534::$TMP/mal/mallory:/bin/bash" >> "$TMP/passwd"
+    run bash "$SCRIPT" drop root "$NEW" "$OLD" "$GEN"
+    [ "$(cat "$TMP/mal/mallory/.ssh/authorized_keys")" = "$(printf '%s\n' "$OLD incubacloud" "$NEW incubacloud")" ]
+    [[ "$output" == *"$TMP/mal/mallory/.ssh/authorized_keys is under a directory another account can change: it was left as it is. It still has the key."* ]]
+    [ "$(cat "$(file root)")" = "$NEW incubacloud" ]
+    [ "$status" -eq 4 ]
+}
+
+@test "as root, a file whose presence could not be told is not taken for none, and drop ends with 4" {
+    as_root
+    keys root "$OLD incubacloud" "$NEW incubacloud"
+    # A home whose path loops: stat fails, and not because nothing is there.
+    ln -s "$TMP/loop" "$TMP/loop"
+    sed -i '/^ubuntu:/d' "$TMP/passwd"
+    echo "ubuntu:x:$REAL_UID:1001::$TMP/loop:/bin/bash" >> "$TMP/passwd"
+    run bash "$SCRIPT" drop root "$NEW" "$OLD" "$GEN"
+    [[ "$output" == *"Whether $TMP/loop/.ssh/authorized_keys exists could not be checked: it was left as it is."* ]]
+    [ "$status" -eq 4 ]
+}
+
+@test "an account's own file whose presence could not be told is said, and nothing changes" {
+    keys root "$OLD incubacloud" "$NEW incubacloud"
+    ln -s "$TMP/loop" "$TMP/loop"
+    sed -i '/^ubuntu:/d' "$TMP/passwd"
+    echo "ubuntu:x:$REAL_UID:1001::$TMP/loop:/bin/bash" >> "$TMP/passwd"
+    run bash "$SCRIPT" drop ubuntu "$NEW" "$OLD" "$GEN"
+    [[ "$output" == *"Whether $TMP/loop/.ssh/authorized_keys exists could not be checked: it was left as it is. Nothing was changed."* ]]
+    [ "$(cat "$(file root)")" = "$(printf '%s\n' "$OLD incubacloud" "$NEW incubacloud")" ]
+    [ "$status" -eq 3 ]
+}
