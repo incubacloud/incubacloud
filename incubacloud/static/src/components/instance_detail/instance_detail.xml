@@ -2718,7 +2718,7 @@
                 t-on-click="() => { state.form.auto_update = !state.form.auto_update; state.saved = false; }"
               />
                         </div>
-                        <div class="rl-ftoggle ic-ftoggle--nested" t-if="state.form.auto_update">
+                        <div class="rl-ftoggle" t-if="state.form.auto_update">
                             <div>
                                 <div
                   class="rl-tl-label"
