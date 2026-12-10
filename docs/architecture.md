@@ -329,8 +329,18 @@ each with its own review and QA.
   fresh attempt when the steps ran long (`_outcome_needs_room`: an attempt
   that ran `OUTCOME_ROOM_MIN_ELAPSED_S` and has less than
   `OUTCOME_ROOM_FACTOR` of the limit left parks at the hooks, only with a
-  plan that has a step marked). A fetch is also read whole into memory,
-  which on Odoo.sh may cut a large copy before the time does. The
+  plan that has a step marked). A fetch goes in pieces straight into the
+  filestore, never whole in memory, and only under 2 GiB; a backup the
+  instance's server serves (Backup downloads, `backup_delivery`) is not
+  fetched at all: the job hands it over on its server, starts a
+  short-lived nginx behind the server's Traefik and keeps an attachment
+  of type `url` to the panel's route
+  `/cloud/job/<id>/backup_file/<generation>`, which checks the user and
+  answers a 302 to the server's address, whose last part is an HMAC of
+  `database.secret` over the job and that delivery's generation. No byte
+  of it passes through the panel, and the request that hands it out
+  takes milliseconds. The hourly cleanup stops the file server
+  (`discard_handoff` with the generation). The
   playbooks measured in production ended within two and a half minutes.
   A playbook is stopped `PLAYBOOK_LIMIT_MARGIN_S` (60 s) before what its
   attempt has left of the server's `limit_time_real`

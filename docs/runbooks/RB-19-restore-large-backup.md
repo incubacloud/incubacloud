@@ -58,7 +58,10 @@ instances on. Every restore lands its archive there: the doors, the path
 (`restore_space.STAGING_ROOT`). So do the downloads that become a
 restore (clone to staging, refresh from production, move: the dump, the
 archive and its handoff), the other backup downloads and the export,
-each the size of the instance's data. A download measures what it is
+each the size of the instance's data. A backup the instance's server
+serves for download (Backup downloads) stays there in its handoff
+directory up to three hours, the two it is served and the cleanup's next
+pass, and several in a row add up. A download measures what it is
 about to write first, and refuses, writing nothing, when that and its
 copies would leave less than the 5 GiB reserve free
 (`backup_download.sh`, `IC_RESERVE_BYTES`); from the backup store, it
