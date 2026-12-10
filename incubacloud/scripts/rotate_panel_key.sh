@@ -60,11 +60,17 @@
 # writable by nobody else, and the file a regular file with one name. It is
 # written whole, as a new file in the same directory moved over the old,
 # with the old one's mode, once the new one holds every line it should; a
-# file or a directory that changed meanwhile is left as it is. As root, a
-# file whose home or .ssh is the account's is read and written as that
-# account (setpriv), never by root: the account could otherwise put a link
-# in place of the new file and have root write or hand it a file of
-# root's. Without setpriv such a file is left as it is, and that is said.
+# file or a directory that changed meanwhile is left as it is. Root writes
+# a file only where no other account can change the path to it: its home
+# and .ssh root's, and every directory above them, from /, a real
+# directory of root's that no other account can write to (or that has the
+# sticky bit, as /tmp, with the entry below it root's). Elsewhere, a file
+# is read and written as its account (setpriv), never by root: the account
+# could otherwise put a link in place of the new file, or of a directory
+# on the way, and have root write or hand it a file of root's. Without
+# setpriv, or for an account of uid 0 under a directory another account can
+# change, the file is left as it is, and that is said. Root is told by
+# Bash's EUID there, not by ``id``.
 # The lines drop removes are copied by this script's own user before the
 # file changes, from what the account read, and the file changes only
 # while it is still what was copied and loses only the lines copied.
@@ -201,6 +207,28 @@ fit() {
     (( (8#$perms & 8#022) == 0 ))
 }
 
+# root_above DIR: whether no account but root can change the directories
+# above DIR (a path without links, as realpath prints it), from / down:
+# each a real directory of root's that no other account can write to, or
+# one with the sticky bit (as /tmp) whose entry on the way is root's, which
+# only root can then move.
+root_above() {
+    local up=/ rest=${1#/} part perms
+    while [ -n "$rest" ]; do
+        part=${rest%%/*}
+        rest=${rest#"$part"}
+        rest=${rest#/}
+        [ -d "$up" ] && [ ! -L "$up" ] && perms=$(stat -c %u:%a -- "$up") || return 1
+        [ "${perms%%:*}" = 0 ] || return 1
+        perms=${perms#*:}
+        if (( (8#$perms & 8#022) != 0 )); then
+            (( (8#$perms & 8#1000) != 0 )) &&
+                [ "$(stat -c %u -- "${up%/}/$part")" = 0 ] || return 1
+        fi
+        up=${up%/}/$part
+    done
+}
+
 # target HOME UID GID: set $dir and $file to HOME's .ssh and
 # authorized_keys, and $runas to the account they are read and written as.
 # Returns 1 when the file is there but must not be changed, $why saying
@@ -220,9 +248,14 @@ target() {
         esac
         return 1
     fi
-    if [ "$(id -u)" = 0 ] && ! { fit "$home" 0 && fit "$dir" 0; }; then
-        # The home or the .ssh is the account's (fit): root does not write
-        # there.
+    if (( EUID == 0 )) && ! { fit "$home" 0 && fit "$dir" 0 && root_above "$home"; }; then
+        # The home or the .ssh is the account's (fit), or a directory above
+        # them is another account's to change: root does not write there,
+        # and an account of uid 0 is root.
+        if [ "$2" = 0 ]; then
+            why="$file is under a directory another account can change: it was left as it is."
+            return 1
+        fi
         runas=$2:$3
         if ! command -v setpriv >/dev/null; then
             why="$file is the account's own, and without setpriv it is not changed as that account: it was left as it is."

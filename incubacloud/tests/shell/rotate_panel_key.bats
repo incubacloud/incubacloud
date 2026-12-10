@@ -5,9 +5,10 @@
 # The accounts are lines of $TMP/passwd, their homes directories of this
 # test, each account's uid the test's own so that the script finds the
 # homes owned by their accounts. ``getent`` answers from that file, and
-# ``id -u`` says $STUB_UID, 0 (root) unless a test says otherwise. Run by
-# another user than root, ``setpriv`` records its call in $TMP/calls and
-# runs the command after its ``--`` as it is. ``systemd-run`` and
+# ``id -u`` says $STUB_UID, 0 (root) unless a test says otherwise (nothing,
+# and fails, with STUB_ID_FAILS); where the script writes as root or as an
+# account it asks Bash's EUID instead, so the tests of that run as root
+# only. ``systemd-run`` and
 # ``systemctl`` record theirs there too; ``systemctl show-environment``
 # fails with STUB_NO_SYSTEMD, as on a server without systemd, and so does
 # ``systemd-run`` with STUB_RUN_FAILS. The generations' directory is
@@ -32,6 +33,7 @@ if [ -n "${2:-}" ]; then grep "^$2:" "$TMP/passwd"; else cat "$TMP/passwd"; fi
 STUB
     cat > "$TMP/bin/id" <<'STUB'
 #!/usr/bin/env bash
+[ -z "${STUB_ID_FAILS:-}" ] || exit 1
 echo "${STUB_UID:-0}"
 STUB
     cat > "$TMP/bin/systemctl" <<'STUB'
@@ -46,18 +48,6 @@ echo "systemd-run $*" >> "$TMP/calls"
 STUB
     export IC_STATE_DIR="$TMP/state"
     GEN=0123456789abcdef0123456789abcdef
-    if [ "$REAL_UID" != 0 ]; then
-        # The homes are the test's own, not root's: the script, told it is
-        # root, writes them through setpriv as their account, which only
-        # root can really become.
-        cat > "$TMP/bin/setpriv" <<'STUB'
-#!/usr/bin/env bash
-echo "setpriv $*" >> "$TMP/calls"
-while [ "$1" != -- ]; do shift; done
-shift
-exec "$@"
-STUB
-    fi
     chmod +x "$TMP/bin/"*
     export PATH="$TMP/bin:$PATH"
 
@@ -347,7 +337,7 @@ file() {
 # own_account NAME LINE...: an account whose home and .ssh are its own and
 # not root's, with LINE... as its authorized_keys. As root, uid 65534
 # (nobody) owns them and the real setpriv runs; otherwise the test's own
-# uid, with the stub of setup.
+# uid.
 own_account() {
     local name=$1 uid gid
     shift
@@ -362,10 +352,17 @@ own_account() {
         uid=$REAL_UID gid=$(command -p id -g)
     fi
     echo "$name:x:$uid:$gid::$TMP/home/$name:/bin/bash" >> "$TMP/passwd"
-    OWN_UID=$uid OWN_GID=$gid
+    OWN_UID=$uid
+}
+
+# as_root: skip the test unless it runs as root, the one user the script
+# writes for other accounts as.
+as_root() {
+    [ "$REAL_UID" = 0 ] || skip "only root writes for other accounts"
 }
 
 @test "as root, an account's own file is changed and put back as that account" {
+    as_root
     own_account mallory "$OWNER owner" "$OLD incubacloud"
     keys root "$OLD incubacloud"
     run bash "$SCRIPT" add root "$OLD" "$NEW incubacloud"
@@ -380,9 +377,6 @@ own_account() {
     [ "$status" -eq 0 ]
     [ "$(cat "$(file mallory)")" = "$(printf '%s\n' "$OWNER owner" "$NEW incubacloud" "$OLD incubacloud")" ]
     [ "$(stat -c %u "$(file mallory)")" = "$OWN_UID" ]
-    if [ "$REAL_UID" != 0 ]; then
-        grep -q "^setpriv --reuid=$OWN_UID --regid=$OWN_GID --init-groups -- " "$TMP/calls"
-    fi
 }
 
 @test "as root, a link the account puts in place of the new file reaches nothing of root's" {
@@ -412,6 +406,7 @@ STUB
 }
 
 @test "as root, without setpriv an account's own file is left, and that is said" {
+    as_root
     own_account mallory "$OLD incubacloud" "$NEW incubacloud"
     keys root "$OLD incubacloud" "$NEW incubacloud"
     mkdir "$TMP/only"
@@ -568,4 +563,47 @@ STUB
     [ "$status" -eq 0 ]
     [[ "$output" != *"$(file mallory) is a link"* ]]
     [[ "$output" == *"$(file mallory) cannot be reached by its account: it was left as it is."* ]]
+}
+
+@test "as root, a home under a directory another account can change is not written by root" {
+    as_root
+    # ubuntu, of uid 0 here as every account of setup, has its home under a
+    # directory of nobody's, which could swap it between the check and the
+    # write.
+    mkdir -p "$TMP/mal/ubuntu/.ssh"
+    chmod 755 "$TMP" "$TMP/mal" "$TMP/mal/ubuntu" "$TMP/mal/ubuntu/.ssh"
+    chown 65534:65534 "$TMP/mal"
+    sed -i '/^ubuntu:/d' "$TMP/passwd"
+    echo "ubuntu:x:0:1001::$TMP/mal/ubuntu:/bin/bash" >> "$TMP/passwd"
+    printf '%s\n' "$OLD incubacloud" > "$TMP/mal/ubuntu/.ssh/authorized_keys"
+    chmod 600 "$TMP/mal/ubuntu/.ssh/authorized_keys"
+    keys incubacloud "$OLD incubacloud"
+    run bash "$SCRIPT" add incubacloud "$OLD" "$NEW incubacloud"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$TMP/mal/ubuntu/.ssh/authorized_keys")" = "$OLD incubacloud" ]
+    [[ "$output" == *"$TMP/mal/ubuntu/.ssh/authorized_keys is under a directory another account can change: it was left as it is."* ]]
+    [ "$(cat "$(file incubacloud)")" = "$(printf '%s\n' "$OLD incubacloud" "$NEW incubacloud")" ]
+}
+
+@test "as root, an id that fails without a word does not make root write an account's file" {
+    as_root
+    own_account mallory "$OWNER owner" "$OLD incubacloud" "$NEW incubacloud"
+    echo "root's own" > "$TMP/victim"
+    chmod 600 "$TMP/victim"
+    # The account's link in place of the new file: root, writing it, would
+    # write the file of root's.
+    cat > "$TMP/bin/mktemp" <<STUB
+#!/usr/bin/env bash
+case "\${1:-}" in
+    $TMP/home/mallory/*) ln -s "$TMP/victim" "\${1%XXXXXX}race" && echo "\${1%XXXXXX}race" ;;
+    *) exec /usr/bin/mktemp "\$@" ;;
+esac
+STUB
+    chmod +x "$TMP/bin/mktemp"
+    before=$(cat "$(file mallory)")
+    STUB_ID_FAILS=1 run bash "$SCRIPT" drop mallory "$NEW" "$OLD"
+    [ "$status" -eq 4 ]
+    [ "$(cat "$TMP/victim")" = "root's own" ]
+    [ "$(stat -c %u:%a "$TMP/victim")" = 0:600 ]
+    [ "$(cat "$(file mallory)")" = "$before" ]
 }
