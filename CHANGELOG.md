@@ -48,15 +48,29 @@ server had it.
   connection proves the new key, and a refusal at authentication proves the
   old one gone for the account the panel signs in as; a new key that fails
   gets the old key's lines put back as they were through that same session
-  (`rotate_panel_key.sh put-back`, fed the record of each line `drop`
-  printed as it removed it, which the job keeps out of its log: the same
-  options, files, owner and mode, whether or not the new key's line is
-  still there), a new connection proves the old key before the session
-  closes, and the job fails with the critical alert, which asks for the
-  provider's console when the old key could not be put back or proven.
-  The one case left to the provider's console: the job's session dies
-  after a removal that left the new key refused and before the old key is
-  back.
+  (`rotate_panel_key.sh put-back`, fed the records `rotate_panel_key.sh
+  list` printed of the lines `drop` would remove before it ran, kept on the
+  host in `previous_key_records` (new, cleared with the rest of the
+  rotation's state) so that a later attempt puts back what an earlier one
+  removed, and those `drop` printed as it removed them, all kept out of
+  the job's log: the same options, files, owner and mode, whether or not
+  the new key's line is still there; a line of the old key `put-back`
+  could not write back as it is, a tab in it, fails the job with nothing
+  removed and the warning names its file, and `drop` leaves such a file),
+  only while the database, read under the host's row lock, still holds the
+  removal's state; whatever `put-back` answered, a new connection then
+  tries the old key before the session closes, the panel goes back to it
+  once it signs in (`key_file`, the new key given up in
+  `discarded_key_public`), and the job fails with the critical alert, which
+  says Rotate SSH Key can be run again, or asks for the provider's console
+  when the old key does not sign in. A removal that raised has the new key
+  tried on a connection of its own, the recorded lines put back while the
+  session still runs a command, and, with the session gone, the old key
+  tried on a connection of its own: the panel goes back to it when it signs
+  in, and neither key signing in is the critical alert. The removal of a
+  key given up lists the lines of the key in use first, proves that key
+  after it and puts its lines back when it does not sign in, the critical
+  alert when it still does not.
   Every change of the server runs under an advisory lock of the host's
   rotation, once the database still says what the attempt expects on the
   server it connected to; a lock another attempt holds puts the job back
@@ -73,7 +87,8 @@ server had it.
   only then from the server; a server that cannot be reached keeps both
   keys, and the next run goes on with the same new key. Steps 1 to 4 raise
   `host_key_rotation_failed` (critical), as does a new key that does not
-  sign in once the old key is removed, the old key put back first;
+  sign in once the old key is removed, the old key put back first (and
+  the panel back on it once it signs in);
   anything else of the
   removal `host_key_old_not_removed` (warning), settled in the same
   transaction that ends the rotation, and a rotation that completes closes
@@ -114,9 +129,12 @@ server had it.
   does), but for a key another active server of the panel signs in to the
   same machine with, which stays and the job's log names; it forgets the
   replaced key, and a teardown that failed on a server without a proxy
-  names by fingerprint the keys that may be left before forgetting them.
+  names by fingerprint the keys that may be left before forgetting them,
+  and says the key in use was kept, not to be removed, when another server
+  of the panel signs in to the same machine with it.
 - `neutralize.sql` clears `key_file_pending`, `previous_key_public`,
-  `discarded_key_public`, `key_file_previous` and `key_switch_undated`, and
+  `previous_key_records`, `discarded_key_public`, `key_file_previous` and
+  `key_switch_undated`, and
   the MCP masks the pending and the replaced keys as structured secrets.
 - `generate_key` on a server with a key says to rotate it.
 

@@ -59,7 +59,9 @@ La tarea:
    detrás de la rotación). Luego comprueba que la nueva sigue iniciando
    sesión, en una conexión propia, mientras sigue abierta la sesión que
    quitó la antigua: si la nueva no inicia sesión, la antigua vuelve a su
-   sitio por esa sesión y la tarea falla con una alerta crítica. Si el
+   sitio por esa sesión, el panel vuelve a usarla en cuanto inicia sesión de
+   nuevo y la tarea falla con una alerta crítica: después puede volver a
+   ejecutar Rotar clave SSH. Si el
    servidor rechazara las dos claves y esa sesión se perdiera en ese mismo
    momento, inicie sesión desde la consola de su proveedor y vuelva a poner
    la clave del panel. Por último, comprueba que el servidor rechaza la

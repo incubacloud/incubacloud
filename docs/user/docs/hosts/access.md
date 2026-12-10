@@ -53,8 +53,9 @@ The job:
    most, and the server's other jobs wait behind the rotation meanwhile).
    It then checks that the new key still signs in, on a connection of its
    own, while the session that removed the old key stays open: if the new
-   key does not sign in, the old key is put back through that session and
-   the job fails with a critical alert. Should the server refuse both keys
+   key does not sign in, the old key is put back through that session, the
+   panel goes back to it once it signs in again, and the job fails with a
+   critical alert: Rotate SSH Key can then be run again. Should the server refuse both keys
    and that session be lost at the same moment, sign in from your
    provider's console and put the panel's key back. Last, it checks that
    the server refuses the old key for the account the panel signs in as;
