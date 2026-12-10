@@ -172,3 +172,27 @@ class TestJobOutputByRole(CloudSecurityBase):
                     ),
                     own,
                 )
+
+    def test_a_backup_the_server_serves_follows_the_same_rule(self):
+        """An attachment of type ``url`` of the job: hidden below Developer,
+        and offered to the technical roles by the panel's route, never by
+        the server's address."""
+        self.backup.unlink()
+        served = self.env["ir.attachment"].sudo().create({
+            "name": "backup.zip",
+            "type": "url",
+            "url": f"/cloud/job/{self.job.id}/backup_file/{'ab' * 16}",
+            "description": "shop.example.com",
+            "res_model": "cloud.job",
+            "res_id": self.job.id,
+        })
+        for role in LOW_ROLES:
+            with self.subTest(role=role):
+                self.assertFalse(self._job_files(role))
+                job = self.env["cloud.job"].with_user(self.users[role]).browse(self.job.id)
+                self.assertIsNone(job._format()[0]["download_url"])
+        for role in TECHNICAL_ROLES:
+            with self.subTest(role=role):
+                self.assertEqual(self._job_files(role), served)
+                job = self.env["cloud.job"].with_user(self.users[role]).browse(self.job.id)
+                self.assertEqual(job._format()[0]["download_url"], served.url)

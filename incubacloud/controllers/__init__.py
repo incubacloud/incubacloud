@@ -10,3 +10,4 @@ from . import central_egress
 from . import sessions_access
 from . import odoo_sh
 from . import first_steps
+from . import backup_file

@@ -7,8 +7,10 @@ production, how much of the audit goes, which backup leaves.
 (``mcp_tools_settings``); ``run_host_command`` is in ``mcp_tools_command``.
 """
 
-from odoo import api, models
+from odoo import api, fields, models
 from odoo.exceptions import UserError
+
+from odoo.addons.incubacloud.models.backup_delivery import DOWNLOAD_TTL
 
 from ..protocol.tool_spec import ToolSpec, boolean, integer, obj, record_id, string
 from .mcp_catalog import tool_policies
@@ -326,6 +328,13 @@ class McpToolsGuarded(models.AbstractModel):
         if not args.get("job_id"):
             return None
         job, attachment = self._download_ready(args["job_id"])
+        if attachment.type == "url":
+            return self.env._(
+                "Get a link to download %(file)s of the instance %(instance)s. "
+                "The instance's server serves it until the backup expires.",
+                file=quoted(attachment.name),
+                instance=quoted(job.instance_id.name or "-"),
+            )
         return self.env._(
             "Get a single-use link, valid 15 minutes, to download %(file)s of "
             "the instance %(instance)s.",
@@ -344,16 +353,22 @@ class McpToolsGuarded(models.AbstractModel):
                         "The download's file changed since it was approved. Ask again."
                     )
                 )
-            return {
+            result = {
                 "ok": True,
                 "url": self.env["incubacloud.mcp.download"]._issue(job, attachment),
                 "file_name": attachment.name,
                 "expires_in_seconds": 900,
                 "single_use": True,
                 # Where the file comes from: the panel, or the instance's
-                # server once that way of Backup downloads exists.
+                # server, which the link redirects to until the backup
+                # expires.
                 "delivery": "server" if attachment.type == "url" else "panel",
             }
+            if attachment.type == "url":
+                result["expires_at"] = fields.Datetime.to_string(
+                    attachment.create_date + DOWNLOAD_TTL
+                )
+            return result
         if not args.get("instance_id"):
             raise UserError(
                 self.env._("Give instance_id, or the job_id of a finished download.")

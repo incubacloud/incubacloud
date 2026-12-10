@@ -3,9 +3,10 @@
 The setting Backup downloads, how ``auto`` resolves, the panel's way (the
 archive in pieces straight into the filestore, never a temporary file nor
 the whole archive in memory), the filestore's garbage collector against
-that publication, and the one check every way out makes before
-``sudo()``. The instance's server's way is not in this version: it is
-refused before anything moves.
+that publication, the one check every way out makes before ``sudo()``,
+and the instance's server's way: the archive handed over and served
+there, an attachment of type ``url``, the router's labels, the
+credential and the hourly cleanup that stops it (10-dec-2026).
 """
 import asyncio
 import collections
@@ -29,20 +30,28 @@ from odoo.tests.common import BaseCase, HttpCase, TransactionCase, get_db_name
 
 from ..models import backup_delivery, ir_attachment
 from ..models.backup_create_executor import BackupCreateExecutor
+from ..models.abstract_executor import handoff_dir
 from ..models.backup_delivery import (
     ATTACHMENT_MAX_BYTES,
+    DOWNLOAD_SERVER_IMAGE,
+    DOWNLOAD_TTL,
     PANEL_DISK_RESERVE,
     BackupFileRefused,
     authorized_backup_file,
     backup_file_path,
+    download_container,
+    download_labels,
+    download_token,
     resolve_delivery,
     room_refusal,
+    server_download_url,
 )
 from ..models.backup_download_executor import BackupDownloadExecutor
 from ..models.backup_download_neutralized_executor import (
     BackupDownloadNeutralizedExecutor,
 )
 from ..models.ir_attachment import PART_STALE_S
+from ..models.restore_instance_executor import DiscardHandoffExecutor
 from ..models.transport import CommandResult, SSHTransport
 from ..restore_space import GIB
 from .test_cloud_security import CloudSecurityBase
@@ -768,30 +777,39 @@ class TestWhatCannotBeDeliveredMovesNothing(_DeliveryCase):
         )
 
     def test_the_server_set_by_hand(self):
+        """Without a proxy on the server, or without a domain with a
+        certificate, it fails saying so."""
         self.settings.backup_download_delivery = "server"
         self._fails(
             2,
-            r"the instance's server cannot serve it \(this version of the "
-            r"panel does not offer it yet\)",
+            r"the instance's server cannot serve it \(its server has no "
+            r"proxy\)\. Nothing was downloaded\.",
+        )
+        self.host.traefik_deployed = True
+        self._fails(
+            2,
+            r"the instance's server cannot serve it \(the instance has no "
+            r"domain with a certificate\)",
         )
 
     def test_automatic_without_room_gives_both_reasons(self):
         self.free = GIB
         self._fails(
             GIB,
-            r"cannot serve it \(this version of the panel does not offer it "
-            r"yet\) and the panel cannot keep it \(its disk has",
+            r"cannot serve it \(its server has no proxy\) and the panel cannot "
+            r"keep it \(its disk has",
         )
 
     def test_on_odoo_sh_the_panel_keeps_what_fits(self):
-        """The server's way is not there yet: the panel keeps it, saying why."""
+        """The server cannot serve it: the panel keeps it, saying why."""
         os.environ["ODOO_STAGE"] = "production"
+        self.host.traefik_deployed = True
         executor = self._executor()
         asyncio.run(executor._download_zip(self._transport(b"PK\x03\x04")))
         self.assertEqual(self._attachments(executor.job).raw, b"PK\x03\x04")
         self.assertIn(
-            "The instance's server cannot serve this backup (this version of "
-            "the panel does not offer it yet): the panel keeps it.",
+            "The instance's server cannot serve this backup (the instance has "
+            "no domain with a certificate): the panel keeps it.",
             self.lines,
         )
 
@@ -823,11 +841,13 @@ class TestAFreshAttemptOnlyForAFetch(_DeliveryCase):
         self.env["ir.config_parameter"].sudo().set_param("ir_attachment.location", "db")
         self.assertEqual(set(self._needs().values()), {False})
 
-    def test_odoo_sh_fetches_while_the_server_cannot_serve(self):
+    def test_automatic_on_odoo_sh_fetches_nothing(self):
+        """The instance's server serves it there: no fresh attempt for a
+        fetch that does not come first."""
         os.environ["ODOO_STAGE"] = "production"
+        self.assertEqual(set(self._needs().values()), {False})
+        self.settings.backup_download_delivery = "panel"
         self.assertEqual(set(self._needs().values()), {True})
-        with patch.object(backup_delivery, "SERVER_MODE_READY", True):
-            self.assertEqual(set(self._needs().values()), {False})
 
 
 class _JobFileCase(CloudSecurityBase):
@@ -1161,3 +1181,403 @@ class TestAJobFileByItsAddress(HttpCase):
         other.state = "failed"
         attachment = self._file(other, b"NOT-A-BACKUP")
         self.assertEqual(self._get(attachment).content, b"NOT-A-BACKUP")
+
+
+class _ServerCase(_DeliveryCase):
+    """The staging with a domain of its own and a proxy on its server;
+    the setting on the instance's server. ``handover`` and ``serve`` exit
+    as :attr:`exits` says."""
+
+    def setUp(self):
+        """A domain, the proxy, the setting, and what each script answers."""
+        super().setUp()
+        self.host.traefik_deployed = True
+        self.env["cloud.instance.domain"].create({
+            "instance_id": self.staging.id,
+            "hostname": "shop.example.com",
+            "cert_resolver": "letsencrypt",
+        })
+        self.settings.backup_download_delivery = "server"
+        self.exits = {}
+
+    def _transport(self, data, size=None, fault=None, after=None):
+        """The archive's transport; ``backup_download.sh`` exits as told.
+
+        :rtype: MagicMock
+        """
+        transport = super()._transport(data, size, fault, after)
+        measured = len(data) if size is None else size
+
+        async def run(command, *_args, **_kwargs):
+            """Answer ``stat``, and each operation of the script."""
+            self.ran.append(command)
+            if command.startswith("stat -c %s "):
+                return CommandResult(f"{measured}\n", 0)
+            for op, status in self.exits.items():
+                if f"backup_download.sh {op} " in command:
+                    return CommandResult("", status)
+            return CommandResult("", 0)
+
+        transport.run.side_effect = run
+        return transport
+
+    def _executor(self, cls=BackupDownloadExecutor, payload=None):
+        """An executor whose uploads are recorded, not sent.
+
+        :rtype: AbstractExecutor
+        """
+        executor = super()._executor(cls, payload)
+        self.uploaded = {}
+
+        async def upload_files(_transport, files):
+            """Keep what would go to the job's directory."""
+            self.uploaded.update(files)
+
+        for name, side_effect in (
+            ("_upload_scripts", None), ("_upload_files", upload_files),
+        ):
+            patcher = patch.object(
+                executor, name, autospec=True, side_effect=side_effect,
+            )
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        return executor
+
+    def _op(self, op):
+        """The commands that ran ``backup_download.sh <op>``."""
+        return [c for c in self.ran if f"backup_download.sh {op} " in c]
+
+    def _served(self, job):
+        """The attachment of type ``url`` of *job*, and its generation."""
+        attachment = self._attachments(job).filtered(lambda a: a.type == "url")
+        return attachment, (attachment.url or "").rsplit("/", 1)[-1]
+
+
+class TestTheServerServesIt(_ServerCase):
+    """Mode ``server``: the archive is handed over and served on the
+    instance's server; the panel reads none of it (part B §4 and §6)."""
+
+    def test_the_backup_is_handed_over_and_served_there(self):
+        executor = self._executor()
+        transport = self._transport(b"PK\x03\x04")
+        asyncio.run(executor._download_zip(transport))
+        transport.read_chunks.assert_not_called()
+        attachment, generation = self._served(executor.job)
+        self.assertEqual(len(attachment), 1)
+        self.assertEqual(len(self._attachments(executor.job)), 1)
+        self.assertRegex(generation, r"^[0-9a-f]{32}$")
+        self.assertEqual(attachment.url, backup_file_path(executor.job.id, generation))
+        self.assertEqual(attachment.description, "shop.example.com")
+        directory = handoff_dir(self.env, executor.job.id, generation)
+        self.assertNotEqual(directory, handoff_dir(self.env, executor.job.id))
+        (handover,) = self._op("handover")
+        self.assertIn(f"{executor._tmp_archive()} {directory}", handover)
+        (serve,) = self._op("serve")
+        token = download_token(self.env, executor.job.id, generation)
+        self.assertIn(
+            f"serve {directory} {download_container(generation)} "
+            f"{DOWNLOAD_SERVER_IMAGE} /srv/.incubacloud/dl/{token} 7200 21600 ",
+            serve,
+        )
+        self.assertLess(self.ran.index(handover), self.ran.index(serve))
+        (labels,) = self.uploaded.values()
+        self.assertIn(f"PathPrefix(`/.incubacloud/dl/{token}/`)", labels)
+        self.assertEqual(self._op("unserve"), [])
+        self.assertFalse(any(c.startswith("rm -f") for c in self.ran))
+        self.assertEqual(self._parts(executor.job), [])
+        self.assertFalse(executor._outcome_needs_room)
+        executor.job.state = "done"
+        self.assertEqual(
+            executor.job._format()[0]["download_url"], attachment.url,
+        )
+        self.assertNotIn(token, str(executor.job._format()))
+
+    def test_the_last_line_says_the_server_sends_it(self):
+        executor = self._executor()
+        asyncio.run(executor._download_zip(self._transport(b"PK", size=3 * GIB)))
+        asyncio.run(executor.on_success({}))
+        self.assertEqual(
+            self.lines[-1],
+            "✓ Backup ready for download (3.0 GiB, expires in 2 hours). The "
+            "instance's server sends it straight to your browser.",
+        )
+
+    def test_a_neutralized_copy_says_its_own_line(self):
+        executor = self._executor(BackupDownloadNeutralizedExecutor, {"time": "live"})
+        asyncio.run(executor._download_zip(self._transport(b"PK", size=1024 ** 2)))
+        self.assertTrue(self._served(executor.job)[0])
+        asyncio.run(executor.on_success({}))
+        self.assertEqual(
+            self.lines[-1],
+            "✓ Neutralized backup ready for download (1.0 MiB, expires in 2 "
+            "hours). The instance's server sends it straight to your browser.",
+        )
+
+    def test_a_staging_s_copy_records_its_size_and_file(self):
+        executor = self._executor(BackupCreateExecutor, {})
+        asyncio.run(executor._download_backup(self._transport(b"PK", size=3 * GIB)))
+        attachment, _generation = self._served(executor.job)
+        row = self.env["cloud.instance.backup"].search([
+            ("instance_id", "=", self.staging.id),
+        ])
+        self.assertEqual((row.attachment_id, row.size), (attachment, 3 * GIB))
+
+    def test_two_deliveries_of_a_job_share_nothing(self):
+        executor = self._executor()
+        for _attempt in range(2):
+            asyncio.run(executor._download_zip(self._transport(b"PK")))
+        served = self._attachments(executor.job)
+        generations = {a.url.rsplit("/", 1)[-1] for a in served}
+        self.assertEqual(len(generations), 2)
+        first, second = generations
+        job_id = executor.job.id
+        for named in (
+            lambda g: handoff_dir(self.env, job_id, g),
+            download_container,
+            lambda g: download_token(self.env, job_id, g),
+        ):
+            self.assertNotEqual(named(first), named(second))
+
+    def test_a_file_server_that_does_not_start_leaves_the_server_as_it_was(self):
+        """``unserve`` puts the archive back; set by hand, the job fails
+        saying why, with nothing kept."""
+        self.exits["serve"] = 27
+        executor = self._executor()
+        transport = self._transport(b"PK")
+        with self.assertRaisesRegex(
+            RuntimeError,
+            r"the instance's server cannot serve it \(the file server did not "
+            r"start\)",
+        ):
+            asyncio.run(executor._download_zip(transport))
+        (unserve,) = self._op("unserve")
+        (serve,) = self._op("serve")
+        directory = serve.split(" serve ", 1)[1].split(" ", 1)[0]
+        self.assertTrue(unserve.endswith(f" {directory} {executor._tmp_archive()}"))
+        self.assertFalse(self._attachments(executor.job))
+        transport.read_chunks.assert_not_called()
+
+    def test_automatic_falls_back_to_the_panel_when_it_does_not_start(self):
+        """On Odoo.sh the server comes first; when its file server fails
+        the panel keeps the backup, the archive put back first."""
+        os.environ["ODOO_STAGE"] = "production"
+        self.settings.backup_download_delivery = "auto"
+        self.exits["serve"] = 27
+        executor = self._executor()
+        asyncio.run(executor._download_zip(self._transport(b"PK\x03\x04")))
+        self.assertEqual(self._attachments(executor.job).raw, b"PK\x03\x04")
+        self.assertIn(
+            "The instance's server cannot serve this backup (the file server "
+            "did not start): the panel keeps it.",
+            self.lines,
+        )
+        self.assertLess(
+            self.ran.index(self._op("unserve")[0]),
+            next(i for i, c in enumerate(self.ran) if c.startswith("rm -f")),
+        )
+
+    def test_a_failure_after_the_handover_stops_serving(self):
+        """The attachment cannot be written: the file server stops and the
+        job fails with the first error, not the cleanup's."""
+        executor = self._executor()
+        with patch.object(
+            type(executor), "_delivery_rows", autospec=True,
+            side_effect=RuntimeError("the row failed"),
+        ), self.assertRaisesRegex(RuntimeError, "the row failed"):
+            asyncio.run(executor._download_zip(self._transport(b"PK")))
+        self.assertEqual(len(self._op("unserve")), 1)
+
+    def test_a_handover_that_fails_serves_nothing(self):
+        self.exits["handover"] = 1
+        executor = self._executor()
+        with self.assertRaisesRegex(RuntimeError, "the file server did not start"):
+            asyncio.run(executor._download_zip(self._transport(b"PK")))
+        self.assertEqual((self._op("serve"), self._op("unserve")), ([], []))
+
+    def test_only_a_domain_with_a_certificate_serves_it(self):
+        """A redirect, or a domain without TLS, is not one."""
+        domain = self.staging.domain_ids
+        domain.cert_resolver = "none"
+        self.env["cloud.instance.domain"].create({
+            "instance_id": self.staging.id, "hostname": "old.example.com",
+            "redirect_to": "shop.example.com", "sequence": 1,
+        })
+        executor = self._executor()
+        with self.assertRaisesRegex(
+            RuntimeError, r"the instance has no domain with a certificate",
+        ):
+            asyncio.run(executor._download_zip(self._transport(b"PK")))
+        self.assertEqual(self._op("handover"), [])
+        domain.cert_resolver = "custom"
+        asyncio.run(executor._download_zip(self._transport(b"PK")))
+        attachment, generation = self._served(executor.job)
+        self.assertEqual(attachment.description, "shop.example.com")
+        labels = download_labels(
+            executor.job.id, generation, "shop.example.com", True, "b.zip", "t",
+        )
+        self.assertNotIn(
+            f"traefik.http.routers.{download_container(generation)}.tls.certresolver",
+            labels,
+        )
+
+
+class TestTheServedLabels(_ServerCase):
+    """``download_labels`` and ``download_token`` (part B §4 and §5)."""
+
+    def test_the_router_the_headers_and_the_service(self):
+        generation = "ab" * 16
+        name = download_container(generation)
+        labels = download_labels(
+            7, generation, "shop.example.com", "letsencrypt",
+            'a"b;c\nd.zip', "f" * 64,
+        )
+        router = f"traefik.http.routers.{name}"
+        self.assertEqual(
+            labels[f"{router}.rule"],
+            "Host(`shop.example.com`) && PathPrefix(`/.incubacloud/dl/"
+            + "f" * 64 + "/`) && (Method(`GET`) || Method(`HEAD`))",
+        )
+        self.assertLess(1000, int(labels[f"{router}.priority"]))
+        self.assertLess(int(labels[f"{router}.priority"]), 2000)
+        self.assertEqual(labels[f"{router}.entrypoints"], "https")
+        self.assertEqual(labels[f"{router}.tls.certresolver"], "letsencrypt")
+        headers = f"traefik.http.middlewares.{name}-headers.headers.customresponseheaders"
+        self.assertEqual(labels[f"{headers}.Cache-Control"], "private, no-store")
+        self.assertEqual(
+            labels[f"{headers}.Content-Disposition"],
+            'attachment; filename="a_b_c_d.zip"',
+        )
+        self.assertEqual(labels["incubacloud.download"], "7")
+        self.assertFalse(any("buffering" in v or "compress" in v for v in labels.values()))
+        self.assertFalse(any("\n" in k or "\n" in v for k, v in labels.items()))
+
+    def test_recent_requests_do_not_show_it(self):
+        """The router and the service are not named after the instance."""
+        name = download_container("cd" * 16)
+        for field in ("RouterName", "ServiceName"):
+            self.assertFalse(
+                self.staging._access_log_matches({field: f"{name}@docker"}),
+            )
+
+    def test_the_credential_changes_with_the_job_the_generation_and_the_secret(self):
+        token = download_token(self.env, 1, "ab" * 16)
+        self.assertRegex(token, r"^[0-9a-f]{64}$")
+        self.assertNotEqual(token, download_token(self.env, 2, "ab" * 16))
+        self.assertNotEqual(token, download_token(self.env, 1, "cd" * 16))
+        self.env["ir.config_parameter"].sudo().set_param("database.secret", "other")
+        self.assertNotEqual(token, download_token(self.env, 1, "ab" * 16))
+
+    def test_the_address_is_the_server_s(self):
+        executor = self._executor()
+        asyncio.run(executor._download_zip(self._transport(b"PK")))
+        attachment, generation = self._served(executor.job)
+        self.assertEqual(
+            server_download_url(self.env, executor.job, attachment),
+            "https://shop.example.com/.incubacloud/dl/"
+            f"{download_token(self.env, executor.job.id, generation)}/archive.zip",
+        )
+        binary = self.env["ir.attachment"].create({
+            "name": "b.zip", "raw": b"PK", "res_model": "cloud.job",
+            "res_id": executor.job.id,
+        })
+        with self.assertRaises(ValueError):
+            server_download_url(self.env, executor.job, binary)
+
+
+class TestTheCleanupStopsServing(_ServerCase):
+    """The hourly cleanup queues the stop of an expired backup the
+    instance's server serves; ``discard_handoff`` stops it (part B §4)."""
+
+    def _served_backup(self, age):
+        """Serve a backup and age its attachment by *age*; return both."""
+        executor = self._executor()
+        asyncio.run(executor._download_zip(self._transport(b"PK")))
+        attachment, generation = self._served(executor.job)
+        self.env.cr.execute(
+            "UPDATE ir_attachment SET create_date = %s WHERE id = %s",
+            (fields.Datetime.now() - age, attachment.id),
+        )
+        attachment.invalidate_recordset(["create_date"])
+        return executor.job, attachment, generation
+
+    def _discards(self):
+        """The ``discard_handoff`` jobs queued."""
+        return self.env["cloud.job"].sudo().search([
+            ("job_type_id.code", "=", "discard_handoff"),
+        ])
+
+    def test_an_expired_one_is_stopped_and_removed(self):
+        job, attachment, generation = self._served_backup(
+            DOWNLOAD_TTL + timedelta(minutes=1),
+        )
+        self.env["cloud.job"].cron_cleanup_backup_attachments()
+        self.assertFalse(attachment.exists())
+        (discard,) = self._discards()
+        self.assertEqual(discard.host_id, self.host)
+        self.assertEqual(
+            (discard.payload["source_job_id"], discard.payload["generation"]),
+            (job.id, generation),
+        )
+
+    def test_one_not_expired_is_left(self):
+        _job, attachment, _generation = self._served_backup(timedelta(minutes=5))
+        self.env["cloud.job"].cron_cleanup_backup_attachments()
+        self.assertTrue(attachment.exists())
+        self.assertFalse(self._discards())
+
+    def test_a_staging_s_copy_row_is_stopped_too(self):
+        """Pass A: the backup row and its served file."""
+        executor = self._executor(BackupCreateExecutor, {})
+        asyncio.run(executor._download_backup(self._transport(b"PK")))
+        row = self.env["cloud.instance.backup"].search([
+            ("instance_id", "=", self.staging.id),
+        ])
+        row.backup_time = fields.Datetime.now() - timedelta(hours=3)
+        self.env["cloud.job"].cron_cleanup_backup_attachments()
+        self.assertFalse(row.exists())
+        self.assertEqual(len(self._discards()), 1)
+
+    def test_the_panel_s_own_file_goes_as_before(self):
+        self.settings.backup_download_delivery = "panel"
+        executor = self._executor()
+        asyncio.run(executor._download_zip(self._transport(b"PK")))
+        self.env.cr.execute(
+            "UPDATE ir_attachment SET create_date = %s WHERE res_id = %s"
+            " AND res_model = 'cloud.job'",
+            (fields.Datetime.now() - timedelta(hours=3), executor.job.id),
+        )
+        self.env["cloud.job"].cron_cleanup_backup_attachments()
+        self.assertFalse(self._attachments(executor.job))
+        self.assertFalse(self._discards())
+
+    def _discard_executor(self, payload):
+        """A ``discard_handoff`` executor with *payload*."""
+        job = self.env["cloud.job"].sudo().create({
+            "name": "discard_handoff", "host_id": self.host.id,
+            "job_type_id": self.env["cloud.job.type"].search(
+                [("code", "=", "discard_handoff")], limit=1,
+            ).id,
+            "payload": payload,
+        })
+        return DiscardHandoffExecutor(job, self.host)
+
+    def test_discard_handoff_unserves_a_generation(self):
+        generation = "ab" * 16
+        ((_label, command),) = self._discard_executor(
+            {"source_job_id": 41, "generation": generation},
+        ).get_commands()
+        self.assertIn(
+            f"backup_download.sh unserve {download_container(generation)} "
+            f"{handoff_dir(self.env, 41, generation)}",
+            command,
+        )
+        ((_label, command),) = self._discard_executor(
+            {"source_job_id": 41},
+        ).get_commands()
+        self.assertEqual(command, f"rm -rf {handoff_dir(self.env, 41)}")
+        self.assertEqual(
+            self._discard_executor(
+                {"source_job_id": 41, "generation": "../../etc"},
+            ).get_commands(),
+            [],
+        )
