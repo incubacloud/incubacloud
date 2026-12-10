@@ -4,7 +4,8 @@
 #
 # The accounts are lines of $TMP/passwd, their homes directories of this
 # test, each account's uid the test's own so that the script finds the
-# homes owned by their accounts. ``getent`` answers from that file, and
+# homes owned by their accounts. ``getent`` answers from that file (``getent
+# passwd`` alone fails, with STUB_GETENT_FAILS), and
 # ``id -u`` says $STUB_UID, 0 (root) unless a test says otherwise (nothing,
 # and fails, with STUB_ID_FAILS); where the script writes as root or as an
 # account it asks Bash's EUID instead, so the tests of that run as root
@@ -29,7 +30,7 @@ ubuntu:x:$REAL_UID:1001::$TMP/home/ubuntu:/bin/bash
 EOF
     cat > "$TMP/bin/getent" <<'STUB'
 #!/usr/bin/env bash
-if [ -n "${2:-}" ]; then grep "^$2:" "$TMP/passwd"; else cat "$TMP/passwd"; fi
+if [ -n "${2:-}" ]; then grep "^$2:" "$TMP/passwd"; else [ -z "${STUB_GETENT_FAILS:-}" ] || exit 2; cat "$TMP/passwd"; fi
 STUB
     cat > "$TMP/bin/id" <<'STUB'
 #!/usr/bin/env bash
@@ -235,7 +236,10 @@ file() {
     ln -s "$TMP/elsewhere" "$(file root)"
     run bash "$SCRIPT" drop incubacloud "$NEW" "$OLD"
     [ "$status" -eq 4 ]
-    [[ "$output" == *"$(file root) is a link: it was left as it is. It still has the key."* ]]
+    # Read by its account; as root here every account of setup is of uid 0,
+    # whose file root does not read.
+    [[ "$output" == *"$(file root) is a link: it was left as it is. It still has the key."* ||
+       "$output" == *"$(file root) is a link: it was left as it is. Whether it still has the key could not be checked."* ]]
     [ "$(cat "$TMP/elsewhere")" = "$OLD incubacloud" ]
     [ "$(cat "$(file incubacloud)")" = "$NEW incubacloud" ]
 }
@@ -606,4 +610,64 @@ STUB
     [ "$(cat "$TMP/victim")" = "root's own" ]
     [ "$(stat -c %u:%a "$TMP/victim")" = 0:600 ]
     [ "$(cat "$(file mallory)")" = "$before" ]
+}
+
+@test "drop reads CRLF lines: the old key goes, the others stay" {
+    printf '%s\r\n' "$OWNER a" "$OLD" "$NEW" > "$(file root)"
+    chmod 600 "$(file root)"
+    run bash "$SCRIPT" drop root "$NEW" "$OLD" "$GEN"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$(file root)")" = "$(printf '%s\r\n' "$OWNER a" "$NEW")" ]
+}
+
+@test "an account list that could not be read is said, and drop ends with 4" {
+    keys root "$OLD incubacloud" "$NEW incubacloud"
+    STUB_GETENT_FAILS=1 run bash "$SCRIPT" drop root "$NEW" "$OLD" "$GEN"
+    [ "$status" -eq 4 ]
+    [[ "$output" == *"The server's accounts could not be listed"* ]]
+    [ "$(cat "$(file root)")" = "$NEW incubacloud" ]
+}
+
+@test "a file that cannot be read is said, and drop ends with 4" {
+    local f
+    keys root "$OLD incubacloud" "$NEW incubacloud"
+    if [ "$REAL_UID" = 0 ]; then
+        # Root's own file in the account's .ssh: the account cannot read it.
+        own_account mallory "$OLD incubacloud" "$NEW incubacloud"
+        f=$(file mallory)
+        chown 0:0 "$f"
+    else
+        keys ubuntu "$OLD incubacloud" "$NEW incubacloud"
+        f=$(file ubuntu)
+        chmod 000 "$f"
+    fi
+    run bash "$SCRIPT" drop root "$NEW" "$OLD" "$GEN"
+    chmod 600 "$f"
+    [ "$status" -eq 4 ]
+    [[ "$output" == *"$f could not be read"* ]]
+    [ "$(cat "$f")" = "$(printf '%s\n' "$OLD incubacloud" "$NEW incubacloud")" ]
+}
+
+@test "as root, a home reached through a link is not written by root" {
+    as_root
+    keys root "$OLD incubacloud"
+    keys ubuntu "$OLD incubacloud"
+    ln -s "$TMP/home/ubuntu" "$TMP/ubuntu-link"
+    sed -i '/^ubuntu:/d' "$TMP/passwd"
+    echo "ubuntu:x:0:1001::$TMP/ubuntu-link:/bin/bash" >> "$TMP/passwd"
+    run bash "$SCRIPT" add root "$OLD" "$NEW incubacloud"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$(file ubuntu)")" = "$OLD incubacloud" ]
+    [[ "$output" == *"$TMP/ubuntu-link/.ssh/authorized_keys is in a directory that is a link: it was left as it is."* ]]
+}
+
+@test "as root, a file left as it is is read by its account, never by root" {
+    as_root
+    keys root "$OLD incubacloud" "$NEW incubacloud"
+    own_account mallory "$OLD incubacloud" "$NEW incubacloud"
+    chmod 775 "$TMP/home/mallory/.ssh"
+    chown 0:0 "$(file mallory)"
+    run bash "$SCRIPT" drop root "$NEW" "$OLD" "$GEN"
+    [ "$status" -eq 4 ]
+    [[ "$output" == *"$(file mallory) is in a directory its group or other accounts can write to"*"Whether it still has the key could not be checked."* ]]
 }

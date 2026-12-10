@@ -61,16 +61,20 @@
 # written whole, as a new file in the same directory moved over the old,
 # with the old one's mode, once the new one holds every line it should; a
 # file or a directory that changed meanwhile is left as it is. Root writes
-# a file only where no other account can change the path to it: its home
-# and .ssh root's, and every directory above them, from /, a real
-# directory of root's that no other account can write to (or that has the
-# sticky bit, as /tmp, with the entry below it root's). Elsewhere, a file
-# is read and written as its account (setpriv), never by root: the account
-# could otherwise put a link in place of the new file, or of a directory
-# on the way, and have root write or hand it a file of root's. Without
-# setpriv, or for an account of uid 0 under a directory another account can
-# change, the file is left as it is, and that is said. Root is told by
-# Bash's EUID there, not by ``id``.
+# a file only where no other account can change the way to it: every
+# directory from / to the .ssh, as the account's home is written in passwd
+# (no link followed), a real directory of root's that no other account can
+# write to (one with the sticky bit, as /tmp, passes on the way, the entry
+# below it root's). Elsewhere, a file is read and written as its account
+# (setpriv), never by root, the account's commands stopped after 60
+# seconds so that a FIFO holds nothing up: the account could otherwise put
+# a link in place of the new file, or of a directory on the way, and have
+# root write or hand it a file of root's. Without setpriv, or for an
+# account of uid 0 elsewhere, the file is left as it is, and that is said;
+# root never opens a file in an account's tree, not even to say whether it
+# matters. Root is told by Bash's EUID there, not by ``id``. A file that
+# could not be read, and an account list that could not be read, are said
+# (4 for drop). A line's last carriage return (CRLF) hides no key.
 # The lines drop removes are copied by this script's own user before the
 # file changes, from what the account read, and the file changes only
 # while it is still what was copied and loses only the lines copied.
@@ -135,11 +139,15 @@ key_id() {
 }
 
 # homes: "uid:gid:home" of the accounts whose keys are looked at, each home
-# once.
+# once. Returns 1, with root's and ACCOUNT's alone, when the accounts could
+# not be listed.
 homes() {
+    local all status=0
     if [ "$(id -u)" = 0 ]; then
-        { getent passwd root; getent passwd "$account"; getent passwd; } |
+        all=$(getent passwd) || status=1
+        { getent passwd root; getent passwd "$account"; printf '%s\n' "$all"; } |
             awk -F: 'NF >= 6 && $6 != "" && !seen[$6]++ {print $3 ":" $4 ":" $6}'
+        return "$status"
     else
         getent passwd "$account" | awk -F: '$6 != "" {print $3 ":" $4 ":" $6}'
     fi
@@ -147,10 +155,10 @@ homes() {
 
 # The awk functions every program below shares. parse(line) reads a line as
 # sshd does (auth2-pubkeyfile.c): a key at its start, or else options up to
-# the first blank outside quotes (a \" does not end them), then a key. It
-# sets kopts, ktype, kbody and kkey, the type and base64 as key_id prints
+# the first blank outside quotes (a \" does not end them), then a key, a
+# line's last carriage return (CRLF) left out. It sets kopts, ktype, kbody and kkey, the type and base64 as key_id prints
 # them, and says whether the line holds a key.
-# shellcheck disable=SC2016  # awk's own variables
+# shellcheck disable=SC2016,SC2089  # awk's own variables and quotes
 AWK_LIB='
 function keyat(s,    f, t) {
     if (split(s, f, /[ \t]+/) < 2) return 0
@@ -164,6 +172,7 @@ function keyat(s,    f, t) {
 }
 function parse(line,    i, n, c, q, rest) {
     kopts = ""
+    sub(/\r$/, "", line)
     sub(/^[ \t]+/, "", line)
     if (line == "" || substr(line, 1, 1) == "#") return 0
     if (keyat(line)) return 1
@@ -184,13 +193,27 @@ function parse(line,    i, n, c, q, rest) {
 }
 FNR == 1 { pass++ }'
 
-# holds FILE KEY: whether a line of FILE holds KEY (key_id), read as the
-# account FILE is written as ($runas).
-holds() {
+# holds_in FILE KEY: whether a line of FILE holds KEY (key_id): 0 when one
+# does, 1 when none does, 2 when FILE could not be read.
+# shellcheck disable=SC2317  # run through declare -f, in another shell
+holds_in() {
+    local found
     # shellcheck disable=SC2016  # awk's own variables
-    as_owner awk -v types="$KEY_TYPES" -v k="$2" "$AWK_LIB"'
+    found=$(awk -v types="$KEY_TYPES" -v k="$2" "$AWK_LIB"'
         parse($0) && kkey == k {found = 1; exit}
-        END {exit !found}' "$1"
+        END {print found + 0}' < "$1") || return 2
+    [ "$found" = 1 ]
+}
+
+# holds FILE KEY: holds_in, read as the account FILE is written as
+# ($runas): 0, 1, or 2 when FILE could not be read in time.
+holds() {
+    local status
+    # shellcheck disable=SC2090  # declare -p quotes them for that shell
+    as_owner bash -c "$(declare -p KEY_TYPES AWK_LIB; declare -f holds_in); holds_in \"\$@\"" holds_in "$1" "$2"
+    status=$?
+    (( status <= 1 )) || return 2
+    return "$status"
 }
 
 # fit DIR UID: whether DIR is a real directory owned by root or UID that no
@@ -207,25 +230,30 @@ fit() {
     (( (8#$perms & 8#022) == 0 ))
 }
 
-# root_above DIR: whether no account but root can change the directories
-# above DIR (a path without links, as realpath prints it), from / down:
-# each a real directory of root's that no other account can write to, or
-# one with the sticky bit (as /tmp) whose entry on the way is root's, which
-# only root can then move.
-root_above() {
-    local up=/ rest=${1#/} part perms
-    while [ -n "$rest" ]; do
-        part=${rest%%/*}
-        rest=${rest#"$part"}
-        rest=${rest#/}
-        [ -d "$up" ] && [ ! -L "$up" ] && perms=$(stat -c %u:%a -- "$up") || return 1
+# root_path DIR: whether DIR, as written, and every directory on the way to
+# it from / are real directories of root's (none a link, none followed)
+# that no other account can write to; one on the way with the sticky bit
+# (as /tmp) passes, the entry below it being root's, which only root can
+# then move. Checked from / down, so that nothing checked can change after.
+root_path() {
+    local path='' part perms last parts i
+    [[ $1 == /* ]] || return 1
+    IFS=/ read -ra parts <<< "$1"
+    last=$(( ${#parts[@]} - 1 ))
+    for i in "${!parts[@]}"; do
+        part=${parts[$i]}
+        if [ -z "$part" ]; then
+            [ -z "$path" ] || continue
+            path=/
+        else
+            path=${path%/}/$part
+        fi
+        [ -d "$path" ] && [ ! -L "$path" ] && perms=$(stat -c %u:%a -- "$path") || return 1
         [ "${perms%%:*}" = 0 ] || return 1
         perms=${perms#*:}
         if (( (8#$perms & 8#022) != 0 )); then
-            (( (8#$perms & 8#1000) != 0 )) &&
-                [ "$(stat -c %u -- "${up%/}/$part")" = 0 ] || return 1
+            (( i < last && (8#$perms & 8#1000) != 0 )) || return 1
         fi
-        up=${up%/}/$part
     done
 }
 
@@ -236,8 +264,8 @@ root_above() {
 target() {
     local home
     why='' runas=''
-    home=$(realpath -e -- "$1" 2>/dev/null) || return 2
-    dir=$home/.ssh
+    home=$1
+    dir=${home%/}/.ssh
     file=$dir/authorized_keys
     [ -e "$file" ] || [ -L "$file" ] || return 2
     if ! fit "$home" "$2" || ! fit "$dir" "$2"; then
@@ -248,10 +276,10 @@ target() {
         esac
         return 1
     fi
-    if (( EUID == 0 )) && ! { fit "$home" 0 && fit "$dir" 0 && root_above "$home"; }; then
-        # The home or the .ssh is the account's (fit), or a directory above
-        # them is another account's to change: root does not write there,
-        # and an account of uid 0 is root.
+    if (( EUID == 0 )) && ! root_path "$dir"; then
+        # The home or the .ssh is the account's (fit), or a directory on the
+        # way is a link or another account's to change: root does not write
+        # there, and an account of uid 0 is root.
         if [ "$2" = 0 ]; then
             why="$file is under a directory another account can change: it was left as it is."
             return 1
@@ -275,13 +303,14 @@ target() {
 }
 
 # as_owner COMMAND...: run COMMAND as the account $runas ("uid:gid"), with
-# its groups, or as this script's own user when $runas is empty; its input
+# its groups, stopped after 60 seconds (a FIFO in place of a file holds
+# nothing up), or as this script's own user when $runas is empty; its input
 # is empty, never the list of homes the loops read.
 as_owner() {
     if [ -z "${runas:-}" ]; then
         "$@" < /dev/null
     else
-        (cd / && setpriv --reuid="${runas%%:*}" --regid="${runas#*:}" --init-groups -- "$@" < /dev/null)
+        (cd / && timeout 60 setpriv --reuid="${runas%%:*}" --regid="${runas#*:}" --init-groups -- "$@" < /dev/null)
     fi
 }
 
@@ -376,10 +405,15 @@ own_file() {
         2) file=$home/.ssh/authorized_keys ;;
     esac
     own=$file own_runas=$runas
-    if ! as_owner test -f "$own" || ! holds "$own" "$keep_key"; then
-        echo "The key the panel signs in with is not in $own: the server lets it in some other way. Nothing was changed."
-        exit 3
+    if as_owner test -f "$own"; then
+        holds "$own" "$keep_key"
+        case $? in
+            0) return ;;
+            2) echo "$own could not be read: nothing was changed."; exit 3 ;;
+        esac
     fi
+    echo "The key the panel signs in with is not in $own: the server lets it in some other way. Nothing was changed."
+    exit 3
 }
 
 # not_root_note: say that only ACCOUNT's file was looked at.
@@ -400,7 +434,11 @@ add_to() {
         echo "$why"
         return 0
     fi
-    holds "$file" "$keep_key" || return 0
+    holds "$file" "$keep_key"
+    case $? in
+        1) return 0 ;;
+        2) echo "$file could not be read: the new key was not added to it."; return 0 ;;
+    esac
     # shellcheck disable=SC2016  # awk's own variables
     if ! rewrite "" -v keep="$keep_key" -v new="$new_key" -v tail="$new_tail" "$AWK_LIB"'
         pass == 1 { if (parse($0) && kkey == new) have[kopts] = 1; next }
@@ -459,16 +497,35 @@ drop_from() {
         return 0
     fi
     if [ "$status" = 1 ]; then
-        # Read by this script's user, only to say whether it matters.
+        # Read by its account, never by root, only to say whether it
+        # matters: as root, an account of uid 0 or one without setpriv is
+        # not read.
+        status=2
         runas=''
-        if [ -f "$file" ] && ! holds "$file" "$gone_key"; then
-            return 0
+        if (( EUID != 0 )) || { [ "$1" != 0 ] && command -v setpriv >/dev/null; }; then
+            (( EUID != 0 )) || runas=$1:$2
+            # A link is followed as its account, which reaches nothing more.
+            if as_owner test -f "$file"; then
+                holds "$file" "$gone_key"
+                status=$?
+            fi
         fi
-        echo "$why It still has the key."
+        case $status in
+            1) return 0 ;;
+            0) echo "$why It still has the key." ;;
+            *) echo "$why Whether it still has the key could not be checked." ;;
+        esac
         left=1
         return 0
     fi
-    holds "$file" "$gone_key" || return 0
+    holds "$file" "$gone_key"
+    case $? in
+        1) return 0 ;;
+        2)
+            echo "$file could not be read: whether it still has the key is not known."
+            left=1
+            return 0 ;;
+    esac
     # What the file holds now, read as its account: the copy is made from
     # it, and the file is changed only while it still is that.
     copy=''
@@ -523,7 +580,7 @@ drop_from() {
 account_file() {
     local home
     while IFS=: read -r home; do
-        [ "$(realpath -e -- "$home" 2>/dev/null)/.ssh/authorized_keys" = "$3" ] && return 0
+        [ "${home%/}/.ssh/authorized_keys" = "$3" ] && return 0
     done < <(getent passwd | awk -F: -v u="$1" -v g="$2" '$3 == u && $4 == g && $6 != "" {print $6}')
     return 1
 }
@@ -733,9 +790,12 @@ if [ "$mode" = add ]; then
     comment=$(key_part "$new" 3)
     [ -z "$comment" ] || new_tail="$new_tail $comment"
     own_file
+    if ! list=$(homes); then
+        echo "The server's accounts could not be listed: only the keys of root and $account were looked at."
+    fi
     while IFS=: read -r uid gid home; do
-        add_to "$uid" "$gid" "$home"
-    done < <(homes)
+        [ -z "$home" ] || add_to "$uid" "$gid" "$home"
+    done <<< "$list"
     not_root_note
     runas=$own_runas
     if ! holds "$own" "$new_key"; then
@@ -755,9 +815,13 @@ if [ -n "$gen_dir" ]; then
     fi
 fi
 left=0 again=0
+if ! list=$(homes); then
+    echo "The server's accounts could not be listed: only the keys of root and $account were looked at."
+    left=1
+fi
 while IFS=: read -r uid gid home; do
-    drop_from "$uid" "$gid" "$home"
-done < <(homes)
+    [ -z "$home" ] || drop_from "$uid" "$gid" "$home"
+done <<< "$list"
 not_root_note
 [ "$again" = 0 ] || exit 7
 [ "$left" = 0 ] || exit 4
