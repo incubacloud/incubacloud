@@ -390,8 +390,10 @@ that gives the link says where the file comes from (`delivery`: `panel` or
 `server`). A backup the instance's server serves (Backup downloads) is not sent
 by the panel: once spent and checked, the link answers a 302 to the address on
 the instance's domain, which needs no session, takes `Range` and works until
-the backup expires two hours after it was made (`expires_at`), so `curl -L -C -`
-resumes it without another approval. The approval says so. The
+the backup expires two hours after it was made (`expires_at`, in UTC), so
+`curl -L -C -` resumes it without another approval. The approval says so. The
+redirect is audited as `Agent: backup download link opened`: the panel does
+not see the file leave. The
 panel's own `/web/content` link is never given: it needs the browser's
 cookie.
 

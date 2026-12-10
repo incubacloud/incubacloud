@@ -340,7 +340,13 @@ each with its own review and QA.
   `database.secret` over the job and that delivery's generation. No byte
   of it passes through the panel, and the request that hands it out
   takes milliseconds. The hourly cleanup stops the file server
-  (`discard_handoff` with the generation). The
+  (`discard_handoff` with the generation). While the file server runs,
+  its router's labels carry the credential, so whoever reads the
+  server's Docker (`docker inspect`) or its Traefik's API or dashboard
+  sees the address; both already give root on that server. Deleting the
+  instance does not stop it: the panel's route refuses the backup from
+  then on, but an address it already gave works until its two hours are
+  over. The
   playbooks measured in production ended within two and a half minutes.
   A playbook is stopped `PLAYBOOK_LIMIT_MARGIN_S` (60 s) before what its
   attempt has left of the server's `limit_time_real`

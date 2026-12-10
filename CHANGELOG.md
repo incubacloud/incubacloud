@@ -39,8 +39,9 @@ copy first, then failed saying only "'Create backup' exited with status 1".
   instance's first domain with a certificate, at
   `/.incubacloud/dl/<credential>/archive.zip`, with `Range`: the browser
   shows its name, size and progress and can pause and resume it. The
-  container runs as the panel's account with a read-only root, no
-  capability, `--init`, its memory and processes bounded and no log, on
+  container runs as the panel's account (root's keeps its workers root,
+  `user root;`, or nginx does not start without capabilities) with a
+  read-only root, no capability, `--init`, its memory and processes bounded and no log, on
   the proxy's network; it mounts only that directory, read only, and its
   own configuration, which answers 404 to any other path. Its router
   (priority 1500: a staging asleep serves its backup without waking)
@@ -54,7 +55,9 @@ copy first, then failed saying only "'Create backup' exited with status 1".
   job keeps an attachment of type `url` pointing to the panel's route
   `/cloud/job/<id>/backup_file/<generation>`, which checks the user
   (`authorized_backup_file`), audits "Backup download link opened" and
-  answers a 302 to that address: no byte of the backup passes through
+  answers a 302 to that address (only the panel, as the superuser, writes
+  an attachment of type `url` of a job, and the jobs list links only such
+  a route): no byte of the backup passes through
   the panel, its disk or a worker. The address works for two hours
   without a session, for whoever has it (approved by the owner on
   10-dec-2026), a download under way finishing; past them the route
@@ -67,13 +70,18 @@ copy first, then failed saying only "'Create backup' exited with status 1".
   cannot use it, and neither can a file server that does not start: with
   Automatic the panel keeps the backup when it fits, the archive put back
   first; otherwise the job fails with both reasons and nothing
-  downloaded. On Odoo.sh Automatic always tries the server first, and a
-  download there no longer gets a fresh attempt for a fetch that does not
-  come. The job's last line says the instance's server sends it, with its
+  downloaded; a failed handover or file server writes the script's reason
+  in the job log. On Odoo.sh Automatic tries the server first, and a
+  download there gets no fresh attempt for a fetch that does not come,
+  unless the instance has no domain with a certificate. A worker that
+  dies while the backup is set up leaves its generation in the job's
+  checkpoint: the attempt that resumes the job stops that file server and
+  puts the archive back first. The job's last line says the instance's server sends it, with its
   size. The agents' link (`/cloud/mcp/download/<token>`) of such a backup
   answers a 302 to the same address once spent and checked, which `curl
-  -L -C -` resumes until the backup expires; `download_backup` says
-  `delivery: server` and `expires_at`, and its approval says so. Settings
+  -L -C -` resumes until the backup expires, audited "Agent: backup
+  download link opened"; `download_backup` says `delivery: server` and
+  `expires_at`, in UTC, and its approval says so. Settings
   offers the three ways.
 - **One check before a backup's file leaves the panel.**
   `backup_delivery.authorized_backup_file` checks, as the user and before
