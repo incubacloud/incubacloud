@@ -269,6 +269,10 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
     _target = None
     #: The fingerprint of the key this rotation replaces: its warning's.
     _old_fingerprint = None
+    #: The key in use and the old key to remove (``key_file``,
+    #: ``previous_key_public``) as ``pre_run_checks`` waited for them, or
+    #: None when it did not run: the run goes on only from that pair.
+    _waited_for = None
 
     @staticmethod
     def _enqueue_refusal(env, host_id, instance_id):
@@ -448,7 +452,9 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
         step 4, and while a job that started before it still runs, every
         :data:`OLD_KEY_WAIT_RETRY_S`, off the retry budget. Past
         :data:`OLD_KEY_WAIT_MAX` the job goes on, and step 5 leaves the old
-        key (``_wait_over``).
+        key (``_wait_over``). The pair it judged, the key in use and the
+        old one, is kept (``_waited_for``): ``before_execute`` goes on only
+        from it.
 
         :raises RetryableJobError: while it waits
         """
@@ -456,6 +462,7 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
         if state["previous"] and state["undated"]:
             self._date_the_switch_late(state)
             state = self._read_state()
+        self._waited_for = (state["key"], state["previous"])
         changed_at = state["changed_at"]
         if not state["previous"] or not changed_at:
             return
@@ -512,6 +519,9 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
             ``key_file`` as this attempt read it
         :raises JobRefused: when the database names another server than
             the one the session signed in to, nothing touched
+        :raises RetryableJobError: when the key in use or the old key to
+            remove changed since ``pre_run_checks`` waited for them,
+            nothing touched: the next attempt waits for the new pair
         :raises KeyRotationFailed: when a step failed
         :raises JobParked: once the new key is in use, while the old one
             waits for the jobs that read it
@@ -524,6 +534,15 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
             raise JobRefused(
                 "The server's address, port, user or host key changed while "
                 "this job started: nothing was done. Run Rotate SSH Key again."
+            )
+        if (
+            self._waited_for is not None
+            and (state["key"], state["previous"]) != self._waited_for
+        ):
+            self._sys("The rotation moved on since this attempt began: it tries again.")
+            raise RetryableJobError(
+                "The rotation's keys changed since the wait; trying again.",
+                seconds=OLD_KEY_WAIT_RETRY_S, ignore_retry=True,
             )
         if state["previous"]:
             await self._remove_old_key(transport, state)

@@ -708,6 +708,30 @@ class TestTheOldKeyWaits(RotationCase):
         self.assertFalse(self._state()["previous"])
         self.assertEqual(self._everywhere(self.old), [])
 
+    def test_a_switch_made_after_the_wait_was_judged_is_waited_for(self):
+        """Fable's 6: another job switched the key after this attempt's
+        checks found nothing to wait for: the attempt goes back in the
+        queue, off the retry budget, and the old key is not removed."""
+        self.env.invalidate_all()
+        executor = HostKeyRotationExecutor(self.job, self.host)
+        executor.pre_run_checks()
+        other = HostKeyRotationExecutor(self._new_job(), self.host)
+        pending = other._store_pending(self.old)
+        transport = self._transport(self.old)
+        asyncio.run(other._install(transport, self.old, pending))
+        asyncio.run(other._test(transport, self.old, pending))
+        other._switch(self.old, pending)
+        other._date_the_switch(self.old, pending)
+        calls = list(self.script_calls)
+        self.env.invalidate_all()
+        caught = self._raises(RetryableJobError, lambda: asyncio.run(
+            executor.before_execute(self._transport(self.old)),
+        ))
+        self.assertTrue(caught.ignore_retry)
+        self.assertEqual(self.script_calls, calls)
+        self.assertTrue(self._state()["previous"])
+        self.assertEqual(self._everywhere(self.old), ["incubacloud", "root", "ubuntu"])
+
     def test_a_job_that_started_after_the_change_does_not_hold_it(self):
         """A job that started with the new key is no reason to wait."""
         first = HostKeyRotationExecutor(self.job, self.host)
