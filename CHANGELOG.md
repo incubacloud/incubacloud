@@ -47,11 +47,16 @@ server had it.
   rotation stays half done and the warning names that server), a new
   connection proves the new key, and a refusal at authentication proves the
   old one gone for the account the panel signs in as; a new key that fails
-  gets the old one put back beside it through that same session
-  (`rotate_panel_key.sh add`, the new key kept and the old one added) and
-  fails the job with the critical alert. The one case left to the
-  provider's console: a fault of the removal that also takes the new key
-  off while the connection dies at that very moment.
+  gets the old key's lines put back as they were through that same session
+  (`rotate_panel_key.sh put-back`, fed the record of each line `drop`
+  printed as it removed it, which the job keeps out of its log: the same
+  options, files, owner and mode, whether or not the new key's line is
+  still there), a new connection proves the old key before the session
+  closes, and the job fails with the critical alert, which asks for the
+  provider's console when the old key could not be put back or proven.
+  The one case left to the provider's console: the job's session dies
+  after a removal that left the new key refused and before the old key is
+  back.
   Every change of the server runs under an advisory lock of the host's
   rotation, once the database still says what the attempt expects on the
   server it connected to; a lock another attempt holds puts the job back
