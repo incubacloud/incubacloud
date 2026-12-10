@@ -129,6 +129,9 @@ CORE_EXCLUDED = {
     "/cloud/log/<int:job_id>/download": _EXCLUDED_FOR_THE_BROWSER.format(
         tool="get_job"
     ),
+    "/cloud/job/<int:job_id>/backup_file/<string:generation>": (
+        _EXCLUDED_FOR_THE_BROWSER.format(tool="download_backup")
+    ),
     "/cloud/instance/<int:instance_id>/logs": _EXCLUDED_FOR_THE_BROWSER.format(
         tool="read_logs"
     ),
