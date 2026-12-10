@@ -196,7 +196,7 @@ END $$;
 -- the copy must not finish the rotation, nor remove a key from the server.
 DO $$ BEGIN
     UPDATE cloud_host SET key_file_pending = NULL, previous_key_public = NULL,
-        discarded_key_public = NULL, key_file_previous = NULL,
-        key_switch_undated = NULL;
+        previous_key_records = NULL, discarded_key_public = NULL,
+        key_file_previous = NULL, key_switch_undated = NULL;
 EXCEPTION WHEN undefined_column THEN NULL;
 END $$;

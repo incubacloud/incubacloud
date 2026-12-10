@@ -720,3 +720,58 @@ $(rec "$(file incubacloud)" "$OLD incubacloud")"
     [ "$(cat "$TMP/elsewhere/.ssh/authorized_keys")" = "$NEW incubacloud" ]
     [ "$(cat "$(file incubacloud)")" = "$(printf '%s\n' "$NEW incubacloud" "$OLD incubacloud")" ]
 }
+
+@test "list prints the records drop would print, and changes nothing" {
+    keys root "$OWNER owner" "restrict $OLD old comment" "restrict $NEW incubacloud"
+    printf '%s\r\n' "$OLD incubacloud" "$NEW incubacloud" > "$(file incubacloud)"
+    chmod 600 "$(file incubacloud)"
+    keys ubuntu "$OWNER owner" "$OLD incubacloud"
+    root_before=$(cat "$(file root)")
+    incubacloud_before=$(cat "$(file incubacloud)")
+    run bash "$SCRIPT" list incubacloud "$OLD" "$NEW"
+    [ "$status" -eq 0 ]
+    listed=$(grep '^@line ' <<< "$output")
+    [ "$(wc -l <<< "$listed")" -eq 2 ]
+    [ "$(cat "$(file root)")" = "$root_before" ]
+    [ "$(cat "$(file incubacloud)")" = "$incubacloud_before" ]
+    # Without KEEP, every line of the key: ubuntu's too, where drop leaves it.
+    run bash "$SCRIPT" list incubacloud "$OLD"
+    [ "$status" -eq 0 ]
+    [ "$(grep -c '^@line ' <<< "$output")" -eq 3 ]
+    [[ "$output" == *"$(rec "$(file ubuntu)" "$OLD incubacloud")"* ]]
+    run bash "$SCRIPT" drop incubacloud "$NEW" "$OLD"
+    [ "$status" -eq 4 ]
+    [ "$(grep '^@line ' <<< "$output")" = "$listed" ]
+}
+
+@test "a line of the key with a tab: list ends with 5 naming its file, and drop leaves that file" {
+    keys root "$OLD old"$'\t'"comment" "$NEW incubacloud"
+    keys incubacloud "$OLD incubacloud" "$NEW incubacloud"
+    root_before=$(cat "$(file root)")
+    run bash "$SCRIPT" list incubacloud "$OLD" "$NEW"
+    [ "$status" -eq 5 ]
+    [[ "$output" == *"@unsafe $(printf '%s' "$(file root)" | base64 -w0)"* ]]
+    [[ "$output" == *"$(file root) has a line of the key with a tab"* ]]
+    [[ "$output" != *"@line $(printf '%s' "$(file root)" | base64 -w0) "* ]]
+    [ "$(cat "$(file root)")" = "$root_before" ]
+    run bash "$SCRIPT" drop incubacloud "$NEW" "$OLD"
+    [ "$status" -eq 4 ]
+    [[ "$output" == *"$(file root) has a line of the key with a tab or another control character, which put-back could not write back as it is: it was left as it is."* ]]
+    [ "$(cat "$(file root)")" = "$root_before" ]
+    [ "$(cat "$(file incubacloud)")" = "$NEW incubacloud" ]
+    [[ "$output" != *"@line $(printf '%s' "$(file root)" | base64 -w0) "* ]]
+}
+
+@test "list takes two or three keys' arguments and refuses a key that does not read as one" {
+    keys root "$OLD incubacloud"
+    run bash "$SCRIPT" list root
+    [ "$status" -eq 2 ]
+    run bash "$SCRIPT" list root "$OLD" "$NEW" extra
+    [ "$status" -eq 2 ]
+    run bash "$SCRIPT" list root "$OLD" "$OLD other"
+    [ "$status" -eq 2 ]
+    run bash "$SCRIPT" list root "ssh-ed25519 AAAA'\$(touch $TMP/pwned)"
+    [ "$status" -eq 2 ]
+    [ ! -e "$TMP/pwned" ]
+    [ "$(cat "$(file root)")" = "$OLD incubacloud" ]
+}

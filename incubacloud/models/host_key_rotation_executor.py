@@ -59,25 +59,38 @@ The steps:
 5. Once no job of the panel whose attempt started before step 4 still
    runs (they read the old key as they started and may connect with it
    again), and at least :data:`OLD_KEY_GRACE_S` after it:
-   ``rotate_panel_key.sh drop`` removes the old key's lines from every
-   account that has the new key beside them, through the job's session,
-   which stays open for the whole job, and prints a record of each line it
-   removed, which this attempt keeps (:attr:`_removed_records`); then a new
-   connection with the new key alone. If that fails,
-   ``rotate_panel_key.sh put-back`` puts those lines back as they were, in
-   the files they were in, through that same session, whether or not the
-   new key's lines are still there; a new connection with the old key
-   alone then proves it, before the session closes; and the job fails with
-   ``host_key_rotation_failed`` (:class:`NewKeyLost`). Once proven, one
-   transaction gives the panel the old key back (``key_file``) and the new
-   key up (``discarded_key_public``, removed first by the next run), and
-   the alert says the rotation can be run again; one that could not be put
-   back or proven leaves the fields as they were, and the alert names both
-   keys and asks for the provider's console. A removal that raised printed
-   no record: while the session still runs a command and the new key does
-   not sign in, the old key goes back as a line without options in the
-   account the panel connects as alone, and is proven and switched back
-   to the same way.
+   ``rotate_panel_key.sh list`` prints a record of each line of the old key
+   the removal would take off, which the host keeps
+   (``previous_key_records``, added to by every attempt, cleared with the
+   rest of the rotation's state): a line ``put-back`` could not write back
+   as it is (a tab in it) fails the job with nothing removed, the warning
+   naming its file. ``rotate_panel_key.sh drop`` then removes the old
+   key's lines from every account that has the new key beside them,
+   through the job's session, which stays open for the whole job, and
+   prints a record of each line it removed, kept too; then a new
+   connection with the new key alone. If that fails, and the database
+   still holds the state this step started from (read under the host's
+   row lock, held until the script ended), ``rotate_panel_key.sh
+   put-back`` puts the recorded lines back as they were, in the files they
+   were in, through that same session, whether or not the new key's lines
+   are still there; whatever it answered, a new connection with the old
+   key alone then tries it, before the session closes; and the job fails
+   with ``host_key_rotation_failed`` (:class:`NewKeyLost`). Once the old
+   key signs in, one transaction gives the panel the old key back
+   (``key_file``) and the new key up (``discarded_key_public``, removed
+   first by the next run), and the alert says the rotation can be run
+   again; an old key that does not sign in leaves the fields as they were,
+   and the alert names both keys and asks for the provider's console. A
+   removal that raised said nothing of what it took off: the new key is
+   tried on a connection of its own, and when it does not sign in the
+   recorded lines go back through the session while it still runs a
+   command; with the session gone, the old key is tried on a connection of
+   its own and switched back to when it signs in, and neither signing in
+   is the critical alert. The removal of a key given up
+   (``discarded_key_public``) lists the lines of the key in use first, and
+   proves that key on a connection of its own after it: one refused gets
+   them put back the same way, and still refused fails the job with the
+   critical alert.
    The old key's own connection must then be refused at authentication
    (``key_file_previous``) for the account the panel connects as.
    ``previous_key_public`` and ``key_file_previous`` are cleared, the change
@@ -118,7 +131,6 @@ import asyncio
 import base64
 import errno
 import logging
-import shlex
 from contextlib import asynccontextmanager
 from datetime import timedelta
 
@@ -186,10 +198,25 @@ ROTATION_LOCK_NS = 0x0C10D112
 #: How ``rotate_panel_key.sh drop`` begins the record of a line it removed
 #: (``@line <file> <line>``, each in base64), which ``put-back`` reads back.
 RECORD_PREFIX = "@line "
+#: How ``rotate_panel_key.sh list`` names a file with a line of the key
+#: ``put-back`` could not write back as it is (``@unsafe <file>``, in
+#: base64).
+UNSAFE_PREFIX = "@unsafe "
+#: ``rotate_panel_key.sh list``: such a line was found, and nothing may be
+#: removed.
+EXIT_UNSAFE = 5
 #: Exit statuses of ``rotate_panel_key.sh drop`` after which a removal is
 #: over: everything it could remove is gone, and what is left (4) a new run
 #: would leave too.
 DROP_OVER = (0, 4)
+#: What a try of a key that did not sign in says (:meth:`_try_key`), as a
+#: clause.
+TRY_REASONS = {
+    "denied": "the server refused it",
+    "command": "it signed in, and could not run a command",
+    "sudo": "it signed in, and could not run sudo",
+    "none": "the panel no longer held it",
+}
 
 
 def _diagnosis(exc):
@@ -299,8 +326,13 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
     #: The records the last run of ``rotate_panel_key.sh`` printed
     #: (:data:`RECORD_PREFIX`): public key lines, never copied to the log.
     _script_records = ()
-    #: The records of the old key's lines step 5's removal took off, which
-    #: ``put-back`` restores should the new key not sign in.
+    #: The files the last run of ``rotate_panel_key.sh list`` named as
+    #: holding a line ``put-back`` could not write back
+    #: (:data:`UNSAFE_PREFIX`), decoded.
+    _script_unsafe = ()
+    #: The records of the old key's lines step 5's removal printed, which
+    #: ``put-back`` restores with the host's (``previous_key_records``)
+    #: should the new key not sign in.
     _removed_records = ()
 
     @staticmethod
@@ -327,8 +359,9 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
         committed since this one started is seen.
 
         :return: ``key`` (``key_file``), ``pending``, ``previous``,
-            ``previous_key`` (``key_file_previous``), ``discarded``,
-            ``changed_at``, ``undated``, ``user`` and ``target``
+            ``previous_key`` (``key_file_previous``), ``records``
+            (``previous_key_records``), ``discarded``, ``changed_at``,
+            ``undated``, ``user`` and ``target``
         :rtype: dict
         """
         with self.env["cloud.job"]._fresh_env() as env:
@@ -338,6 +371,7 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
                 "pending": host.key_file_pending or "",
                 "previous": host.previous_key_public or "",
                 "previous_key": host.key_file_previous or "",
+                "records": host.previous_key_records or "",
                 "discarded": host.discarded_key_public or "",
                 "changed_at": host.security_key_changed_at,
                 "undated": host.key_switch_undated,
@@ -672,7 +706,8 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
 
         Its records (:data:`RECORD_PREFIX`) are kept in
         :attr:`_script_records` instead: whole key lines, which the log
-        does without.
+        does without; the files ``list`` names (:data:`UNSAFE_PREFIX`) in
+        :attr:`_script_unsafe`.
 
         :param bytes data: what the script reads on its input, or None
         :return: its exit status
@@ -684,16 +719,24 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
             result = await transport.run(command, timeout=SCRIPT_TIMEOUT)
         else:
             result = await transport.run_with_stdin(command, data, timeout=SCRIPT_TIMEOUT)
-        records = []
+        records, unsafe = [], []
         for line in (result.stdout or "").splitlines():
             if line.startswith(RECORD_PREFIX):
                 records.append(line.strip())
+            elif line.startswith(UNSAFE_PREFIX):
+                try:
+                    unsafe.append(base64.b64decode(
+                        line[len(UNSAFE_PREFIX):].strip(), validate=True,
+                    ).decode())
+                except ValueError:
+                    unsafe.append("?")
             elif line.strip():
                 self._sys(line.strip())
         self._script_records = tuple(records)
+        self._script_unsafe = tuple(unsafe)
         return result.exit_status
 
-    async def _change_server(self, transport, expect, *args, data=None):
+    async def _change_server(self, transport, expect, *args, data=None, lock_row=False):
         """Run ``rotate_panel_key.sh`` *args* while the database says *expect*.
 
         Under the advisory lock of the host's rotation
@@ -709,6 +752,9 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
         :param transport: a session on the server
         :param expect: called with :meth:`_read_state`; True to go on
         :param bytes data: what the script reads on its input, or None
+        :param bool lock_row: whether the host's row is locked too, before
+            the state is read: no step of another attempt (``_finish``,
+            ``_switch_back``) commits until the script ended
         :return: the script's exit status, or None when nothing ran
         :rtype: int | None
         :raises RetryableJobError: when another attempt holds the lock
@@ -719,6 +765,8 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
                     "SELECT pg_advisory_xact_lock(%s, %s)",
                     (ROTATION_LOCK_NS, self._host().id),
                 )
+                if lock_row:
+                    self._locked_host(env)
                 state = self._read_state()
                 if not expect(state) or not self._on_target(state["target"]):
                     self._sys("Another run of this job changed the rotation: the server was left as it is.")
@@ -946,22 +994,64 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
         run, and so does one removed without ``sudo``: only the panel's
         own account was looked at, and the others may still list it.
 
+        The lines of the key in use are listed first
+        (``rotate_panel_key.sh list``), and nothing is removed when one of
+        them could not be written back as it is; after the removal, the key
+        in use is proven on a connection of its own
+        (:meth:`_prove_the_key_in_use`), its lines put back from that list
+        when it does not sign in.
+
         :param transport: a session on the server
         :return: what was left on the server, as a sentence to append, or
             ``""``
         :rtype: str
+        :raises KeyRotationFailed: when the key in use does not sign in
+            after the removal, even with its lines put back
         """
         state = self._read_state()
         line = state["discarded"]
         if not line or not state["key"]:
             return ""
         self._sudo = await self._measure_sudo(transport)
-        status = await self._change_server(
-            transport,
-            lambda now: now["discarded"] == line and bool(now["key"])
-            and self._public_line(now["key"]).split()[1] != line.split()[1],
-            "drop", state["user"], self._public_line(state["key"]), line,
+        active = self._public_line(state["key"])
+
+        def unchanged(now):
+            """Whether the key given up and the key in use are still the ones read."""
+            return (
+                now["discarded"] == line and now["key"] == state["key"]
+                and active.split()[1] != line.split()[1]
+            )
+
+        listed = await self._change_server(
+            transport, unchanged, "list", state["user"], active,
         )
+        if listed is None:
+            return ""
+        if listed != 0:
+            return (
+                " Its line may still be in an authorized_keys of the server: "
+                "the lines of the key in use could not be listed before its "
+                + (
+                    f"removal ({', '.join(self._script_unsafe)} has a line of it "
+                    "with a tab or another control character, which the panel "
+                    "could not write back as it is)."
+                    if listed == EXIT_UNSAFE else
+                    f"removal (exit {listed}, see the job's log)."
+                )
+            )
+        records = self._script_records
+        try:
+            status = await self._change_server(
+                transport, unchanged, "drop", state["user"], active, line,
+            )
+        except (JobCancelled, RetryableJobError):
+            raise
+        except Exception as exc:
+            if not is_concurrency_error(exc):
+                await self._prove_the_key_in_use(transport, state, records)
+            raise
+        if status is not None:
+            await self._prove_the_key_in_use(transport, state, records)
         as_root = self._sudo is not False
         if status in DROP_OVER and as_root:
             with self._durable_env() as env:
@@ -975,6 +1065,63 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
             "the job's log): nobody holds that key any more, and it can be "
             "removed by hand."
         )
+
+    async def _prove_the_key_in_use(self, transport, state, records):
+        """Prove the key in use still signs in after a key given up was removed.
+
+        A new connection with ``key_file`` alone. One that does not sign in
+        gets that key's lines put back as ``list`` printed them before the
+        removal (*records*), through *transport*, while the database still
+        says the panel signs in with it, and is tried again.
+
+        :param transport: the session that removed the key given up
+        :param dict state: the rotation's state the removal started from
+        :param records: ``@line`` records of the key in use, from ``list``
+        :raises KeyRotationFailed: critical, when it still does not sign in
+        """
+        key = state["key"]
+        verdict = await self._try_key(key, bool(self._sudo))
+        if verdict == "ok":
+            return
+        user = state["user"]
+        fingerprint = _import(key).get_fingerprint("sha256")
+        self._sys(
+            f"The key in use {fingerprint} did not sign in once the key given up "
+            f"was removed: putting back its {len(records)} line(s) through the "
+            "job's session."
+        )
+        status = None
+        try:
+            status = await self._change_server(
+                transport, lambda now: now["key"] == key, "put-back", user,
+                self._public_line(key),
+                data="".join(f"{record}\n" for record in records).encode(),
+                lock_row=True,
+            )
+        except JobCancelled:
+            raise
+        except Exception as exc:  # noqa: BLE001 — the key is tried all the same
+            _logger.warning(
+                "host_key_rotation: job %s could not put the key in use back: %s",
+                self.job.id, _diagnosis(exc),
+            )
+        proof = await self._try_key(key, bool(self._sudo))
+        if proof == "ok":
+            self._sys("✓ The lines of the key in use were put back, and it signs in again.")
+            return
+        raise KeyRotationFailed(self._step or 1, (
+            f"The key the panel signs in with ({fingerprint}) did not sign in "
+            "once the key a rotation gave up was removed "
+            f"({TRY_REASONS.get(verdict, 'the server could not be reached')}), "
+            "and still did not once its lines were "
+            + ("put back" if status == 0 else
+               f"being put back (exit {status}, see the job's log)" if status is not None
+               else "being put back (see the job's log)")
+            + f" ({TRY_REASONS.get(proof, 'the server could not be reached')}). "
+            "The panel may have no way into the server left: sign in from the "
+            "provider's console, put the panel's key back in the authorized_keys "
+            f"of {user} and look at the SSH server, then run Rotate SSH Key again."
+        ))
 
     def _switch(self, old, pending):
         """Step 4: the panel signs in with the new key from now on.
@@ -1138,7 +1285,8 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
         which the warning names): a new run repeats this step. None of these
         fails the job, as the panel signs in with the new key; a new key
         that does not sign in after the removal does (:class:`NewKeyLost`),
-        the old key put back first.
+        the old key put back first, and so does a line of the old key that
+        could not be put back as it is, nothing removed.
 
         :param transport: a session on the server
         :param dict state: the rotation's state
@@ -1154,7 +1302,7 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
             return
         try:
             over = await self._remove_from_server(transport, state)
-        except (JobCancelled, NewKeyLost, RetryableJobError):
+        except (JobCancelled, KeyRotationFailed, RetryableJobError):
             raise
         except Exception as exc:  # noqa: BLE001 — the new key is in use
             if is_concurrency_error(exc):
@@ -1175,9 +1323,11 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
         """Remove the old key and prove the new one, or put the old one back.
 
         Through *transport*, the job's session, which stays open for the
-        whole job: the old key's lines are removed through it, their
-        records kept, a new connection then tries the new key alone, and a
-        failure puts those lines back through the same session
+        whole job: the old key's lines are listed through it first and
+        their records stored on the host (:meth:`_store_records`), then
+        removed through it, the records the removal printed stored too; a
+        new connection then tries the new key alone, and a failure puts
+        those lines back through the same session
         (:meth:`_put_the_old_key_back`), which fails the job. A removal
         that raised is looked at first (:meth:`_after_a_drop_that_raised`).
 
@@ -1185,6 +1335,8 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
         :param dict state: the rotation's state
         :return: whether the rotation is over
         :rtype: bool
+        :raises KeyRotationFailed: when a line of the old key could not be
+            put back as it is, nothing removed
         :raises NewKeyLost: when the new key does not sign in after the
             removal
         :raises RetryableJobError: when a file changed while the old key
@@ -1224,6 +1376,30 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
 
         new_line = self._public_line(new)
         self._removed_records = ()
+        listed = await self._change_server(
+            transport, unchanged, "list", user, old_line, new_line,
+        )
+        if listed is None:
+            return False
+        if listed == EXIT_UNSAFE:
+            raise KeyRotationFailed(5, (
+                f"A line of the old key {self._old_fingerprint or '?'} in "
+                f"{', '.join(self._script_unsafe) or '?'} has a tab or another "
+                "control character, which the panel could not write back as it "
+                "is should the new key not sign in once the old one is removed: "
+                "nothing was removed. Write that line without it, then run "
+                "Rotate SSH Key again."
+            ))
+        if listed != 0:
+            self._old_key_left = (
+                f"its lines could not be listed before its removal (exit {listed}, "
+                "see the job's log), so nothing was removed. Run Rotate SSH Key "
+                "again to remove it."
+            )
+            return False
+        if not self._store_records(state, self._script_records):
+            self._sys("Another run of this job changed the rotation: the server was left as it is.")
+            return False
         try:
             status = await self._change_server(
                 transport, unchanged, "drop", user, new_line, old_line,
@@ -1237,6 +1413,13 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
         if status is None:
             return False
         self._removed_records = self._script_records
+        try:
+            self._store_records(state, self._removed_records)
+        except Exception as exc:  # noqa: BLE001 — the new key is proven first
+            _logger.warning(
+                "host_key_rotation: job %s could not store the records of the "
+                "removal: %s", self.job.id, _diagnosis(exc),
+            )
         verdict = await self._try_key(new, bool(self._sudo))
         if verdict != "ok":
             await self._put_the_old_key_back(transport, state, verdict)
@@ -1268,157 +1451,218 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
             self._old_key_left = "; ".join(left) + ". Remove it by hand."
         return True
 
-    async def _after_a_drop_that_raised(self, transport, state):
-        """Put the old key back when the removal raised and the new key is refused.
+    def _store_records(self, state, records):
+        """Add *records* to the old key's lines the host keeps, each once.
 
-        A removal that raised or timed out printed no record: what it took
-        off is not known. When the job's session still runs a command, and
-        the new key does not sign in with a connection of its own, the one
-        line of the old key the panel knows (``previous_key_public``) goes
-        back without options in the authorized_keys of the account the
-        panel connects as alone, and :meth:`_put_the_old_key_back` proves it
-        and fails the job. A session that runs nothing, or a new key that
-        signs in, leaves the caller's error to end the step as before.
+        ``previous_key_records``, written under the host's row lock only
+        while the database holds the state step 5 started from: what one
+        attempt listed or removed, another one puts back should its
+        removal's answer have been lost.
+
+        :param dict state: the rotation's state step 5 started from
+        :param records: ``@line`` records, as the script prints them
+        :return: whether the database still holds that state
+        :rtype: bool
+        """
+        with self._durable_env() as env:
+            host = self._locked_host(env)
+            if (
+                host.key_file != state["key"]
+                or host.previous_key_public != state["previous"]
+                or not self._on_target(self._target_of(host))
+            ):
+                return False
+            kept = (host.previous_key_records or "").splitlines()
+            merged = list(dict.fromkeys([*kept, *records]))
+            if merged != kept:
+                host._write_key_rotation_step({"previous_key_records": "\n".join(merged)})
+        return True
+
+    def _records_to_put_back(self):
+        """Return the records of the old key's lines to put back.
+
+        The host's (``previous_key_records``), then those this attempt's
+        removal printed, each once; a database that cannot be read leaves
+        this attempt's alone.
+
+        :rtype: list[str]
+        """
+        try:
+            stored = self._read_state()["records"].splitlines()
+        except Exception as exc:  # noqa: BLE001 — this attempt's are still put back
+            _logger.warning(
+                "host_key_rotation: job %s could not read the records of the old "
+                "key's lines: %s", self.job.id, _diagnosis(exc),
+            )
+            stored = []
+        return list(dict.fromkeys([*stored, *self._removed_records]))
+
+    def _lost_clause(self, state, verdict):
+        """Return the clause that the new key did not sign in after the removal.
+
+        :param dict state: the rotation's state step 5 started from
+        :param str verdict: what :meth:`_try_key` said of the new key
+        :rtype: str
+        """
+        return (
+            f"The new key {_import(state['key']).get_fingerprint('sha256')} did "
+            f"not sign in once the old one {self._old_fingerprint or '?'} was "
+            f"removed ({TRY_REASONS.get(verdict, 'the server could not be reached')})"
+        )
+
+    async def _after_a_drop_that_raised(self, transport, state):
+        """Find the key that signs in when the removal raised.
+
+        A removal that raised or timed out did not say what it took off.
+        The new key is tried first, on a connection of its own: one that
+        signs in leaves the caller's error to end the step as before. While
+        the job's session still runs a command, the old key's lines go back
+        through it from the records the host keeps, ``list``'s before the
+        removal (:meth:`_put_the_old_key_back`). With the session gone, the
+        old key is tried on a connection of its own: one that signs in gives
+        the panel it back (:meth:`_switch_back`), and neither signing in is
+        the critical alert, as the panel may have lost its way in.
 
         :param transport: the job's session, which ran the removal
         :param dict state: the rotation's state step 5 started from
         :raises NewKeyLost: when the new key does not sign in
         """
-        user = state["user"]
+        verdict = await self._try_key(state["key"], bool(self._sudo))
+        if verdict == "ok":
+            return
         try:
-            # Whether the session still runs a command, and the account's
-            # home, which names its file as put-back's records do.
-            result = await transport.run(
-                f"getent passwd {shlex.quote(user)}", timeout=TEST_COMMAND_TIMEOUT,
-            )
+            await transport.run("true", timeout=TEST_COMMAND_TIMEOUT)
         except Exception as exc:  # noqa: BLE001 — the session is gone
             _logger.info(
                 "host_key_rotation: job %s, the session did not run a command "
                 "after the removal raised: %s", self.job.id, _diagnosis(exc),
             )
-            return
-        verdict = await self._try_key(state["key"], bool(self._sudo))
-        if verdict == "ok":
-            return
-        entry = (result.stdout or "").split("\n", 1)[0].split(":")
-        home = entry[5].rstrip("/") if result.exit_status == 0 and len(entry) >= 7 else ""
-        path = f"{home}/.ssh/authorized_keys"
-        self._removed_records = (
-            RECORD_PREFIX + " ".join(
-                base64.b64encode(text.encode()).decode()
-                for text in (path, state["previous"])
-            ),
-        ) if home else ()
-        await self._put_the_old_key_back(transport, state, verdict, plain=True)
+        else:
+            await self._put_the_old_key_back(transport, state, verdict)
+        lost = (
+            f"{self._lost_clause(state, verdict)}, and the job's session ended "
+            "with the removal, so nothing could be put back through it"
+        )
+        old = state["previous_key"] or self._old_key_file
+        proof = await self._try_key(old, bool(self._sudo)) if old else "none"
+        if proof == "ok":
+            if self._switch_back(state, old):
+                self._sys("The old key still signs in, and the panel signs in with it again.")
+                raise NewKeyLost(5, (
+                    f"{lost}; a new connection signs in with the old key. The "
+                    "panel is back on its previous key, and the new one was given "
+                    "up: the next run removes it from the server first. Run "
+                    "Rotate SSH Key again to retry the rotation."
+                ))
+            raise NewKeyLost(5, (
+                f"{lost}; a new connection signs in with the old key, but another "
+                "run of this job changed the rotation meanwhile: sign in with a "
+                "key of yours and look at its authorized_keys and its SSH server, "
+                "then run Rotate SSH Key again."
+            ))
+        raise NewKeyLost(5, (
+            f"{lost}; a new connection could not sign in with the old key either "
+            f"({TRY_REASONS.get(proof, 'the server could not be reached')}). The "
+            "panel may have no way into the server left: sign in from the "
+            "provider's console, put the panel's key back in the authorized_keys "
+            f"of {state['user']} and look at the SSH server, then run Rotate SSH "
+            "Key again."
+        ))
 
-    async def _put_the_old_key_back(self, transport, state, verdict, plain=False):
-        """Put the old key's lines back as they were, prove them, then fail the job.
+    async def _put_the_old_key_back(self, transport, state, verdict):
+        """Put the old key's lines back as they were, try it, then fail the job.
 
         ``rotate_panel_key.sh put-back`` fed the records of the lines the
-        removal took off (:attr:`_removed_records`), through *transport*,
-        the session that removed them: each line returns as it was, with
-        its options, in the file it was in, whether or not the new key's
-        line is still there. Run under the rotation's lock whatever the
-        database says now: the server must get back what this attempt took
-        from it. A new connection with the old key alone (``true``, and
-        ``sudo -n true`` where the panel's account is not root) then
-        proves it, while *transport* is still open, and the panel signs in
-        with the old key again (:meth:`_switch_back`). One not put back or
-        not proven leaves the rotation half done (``previous_key_public``),
-        and the message names both keys.
+        removal took off (:meth:`_records_to_put_back`), through
+        *transport*, the session that removed them: each line returns as it
+        was, with its options, in the file it was in, whether or not the new
+        key's line is still there. Only while the database, read under the
+        host's row lock held until the script ended, still holds the state
+        step 5 started from: a rotation another run moved on is its own, and
+        this attempt puts nothing back. Whatever ``put-back`` answered, all
+        put back, part of it or an answer lost, a new connection with the
+        old key alone (``true``, and ``sudo -n true`` where the panel's
+        account is not root) then tries it, while *transport* is still
+        open, and the panel signs in with the old key again once it signs in
+        (:meth:`_switch_back`). One that does not leaves the rotation half
+        done (``previous_key_public``), and the message names both keys.
 
         :param transport: the session that removed the old key
         :param dict state: the rotation's state step 5 started from
         :param str verdict: what :meth:`_try_key` said of the new key
-        :param bool plain: whether the record is the old key's public line
-            without options in the connecting account's file, made by
-            :meth:`_after_a_drop_that_raised`, not one the removal printed
         :raises NewKeyLost: always, saying whether the old key is back and
             signs in, and asking for the provider's console when not
         """
         user = state["user"]
-        records = "".join(f"{record}\n" for record in self._removed_records)
-        if plain:
-            self._sys(
-                f"Putting the old key {self._old_fingerprint or '?'} back in the "
-                f"authorized_keys of {user}, without options, through the job's session."
-            )
-        else:
-            self._sys(
-                f"Putting back {len(self._removed_records)} line(s) of the old key "
-                f"{self._old_fingerprint or '?'} through the session that removed them."
-            )
+        records = self._records_to_put_back()
+        self._sys(
+            f"Putting back {len(records)} line(s) of the old key "
+            f"{self._old_fingerprint or '?'} through the session that removed them."
+        )
+
+        def unchanged(now):
+            """Whether the database still holds the state step 5 started from."""
+            return now["key"] == state["key"] and now["previous"] == state["previous"]
+
+        status = moved = None
         try:
             status = await self._change_server(
-                transport, lambda _state: True, "put-back", user,
-                state["previous"], data=records.encode(),
+                transport, unchanged, "put-back", user, state["previous"],
+                data="".join(f"{record}\n" for record in records).encode(),
+                lock_row=True,
             )
+            moved = status is None
         except JobCancelled:
             raise
-        except Exception as exc:  # noqa: BLE001 — the job fails all the same
+        except Exception as exc:  # noqa: BLE001 — the old key is tried all the same
             _logger.warning(
                 "host_key_rotation: job %s could not put the old key back: %s",
                 self.job.id, _diagnosis(exc),
             )
-            status = None
-        reasons = {
-            "denied": "the server refused it",
-            "command": "it signed in, and could not run a command",
-            "sudo": "it signed in, and could not run sudo",
-        }
-        why = reasons.get(verdict, "the server could not be reached")
-        lost = (
-            f"The new key {_import(state['key']).get_fingerprint('sha256')} did "
-            f"not sign in once the old one {self._old_fingerprint or '?'} was "
-            f"removed ({why})"
-        )
-        put = (
-            f"the old key was put back in the authorized_keys of {user}, as a "
-            "line without options, through the job's session, as the removal "
-            "stopped before saying what it took off; its lines in the other "
-            "accounts may not be back,"
-            if plain else
-            "the old key was put back as it was through the session that "
-            "removed it,"
-        )
-        proof = None
-        old = state["previous_key"] or self._old_key_file
+        lost = self._lost_clause(state, verdict)
+        if moved:
+            raise NewKeyLost(5, (
+                f"{lost}, and another run of this job changed the rotation "
+                "meanwhile: this one did not put the old key back. That run's "
+                "log says where the rotation stands."
+            ))
         if status == 0:
-            proof = await self._try_key(old, bool(self._sudo)) if old else "none"
+            put = "the old key was put back as it was through the session that removed it"
+        elif status is None:
+            put = (
+                "the old key was being put back through the session that removed "
+                "it, and its answer was lost (see the job's log)"
+            )
+        else:
+            put = (
+                "the old key was put back in part through the session that "
+                f"removed it (exit {status}, see the job's log)"
+            )
+        old = state["previous_key"] or self._old_key_file
+        proof = await self._try_key(old, bool(self._sudo)) if old else "none"
         if proof == "ok":
             if self._switch_back(state, old):
                 self._sys("The old key was put back, signs in again, and the panel signs in with it again.")
                 raise NewKeyLost(5, (
-                    f"{lost}: {put} and a new connection signs in with it. The "
+                    f"{lost}: {put}, and a new connection signs in with it. The "
                     "panel is back on its previous key, and the new one was "
                     "given up: the next run removes it from the server first. "
                     "Run Rotate SSH Key again to retry the rotation."
                 ))
             self._sys("The old key was put back, and signs in again.")
             raise NewKeyLost(5, (
-                f"{lost}: {put} and a new connection signs in with it. The panel "
+                f"{lost}: {put}, and a new connection signs in with it. The panel "
                 "signs in with the new key, so it may have lost its access to the "
                 "server: sign in with a key of yours and look at its "
                 "authorized_keys and its SSH server, then run Rotate SSH Key again."
             ))
-        if status == 0:
-            back = (
-                f"{put} but a new connection could not sign in with it ("
-                + (reasons.get(proof, "the server could not be reached")
-                   if proof != "none" else "the panel no longer held it")
-                + ")"
-            )
-        else:
-            back = (
-                "the old key could not be put back ("
-                + (f"exit {status}, " if status is not None else "")
-                + "see the job's log)"
-            )
         raise NewKeyLost(5, (
-            f"{lost}: {back}. The panel may have no way into the server left: sign in "
-            "from the provider's console, put the panel's key back in the "
-            "authorized_keys of the account it signs in as and look at the SSH "
-            "server, then run Rotate SSH Key again."
+            f"{lost}: {put}, but a new connection could not sign in with it "
+            f"({TRY_REASONS.get(proof, 'the server could not be reached')}). The "
+            "panel may have no way into the server left: sign in from the "
+            "provider's console, put the panel's key back in the authorized_keys "
+            "of the account it signs in as and look at the SSH server, then run "
+            "Rotate SSH Key again."
         ))
 
     def _switch_back(self, state, old):
@@ -1451,6 +1695,7 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
                 vals = {
                     "key_file": old,
                     "previous_key_public": False,
+                    "previous_key_records": False,
                     "key_file_previous": False,
                     "key_switch_undated": False,
                 }
@@ -1535,6 +1780,7 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
                 return
             host.write({
                 "previous_key_public": False,
+                "previous_key_records": False,
                 "key_file_previous": False,
                 "security_key_changed_at": fields.Datetime.now(),
             })

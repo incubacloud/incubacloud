@@ -31966,3 +31966,19 @@ msgid ""
 msgstr ""
 "La mitad pública de una clave que una rotación instaló y abandonó, hasta que"
 " se quita de las cuentas del servidor."
+
+#. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_host__previous_key_records
+msgid "SSH Key Lines Being Removed"
+msgstr "Líneas de la clave SSH en retirada"
+
+#. module: incubacloud
+#: model:ir.model.fields,help:incubacloud.field_cloud_host__previous_key_records
+msgid ""
+"The lines of the key a rotation replaced, as the server's authorized_keys "
+"held them before their removal: they are put back should the new key not "
+"sign in once they are removed."
+msgstr ""
+"Las líneas de la clave que una rotación sustituyó, tal como las tenían los "
+"authorized_keys del servidor antes de quitarlas: se vuelven a poner si la "
+"clave nueva no inicia sesión una vez quitadas."

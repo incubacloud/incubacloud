@@ -145,6 +145,19 @@ class RotationCase(TransactionCase):
         self.drop_takes_new = False
         # The exit status the next drop ends with instead of its own.
         self.drop_exit = None
+        # Accounts the next drop leaves for now, as a file that changed
+        # meanwhile (exit 7).
+        self.drop_skips = set()
+        # Accounts whose line of a key put-back could not write back as it
+        # is (a tab in it): list names them and ends with 5.
+        self.unsafe = set()
+        # put-back: with ``put_back_fails`` it puts nothing back and ends
+        # with 4; ``put_back_exit`` is the status it ends with once it put
+        # the lines back, and ``put_back_raises`` what it raises then, as an
+        # answer lost would.
+        self.put_back_fails = False
+        self.put_back_exit = None
+        self.put_back_raises = None
         # What the next drop raises once it removed the key, as a timeout
         # would; with ``dead_after_drop``, the job's session runs nothing
         # after it.
@@ -243,6 +256,8 @@ class RotationCase(TransactionCase):
         self.assertEqual(len(args), 3, args)
         account, gone = args[1], args[2].split()[1]
         homes = list(self.accounts) if as_root else [account]
+        if self.put_back_fails:
+            return CommandResult(stdout="Not put back.", exit_status=4)
         for record in data.decode().splitlines():
             prefix, home, body = record.split(" ")
             home, body = (base64.b64decode(text).decode() for text in (home, body))
@@ -257,9 +272,37 @@ class RotationCase(TransactionCase):
                 keys.append(body)
         if self.broken:
             self.broken = self.for_good
+        if self.put_back_raises:
+            raised, self.put_back_raises = self.put_back_raises, None
+            raise raised
+        if self.put_back_exit is not None:
+            return CommandResult(stdout="Put back.", exit_status=self.put_back_exit)
         return CommandResult(stdout="Put back.", exit_status=0 if (
             gone in self.accounts[account]
         ) else 4)
+
+    def _list(self, args, as_root):
+        """Do what ``rotate_panel_key.sh list`` *args* does: print a record
+        of each line of the key, where the key kept is beside it when given,
+        or name the files whose line could not be put back as it is."""
+        self.assertIn(len(args), (3, 4), args)
+        account, gone = args[1], args[2].split()[1]
+        keep = args[3].split()[1] if len(args) == 4 else None
+        homes = list(self.accounts) if as_root else [account]
+        records, unsafe = [], []
+        for home in homes:
+            keys = self.accounts[home]
+            if home in self.stuck or gone not in keys or (keep and keep not in keys):
+                continue
+            if home in self.unsafe:
+                path = f"/home/{home}/.ssh/authorized_keys"
+                unsafe.append(f"@unsafe {base64.b64encode(path.encode()).decode()}")
+            else:
+                records.append(_record(home, gone))
+        return CommandResult(
+            stdout="\n".join(["Listed."] + records + unsafe),
+            exit_status=5 if unsafe else 0,
+        )
 
     def _script(self, args, as_root, data=None):
         """Do what ``rotate_panel_key.sh`` *args* does to the accounts."""
@@ -267,6 +310,8 @@ class RotationCase(TransactionCase):
         self.script_calls.append(mode)
         if mode == "put-back":
             return self._put_back(args, as_root, data)
+        if mode == "list":
+            return self._list(args, as_root)
         self.assertEqual(len(args), 4, args)
         account, keep = args[1], args[2].split()[1]
         homes = list(self.accounts) if as_root else [account]
@@ -288,8 +333,11 @@ class RotationCase(TransactionCase):
             return CommandResult(stdout="Stopped.", exit_status=self.drop_exit)
         gone = {other, keep} if self.drop_takes_new else {other}
         records = []
+        skips, self.drop_skips = self.drop_skips, set()
         for home in homes:
             # Only where the key kept is beside it.
+            if home in skips:
+                continue
             if home not in self.stuck and keep in self.accounts[home]:
                 if other in self.accounts[home]:
                     records.append(_record(home, other))
@@ -300,9 +348,12 @@ class RotationCase(TransactionCase):
             raised, self.drop_raises = self.drop_raises, None
             self.dead = self.dead_after_drop
             raise raised
-        left = any(other in self.accounts[home] for home in homes)
+        left = any(
+            other in self.accounts[home] for home in homes if home not in skips
+        )
         return CommandResult(
-            stdout="\n".join(["Removed."] + records), exit_status=4 if left else 0,
+            stdout="\n".join(["Removed."] + records),
+            exit_status=7 if skips else 4 if left else 0,
         )
 
     # ── Running the job ───────────────────────────────────────────────────
@@ -427,7 +478,7 @@ class TestTheRotation(RotationCase):
         self.assertEqual(self._everywhere(new), ["incubacloud", "root", "ubuntu"])
         self.assertEqual(self._everywhere(self.old), [])
         self.assertIn("OwnerKeyOwnerKey", self.accounts["ubuntu"])
-        self.assertEqual(self.script_calls, ["add", "drop"])
+        self.assertEqual(self.script_calls, ["add", "list", "drop"])
         self.sleep.assert_any_await(OLD_KEY_GRACE_S)
         # The new key alone, before step 4 and after step 5; the old one
         # was refused at the end.
@@ -522,7 +573,7 @@ class TestAStepThatFails(RotationCase):
         state = self._state()
         self.assertEqual(state["key"], self.old)
         self.assertFalse(state["pending"])
-        self.assertEqual(self.script_calls, ["add", "drop"])
+        self.assertEqual(self.script_calls, ["add", "list", "drop"])
         self.assertEqual(
             self.accounts,
             {
@@ -580,7 +631,7 @@ class TestAStepThatFails(RotationCase):
         caught = self._raises(KeyRotationFailed, self._attempt)
         self.assertEqual(caught.step, 2)
         self.assertIn("an earlier attempt installed was given up", str(caught))
-        self.assertEqual(self.script_calls, ["add", "drop"])
+        self.assertEqual(self.script_calls, ["add", "list", "drop"])
         state = self._state()
         self.assertEqual(state["key"], self.old)
         self.assertFalse(state["pending"])
@@ -639,7 +690,9 @@ class TestSudo(RotationCase):
         self.assertIn("sudo", str(caught))
         self.assertEqual(self._state()["key"], self.old)
         self.assertEqual(self._everywhere(self.old), ["incubacloud", "root", "ubuntu"])
-        self.assertEqual(len(self.signed_in), 1)
+        # The new key once, then the old one after its line left the server.
+        self.assertEqual(len(self.signed_in), 2)
+        self.assertEqual(self.signed_in[-1], _body(self.old))
         host = self.host.sudo()
         events = self.env["cloud.security.events"]
         tested = host.security_previous_key_fingerprint
@@ -675,7 +728,7 @@ class TestSudo(RotationCase):
         self.assertEqual(caught.step, 2)
         self.assertIn("an earlier attempt installed was given up", str(caught))
         self.assertIn("may still be in an authorized_keys", str(caught))
-        self.assertEqual(self.script_calls, ["drop"])
+        self.assertEqual(self.script_calls, ["list", "drop"])
         self.assertEqual(self._everywhere(pending), ["root", "ubuntu"])
         state = self._state()
         self.assertEqual(state["key"], self.old)
@@ -721,7 +774,7 @@ class TestAWorkerThatDies(RotationCase):
         asyncio.run(first._install(self._transport(self.old), self.old, pending))
         self._attempt()
         self.assertEqual(self.accounts["root"], [_body(pending)])
-        self.assertEqual(self.script_calls, ["add", "add", "drop"])
+        self.assertEqual(self.script_calls, ["add", "add", "list", "drop"])
 
     def test_after_step_4_the_next_attempt_only_removes_the_old_key(self):
         """It waits as long as the old key may be in use, then removes it,
@@ -742,7 +795,7 @@ class TestAWorkerThatDies(RotationCase):
         self.assertEqual(state["key"], pending)
         self.assertFalse(state["previous"])
         self.assertEqual(self._everywhere(self.old), [])
-        self.assertEqual(self.script_calls, ["add", "drop"])
+        self.assertEqual(self.script_calls, ["add", "list", "drop"])
         # A later attempt still holds the old key, to prove it refused.
         self.assertEqual(executor._old_key_left, "")
 
@@ -871,13 +924,13 @@ class TestStepFive(RotationCase):
         caught = self._raises(NewKeyLost, lambda: asyncio.run(
             executor.before_execute(session),
         ))
-        self.assertEqual(self.script_calls, ["drop", "put-back"])
-        self.assertEqual(self.script_fresh, [False, False])
+        self.assertEqual(self.script_calls, ["list", "drop", "put-back"])
+        self.assertEqual(self.script_fresh, [False, False, False])
         scripts = [
             shlex.split(args[0])[2] for _name, args, _kwargs in session.mock_calls
             if args and "rotate_panel_key.sh" in args[0]
         ]
-        self.assertEqual(scripts, ["drop", "put-back"])
+        self.assertEqual(scripts, ["list", "drop", "put-back"])
         command, data = session.run_with_stdin.call_args.args
         self.assertEqual(shlex.split(command)[3:], [self.USER, self.host.sudo().previous_key_public])
         self.assertEqual(len(data.decode().splitlines()), 3)
@@ -1206,6 +1259,30 @@ class TestWhereARotationIsOffered(RotationCase):
             [rotation._public_line(new), rotation._public_line(self.old)],
         )
 
+    def test_a_failed_teardown_does_not_ask_to_remove_a_key_another_server_uses(self):
+        """Codex's round 6, medium 8: the teardown of a server without a
+        proxy failed, and another server of the panel signs in to the same
+        machine with its key: the log says the key was kept for it, and does
+        not ask to remove it."""
+        self.env["cloud.host"].create({
+            "name": "twin-host", "ip_address": "192.0.2.90", "user": "deploy",
+            "wildcard_domain": "twin.example.com", "login_type": "ssh_key",
+            "key_file": self.old,
+        })
+        delete = self.env["cloud.job"].create({
+            "name": "Delete Host", "host_id": self.host.id,
+            "job_type_id": self.env["cloud.job.type"].search(
+                [("code", "=", "delete_host")], limit=1,
+            ).id,
+        })
+        executor = DeleteHostExecutor(delete, self.host)
+        asyncio.run(executor.on_failure({}, ["unreachable"]))
+        logged = self._logged(executor)
+        self.assertNotIn("remove the panel's key", logged)
+        self.assertIn(f"The panel's key ({_fingerprint(self.old)}) was kept", logged)
+        self.assertIn("'twin-host' still signs in to the same machine", logged)
+        self.assertIn("/etc/sudoers.d/incubacloud-system", logged)
+
     def test_a_failed_teardown_names_the_rotation_s_keys_before_forgetting_them(self):
         """Codex's round 4, M3: a teardown that failed on a server without
         a proxy archives it all the same; its log names, by fingerprint,
@@ -1261,6 +1338,7 @@ class TestWhereARotationIsOffered(RotationCase):
         HostKeyRotationExecutor(self.job, self.host)._store_pending(self.old)
         self.host.sudo().write({
             "previous_key_public": "ssh-ed25519 AAAAPrevious incubacloud",
+            "previous_key_records": _record("root", "AAAAPrevious"),
             "discarded_key_public": "ssh-ed25519 AAAADiscarded incubacloud",
             "key_file_previous": _new_key_file(),
             "key_switch_undated": True,
@@ -1272,6 +1350,7 @@ class TestWhereARotationIsOffered(RotationCase):
         self.assertFalse(state["pending"] or state["previous"] or state["discarded"])
         self.assertFalse(self.host.sudo().key_file_previous)
         self.assertFalse(self.host.sudo().key_switch_undated)
+        self.assertFalse(self.host.sudo().previous_key_records)
 
     def test_the_same_key_on_the_same_machine_twice_is_refused(self):
         """Another server of the panel that signs in to this machine with
@@ -1359,7 +1438,7 @@ class TestTheRemovalIsProven(RotationCase):
         with patch.object(HostKeyRotationExecutor, "_try_key", autospec=True, side_effect=real):
             self._attempt()
         self.assertFalse(self._state()["previous"])
-        self.assertEqual(self.script_calls, ["add", "drop", "drop"])
+        self.assertEqual(self.script_calls, ["add", "list", "drop", "list", "drop"])
 
     def test_a_removal_that_stopped_keeps_the_rotation_for_a_new_run(self):
         """Fable's lows 3 and 4: only exits 0 and 4 end it; another says
@@ -1370,7 +1449,7 @@ class TestTheRemovalIsProven(RotationCase):
                 self.drop_exit = status
                 self.script_calls = []
                 executor = self._attempt()
-                self.assertEqual(self.script_calls, ["drop"])
+                self.assertEqual(self.script_calls, ["list", "drop"])
                 self.assertTrue(self._state()["previous"])
                 self.assertNotIn("put back", executor._old_key_left)
                 if status == 3:
@@ -1388,7 +1467,7 @@ class TestTheRemovalIsProven(RotationCase):
         self.drop_takes_new = True
         executor = HostKeyRotationExecutor(self.job, self.host)
         caught = self._raises(NewKeyLost, lambda: self._attempt(executor))
-        self.assertEqual(self.script_calls, ["add", "drop", "put-back"])
+        self.assertEqual(self.script_calls, ["add", "list", "drop", "put-back"])
         self.assertEqual(self._everywhere(self.old), ["incubacloud", "root", "ubuntu"])
         self.assertEqual(self._everywhere(new), [])
         self.assertEqual(self.signed_in[-1], _body(self.old))
@@ -1406,7 +1485,7 @@ class TestTheRemovalIsProven(RotationCase):
         self.break_on_drop = self.for_good = True
         executor = HostKeyRotationExecutor(self.job, self.host)
         caught = self._raises(NewKeyLost, lambda: self._attempt(executor))
-        self.assertEqual(self.script_calls, ["add", "drop", "put-back"])
+        self.assertEqual(self.script_calls, ["add", "list", "drop", "put-back"])
         self.assertEqual(self._everywhere(self.old), ["incubacloud", "root", "ubuntu"])
         self.assertIn("could not sign in with it (the server refused it)", str(caught))
         self.assertIn("provider's console", str(caught))
@@ -1445,26 +1524,29 @@ class TestTheRemovalIsProven(RotationCase):
             ("action", "=", "Host SSH key rotation undone"),
         ]))
 
-    def test_a_removal_that_raised_puts_the_old_key_back_in_the_account_alone(self):
-        """The removal timed out after it took the old key off, and printed
-        no record; the session still runs a command and the new key is
-        refused: the old key goes back as a line without options in the
-        account the panel connects as, a new connection proves it, and the
-        panel signs in with it again."""
+    def test_a_removal_that_raised_puts_the_old_key_back_as_listed_before(self):
+        """Codex's round 6, high 3: the removal timed out after it took the
+        old key off, and printed no record; the session still runs a
+        command and the new key is refused: the old key's lines go back as
+        ``list`` recorded them before the removal, in every account and with
+        their options, never as a line of its own; a new connection proves
+        it, and the panel signs in with it again."""
         new = self._switched()
         self.break_on_drop = True
         self.drop_raises = TimeoutError()
         executor = HostKeyRotationExecutor(self.job, self.host)
         caught = self._raises(NewKeyLost, lambda: self._attempt(executor))
-        self.assertEqual(self.script_calls, ["add", "drop", "put-back"])
-        self.assertEqual(self._everywhere(self.old), [self.USER])
+        self.assertEqual(self.script_calls, ["add", "list", "drop", "put-back"])
+        self.assertEqual(self._everywhere(self.old), ["incubacloud", "root", "ubuntu"])
         self.assertEqual(self.signed_in[-1], _body(self.old))
-        self.assertIn("without options", str(caught))
+        self.assertNotIn("without options", str(caught))
+        self.assertIn("the old key was put back as it was", str(caught))
         self.assertIn("back on its previous key", str(caught))
         state = self._state()
         self.assertEqual(state["key"], self.old)
         self.assertFalse(state["previous"])
         self.assertEqual(state["discarded"].split()[1], _body(new))
+        self.assertFalse(self.host.sudo().previous_key_records)
 
     def test_a_removal_that_raised_with_the_new_key_signing_in_is_left_to_a_new_run(self):
         """The removal raised and the new key signs in: nothing is put
@@ -1472,21 +1554,63 @@ class TestTheRemovalIsProven(RotationCase):
         new = self._switched()
         self.drop_raises = TimeoutError()
         executor = self._attempt()
-        self.assertEqual(self.script_calls, ["add", "drop"])
+        self.assertEqual(self.script_calls, ["add", "list", "drop"])
         self.assertIn("its removal stopped (TimeoutError)", executor._old_key_left)
         state = self._state()
         self.assertEqual(state["key"], new)
         self.assertTrue(state["previous"])
 
-    def test_a_removal_that_raised_with_the_session_gone_is_left_as_before(self):
-        """The removal raised and the job's session runs nothing more:
-        nothing can be put back through it, and the step ends as before."""
+    def test_a_session_lost_in_the_removal_with_both_keys_refused_is_critical(self):
+        """Codex's round 6, high 7: the removal raised and the job's session
+        runs nothing more; the new key and the old one are each tried on a
+        connection of their own, and neither signs in: the panel may have
+        lost its way in, the critical alert says so, naming both keys and
+        the provider's console, not the warning of an old key to remove."""
+        new = self._switched()
+        self.break_on_drop = self.for_good = True
+        self.drop_raises = TimeoutError()
+        self.dead_after_drop = True
+        executor = HostKeyRotationExecutor(self.job, self.host)
+        caught = self._raises(NewKeyLost, lambda: self._attempt(executor))
+        self.assertEqual(self.script_calls, ["add", "list", "drop"])
+        self.assertIn("provider's console", str(caught))
+        self.assertIn(_fingerprint(new), str(caught))
+        self.assertIn(_fingerprint(self.old), str(caught))
+        state = self._state()
+        self.assertEqual(state["key"], new)
+        self.assertTrue(state["previous"])
+        asyncio.run(executor.on_abort(caught))
+        alert = self._alert(ROTATION_FAILED_ALERT)
+        self.assertEqual(alert.level, "critical")
+        self.assertIn("provider's console", alert.message)
+        self.assertFalse(self._alert(OLD_KEY_LEFT_ALERT))
+
+    def test_a_session_lost_in_the_removal_with_the_old_key_signing_in_switches_back(self):
+        """Codex's round 6, high 7: the session is gone after a removal that
+        raised, the new key is refused and the old one still signs in on a
+        connection of its own: the panel signs in with the old key again."""
         new = self._switched()
         self.break_on_drop = True
         self.drop_raises = TimeoutError()
         self.dead_after_drop = True
+        self.elsewhere.add(_body(self.old))
+        executor = HostKeyRotationExecutor(self.job, self.host)
+        caught = self._raises(NewKeyLost, lambda: self._attempt(executor))
+        self.assertEqual(self.script_calls, ["add", "list", "drop"])
+        self.assertIn("back on its previous key", str(caught))
+        state = self._state()
+        self.assertEqual(state["key"], self.old)
+        self.assertFalse(state["previous"])
+        self.assertEqual(state["discarded"].split()[1], _body(new))
+
+    def test_a_session_lost_in_the_removal_with_the_new_key_signing_in_is_left_to_a_new_run(self):
+        """The session is gone after a removal that raised, and the new key
+        signs in on a connection of its own: the rotation waits for a new
+        run, as before."""
+        new = self._switched()
+        self.drop_raises = TimeoutError()
+        self.dead_after_drop = True
         executor = self._attempt()
-        self.assertEqual(self.script_calls, ["add", "drop"])
         self.assertIn("its removal stopped (TimeoutError)", executor._old_key_left)
         state = self._state()
         self.assertEqual(state["key"], new)
@@ -1548,6 +1672,171 @@ class TestTheRemovalIsProven(RotationCase):
         self.assertIsNone(kwargs["agent_path"])
         for way in ("password_auth", "kbdint_auth", "gss_auth", "host_based_auth"):
             self.assertIs(kwargs[way], False, way)
+
+
+class TestTheLinesPutBack(RotationCase):
+    """The old key's lines, listed and kept before a removal, and put back."""
+
+    def _given_up(self):
+        """A key a rotation gave up, in every account and on the host's
+        ``discarded_key_public``; return its public line."""
+        given_up = _new_key_file()
+        line = HostKeyRotationExecutor(self.job, self.host)._public_line(given_up)
+        for keys in self.accounts.values():
+            keys.append(_body(given_up))
+        self.host._write_key_rotation_step({"discarded_key_public": line})
+        self.env.flush_all()
+        return line
+
+    def test_the_lines_kept_before_a_removal_are_put_back_by_a_later_attempt(self):
+        """Codex's round 6, high 4: the first attempt's removal took the old
+        key off two accounts and stopped at the third (a file changed); the
+        next one takes it off the third and the new key is refused: the
+        lines of all three go back, from what the host kept before the
+        first removal."""
+        self._switched()
+        self.drop_skips = {"ubuntu"}
+        first = HostKeyRotationExecutor(self.job, self.host)
+        self._raises(RetryableJobError, lambda: self._attempt(first))
+        self.assertEqual(self.script_calls, ["add", "list", "drop"])
+        self.assertEqual(self._everywhere(self.old), ["ubuntu"])
+        kept = self.host.sudo().previous_key_records.splitlines()
+        self.assertEqual(
+            sorted(kept), sorted(_record(home, _body(self.old)) for home in self.accounts),
+        )
+        self.assertNotIn("@line", self._logged(first))
+        self.break_on_drop = True
+        self.script_calls = []
+        executor = HostKeyRotationExecutor(self.job, self.host)
+        session = self._transport(self.host.sudo().key_file)
+        self.env.invalidate_all()
+        executor.pre_run_checks()
+        caught = self._raises(NewKeyLost, lambda: asyncio.run(
+            executor.before_execute(session),
+        ))
+        self.assertEqual(self.script_calls, ["list", "drop", "put-back"])
+        _command, data = session.run_with_stdin.call_args.args
+        self.assertEqual(len(data.decode().splitlines()), 3)
+        self.assertEqual(self._everywhere(self.old), ["incubacloud", "root", "ubuntu"])
+        self.assertIn("back on its previous key", str(caught))
+        self.assertEqual(self._state()["key"], self.old)
+        self.assertFalse(self.host.sudo().previous_key_records)
+
+    def test_a_line_that_could_not_be_put_back_fails_the_job_with_nothing_removed(self):
+        """Codex's round 6, high 2: a line of the old key with a tab, which
+        put-back would refuse: nothing is removed, the job fails, and the
+        warning names the file."""
+        self._switched()
+        self.unsafe = {"ubuntu"}
+        executor = HostKeyRotationExecutor(self.job, self.host)
+        caught = self._raises(KeyRotationFailed, lambda: self._attempt(executor))
+        self.assertNotIsInstance(caught, NewKeyLost)
+        self.assertEqual(caught.step, 5)
+        self.assertEqual(self.script_calls, ["add", "list"])
+        self.assertEqual(self._everywhere(self.old), ["incubacloud", "root", "ubuntu"])
+        self.assertIn("/home/ubuntu/.ssh/authorized_keys", str(caught))
+        self.assertIn("nothing was removed", str(caught))
+        self.assertTrue(self._state()["previous"])
+        self.assertFalse(self.host.sudo().previous_key_records)
+        asyncio.run(executor.on_abort(caught))
+        alert = self._alert(OLD_KEY_LEFT_ALERT)
+        self.assertEqual(alert.level, "warning")
+        self.assertIn("/home/ubuntu/.ssh/authorized_keys", alert.message)
+        self.assertFalse(self._alert(ROTATION_FAILED_ALERT))
+
+    def test_an_old_key_put_back_in_part_is_tried_and_switched_back_to(self):
+        """Codex's round 6, high 1: put-back restored the panel's account
+        and ended with 4 for another file: the old key is tried all the
+        same, signs in, and the panel signs in with it again."""
+        new = self._switched()
+        self.break_on_drop = True
+        self.put_back_exit = 4
+        caught = self._raises(NewKeyLost, self._attempt)
+        self.assertIn("put back in part", str(caught))
+        self.assertIn("a new connection signs in with it", str(caught))
+        self.assertIn("back on its previous key", str(caught))
+        state = self._state()
+        self.assertEqual(state["key"], self.old)
+        self.assertEqual(state["discarded"].split()[1], _body(new))
+
+    def test_an_old_key_put_back_whose_answer_was_lost_is_tried_and_switched_back_to(self):
+        """Codex's round 6, high 1: put-back's answer was lost after it put
+        the lines back: the old key is tried, signs in, and the panel signs
+        in with it again."""
+        self._switched()
+        self.break_on_drop = True
+        self.put_back_raises = TimeoutError()
+        caught = self._raises(NewKeyLost, self._attempt)
+        self.assertIn("its answer was lost", str(caught))
+        self.assertIn("back on its previous key", str(caught))
+        self.assertEqual(self._state()["key"], self.old)
+
+    def test_a_rotation_another_run_moved_on_gets_nothing_put_back(self):
+        """Codex's round 6, high 5: while this attempt tried the new key,
+        another run of the job ended the rotation: the state it read under
+        the host's lock is no longer step 5's, and nothing is put back."""
+        new = self._switched()
+        self.break_on_drop = True
+        new_line = HostKeyRotationExecutor(self.job, self.host)._public_line(new)
+
+        async def moved_on(_executor, _key_file, _sudo, attempts=4):
+            """Another run gives the new key up while this one tries it."""
+            self.host._write_key_rotation_step({
+                "key_file": self.old, "previous_key_public": False,
+                "key_file_previous": False, "discarded_key_public": new_line,
+            })
+            self.env.flush_all()
+            return "denied"
+
+        with patch.object(
+            HostKeyRotationExecutor, "_try_key", autospec=True, side_effect=moved_on,
+        ):
+            caught = self._raises(NewKeyLost, self._attempt)
+        self.assertEqual(self.script_calls, ["add", "list", "drop"])
+        self.assertIn("another run of this job changed the rotation", str(caught))
+        self.assertIn("did not put the old key back", str(caught))
+
+    def test_a_key_given_up_whose_removal_took_the_key_in_use_puts_it_back(self):
+        """Codex's round 6, high 6: the removal of a key given up took the
+        key in use off too: a new connection does not sign in with it, its
+        lines go back as listed before the removal, and it is proven."""
+        self._given_up()
+        self.drop_takes_new = True
+        executor = HostKeyRotationExecutor(self.job, self.host)
+        asyncio.run(executor._drop_discarded(self._transport(self.old)))
+        self.assertEqual(self.script_calls, ["list", "drop", "put-back"])
+        self.assertEqual(self._everywhere(self.old), ["incubacloud", "root", "ubuntu"])
+        self.assertEqual(self.signed_in[-1], _body(self.old))
+        self.assertFalse(self._state()["discarded"])
+        self.assertIn("signs in again", self._logged(executor))
+
+    def test_a_key_in_use_still_refused_after_its_put_back_is_critical(self):
+        """Codex's round 6, high 6: put back, the key in use still does not
+        sign in: the job fails with the critical alert, which asks for the
+        provider's console."""
+        self._given_up()
+        self.drop_takes_new = True
+        self.put_back_fails = True
+        executor = HostKeyRotationExecutor(self.job, self.host)
+        caught = self._raises(KeyRotationFailed, lambda: self._attempt(executor))
+        self.assertEqual(self.script_calls, ["list", "drop", "put-back"])
+        self.assertIn(_fingerprint(self.old), str(caught))
+        self.assertIn("provider's console", str(caught))
+        asyncio.run(executor.on_abort(caught))
+        alert = self._alert(ROTATION_FAILED_ALERT)
+        self.assertEqual(alert.level, "critical")
+        self.assertIn("provider's console", alert.message)
+
+    def test_a_key_given_up_is_not_removed_when_a_line_of_the_key_in_use_could_not_go_back(self):
+        """Codex's round 6, high 6, with high 2: a line of the key in use
+        that put-back would refuse keeps the key given up where it is."""
+        line = self._given_up()
+        self.unsafe = {"ubuntu"}
+        executor = HostKeyRotationExecutor(self.job, self.host)
+        left = asyncio.run(executor._drop_discarded(self._transport(self.old)))
+        self.assertEqual(self.script_calls, ["list"])
+        self.assertIn("/home/ubuntu/.ssh/authorized_keys", left)
+        self.assertEqual(self._state()["discarded"], line)
 
 
 class TestAWorkerThatDiesLate(RotationCase):
@@ -1848,7 +2137,7 @@ class TestTheEndsOfAJob(RotationCase):
         self.drop_exit = 7
         caught = self._raises(KeyRotationFailed, self._attempt)
         self.assertEqual(caught.step, 1)
-        self.assertEqual(self.script_calls, ["drop"])
+        self.assertEqual(self.script_calls, ["list", "drop"])
         state = self._state()
         self.assertEqual(state["discarded"], line)
         self.assertFalse(state["pending"])
