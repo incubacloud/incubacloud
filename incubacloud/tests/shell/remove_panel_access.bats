@@ -369,6 +369,7 @@ STUB
 
 @test "a rotation's timer is stopped and its copies go before the keys" {
     mkdir -p "$TMP/state/0123456789abcdef"
+    echo "$PANEL incubacloud" > "$TMP/state/0123456789abcdef/gone"
     cat > "$TMP/bin/systemctl" <<'STUB'
 #!/usr/bin/env bash
 echo "systemctl $*" >> "$TMP/calls"
@@ -377,8 +378,137 @@ STUB
     keys root "$PANEL incubacloud"
     IC_STATE_DIR="$TMP/state" IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
     [ "$status" -eq 0 ]
-    grep -q "^systemctl stop incubacloud-panel-key-\*.timer$" "$TMP/calls"
+    grep -q "^systemctl stop incubacloud-panel-key-0123456789abcdef.timer incubacloud-panel-key-0123456789abcdef.service$" "$TMP/calls"
     [ ! -e "$TMP/state" ]
     [[ "$output" == *"Removed what a rotation of the panel's key left on the server."* ]]
     [ ! -s "$TMP/home/root/.ssh/authorized_keys" ]
+}
+
+@test "a rotation of another key on the same machine keeps its copies and its timer" {
+    # Another server of the panel signs in to this machine with a key of
+    # its own, and its rotation is half way.
+    mine=0123456789abcdef
+    theirs=fedcba9876543210
+    mkdir -p "$TMP/state/$mine" "$TMP/state/$theirs"
+    echo "$PANEL incubacloud" > "$TMP/state/$mine/gone"
+    echo "$OWNER other" > "$TMP/state/$theirs/gone"
+    cat > "$TMP/bin/systemctl" <<'STUB'
+#!/usr/bin/env bash
+echo "systemctl $*" >> "$TMP/calls"
+STUB
+    chmod +x "$TMP/bin/systemctl"
+    keys root "$PANEL incubacloud"
+    IC_STATE_DIR="$TMP/state" IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    grep -q "^systemctl stop incubacloud-panel-key-$mine.timer incubacloud-panel-key-$mine.service$" "$TMP/calls"
+    [ "$(grep -c -e "$theirs" -e '\*' "$TMP/calls")" -eq 0 ]
+    [ ! -e "$TMP/state/$mine" ]
+    [ "$(cat "$TMP/state/$theirs/gone")" = "$OWNER other" ]
+}
+
+@test "a file of CRLF lines loses the panel's key and keeps the others" {
+    printf '%s\r\n' "$OWNER a" "$PANEL" "$OWNER b" > "$TMP/home/root/.ssh/authorized_keys"
+    chmod 600 "$TMP/home/root/.ssh/authorized_keys"
+    IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$TMP/home/root/.ssh/authorized_keys")" = "$(printf '%s\r\n' "$OWNER a" "$OWNER b")" ]
+    [[ "$output" == *"Removed the panel's key from $TMP/home/root/.ssh/authorized_keys."* ]]
+}
+
+@test "an account list that could not be read is said, and counted" {
+    keys root "$PANEL incubacloud"
+    STUB_GETENT_FAILS=1 IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
+    [ "$status" -eq 3 ]
+    [[ "$output" == *"The server's accounts could not be listed"* ]]
+    [[ "$output" == *"The panel's key may still be in 1 authorized_keys of this server"* ]]
+    [ ! -s "$TMP/home/root/.ssh/authorized_keys" ]
+}
+
+@test "as root, a home reached through a link is not written by root" {
+    as_root
+    keys root "$PANEL incubacloud"
+    ln -s "$TMP/home/root" "$TMP/root-link"
+    sed -i '/^root:/d' "$TMP/passwd"
+    echo "root:x:0:0::$TMP/root-link:/bin/bash" >> "$TMP/passwd"
+    IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
+    [ "$status" -eq 3 ]
+    [ "$(cat "$TMP/home/root/.ssh/authorized_keys")" = "$PANEL incubacloud" ]
+    [[ "$output" == *"$TMP/root-link/.ssh/authorized_keys is in or under a directory another account can change: it was left as it is, and whether it holds the panel's key could not be checked"* ]]
+}
+
+@test "as root, a FIFO an account puts in place of its file holds nothing up, and root never opens it" {
+    as_root
+    own_account mallory "$PANEL incubacloud"
+    chmod 775 "$TMP/home/mallory/.ssh"
+    rm "$TMP/home/mallory/.ssh/authorized_keys"
+    mkfifo "$TMP/home/mallory/.ssh/authorized_keys"
+    chown 65534:65534 "$TMP/home/mallory/.ssh/authorized_keys"
+    IC_CONNECT_USER=root IC_OPERATOR_USER="" run timeout 30 bash "$SCRIPT"
+    [ "$status" -eq 3 ]
+    [[ "$output" == *"$TMP/home/mallory/.ssh/authorized_keys is in or under a directory another account can change: it was left as it is, and whether it holds the panel's key could not be checked"* ]]
+}
+
+@test "an operator account whose entry could not be read is kept" {
+    keys root "$PANEL incubacloud"
+    rm -r "$TMP/home/incubacloud/.ssh"
+    grant incubacloud
+    STUB_GETENT_ONE_FAILS=1 IC_CONNECT_USER=root run bash "$SCRIPT"
+    ! grep -q userdel "$TMP/calls" || false
+    grep -q "^incubacloud:" "$TMP/passwd"
+    [[ "$output" == *"Kept the account incubacloud: whether other keys log in with it could not be checked."* ]]
+    [ "$status" -eq 0 ]
+}
+
+@test "an authorized_keys that could not be looked for is not taken for none, and keeps the operator" {
+    keys root "$PANEL incubacloud"
+    # A home whose path loops: stat fails, and not because nothing is there.
+    ln -s "$TMP/loop" "$TMP/loop"
+    sed -i '/^incubacloud:/d' "$TMP/passwd"
+    echo "incubacloud:x:1000:1000::$TMP/loop:/bin/bash" >> "$TMP/passwd"
+    grant incubacloud
+    IC_CONNECT_USER=root run bash "$SCRIPT"
+    ! grep -q userdel "$TMP/calls" || false
+    [[ "$output" == *"Whether $TMP/loop/.ssh/authorized_keys exists could not be checked"* ]]
+    [[ "$output" == *"Kept the account incubacloud: whether other keys log in with it could not be checked."* ]]
+    [[ "$output" == *"The panel's key may still be in 1 authorized_keys of this server"* ]]
+    [ "$status" -eq 3 ]
+}
+
+@test "as root, a setpriv that fails before the account's reader runs keeps the operator" {
+    as_root
+    own_account mallory "$OWNER owner"
+    printf '#!/bin/sh\nexit 1\n' > "$TMP/bin/setpriv"
+    chmod +x "$TMP/bin/setpriv"
+    IC_CONNECT_USER=root IC_OPERATOR_USER=mallory run bash "$SCRIPT"
+    ! grep -q userdel "$TMP/calls" || false
+    grep -q "^mallory:" "$TMP/passwd"
+    [[ "$output" == *"Kept the account mallory: whether other keys log in with it could not be checked."* ]]
+    [ "$status" -eq 3 ]
+}
+
+@test "as root, a home under a directory a third account can change is not written as its account" {
+    as_root
+    own_account mallory "$OWNER owner" "$PANEL incubacloud"
+    mkdir "$TMP/mal"
+    chmod 755 "$TMP/mal"
+    mv "$TMP/home/mallory" "$TMP/mal/mallory"
+    chown 65533:65533 "$TMP/mal"
+    sed -i '/^mallory:/d' "$TMP/passwd"
+    echo "mallory:x:65534:65534::$TMP/mal/mallory:/bin/bash" >> "$TMP/passwd"
+    IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
+    [ "$(cat "$TMP/mal/mallory/.ssh/authorized_keys")" = "$(printf '%s\n' "$OWNER owner" "$PANEL incubacloud")" ]
+    [[ "$output" == *"$TMP/mal/mallory/.ssh/authorized_keys is in or under a directory another account can change: it was left as it is; remove the panel's key from it by hand."* ]]
+    [[ "$output" == *"The panel's key may still be in 1 authorized_keys of this server"* ]]
+    [ "$status" -eq 3 ]
+}
+
+@test "a file that may still hold the key ends the script with 3, a clean run with 0" {
+    keys root "$PANEL incubacloud"
+    ln -s "$TMP/home/root/.ssh/authorized_keys" "$TMP/home/ubuntu/.ssh/authorized_keys"
+    IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
+    [ "$status" -eq 3 ]
+    rm "$TMP/home/ubuntu/.ssh/authorized_keys"
+    keys root "$PANEL incubacloud"
+    IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
 }
