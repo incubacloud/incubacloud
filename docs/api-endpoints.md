@@ -116,7 +116,7 @@ An instance runs one job at a time; a job asked for while another runs waits in 
 | `/cloud/create_backup` | manage backups | Enqueue backup creation job. |
 | `/cloud/download_backup` | manage backups | Enqueue backup download job; returns attachment URL when ready. |
 | `/cloud/download_backup_neutralized` | manage backups | Same, but neutralized (crons off, mail servers archived, credentials scrubbed). |
-| `GET /cloud/job/<id>/backup_file/<generation>` | manage backups, the job's project | A backup the instance's server serves (Backup downloads): checks the user's role now, the job and its instance as the user, a finished download and that delivery's attachment (`backup_delivery.authorized_backup_file`), audits *Backup download link opened* and answers a 302 to `https://<instance domain>/.incubacloud/dl/<credential>/archive.zip`, `no-store`, `no-referrer`. Past two hours 410; any other refusal 404; `HEAD` 405. Opens no connection to the server. |
+| `GET /cloud/job/<id>/backup_file/<generation>` | manage backups (Developer or more) | A backup the instance's server serves (Backup downloads): checks the user's role now, the job and its instance as the user, a finished download and that delivery's attachment (`backup_delivery.authorized_backup_file`), audits *Backup download link opened* and answers a 302 to `https://<instance domain>/.incubacloud/dl/<credential>/archive.zip`, `no-store`, `no-referrer`. Past two hours 410; any other refusal 404; `HEAD` 405. Opens no connection to the server. |
 | `/cloud/restore_backup` | manage backups | Enqueue in-place restore job. |
 
 Uploading an external ZIP goes through three plain-HTTP endpoints, all multipart, CSRF-protected and gated on *manage backups*:
