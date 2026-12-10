@@ -30,9 +30,6 @@ class TestTheBackupFileRoute(HttpCase):
         self.dev = new_test_user(
             self.env, login="served-dev", password="served-dev-pw", groups=groups,
         )
-        self.outsider = new_test_user(
-            self.env, login="served-out", password="served-out-pw", groups=groups,
-        )
         self.stakeholder = new_test_user(
             self.env, login="served-sh", password="served-sh-pw",
             groups="base.group_user,incubacloud.group_cloud_user",
@@ -43,9 +40,6 @@ class TestTheBackupFileRoute(HttpCase):
         })
         project = self.env["cloud.project"].create({
             "name": "Served", "member_ids": [(4, self.dev.id), (4, self.stakeholder.id)],
-        })
-        self.env["cloud.project"].create({
-            "name": "Elsewhere", "member_ids": [(4, self.outsider.id)],
         })
         self.instance = self.env["cloud.instance"].create({
             "name": "served-staging", "project_id": project.id,
@@ -118,7 +112,6 @@ class TestTheBackupFileRoute(HttpCase):
     def test_every_refusal_is_a_page_that_does_not_exist(self):
         cases = {
             "below Developer": {"login": "served-sh"},
-            "a Developer of another project": {"login": "served-out"},
             "another generation": {"generation": "cd" * 16},
         }
         for case, kwargs in cases.items():

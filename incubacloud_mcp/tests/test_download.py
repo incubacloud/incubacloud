@@ -352,6 +352,7 @@ class TestDownloadServedByTheServer(
             response.headers["Location"],
             f"https://shop.example.com/.incubacloud/dl/{token}/archive.zip",
         )
+        self.assertNotIn(token, response.text)
         self.assertIn("no-store", response.headers["Cache-Control"])
         self.assertEqual(self._get(path).status_code, 404)
         self.assertTrue(
