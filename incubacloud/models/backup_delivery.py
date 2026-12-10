@@ -91,6 +91,14 @@ SERVE_MARGIN_S = 120
 #: guard (``cloud_host_edge_guard.EDGE_GUARD_PRIORITY``, 2000).
 DOWNLOAD_ROUTER_PRIORITY = 1500
 
+#: The proxy's entry point ``backup_download.sh serve`` asks through to
+#: see that Traefik routes to the file server: ``metrics``
+#: (``data/traefik/traefik.yml``), plain HTTP, published on the host's
+#: loopback only (``127.0.0.1:8082``, ``inverseproxy.yaml``). Only a
+#: request that went through the proxy proves its configuration holds
+#: the container; the count of its reloads did not (10-dec-2026).
+DOWNLOAD_PROBE_ENTRYPOINT = "metrics"
+
 #: The file server, pinned by digest: ``nginx-unprivileged``, stable
 #: alpine, nginx 1.30.6 (the spike on ci-1 of 9-dec-2026: files over
 #: 4 GiB with ``Range``, a read-only root, about 2 MiB of memory). Any
@@ -113,7 +121,8 @@ SHARED_NETWORK = "inverseproxy_shared"
 
 #: How long ``backup_download.sh serve`` may take, in seconds: the pull
 #: of the image the first time, the 30 seconds it waits for the file to
-#: answer, and the 13 at most it waits for the proxy to load the router.
+#: answer, and the 15 tries it gives the proxy to route to it (45 seconds
+#: at most, each of two seconds and one apart).
 #: Below an attempt's time on Odoo.sh (360 s). A server that takes longer
 #: refuses the way, like one that does not start: the file server is
 #: stopped and the archive put back, and with Automatic the panel keeps
@@ -412,7 +421,11 @@ def download_labels(job_id, generation, public_name, cert_resolver, filename):
     :data:`DOWNLOAD_ROUTER_PRIORITY`; a headers middleware of its own
     that makes it a download no cache keeps nor robot indexes; and its
     service on nginx's port. Neither ``compress`` nor ``buffering``:
-    Traefik passes the bytes on as they come.
+    Traefik passes the bytes on as they come. A second router,
+    ``<container>-ready``, answers ``GET /.incubacloud/dl/<generation's
+    first 16>/ready`` alone on :data:`DOWNLOAD_PROBE_ENTRYPOINT`, with no
+    TLS nor middleware, for ``serve`` to see that the proxy routes to the
+    file server; nginx answers it with the generation's first 16.
 
     :param int job_id: the job that delivered the backup
     :param str generation: the delivery's random generation
@@ -439,6 +452,11 @@ def download_labels(job_id, generation, public_name, cert_resolver, filename):
         f"{router}.tls": "true",
         f"{router}.middlewares": f"{name}-headers",
         f"{router}.service": name,
+        f"{router}-ready.rule": (
+            f"Path(`{DOWNLOAD_ROOT}/{generation[:16]}/ready`) && Method(`GET`)"
+        ),
+        f"{router}-ready.entrypoints": DOWNLOAD_PROBE_ENTRYPOINT,
+        f"{router}-ready.service": name,
         f"traefik.http.services.{name}.loadbalancer.server.port": "8080",
         f"{headers}.Content-Disposition": (
             f'attachment; filename="{download_filename(filename)}"'

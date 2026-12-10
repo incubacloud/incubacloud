@@ -59,9 +59,15 @@
 # holding a regular archive this account reads, left 0400 when it is its
 # own. ``serve`` waits up to 30 seconds for the file to answer on the
 # container's loopback, and otherwise removes the container and ends
-# with 27; then for the host's Traefik to load its router
-# (``wait_router``). What it prints never names <handoff_dir> nor the
-# address.
+# with 27; then until the host's Traefik routes to it (``wait_routed``):
+# the labels' second router answers ``/.incubacloud/dl/<generation>/ready``
+# on the proxy's ``metrics`` entry point, on the host's loopback, and
+# nginx answers it with <generation>, the first part of the address.
+# Only a request through the proxy proves its configuration holds the
+# container. When it does not within 15 tries, the container is removed
+# and ``serve`` ends with 27: a server whose proxy has no such entry
+# point on the loopback cannot serve a backup (10-dec-2026). What it
+# prints never names <handoff_dir> nor the address.
 #
 # ``unserve`` stops <container> with QUIT, when it runs, and removes
 # <handoff_dir>: nginx finishes what it is sending, the room is freed
@@ -102,8 +108,8 @@
 #       a dump that failed; the free host backup fails the instance's step
 #       on it like on any other, for now, with this script's message in
 #       the job log
-#   27  ``serve``: the file server did not start, or did not answer; no
-#       container is left
+#   27  ``serve``: the file server did not start, did not answer, or the
+#       proxy did not route to it; no container is left
 #   *   anything else failed; the job log says what
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=lib/common.sh
@@ -115,14 +121,17 @@ readonly CTR_TMP=/tmp/bkdl
 readonly EXIT_DB_STOPPED=25
 # Not enough free disk for the archive (see above).
 readonly EXIT_NO_ROOM=26
-# ``serve``: the file server did not start or did not answer (see above).
+# ``serve``: the file server did not start, did not answer or was not
+# routed to (see above).
 readonly EXIT_NOT_SERVED=27
 # The name of a file server, as the panel makes it.
 readonly SERVER_NAME_RE='^ic-dl-[0-9a-f]{16}$'
 
-# serve_conf <path>: print the file server's nginx configuration. It
-# serves the archive at <path> alone, the address the panel gives, one
-# range at a time, and answers 404 to any other path; every file nginx
+# serve_conf <path> <generation>: print the file server's nginx
+# configuration. It serves the archive at <path> alone, the address the
+# panel gives, one range at a time, answers <generation> (the first part
+# of <path>) at ``/.incubacloud/dl/<generation>/ready`` for
+# ``wait_routed``, and 404 to any other path; every file nginx
 # writes goes to its tmpfs. A second server, on the container's loopback
 # only, serves it at ``/archive.zip`` for ``serve``'s probe, whose command
 # line then carries no credential. Run as root, nginx gives its workers
@@ -172,6 +181,12 @@ CONF
             add_header Cache-Control "private, no-store" always;
             add_header X-Content-Type-Options "nosniff" always;
         }
+CONF
+    printf '        location = /.incubacloud/dl/%s/ready {\n' "$2"
+    printf '            default_type text/plain;\n'
+    printf '            return 200 "%s\\n";\n' "$2"
+    cat <<'CONF'
+        }
         location / {
             return 404;
         }
@@ -200,35 +215,27 @@ handoff_named() {
     return 1
 }
 
-# traefik_reloads: print how many configurations the host's Traefik has
-# loaded (``traefik_config_reloads_total``, on the metrics its
-# inverseproxy.yaml publishes on the host's loopback), or nothing when
-# they cannot be read.
-traefik_reloads() {
-    curl -fsS --max-time 2 "http://127.0.0.1:${IC_TRAEFIK_METRICS_PORT:-8082}/metrics" \
-        2>/dev/null | awk '$1 == "traefik_config_reloads_total" { print $2; exit }' \
-        || true
-}
-
-# wait_router <reloads>: wait until the host's Traefik has loaded a
-# configuration since it had loaded <reloads>, the file server's router
-# with it, ten seconds at most; then go on. Without <reloads> (no
-# metrics), or when none came, three seconds: the proxy gathers the
-# changes of two. A request that came before would reach the instance's
-# own Odoo, its address in that Odoo's log.
-wait_router() {
-    local now i
-    if [ -n "$1" ]; then
-        for (( i = 0; i < ${IC_ROUTER_WAIT:-10}; i++ )); do
-            now="$(traefik_reloads)"
-            if [ -n "$now" ] && [ "$now" != "$1" ]; then
-                ic_log "the proxy routes to it"
-                return 0
-            fi
-            sleep 1
-        done
-    fi
-    sleep 3
+# wait_routed <generation>: wait until the host's Traefik routes to the
+# file server: ``/.incubacloud/dl/<generation>/ready``, asked on the
+# proxy's ``metrics`` entry point on the host's loopback (the port its
+# inverseproxy.yaml publishes there), answers <generation>, which only
+# this file server says. IC_ROUTER_WAIT tries (15), of two seconds at
+# most and one apart; fail when none did. A request for the archive that
+# came before would reach the instance's own Odoo, its address in that
+# Odoo's log.
+wait_routed() {
+    local body i
+    for (( i = 0; i < ${IC_ROUTER_WAIT:-15}; i++ )); do
+        body="$(curl -fsS --max-time 2 \
+            "http://127.0.0.1:${IC_TRAEFIK_METRICS_PORT:-8082}/.incubacloud/dl/$1/ready" \
+            2>/dev/null)" || body=""
+        if [ "$body" = "$1" ]; then
+            ic_log "the proxy routes to it"
+            return 0
+        fi
+        sleep 1
+    done
+    return 1
 }
 
 # serve_op <handoff_dir> <container> <image> <path_file> <seconds> <grace>
@@ -237,7 +244,7 @@ serve_op() {
     ic_require_args 7 "$#" \
         "backup_download.sh serve <handoff_dir> <container> <image> <path_file> <seconds> <grace> <labels>"
     local handoff="$1" name="$2" image="$3" pathfile="$4" seconds="$5" grace="$6"
-    local labels="$7" zip conf out path reloads i
+    local labels="$7" zip conf out path generation i
     [[ "$name" =~ $SERVER_NAME_RE ]] || ic_die "not a file server's name: $name"
     [[ "$image" == *@sha256:* ]] || ic_die "the file server's image is not pinned by digest"
     for i in "$seconds" "$grace"; do
@@ -257,6 +264,7 @@ serve_op() {
             || [ "${BASH_REMATCH[1]}" != "${name#ic-dl-}" ]; then
         ic_die "the file's address is not one the panel makes: nothing served"
     fi
+    generation="${BASH_REMATCH[1]}"
     handoff_named "$handoff" || ic_die "not a handoff's directory: nothing served"
     if [ ! -d "$handoff" ] || [ -L "$handoff" ] || [ ! -O "$handoff" ]; then
         ic_die "the handoff's directory is not this account's: nothing served"
@@ -276,9 +284,8 @@ serve_op() {
         ic_die "this account cannot read the archive: nothing served"
     fi
     conf="$handoff/nginx.conf"
-    { rm -f -- "$conf" && serve_conf "$path" > "$conf" && chmod 0400 "$conf"; } 2>/dev/null \
-        || ic_die "could not write the file server's configuration: nothing served"
-    reloads="$(traefik_reloads)"
+    { rm -f -- "$conf" && serve_conf "$path" "$generation" > "$conf" && chmod 0400 "$conf"; } \
+        2>/dev/null || ic_die "could not write the file server's configuration: nothing served"
     if ! out="$(docker run -d --rm --init --name "$name" \
             --network "${IC_SHARED_NETWORK:-inverseproxy_shared}" \
             --user "$(id -u):$(id -g)" --read-only --tmpfs /tmp:size=16m,mode=1777 \
@@ -299,8 +306,11 @@ serve_op() {
         if docker exec "$name" wget -q --spider "http://127.0.0.1:8081/archive.zip" \
                 >/dev/null 2>&1; then
             ic_log "the file server answers"
-            wait_router "$reloads"
-            return 0
+            wait_routed "$generation" && return 0
+            docker rm -f "$name" >/dev/null 2>&1 || true
+            printf '[incubacloud] ERROR: %s\n' \
+                "the proxy did not route to the file server within ${IC_ROUTER_WAIT:-15}s: it was removed" >&2
+            exit "$EXIT_NOT_SERVED"
         fi
         sleep 1
     done
