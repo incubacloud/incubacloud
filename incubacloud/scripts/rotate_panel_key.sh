@@ -229,8 +229,12 @@ target() {
             return 1
         fi
     fi
-    if as_owner test -L "$file" || ! as_owner test -f "$file"; then
+    if as_owner test -L "$file"; then
         why="$file is a link: it was left as it is."
+    elif ! as_owner test -e "$file"; then
+        why="$file cannot be reached by its account: it was left as it is."
+    elif ! as_owner test -f "$file"; then
+        why="$file is not a regular file: it was left as it is."
     elif [ "$(as_owner stat -c %h -- "$file")" != 1 ]; then
         why="$file has other names (hard links): it was left as it is."
     fi
@@ -238,12 +242,13 @@ target() {
 }
 
 # as_owner COMMAND...: run COMMAND as the account $runas ("uid:gid"), with
-# its groups, or as this script's own user when $runas is empty.
+# its groups, or as this script's own user when $runas is empty; its input
+# is empty, never the list of homes the loops read.
 as_owner() {
     if [ -z "${runas:-}" ]; then
-        "$@"
+        "$@" < /dev/null
     else
-        (cd / && setpriv --reuid="${runas%%:*}" --regid="${runas#*:}" --init-groups -- "$@")
+        (cd / && setpriv --reuid="${runas%%:*}" --regid="${runas#*:}" --init-groups -- "$@" < /dev/null)
     fi
 }
 
@@ -261,15 +266,23 @@ identity() {
 # when OWNER is "owner", its owner, replaces FILE only when it is whole and
 # FILE and DIR are still what BEFORE (identity) says. Prints how many lines
 # changed; returns 0 when FILE was replaced or did not need to be, 3 when
-# FILE or DIR changed meanwhile, 1 when nothing was written for another
-# reason. Run as the account the file is written as.
+# FILE or DIR changed meanwhile (awk ending with 3 says so too: drop's,
+# when the file's lines of the key are not the ones copied), 1 when
+# nothing was written for another reason. Run as the account the file is
+# written as.
 # shellcheck disable=SC2317  # run through declare -f, in another shell
 rewrite_file() {
-    local dir=$1 file=$2 before=$3 owner=$4 tmp='' counts written changed
+    local dir=$1 file=$2 before=$3 owner=$4 tmp='' counts written changed status
     shift 4
     [ "$(identity "$dir" "$file")" = "$before" ] || return 3
-    if tmp=$(mktemp "$dir/authorized_keys.XXXXXX") &&
-        counts=$(awk "$@" "$file" "$file" 2>&1 > "$tmp") &&
+    tmp=$(mktemp "$dir/authorized_keys.XXXXXX") || return 1
+    counts=$(awk "$@" "$file" "$file" 2>&1 > "$tmp")
+    status=$?
+    if [ "$status" = 3 ]; then
+        rm -f "$tmp"
+        return 3
+    fi
+    if [ "$status" = 0 ] &&
         read -r written changed _ <<< "${counts##*$'\n'}" &&
         [[ $written =~ ^[0-9]+$ && $changed =~ ^[0-9]+$ ]]; then
         if [ "$changed" = 0 ]; then
@@ -507,6 +520,10 @@ put_back() {
         echo "$4 was not put back: its copy cannot be read."
         return 1
     fi
+    if [ -z "${IC_SAVED//[[:space:]]/}" ]; then
+        echo "Nothing was removed from $4, so nothing was put back."
+        return 0
+    fi
     export IC_SAVED
     # shellcheck disable=SC2016  # awk's own variables
     rewrite "" '
@@ -525,7 +542,11 @@ put_back() {
         echo "$4 could not be put back."
         return 1
     fi
-    echo "Put the removed lines back in $4."
+    if [ "$changed" = 0 ]; then
+        echo "$4 already has the removed lines."
+    else
+        echo "Put the removed lines back in $4."
+    fi
 }
 
 # generation GEN: set $gen_dir and $unit to GEN's directory and timer, or

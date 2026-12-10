@@ -530,3 +530,42 @@ STUB
     [ "$status" -eq 0 ]
     [ "$(cat "$(file root)")" = "$(printf '%s\n' "ssh-rsa $body wrong type" "$NEW incubacloud")" ]
 }
+
+@test "a file whose lines of the old key are not the ones copied is left for a new run" {
+    keys root "$OLD incubacloud" "$NEW incubacloud"
+    # The copy counts other lines of the key than the file holds when it is
+    # written again: wc, counting what drop copied from a pipe, says 2.
+    cat > "$TMP/bin/wc" <<'STUB'
+#!/usr/bin/env bash
+if [ -p /dev/stdin ]; then /usr/bin/wc "$@" > /dev/null; echo 2; else exec /usr/bin/wc "$@"; fi
+STUB
+    chmod +x "$TMP/bin/wc"
+    run bash "$SCRIPT" drop root "$NEW" "$OLD" "$GEN"
+    [ "$status" -eq 7 ]
+    [[ "$output" == *"$(file root) changed while the key was removed: it was left as it is for now."* ]]
+    [ "$(cat "$(file root)")" = "$(printf '%s\n' "$OLD incubacloud" "$NEW incubacloud")" ]
+}
+
+@test "restore of an empty copy does not say it put lines back" {
+    keys root "$OLD incubacloud" "$NEW incubacloud"
+    run bash "$SCRIPT" drop root "$NEW" "$OLD" "$GEN"
+    [ "$status" -eq 0 ]
+    : > "$TMP/state/$GEN/1"
+    run bash "$SCRIPT" restore "$GEN"
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"Put the removed lines back"* ]]
+    [[ "$output" == *"Nothing was removed from $(file root), so nothing was put back."* ]]
+    [ "$(cat "$(file root)")" = "$NEW incubacloud" ]
+}
+
+@test "as root, a file its account cannot reach is not called a link" {
+    [ "$REAL_UID" = 0 ] || skip "only root reads as another account"
+    own_account mallory "$OLD incubacloud"
+    chown 0:0 "$TMP/home/mallory"
+    chmod 700 "$TMP/home/mallory"
+    keys root "$OLD incubacloud"
+    run bash "$SCRIPT" add root "$OLD" "$NEW incubacloud"
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"$(file mallory) is a link"* ]]
+    [[ "$output" == *"$(file mallory) cannot be reached by its account: it was left as it is."* ]]
+}

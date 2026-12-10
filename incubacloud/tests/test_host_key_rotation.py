@@ -598,6 +598,29 @@ class TestSudo(RotationCase):
         self.assertEqual(state["key"], self.old)
         self.assertFalse(state["pending"] or state["discarded"])
 
+    def test_sudo_lost_before_the_removal_keeps_the_rotation_half_done(self):
+        """Fable's low: the account lost sudo between steps 2 and 5: nothing
+        is removed, and the rotation stays half done for a later run to
+        remove the old key, as the warning says."""
+        first = HostKeyRotationExecutor(self.job, self.host)
+        first._sudo = True
+        pending = first._store_pending(self.old)
+        self.sudo_bodies.add(_body(pending))
+        transport = self._transport(self.old)
+        asyncio.run(first._install(transport, self.old, pending))
+        asyncio.run(first._test(transport, self.old, pending))
+        first._switch(self.old, pending)
+        first._date_the_switch(self.old, pending)
+        self._age_the_change()
+        self.sudo_bodies = set()
+        executor = self._attempt()
+        self.assertTrue(self._state()["previous"])
+        self.assertNotIn("drop", self.script_calls)
+        asyncio.run(executor.on_success({}))
+        alert = self._alert(OLD_KEY_LEFT_ALERT)
+        self.assertIn("cannot run sudo", alert.message)
+        self.assertIn("counts as the panel's", alert.message)
+
 
 class TestAWorkerThatDies(RotationCase):
     """Every attempt goes on from what the host holds."""
@@ -870,6 +893,26 @@ class TestWhereARotationIsOffered(RotationCase):
         self.host._write_key_rotation_step({"user": "ubuntu"})
         self.assertEqual(self.host.user, "ubuntu")
 
+    def test_the_panel_s_revocation_of_a_refused_host_key_keeps_the_rotation(self):
+        """Fable's low: the server no longer presents its host key; the
+        panel's own revocation passes a rotation half done, whose job stops
+        on the changed server (``_on_target``), and does not give it up."""
+        HostKeyRotationExecutor(self.job, self.host)._store_pending(self.old)
+        trusted = self.host.known_hosts_key
+        for state in ("started", "failed"):
+            with self.subTest(state=state):
+                self.job.state = state
+                self.host._write_key_rotation_step({"known_hosts_key": trusted})
+                self.env.flush_all()
+                self.host._revoke_refused_host_key(trusted)
+                self.env.invalidate_all()
+                self.assertFalse(self.host.known_hosts_key)
+                self.assertTrue(self._state()["pending"])
+        self.assertFalse(self.env["cloud.audit.log"].sudo().search_count([
+            ("host_id", "=", self.host.id),
+            ("action", "=", "Host SSH key rotation given up"),
+        ]))
+
     def test_hardening_ahead_of_a_queued_rotation_moves_its_account_and_port(self):
         """N1: a rotation queued behind hardening, half done: hardening's
         ``on_success`` writes the operator account and the new port as it
@@ -920,6 +963,8 @@ class TestWhereARotationIsOffered(RotationCase):
             sorted([_fingerprint(self.old), _fingerprint(new)]),
         )
         self.assertEqual(set(alerts.mapped("level")), {"warning"})
+        for message in alerts.mapped("message"):
+            self.assertIn("up to 10 minutes", message)
 
     def test_the_old_key_put_back_by_hand_is_not_named_but_the_new_one_is(self):
         """Codex's 5: after step 4, the old key back by hand: the panel
@@ -1261,6 +1306,7 @@ class TestTheEndsOfAJob(RotationCase):
         alert = self._alert(OLD_KEY_LEFT_ALERT)
         self.assertEqual(alert.level, "warning")
         self.assertIn("counts as the panel's", alert.message)
+        self.assertIn("up to 10 minutes", alert.message)
         self.assertFalse(self._alert(ROTATION_FAILED_ALERT))
 
     def test_an_error_s_text_reaches_neither_the_alert_nor_the_audit(self):

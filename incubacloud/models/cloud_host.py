@@ -67,6 +67,11 @@ KEY_ROTATION_STEP = "host_key_rotation_step"
 #: JSON values, never this one, so a call cannot pass for the rotation's
 #: own step (Codex's review of 9-dec-2026).
 _KEY_ROTATION_TOKEN = object()
+#: The context key of the panel's own revocation of a host key the server
+#: no longer presents (``_revoke_refused_host_key``): a rotation half done
+#: lets it through and is not given up by it, as its job's next step stops
+#: on the changed server. Its value is :data:`_KEY_ROTATION_TOKEN` too.
+HOST_KEY_REVOCATION = "host_key_refused_revocation"
 #: The SSH login a rotation half done reads as it goes on: a change of one
 #: of these, with the rotation's job not ended, is refused; with no such
 #: job, it gives the rotation up. The server's address and host key are
@@ -1821,7 +1826,10 @@ class CloudHost(models.Model):
                     "while a rotation of its key was half done: the rotation was "
                     "given up, and its accounts may still list the key "
                     "%(key)s, which the panel no longer holds. Remove it from "
-                    "the server's authorized_keys by hand.",
+                    "the server's authorized_keys by hand. If the rotation was "
+                    "removing the old key, the server may put its lines back by "
+                    "itself up to 10 minutes after the removal began: look "
+                    "again after that.",
                     name=self.name, key=fingerprint,
                 ),
                 level="warning", host=self, key=fingerprint,
@@ -2309,7 +2317,9 @@ class CloudHost(models.Model):
                 durable = api.Environment(cr, self.env.uid, self.env.context)
                 host = durable["cloud.host"].sudo().browse(self.id)
                 if trusted_entry and host.known_hosts_key == trusted_entry:
-                    host.write({
+                    host.with_context(
+                        **{HOST_KEY_REVOCATION: _KEY_ROTATION_TOKEN},
+                    ).write({
                         "known_hosts_key": False,
                         "revoked_key_fingerprint": fingerprint,
                     })
@@ -3248,12 +3258,20 @@ class CloudHost(models.Model):
         compared under the lock, so that a step of the rotation does not
         slip in between. A value sent unchanged, as the host's form sends
         the login type and the user on every save, is no change; a key
-        cleared (``False``) is one.
+        cleared (``False``) is one. The panel's own revocation of a host key
+        the server no longer presents (``_revoke_refused_host_key``, with
+        the marker of :data:`HOST_KEY_REVOCATION`) passes too, and does not
+        give the rotation up: its job's next step stops on the changed
+        server.
 
         :param dict vals: the values being written
         :raise UserError: naming the host and the way out
         """
-        if self.env.su and self.env.context.get(KEY_ROTATION_STEP) is _KEY_ROTATION_TOKEN:
+        context = self.env.context
+        if self.env.su and (
+            context.get(KEY_ROTATION_STEP) is _KEY_ROTATION_TOKEN
+            or context.get(HOST_KEY_REVOCATION) is _KEY_ROTATION_TOKEN
+        ):
             return
         watched = [
             f for f in KEY_ROTATION_LOGIN_FIELDS + KEY_ROTATION_ACCOUNT_FIELDS
