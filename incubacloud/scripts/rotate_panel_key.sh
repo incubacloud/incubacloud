@@ -8,6 +8,7 @@
 #   rotate_panel_key.sh add ACCOUNT KEEP NEW
 #   rotate_panel_key.sh drop ACCOUNT KEEP GONE
 #   rotate_panel_key.sh put-back ACCOUNT GONE < RECORDS
+#   rotate_panel_key.sh list ACCOUNT GONE [KEEP]
 #
 # ACCOUNT is the account the panel connects as. KEEP, NEW and GONE are public
 # keys as OpenSSH writes them, "<type> <base64> [comment]", given as
@@ -31,6 +32,14 @@
 #          or nothing is changed; the files are the ones the script itself
 #          looks at, as add and drop do, a record naming another one
 #          changing nothing.
+# list     Changes nothing: prints the record drop would print of each line
+#          of GONE in the files it may change, or with KEEP of each line
+#          drop ACCOUNT KEEP GONE would remove, for the caller to keep before
+#          the removal. A line put-back would refuse (a tab or another
+#          control character in it) is printed as "@unsafe <file>", the
+#          file's path in base64, instead, and drop leaves the file it is
+#          in: nothing should be removed that could not be put back as it
+#          was.
 #
 # A line is read as sshd reads it: its options, quoted strings included,
 # then a key type sshd knows, then the key's base64; a comment, an option's
@@ -72,16 +81,17 @@
 # return (CRLF) hides no key.
 # drop reads each file as its account first, counts the lines it removes
 # there, and changes the file only while it is still what was read and
-# loses only those lines.
+# loses only those lines, each one put-back would take back.
 #
 # Exit status: 0 done; 2 a wrong argument or record, and nothing was
 # touched; 3 KEEP is not in ACCOUNT's own authorized_keys, and nothing was
 # touched; 4 not done whole for good, a new run would not do better: after
 # add, ACCOUNT's file without NEW; after drop, GONE in a file that must not
 # change or without KEEP beside it; after put-back, a line not put back, or
-# ACCOUNT's file without GONE; 7 drop stopped for now in a file (it changed
-# meanwhile), which a new run may finish. Each file says what was done with
-# it.
+# ACCOUNT's file without GONE; 5 list found a line put-back would refuse,
+# and nothing should be removed; 7 drop stopped for now in a file (it
+# changed meanwhile), which a new run may finish. Each file says what was
+# done with it.
 set -u
 
 mode=${1:-}
@@ -96,7 +106,7 @@ NONE=73
 
 # usage: say how the script is run, and end with 2.
 usage() {
-    echo "usage: $0 add ACCOUNT KEEP NEW | drop ACCOUNT KEEP GONE | put-back ACCOUNT GONE < RECORDS" >&2
+    echo "usage: $0 add ACCOUNT KEEP NEW | drop ACCOUNT KEEP GONE | put-back ACCOUNT GONE < RECORDS | list ACCOUNT GONE [KEEP]" >&2
     exit 2
 }
 
@@ -522,6 +532,28 @@ record() {
     done <<< "$2"
 }
 
+# restorable FILE LINE: whether put-back takes the record of LINE in FILE:
+# FILE an absolute path to an authorized_keys, neither of them holding a
+# control character (a CRLF's carriage return at LINE's end aside), and
+# LINE a line of GONE.
+restorable() {
+    case $1 in /*/.ssh/authorized_keys) ;; *) return 1 ;; esac
+    case $1${2%$'\r'} in *[[:cntrl:]]*) return 1 ;; esac
+    # shellcheck disable=SC2016  # awk's own variables
+    printf '%s\n' "$2" | awk -v types="$KEY_TYPES" -v k="$gone_key" "$AWK_LIB"'
+        parse($0) && kkey == k {ok = 1}
+        END {exit !ok}'
+}
+
+# all_restorable FILE LINES: whether put-back takes the record of each of
+# LINES in FILE (restorable).
+all_restorable() {
+    local line
+    while IFS= read -r line; do
+        [ -z "$line" ] || restorable "$1" "$line" || return 1
+    done <<< "$2"
+}
+
 # drop_from UID GID HOME: remove GONE's lines from HOME's authorized_keys,
 # where each has a line of KEEP with the same options, counted first in
 # what its account read, and print a record of each (record). Sets $left
@@ -579,6 +611,11 @@ drop_from() {
     removing=$(awk -v types="$KEY_TYPES" -v keep="$keep_key" -v gone="$gone_key" \
         "$AWK_LIB$DROP_AWK" "$copy" "$copy")
     rm -f "$copy"
+    if ! all_restorable "$file" "$removing"; then
+        echo "$file has a line of the key with a tab or another control character, which put-back could not write back as it is: it was left as it is."
+        left=1
+        return 0
+    fi
     expect=0
     [ -z "$removing" ] || expect=$(printf '%s\n' "$removing" | wc -l)
     rewrite "$before" -v keep="$keep_key" -v gone="$gone_key" -v out=1 \
@@ -628,12 +665,7 @@ read_records() {
             [ "$(b64 "$line")" != "${BASH_REMATCH[2]}" ]; then
             bad_record
         fi
-        case $path in /*/.ssh/authorized_keys) ;; *) bad_record ;; esac
-        case $path${line%$'\r'} in *[[:cntrl:]]*) bad_record ;; esac
-        # shellcheck disable=SC2016  # awk's own variables
-        printf '%s\n' "$line" | awk -v types="$KEY_TYPES" -v k="$gone_key" "$AWK_LIB"'
-            parse($0) && kkey == k {ok = 1}
-            END {exit !ok}' || bad_record
+        restorable "$path" "$line" || bad_record
         rec_files+=("$path")
         rec_lines+=("$line")
     done
@@ -726,6 +758,61 @@ put_back() {
     exit 0
 }
 
+# list_from UID GID HOME: print the record of each line of GONE in HOME's
+# authorized_keys drop would remove (with KEEP), or of each line of GONE
+# there, read as its account; a file drop leaves as it is (target) is not
+# looked at. A line put-back would refuse is printed as "@unsafe <file>"
+# instead, and sets $unsafe.
+list_from() {
+    local copy lines
+    target "$3" "$1" "$2" || return 0
+    holds "$file" "$gone_key"
+    case $? in
+        1) return 0 ;;
+        2) echo "$file could not be read: its lines of the key were not listed."; return 0 ;;
+    esac
+    copy=''
+    if ! copy=$(mktemp) || ! as_owner cat -- "$file" > "$copy"; then
+        [ -z "$copy" ] || rm -f "$copy"
+        echo "$file could not be read: its lines of the key were not listed."
+        return 0
+    fi
+    if [ -n "$keep" ]; then
+        lines=$(awk -v types="$KEY_TYPES" -v keep="$keep_key" -v gone="$gone_key" \
+            "$AWK_LIB$DROP_AWK" "$copy" "$copy")
+    else
+        # shellcheck disable=SC2016  # awk's own variables
+        lines=$(awk -v types="$KEY_TYPES" -v gone="$gone_key" \
+            "$AWK_LIB"'parse($0) && kkey == gone' "$copy")
+    fi
+    rm -f "$copy"
+    [ -n "$lines" ] || return 0
+    if ! all_restorable "$file" "$lines"; then
+        echo "$file has a line of the key with a tab or another control character, which put-back could not write back as it is: rewrite it without, as the key must not be removed until then."
+        printf '@unsafe %s\n' "$(b64 "$file")"
+        unsafe=1
+        return 0
+    fi
+    record "$file" "$lines"
+}
+
+# list_lines: list's run; ends the script.
+list_lines() {
+    local uid gid home
+    gone_key=$(key_id "$gone")
+    [ -z "$keep" ] || keep_key=$(key_id "$keep")
+    unsafe=0
+    if ! list=$(homes); then
+        echo "The server's accounts could not be listed: only the keys of root and $account were looked at."
+    fi
+    while IFS=: read -r uid gid home; do
+        [ -z "$home" ] || list_from "$uid" "$gid" "$home"
+    done <<< "$list"
+    not_root_note
+    [ "$unsafe" = 0 ] || exit 5
+    exit 0
+}
+
 case $mode in
     add)
         [ $# -eq 4 ] || usage
@@ -736,6 +823,9 @@ case $mode in
     put-back)
         [ $# -eq 3 ] || usage
         account=$2 gone=$3 ;;
+    list)
+        [ $# -eq 3 ] || [ $# -eq 4 ] || usage
+        account=$2 gone=$3 keep=${4:-} ;;
     *)
         usage ;;
 esac
@@ -755,6 +845,7 @@ for line in "${new:-}" "${gone:-}"; do
         exit 2
     fi
 done
+[ "$mode" != list ] || list_lines
 
 if [ "$mode" = add ]; then
     new_key=$(key_id "$new")

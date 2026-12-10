@@ -362,6 +362,15 @@ class CloudHost(models.Model):
         help="The public half of the key a rotation replaced, until it is "
              "removed from the server's accounts.",
     )
+    previous_key_records = fields.Text(
+        string="SSH Key Lines Being Removed",
+        groups="base.group_system",
+        copy=False,
+        readonly=True,
+        help="The lines of the key a rotation replaced, as the server's "
+             "authorized_keys held them before their removal: they are put "
+             "back should the new key not sign in once they are removed.",
+    )
     discarded_key_public = fields.Char(
         string="SSH Key Being Discarded",
         groups="base.group_system",
@@ -1715,6 +1724,7 @@ class CloudHost(models.Model):
         self._write_key_rotation_step({
             "key_file_pending": False,
             "previous_key_public": False,
+            "previous_key_records": False,
             "discarded_key_public": False,
             "key_file_previous": False,
             "key_switch_undated": False,
@@ -1800,6 +1810,7 @@ class CloudHost(models.Model):
         host._write_key_rotation_step({
             "key_file_pending": False,
             "previous_key_public": False,
+            "previous_key_records": False,
             "discarded_key_public": False,
             "key_file_previous": False,
             "key_switch_undated": False,

@@ -177,13 +177,28 @@ class DeleteHostExecutor(AnsibleExecutor):
         host = self._host()
         if host and not host.traefik_deployed:
             key = host._ssh_public_key()
+            body = (key or "").split()[1:2]
+            twins = host._key_rotation_twins(body[0]) if body else host.browse()
+            if twins:
+                # _keys_to_remove left it out: another server signs in with it.
+                access = (
+                    "/etc/sudoers.d/incubacloud-system. The panel's key "
+                    f"({self._fingerprint(key)}) was kept on purpose: "
+                    + ", ".join(f"'{twin.name}'" for twin in twins)
+                    + " still signs in to the same machine with it, so leave it."
+                )
+            else:
+                access = (
+                    "the panel's key"
+                    + (f" ({self._fingerprint(key)})" if key else "")
+                    + " from the authorized_keys of root and of the user the "
+                    "panel connected as, and /etc/sudoers.d/incubacloud-system."
+                )
             self._sys(
                 f"⚠ Host '{host.name}' had no proxy deployed: its record is "
                 "archived all the same. What the panel left on the server may "
-                "still be there: as root on it, remove the panel's key"
-                + (f" ({self._fingerprint(key)})" if key else "")
-                + " from the authorized_keys of root and of the user the "
-                "panel connected as, and /etc/sudoers.d/incubacloud-system."
+                "still be there: as root on it, remove "
+                + access
                 + self._rotation_keys_note(host)
             )
             host._forget_key_rotation()
