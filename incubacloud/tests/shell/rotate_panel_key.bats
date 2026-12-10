@@ -509,13 +509,37 @@ STUB
     keys ubuntu "$OLD incubacloud" "$NEW incubacloud"
     run bash "$SCRIPT" drop root "$NEW" "$OLD" "$GEN"
     [ "$status" -eq 0 ]
-    echo "$OTHER planted" >> "$TMP/state/$GEN/1"
-    printf '2\t%s\t0\t%s\n' "$REAL_UID" "$TMP/elsewhere/.ssh/authorized_keys" >> "$TMP/state/$GEN/index"
+    echo "$OTHER planted" > "$TMP/state/$GEN/1"
+    printf '2\t%s\t0\t%s\t1\n' "$REAL_UID" "$TMP/elsewhere/.ssh/authorized_keys" >> "$TMP/state/$GEN/index"
     run bash "$SCRIPT" restore "$GEN"
     [ "$status" -eq 4 ]
     [[ "$output" == *"holds a line other than the old key's: it was not put back."* ]]
     [[ "$output" == *"does not name a copy and an account's file: it was not put back."* ]]
     ! grep -q planted "$(file root)" "$(file ubuntu)"
+}
+
+@test "a copy not put back ends restore with 4 even when a later one is" {
+    keys root "$OLD incubacloud" "$NEW incubacloud"
+    keys ubuntu "$OLD incubacloud" "$NEW incubacloud"
+    run bash "$SCRIPT" drop root "$NEW" "$OLD" "$GEN"
+    [ "$status" -eq 0 ]
+    echo "$OTHER planted" > "$TMP/state/$GEN/1"
+    run bash "$SCRIPT" restore "$GEN"
+    [ "$status" -eq 4 ]
+    [[ "$output" == *"holds a line other than the old key's: it was not put back."* ]]
+    [ "$(cat "$(file ubuntu)")" = "$(printf '%s\n' "$NEW incubacloud" "$OLD incubacloud")" ]
+    [ "$(cat "$(file root)")" = "$NEW incubacloud" ]
+}
+
+@test "a generation's directory another account can write to is not taken for nothing to put back" {
+    keys root "$OLD incubacloud" "$NEW incubacloud"
+    run bash "$SCRIPT" drop root "$NEW" "$OLD" "$GEN"
+    [ "$status" -eq 0 ]
+    chmod 777 "$TMP/state/$GEN"
+    run bash "$SCRIPT" restore "$GEN"
+    [ "$status" -eq 4 ]
+    [[ "$output" == *"is not a directory of root's alone: nothing was put back."* ]]
+    [ "$(cat "$(file root)")" = "$NEW incubacloud" ]
 }
 
 @test "the base64 of a key under another type is not that key" {
@@ -545,15 +569,15 @@ STUB
     [ "$(cat "$(file root)")" = "$(printf '%s\n' "$OLD incubacloud" "$NEW incubacloud")" ]
 }
 
-@test "restore of an empty copy does not say it put lines back" {
+@test "restore of a copy emptied since drop puts nothing back and ends with 4" {
     keys root "$OLD incubacloud" "$NEW incubacloud"
     run bash "$SCRIPT" drop root "$NEW" "$OLD" "$GEN"
     [ "$status" -eq 0 ]
     : > "$TMP/state/$GEN/1"
     run bash "$SCRIPT" restore "$GEN"
-    [ "$status" -eq 0 ]
+    [ "$status" -eq 4 ]
     [[ "$output" != *"Put the removed lines back"* ]]
-    [[ "$output" == *"Nothing was removed from $(file root), so nothing was put back."* ]]
+    [[ "$output" == *"The copy for $(file root) does not hold the lines drop copied: it was not put back."* ]]
     [ "$(cat "$(file root)")" = "$NEW incubacloud" ]
 }
 
