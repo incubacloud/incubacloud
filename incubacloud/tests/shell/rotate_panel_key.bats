@@ -613,3 +613,110 @@ STUB
     [ "$(cat "$(file root)")" = "$(printf '%s\n' "$OLD incubacloud" "$NEW incubacloud")" ]
     [ "$status" -eq 3 ]
 }
+
+# rec FILE LINE: a record of LINE removed from FILE, as drop prints one.
+rec() {
+    printf '@line %s %s\n' "$(printf '%s' "$1" | base64 -w0)" "$(printf '%s' "$2" | base64 -w0)"
+}
+
+# without ACCOUNT KEY: take every line of KEY out of ACCOUNT's
+# authorized_keys in place (same file, owner and mode), as a fault of the
+# removal would.
+without() {
+    local f
+    f=$(file "$1")
+    grep -vF "${2#ssh-ed25519 }" "$f" > "$TMP/without" || true
+    cat "$TMP/without" > "$f"
+}
+
+@test "drop records each line it removes, and put-back restores them without the new key" {
+    keys root "$OWNER owner" "from=\"10.0.0.1\",command=\"/bin/run \\\"x\\\"\",restrict $OLD old comment" \
+        "from=\"10.0.0.1\",command=\"/bin/run \\\"x\\\"\",restrict $NEW incubacloud"
+    printf '%s\r\n' "$OLD incubacloud" "$NEW incubacloud" > "$(file incubacloud)"
+    chmod 640 "$(file root)"
+    chmod 600 "$(file incubacloud)"
+    keys ubuntu "$OWNER owner"
+    root_before=$(cat "$(file root)")
+    incubacloud_before=$(cat "$(file incubacloud)")
+    run bash "$SCRIPT" drop incubacloud "$NEW" "$OLD"
+    [ "$status" -eq 0 ]
+    records=$(grep '^@line ' <<< "$output")
+    [ "$(wc -l <<< "$records")" -eq 2 ]
+    [[ "$records" == *"$(rec "$(file root)" "from=\"10.0.0.1\",command=\"/bin/run \\\"x\\\"\",restrict $OLD old comment")"* ]]
+    [[ "$records" == *"$(rec "$(file incubacloud)" "$OLD incubacloud"$'\r')"* ]]
+    # The fault: the new key went too, so add has nothing to anchor on.
+    without root "$NEW"
+    without incubacloud "$NEW"
+    run bash "$SCRIPT" add incubacloud "$NEW incubacloud" "$OLD incubacloud"
+    [ "$status" -eq 3 ]
+    run bash "$SCRIPT" put-back incubacloud "$OLD" <<< "$records"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$(file root)")" = "$(printf '%s\n' "$root_before" | grep -vF "${NEW#ssh-ed25519 }")" ]
+    [ "$(cat "$(file incubacloud)")" = "$(printf '%s\n' "$incubacloud_before" | grep -vF "${NEW#ssh-ed25519 }")" ]
+    [ "$(cat "$(file ubuntu)")" = "$OWNER owner" ]
+    [ "$(stat -c %a "$(file root)")" = 640 ]
+    [ "$(stat -c %a "$(file incubacloud)")" = 600 ]
+    [[ "$output" == *"Put the key back in $(file root)."* ]]
+    [[ "$output" == *"Put the key back in $(file incubacloud)."* ]]
+    [ -z "$(find "$TMP/home" -name 'authorized_keys.*')" ]
+    # A second run adds nothing.
+    run bash "$SCRIPT" put-back incubacloud "$OLD" <<< "$records"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"$(file root) already has the key."* ]]
+    [ "$(grep -c "${OLD#ssh-ed25519 }" "$(file root)")" -eq 1 ]
+}
+
+@test "as root, put-back restores an account's own file as that account, its owner and mode kept" {
+    as_root
+    own_account mallory "$OWNER owner" "restrict $OLD incubacloud" "restrict $NEW incubacloud"
+    keys root "$OLD incubacloud" "$NEW incubacloud"
+    chmod 604 "$(file mallory)"
+    run bash "$SCRIPT" drop root "$NEW" "$OLD"
+    [ "$status" -eq 0 ]
+    records=$(grep '^@line ' <<< "$output")
+    without mallory "$NEW"
+    without root "$NEW"
+    run bash "$SCRIPT" put-back root "$OLD" <<< "$records"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$(file mallory)")" = "$(printf '%s\n' "$OWNER owner" "restrict $OLD incubacloud")" ]
+    [ "$(stat -c %u:%a "$(file mallory)")" = "$OWN_UID:604" ]
+    [ "$(cat "$(file root)")" = "$OLD incubacloud" ]
+}
+
+@test "put-back refuses what is not a record of a line of the key, and changes nothing" {
+    keys root "$NEW incubacloud"
+    keys incubacloud "$NEW incubacloud"
+    f=$(file incubacloud)
+    for input in \
+        "@line notbase64! $(printf '%s' "$OLD" | base64 -w0)" \
+        "$(rec "$f" "$OTHER incubacloud")" \
+        "$(rec "$f" "# $OLD incubacloud")" \
+        "$(rec "$f" "command=\"/bin/sh\" ${OLD#ssh-ed25519 } incubacloud")" \
+        "$(rec "$f" "$OLD incubacloud"$'\n'"$OTHER x")" \
+        "$(rec "$f" "$OLD incubacloud"$'\t\r')" \
+        "$(rec "$TMP/elsewhere" "$OLD incubacloud")" \
+        "$(rec "home/incubacloud/.ssh/authorized_keys" "$OLD incubacloud")" \
+        "$(rec "$f" "$OLD incubacloud") extra"; do
+        run bash "$SCRIPT" put-back incubacloud "$OLD" <<< "$input"
+        [ "$status" -eq 2 ]
+        [[ "$output" == *"nothing was changed"* ]]
+    done
+    run bash "$SCRIPT" put-back incubacloud "$OLD" <<< "$(rec "$f" "$OLD incubacloud")
+$(rec "$f" "$OTHER other")"
+    [ "$status" -eq 2 ]
+    [ "$(cat "$(file root)")" = "$NEW incubacloud" ]
+    [ "$(cat "$f")" = "$NEW incubacloud" ]
+    [ ! -e "$TMP/elsewhere" ]
+}
+
+@test "put-back changes no file the script does not look at, and says so" {
+    keys incubacloud "$NEW incubacloud"
+    mkdir -p "$TMP/elsewhere/.ssh"
+    printf '%s\n' "$NEW incubacloud" > "$TMP/elsewhere/.ssh/authorized_keys"
+    run bash "$SCRIPT" put-back incubacloud "$OLD" <<< "$(rec "$TMP/elsewhere/.ssh/authorized_keys" "$OLD incubacloud")
+$(rec "$(file incubacloud)" "$OLD incubacloud")"
+    [ "$status" -eq 4 ]
+    [[ "$output" == *"$TMP/elsewhere/.ssh/authorized_keys was not looked at: the key was not put back in it."* ]]
+    [ "$(cat "$TMP/elsewhere/.ssh/authorized_keys")" = "$NEW incubacloud" ]
+    [ "$(cat "$(file incubacloud)")" = "$(printf '%s\n' "$NEW incubacloud" "$OLD incubacloud")" ]
+}

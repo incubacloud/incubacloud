@@ -7,6 +7,7 @@
 #
 #   rotate_panel_key.sh add ACCOUNT KEEP NEW
 #   rotate_panel_key.sh drop ACCOUNT KEEP GONE
+#   rotate_panel_key.sh put-back ACCOUNT GONE < RECORDS
 #
 # ACCOUNT is the account the panel connects as. KEEP, NEW and GONE are public
 # keys as OpenSSH writes them, "<type> <base64> [comment]", given as
@@ -15,11 +16,21 @@
 # add      Beside each line of KEEP, a line of NEW with the same options
 #          (from=, command=, restrict...) and NEW's comment, unless the file
 #          already has NEW with those options: a second run adds nothing.
-#          Run with KEEP the new key and NEW the old one, it puts back the
-#          old key drop removed, from the session that removed it.
 # drop     Removes the lines of GONE from each file where every one of them
 #          has a line of KEEP with the same options: an account where KEEP
-#          is missing keeps GONE, its only way in, and that is said.
+#          is missing keeps GONE, its only way in, and that is said. For
+#          each line it removed it prints a record, "@line <file> <line>",
+#          the file's path and the whole line, as it was, each in base64.
+# put-back Puts back the lines drop removed, from drop's records on its
+#          input, from the session that removed them: each line as it was
+#          (its options, its comment, a CRLF's carriage return), at the end
+#          of the file it was in, unless that file already has GONE with
+#          the same options. It needs no line of KEEP: a fault that took
+#          KEEP off too does not stop it. Every record must be one drop
+#          prints, its file an authorized_keys and its line a line of GONE,
+#          or nothing is changed; the files are the ones the script itself
+#          looks at, as add and drop do, a record naming another one
+#          changing nothing.
 #
 # A line is read as sshd reads it: its options, quoted strings included,
 # then a key type sshd knows, then the key's base64; a comment, an option's
@@ -30,6 +41,7 @@
 # add and drop first check that ACCOUNT's own authorized_keys holds KEEP:
 # without it the server lets the panel in some other way (another
 # AuthorizedKeysFile, an AuthorizedKeysCommand), and nothing is touched.
+# put-back checks last that ACCOUNT's own authorized_keys holds GONE.
 #
 # As root, every account's ~/.ssh/authorized_keys: root's, ACCOUNT's, then
 # every other home, each once. As another user, ACCOUNT's alone, and that is
@@ -62,12 +74,14 @@
 # there, and changes the file only while it is still what was read and
 # loses only those lines.
 #
-# Exit status: 0 done; 2 a wrong argument; 3 KEEP is not in ACCOUNT's own
-# authorized_keys, and nothing was touched; 4 not done whole for good, a
-# new run would not do better: after add, ACCOUNT's file without NEW;
-# after drop, GONE in a file that must not change or without KEEP beside
-# it; 7 drop stopped for now in a file (it changed meanwhile), which a new
-# run may finish. Each file says what was done with it.
+# Exit status: 0 done; 2 a wrong argument or record, and nothing was
+# touched; 3 KEEP is not in ACCOUNT's own authorized_keys, and nothing was
+# touched; 4 not done whole for good, a new run would not do better: after
+# add, ACCOUNT's file without NEW; after drop, GONE in a file that must not
+# change or without KEEP beside it; after put-back, a line not put back, or
+# ACCOUNT's file without GONE; 7 drop stopped for now in a file (it changed
+# meanwhile), which a new run may finish. Each file says what was done with
+# it.
 set -u
 
 mode=${1:-}
@@ -82,7 +96,7 @@ NONE=73
 
 # usage: say how the script is run, and end with 2.
 usage() {
-    echo "usage: $0 add ACCOUNT KEEP NEW | drop ACCOUNT KEEP GONE" >&2
+    echo "usage: $0 add ACCOUNT KEEP NEW | drop ACCOUNT KEEP GONE | put-back ACCOUNT GONE < RECORDS" >&2
     exit 2
 }
 
@@ -494,12 +508,26 @@ DROP_AWK='
         }
     }'
 
+# b64 TEXT: TEXT in base64, on one line, without a newline of its own.
+b64() {
+    printf '%s' "$1" | base64 -w0
+}
+
+# record FILE LINES: drop's record of each of LINES removed from FILE, read
+# back by put-back.
+record() {
+    local line
+    while IFS= read -r line; do
+        printf '@line %s %s\n' "$(b64 "$1")" "$(b64 "$line")"
+    done <<< "$2"
+}
+
 # drop_from UID GID HOME: remove GONE's lines from HOME's authorized_keys,
 # where each has a line of KEEP with the same options, counted first in
-# what its account read. Sets $left for what a new run would leave too,
-# $again for what it may finish.
+# what its account read, and print a record of each (record). Sets $left
+# for what a new run would leave too, $again for what it may finish.
 drop_from() {
-    local status before again_id copy expect
+    local status before again_id copy expect removing
     target "$3" "$1" "$2"
     status=$?
     if [ "$status" = 2 ]; then
@@ -548,9 +576,11 @@ drop_from() {
         again=1
         return 0
     fi
-    expect=$(awk -v types="$KEY_TYPES" -v keep="$keep_key" -v gone="$gone_key" \
-        "$AWK_LIB$DROP_AWK" "$copy" "$copy" | wc -l)
+    removing=$(awk -v types="$KEY_TYPES" -v keep="$keep_key" -v gone="$gone_key" \
+        "$AWK_LIB$DROP_AWK" "$copy" "$copy")
     rm -f "$copy"
+    expect=0
+    [ -z "$removing" ] || expect=$(printf '%s\n' "$removing" | wc -l)
     rewrite "$before" -v keep="$keep_key" -v gone="$gone_key" -v out=1 \
         -v expect="$expect" "$AWK_LIB$DROP_AWK"
     case $? in
@@ -569,7 +599,131 @@ drop_from() {
         left=1
     else
         echo "Removed the key from $file."
+        record "$file" "$removing"
     fi
+}
+
+# bad_record: say that put-back's input is not drop's records of GONE, and
+# end with 2, nothing changed.
+bad_record() {
+    echo "A line given is not a record of a line of the key drop removed: nothing was changed."
+    exit 2
+}
+
+# read_records: read put-back's records from its input into $rec_files and
+# $rec_lines, the file and the line of each, or end with 2 (bad_record) at
+# the first that is not a record drop prints: "@line", then the base64 of
+# an absolute path to an authorized_keys and of a line of GONE (a CRLF's
+# carriage return the one control character it may hold), each the whole
+# text it decodes to.
+read_records() {
+    local input path line re='^@line ([A-Za-z0-9+/]+=*) ([A-Za-z0-9+/]+=*)$'
+    rec_files=() rec_lines=()
+    while IFS= read -r input || [ -n "$input" ]; do
+        [ -n "$input" ] || continue
+        [[ $input =~ $re ]] || bad_record
+        if ! path=$(printf '%s' "${BASH_REMATCH[1]}" | base64 -d 2>/dev/null) ||
+            [ "$(b64 "$path")" != "${BASH_REMATCH[1]}" ] ||
+            ! line=$(printf '%s' "${BASH_REMATCH[2]}" | base64 -d 2>/dev/null) ||
+            [ "$(b64 "$line")" != "${BASH_REMATCH[2]}" ]; then
+            bad_record
+        fi
+        case $path in /*/.ssh/authorized_keys) ;; *) bad_record ;; esac
+        case $path${line%$'\r'} in *[[:cntrl:]]*) bad_record ;; esac
+        # shellcheck disable=SC2016  # awk's own variables
+        printf '%s\n' "$line" | awk -v types="$KEY_TYPES" -v k="$gone_key" "$AWK_LIB"'
+            parse($0) && kkey == k {ok = 1}
+            END {exit !ok}' || bad_record
+        rec_files+=("$path")
+        rec_lines+=("$line")
+    done
+}
+
+# put_back_to UID GID HOME: put back at the end of HOME's authorized_keys
+# the lines the records name it with, each unless the file already has
+# GONE with the same options, and mark those records used ($used). Sets
+# $left when they could not be put back.
+put_back_to() {
+    local path=${3%/}/.ssh/authorized_keys want='' i status
+    for i in "${!rec_files[@]}"; do
+        [ "${rec_files[$i]}" = "$path" ] || continue
+        want+=${rec_lines[$i]}$'\n'
+        used[i]=1
+    done
+    [ -n "$want" ] || return 0
+    target "$3" "$1" "$2"
+    status=$?
+    if [ "$status" = 2 ]; then
+        echo "$path is not there any more: the key was not put back in it."
+        left=1
+        return 0
+    fi
+    if [ "$status" = 1 ]; then
+        echo "$why The key was not put back in it."
+        left=1
+        return 0
+    fi
+    # The lines reach awk through its environment, which, unlike -v, reads
+    # no backslash as an escape.
+    export PUT_BACK=$want
+    # shellcheck disable=SC2016  # awk's own variables
+    rewrite "" -v gone="$gone_key" "$AWK_LIB"'
+        pass == 1 { if (parse($0) && kkey == gone) have[kopts] = 1; next }
+        { print; out++ }
+        END {
+            n = split(ENVIRON["PUT_BACK"], lines, "\n")
+            for (i = 1; i <= n; i++) {
+                if (!parse(lines[i]) || kkey != gone || (kopts in have)) continue
+                print lines[i]
+                out++
+                added++
+                have[kopts] = 1
+            }
+            print out + 0, added + 0 > "/dev/stderr"
+        }'
+    status=$?
+    unset PUT_BACK
+    if [ "$status" != 0 ]; then
+        echo "The key could not be put back in $file."
+        left=1
+    elif [ "$changed" = 0 ]; then
+        echo "$file already has the key."
+    else
+        echo "Put the key back in $file."
+    fi
+}
+
+# put_back: put-back's run, from its records on the input; ends the script.
+put_back() {
+    local i uid gid home own_status=1
+    gone_key=$(key_id "$gone")
+    read_records
+    used=() left=0
+    if ! list=$(homes); then
+        echo "The server's accounts could not be listed: only the keys of root and $account were looked at."
+        left=1
+    fi
+    while IFS=: read -r uid gid home; do
+        [ -z "$home" ] || put_back_to "$uid" "$gid" "$home"
+    done <<< "$list"
+    not_root_note
+    for i in "${!rec_files[@]}"; do
+        if [ -z "${used[$i]:-}" ]; then
+            echo "${rec_files[$i]} was not looked at: the key was not put back in it."
+            left=1
+        fi
+    done
+    IFS=: read -r uid gid home < <(getent passwd "$account" | awk -F: '{print $3 ":" $4 ":" $6; exit}')
+    if [ -n "${home:-}" ] && target "$home" "$uid" "$gid"; then
+        holds "$file" "$gone_key"
+        own_status=$?
+    fi
+    if [ "$own_status" != 0 ]; then
+        echo "The authorized_keys of $account does not have the key."
+        exit 4
+    fi
+    [ "$left" = 0 ] || exit 4
+    exit 0
 }
 
 case $mode in
@@ -579,16 +733,20 @@ case $mode in
     drop)
         [ $# -eq 4 ] || usage
         account=$2 keep=$3 gone=$4 ;;
+    put-back)
+        [ $# -eq 3 ] || usage
+        account=$2 gone=$3 ;;
     *)
         usage ;;
 esac
 
-for line in "$keep" "${new:-}" "${gone:-}"; do
+for line in "${keep:-}" "${new:-}" "${gone:-}"; do
     [ -z "$line" ] || read_key "$line" || {
         echo "A key given does not read as a public key: nothing was changed."
         exit 2
     }
 done
+[ "$mode" != put-back ] || put_back
 keep_body=$(key_part "$keep" 2)
 keep_key=$(key_id "$keep")
 for line in "${new:-}" "${gone:-}"; do
