@@ -6,43 +6,20 @@
 # not root.
 #
 #   rotate_panel_key.sh add ACCOUNT KEEP NEW
-#   rotate_panel_key.sh drop ACCOUNT KEEP GONE [GENERATION]
-#   rotate_panel_key.sh disarm GENERATION
-#   rotate_panel_key.sh restore GENERATION
-#   rotate_panel_key.sh fire GENERATION
+#   rotate_panel_key.sh drop ACCOUNT KEEP GONE
 #
 # ACCOUNT is the account the panel connects as. KEEP, NEW and GONE are public
 # keys as OpenSSH writes them, "<type> <base64> [comment]", given as
-# arguments: sudo clears the environment. GENERATION names one removal of
-# an old key: 16 to 64 lower-case hexadecimal digits.
+# arguments: sudo clears the environment.
 #
 # add      Beside each line of KEEP, a line of NEW with the same options
 #          (from=, command=, restrict...) and NEW's comment, unless the file
 #          already has NEW with those options: a second run adds nothing.
-#          Ends with 5, nothing changed, where drop could not set the server
-#          to put the old key back (below): the rotation must not start.
+#          Run with KEEP the new key and NEW the old one, it puts back the
+#          old key drop removed, from the session that removed it.
 # drop     Removes the lines of GONE from each file where every one of them
 #          has a line of KEEP with the same options: an account where KEEP
-#          is missing keeps GONE, its only way in, and that is said. With
-#          GENERATION, first: the directory GENERATION under $IC_STATE_DIR
-#          (/var/lib/incubacloud/panel-key), root's alone, with a copy of
-#          this script; then a systemd timer that runs ``fire GENERATION``
-#          ARM_SECONDS later; then, for each file, the lines it removes,
-#          added to that directory before the file changes. Without root
-#          or systemd, nothing is removed (5). A later drop of the same
-#          GENERATION keeps the lines an earlier one copied, and sets the
-#          timer again.
-# disarm   Once the new key signed in on a connection of its own: the timer
-#          will no longer put anything back, and the copies go. Ends with 6
-#          when it had already done it.
-# restore  Puts back the lines drop removed, in files that no longer have
-#          them; the rest of each file, changed since or not, stays. The
-#          timer then has nothing more to do.
-# fire     The timer's: restore, unless disarm or restore came first.
-#
-# Every copy is checked before it is put back: its file is one the index
-# names for an account of the server, it holds as many lines as drop copied
-# to it, and each of its lines holds GONE.
+#          is missing keeps GONE, its only way in, and that is said.
 #
 # A line is read as sshd reads it: its options, quoted strings included,
 # then a key type sshd knows, then the key's base64; a comment, an option's
@@ -81,20 +58,16 @@
 # timeout or shell that failed before the account's reader answered,
 # which never reads as a file without the key. A line's last carriage
 # return (CRLF) hides no key.
-# The lines drop removes are copied by this script's own user before the
-# file changes, from what the account read, and the file changes only
-# while it is still what was copied and loses only the lines copied.
+# drop reads each file as its account first, counts the lines it removes
+# there, and changes the file only while it is still what was read and
+# loses only those lines.
 #
 # Exit status: 0 done; 2 a wrong argument; 3 KEEP is not in ACCOUNT's own
 # authorized_keys, and nothing was touched; 4 not done whole for good, a
 # new run would not do better: after add, ACCOUNT's file without NEW;
 # after drop, GONE in a file that must not change or without KEEP beside
-# it; after restore, a file not put back, or a generation's directory that
-# is not root's alone; 5 the server cannot be set to put
-# the old key back, and nothing was touched; 6 disarm found the lines put
-# back already; 7 drop stopped for now in a file (it changed meanwhile, or
-# its copy could not be written), which a new run may finish. Each file
-# says what was done with it.
+# it; 7 drop stopped for now in a file (it changed meanwhile), which a new
+# run may finish. Each file says what was done with it.
 set -u
 
 mode=${1:-}
@@ -102,14 +75,6 @@ mode=${1:-}
 # The key types sshd reads in authorized_keys, certificates included.
 KEY_TYPES='^(ssh-ed25519|ssh-rsa|ssh-dss|rsa-sha2-256|rsa-sha2-512|ecdsa-sha2-nistp256|ecdsa-sha2-nistp384|ecdsa-sha2-nistp521|sk-ssh-ed25519|sk-ecdsa-sha2-nistp256|webauthn-sk-ecdsa-sha2-nistp256|ssh-xmss)(-cert-v01)?(@openssh[.]com)?$'
 
-# Where each removal keeps its copies, root's alone.
-STATE_DIR=${IC_STATE_DIR:-/var/lib/incubacloud/panel-key}
-# Seconds from drop until the timer puts the lines back unless disarmed:
-# the panel tries the new key (four connections at most, about four
-# minutes) and puts the lines back itself well before.
-ARM_SECONDS=600
-# The systemd units of the timers: this prefix, then the generation.
-UNIT_PREFIX=incubacloud-panel-key-
 # What an account's reader (holds) exits with when the file lacks the key:
 # a code of its own, so that a setpriv, timeout or shell that fails before
 # the reader answers (1, 124, 125...) is never taken for that.
@@ -117,7 +82,7 @@ NONE=73
 
 # usage: say how the script is run, and end with 2.
 usage() {
-    echo "usage: $0 add ACCOUNT KEEP NEW | drop ACCOUNT KEEP GONE [GENERATION] | disarm GENERATION | restore GENERATION | fire GENERATION" >&2
+    echo "usage: $0 add ACCOUNT KEEP NEW | drop ACCOUNT KEEP GONE" >&2
     exit 2
 }
 
@@ -373,7 +338,7 @@ identity() {
 # FILE and DIR are still what BEFORE (identity) says. Prints how many lines
 # changed; returns 0 when FILE was replaced or did not need to be, 3 when
 # FILE or DIR changed meanwhile (awk ending with 3 says so too: drop's,
-# when the file's lines of the key are not the ones copied), 1 when
+# when the file's lines of the key are not the ones counted), 1 when
 # nothing was written for another reason. Run as the account the file is
 # written as.
 # shellcheck disable=SC2317  # run through declare -f, in another shell
@@ -530,11 +495,11 @@ DROP_AWK='
     }'
 
 # drop_from UID GID HOME: remove GONE's lines from HOME's authorized_keys,
-# where each has a line of KEEP with the same options, copied first to the
-# generation's directory by this script's user. Sets $left for what a new
-# run would leave too, $again for what it may finish.
+# where each has a line of KEEP with the same options, counted first in
+# what its account read. Sets $left for what a new run would leave too,
+# $again for what it may finish.
 drop_from() {
-    local status saved before again_id copy expect lines
+    local status before again_id copy expect
     target "$3" "$1" "$2"
     status=$?
     if [ "$status" = 2 ]; then
@@ -570,8 +535,9 @@ drop_from() {
             left=1
             return 0 ;;
     esac
-    # What the file holds now, read as its account: the copy is made from
-    # it, and the file is changed only while it still is that.
+    # What the file holds now, read as its account: the lines to remove
+    # are counted in it, and the file is changed only while it still is
+    # that.
     copy=''
     if ! before=$(as_owner bash -c "$(declare -f identity); identity \"\$@\"" identity "$dir" "$file") ||
         ! copy=$(mktemp) || ! as_owner cat -- "$file" > "$copy" ||
@@ -581,20 +547,6 @@ drop_from() {
         echo "$file changed while it was read: it was left as it is for now."
         again=1
         return 0
-    fi
-    saved=/dev/null
-    if [ -n "$gen_dir" ]; then
-        copies=$((copies + 1))
-        saved=$gen_dir/$copies
-        if ! awk -v types="$KEY_TYPES" -v keep="$keep_key" -v gone="$gone_key" \
-                "$AWK_LIB$DROP_AWK" "$copy" "$copy" > "$saved" ||
-            ! lines=$(wc -l < "$saved") ||
-            ! printf '%s\t%s\t%s\t%s\t%s\n' "$copies" "$1" "$2" "$file" "$lines" >> "$gen_dir/index"; then
-            rm -f "$copy"
-            echo "$file could not be copied before the change: it was left as it is for now."
-            again=1
-            return 0
-        fi
     fi
     expect=$(awk -v types="$KEY_TYPES" -v keep="$keep_key" -v gone="$gone_key" \
         "$AWK_LIB$DROP_AWK" "$copy" "$copy" | wc -l)
@@ -620,207 +572,15 @@ drop_from() {
     fi
 }
 
-# account_file UID GID FILE: whether FILE is the authorized_keys of an
-# account of the server with UID and GID.
-account_file() {
-    local home
-    while IFS=: read -r home; do
-        [ "${home%/}/.ssh/authorized_keys" = "$3" ] && return 0
-    done < <(getent passwd | awk -F: -v u="$1" -v g="$2" '$3 == u && $4 == g && $6 != "" {print $6}')
-    return 1
-}
-
-# put_back N UID GID FILE LINES: add back to FILE the lines of the copy N
-# it lacks, once the index entry and the copy check out: the copy holds
-# the LINES lines drop copied, each of the old key.
-put_back() {
-    local home status
-    if ! [[ $1 =~ ^[0-9]+$ && $2 =~ ^[0-9]+$ && $3 =~ ^[0-9]+$ && $5 =~ ^[0-9]+$ ]] ||
-        [ ! -f "$gen_dir/$1" ] || [ -L "$gen_dir/$1" ] || ! account_file "$2" "$3" "$4"; then
-        echo "An entry of the copies' index does not name a copy and an account's file: it was not put back."
-        return 1
-    fi
-    if [ "$(wc -l < "$gen_dir/$1")" != "$5" ]; then
-        echo "The copy for $4 does not hold the lines drop copied: it was not put back."
-        return 1
-    fi
-    # shellcheck disable=SC2016  # awk's own variables
-    if ! awk -v types="$KEY_TYPES" -v gone="$gone_key" "$AWK_LIB"'
-            pass == 1 && NF && !(parse($0) && kkey == gone) { bad = 1 }
-            END { exit bad }' "$gen_dir/$1"; then
-        echo "The copy for $4 holds a line other than the old key's: it was not put back."
-        return 1
-    fi
-    home=$(dirname -- "$(dirname -- "$4")")
-    if ! target "$home" "$2" "$3" || [ "$file" != "$4" ]; then
-        echo "$4 was not put back."
-        return 1
-    fi
-    if ! IC_SAVED=$(cat -- "$gen_dir/$1"); then
-        echo "$4 was not put back: its copy cannot be read."
-        return 1
-    fi
-    if [ -z "${IC_SAVED//[[:space:]]/}" ]; then
-        echo "Nothing was removed from $4, so nothing was put back."
-        return 0
-    fi
-    export IC_SAVED
-    # shellcheck disable=SC2016  # awk's own variables
-    rewrite "" '
-        BEGIN { n = split(ENVIRON["IC_SAVED"], want, "\n") }
-        FNR == 1 { pass++ }
-        pass == 1 { next }
-        { print; out++; have[$0] = 1 }
-        END {
-            for (i = 1; i <= n; i++)
-                if (want[i] != "" && !(want[i] in have)) { print want[i]; out++; back++; have[want[i]] = 1 }
-            print out + 0, back + 0 > "/dev/stderr"
-        }'
-    status=$?
-    unset IC_SAVED
-    if [ "$status" != 0 ]; then
-        echo "$4 could not be put back."
-        return 1
-    fi
-    if [ "$changed" = 0 ]; then
-        echo "$4 already has the removed lines."
-    else
-        echo "Put the removed lines back in $4."
-    fi
-}
-
-# generation GEN: set $gen_dir and $unit to GEN's directory and timer, or
-# end with 2 when GEN is not one.
-generation() {
-    if ! [[ $1 =~ ^[0-9a-f]{16,64}$ ]]; then
-        echo "$1 is not a generation: nothing was changed."
-        exit 2
-    fi
-    gen=$1 gen_dir=$STATE_DIR/$1 unit=$UNIT_PREFIX$1
-}
-
-# own_dir DIR MODE: whether DIR is a real directory of this script's user
-# with MODE, or, without MODE, one no other account can write to.
-own_dir() {
-    local perms
-    [ -d "$1" ] && [ ! -L "$1" ] && [ "$(stat -c %u -- "$1")" = "$EUID" ] || return 1
-    perms=$(stat -c %a -- "$1") || return 1
-    if [ -n "${2:-}" ]; then
-        [ "$perms" = "$2" ]
-    else
-        (( (8#$perms & 8#022) == 0 ))
-    fi
-}
-
-# can_arm: whether this run can set a systemd timer of root's.
-can_arm() {
-    [ "$(id -u)" = 0 ] && command -v systemd-run >/dev/null &&
-        systemctl show-environment >/dev/null 2>&1
-}
-
-# arm: make the generation's directory, copy this script and GONE there,
-# and set the timer that runs ``fire`` ARM_SECONDS from now. Ends with 5,
-# nothing changed, when it cannot.
-arm() {
-    local parent
-    if ! can_arm; then
-        echo "The server cannot be set to put the old key back by itself (it takes root and systemd): nothing was changed."
-        exit 5
-    fi
-    parent=${STATE_DIR%/*}
-    if ! { [ -e "$parent" ] || mkdir -p -- "$parent"; } || ! own_dir "$parent" ||
-        ! { [ -e "$STATE_DIR" ] || mkdir -m 700 -- "$STATE_DIR"; } || ! own_dir "$STATE_DIR" 700 ||
-        ! { [ -e "$gen_dir" ] || mkdir -m 700 -- "$gen_dir"; } || ! own_dir "$gen_dir" 700 ||
-        ! cat -- "$0" > "$gen_dir/rotate_panel_key.sh" ||
-        ! printf '%s\n' "$gone" > "$gen_dir/gone"; then
-        echo "$gen_dir could not be made root's alone to keep the lines removed: nothing was changed."
-        exit 5
-    fi
-    systemctl stop "$unit.timer" >/dev/null 2>&1
-    rm -f -- "$gen_dir/fired" "$gen_dir/disarmed"
-    if ! : > "$gen_dir/armed" ||
-        ! systemd-run --quiet --collect --unit="$unit" --on-active="${ARM_SECONDS}s" \
-            --timer-property=AccuracySec=1s --setenv=IC_STATE_DIR="$STATE_DIR" \
-            --description="Put back the panel's old SSH key unless its new one signed in" \
-            /bin/bash "$gen_dir/rotate_panel_key.sh" fire "$gen" >/dev/null; then
-        rm -f -- "$gen_dir/armed"
-        echo "The timer that puts the old key back could not be set: nothing was changed."
-        exit 5
-    fi
-    echo "The server puts the old key's lines back by itself in $ARM_SECONDS s unless the new key signs in."
-}
-
-# restore_all: put back every copy of the generation. Ends the script: 0,
-# or 4 when a file was not put back.
-restore_all() {
-    local status=0 n uid gid path lines
-    if [ ! -e "$gen_dir" ] && [ ! -L "$gen_dir" ]; then
-        echo "Nothing to put back."
-        exit 0
-    fi
-    if ! own_dir "$gen_dir" 700; then
-        echo "$gen_dir is not a directory of root's alone: nothing was put back."
-        exit 4
-    fi
-    if [ ! -f "$gen_dir/index" ]; then
-        echo "Nothing to put back."
-        exit 0
-    fi
-    gone=$(cat -- "$gen_dir/gone" 2>/dev/null)
-    if ! read_key "$gone"; then
-        echo "The copies do not say which key they are of: nothing was put back."
-        exit 4
-    fi
-    gone_key=$(key_id "$gone")
-    while IFS=$'\t' read -r n uid gid path lines; do
-        put_back "$n" "$uid" "$gid" "$path" "$lines" || status=4
-    done < "$gen_dir/index"
-    exit "$status"
-}
-
 case $mode in
     add)
         [ $# -eq 4 ] || usage
         account=$2 keep=$3 new=$4 ;;
     drop)
-        [ $# -eq 4 ] || [ $# -eq 5 ] || usage
-        account=$2 keep=$3 gone=$4 gen_dir=''
-        [ -z "${5:-}" ] || generation "$5" ;;
-    disarm|restore|fire)
-        [ $# -eq 2 ] || usage
-        generation "$2" ;;
+        [ $# -eq 4 ] || usage
+        account=$2 keep=$3 gone=$4 ;;
     *)
         usage ;;
-esac
-
-case $mode in
-    disarm)
-        if [ ! -d "$gen_dir" ]; then
-            echo "Nothing was set to put the old key back."
-            exit 0
-        fi
-        if [ -e "$gen_dir/fired" ] && [ ! -e "$gen_dir/armed" ]; then
-            echo "The server had already put the old key's lines back."
-            exit 6
-        fi
-        if [ -e "$gen_dir/armed" ] && ! mv -T -- "$gen_dir/armed" "$gen_dir/disarmed" 2>/dev/null; then
-            echo "The server had already put the old key's lines back."
-            exit 6
-        fi
-        systemctl stop "$unit.timer" >/dev/null 2>&1
-        rm -rf -- "$gen_dir"
-        echo "The server no longer puts the old key back by itself."
-        exit 0 ;;
-    restore)
-        # The timer has nothing more to do.
-        [ ! -e "$gen_dir/armed" ] || mv -T -- "$gen_dir/armed" "$gen_dir/fired" 2>/dev/null
-        systemctl stop "$unit.timer" >/dev/null 2>&1
-        restore_all ;;
-    fire)
-        # Only while armed: disarm or restore came first otherwise.
-        mv -T -- "$gen_dir/armed" "$gen_dir/fired" 2>/dev/null || exit 0
-        echo "The panel's new SSH key did not sign in in time: putting the old key's lines back."
-        restore_all ;;
 esac
 
 for line in "$keep" "${new:-}" "${gone:-}"; do
@@ -839,10 +599,6 @@ for line in "${new:-}" "${gone:-}"; do
 done
 
 if [ "$mode" = add ]; then
-    if ! can_arm; then
-        echo "The server cannot be set to put the old key back by itself if the new one failed (it takes root and systemd): nothing was changed."
-        exit 5
-    fi
     new_key=$(key_id "$new")
     new_tail="$(key_part "$new" 1) $(key_part "$new" 2)"
     comment=$(key_part "$new" 3)
@@ -865,13 +621,6 @@ fi
 
 gone_key=$(key_id "$gone")
 own_file
-copies=0
-if [ -n "$gen_dir" ]; then
-    arm
-    if [ -f "$gen_dir/index" ]; then
-        copies=$(awk -F'\t' '$1 ~ /^[0-9]+$/ && $1 > n {n = $1} END {print n + 0}' "$gen_dir/index")
-    fi
-fi
 left=0 again=0
 if ! list=$(homes); then
     echo "The server's accounts could not be listed: only the keys of root and $account were looked at."
