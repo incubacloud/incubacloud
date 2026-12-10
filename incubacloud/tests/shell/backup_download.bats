@@ -615,8 +615,9 @@ room_stubs() {
 # arguments. RUN_FAIL makes ``run`` fail quoting its arguments on two
 # lines, as Docker's errors quote a mount and end with a hint; EXEC_FAIL
 # keeps the file from answering; KILL_FAIL has ``kill`` find no
-# container. ``curl`` answers Traefik's metrics, one more reload at each
-# call from RELOADS, or fails with METRICS_FAIL; ``sleep`` returns at
+# container. ``curl`` answers the proxy's way to the file server: it
+# fails the number of times ROUTE_MISSES holds, then prints what
+# ROUTE_BODY holds (the generation's first part); ``sleep`` returns at
 # once, recorded.
 serve_fixture() {
     HANDOFF="$TMP/.incubacloud-handoff-0123456789abcdef"
@@ -649,16 +650,19 @@ STUB
     cat > "$TMP/bin/curl" <<'STUB'
 #!/usr/bin/env bash
 echo "curl $*" >> "$CALLS"
-[ ! -e "$METRICS_FAIL" ] || exit 7
-n="$(cat "$RELOADS")"
-echo $((n + 1)) > "$RELOADS"
-printf '# TYPE traefik_config_reloads_total counter\ntraefik_config_reloads_total %s\n' "$n"
+n="$(cat "$ROUTE_MISSES")"
+if [ "$n" -gt 0 ]; then
+    echo $((n - 1)) > "$ROUTE_MISSES"
+    exit 22
+fi
+cat "$ROUTE_BODY"
 STUB
     printf '#!/usr/bin/env bash\necho "sleep $*" >> "$CALLS"\n' > "$TMP/bin/sleep"
     chmod +x "$TMP/bin/docker" "$TMP/bin/sleep" "$TMP/bin/curl"
     export RUN_FAIL="$TMP/run_fail" EXEC_FAIL="$TMP/exec_fail" KILL_FAIL="$TMP/kill_fail"
-    export METRICS_FAIL="$TMP/metrics_fail" RELOADS="$TMP/reloads"
-    echo 41 > "$RELOADS"
+    export ROUTE_MISSES="$TMP/route_misses" ROUTE_BODY="$TMP/route_body"
+    echo 0 > "$ROUTE_MISSES"
+    printf '0123456789abcdef\n' > "$ROUTE_BODY"
 }
 
 # serve: run ``serve`` on the fixture, for two hours and six of grace.
@@ -687,6 +691,8 @@ serve() {
     grep -qF 'listen 127.0.0.1:8081;' "$HANDOFF/nginx.conf"
     grep -q 'location / {' "$HANDOFF/nginx.conf"
     grep -q 'max_ranges 1;' "$HANDOFF/nginx.conf"
+    grep -qF 'location = /.incubacloud/dl/0123456789abcdef/ready {' "$HANDOFF/nginx.conf"
+    grep -qF 'return 200 "0123456789abcdef\n";' "$HANDOFF/nginx.conf"
     [[ "$output" == *"the file server answers"* ]]
     [[ "$output" != *"$HANDOFF"* ]]
     [[ "$output" != *"$CRED"* ]]
@@ -697,6 +703,8 @@ serve() {
     serve
     [ "$status" -eq 0 ]
     [[ "$(cat "$CALLS")" != *"$CRED"* ]]
+    grep -q '^curl ' "$CALLS"
+    [ "$(grep '^curl ' "$CALLS" | grep -c "$CRED")" -eq 0 ]
     [ "$(grep -c "$CRED" "$HANDOFF/nginx.conf")" -eq 1 ]
 }
 
@@ -723,37 +731,37 @@ serve() {
     [[ "$(cat "$CALLS")" != *"docker run"* ]]
 }
 
-@test "serve waits for the proxy to load the router, by its metrics" {
+@test "serve waits until the proxy routes to the file server" {
     serve_fixture
+    echo 2 > "$ROUTE_MISSES"
     serve
     [ "$status" -eq 0 ]
     [[ "$output" == *"the proxy routes to it"* ]]
-    [[ "$(cat "$CALLS")" == *"curl -fsS --max-time 2 http://127.0.0.1:8082/metrics"* ]]
-    [[ "$(cat "$CALLS")" != *"sleep 3"* ]]
-    # The count before ``docker run`` is the one it waits to move from.
-    run grep -n -m1 'docker run' "$CALLS"
-    run_line="${output%%:*}"
-    run grep -n -m1 'curl' "$CALLS"
-    [ "${output%%:*}" -lt "$run_line" ]
+    [ "$(grep -cF 'curl -fsS --max-time 2 http://127.0.0.1:8082/.incubacloud/dl/0123456789abcdef/ready' "$CALLS")" -eq 3 ]
+    [ "$(grep -c '^sleep 1$' "$CALLS")" -eq 2 ]
+    [[ "$(cat "$CALLS")" != *"docker rm"* ]]
 }
 
-@test "serve without the proxy's metrics waits three seconds" {
+@test "serve whose proxy never routes to it removes the container and ends with 27" {
     serve_fixture
-    : > "$METRICS_FAIL"
-    serve
-    [ "$status" -eq 0 ]
-    [[ "$(cat "$CALLS")" == *"sleep 3"* ]]
+    echo 100 > "$ROUTE_MISSES"
+    IC_ROUTER_WAIT=4 serve
+    [ "$status" -eq 27 ]
+    [ "$(grep -c '^curl ' "$CALLS")" -eq 4 ]
+    [[ "$(cat "$CALLS")" == *"docker rm -f $NAME"* ]]
+    [[ "$output" == *"the proxy did not route to the file server within 4s: it was removed"* ]]
     [[ "$output" != *"the proxy routes to it"* ]]
-}
-
-@test "serve whose proxy loads nothing waits ten seconds and three more" {
-    serve_fixture
-    printf '#!/usr/bin/env bash\necho "curl $*" >> "$CALLS"\necho "traefik_config_reloads_total 41"\n' \
-        > "$TMP/bin/curl"
-    serve
-    [ "$status" -eq 0 ]
-    [ "$(grep -c '^sleep 1$' "$CALLS")" -eq 10 ]
-    [[ "$(cat "$CALLS")" == *"sleep 3"* ]]
+    [[ "$output" != *"$CRED"* ]]
+    [[ "$output" != *"$HANDOFF"* ]]
+    # A configuration the proxy reloaded for someone else's change, or
+    # anything else that answers there, is not this file server.
+    : > "$CALLS"
+    echo 0 > "$ROUTE_MISSES"
+    printf 'fedcba9876543210\n' > "$ROUTE_BODY"
+    IC_ROUTER_WAIT=4 serve
+    [ "$status" -eq 27 ]
+    [ "$(grep -c '^curl ' "$CALLS")" -eq 4 ]
+    [[ "$(cat "$CALLS")" == *"docker rm -f $NAME"* ]]
 }
 
 @test "serve refuses a link, a link for an archive, another directory or a floating image" {

@@ -345,6 +345,11 @@ each with its own review and QA.
   (`discard_handoff` with the generation). On the server the credential
   is only in the file server's nginx configuration, in the handoff's
   directory (0700): its router answers the generation's prefix, and
+  `serve` returns only once a request through the proxy reached it (a
+  second router, `GET /.incubacloud/dl/<generation>/ready` on the
+  `metrics` entry point the host publishes on its loopback, which nginx
+  answers with the generation; 15 tries, then the container is removed
+  and the way refused), and
   neither `docker inspect`, Traefik's API or dashboard, `ps` nor the
   container's `/proc/<pid>/mountinfo`, which any local account reads,
   shows it. Traefik's access log keeps the address, as it keeps the

@@ -48,10 +48,15 @@ copy first, then failed saying only "'Create backup' exited with status 1".
   from a file the panel uploads owner-only: no command line, mount, label
   nor router rule holds it, so `ps`, `/proc/<pid>/mountinfo` and `docker
   inspect` do not show it, and the probe that waits for the file asks
-  the container's loopback for `/archive.zip`. `serve` then waits for the
-  server's Traefik to load the router, by its count of reloads on the
-  loopback metrics port, or 3 s when that cannot be read, so the first
-  request does not reach the instance's own Odoo. Its router
+  the container's loopback for `/archive.zip`. `serve` then waits until
+  the server's Traefik routes to it, so the first request does not reach
+  the instance's own Odoo: a second router, `ic-dl-<generation>-ready`,
+  answers `GET /.incubacloud/dl/<generation>/ready` on the proxy's
+  `metrics` entry point, which the host publishes on its loopback
+  (`127.0.0.1:8082`), and nginx answers it with the generation. Only a
+  request through the proxy proves its configuration holds the
+  container; 15 tries without it remove the container and refuse the
+  way, as a server whose proxy has no such entry point there does. Its router
   (priority 1500: a staging asleep serves its backup without waking)
   answers the generation's prefix, `GET` and `HEAD` only, with the
   domain's certificate, and adds

@@ -1725,6 +1725,19 @@ class TestTheServedLabels(_ServerCase):
             'attachment; filename="a_b_c_d.zip"',
         )
         self.assertEqual(labels["incubacloud.download"], "7")
+        # The way ``serve`` sees that the proxy routes to it: one exact
+        # path on the loopback's metrics entry point, without TLS.
+        ready = f"{router}-ready"
+        self.assertEqual(
+            labels[f"{ready}.rule"],
+            "Path(`/.incubacloud/dl/" + "ab" * 8 + "/ready`) && Method(`GET`)",
+        )
+        self.assertEqual(labels[f"{ready}.entrypoints"], "metrics")
+        self.assertEqual(labels[f"{ready}.service"], name)
+        self.assertFalse([
+            key for key in labels
+            if key.startswith((f"{ready}.tls", f"{ready}.middlewares"))
+        ])
         self.assertFalse(any("buffering" in v or "compress" in v for v in labels.values()))
         self.assertFalse(any("\n" in k or "\n" in v for k, v in labels.items()))
 
