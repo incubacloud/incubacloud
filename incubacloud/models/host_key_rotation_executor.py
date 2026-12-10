@@ -261,8 +261,9 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
     #: Whether an earlier attempt of this job finished the rotation.
     _done_before = False
     #: The server this attempt connected to (address, port, user, host
-    #: key), as the database said when it began: every change of the
-    #: server and of the rotation's state is checked against it.
+    #: key), as the job's transaction read it to open the session: every
+    #: change of the server and of the rotation's state is checked
+    #: against it.
     _target = None
     #: The fingerprint of the key this rotation replaces: its warning's.
     _old_fingerprint = None
@@ -505,12 +506,21 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
 
         :param transport: the job's connection, signed in with
             ``key_file`` as this attempt read it
+        :raises JobRefused: when the database names another server than
+            the one the session signed in to, nothing touched
         :raises KeyRotationFailed: when a step failed
         :raises JobParked: once the new key is in use, while the old one
             waits for the jobs that read it
         """
         state = self._read_state()
-        self._target = state["target"]
+        # The server the session signed in to: the job's transaction, as
+        # the session and _connect_with read it.
+        self._target = self._target_of(self._host().sudo())
+        if state["target"] != self._target:
+            raise JobRefused(
+                "The server's address, port, user or host key changed while "
+                "this job started: nothing was done. Run Rotate SSH Key again."
+            )
         if state["previous"]:
             await self._remove_old_key(transport, state)
             return

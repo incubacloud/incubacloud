@@ -1408,6 +1408,48 @@ class TestTheEndsOfAJob(RotationCase):
         self.assertIsNone(status)
         self.assertEqual(self.script_calls, [])
 
+    def _attempt_on_a_moved_server(self):
+        """Run an attempt whose session signed in on port 22 while the
+        database, by then, names port 2222.
+
+        The job's transaction keeps the port it read to open the session;
+        the database is changed under it, as another transaction would.
+
+        :return: what the attempt raised
+        :rtype: JobRefused
+        """
+        self.env.invalidate_all()
+        executor = HostKeyRotationExecutor(self.job, self.host)
+        executor.pre_run_checks()
+        self.assertEqual(executor._target_of(self.host.sudo())[1], 22)
+        self.env.cr.execute(
+            "UPDATE cloud_host SET port = 2222 WHERE id = %s", (self.host.id,),
+        )
+        return self._raises(JobRefused, lambda: asyncio.run(
+            executor.before_execute(self._transport(self.old)),
+        ))
+
+    def test_a_server_moved_before_the_rotation_began_is_not_touched(self):
+        """Fable's 3: the session signed in to another server than the
+        database names: no key is made and the script never runs."""
+        caught = self._attempt_on_a_moved_server()
+        self.assertNotIsInstance(caught, KeyRotationFailed)
+        self.assertEqual(self.script_calls, [])
+        state = self._state()
+        self.assertFalse(state["pending"])
+        self.assertEqual(state["key"], self.old)
+
+    def test_a_server_moved_with_an_old_key_to_remove_keeps_it(self):
+        """Fable's 3: with the old key still to remove, nothing is removed
+        and the rotation's state stays as it was."""
+        self._switched()
+        before = self._state()
+        calls = list(self.script_calls)
+        self._attempt_on_a_moved_server()
+        self.assertEqual(self.script_calls, calls)
+        self.assertEqual(self._state(), before)
+        self.assertEqual(self._everywhere(self.old), ["incubacloud", "root", "ubuntu"])
+
     def test_a_switch_the_worker_did_not_date_is_dated_by_the_next_attempt(self):
         """Codex's 10: step 4 committed and the worker died before dating
         it: the next attempt dates it and waits from then."""
