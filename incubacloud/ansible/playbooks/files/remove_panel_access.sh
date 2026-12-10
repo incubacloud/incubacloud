@@ -59,7 +59,9 @@
 #
 # Before that, a timer a rotation of the panel's key left set
 # (scripts/rotate_panel_key.sh, which puts an old key back unless disarmed)
-# is stopped, and its copies go.
+# is stopped, and its copies go: each generation whose old key (its gone
+# file) is one of the keys above, and no other, as another server of the
+# panel may sign in to the same machine with a rotation of its own.
 #
 # Root's account, other accounts and their keys, sshd's configuration and
 # the homes are never touched. Every step says what it did. The script
@@ -362,13 +364,26 @@ strip_key() {
     fi
 }
 
-if [ -d "$rotation_state" ] && [ ! -L "$rotation_state" ]; then
-    systemctl stop "$rotation_units*.timer" >/dev/null 2>&1
-    if rm -rf -- "$rotation_state"; then
-        echo "Removed what a rotation of the panel's key left on the server."
-    else
-        echo "What a rotation of the panel's key left in $rotation_state could not be removed."
-    fi
+if [ -n "$body" ] && [ -d "$rotation_state" ] && [ ! -L "$rotation_state" ]; then
+    rotations=0
+    for gen_dir in "$rotation_state"/*/; do
+        gen_dir=${gen_dir%/}
+        gen=${gen_dir##*/}
+        # A generation's real directory whose old key is one of the keys.
+        if ! [[ $gen =~ ^[0-9a-f]{16,64}$ ]] || [ ! -d "$gen_dir" ] || [ -L "$gen_dir" ] ||
+            [ ! -f "$gen_dir/gone" ] || [ -L "$gen_dir/gone" ] || ! holds_key "$gen_dir/gone"; then
+            continue
+        fi
+        systemctl stop "$rotation_units$gen.timer" "$rotation_units$gen.service" >/dev/null 2>&1
+        if rm -rf -- "$gen_dir"; then
+            rotations=$((rotations + 1))
+        else
+            echo "What a rotation of the panel's key left in $gen_dir could not be removed."
+        fi
+    done
+    (( rotations == 0 )) || echo "Removed what a rotation of the panel's key left on the server."
+    # Gone once no other generation is left in it.
+    rmdir -- "$rotation_state" 2>/dev/null
 fi
 
 unchecked=0

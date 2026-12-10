@@ -417,6 +417,7 @@ STUB
 
 @test "a rotation's timer is stopped and its copies go before the keys" {
     mkdir -p "$TMP/state/0123456789abcdef"
+    echo "$PANEL incubacloud" > "$TMP/state/0123456789abcdef/gone"
     cat > "$TMP/bin/systemctl" <<'STUB'
 #!/usr/bin/env bash
 echo "systemctl $*" >> "$TMP/calls"
@@ -425,10 +426,32 @@ STUB
     keys root "$PANEL incubacloud"
     IC_STATE_DIR="$TMP/state" IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
     [ "$status" -eq 0 ]
-    grep -q "^systemctl stop incubacloud-panel-key-\*.timer$" "$TMP/calls"
+    grep -q "^systemctl stop incubacloud-panel-key-0123456789abcdef.timer incubacloud-panel-key-0123456789abcdef.service$" "$TMP/calls"
     [ ! -e "$TMP/state" ]
     [[ "$output" == *"Removed what a rotation of the panel's key left on the server."* ]]
     [ ! -s "$TMP/home/root/.ssh/authorized_keys" ]
+}
+
+@test "a rotation of another key on the same machine keeps its copies and its timer" {
+    # Another server of the panel signs in to this machine with a key of
+    # its own, and its rotation is half way.
+    mine=0123456789abcdef
+    theirs=fedcba9876543210
+    mkdir -p "$TMP/state/$mine" "$TMP/state/$theirs"
+    echo "$PANEL incubacloud" > "$TMP/state/$mine/gone"
+    echo "$OWNER other" > "$TMP/state/$theirs/gone"
+    cat > "$TMP/bin/systemctl" <<'STUB'
+#!/usr/bin/env bash
+echo "systemctl $*" >> "$TMP/calls"
+STUB
+    chmod +x "$TMP/bin/systemctl"
+    keys root "$PANEL incubacloud"
+    IC_STATE_DIR="$TMP/state" IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    grep -q "^systemctl stop incubacloud-panel-key-$mine.timer incubacloud-panel-key-$mine.service$" "$TMP/calls"
+    [ "$(grep -c -e "$theirs" -e '\*' "$TMP/calls")" -eq 0 ]
+    [ ! -e "$TMP/state/$mine" ]
+    [ "$(cat "$TMP/state/$theirs/gone")" = "$OWNER other" ]
 }
 
 @test "a file of CRLF lines loses the panel's key and keeps the others" {
