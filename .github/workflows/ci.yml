@@ -440,6 +440,15 @@ jobs:
       - name: Run bats
         run: bats incubacloud/tests/shell incubacloud_pitr/tests/shell
 
+      # The runner's user is not root, so the cases of the panel's key
+      # removal that only root can run (an account's file written as that
+      # account through setpriv, a link the account swaps in) are skipped
+      # above: they run here.
+      - name: Run the panel key scripts' bats as root
+        run: >-
+          sudo bats incubacloud/tests/shell/remove_panel_access.bats
+          incubacloud/tests/shell/rotate_panel_key.bats
+
   firewall:
     name: Firewall ruleset (nft -c, every supported OS)
     runs-on: ubuntu-24.04
