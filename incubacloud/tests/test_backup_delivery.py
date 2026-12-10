@@ -42,6 +42,7 @@ from ..models.backup_delivery import (
     backup_file_path,
     download_container,
     download_labels,
+    download_path,
     download_token,
     resolve_delivery,
     room_refusal,
@@ -872,6 +873,9 @@ class _JobFileCase(CloudSecurityBase):
             "user": "ubuntu", "wildcard_domain": "delivery-check.example.com",
         })
         instance = self._create_instance(project, host_id=host.id)
+        self.domain = self.env["cloud.instance.domain"].create({
+            "instance_id": instance.id, "hostname": "shop.example.com",
+        })
         self.job = self._job(host, instance, "backup_download")
         self.binary = self.env["ir.attachment"].create({
             "name": "delivery-backup.zip", "raw": b"PK",
@@ -881,6 +885,7 @@ class _JobFileCase(CloudSecurityBase):
         self.served = self.env["ir.attachment"].create({
             "name": "delivery-backup-served.zip", "type": "url",
             "url": backup_file_path(self.job.id, self.generation),
+            "description": "shop.example.com",
             "res_model": "cloud.job", "res_id": self.job.id,
         })
 
@@ -952,6 +957,29 @@ class TestTheOneCheck(_JobFileCase):
     def test_a_binary_file_has_no_generation(self):
         self.served.unlink()
         self.binary.sudo().url = backup_file_path(self.job.id, self.generation)
+        self.assertEqual(self._as(self.dev, generation=self.generation), 404)
+
+    def test_an_address_that_is_not_a_delivery_is_404(self):
+        """An attachment of type ``url`` that is not the route of one of
+        the job's deliveries, or whose domain the instance no longer has,
+        is refused by its id too (10-dec-2026)."""
+        for url in (
+            "https://elsewhere.example.com/backup.zip",
+            backup_file_path(self.job.id + 1, self.generation),
+        ):
+            with self.subTest(url=url):
+                other = self.env["ir.attachment"].sudo().create({
+                    "name": "other.zip", "type": "url", "url": url,
+                    "description": "shop.example.com",
+                    "res_model": "cloud.job", "res_id": self.job.id,
+                })
+                self.assertEqual(self._as(self.dev, attachment_id=other.id), 404)
+        self.assertEqual(self._as(self.dev, attachment_id=self.served.id), self.served)
+        self.served.sudo().description = "elsewhere.example.com"
+        self.assertEqual(self._as(self.dev, attachment_id=self.served.id), 404)
+        self.assertEqual(self._as(self.dev, generation=self.generation), 404)
+        self.served.sudo().description = "shop.example.com"
+        self.domain.unlink()
         self.assertEqual(self._as(self.dev, generation=self.generation), 404)
 
     def test_the_superuser_or_no_file_named_is_404(self):
@@ -1301,14 +1329,19 @@ class TestTheServerServesIt(_ServerCase):
         self.assertIn(f"{executor._tmp_archive()} {directory}", handover)
         (serve,) = self._op("serve")
         token = download_token(self.env, executor.job.id, generation)
+        address = f"{_JOB_DIR}/download-{generation[:16]}.path"
         self.assertIn(
             f"serve {directory} {download_container(generation)} "
-            f"{DOWNLOAD_SERVER_IMAGE} /srv/.incubacloud/dl/{token} 7200 21600 ",
+            f"{DOWNLOAD_SERVER_IMAGE} {address} 7320 21600 ",
             serve,
         )
         self.assertLess(self.ran.index(handover), self.ran.index(serve))
-        (labels,) = self.private.values()
-        self.assertIn(f"PathPrefix(`/.incubacloud/dl/{token}/`)", labels)
+        self.assertEqual(
+            self.private[address],
+            f"/.incubacloud/dl/{generation[:16]}/{token}/archive.zip\n",
+        )
+        labels = self.private[f"{_JOB_DIR}/download-{generation[:16]}.labels"]
+        self.assertIn(f"PathPrefix(`/.incubacloud/dl/{generation[:16]}/`)", labels)
         self.assertEqual(self._op("unserve"), [])
         self.assertFalse(any(c.startswith("rm -f") for c in self.ran))
         self.assertEqual(self._parts(executor.job), [])
@@ -1440,7 +1473,7 @@ class TestTheServerServesIt(_ServerCase):
         attachment, generation = self._served(executor.job)
         self.assertEqual(attachment.description, "shop.example.com")
         labels = download_labels(
-            executor.job.id, generation, "shop.example.com", True, "b.zip", "t",
+            executor.job.id, generation, "shop.example.com", True, "b.zip",
         )
         self.assertNotIn(
             f"traefik.http.routers.{download_container(generation)}.tls.certresolver",
@@ -1448,14 +1481,38 @@ class TestTheServerServesIt(_ServerCase):
         )
 
 
-    def test_the_labels_go_up_owner_only(self):
-        """They hold the credential: the job's directory keeps them 0600."""
+    def test_the_address_and_the_labels_go_up_owner_only(self):
+        """The address holds the credential: the job's directory keeps it
+        0600, and the labels with it."""
         executor = self._executor()
         asyncio.run(executor._download_zip(self._transport(b"PK")))
         _attachment, generation = self._served(executor.job)
         self.assertEqual(self.uploaded, {})
-        (labels,) = self.private.values()
-        self.assertIn(download_token(self.env, executor.job.id, generation), labels)
+        self.assertEqual(
+            sorted(self.private),
+            [
+                f"{_JOB_DIR}/download-{generation[:16]}.labels",
+                f"{_JOB_DIR}/download-{generation[:16]}.path",
+            ],
+        )
+
+    def test_the_credential_is_in_no_command_nor_label(self):
+        """``ps`` shows the commands, ``docker inspect`` the labels: only
+        the file of the address holds the credential (10-dec-2026)."""
+        executor = self._executor()
+        asyncio.run(executor._download_zip(self._transport(b"PK")))
+        _attachment, generation = self._served(executor.job)
+        token = download_token(self.env, executor.job.id, generation)
+        self.assertFalse([c for c in self.ran if token in c])
+        holding = [path for path, text in self.private.items() if token in text]
+        self.assertEqual(holding, [f"{_JOB_DIR}/download-{generation[:16]}.path"])
+
+    def test_nginx_serves_two_minutes_past_the_two_hours(self):
+        """The route says 410 before nginx takes no new request."""
+        executor = self._executor()
+        asyncio.run(executor._download_zip(self._transport(b"PK")))
+        (serve,) = self._op("serve")
+        self.assertIn(f" {int(DOWNLOAD_TTL.total_seconds()) + 120} 21600 ", serve)
 
     def test_a_handover_or_a_server_that_fails_says_why(self):
         """The script's last line reaches the job log, the handoff's
@@ -1502,6 +1559,41 @@ class TestTheServerServesIt(_ServerCase):
         asyncio.run(executor._download_zip(self._transport(b"PK")))
         self.assertEqual(self.timeouts["serve"], 120)
 
+    def test_a_file_server_that_takes_too_long_refuses_the_way(self):
+        """Past its two minutes, the way is refused like a file server
+        that does not start: it is stopped and the archive put back, and
+        Automatic leaves the backup to the panel."""
+        self.dies = set()
+        executor = self._executor()
+        transport = self._transport(b"PK\x03\x04")
+        answer = transport.run.side_effect
+
+        async def slow_serve(command, *args, **kwargs):
+            """``serve`` outlasts its timeout; the rest answers as always."""
+            if "backup_download.sh serve " in command:
+                self.ran.append(command)
+                raise asyncio.TimeoutError()
+            return await answer(command, *args, **kwargs)
+
+        transport.run.side_effect = slow_serve
+        with self.assertRaisesRegex(
+            RuntimeError,
+            r"the instance's server cannot serve it \(the file server did not "
+            r"start\)",
+        ):
+            asyncio.run(executor._download_zip(transport))
+        (unserve,) = self._op("unserve")
+        self.assertTrue(unserve.endswith(f" {executor._tmp_archive()}"))
+        self.assertFalse(self._attachments(executor.job))
+        os.environ["ODOO_STAGE"] = "production"
+        self.settings.backup_download_delivery = "auto"
+        executor = self._executor()
+        transport = self._transport(b"PK\x03\x04")
+        answer = transport.run.side_effect
+        transport.run.side_effect = slow_serve
+        asyncio.run(executor._download_zip(transport))
+        self.assertEqual(self._attachments(executor.job).raw, b"PK\x03\x04")
+
     def test_a_worker_that_died_while_serving_leaves_the_next_attempt_a_way(self):
         """The generation is in the checkpoint before the handover; the
         attempt that resumes the closing hooks stops that file server and
@@ -1547,6 +1639,39 @@ class TestTheServerServesIt(_ServerCase):
         self.assertEqual(len(attachment), 1)
         self.assertNotEqual(handoff_dir(self.env, first.job.id, generation), directory)
 
+    def test_a_worker_that_died_once_it_was_served_leaves_it_served(self):
+        """The attachment was committed before the worker died: the
+        attempt that resumes the closing hooks adopts that delivery, with
+        its size, and stops nothing."""
+        first = self._executor()
+        first._checkpoint = True
+        first._checkpoint_data = {
+            "plan": [], "results": {}, "job_dir": _JOB_DIR, "private_uploads": [],
+            "carried": first._carried_state(),
+        }
+        row = self.env["cloud.job.checkpoint"].sudo().create({
+            "job_id": first.job.id, "host_id": self.host.id,
+            "next_index": 0, "data": json.dumps(first._checkpoint_data),
+        })
+        asyncio.run(first._download_zip(self._transport(b"PK", size=3 * GIB)))
+        attachment, _generation = self._served(first.job)
+        self.ran.clear()
+        row.invalidate_recordset()
+        second = self._executor(job=first.job)
+        second._adopt_checkpoint(row)
+        asyncio.run(second._download_zip(self._transport(b"PK", size=5)))
+        self.assertEqual(self._op("unserve"), [])
+        self.assertEqual(self._op("handover"), [])
+        self.assertEqual(self._op("serve"), [])
+        self.assertFalse(any(c.startswith("stat -c %s ") for c in self.ran))
+        self.assertEqual(self._served(second.job)[0], attachment)
+        asyncio.run(second.on_success({}))
+        self.assertEqual(
+            self.lines[-1],
+            "✓ Backup ready for download (3.0 GiB, expires in 2 hours). The "
+            "instance's server sends it straight to your browser.",
+        )
+
     def test_on_odoo_sh_a_server_that_cannot_serve_leaves_the_panel_room(self):
         """Automatic on Odoo.sh: without a domain with a certificate the
         panel keeps the backup, so a long attempt leaves it to a fresh one."""
@@ -1568,15 +1693,16 @@ class TestTheServedLabels(_ServerCase):
         generation = "ab" * 16
         name = download_container(generation)
         labels = download_labels(
-            7, generation, "shop.example.com", "letsencrypt",
-            'a"b;c\nd.zip', "f" * 64,
+            7, generation, "shop.example.com", "letsencrypt", 'a"b;c\nd.zip',
         )
         router = f"traefik.http.routers.{name}"
         self.assertEqual(
             labels[f"{router}.rule"],
             "Host(`shop.example.com`) && PathPrefix(`/.incubacloud/dl/"
-            + "f" * 64 + "/`) && (Method(`GET`) || Method(`HEAD`))",
+            + "ab" * 8 + "/`) && (Method(`GET`) || Method(`HEAD`))",
         )
+        token = download_token(self.env, 7, generation)
+        self.assertFalse(any(token in k or token in v for k, v in labels.items()))
         self.assertLess(1000, int(labels[f"{router}.priority"]))
         self.assertLess(int(labels[f"{router}.priority"]), 2000)
         self.assertEqual(labels[f"{router}.entrypoints"], "https")
@@ -1613,8 +1739,14 @@ class TestTheServedLabels(_ServerCase):
         attachment, generation = self._served(executor.job)
         self.assertEqual(
             server_download_url(self.env, executor.job, attachment),
-            "https://shop.example.com/.incubacloud/dl/"
+            f"https://shop.example.com/.incubacloud/dl/{generation[:16]}/"
             f"{download_token(self.env, executor.job.id, generation)}/archive.zip",
+        )
+        self.assertEqual(
+            download_path(self.env, executor.job.id, generation),
+            server_download_url(self.env, executor.job, attachment)[
+                len("https://shop.example.com"):
+            ],
         )
         binary = self.env["ir.attachment"].create({
             "name": "b.zip", "raw": b"PK", "res_model": "cloud.job",

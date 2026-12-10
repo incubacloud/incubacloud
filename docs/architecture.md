@@ -336,14 +336,20 @@ each with its own review and QA.
   short-lived nginx behind the server's Traefik and keeps an attachment
   of type `url` to the panel's route
   `/cloud/job/<id>/backup_file/<generation>`, which checks the user and
-  answers a 302 to the server's address, whose last part is an HMAC of
-  `database.secret` over the job and that delivery's generation. No byte
+  answers a 302 to the server's address,
+  `/.incubacloud/dl/<generation>/<credential>/archive.zip`, whose
+  credential is an HMAC of `database.secret` over the job and that
+  delivery's generation. No byte
   of it passes through the panel, and the request that hands it out
   takes milliseconds. The hourly cleanup stops the file server
-  (`discard_handoff` with the generation). While the file server runs,
-  its router's labels carry the credential, so whoever reads the
-  server's Docker (`docker inspect`) or its Traefik's API or dashboard
-  sees the address; both already give root on that server. Deleting the
+  (`discard_handoff` with the generation). On the server the credential
+  is only in the file server's nginx configuration, in the handoff's
+  directory (0700): its router answers the generation's prefix, and
+  neither `docker inspect`, Traefik's API or dashboard, `ps` nor the
+  container's `/proc/<pid>/mountinfo`, which any local account reads,
+  shows it. Traefik's access log keeps the address, as it keeps the
+  other addresses that carry a credential of the instances: 30 days,
+  without leaving the server. Deleting the
   instance does not stop it: the panel's route refuses the backup from
   then on, but an address it already gave works until its two hours are
   over. The

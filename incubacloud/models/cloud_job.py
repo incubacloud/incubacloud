@@ -6585,11 +6585,12 @@ class CloudJob(models.Model):
                 "last_system_message": job._get_last_system_message(),
                 # A backup the instance's server serves: the panel's route,
                 # which checks and redirects (``controllers/backup_file``).
-                # Only that route: the address of any other attachment of
-                # type ``url`` goes nowhere near a link.
+                # Only that route: any other attachment of type ``url``
+                # gets no link at all, which the panel would refuse.
                 "download_url": (
                     None if job.id not in att_map
                     else att_map[job.id].url if served_generation(job, att_map[job.id])
+                    else None if att_map[job.id].type == "url"
                     else f"/web/content/{att_map[job.id].id}?download=true"
                 ),
                 "retry_of_id": job.retry_of_id.id if job.retry_of_id else None,
