@@ -80,6 +80,8 @@ class McpDownloadLink(http.Controller):
             location = server_download_url(request.env, grant.job_id, attachment)
             grant._audit_download()
             response = request.redirect(location, code=302, local=False)
+            # Werkzeug's page repeats the address: only ``Location`` carries it.
+            response.set_data(b"")
             for name, value in _FILE_HEADERS.items():
                 response.headers[name] = value
             return response

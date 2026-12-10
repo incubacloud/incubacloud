@@ -786,6 +786,7 @@ class TestWhatCannotBeDeliveredMovesNothing(_DeliveryCase):
             r"proxy\)\. Nothing was downloaded\.",
         )
         self.host.traefik_deployed = True
+        self.staging.domain_ids.unlink()
         self._fails(
             2,
             r"the instance's server cannot serve it \(the instance has no "
@@ -804,6 +805,7 @@ class TestWhatCannotBeDeliveredMovesNothing(_DeliveryCase):
         """The server cannot serve it: the panel keeps it, saying why."""
         os.environ["ODOO_STAGE"] = "production"
         self.host.traefik_deployed = True
+        self.staging.domain_ids.unlink()
         executor = self._executor()
         asyncio.run(executor._download_zip(self._transport(b"PK\x03\x04")))
         self.assertEqual(self._attachments(executor.job).raw, b"PK\x03\x04")
@@ -1189,9 +1191,14 @@ class _ServerCase(_DeliveryCase):
     as :attr:`exits` says."""
 
     def setUp(self):
-        """A domain, the proxy, the setting, and what each script answers."""
+        """A domain, the proxy, the setting, and what each script answers.
+
+        The staging's own name under the server's wildcard goes: the tests
+        name the domain it is served under.
+        """
         super().setUp()
         self.host.traefik_deployed = True
+        self.staging.domain_ids.unlink()
         self.env["cloud.instance.domain"].create({
             "instance_id": self.staging.id,
             "hostname": "shop.example.com",
@@ -1487,6 +1494,16 @@ class TestTheServedLabels(_ServerCase):
 class TestTheCleanupStopsServing(_ServerCase):
     """The hourly cleanup queues the stop of an expired backup the
     instance's server serves; ``discard_handoff`` stops it (part B §4)."""
+
+    def setUp(self):
+        """The filestore's collector, which commits, is not run."""
+        super().setUp()
+        collector = patch.object(
+            type(self.env["ir.attachment"]), "_gc_file_store", autospec=True,
+            return_value=None,
+        )
+        collector.start()
+        self.addCleanup(collector.stop)
 
     def _served_backup(self, age):
         """Serve a backup and age its attachment by *age*; return both."""

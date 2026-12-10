@@ -70,6 +70,8 @@ class BackupFile(http.Controller):
             "details": attachment.name or "",
         })
         response = request.redirect(location, code=302, local=False)
+        # Werkzeug's page repeats the address: only ``Location`` carries it.
+        response.set_data(b"")
         for name, value in _REDIRECT_HEADERS.items():
             response.headers[name] = value
         return response
