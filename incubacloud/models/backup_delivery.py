@@ -804,13 +804,16 @@ class BackupDeliveryMixin:
         delivery is this job's. Otherwise that delivery's file server is
         stopped and the archive put back at *archive* (``backup_download.sh
         unserve``), so the job goes on as a new delivery. ``unserve`` does
-        nothing to a container or a directory already gone. When it fails,
-        the log says why and the archive's measure fails the job.
+        nothing to a container or a directory already gone. When it fails
+        (something already where the archive goes back, which may be a
+        copy left half made), the log says why and the job fails, before
+        the archive is measured: the archive in the handoff stays.
 
         :param transport: the job's open transport
         :param str archive: where the archive was made
         :return: the adopted attachment's id and the archive's size, or None
         :rtype: tuple | None
+        :raise RuntimeError: when that delivery could not be undone
         """
         generation = self._serving_generation
         if not generation:
@@ -833,6 +836,10 @@ class BackupDeliveryMixin:
             result = await transport.run(f"{unserve} 2>&1")
             if result.exit_status != 0:
                 self._say_last_line(result.stdout, generation)
+                raise RuntimeError(
+                    "The delivery an earlier attempt left on the host could "
+                    "not be undone: not downloaded."
+                )
         self._serving_generation = None
         return None
 

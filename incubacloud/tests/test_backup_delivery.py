@@ -1650,6 +1650,60 @@ class TestTheServerServesIt(_ServerCase):
         self.assertEqual(len(attachment), 1)
         self.assertNotEqual(handoff_dir(self.env, first.job.id, generation), directory)
 
+    def test_an_earlier_delivery_that_cannot_be_undone_fails_the_job(self):
+        """``unserve`` refuses on resuming (something already where the
+        archive goes back): the job fails with its last line, before the
+        archive is measured, handed over or served again."""
+        first = self._executor()
+        first._checkpoint = True
+        first._checkpoint_data = {
+            "plan": [], "results": {}, "job_dir": _JOB_DIR, "private_uploads": [],
+            "carried": first._carried_state(),
+        }
+        row = self.env["cloud.job.checkpoint"].sudo().create({
+            "job_id": first.job.id, "host_id": self.host.id,
+            "next_index": 0, "data": json.dumps(first._checkpoint_data),
+        })
+        self.dies = {"serve", "unserve"}
+        died = False
+        try:
+            asyncio.run(first._download_zip(self._transport(b"PK")))
+        except _WorkerDied:
+            died = True
+        self.assertTrue(died)
+        self.dies = set()
+        self.ran.clear()
+        row.invalidate_recordset()
+        second = self._executor(job=first.job)
+        second._adopt_checkpoint(row)
+        self.exits["unserve"] = 1
+        self.said["unserve"] = (
+            "[incubacloud] ERROR: something is where the archive goes back: "
+            "nothing removed\n"
+        )
+        # Not ``assertRaises``: Odoo's rolls its savepoint back, and the
+        # durable writes of the tests ride on the test's transaction.
+        failed = None
+        try:
+            asyncio.run(second._download_zip(self._transport(b"PK")))
+        except RuntimeError as exc:
+            failed = str(exc)
+        self.assertEqual(
+            failed,
+            "The delivery an earlier attempt left on the host could not be "
+            "undone: not downloaded.",
+        )
+        self.assertEqual(len(self._op("unserve")), 1)
+        self.assertIn(
+            "[incubacloud] ERROR: something is where the archive goes back: "
+            "nothing removed",
+            self.lines,
+        )
+        self.assertFalse(any(c.startswith("stat -c %s ") for c in self.ran))
+        self.assertEqual(self._op("handover"), [])
+        self.assertEqual(self._op("serve"), [])
+        self.assertFalse(self._attachments(second.job))
+
     def test_a_worker_that_died_once_it_was_served_leaves_it_served(self):
         """The attachment was committed before the worker died: the
         attempt that resumes the closing hooks adopts that delivery, with
