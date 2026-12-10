@@ -546,8 +546,11 @@ def authorized_backup_file(
     server serves under *generation*, which must be one the panel makes
     (:data:`GENERATION_RE`). An attachment of type ``url`` is handed out
     only when it is a delivery to the instance's server
-    (:func:`served_generation`) under a domain the instance still has:
-    any other is refused, whichever way asks for it (10-dec-2026). A file
+    (:func:`served_generation`) under a domain the instance still has,
+    by a job on the server the instance is on now: any other is refused,
+    whichever way asks for it (10-dec-2026). Moved, the instance's
+    domain points at a server that never had that file server, and the
+    address would take its credential there. A file
     the instance's server serves is refused as expired
     :data:`DOWNLOAD_TTL` after it was made; a file the panel keeps
     expires by the hourly cleanup, as before.
@@ -607,6 +610,7 @@ def authorized_backup_file(
                 entry["hosts"][0]
                 for entry in instance._copier_domain_entries(cert_resolver=False)
             }
+            or job.sudo().host_id != instance.sudo().host_id
         ):
             raise BackupFileRefused()
     except (AccessError, MissingError, TypeError, ValueError):

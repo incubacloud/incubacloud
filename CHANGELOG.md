@@ -71,8 +71,9 @@ copy first, then failed saying only "'Create backup' exited with status 1".
   (`authorized_backup_file`), audits "Backup download link opened" and
   answers a 302 to that address (only the panel, as the superuser, writes
   an attachment of type `url` of a job, and the jobs list links only such
-  a route; any other attachment of type `url` of a job, or a delivery
-  whose domain the instance no longer has, gets no link and answers 404
+  a route; any other attachment of type `url` of a job gets no link, and
+  it, a delivery whose domain the instance no longer has, or one made on
+  a server the instance has since moved from, answers 404
   on every way, the agents' link included): no byte of the backup passes through
   the panel, its disk or a worker. The address works for two hours
   without a session, for whoever has it (approved by the owner on
