@@ -1,5 +1,5 @@
 ---
-translates: 0a56af60967f
+translates: cc2ee880b651
 ---
 # Copias de seguridad { #backups }
 
