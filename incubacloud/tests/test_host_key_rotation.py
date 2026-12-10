@@ -1058,6 +1058,25 @@ class TestWhereARotationIsOffered(RotationCase):
         twin.write({"key_file": _new_key_file()})
         self.assertIsNone(self.host._key_rotation_refusal())
 
+    def test_a_server_given_the_old_key_since_the_switch_keeps_it(self):
+        """Fable's 4: another server of the panel that signs in to this
+        machine with the old key, given it after step 4: the old key is
+        not removed, the rotation stays half done, and the warning names
+        that server."""
+        self._switched()
+        self.env["cloud.host"].create({
+            "name": "twin-host", "ip_address": "192.0.2.90", "user": "deploy",
+            "wildcard_domain": "twin.example.com", "login_type": "ssh_key",
+            "key_file": self.old,
+        })
+        self.env.flush_all()
+        executor = self._attempt()
+        self.assertNotIn("drop", self.script_calls)
+        self.assertTrue(self._state()["previous"])
+        self.assertEqual(self._everywhere(self.old), ["incubacloud", "root", "ubuntu"])
+        asyncio.run(executor.on_success({}))
+        self.assertIn("'twin-host'", self._alert(OLD_KEY_LEFT_ALERT).message)
+
     def test_a_user_without_the_manager_role_cannot_rotate_nor_read_the_keys(self):
         """A member of a project's team neither queues a rotation of a
         server nor reads the keys of one half done."""
