@@ -39,9 +39,8 @@ leer y cuya clave de host conoce; no en uno que conectó con contraseña, ni en
 uno cuya clave usa otro servidor del panel para iniciar sesión en la misma
 máquina: la rotación también le quitaría el acceso a ese servidor. Dé antes a
 cada uno su propia clave. La tarea necesita `root` en el servidor, la propia
-cuenta del panel o su `sudo` sin contraseña, y `systemd`: un servidor sin
-ellos se rechaza antes de cambiar nada, porque no podría volver a poner la
-clave antigua por sí mismo (paso 5).
+cuenta del panel o su `sudo` sin contraseña, para cambiar la clave en todas
+las cuentas: un servidor sin él se rechaza antes de cambiar nada.
 
 La tarea:
 
@@ -57,19 +56,17 @@ La tarea:
 5. quita la clave antigua de las cuentas que tienen la nueva a su lado,
    cuando ya no se ejecuta ninguna tarea del panel que empezó con ella (6
    horas como máximo, y mientras tanto las demás tareas del servidor esperan
-   detrás de la rotación). Antes copia las líneas que quita en
-   `/var/lib/incubacloud/panel-key`, que solo puede leer `root`, y programa
-   un temporizador de `systemd` que las vuelve a poner por sí mismo diez
-   minutos después. Luego comprueba que la nueva sigue iniciando sesión, en
-   una conexión propia, y solo entonces detiene el temporizador: si el panel
-   pierde la conexión entretanto, el servidor vuelve a poner la clave
-   antigua y la siguiente ejecución la quita de nuevo. Si la nueva no inicia
-   sesión, las líneas quitadas vuelven a su sitio en el acto. Por último,
-   comprueba que el servidor rechaza la antigua para la cuenta con la que
-   inicia sesión el panel; hasta entonces el panel conserva la clave
-   antigua, cifrada. Si para entonces otro servidor del panel inicia sesión
-   en la misma máquina con la clave antigua, no se quita nada y una alerta
-   de aviso nombra ese servidor.
+   detrás de la rotación). Luego comprueba que la nueva sigue iniciando
+   sesión, en una conexión propia, mientras sigue abierta la sesión que
+   quitó la antigua: si la nueva no inicia sesión, la antigua vuelve a su
+   sitio por esa sesión y la tarea falla con una alerta crítica. Si el
+   servidor rechazara las dos claves y esa sesión se perdiera en ese mismo
+   momento, inicie sesión desde la consola de su proveedor y vuelva a poner
+   la clave del panel. Por último, comprueba que el servidor rechaza la
+   antigua para la cuenta con la que inicia sesión el panel; hasta entonces
+   el panel conserva la clave antigua, cifrada. Si para entonces otro
+   servidor del panel inicia sesión en la misma máquina con la clave
+   antigua, no se quita nada y una alerta de aviso nombra ese servidor.
 
 Una rotación que se detuvo a medias la termina la siguiente. Mientras está a
 medias, la clave, el tipo de inicio de sesión, la dirección y la clave de
@@ -132,11 +129,9 @@ Antes de que el panel olvide el servidor, su tarea de eliminación le quita:
 
 - los agentes de métricas y de registros de seguridad, y sus programaciones;
 - el proxy (Traefik) y su directorio, y la guarda de la red del proxy;
-- la clave del panel, de todas las cuentas cuyo `authorized_keys` la lista;
-- lo que una rotación de esa clave dejó a medias, su temporizador de
-  `systemd` y sus copias en `/var/lib/incubacloud/panel-key`; la rotación de
-  otra clave, de otro servidor del panel en la misma máquina, conserva lo
-  suyo;
+- la clave del panel, de todas las cuentas cuyo `authorized_keys` la lista,
+  y las claves que una rotación suya dejó a medias; una clave con la que
+  otro servidor del panel inicia sesión en la misma máquina se queda;
 - la cuenta operador y su regla de `sudo`, cuando las creó el endurecimiento
   del panel y ninguna otra clave inicia sesión con esa cuenta. Si hay otra
   clave en ella, la cuenta se queda: el endurecimiento copió allí las claves

@@ -34,9 +34,8 @@ trusts; not on one you connected with a password, nor on one whose key
 another server of the panel uses to sign in to the same machine: the
 rotation would take that server's access away too. Give each its own key
 first. The job needs `root` on the server, the panel's own account or its
-`sudo` without a password, and `systemd`: a server without them is refused
-before anything changes, as it could not put the old key back by itself
-(step 5).
+`sudo` without a password, to change the key in every account: a server
+without it is refused before anything changes.
 
 The job:
 
@@ -52,17 +51,16 @@ The job:
 5. removes the old key from the accounts that have the new one beside it,
    once no job of the panel that started with it still runs (for 6 hours at
    most, and the server's other jobs wait behind the rotation meanwhile).
-   It first copies the lines it removes to `/var/lib/incubacloud/panel-key`,
-   readable by `root` alone, and sets a `systemd` timer that puts them back
-   by itself ten minutes later. It then checks that the new key still signs
-   in, on a connection of its own, and only then stops the timer: if the
-   panel loses its connection in between, the server puts the old key back
-   and the next run removes it again. If the new key does not sign in, the
-   lines removed are put back at once. Last, it checks that the server
-   refuses the old key for the account the panel signs in as; the panel
-   keeps the old key, encrypted, until then. If another server of the
-   panel signs in to the same machine with the old key by then, nothing is
-   removed, and a warning alert names that server.
+   It then checks that the new key still signs in, on a connection of its
+   own, while the session that removed the old key stays open: if the new
+   key does not sign in, the old key is put back through that session and
+   the job fails with a critical alert. Should the server refuse both keys
+   and that session be lost at the same moment, sign in from your
+   provider's console and put the panel's key back. Last, it checks that
+   the server refuses the old key for the account the panel signs in as;
+   the panel keeps the old key, encrypted, until then. If another server
+   of the panel signs in to the same machine with the old key by then,
+   nothing is removed, and a warning alert names that server.
 
 A rotation stopped half way is finished by the next one. While it is half
 done, the server's key, login type, address and host key cannot be changed
@@ -121,10 +119,9 @@ Before the panel forgets the server, its deletion job takes off it:
 
 - the metrics and security log agents, and their schedules;
 - the proxy (Traefik) and its directory, and the guard on the proxy network;
-- the panel's key, from every account whose `authorized_keys` lists it;
-- what a rotation of that key left half way, its `systemd` timer and its
-  copies in `/var/lib/incubacloud/panel-key`; a rotation of another key, of
-  another server of the panel on the same machine, keeps its own;
+- the panel's key, from every account whose `authorized_keys` lists it,
+  and the keys a rotation of it left half way; a key another server of the
+  panel signs in to the same machine with stays;
 - the operator account and its `sudo` rule, when the panel's hardening made
   them and no other key signs in with that account. With another key in it,
   the account stays: the hardening copied root's keys there when it turned
