@@ -32,6 +32,7 @@ from ..restore_staging import is_staged_upload
 from ._concurrency import is_concurrency_error
 from ._odoo_versions import headless_flag, script_env
 from .backup_create_executor import failed_backup_note
+from .backup_delivery import GENERATION_RE, download_container
 from .abstract_executor import (
     COMPOSE_OP_EXIT_UNCHECKED,
     STAGING_JOB_DIR_PREFIX,
@@ -1763,10 +1764,17 @@ class DiscardHandoffExecutor(AbstractSSHExecutor):
     waits for it; a host that cannot be reached keeps the archive for
     the day-old sweep.
 
+    Also queued by the hourly cleanup of backups for a backup the
+    instance's server served (``cloud.job.cron_cleanup_backup_attachments``):
+    then its file server is stopped and its directory removed
+    (``backup_download.sh unserve``).
+
     Payload:
         source_job_id: the download whose handoff goes. Its directory is
             recomputed from it (``handoff_dir``), on the host only: it is
             neither stored nor logged.
+        generation: the delivery the instance's server served, when it
+            is one; its directory and its file server are named from it.
     """
 
     _job_type = "discard_handoff"
@@ -1778,10 +1786,27 @@ class DiscardHandoffExecutor(AbstractSSHExecutor):
     _retry_on_connection_loss = True
 
     def get_commands(self):
-        """Return the one step that removes the handoff, or nothing."""
-        source_id = (self.job.payload or {}).get('source_job_id')
+        """Return the one step that removes the handoff, or nothing.
+
+        With a generation, the step stops the file server that served it
+        and removes its directory (``unserve``); a generation that is not
+        one the panel makes removes nothing.
+        """
+        payload = self.job.payload or {}
+        source_id = payload.get('source_job_id')
         if not str(source_id or '').isdigit():
             return []
+        generation = payload.get('generation')
+        if generation is not None:
+            if not GENERATION_RE.match(str(generation)):
+                return []
+            return [(
+                "Stop serving the backup and remove it",
+                self.run_script("backup_download.sh", [
+                    "unserve", download_container(generation),
+                    handoff_dir(self.env, int(source_id), generation),
+                ]),
+            )]
         return [(
             "Remove the handed-over archive",
             f"rm -rf {handoff_dir(self.env, int(source_id))}",

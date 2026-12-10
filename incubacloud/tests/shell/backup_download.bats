@@ -607,3 +607,308 @@ room_stubs() {
     [[ "$(cat "$CALLS")" == *"docker compose exec -T backup rm -rf /tmp/bkdl"* ]]
     [[ "$(cat "$CALLS")" != *"zip "* ]]
 }
+
+# ── serve and unserve: the instance's server serves a backup ─────────
+
+# serve_fixture: a handoff of this account's with its archive, a file of
+# labels, a file of the address, and a ``docker`` that records its
+# arguments. RUN_FAIL makes ``run`` fail quoting its arguments on two
+# lines, as Docker's errors quote a mount and end with a hint; EXEC_FAIL
+# keeps the file from answering; KILL_FAIL has ``kill`` find no
+# container. ``curl`` answers the proxy's way to the file server: it
+# fails the number of times ROUTE_MISSES holds, then prints what
+# ROUTE_BODY holds (the generation's first part); ``sleep`` returns at
+# once, recorded.
+serve_fixture() {
+    HANDOFF="$TMP/.incubacloud-handoff-0123456789abcdef"
+    mkdir -m 700 "$HANDOFF"
+    printf 'PK' > "$HANDOFF/archive.zip"
+    chmod 0644 "$HANDOFF/archive.zip"
+    LABELS="$TMP/labels"
+    printf 'traefik.enable=true\n' > "$LABELS"
+    CRED="$(printf 'c%.0s' {1..64})"
+    ADDRESS="/.incubacloud/dl/0123456789abcdef/$CRED/archive.zip"
+    PATHFILE="$TMP/download.path"
+    printf '%s\n' "$ADDRESS" > "$PATHFILE"
+    chmod 0600 "$PATHFILE"
+    NAME="ic-dl-0123456789abcdef"
+    IMAGE="nginxinc/nginx-unprivileged:stable-alpine@sha256:$(printf 'f%.0s' {1..64})"
+    cat > "$TMP/bin/docker" <<'STUB'
+#!/usr/bin/env bash
+echo "docker $*" >> "$CALLS"
+case "$1" in
+    run) if [ -e "$RUN_FAIL" ]; then
+             printf 'docker: Error response from daemon: %s\nSee '"'"'docker run --help'"'"'.\n' "$*" >&2
+             exit 125
+         fi
+         echo 0123abcd ;;
+    exec) [ ! -e "$EXEC_FAIL" ] || exit 1 ;;
+    kill) [ ! -e "$KILL_FAIL" ] || exit 1 ;;
+esac
+exit 0
+STUB
+    cat > "$TMP/bin/curl" <<'STUB'
+#!/usr/bin/env bash
+echo "curl $*" >> "$CALLS"
+n="$(cat "$ROUTE_MISSES")"
+if [ "$n" -gt 0 ]; then
+    echo $((n - 1)) > "$ROUTE_MISSES"
+    exit 22
+fi
+cat "$ROUTE_BODY"
+STUB
+    printf '#!/usr/bin/env bash\necho "sleep $*" >> "$CALLS"\n' > "$TMP/bin/sleep"
+    chmod +x "$TMP/bin/docker" "$TMP/bin/sleep" "$TMP/bin/curl"
+    export RUN_FAIL="$TMP/run_fail" EXEC_FAIL="$TMP/exec_fail" KILL_FAIL="$TMP/kill_fail"
+    export ROUTE_MISSES="$TMP/route_misses" ROUTE_BODY="$TMP/route_body"
+    echo 0 > "$ROUTE_MISSES"
+    printf '0123456789abcdef\n' > "$ROUTE_BODY"
+}
+
+# serve: run ``serve`` on the fixture, for two hours and six of grace.
+serve() {
+    run bash "$SCRIPT" serve "$HANDOFF" "$NAME" "$IMAGE" "$PATHFILE" 7200 21600 "$LABELS"
+}
+
+@test "serve starts the pinned image as this account, read only, with no capability" {
+    serve_fixture
+    serve
+    [ "$status" -eq 0 ]
+    calls="$(cat "$CALLS")"
+    [[ "$calls" == *"docker run -d --rm --init --name $NAME "* ]]
+    [[ "$calls" == *"--network inverseproxy_shared "* ]]
+    [[ "$calls" == *"--user $(id -u):$(id -g) --read-only --tmpfs /tmp:size=16m,mode=1777 "* ]]
+    [[ "$calls" == *"--cap-drop ALL --security-opt no-new-privileges "* ]]
+    [[ "$calls" == *"--memory 128m --pids-limit 64 --log-driver none "* ]]
+    [[ "$calls" == *"--label-file $LABELS "* ]]
+    [[ "$calls" == *"-v $HANDOFF/nginx.conf:/etc/nginx/nginx.conf:ro -v $HANDOFF:/srv/dl:ro "* ]]
+    [[ "$calls" == *"$IMAGE timeout -s QUIT -k 21600 7200 nginx -g daemon off;"* ]]
+    [[ "$calls" == *"docker exec $NAME wget -q --spider http://127.0.0.1:8081/archive.zip"* ]]
+    [ "$(stat -c %a "$HANDOFF/archive.zip")" = 400 ]
+    [ "$(stat -c %a "$HANDOFF/nginx.conf")" = 400 ]
+    grep -qF "location = $ADDRESS {" "$HANDOFF/nginx.conf"
+    grep -qF 'alias /srv/dl/archive.zip;' "$HANDOFF/nginx.conf"
+    grep -qF 'listen 127.0.0.1:8081;' "$HANDOFF/nginx.conf"
+    grep -q 'location / {' "$HANDOFF/nginx.conf"
+    grep -q 'max_ranges 1;' "$HANDOFF/nginx.conf"
+    grep -qF 'location = /.incubacloud/dl/0123456789abcdef/ready {' "$HANDOFF/nginx.conf"
+    grep -qF 'return 200 "0123456789abcdef\n";' "$HANDOFF/nginx.conf"
+    [[ "$output" == *"the file server answers"* ]]
+    [[ "$output" != *"$HANDOFF"* ]]
+    [[ "$output" != *"$CRED"* ]]
+}
+
+@test "serve puts the credential in no command, mount nor label" {
+    serve_fixture
+    serve
+    [ "$status" -eq 0 ]
+    [[ "$(cat "$CALLS")" != *"$CRED"* ]]
+    grep -q '^curl ' "$CALLS"
+    [ "$(grep '^curl ' "$CALLS" | grep -c "$CRED")" -eq 0 ]
+    [ "$(grep -c "$CRED" "$HANDOFF/nginx.conf")" -eq 1 ]
+}
+
+@test "serve refuses an address the panel does not make, or another generation's" {
+    serve_fixture
+    for address in \
+            "/.incubacloud/dl/$CRED/archive.zip" \
+            "/.incubacloud/dl/fedcba9876543210/$CRED/archive.zip" \
+            "/.incubacloud/dl/0123456789abcdef/$CRED/archive.zip; }" \
+            "/.incubacloud/dl/0123456789abcdef/$CRED/other.zip" \
+            ""; do
+        printf '%s\n' "$address" > "$PATHFILE"
+        serve
+        [ "$status" -eq 1 ]
+        [[ "$output" == *"the file's address is not one the panel makes"* ]]
+        [[ "$output" != *"$CRED"* ]]
+    done
+    rm "$PATHFILE"
+    printf '%s\n' "$ADDRESS" > "$TMP/real.path"
+    ln -s "$TMP/real.path" "$PATHFILE"
+    serve
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"no file of the address"* ]]
+    [[ "$(cat "$CALLS")" != *"docker run"* ]]
+}
+
+@test "serve waits until the proxy routes to the file server" {
+    serve_fixture
+    echo 2 > "$ROUTE_MISSES"
+    serve
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"the proxy routes to it"* ]]
+    [ "$(grep -cF 'curl -fsS --max-time 2 http://127.0.0.1:8082/.incubacloud/dl/0123456789abcdef/ready' "$CALLS")" -eq 3 ]
+    [ "$(grep -c '^sleep 1$' "$CALLS")" -eq 2 ]
+    [[ "$(cat "$CALLS")" != *"docker rm"* ]]
+}
+
+@test "serve whose proxy never routes to it removes the container and ends with 27" {
+    serve_fixture
+    echo 100 > "$ROUTE_MISSES"
+    IC_ROUTER_WAIT=4 serve
+    [ "$status" -eq 27 ]
+    [ "$(grep -c '^curl ' "$CALLS")" -eq 4 ]
+    [[ "$(cat "$CALLS")" == *"docker rm -f $NAME"* ]]
+    [[ "$output" == *"the proxy did not route to the file server within 4s: it was removed"* ]]
+    [[ "$output" != *"the proxy routes to it"* ]]
+    [[ "$output" != *"$CRED"* ]]
+    [[ "$output" != *"$HANDOFF"* ]]
+    # A configuration the proxy reloaded for someone else's change, or
+    # anything else that answers there, is not this file server.
+    : > "$CALLS"
+    echo 0 > "$ROUTE_MISSES"
+    printf 'fedcba9876543210\n' > "$ROUTE_BODY"
+    IC_ROUTER_WAIT=4 serve
+    [ "$status" -eq 27 ]
+    [ "$(grep -c '^curl ' "$CALLS")" -eq 4 ]
+    [[ "$(cat "$CALLS")" == *"docker rm -f $NAME"* ]]
+}
+
+@test "serve refuses a link, a link for an archive, another directory or a floating image" {
+    serve_fixture
+    ln -s "$HANDOFF" "$TMP/.incubacloud-handoff-link"
+    run bash "$SCRIPT" serve "$TMP/.incubacloud-handoff-link" "$NAME" "$IMAGE" "$PATHFILE" 7200 21600 "$LABELS"
+    [ "$status" -eq 1 ]
+    mkdir -m 700 "$TMP/elsewhere"
+    run bash "$SCRIPT" serve "$TMP/elsewhere" "$NAME" "$IMAGE" "$PATHFILE" 7200 21600 "$LABELS"
+    [ "$status" -eq 1 ]
+    run bash "$SCRIPT" serve "$HANDOFF" "$NAME" nginxinc/nginx-unprivileged:stable-alpine "$PATHFILE" 7200 21600 "$LABELS"
+    [ "$status" -eq 1 ]
+    mv "$HANDOFF/archive.zip" "$TMP/real.zip"
+    ln -s "$TMP/real.zip" "$HANDOFF/archive.zip"
+    serve
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"no regular archive to serve"* ]]
+    [[ "$(cat "$CALLS")" != *"docker run"* ]]
+}
+
+@test "serve whose file never answers removes the container and ends with 27" {
+    serve_fixture
+    : > "$EXEC_FAIL"
+    IC_SERVE_WAIT=3 serve
+    [ "$status" -eq 27 ]
+    [ "$(grep -c "docker exec $NAME" "$CALLS")" -eq 3 ]
+    [[ "$(cat "$CALLS")" == *"docker rm -f $NAME"* ]]
+    [[ "$output" == *"the file server did not answer within 3s"* ]]
+    [[ "$output" != *"$CRED"* ]]
+}
+
+@test "serve whose container does not start says so without the paths" {
+    serve_fixture
+    : > "$RUN_FAIL"
+    serve
+    [ "$status" -eq 27 ]
+    [[ "$output" == *"the file server did not start: docker: Error response from daemon"* ]]
+    # One line: Docker's closing hint does not take the job log's last.
+    [ "${#lines[@]}" -eq 1 ]
+    [[ "${lines[0]}" == *"Error response from daemon"*"See 'docker run --help'."* ]]
+    [[ "$output" != *"$CRED"* ]]
+    [[ "$output" != *"$HANDOFF"* ]]
+    [[ "$(cat "$CALLS")" != *"docker exec"* ]]
+}
+
+@test "unserve stops the server with QUIT and removes the directory" {
+    serve_fixture
+    run bash "$SCRIPT" unserve "$NAME" "$HANDOFF"
+    [ "$status" -eq 0 ]
+    [[ "$(cat "$CALLS")" == *"docker kill -s QUIT $NAME"* ]]
+    [ ! -e "$HANDOFF" ]
+}
+
+@test "unserve with the container gone, or the directory, does as well" {
+    serve_fixture
+    : > "$KILL_FAIL"
+    run bash "$SCRIPT" unserve "$NAME" "$HANDOFF"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"no file server was running"* ]]
+    [ ! -e "$HANDOFF" ]
+    run bash "$SCRIPT" unserve "$NAME" "$HANDOFF"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"already gone"* ]]
+}
+
+@test "unserve puts the archive back when the panel keeps it instead" {
+    serve_fixture
+    mkdir -p "$TMP/job"
+    run bash "$SCRIPT" unserve "$NAME" "$HANDOFF" "$TMP/job/backup.zip"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$TMP/job/backup.zip")" = PK ]
+    [ ! -e "$HANDOFF" ]
+}
+
+@test "unserve with something where the archive goes back removes nothing" {
+    serve_fixture
+    mkdir -p "$TMP/job"
+    printf 'half' > "$TMP/job/backup.zip"
+    run bash "$SCRIPT" unserve "$NAME" "$HANDOFF" "$TMP/job/backup.zip"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"something is where the archive goes back: nothing removed"* ]]
+    [[ "$output" != *"$HANDOFF"* ]]
+    [[ "$output" != *"$TMP/job"* ]]
+    [ "$(cat "$TMP/job/backup.zip")" = half ]
+    [ -d "$HANDOFF" ]
+    [ "$(cat "$HANDOFF/archive.zip")" = PK ]
+}
+
+@test "unserve keeps both when something takes the archive's place during the move" {
+    serve_fixture
+    mkdir -p "$TMP/job"
+    real_mv="$(command -v mv)"
+    cat > "$TMP/bin/mv" <<STUB
+#!/bin/bash
+printf 'late' > "$TMP/job/backup.zip"
+exec "$real_mv" "\$@"
+STUB
+    chmod +x "$TMP/bin/mv"
+    run bash "$SCRIPT" unserve "$NAME" "$HANDOFF" "$TMP/job/backup.zip"
+    rm -f "$TMP/bin/mv"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"something took the archive's place while it went back: nothing removed"* ]]
+    [[ "$output" != *"$HANDOFF"* ]]
+    [[ "$output" != *"$TMP/job"* ]]
+    [ "$(cat "$TMP/job/backup.zip")" = late ]
+    [ -d "$HANDOFF" ]
+    [ "$(cat "$HANDOFF/archive.zip")" = PK ]
+}
+
+@test "unserve refuses another directory and a link" {
+    serve_fixture
+    mkdir "$TMP/elsewhere"
+    run bash "$SCRIPT" unserve "$NAME" "$TMP/elsewhere"
+    [ "$status" -eq 1 ]
+    [ -d "$TMP/elsewhere" ]
+    ln -s "$TMP/elsewhere" "$TMP/.incubacloud-handoff-link"
+    run bash "$SCRIPT" unserve "$NAME" "$TMP/.incubacloud-handoff-link"
+    [ "$status" -eq 1 ]
+    [ -d "$TMP/elsewhere" ]
+}
+
+@test "serve refuses a time that is not a number, though the other is" {
+    serve_fixture
+    run bash "$SCRIPT" serve "$HANDOFF" "$NAME" "$IMAGE" "$PATHFILE" "" 21600 "$LABELS"
+    [ "$status" -eq 1 ]
+    run bash "$SCRIPT" serve "$HANDOFF" "$NAME" "$IMAGE" "$PATHFILE" 7200 "" "$LABELS"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"the times are not numbers of seconds"* ]]
+    [[ "$(cat "$CALLS")" != *"docker run"* ]]
+}
+
+@test "serve and unserve refuse a handoff's directory that is not absolute" {
+    serve_fixture
+    cd "$TMP"
+    run bash "$SCRIPT" serve "$(basename "$HANDOFF")" "$NAME" "$IMAGE" "$PATHFILE" 7200 21600 "$LABELS"
+    [ "$status" -eq 1 ]
+    [[ "$(cat "$CALLS")" != *"docker run"* ]]
+    run bash "$SCRIPT" unserve "$NAME" "$(basename "$HANDOFF")"
+    [ "$status" -eq 1 ]
+    [ -d "$HANDOFF" ]
+}
+
+@test "unserve refuses a place for the archive that is not absolute" {
+    serve_fixture
+    run bash "$SCRIPT" unserve "$NAME" "$HANDOFF" "job/backup.zip"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"not absolute"* ]]
+    [[ "$(cat "$CALLS")" != *"docker kill"* ]]
+    [ -f "$HANDOFF/archive.zip" ]
+}

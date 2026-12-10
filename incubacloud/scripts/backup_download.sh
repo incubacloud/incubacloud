@@ -8,6 +8,9 @@
 #   backup_download.sh restore-full <dir> <dbname> <time> <archive>
 #   backup_download.sh package-full <dir> <dbname> <tmpdir> <archive>
 #   backup_download.sh handover     <dir> <archive> <handoff_dir>
+#   backup_download.sh serve        <handoff_dir> <container> <image> <path_file>
+#                                   <seconds> <grace> <labels>
+#   backup_download.sh unserve      <container> <handoff_dir> [<put_back>]
 #
 # Two families, because the two environments store backups differently:
 #
@@ -33,6 +36,47 @@
 # it prints never names <handoff_dir>: the job log is read by more people
 # than the host's account. It is in this step's command line while the
 # step runs, for ``ps`` to show to whoever is on the host then.
+#
+# ``serve`` has the instance's server serve a backup handed over for
+# download (the setting Backup downloads, mode ``server``; 10-dec-2026).
+# It starts <container>, a pinned nginx (<image>, by digest) that serves
+# <handoff_dir>/archive.zip at the address <path_file> holds
+# (``/.incubacloud/dl/<generation>/<credential>/archive.zip``, a file
+# the panel uploaded owner-only), behind the host's Traefik with the
+# router of <labels> (a ``--label-file`` the panel uploaded): on the
+# proxy's network, as this account (``--user``), with a read-only root,
+# no capability, no new privilege, its memory and processes bounded and
+# no log. Only <handoff_dir> is mounted, read only, at a fixed place, and
+# the configuration written in it, which serves that one address and
+# answers 404 to the rest. The credential is in that configuration alone
+# (0400, in the 0700 directory): not in a command line, a mount, a label
+# nor the router's rule, which ``ps``, ``/proc/<pid>/mountinfo`` and
+# ``docker inspect`` show (10-dec-2026). ``--init``: without it nginx is
+# PID 1, and the KILL of ``timeout -k`` is ignored (the spike of
+# 9-dec-2026). It stops taking requests after <seconds> (QUIT: those
+# under way finish) and is killed <grace> seconds later; ``--rm`` removes
+# it, and its router with it. Only this account's directory is served,
+# holding a regular archive this account reads, left 0400 when it is its
+# own. ``serve`` waits up to 30 seconds for the file to answer on the
+# container's loopback, and otherwise removes the container and ends
+# with 27; then until the host's Traefik routes to it (``wait_routed``):
+# the labels' second router answers ``/.incubacloud/dl/<generation>/ready``
+# on the proxy's ``metrics`` entry point, on the host's loopback, and
+# nginx answers it with <generation>, the first part of the address.
+# Only a request through the proxy proves its configuration holds the
+# container. When it does not within 15 tries, the container is removed
+# and ``serve`` ends with 27: a server whose proxy has no such entry
+# point on the loopback cannot serve a backup (10-dec-2026). What it
+# prints never names <handoff_dir> nor the address.
+#
+# ``unserve`` stops <container> with QUIT, when it runs, and removes
+# <handoff_dir>: nginx finishes what it is sending, the room is freed
+# once it ends. With <put_back>, the archive goes back there first,
+# when the file server could not be set up and the panel keeps the
+# backup instead: an absolute path, or nothing is done. When something
+# is already there (a copy a move across disks left half made), nothing
+# is removed and ``unserve`` fails: the archive in <handoff_dir> may be
+# the only whole one. A container already gone is not an error.
 #
 # <time> is 'latest' for "most recent" (duplicity's default, no --time
 # flag) or a duplicity timestamp already validated panel-side by
@@ -66,6 +110,8 @@
 #       a dump that failed; the free host backup fails the instance's step
 #       on it like on any other, for now, with this script's message in
 #       the job log
+#   27  ``serve``: the file server did not start, did not answer, or the
+#       proxy did not route to it; no container is left
 #   *   anything else failed; the job log says what
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=lib/common.sh
@@ -77,8 +123,251 @@ readonly CTR_TMP=/tmp/bkdl
 readonly EXIT_DB_STOPPED=25
 # Not enough free disk for the archive (see above).
 readonly EXIT_NO_ROOM=26
+# ``serve``: the file server did not start, did not answer or was not
+# routed to (see above).
+readonly EXIT_NOT_SERVED=27
+# The name of a file server, as the panel makes it.
+readonly SERVER_NAME_RE='^ic-dl-[0-9a-f]{16}$'
+
+# serve_conf <path> <generation>: print the file server's nginx
+# configuration. It serves the archive at <path> alone, the address the
+# panel gives, one range at a time, answers <generation> (the first part
+# of <path>) at ``/.incubacloud/dl/<generation>/ready`` for
+# ``wait_routed``, and 404 to any other path; every file nginx
+# writes goes to its tmpfs. A second server, on the container's loopback
+# only, serves it at ``/archive.zip`` for ``serve``'s probe, whose command
+# line then carries no credential. Run as root, nginx gives its workers
+# the image's account (101) and hands its temporary paths to it with
+# ``chown``, which a container with no capability cannot do: it does not
+# start (10-dec-2026). As root, the workers stay root, which reads the
+# archive this account owns.
+serve_conf() {
+    if [ "$EUID" -eq 0 ]; then
+        printf 'user root;\n'
+    fi
+    cat <<'CONF'
+worker_processes 1;
+pid /tmp/nginx.pid;
+error_log /dev/stderr warn;
+events {
+    worker_connections 64;
+}
+http {
+    access_log off;
+    server_tokens off;
+    client_body_temp_path /tmp/client_temp;
+    proxy_temp_path /tmp/proxy_temp;
+    fastcgi_temp_path /tmp/fastcgi_temp;
+    uwsgi_temp_path /tmp/uwsgi_temp;
+    scgi_temp_path /tmp/scgi_temp;
+    default_type application/octet-stream;
+    sendfile on;
+    sendfile_max_chunk 1m;
+    tcp_nopush on;
+    max_ranges 1;
+    keepalive_timeout 30s;
+    send_timeout 300s;
+    autoindex off;
+    etag on;
+    if_modified_since exact;
+    server {
+        listen 8080;
+        server_name _;
+CONF
+    printf '        location = %s {\n' "$1"
+    cat <<'CONF'
+            limit_except GET { deny all; }
+            alias /srv/dl/archive.zip;
+            types { }
+            default_type application/zip;
+            add_header Cache-Control "private, no-store" always;
+            add_header X-Content-Type-Options "nosniff" always;
+        }
+CONF
+    printf '        location = /.incubacloud/dl/%s/ready {\n' "$2"
+    printf '            default_type text/plain;\n'
+    printf '            return 200 "%s\\n";\n' "$2"
+    cat <<'CONF'
+        }
+        location / {
+            return 404;
+        }
+    }
+    server {
+        listen 127.0.0.1:8081;
+        server_name _;
+        location = /archive.zip {
+            alias /srv/dl/archive.zip;
+        }
+        location / {
+            return 404;
+        }
+    }
+}
+CONF
+}
+
+# handoff_named <handoff_dir>: whether it is a handoff's directory as the
+# panel names it: an absolute path whose last part is
+# ``.incubacloud-handoff-*``. A relative one would be read from wherever
+# the script runs.
+handoff_named() {
+    case "$1" in /*) ;; *) return 1 ;; esac
+    case "$(basename -- "$1")" in .incubacloud-handoff-*) return 0 ;; esac
+    return 1
+}
+
+# wait_routed <generation>: wait until the host's Traefik routes to the
+# file server: ``/.incubacloud/dl/<generation>/ready``, asked on the
+# proxy's ``metrics`` entry point on the host's loopback (the port its
+# inverseproxy.yaml publishes there), answers <generation>, which only
+# this file server says. IC_ROUTER_WAIT tries (15), of two seconds at
+# most and one apart; fail when none did. A request for the archive that
+# came before would reach the instance's own Odoo, its address in that
+# Odoo's log.
+wait_routed() {
+    local body i
+    for (( i = 0; i < ${IC_ROUTER_WAIT:-15}; i++ )); do
+        body="$(curl -fsS --max-time 2 \
+            "http://127.0.0.1:${IC_TRAEFIK_METRICS_PORT:-8082}/.incubacloud/dl/$1/ready" \
+            2>/dev/null)" || body=""
+        if [ "$body" = "$1" ]; then
+            ic_log "the proxy routes to it"
+            return 0
+        fi
+        sleep 1
+    done
+    return 1
+}
+
+# serve_op <handoff_dir> <container> <image> <path_file> <seconds> <grace>
+#   <labels>: start the file server of a handed-over backup (see above).
+serve_op() {
+    ic_require_args 7 "$#" \
+        "backup_download.sh serve <handoff_dir> <container> <image> <path_file> <seconds> <grace> <labels>"
+    local handoff="$1" name="$2" image="$3" pathfile="$4" seconds="$5" grace="$6"
+    local labels="$7" zip conf out path generation i
+    [[ "$name" =~ $SERVER_NAME_RE ]] || ic_die "not a file server's name: $name"
+    [[ "$image" == *@sha256:* ]] || ic_die "the file server's image is not pinned by digest"
+    for i in "$seconds" "$grace"; do
+        case "$i" in ''|*[!0-9]*) ic_die "the times are not numbers of seconds" ;; esac
+    done
+    if [ ! -f "$labels" ] || [ -L "$labels" ]; then
+        ic_die "no file of labels: nothing served"
+    fi
+    if [ ! -f "$pathfile" ] || [ -L "$pathfile" ] || [ ! -O "$pathfile" ]; then
+        ic_die "no file of the address: nothing served"
+    fi
+    path=""
+    IFS= read -r path < "$pathfile" || true
+    # The generation's first part is the container's: the router the
+    # labels name answers that prefix alone.
+    if ! [[ "$path" =~ ^/\.incubacloud/dl/([0-9a-f]{16})/[0-9a-f]{64}/archive\.zip$ ]] \
+            || [ "${BASH_REMATCH[1]}" != "${name#ic-dl-}" ]; then
+        ic_die "the file's address is not one the panel makes: nothing served"
+    fi
+    generation="${BASH_REMATCH[1]}"
+    handoff_named "$handoff" || ic_die "not a handoff's directory: nothing served"
+    if [ ! -d "$handoff" ] || [ -L "$handoff" ] || [ ! -O "$handoff" ]; then
+        ic_die "the handoff's directory is not this account's: nothing served"
+    fi
+    zip="$handoff/archive.zip"
+    if [ ! -f "$zip" ] || [ -L "$zip" ]; then
+        ic_die "no regular archive to serve: nothing served"
+    fi
+    # Quiet: their errors would name <handoff_dir>.
+    if [ -O "$zip" ]; then
+        chmod 0400 "$zip" 2>/dev/null || ic_die "could not protect the archive: nothing served"
+    elif [ "$EUID" -eq 0 ]; then
+        # Root's container has no capability: it reads only its own files.
+        chown 0:0 "$zip" 2>/dev/null || ic_die "could not take the archive: nothing served"
+        chmod 0400 "$zip" 2>/dev/null || ic_die "could not protect the archive: nothing served"
+    elif [ ! -r "$zip" ]; then
+        ic_die "this account cannot read the archive: nothing served"
+    fi
+    conf="$handoff/nginx.conf"
+    { rm -f -- "$conf" && serve_conf "$path" "$generation" > "$conf" && chmod 0400 "$conf"; } \
+        2>/dev/null || ic_die "could not write the file server's configuration: nothing served"
+    if ! out="$(docker run -d --rm --init --name "$name" \
+            --network "${IC_SHARED_NETWORK:-inverseproxy_shared}" \
+            --user "$(id -u):$(id -g)" --read-only --tmpfs /tmp:size=16m,mode=1777 \
+            --cap-drop ALL --security-opt no-new-privileges \
+            --memory 128m --pids-limit 64 --log-driver none \
+            --label-file "$labels" \
+            -v "$conf:/etc/nginx/nginx.conf:ro" -v "$handoff:/srv/dl:ro" \
+            "$image" timeout -s QUIT -k "$grace" "$seconds" nginx -g 'daemon off;' 2>&1)"; then
+        # One line: Docker ends with a hint the job log would keep alone.
+        out="${out//$'\n'/ }"
+        # Docker's words may quote the directory: it does not leave this script.
+        printf '[incubacloud] ERROR: %s\n' \
+            "the file server did not start: ${out//"$handoff"/<directory>}" >&2
+        docker rm -f "$name" >/dev/null 2>&1 || true
+        exit "$EXIT_NOT_SERVED"
+    fi
+    for (( i = 0; i < ${IC_SERVE_WAIT:-30}; i++ )); do
+        if docker exec "$name" wget -q --spider "http://127.0.0.1:8081/archive.zip" \
+                >/dev/null 2>&1; then
+            ic_log "the file server answers"
+            wait_routed "$generation" && return 0
+            docker rm -f "$name" >/dev/null 2>&1 || true
+            printf '[incubacloud] ERROR: %s\n' \
+                "the proxy did not route to the file server within ${IC_ROUTER_WAIT:-15}s: it was removed" >&2
+            exit "$EXIT_NOT_SERVED"
+        fi
+        sleep 1
+    done
+    docker rm -f "$name" >/dev/null 2>&1 || true
+    printf '[incubacloud] ERROR: %s\n' \
+        "the file server did not answer within ${IC_SERVE_WAIT:-30}s: it was removed" >&2
+    exit "$EXIT_NOT_SERVED"
+}
+
+# unserve_op <container> <handoff_dir> [<put_back>]: stop a file server
+# and remove what it served (see above).
+unserve_op() {
+    ic_require_args 2 "$#" \
+        "backup_download.sh unserve <container> <handoff_dir> [<put_back>]"
+    local name="$1" handoff="$2" back="${3:-}"
+    [[ "$name" =~ $SERVER_NAME_RE ]] || ic_die "not a file server's name: $name"
+    handoff_named "$handoff" || ic_die "not a handoff's directory: nothing removed"
+    case "$back" in
+        ''|/*) ;;
+        *) ic_die "the archive's place is not absolute: nothing removed" ;;
+    esac
+    if docker kill -s QUIT "$name" >/dev/null 2>&1; then
+        ic_log "the file server stops once what it sends is sent"
+    else
+        ic_log "no file server was running"
+    fi
+    if [ -L "$handoff" ] || { [ -e "$handoff" ] && { [ ! -d "$handoff" ] || [ ! -O "$handoff" ]; }; }; then
+        ic_die "the handoff's directory is not this account's: nothing removed"
+    fi
+    [ -d "$handoff" ] || { ic_log "the backup's directory was already gone"; return 0; }
+    if [ -n "$back" ] && [ -f "$handoff/archive.zip" ] && [ ! -L "$handoff/archive.zip" ]; then
+        if [ -e "$back" ] || [ -L "$back" ]; then
+            ic_die "something is where the archive goes back: nothing removed"
+        fi
+        # ``-n``: a file that appears at *back* after the check above is
+        # kept, not overwritten; the archive then stays and so does the
+        # handoff. Silent: its message would name both paths.
+        mv -nT -- "$handoff/archive.zip" "$back" 2>/dev/null || true
+        if [ -e "$handoff/archive.zip" ] || [ -L "$handoff/archive.zip" ]; then
+            ic_die "something took the archive's place while it went back: nothing removed"
+        fi
+        ic_log "the archive is back where it was made"
+    fi
+    rm -rf -- "$handoff"
+    ic_log "the backup's directory is gone"
+}
 
 ic_require_args 3 "$#" "backup_download.sh <operation> <dir> ..."
+
+# ``serve`` and ``unserve`` work on a handoff's directory, not on an
+# instance's: the instance may be gone when its backup's server stops.
+case "$1" in
+    serve) shift; serve_op "$@"; exit 0 ;;
+    unserve) shift; unserve_op "$@"; exit 0 ;;
+esac
 
 op="$1"
 dir="$(ic_expand_home "$2")"
@@ -386,7 +675,9 @@ case "$op" in
         fi
         mkdir -m 700 "$handoff" 2>/dev/null \
             || ic_die "could not create the handoff's directory"
-        mv "$archive" "$handoff/archive.zip"
+        # Quiet: mv's error would name <handoff_dir>.
+        mv "$archive" "$handoff/archive.zip" 2>/dev/null \
+            || ic_die "could not move the archive into the handoff's directory"
         ic_log "archive handed over"
         ;;
 

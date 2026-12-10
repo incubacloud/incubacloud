@@ -365,3 +365,4 @@ from . import test_addons_paths
 from . import test_backup_hostname
 from . import test_backup_create_rebind
 from . import test_backup_delivery
+from . import test_backup_file_route

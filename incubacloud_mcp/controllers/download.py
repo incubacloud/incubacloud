@@ -9,6 +9,7 @@ from odoo.http import request
 from odoo.addons.incubacloud.models.backup_delivery import (
     BackupFileRefused,
     authorized_backup_file,
+    server_download_url,
 )
 
 from ..models.mcp_tools_guarded import DOWNLOAD_JOBS
@@ -74,6 +75,16 @@ class McpDownloadLink(http.Controller):
             if refused.status == 410:
                 return request.make_response("", status=410)
             return request.not_found()
+        attachment = grant.attachment_id.sudo()
+        if attachment.type == "url":
+            location = server_download_url(request.env, grant.job_id, attachment)
+            grant._audit_download(redirected=True)
+            response = request.redirect(location, code=302, local=False)
+            # Werkzeug's page repeats the address: only ``Location`` carries it.
+            response.set_data(b"")
+            for name, value in _FILE_HEADERS.items():
+                response.headers[name] = value
+            return response
         try:
             stream = (
                 request.env["ir.binary"].sudo()._get_stream_from(grant.attachment_id)

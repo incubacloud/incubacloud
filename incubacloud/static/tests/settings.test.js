@@ -267,10 +267,9 @@ describe("Settings — unsaved changes", () => {
         expect(coreForm("general", { backup_download_delivery: "panel" }).backup_download_delivery)
             .toBe("panel");
         const block = Object.create(CoreSettingsBlock.prototype);
-        // The instance's server serves no backup in this version.
         expect(block.backupDeliveryOptions.map((option) => option.value))
-            .toEqual(["auto", "panel"]);
-        expect(String(field.help)).not.toInclude("instance's server");
+            .toEqual(["auto", "panel", "server"]);
+        expect(String(field.help)).toInclude("always on Odoo.sh, the instance's server serves it");
     });
 
     test("a retention of 0 stays 0; a log bound of 0 is its default", () => {

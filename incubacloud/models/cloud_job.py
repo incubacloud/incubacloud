@@ -29,7 +29,13 @@ from ..mail_layout import wrap_in_mail_layout
 from ..net.outbound import OutboundError, ping, post_json
 from ._concurrency import read_committed_cursor, run_after_commit
 from ._repo_requirements import create_pip_conflict_alert, detect_pip_conflicts
-from .backup_delivery import DOWNLOAD_TTL, GC_PENDING_PARAM
+from .backup_delivery import (
+    DOWNLOAD_TTL,
+    GC_PENDING_PARAM,
+    GENERATION_RE,
+    backup_file_path,
+    served_generation,
+)
 from .encrypted_char import EncryptedChar
 from .abstract_executor import (
     ALREADY_DONE,
@@ -6488,7 +6494,7 @@ class CloudJob(models.Model):
         )
         att_map = {}
         for att in attachments:
-            att_map.setdefault(att.res_id, att.id)
+            att_map.setdefault(att.res_id, att)
 
         # Jobs whose active alert actually demands operator action
         # (conflicts that block re-running). Informational alerts
@@ -6577,10 +6583,15 @@ class CloudJob(models.Model):
                 **action_fields(job),
                 "create_date": job.create_date,
                 "last_system_message": job._get_last_system_message(),
+                # A backup the instance's server serves: the panel's route,
+                # which checks and redirects (``controllers/backup_file``).
+                # Only that route: any other attachment of type ``url``
+                # gets no link at all, which the panel would refuse.
                 "download_url": (
-                    f"/web/content/{att_map[job.id]}?download=true"
-                    if job.id in att_map
-                    else None
+                    None if job.id not in att_map
+                    else att_map[job.id].url if served_generation(job, att_map[job.id])
+                    else None if att_map[job.id].type == "url"
+                    else f"/web/content/{att_map[job.id].id}?download=true"
                 ),
                 "retry_of_id": job.retry_of_id.id if job.retry_of_id else None,
                 # Whether the reader may cancel or retry it: the panel
@@ -7350,7 +7361,11 @@ class CloudJob(models.Model):
           pass A never sees them.  Match them by name pattern.
 
         Both passes are bounded to `res_model='cloud.job'` for
-        attachments — no risk of touching unrelated attachments. Then the
+        attachments — no risk of touching unrelated attachments. A backup
+        the instance's server served (an attachment of type ``url``) has
+        its file server stopped and its directory removed on that server
+        first, by a hidden ``discard_handoff`` (:meth:`_discard_served`).
+        Then the
         parts a fetch into the filestore left behind, unwritten for hours
         (``ir.attachment._ic_sweep_parts``).
 
@@ -7381,6 +7396,7 @@ class CloudJob(models.Model):
                 "Cleaning up %d expired backup row(s) + attachment(s)",
                 len(expired_rows),
             )
+            self._discard_served(attachments.exists())
             expired_rows.unlink()
             # Some attachments may already be gone (manual cleanup);
             # ``exists`` filters those out without raising.
@@ -7414,6 +7430,7 @@ class CloudJob(models.Model):
                 "Cleaning up %d orphan backup/neutralized attachment(s)",
                 len(orphan),
             )
+            self._discard_served(orphan)
             orphan.unlink()
             removed = True
 
@@ -7427,6 +7444,44 @@ class CloudJob(models.Model):
                 params.set_param(GC_PENDING_PARAM, "1")
             elif owed:
                 params.set_param(GC_PENDING_PARAM, False)
+
+    @api.model
+    def _discard_served(self, attachments):
+        """Queue the removal of the backups the instance's servers serve.
+
+        For each attachment of type ``url`` among *attachments* that names
+        a delivery (``/cloud/job/<id>/backup_file/<generation>``), a hidden
+        ``discard_handoff`` on its job's server, with ``source_job_id``
+        and ``generation``: it stops the file server, when it still runs,
+        and removes the backup's directory. A job or server gone queues
+        nothing; the day's sweep of handoffs takes what is left there.
+        Each in a savepoint of its own: one that cannot be queued is
+        logged and skipped, and the rest of the hourly cleanup goes on.
+
+        :param attachments: ``ir.attachment`` records, with ``sudo``
+        """
+        for attachment in attachments.filtered(lambda a: a.type == "url"):
+            generation = (attachment.url or "").rsplit("/", 1)[-1]
+            job = self.sudo().browse(attachment.res_id).exists()
+            if (
+                not job
+                or not job.host_id
+                or not GENERATION_RE.match(generation)
+                or attachment.url != backup_file_path(job.id, generation)
+            ):
+                continue
+            try:
+                with self.env.cr.savepoint():
+                    self.sudo().enqueue(
+                        job.host_id.id, False, "discard_handoff",
+                        payload={"source_job_id": job.id, "generation": generation},
+                    )
+            except Exception:  # noqa: BLE001 — the cleanup goes on
+                _logger.warning(
+                    "Could not queue the stop of the backup job %s serves; "
+                    "the file server ends by itself and the day's sweep "
+                    "takes its directory", job.id, exc_info=True,
+                )
 
     # Private: the resolve endpoints and the panel's own code call it once
     # the conflict is gone; through ``call_kw`` it would queue a job past
