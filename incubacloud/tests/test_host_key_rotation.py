@@ -1700,6 +1700,7 @@ class TestTheLinesPutBack(RotationCase):
         self._raises(RetryableJobError, lambda: self._attempt(first))
         self.assertEqual(self.script_calls, ["add", "list", "drop"])
         self.assertEqual(self._everywhere(self.old), ["ubuntu"])
+        self.env.invalidate_all()
         kept = self.host.sudo().previous_key_records.splitlines()
         self.assertEqual(
             sorted(kept), sorted(_record(home, _body(self.old)) for home in self.accounts),

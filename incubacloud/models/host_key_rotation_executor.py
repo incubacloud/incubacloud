@@ -167,6 +167,10 @@ EXIT_KEEP_MISSING = 3
 #: ``rotate_panel_key.sh drop``: a file changed meanwhile; a new run may
 #: finish it.
 EXIT_AGAIN = 7
+#: Exit statuses of ``rotate_panel_key.sh`` after which nothing was
+#: touched: a wrong argument (2), the key to keep missing from the
+#: account's own file (3).
+UNTOUCHED = (2, EXIT_KEEP_MISSING)
 #: Seconds from step 4 before the old key may go: a connection that read
 #: the old key just before it is given 30 s to connect and 30 s to sign in
 #: (``cloud.host.ssh_connect_kwargs``), and 15 s more.
@@ -1050,7 +1054,7 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
             if not is_concurrency_error(exc):
                 await self._prove_the_key_in_use(transport, state, records)
             raise
-        if status is not None:
+        if status not in (None, *UNTOUCHED):
             await self._prove_the_key_in_use(transport, state, records)
         as_root = self._sudo is not False
         if status in DROP_OVER and as_root:
@@ -1115,9 +1119,9 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
             f"({TRY_REASONS.get(verdict, 'the server could not be reached')}), "
             "and still did not once its lines were "
             + ("put back" if status == 0 else
-               f"being put back (exit {status}, see the job's log)" if status is not None
-               else "being put back (see the job's log)")
-            + f" ({TRY_REASONS.get(proof, 'the server could not be reached')}). "
+               f"being put back, which ended with exit {status} (see the job's log)"
+               if status is not None else "being put back (see the job's log)")
+            + f": {TRY_REASONS.get(proof, 'the server could not be reached')}. "
             "The panel may have no way into the server left: sign in from the "
             "provider's console, put the panel's key back in the authorized_keys "
             f"of {user} and look at the SSH server, then run Rotate SSH Key again."
