@@ -384,18 +384,20 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
         return self.env["cloud.host"]._openssh_public_line(_import(key_file))
 
     def _rotated_before(self):
-        """Return whether this job already switched the host to a new key.
+        """Return whether this job already switched the host or ended a rotation.
 
-        Its audit row of step 4, committed with the switch: with nothing
-        half done on the host, an earlier attempt of this job finished the
-        rotation, and this one must not start another.
+        Its audit row of step 4, committed with the switch, or of the end
+        (``_finish``), committed with it: with nothing half done on the
+        host, an earlier attempt of this job finished the rotation, its own
+        or one another job had left half way, and this one must not start
+        another.
 
         :rtype: bool
         """
         with self.env["cloud.job"]._fresh_env() as env:
             return bool(env["cloud.audit.log"].search_count([
                 ("job_id", "=", self.job.id),
-                ("action", "=", "Host SSH key rotated"),
+                ("action", "in", ("Host SSH key rotated", "Host SSH key rotation finished")),
             ], limit=1))
 
     # ── Before the run ────────────────────────────────────────────────────
@@ -1275,7 +1277,9 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
         (``security_key_changed_at``): the old key's sign-ins until its
         removal are the panel's jobs'. The alerts are settled in the same
         transaction, so that a worker that dies before ``on_success`` loses
-        neither the warning nor the end.
+        neither the warning nor the end; and so is the audit's row of the
+        end, under this job, which its next attempt reads
+        (:meth:`_rotated_before`).
 
         :param dict state: the rotation's state step 5 started from
         """
@@ -1291,6 +1295,13 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
                 "previous_key_public": False,
                 "key_file_previous": False,
                 "security_key_changed_at": fields.Datetime.now(),
+            })
+            env["cloud.audit.log"].sudo().create({
+                "action": "Host SSH key rotation finished",
+                "host_id": host.id,
+                "job_id": self.job.id,
+                "details": f"{self._old_fingerprint or '?'} "
+                + ("may still be on the server" if self._old_key_left else "removed"),
             })
             Alert = env["cloud.alert"].sudo()
             job = env["cloud.job"].browse(self.job.id)

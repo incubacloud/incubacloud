@@ -1293,6 +1293,21 @@ class TestAWorkerThatDiesLate(RotationCase):
         asyncio.run(again.on_success({}))
         self.assertTrue(self._alert(OLD_KEY_LEFT_ALERT))
 
+    def test_a_job_that_ended_another_s_rotation_does_not_rotate_again(self):
+        """Fable's 5: a second job removed the old key the first one left;
+        its worker died before ``on_success``: its next attempt makes no
+        new key."""
+        self._switched()
+        second = self._new_job()
+        self._attempt(HostKeyRotationExecutor(second, self.host))
+        state = self._state()
+        self.assertFalse(state["previous"])
+        calls = list(self.script_calls)
+        again = self._attempt(HostKeyRotationExecutor(second, self.host))
+        self.assertTrue(again._done_before)
+        self.assertEqual(self._state(), state)
+        self.assertEqual(self.script_calls, calls)
+
     def test_a_state_moved_during_the_grace_is_left_to_its_run(self):
         """C4: during the wait after step 4, another rotation switched the
         host again: this attempt removes nothing of it."""
