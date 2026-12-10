@@ -1383,9 +1383,12 @@ class TestTheServerServesIt(_ServerCase):
         self.assertEqual((row.attachment_id, row.size), (attachment, 3 * GIB))
 
     def test_two_deliveries_of_a_job_share_nothing(self):
+        """Two attempts that each deliver, the second not resuming the
+        first's closing hooks."""
         executor = self._executor()
-        for _attempt in range(2):
-            asyncio.run(executor._download_zip(self._transport(b"PK")))
+        asyncio.run(executor._download_zip(self._transport(b"PK")))
+        executor = self._executor(job=executor.job)
+        asyncio.run(executor._download_zip(self._transport(b"PK")))
         served = self._attachments(executor.job)
         generations = {a.url.rsplit("/", 1)[-1] for a in served}
         self.assertEqual(len(generations), 2)
