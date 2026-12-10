@@ -290,6 +290,9 @@ class TestDownloadServedByTheServer(
         self._panel_fixture()
         self.dev = self._cloud_user("mcp-srv-dev")
         self.key = self._api_key(self.dev)
+        self.domain = self.env["cloud.instance.domain"].create({
+            "instance_id": self.production.id, "hostname": "shop.example.com",
+        })
         self.job = (
             self.env["cloud.job"]
             .sudo()
@@ -350,7 +353,8 @@ class TestDownloadServedByTheServer(
         token = download_token(self.env, self.job.id, self.generation)
         self.assertEqual(
             response.headers["Location"],
-            f"https://shop.example.com/.incubacloud/dl/{token}/archive.zip",
+            f"https://shop.example.com/.incubacloud/dl/{self.generation[:16]}/"
+            f"{token}/archive.zip",
         )
         self.assertNotIn(token, response.text)
         self.assertIn("no-store", response.headers["Cache-Control"])
@@ -383,3 +387,21 @@ class TestDownloadServedByTheServer(
             (fields.Datetime.now() - timedelta(hours=2, minutes=1), self.attachment.id),
         )
         self.assertEqual(self._get(path).status_code, 410)
+
+    def test_an_address_the_panel_no_longer_gives_is_404(self):
+        """An attachment that is no longer a delivery to the instance's
+        server, or whose domain left the instance, is refused before an
+        address is made of it: 404, never an error of the server."""
+        path = self._link()
+        self.attachment.sudo().description = False
+        self.assertEqual(self._get(path).status_code, 404)
+        path = self._link()
+        self.attachment.sudo().description = "shop.example.com"
+        self.domain.unlink()
+        self.assertEqual(self._get(path).status_code, 404)
+        self.assertFalse(
+            self.env["cloud.audit.log"].search([
+                ("job_id", "=", self.job.id),
+                ("action", "=", "Agent: backup download link opened"),
+            ])
+        )
