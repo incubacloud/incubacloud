@@ -581,6 +581,26 @@ STUB
     [ "$(cat "$(file root)")" = "$NEW incubacloud" ]
 }
 
+@test "restore of a copy drop wrote with no line puts nothing back and is no failure" {
+    keys incubacloud "$OLD incubacloud" "$NEW incubacloud"
+    # Without the new key beside it, ubuntu's file keeps the old one: its
+    # copy holds no line, and its index entry says 0.
+    keys ubuntu "$OLD incubacloud"
+    run bash "$SCRIPT" drop incubacloud "$NEW" "$OLD" "$GEN"
+    [ "$status" -eq 4 ]
+    entry=$(awk -F'\t' -v f="$(file ubuntu)" '$4 == f {print $1, $5}' "$TMP/state/$GEN/index")
+    [ "${entry#* }" = 0 ]
+    [ -f "$TMP/state/$GEN/${entry% *}" ]
+    [ ! -s "$TMP/state/$GEN/${entry% *}" ]
+    run bash "$SCRIPT" restore "$GEN"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"Nothing was removed from $(file ubuntu), so nothing was put back."* ]]
+    [[ "$output" != *"does not hold the lines drop copied"* ]]
+    [[ "$output" == *"Put the removed lines back in $(file incubacloud)."* ]]
+    [ "$(cat "$(file ubuntu)")" = "$OLD incubacloud" ]
+    [ "$(cat "$(file incubacloud)")" = "$(printf '%s\n' "$NEW incubacloud" "$OLD incubacloud")" ]
+}
+
 @test "as root, a file its account cannot reach is not called a link" {
     [ "$REAL_UID" = 0 ] || skip "only root reads as another account"
     own_account mallory "$OLD incubacloud"
