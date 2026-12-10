@@ -4,8 +4,7 @@ A download used to fetch the whole archive into a temporary file of the
 panel, read it into memory and store it as an attachment: three times its
 size on the panel, which on Odoo.sh's disk failed with ``[Errno 28]`` for
 an archive of 2.9 GB. The setting ``cloud.settings.backup_download_delivery``
-picks one of two ways instead (planes-mejoras/plan-copia-previa-restaurar.md,
-part B):
+picks one of two ways instead:
 
 * ``panel``: the panel keeps it. The pieces read by SFTP go straight to a
   part in the filestore, with their SHA-1 taken as they pass, and the part
@@ -1136,7 +1135,7 @@ class BackupDeliveryMixin:
                     raise DeliveryRefused(attachments._ic_no_room(
                         usage.free, size, panel_disk_reserve(usage.total),
                     )) from None
-            digest = hashlib.sha1()  # noqa: S324 — the filestore's own key
+            digest = hashlib.sha1(usedforsecurity=False)  # the filestore's own key
             written = 0
             async with aclosing(
                 transport.read_chunks(archive),

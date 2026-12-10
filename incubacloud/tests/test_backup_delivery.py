@@ -334,7 +334,7 @@ class TestThePanelKeepsItInPieces(_DeliveryCase):
         read_bytes.assert_not_called()
         transport.download_file.assert_not_called()
         attachment = self._attachments(executor.job)
-        sha = hashlib.sha1(self._DATA).hexdigest()  # noqa: S324
+        sha = hashlib.sha1(self._DATA, usedforsecurity=False).hexdigest()
         self.assertEqual(attachment.store_fname, f"{sha[:2]}/{sha}")
         self.assertEqual(attachment.checksum, sha)
         self.assertEqual(attachment.file_size, len(self._DATA))
@@ -534,7 +534,7 @@ class TestThePanelKeepsItInPieces(_DeliveryCase):
 
     def _existing(self, content):
         """Put *content* where the archive's file goes; return its path."""
-        sha = hashlib.sha1(self._DATA).hexdigest()  # noqa: S324
+        sha = hashlib.sha1(self._DATA, usedforsecurity=False).hexdigest()
         full = Path(self.env["ir.attachment"]._full_path(f"{sha[:2]}/{sha}"))
         full.parent.mkdir(parents=True, exist_ok=True)
         full.write_bytes(content)
@@ -576,7 +576,7 @@ class TestThePanelKeepsItInPieces(_DeliveryCase):
         # Bytes of its own: a file another test published stays on disk.
         data = b"PK\x03\x04" + os.urandom(8)
         executor = self._executor()
-        sha = hashlib.sha1(data).hexdigest()  # noqa: S324
+        sha = hashlib.sha1(data, usedforsecurity=False).hexdigest()
         full = Path(self.env["ir.attachment"]._full_path(f"{sha[:2]}/{sha}"))
         with patch.object(
             type(self.env["ir.attachment"]), "_ic_links_refusal", autospec=True,
@@ -595,7 +595,7 @@ class TestThePanelKeepsItInPieces(_DeliveryCase):
         """The file and its directory are synced before the archive is
         removed from its server."""
         executor = self._executor()
-        sha = hashlib.sha1(self._DATA).hexdigest()  # noqa: S324
+        sha = hashlib.sha1(self._DATA, usedforsecurity=False).hexdigest()
         full = self.env["ir.attachment"]._full_path(f"{sha[:2]}/{sha}")
         synced = []
         sync = ir_attachment._sync
@@ -1079,7 +1079,7 @@ class TestAJobFileIsReadOnlyWhenItsJobIsDone(_JobFileCase):
         self.job.state = "started"
         attachments = self.env["ir.attachment"].with_user(self.dev)
         data = os.urandom(16)
-        sha = hashlib.sha1(data).hexdigest()  # noqa: S324
+        sha = hashlib.sha1(data, usedforsecurity=False).hexdigest()
         with attachments._ic_part(self.job.id, len(data)) as (part, fp):
             fp.write(data)
             fp.flush()
@@ -1114,7 +1114,7 @@ class TestTheCollectorWaitsForThePublish(BaseCase):
         """Publish a part of fresh bytes in *env*; return the attachment."""
         data = os.urandom(32)
         attachments = env["ir.attachment"]
-        sha = hashlib.sha1(data).hexdigest()  # noqa: S324
+        sha = hashlib.sha1(data, usedforsecurity=False).hexdigest()
         with attachments._ic_part(0, len(data)) as (part, fp):
             fp.write(data)
             fp.flush()
