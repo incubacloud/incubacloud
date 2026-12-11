@@ -88,10 +88,14 @@ IC_GIT_ENV=()
 IC_JOB_TOKEN="$(printf '%s' "$dir" | sha256sum | cut -c1-16)"
 
 # Remove the helper container in flight and the temporary directories.
+# With ``-v``: doodba's image, which the helpers run, declares
+# ``VOLUME /var/lib/odoo``, so each of them has an anonymous volume that a
+# removal without it leaves on the host. Their mounts are binds, which
+# ``-v`` never removes.
 ic_git_cleanup() {
     local tmp
     if [ -n "$IC_GIT_CONTAINER" ]; then
-        docker rm -f "$IC_GIT_CONTAINER" >/dev/null 2>&1 || true
+        docker rm -fv "$IC_GIT_CONTAINER" >/dev/null 2>&1 || true
         IC_GIT_CONTAINER=""
     fi
     for tmp in "${IC_TMP_DIRS[@]}"; do
@@ -128,12 +132,14 @@ ic_git_sweep() {
     done
 }
 
-# Remove the helper containers an earlier run on this directory left.
+# Remove the helper containers an earlier run on this directory left,
+# with their anonymous volumes (ic_git_cleanup's ``-v``): only the
+# helpers carry the ``ic.job`` label.
 ic_git_reap() {
     local ids=()
     mapfile -t ids < <(docker ps -aq --filter "label=ic.job=$IC_JOB_TOKEN" 2>/dev/null || true)
     if [ "${#ids[@]}" -gt 0 ]; then
-        docker rm -f "${ids[@]}" >/dev/null 2>&1 || true
+        docker rm -fv "${ids[@]}" >/dev/null 2>&1 || true
     fi
 }
 
@@ -178,7 +184,7 @@ ic_git_container() {
     "$IC_TIMEOUT" -k 5 "$secs" docker "${args[@]}" 9>&- &
     wait "$!" || rc=$?
     if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
-        docker rm -f "$name" >/dev/null 2>&1 || true
+        docker rm -fv "$name" >/dev/null 2>&1 || true
     fi
     IC_GIT_CONTAINER=""
     return "$rc"
@@ -790,14 +796,27 @@ RUNNING_HEADS_TIMEOUT="${IC_RUNNING_HEADS_TIMEOUT:-60}"
 #
 # Usage: ic_running_heads <dir>
 ic_running_heads() {
-    local dir="$1" cid image tmp rc=0 err n=0 alias ref sha extra line
+    local dir="$1" cid="" image tmp rc=0 err n=0 alias ref sha extra line
+    local listed id oneoff
     local -A count=() warned=()
     local -a lines=()
     # What a run cut by a SIGKILL left.
     ic_git_reap
     ic_git_traps
-    cid="$(cd "$dir" && timeout "$RUNNING_HEADS_TIMEOUT" \
-        docker compose ps -aq odoo 2>/dev/null | head -n 1)" || cid=""
+    # The service's own container, not a one-off of ``compose run``, which
+    # ``compose ps`` lists too and whose ``--filter`` takes no label. Read
+    # whole and then line by line: a ``head`` in a pipe would cut
+    # ``compose ps`` with a SIGPIPE, and pipefail would empty the answer.
+    listed="$(cd "$dir" && timeout "$RUNNING_HEADS_TIMEOUT" \
+        docker compose ps -a \
+        --format '{{.ID}} {{.Label "com.docker.compose.oneoff"}}' \
+        odoo 2>/dev/null)" || listed=""
+    while read -r id oneoff; do
+        if [ -n "$id" ] && [ "$oneoff" = False ]; then
+            cid="$id"
+            break
+        fi
+    done <<< "$listed"
     if [ -z "$cid" ]; then
         ic_log "the instance has no odoo container: its running commits are not known"
         return 0
@@ -830,7 +849,7 @@ ic_running_heads() {
         "$IC_GIT_CONTAINER:/opt/odoo/custom/incubacloud-heads.txt" \
         "$tmp/heads.txt" >/dev/null 2>"$tmp/err" < /dev/null &
     wait "$!" || rc=$?
-    docker rm -f "$IC_GIT_CONTAINER" >/dev/null 2>&1 || true
+    docker rm -fv "$IC_GIT_CONTAINER" >/dev/null 2>&1 || true
     IC_GIT_CONTAINER=""
     if [ "$rc" -ne 0 ]; then
         err="$(cat "$tmp/err")"

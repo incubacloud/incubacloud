@@ -326,6 +326,20 @@ class TestTheHooksKeepWhatRuns(_RunningCase):
         asyncio.run(ex.on_abort(RuntimeError("worker lost")))
         self.assertFalse(self.inst.running_heads)
 
+    def test_a_job_ended_without_an_outcome_still_says_why_when_the_record_fails(self):
+        """The error line and the preview's notice outlive the record's write."""
+        ex = self._executor("rebuild_instance")
+        with patch.object(type(ex), "_record_running_heads", autospec=True,
+                          side_effect=RuntimeError("write refused")), \
+                patch.object(type(ex), "_sys", autospec=True) as sys_line, \
+                patch.object(type(self.inst), "_preview_rebuild_failed",
+                             autospec=True) as failed:
+            asyncio.run(ex.on_abort(RuntimeError("worker lost")))
+        said = [call.args[1] for call in sys_line.call_args_list]
+        self.assertEqual(said[-1], "✗ RuntimeError: worker lost")
+        failed.assert_called_once_with(self.inst, ex.job)
+        self.assertEqual(self.inst.running_heads, self.before)
+
     def test_a_job_ended_without_an_outcome_before_its_restart_keeps_it(self):
         ex = self._executor("rebuild_instance")
         self.env["cloud.job.log.chunk"].create({
@@ -383,6 +397,16 @@ class TestTheHooksKeepWhatRuns(_RunningCase):
             }))
         self.assertEqual(self.inst.host_id, self.target)
         self.assertEqual(self.inst.running_heads["heads"]["web"]["sha"], HEAD_SHA)
+
+    def test_the_cutover_reads_before_its_health_check(self):
+        """Read while the stack boots, so the cut does not wait for it."""
+        self.inst.sudo().write({
+            "move_origin_host_id": self.host.id, "move_target_host_id": self.target.id,
+        })
+        ex = self._executor("move_cutover", host=self.target)
+        labels = [c[0] for c in ex.get_commands()]
+        self.assertEqual(labels, [LABEL_RUNNING_HEADS, "health_wait"])
+        self.assertEqual(ex._running_heads_restart_label(), "health_wait")
 
 
 class TestFreezeTakesWhatRuns(_RunningCase):

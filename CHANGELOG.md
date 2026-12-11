@@ -16,12 +16,14 @@ instance had never run into its next rebuild.
 ### Added
 
 - **The commit each repository runs.** After the step that puts an image in
-  service (a deploy's «Start instance», a rebuild's «Restart instance», a
-  move's cutover), a step «Read the running commits» reads, with
+  service (a deploy's «Start instance», a rebuild's «Restart instance»; in a
+  move's cutover, before its health check, so the cut does not wait for
+  it), a step «Read the running commits» reads, with
   `deploy.sh running-heads`, the `incubacloud-heads.txt` that the build
-  copied into the image of the `odoo` container: the container is created
-  from that image, never started, the file copied out and the container
-  removed. The hook keeps it in `cloud.instance.running_heads` (Json, by
+  copied into the image of the service's `odoo` container (not a one-off
+  of `compose run`): the container is created from that image, never
+  started, the file copied out and the container removed with its
+  anonymous volume. The hook keeps it in `cloud.instance.running_heads` (Json, by
   alias), in the write it already makes on the instance, only once the
   restart began: a rebuild stopped by its boot test, or failed or stopped
   before its restart, keeps what was kept; one whose reading did not come
