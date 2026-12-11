@@ -127,7 +127,8 @@ export function filterRepos(repos, query, group) {
 
 /**
  * The pills above the Repositories tab's lines: «All» and one per origin,
- * each counting the lines that match the filter.
+ * each counting the lines that match the filter. A line without a URL yet
+ * (a new one) has no origin: «All» counts it, no origin does.
  *
  * @param {Object[]} repos the lines, as the page keeps them
  * @param {string} query the filter, as typed
@@ -140,7 +141,9 @@ export function repoGroupPills(repos, query) {
         ...REPO_GROUPS.map((group) => ({
             key: group,
             label: repoGroupLabel(group),
-            count: matching.filter((repo) => repoGroup(repo.url) === group).length,
+            count: matching.filter(
+                (repo) => (repo.url || "").trim() && repoGroup(repo.url) === group
+            ).length,
         })),
     ];
 }

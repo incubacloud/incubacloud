@@ -164,7 +164,8 @@ class TestOverrideBackupRetention(_OverrideCase):
 class TestBackupRetentionConstraint(_OverrideCase):
 
     def test_valid_retentions(self):
-        for value in ("1D", "7D", "2W", "1M", "3M", "12M", "1Y", " 7D "):
+        for value in ("1D", "7D", "2W", "1M", "3M", "12M", "1Y", " 7D ",
+                      "100Y", "1200M", "5214W", "36500D"):
             with self.subTest(value=value):
                 self.assertTrue(valid_backup_retention(value))
         for value in ("", None, "0D", "07", "1m", "7d", "7D; x", "7D\nx",
@@ -172,12 +173,30 @@ class TestBackupRetentionConstraint(_OverrideCase):
             with self.subTest(value=value):
                 self.assertFalse(valid_backup_retention(value))
 
+    def test_a_period_over_a_hundred_years_is_refused(self):
+        """``3000Y`` overflowed the recovery window's date arithmetic."""
+        for value in ("101Y", "3000Y", "1217M", "5215W", "36501D",
+                      "99999999999999999999Y"):
+            with self.subTest(value=value):
+                self.assertFalse(valid_backup_retention(value))
+
+    def test_an_instance_refuses_a_period_over_a_hundred_years(self):
+        for value in ("3000Y", "1217M"):
+            with self.subTest(value=value), self.assertRaisesRegex(
+                ValidationError, "at most 100 years",
+            ):
+                with self.env.cr.savepoint():
+                    self.instance.backup_retention = value
+                    self.instance.flush_recordset()
+        self.instance.backup_retention = "100Y"
+        self.assertEqual(self.instance.backup_retention, "100Y")
+
     def test_a_destination_refuses_an_invalid_retention(self):
         backend = self.env["cloud.backup.backend"].create({
             "name": "ret-check", "backend_type": "s3", "s3_bucket": "rc",
         })
         self.assertEqual(backend.backup_retention, "3M")
-        for value in ("1m", "7D; x", "0D", ""):
+        for value in ("1m", "7D; x", "0D", "", "3000Y"):
             with self.subTest(value=value), self.assertRaises(ValidationError):
                 with self.env.cr.savepoint():
                     backend.backup_retention = value

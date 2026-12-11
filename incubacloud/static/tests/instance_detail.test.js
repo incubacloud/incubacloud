@@ -1241,6 +1241,17 @@ describe("InstanceDetail — the save bar", () => {
         return comp;
     }
 
+    test("a new repository shows under All with the filter cleared", () => {
+        const comp = withRepos();
+        comp.state.repoSearch = "x/a";
+        comp.state.repoGroup = "other";
+        comp.addRepo();
+        expect(comp.state.repoGroup).toBe("all");
+        expect(comp.state.repoSearch).toBe("");
+        expect(comp.state.form.repos[0].id).toBe(null);
+        expect(comp.state.form.repos[0].url).toBe("");
+    });
+
     test("tags and dependencies count, and Discard puts the page back", () => {
         const comp = Object.create(InstanceDetail.prototype);
         comp.state = {

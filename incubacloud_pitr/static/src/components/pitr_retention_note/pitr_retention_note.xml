@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <t t-name="incubacloud_pitr.PitrRetentionNote">
+        <span class="ic-form-note" t-if="state.enabled">With continuous recovery on, its recovery window follows the new period from the next night, not at the rebuild.</span>
+    </t>
+
+    <!-- Under the note that says the period applies at the next rebuild. -->
+    <t t-inherit="incubacloud.InstanceDetail.tabBody" t-inherit-mode="extension">
+        <xpath expr="//div[@id='idet-retention-edit']" position="inside">
+            <PitrRetentionNote instanceId="props.instance_id"/>
+        </xpath>
+    </t>
+
+</templates>

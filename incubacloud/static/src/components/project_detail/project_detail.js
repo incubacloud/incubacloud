@@ -574,8 +574,10 @@ export class ProjectDetail extends Component {
     // ── Repo list management ─────────────────────────────────────────────────
 
     addRepo() {
-        // The new line has no origin yet: «All» shows it.
+        // The new line has no origin yet and matches no filter text: «All»
+        // with no filter shows it.
         this.state.repoGroup = 'all';
+        this.state.repoSearch = '';
         this.state.repos.unshift({ _key: newRepoKey(), id: null, url: "", branch: "main", addons: "", excludes: "", addons_paths: false, commit_sha: "" });
 
     }

@@ -576,6 +576,17 @@ describe("ProjectDetail — the save bar", () => {
         return comp;
     }
 
+    test("a new repository shows under All with the filter cleared", () => {
+        const comp = page();
+        comp.state.repoSearch = "web";
+        comp.state.repoGroup = "oca";
+        comp.addRepo();
+        expect(comp.state.repoGroup).toBe("all");
+        expect(comp.state.repoSearch).toBe("");
+        expect(comp.state.repos[0].id).toBe(null);
+        expect(comp.state.repos[0].url).toBe("");
+    });
+
     test("tags, repositories and dependencies count, and Discard puts them back", () => {
         const comp = page();
         expect(comp.unsavedCount).toBe(0);
