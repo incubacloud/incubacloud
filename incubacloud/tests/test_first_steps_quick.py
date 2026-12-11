@@ -219,6 +219,22 @@ class TestQuickState(_QuickCase, TransactionCase):
         self.assertEqual(step["actions"], [])
         self.assertEqual(step["help"], "Your server is being set up. Your Odoo comes next.")
 
+    def test_a_set_up_server_not_yet_measured_keeps_the_step_waiting(self):
+        """Full Setup ended and the disk is not measured yet: the card keeps asking."""
+        self._host(disk_free_gb=0)
+        step = self._deploy_step()
+        self.assertEqual(step["quick"], {"phase": "waiting_server"})
+        self.assertTrue(step["progress"])
+        self.assertEqual(step["help"], "Your server is being set up. Your Odoo comes next.")
+
+    def test_a_measured_full_server_or_one_left_out_is_not_waited_for(self):
+        """A disk measured without room, or a server out of the placement, waits for nothing."""
+        self._host(disk_free_gb=1, last_probed=fields.Datetime.now())
+        self._host(disk_free_gb=0, exclude_from_autoassign=True)
+        step = self._deploy_step()
+        self.assertNotIn("quick", step)
+        self.assertFalse(step["progress"])
+
     def test_a_ready_server_shows_the_form_with_the_newest_series(self):
         self._skip_unless_no_project()
         host = self._host()

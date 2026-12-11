@@ -128,6 +128,17 @@ copy first, then failed saying only "'Create backup' exited with status 1".
 
 ### Fixed
 
+- **The first steps offer «Create my Odoo» once the server's Full Setup
+  ends.** A new instance goes only to a server whose free disk was
+  measured, and the disk was measured by the metrics cron, every 5
+  minutes: when Full Setup ended, the deploy step found no server, left
+  "Your server is being set up" and the card stopped asking, so the short
+  form appeared only after a reload once the cron had run. Full Setup now
+  queues the host's measure as it ends (a `host_metrics` job; a refusal
+  is logged and leaves the setup done, the cron measures it anyway), and
+  the step keeps waiting while a server set up and placeable has never
+  been measured (`last_probed` empty).
+
 - **A backup downloaded no longer passes through the panel's temporary
   disk nor its memory whole.** `backup_download`,
   `backup_download_neutralized`, a staging's `backup_create` and

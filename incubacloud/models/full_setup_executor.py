@@ -821,6 +821,7 @@ class FullSetupExecutor(
             })
         self._report_shared_guard(results)
         self._chain_observability()
+        self._queue_first_measure()
         if host.direct_port:
             # The list and the probes of the port this run published, at
             # the head of the queue: it is part of this setup.
@@ -894,6 +895,35 @@ class FullSetupExecutor(
                 "⚠ Could not queue the observability agents now; the "
                 "reconciliation cron will retry."
             )
+
+    def _queue_first_measure(self):
+        """Queue a ``host_metrics`` of the host, so its free disk is known now.
+
+        A new instance goes only to a server whose free disk was measured
+        (``cloud.host.select_best_host``), and the metrics cron measures
+        every 5 minutes: right after Full Setup, the first steps' «Create
+        my Odoo» found no server to use. Non-fatal, as
+        ``_chain_observability``: the host is set up, and the cron measures
+        it anyway. A hidden background type, it neither waits for this job
+        nor holds the host. The hook's own writes are flushed first,
+        outside the guard: a conflict on them is the hook's to fail on, as
+        in ``cloud.host._enqueue_direct_sync``.
+        """
+        host = self._host()
+        self.env.flush_all()
+        try:
+            with self.env.cr.savepoint():
+                self.env["cloud.job"].sudo().enqueue(host.id, False, "host_metrics")
+        except Exception as exc:  # noqa: BLE001 — never fail the setup
+            _logger.warning(
+                "Could not queue the first metrics of host %s: %s", host.name, exc,
+            )
+            self._sys(
+                "⚠ Could not queue the measure of this host now; the metrics "
+                "cron will take it."
+            )
+        else:
+            self._sys("Queued the measure of this host's disk.")
 
     async def on_abort(self, exc):
         """Close a run that ended before its steps, by the server's state.

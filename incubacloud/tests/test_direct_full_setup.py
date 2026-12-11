@@ -11,6 +11,7 @@ published port, is Full Setup's.
 import asyncio
 from unittest.mock import MagicMock, patch
 
+from odoo.exceptions import UserError
 from odoo.tests.common import TransactionCase
 
 from odoo.addons.incubacloud.models.abstract_executor import JobRefused
@@ -318,3 +319,42 @@ class TestThePushShipsTheStaticFileAndTheToken(_DirectSetupCase):
         executor = self._executor(PushTrustedProxiesExecutor, "push_trusted_proxies")
         asyncio.run(executor.on_success({}))
         self.assertEqual(self.host.direct_port_shipped, 0)
+
+
+class TestFullSetupMeasuresTheHost(_DirectSetupCase):
+    """Full Setup queues the host's first ``host_metrics``: «Create my Odoo»
+    places only on a server whose free disk was measured, and the metrics
+    cron runs every 5 minutes."""
+
+    def _on_success(self, enqueue):
+        """Run Full Setup's ``on_success`` with ``cloud.job.enqueue`` as *enqueue*.
+
+        :param enqueue: the ``side_effect`` of the patched ``enqueue``.
+        :returns: the patched ``enqueue``'s calls, without the recordset.
+        """
+        executor = self._executor(FullSetupExecutor, "full_setup")
+        with patch.object(
+            type(self.host), "_enqueue_observability",
+            autospec=True, return_value=False,
+        ), patch.object(
+            type(self.env["cloud.job"]), "enqueue",
+            autospec=True, side_effect=enqueue,
+        ) as patched:
+            asyncio.run(executor.on_success({}))
+        return [c.args[1:4] for c in patched.call_args_list]
+
+    def test_success_queues_the_host_s_measure(self):
+        calls = self._on_success(lambda *args, **kwargs: 1)
+        self.assertIn((self.host.id, False, "host_metrics"), calls)
+
+    def test_a_measure_that_cannot_be_queued_leaves_the_setup_done(self):
+        def enqueue(_jobs, host_id, instance_id, code, *args, **kwargs):
+            """Refuse the measure, queue anything else."""
+            if code == "host_metrics":
+                raise UserError("no metrics now")
+            return 1
+
+        calls = self._on_success(enqueue)
+        self.assertIn((self.host.id, False, "host_metrics"), calls)
+        self.assertTrue(self.host.traefik_deployed)
+        self.assertEqual(self.host.status, "compatible")

@@ -746,6 +746,29 @@ class CloudFirstSteps(models.AbstractModel):
         ], limit=1))
 
     @api.model
+    def _server_set_up_unmeasured(self):
+        """Whether a server is set up and «Create my Odoo» waits only for its disk.
+
+        Active, compatible, with its proxy, in the automatic placement and
+        in ``_quick_host_domain``, as ``_quick_host`` asks, and never
+        probed (``last_probed``): its free disk reads 0 until its first
+        ``host_metrics``, which Full Setup queues as it ends and the
+        metrics cron runs every 5 minutes. Without it, the step left the
+        waiting phase when Full Setup ended and the card stopped asking
+        before the server could be chosen.
+
+        :rtype: bool
+        """
+        return bool(self.env["cloud.host"].search_count([
+            ("active", "=", True),
+            ("status", "=", "compatible"),
+            ("traefik_deployed", "=", True),
+            ("exclude_from_autoassign", "=", False),
+            ("last_probed", "=", False),
+            *self._quick_host_domain(),
+        ], limit=1))
+
+    @api.model
     def _quick_target(self):
         """The project and the production the card shows and «Create my Odoo» deploys.
 
@@ -1018,7 +1041,8 @@ class CloudFirstSteps(models.AbstractModel):
         it waits for one, ``_deploy_held``), ``failed`` (a draft
         production whose last deploy failed), ``form`` (a draft
         production, or a ready server for a new one), ``waiting_server``
-        (no ready server, one being set up). None leaves the step as it
+        (no ready server, one being set up or set up and not yet measured,
+        ``_server_set_up_unmeasured``). None leaves the step as it
         was: no ready server and none being set up, a production deployed
         or being deleted, or one without a server. ``form`` carries the
         ids of the project and the production it shows (``project_id``,
@@ -1049,7 +1073,10 @@ class CloudFirstSteps(models.AbstractModel):
         else:
             host = self._quick_host()
             if not host:
-                if self._server_setup_in_flight():
+                if (
+                    self._server_setup_in_flight()
+                    or self._server_set_up_unmeasured()
+                ):
                     return {"phase": "waiting_server"}
                 return None
             version = project.odoo_version if project else (

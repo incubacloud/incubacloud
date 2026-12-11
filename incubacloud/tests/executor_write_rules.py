@@ -112,6 +112,8 @@ HOOK_HELPERS = {
                         "recorded, and says why",
     "_requeue_after_drop": "queues another reading in place of one a "
                            "restore made stale",
+    "_queue_first_measure": "queues the host's disk measure after a "
+                            "successful Full Setup",
 }
 
 #: Calls named like a write that do not touch the database, keyed by
