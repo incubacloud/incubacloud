@@ -497,6 +497,19 @@
                                                t-on-input="(ev) => { state.repoSearch = ev.target.value; }"/>
                                     </t>
                                 </div>
+                                <div class="ic-repo-groups" role="group"
+                                     aria-label="Filter repositories by origin"
+                                     t-if="state.repos.length">
+                                    <t t-foreach="repoGroupPills" t-as="pill" t-key="pill.key">
+                                        <button type="button" class="ic-repo-groups__pill"
+                                                t-att-data-group="pill.key"
+                                                t-att-aria-pressed="state.repoGroup === pill.key ? 'true' : 'false'"
+                                                t-on-click="() => { state.repoGroup = pill.key; }">
+                                            <t t-esc="pill.label"/>
+                                            <span class="ic-repo-groups__n" t-esc="pill.count"/>
+                                        </button>
+                                    </t>
+                                </div>
                                 <t t-foreach="filteredRepos" t-as="repo" t-key="repo._key">
                                     <RepoEditor
                                         repo="repo"
@@ -512,6 +525,9 @@
                                     <div class="ic-repos-empty">
                                         No repositories yet — click Add to link a repo.
                                     </div>
+                                </t>
+                                <t t-elif="!filteredRepos.length">
+                                    <div class="ic-repos-nomatch">No repository matches the filter.</div>
                                 </t>
                             </div>
 

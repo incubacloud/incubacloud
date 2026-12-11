@@ -350,11 +350,18 @@ class CloudInstance(models.Model):
     def _pitr_window_days(self):
         """How far back the instance can be restored: its backup retention.
 
+        The instance's own (``backup_retention``) while the backup service
+        deletes the old copies, as its duplicity copies keep it; else its
+        destination's.
+
         :return: days (7 when the retention cannot be read)
         :rtype: int
         """
         self.ensure_one()
         backend = self.effective_backup_backend
+        own = (self.backup_retention or "").strip()
+        if own and backend and backend.retention_owner == "cron":
+            return retention_days(own) or 7
         return retention_days(backend.backup_retention if backend else "") or 7
 
     def _pitr_dst_path(self):

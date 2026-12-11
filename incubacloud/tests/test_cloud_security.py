@@ -794,6 +794,31 @@ class TestSec009ControllerRedaction(CloudSecurityBase):
         self.assertFalse(staging['renders_backup_service'])
         self.assertTrue(production['renders_backup_service'])
 
+    def test_the_backups_tab_learns_the_retention_and_who_decides_it(self):
+        """Its «Retention» line: the instance's own, the destination it
+        falls back to, what that destination keeps and who deletes there,
+        and nothing imposed in core. Read for a consultant without raising."""
+        self.env['ir.config_parameter'].sudo().set_param(
+            'incubacloud.backup_backend_id', '0',
+        )
+        self.backend.write({'backup_retention': '1M', 'retention_owner': 'cron'})
+        self.inst.backup_retention = '2W'
+        with self._with(self.consultant):
+            data = self.ctrl._serialize_instance(
+                self.inst.with_user(self.consultant)
+            )
+        self.assertEqual(data['backup_retention'], '2W')
+        self.assertEqual(data['effective_backup_retention'], '1M')
+        self.assertEqual(data['effective_retention_owner'], 'cron')
+        self.assertEqual(data['imposed_backup_retention'], '')
+        self.assertIsNone(data['inherited_backup_backend_id'])
+        self.project.backup_backend_id = self.backend
+        with self._with(self.consultant):
+            data = self.ctrl._serialize_instance(
+                self.inst.with_user(self.consultant)
+            )
+        self.assertEqual(data['inherited_backup_backend_id'], self.backend.id)
+
     def test_developer_gets_the_real_ssh_endpoint(self):
         # The restore dialog builds its rsync command from these.
         with self._with(self.developer):

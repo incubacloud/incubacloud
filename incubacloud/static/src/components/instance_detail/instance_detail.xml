@@ -2975,6 +2975,85 @@
                   />
                                 </div>
                             </div>
+                            <!-- How long the backups are kept, and where that is decided -->
+                            <t t-set="retentionLine" t-value="backupRetention" />
+                            <div t-if="retentionLine" class="ic-retention-line" id="idet-retention">
+                                <span class="ic-retention-line__label">Retention:</span>
+                                <t t-if="retentionLine.mode === 'plan'">
+                                    <strong t-esc="retentionText(retentionLine.value)" />
+                                    <span class="ic-retention-line__src">· set by the plan</span>
+                                </t>
+                                <t t-elif="retentionLine.mode === 'lifecycle'">
+                                    <span class="ic-retention-line__src">set by the bucket's lifecycle rule, which the panel does not create</span>
+                                </t>
+                                <t t-elif="retentionLine.mode === 'none'">
+                                    <span class="ic-retention-line__src">none, every backup is kept</span>
+                                </t>
+                                <t t-else="">
+                                    <strong t-esc="retentionText(retentionLine.value)" />
+                                    <span class="ic-retention-line__src" t-if="retentionLine.mode === 'own'">· this instance's own</span>
+                                    <span class="ic-retention-line__src" t-else="">· from the destination</span>
+                                    <t t-if="retentionLine.editable">
+                                        <span class="ic-retention-line__src">·</span>
+                                        <button
+                      type="button"
+                      class="ic-retention-line__change"
+                      t-att-aria-expanded="state.retentionEditing ? 'true' : 'false'"
+                      aria-controls="idet-retention-edit"
+                      t-on-click="toggleRetentionEdit"
+                    >Change</button>
+                                    </t>
+                                </t>
+                            </div>
+                            <div
+                t-if="retentionLine and retentionLine.editable and state.retentionEditing"
+                class="ic-retention-edit"
+                id="idet-retention-edit"
+                role="radiogroup"
+                aria-label="Retention of this instance's backups"
+              >
+                                <label class="ic-retention-edit__opt">
+                                    <input
+                    type="radio"
+                    name="idet-retention-mode"
+                    value="destination"
+                    t-att-checked="retentionLine.mode === 'destination'"
+                    t-on-change="useDestinationRetention"
+                  />
+                                    <span t-esc="useDestinationLabel(retentionLine.destinationValue)" />
+                                </label>
+                                <label class="ic-retention-edit__opt">
+                                    <input
+                    type="radio"
+                    name="idet-retention-mode"
+                    value="own"
+                    t-att-checked="retentionLine.mode === 'own'"
+                    t-on-change="useOwnRetention"
+                  />
+                                    <span>A period of its own</span>
+                                </label>
+                                <div
+                  t-if="retentionLine.mode === 'own'"
+                  t-att-class="'rl-frow ic-w-s' + (validator.fieldError('backup_retention') ? ' has-error' : '')"
+                >
+                                    <label for="idet-backup_retention">Retention period</label>
+                                    <RetentionInput
+                    id="'idet-backup_retention'"
+                    value="state.form.backup_retention || ''"
+                    invalid="!!validator.fieldError('backup_retention')"
+                    describedby="validator.fieldError('backup_retention') ? 'idet-err-backup_retention' : undefined"
+                    onChange="(value) => this.onOwnRetention(value)"
+                  />
+                                    <t t-if="validator.fieldError('backup_retention')">
+                                        <span
+                      class="ic-field-error"
+                      id="idet-err-backup_retention"
+                      t-esc="validator.fieldError('backup_retention')"
+                    />
+                                    </t>
+                                </div>
+                                <span class="ic-form-note">Saved, it applies at the instance's next rebuild.</span>
+                            </div>
                         </div>
                     </section>
                 </div>
@@ -3651,6 +3730,25 @@
           />
                 </t>
             </div>
+            <div
+        class="ic-repo-groups"
+        role="group"
+        aria-label="Filter repositories by origin"
+        t-if="state.form.repos.length"
+      >
+                <t t-foreach="repoGroupPills" t-as="pill" t-key="pill.key">
+                    <button
+            type="button"
+            class="ic-repo-groups__pill"
+            t-att-data-group="pill.key"
+            t-att-aria-pressed="state.repoGroup === pill.key ? 'true' : 'false'"
+            t-on-click="() => { state.repoGroup = pill.key; }"
+          >
+                        <t t-esc="pill.label" />
+                        <span class="ic-repo-groups__n" t-esc="pill.count" />
+                    </button>
+                </t>
+            </div>
             <t t-foreach="filteredRepos" t-as="repo" t-key="repo._origIdx">
                 <RepoEditor
           repo="repo"
@@ -3666,6 +3764,9 @@
                 <div class="ic-repos-empty">
                     No repositories yet — click Add to link a repo.
                 </div>
+            </t>
+            <t t-elif="!filteredRepos.length">
+                <div class="ic-repos-nomatch">No repository matches the filter.</div>
             </t>
         </div>
 
