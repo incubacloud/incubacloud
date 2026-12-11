@@ -4,6 +4,7 @@ import time
 
 from odoo import fields
 
+from ._running_heads import RunningHeadsMixin
 from .abstract_executor import AbstractSSHExecutor, JobRefused
 from .delete_instance_executor import (
     SHARED_PROJECT_ALERT_CODE,
@@ -157,7 +158,7 @@ def reduce_cut_parts(parts, ended):
     return result
 
 
-class MoveCutoverExecutor(AbstractSSHExecutor):
+class MoveCutoverExecutor(RunningHeadsMixin, AbstractSSHExecutor):
     """Verify the destination instance is healthy, then cut over.
 
     Runs on the destination host, after the restore, near the end of a
@@ -212,12 +213,27 @@ class MoveCutoverExecutor(AbstractSSHExecutor):
         # Poll the in-container health endpoint every 0.5 s for up to
         # 120 s so a freshly restored stack has time to come up before
         # cutover (``move_health_wait.sh`` gives the values' reasons).
+        d = self._inst_dir(inst)
         return [
             (
                 "health_wait",
-                self.run_script("move_health_wait.sh", [self._inst_dir(inst)]),
+                self.run_script("move_health_wait.sh", [d]),
             ),
+            # What the destination runs, kept by ``on_success`` when the
+            # instance is handed to it. Never an error of the job: only
+            # the health check is (``parse_results``).
+            self._running_heads_step(d),
         ]
+
+    def _running_heads_restart_label(self):
+        """Return the health check: the cutover hands over what it found running.
+
+        Read only by ``on_success``, once the destination answered: the
+        instance runs there from then on.
+
+        :rtype: str
+        """
+        return "health_wait"
 
     def parse_results(self, results):
         data = results.get("health_wait", {})
@@ -268,6 +284,8 @@ class MoveCutoverExecutor(AbstractSSHExecutor):
             # Cleared when there is none, so a move that noted nothing does
             # not show the breakdown of the one before.
             'move_last_cut_breakdown': breakdown or False,
+            # The destination's image from now on.
+            **self._record_running_heads(results),
         })
         self._sys(f"✓ Cut over to host '{target.name}'.")
         if cut_seconds is not None:

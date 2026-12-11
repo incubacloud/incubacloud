@@ -523,17 +523,23 @@ TOOLS = (
     ),
     ToolSpec(
         "freeze_repos",
-        "Freeze repositories at their branch's current commit, or unfreeze them.",
+        "Freeze repositories at the commit the instance runs; at their "
+        "branch's current commit when none is recorded. Or unfreeze them. "
+        "With odoo and instance_id, the instance's Odoo too.",
         _CONSULTANT,
         obj(
             {
                 "model": string("Whose repositories.", enum=_REPO_MODELS),
                 "repo_ids": {
                     "type": "array",
-                    "description": "The repositories.",
+                    "description": "The repositories; empty for Odoo alone.",
                     "items": integer("A repository.", minimum=1),
                 },
                 "freeze": boolean("False unfreezes."),
+                "instance_id": record_id(
+                    "The instance whose Odoo is frozen too, with odoo."
+                ),
+                "odoo": boolean("Freeze or unfreeze the instance's Odoo too."),
             },
             required=("model", "repo_ids"),
         ),
@@ -593,6 +599,7 @@ ROUTES = {
     "/cloud/unfreeze_repo": "freeze_repos",
     "/cloud/freeze_all_repos": "freeze_repos",
     "/cloud/unfreeze_all_repos": "freeze_repos",
+    "/cloud/freeze_odoo": "freeze_repos",
     "/cloud/create_tag": "manage_tags",
     "/cloud/get_tags": "manage_tags",
     "/cloud/instance_mailbox_clear": "clear_staging_mailbox",
@@ -730,18 +737,21 @@ class McpToolsOperate(models.AbstractModel):
     def _confirm_freeze_repos(self, args):
         """Ask before pinning or releasing the commit of a production's line.
 
-        Pinned, the line deploys its branch's commit of the moment;
-        released, whatever its branch holds at the next rebuild. Asked
-        for the lines of a production the call changes, as the routes
-        read them: one line is pinned again even when it already is,
-        several only where none is; releasing changes a pinned line
-        alone. A project's lines and a staging's ask nothing.
+        Pinned at the commit it runs (``cloud.instance._running_commit_of``,
+        state ``running``), a line brings no new code: nothing is asked.
+        Pinned otherwise, it deploys its branch's commit of the moment;
+        released, whatever its branch holds at the next rebuild. Asked for
+        the lines of a production the call changes, as the routes read
+        them: one line is pinned again even when it already is, several
+        only where none is; releasing changes a pinned line alone. Odoo,
+        with ``odoo`` and ``instance_id``, as a line. A project's lines and
+        a staging's ask nothing.
 
-        :param dict args: the validated arguments: ``model``, ``repo_ids``
-            and ``freeze``
+        :param dict args: the validated arguments: ``model``, ``repo_ids``,
+            ``freeze``, and optionally ``instance_id`` and ``odoo``
         :return: what the user approves, or None
         """
-        if args["model"] != "cloud.instance.repo" or not args["repo_ids"]:
+        if args["model"] != "cloud.instance.repo":
             return None
         freeze = args.get("freeze", True)
         lines = self.env["cloud.instance.repo"].search(
@@ -753,22 +763,58 @@ class McpToolsOperate(models.AbstractModel):
             )
         elif not freeze:
             lines = lines.filtered("commit_sha")
-        questions = [
-            self._ask_production_code(
-                instance,
-                [
-                    (
-                        *_deployed_code(self.env, line.url, line.branch, "")[:2],
-                        _BRANCH_HEAD if freeze else "",
-                    )
-                    for line in lines.filtered(
-                        lambda line, inst=instance: line.instance_id == inst
-                    )
-                ],
+        if freeze:
+            lines = lines.filtered(
+                lambda line: line.instance_id._running_commit_of(line)["state"]
+                != "running"
             )
+        codes = {
+            instance: [
+                (
+                    *_deployed_code(self.env, line.url, line.branch, "")[:2],
+                    _BRANCH_HEAD if freeze else "",
+                )
+                for line in lines.filtered(
+                    lambda line, inst=instance: line.instance_id == inst
+                )
+            ]
             for instance in lines.instance_id
+        }
+        odoo = self._freeze_odoo_instance(args)
+        if odoo and (
+            (not freeze and odoo.odoo_commit_sha)
+            or (
+                freeze
+                and not odoo.odoo_commit_sha
+                and odoo._running_odoo_commit()["state"] != "running"
+            )
+        ):
+            codes.setdefault(odoo, []).append((
+                "odoo/odoo", odoo.odoo_version or "",
+                _BRANCH_HEAD if freeze else "",
+            ))
+        questions = [
+            self._ask_production_code(instance, instance_codes)
+            for instance, instance_codes in codes.items()
+            if instance_codes
         ]
         return "\n\n".join(question for question in questions if question) or None
+
+    @api.model
+    def _freeze_odoo_instance(self, args):
+        """Return the instance whose Odoo a ``freeze_repos`` call changes.
+
+        :param dict args: the validated arguments
+        :return: the ``cloud.instance`` named by ``instance_id`` when
+            ``odoo`` is set and the model is an instance's, else an empty
+            recordset
+        """
+        Instance = self.env["cloud.instance"]
+        if not args.get("odoo") or args["model"] != "cloud.instance.repo":
+            return Instance
+        if not args.get("instance_id"):
+            raise UserError(self.env._("Give instance_id with odoo."))
+        return Instance.browse(args["instance_id"]).exists()
 
     @api.model
     def _ask_production_code(self, instance, codes):
@@ -889,9 +935,30 @@ class McpToolsOperate(models.AbstractModel):
 
     @api.model
     def _tool_freeze_repos(self, args):
-        """Freeze or unfreeze one repository or several."""
+        """Freeze or unfreeze one repository or several, and Odoo if asked.
+
+        Odoo goes by ``/cloud/freeze_odoo`` alone, or with the lines by
+        ``/cloud/freeze_all_repos``, which answers for each how it was
+        frozen (``counts``) and Odoo's own answer (``odoo``).
+        """
         freeze = args.get("freeze", True)
         ids = args["repo_ids"]
+        odoo = self._freeze_odoo_instance(args)
+        if args.get("odoo") and not odoo:
+            raise UserError(self.env._("Instance not found"))
+        if odoo and not ids:
+            return self._route("/cloud/freeze_odoo", instance_id=odoo.id, freeze=freeze)
+        if odoo and freeze:
+            return self._route(
+                "/cloud/freeze_all_repos", repo_ids=ids, model=args["model"],
+                instance_id=odoo.id, odoo=True,
+            )
+        if odoo:
+            released = self._route(
+                "/cloud/freeze_odoo", instance_id=odoo.id, freeze=False,
+            )
+            if not released.get("ok"):
+                return released
         if not ids:
             raise UserError(self.env._("Give at least one repository."))
         if len(ids) == 1:

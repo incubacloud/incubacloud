@@ -42,9 +42,11 @@ from ._backup_hostname import (
     template_backup_hostname,
 )
 from ._backup_retention import TEMPLATE_BACKUP_RETENTION, valid_backup_retention
+from ._running_heads import commit_web_url, running_heads_now
 from ._repo_requirements import (
     GitReadBudget,
     _normalize_url,
+    _repo_alias,
     detect_addon_conflicts,
     detect_pip_conflicts,
 )
@@ -615,6 +617,18 @@ class CloudInstance(models.Model):
             "When set, the Odoo core repository is frozen to this exact"
             " commit SHA instead of following the branch tip."
         ),
+    )
+    # Read from the image after each deploy, rebuild and move cutover
+    # (``_running_heads``): what runs, not what was asked for. Written by
+    # the job's hook, in the write it already makes on the instance; not
+    # in the fingerprint, the configuration snapshot or the audit.
+    running_heads = fields.Json(
+        string="Running Commits",
+        readonly=True,
+        copy=False,
+        help="The commit each repository of the instance runs, Odoo's"
+        " included, as read from its image after its last deploy, rebuild"
+        " or move. Empty until then.",
     )
     odoo_initial_lang = fields.Many2one(
         "res.lang",
@@ -2009,6 +2023,193 @@ class CloudInstance(models.Model):
                 self._render_config_snapshot(),
             ),
         }
+
+    #: Odoo's repository, as ``repos.yaml`` names it for every instance.
+    _ODOO_REPO_URL = "https://github.com/odoo/odoo"
+
+    def _repo_line_by_alias(self):
+        """Return the instance's repository lines by alias, as repos.yaml has them.
+
+        A later line of the same alias replaces an earlier one, as in
+        ``_repos_yaml_content``.
+
+        :return: ``{alias: cloud.instance.repo}``
+        :rtype: dict
+        """
+        self.ensure_one()
+        lines = {}
+        for line in self.repo_ids:
+            alias = _repo_alias((line.url or "").strip())
+            if alias and (line.url or "").strip():
+                lines[alias] = line
+        return lines
+
+    def _running_heads_record(self, reading, job=None):
+        """Return what ``running_heads`` keeps of a reading of the image.
+
+        ``sha`` and ``ref`` come from the image. ``url``, ``branch`` and
+        ``pinned`` come from the alias's line (Odoo's: its repository, the
+        instance's series and ``odoo_commit_sha``) as it is now, as
+        ``_applied_config_vals`` anchors the configuration, and only when
+        it squares with the image: a line that follows its branch built
+        that branch (``ref``); a pinned one, a commit starting with its
+        pin. Otherwise the alias is kept without them, and its line shows
+        as changed until the next rebuild.
+
+        :param dict reading: what ``parse_running_heads`` returned
+        :param job: the ``cloud.job`` that read it
+        :return: the value of ``running_heads``
+        :rtype: dict
+        """
+        self.ensure_one()
+        lines = self._repo_line_by_alias()
+        heads = {}
+        for alias, head in (reading.get("heads") or {}).items():
+            sha, ref = head["sha"], head["ref"]
+            entry = {"sha": sha, "ref": ref}
+            # A pinned merge is named by its commit (``_repo_heads_spec``).
+            pinned = bool(re.fullmatch(r"[0-9a-f]{7,64}", ref)) and sha.startswith(ref)
+            if alias == "odoo":
+                url, branch = self._ODOO_REPO_URL, self.odoo_version or ""
+                pin = (self.odoo_commit_sha or "").strip().lower()
+            else:
+                line = lines.get(alias)
+                if not line:
+                    heads[alias] = entry
+                    continue
+                url = _normalize_url(line.url)
+                branch = (line.branch or "main").strip()
+                pin = (line.commit_sha or "").strip().lower()
+            squares = (
+                sha.startswith(pin) if pinned and pin
+                else pinned or ref == branch
+            )
+            if squares:
+                entry.update({"url": url, "branch": branch, "pinned": pinned})
+            heads[alias] = entry
+        return {
+            "read_at": running_heads_now(),
+            "job_id": job.id if job else False,
+            "image": reading.get("image") or "",
+            "heads": heads,
+        }
+
+    def _running_head_state(self, alias, url, branch):
+        """Return what runs of *alias* against the line it is asked for.
+
+        :param str alias: the alias in ``running_heads``
+        :param str url: the line's URL, as stored
+        :param str branch: the line's branch
+        :return: ``{"sha", "state"}``, *state* ``running`` (the alias
+            runs, built from this URL and branch), ``changed`` (it runs,
+            but the line is no longer the one built) or ``unknown``;
+            *sha* empty when unknown
+        :rtype: dict
+        """
+        self.ensure_one()
+        record = self.running_heads if self.deployed else None
+        head = ((record or {}).get("heads") or {}).get(alias)
+        if not isinstance(head, dict) or not head.get("sha"):
+            return {"sha": "", "state": "unknown"}
+        same = (
+            head.get("url")
+            and head.get("url") == _normalize_url(url)
+            and head.get("branch") == (branch or "").strip()
+        )
+        return {"sha": head["sha"], "state": "running" if same else "changed"}
+
+    def _running_commit_of(self, line):
+        """Return the commit *line* of this instance runs, and how it is known.
+
+        :param line: a ``cloud.instance.repo`` of the instance
+        :return: see ``_running_head_state``, plus ``alias``
+        :rtype: dict
+        """
+        self.ensure_one()
+        alias = _repo_alias((line.url or "").strip())
+        if not alias or self._repo_line_by_alias().get(alias) != line:
+            # A line another of the same alias replaces runs nothing.
+            return {"sha": "", "state": "unknown", "alias": alias}
+        state = self._running_head_state(
+            alias, line.url, (line.branch or "main").strip(),
+        )
+        return {**state, "alias": alias}
+
+    def _running_odoo_commit(self):
+        """Return the commit of Odoo this instance runs, and how it is known.
+
+        :return: see ``_running_head_state``
+        :rtype: dict
+        """
+        self.ensure_one()
+        return self._running_head_state(
+            "odoo", self._ODOO_REPO_URL, self.odoo_version or "",
+        )
+
+    #: The states of a job that has not ended yet.
+    _UNFINISHED_JOB_STATES = (
+        "queued", "pending", "enqueued", "wait_dependencies", "started",
+    )
+
+    def _freeze_refusal(self):
+        """Return why the instance's commits may not be frozen now, or ''.
+
+        While a deploy, a rebuild or a move's cutover of it is queued or
+        running (``RunningHeadsMixin._running_heads_job_codes``): freezing
+        would pin the commit that runs before it, the job would leave
+        another one running, and the next rebuild would take the code back
+        under a database already updated.
+
+        :rtype: str
+        """
+        self.ensure_one()
+        from ._running_heads import RunningHeadsMixin
+        busy = self.env["cloud.job"].sudo().search_count([
+            ("instance_id", "=", self.id),
+            ("job_type_id.code", "in", RunningHeadsMixin._running_heads_job_codes()),
+            ("state", "in", self._UNFINISHED_JOB_STATES),
+        ], limit=1)
+        if not busy:
+            return ""
+        return _(
+            "A deploy or rebuild of %(name)s is queued or running: freeze"
+            " once it ends, so the commit frozen is the one it leaves"
+            " running.",
+            name=self.name,
+        )
+
+    def _running_commits_payload(self):
+        """Return the running commits as the panel and the MCP show them.
+
+        :return: ``{"read_at", "odoo": {...}, "repos": {line id: {...}}}``,
+            each entry ``{"sha", "state", "url"}`` with *url* the commit's
+            page, or '' when there is none
+        :rtype: dict
+        """
+        self.ensure_one()
+        odoo = self._running_odoo_commit()
+        out = {
+            "read_at": (
+                (self.running_heads or {}).get("read_at") or ""
+                if self.deployed else ""
+            ),
+            "freeze_refusal": self._freeze_refusal(),
+            "odoo": {
+                **odoo,
+                "url": commit_web_url(self._ODOO_REPO_URL, odoo["sha"]),
+            },
+            "repos": {},
+        }
+        for line in self.repo_ids:
+            state = self._running_commit_of(line)
+            out["repos"][line.id] = {
+                "sha": state["sha"],
+                "state": state["state"],
+                "url": commit_web_url(
+                    line.url, state["sha"], gitlab=bool(line.provider_id),
+                ),
+            }
+        return out
 
     def _config_drift_diff(self):
         """Return the snapshot keys that moved since the last deploy.

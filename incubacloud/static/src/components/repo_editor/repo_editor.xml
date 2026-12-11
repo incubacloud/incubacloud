@@ -36,8 +36,8 @@
                 <button t-if="!props.hideFreeze"
                         class="rl-repo-freeze"
                         t-att-class="{ 'on': isFrozen }"
-                        t-att-disabled="state.freezing or (!props.repo.url or !props.repo.branch)"
-                        t-att-title="isFrozen ? 'Pinned to ' + props.repo.commit_sha + ' — click to unfreeze' : 'Freeze to current HEAD'"
+                        t-att-disabled="state.freezing or (!props.repo.url or !props.repo.branch) or (!isFrozen and props.freezeRefusal)"
+                        t-att-title="freezeTitle"
                         t-on-click.stop="toggleFreeze">
                     <t t-if="state.freezing"><span class="ic-repo-spinner">⟳</span></t>
                     <t t-else="">
@@ -51,6 +51,15 @@
                 <button class="rl-repo-rm" t-on-click="props.onRemove" title="Remove repository">
                     <t t-out="env.icon('x', 13)"/>
                 </button>
+            </div>
+
+            <!-- What the line runs, as read from the instance's image -->
+            <div t-if="runningView !== 'none'" t-attf-class="ic-repo-running ic-repo-running--{{ runningView }}">
+                <t t-call="incubacloud.RepoEditor.running">
+                    <t t-set="sentence" t-value="runningSentence"/>
+                    <t t-set="sha" t-value="running.sha"/>
+                    <t t-set="url" t-value="running.url"/>
+                </t>
             </div>
 
             <!-- URL / branch error -->
@@ -227,6 +236,21 @@
             </t>
 
         </div>
+    </t>
+
+    <!-- A sentence of runningSentence with its commit between: sentence, sha, url -->
+    <t t-name="incubacloud.RepoEditor.running">
+        <t t-esc="sentence[0]"/>
+        <t t-if="sentence.length > 1">
+            <t t-call="incubacloud.RepoEditor.commit"/>
+            <t t-esc="sentence[1]"/>
+        </t>
+    </t>
+
+    <!-- A commit, shortened, linked to its page when there is one: sha, url -->
+    <t t-name="incubacloud.RepoEditor.commit">
+        <a t-if="url" class="ic-repo-commit" t-att-href="url" target="_blank" rel="noopener noreferrer" t-att-title="sha" t-esc="sha.slice(0, 7)"/>
+        <code t-else="" class="ic-repo-commit" t-att-title="sha" t-esc="sha.slice(0, 7)"/>
     </t>
 
 </templates>

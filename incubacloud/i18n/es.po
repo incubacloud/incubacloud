@@ -32013,3 +32013,125 @@ msgstr "Archivo adjunto"
 #: model:ir.model,name:incubacloud.model_ir_binary
 msgid "File streaming helper model for controllers"
 msgstr "Modelo de ayuda para la transmisión de archivos para controladores"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_instance.py:0
+msgid "A deploy or rebuild of %(name)s is queued or running: freeze once it ends, so the commit frozen is the one it leaves running."
+msgstr "Hay un despliegue o una reconstrucción de %(name)s en cola o en curso: congele cuando termine, para que el commit congelado sea el que deje en ejecución."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/repo_editor/repo_editor.js:0
+msgid "Running %(commit)s"
+msgstr "En ejecución %(commit)s"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/repo_editor/repo_editor.js:0
+msgid "Frozen at the running commit %(commit)s"
+msgstr "Congelado en el commit en ejecución %(commit)s"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/repo_editor/repo_editor.js:0
+msgid "Frozen at %(pinned)s · running %(commit)s: rebuild to apply"
+msgstr "Congelado en %(pinned)s · en ejecución %(commit)s: reconstruya para aplicarlo"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/repo_editor/repo_editor.js:0
+msgid "Changed since the last rebuild: %(alias)s runs %(commit)s"
+msgstr "Cambiado desde la última reconstrucción: %(alias)s ejecuta %(commit)s"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/repo_editor/repo_editor.js:0
+msgid "Not recorded yet: the next rebuild records it"
+msgstr "Aún sin registrar: la próxima reconstrucción lo registra"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.js:0
+#: code:addons/incubacloud/static/src/components/repo_editor/repo_editor.js:0
+msgid "Pinned to %(sha)s — click to unfreeze"
+msgstr "Fijado en %(sha)s — haga clic para descongelar"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.js:0
+#: code:addons/incubacloud/static/src/components/repo_editor/repo_editor.js:0
+msgid "Freeze at the running commit %(sha)s"
+msgstr "Congelar en el commit en ejecución %(sha)s"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.js:0
+#: code:addons/incubacloud/static/src/components/repo_editor/repo_editor.js:0
+msgid "Freeze at the branch's current commit: the running one is not recorded"
+msgstr "Congelar en el commit actual de la rama: el que está en ejecución no está registrado"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.js:0
+#: code:addons/incubacloud/static/src/components/repo_editor/repo_editor.js:0
+msgid "Freeze to current HEAD"
+msgstr "Congelar en el HEAD actual"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/repo_editor/repo_editor.js:0
+msgid "Frozen at the branch's current commit %(sha)s: the running one is not recorded."
+msgstr "Congelado en el commit actual de la rama %(sha)s: el que está en ejecución no está registrado."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.js:0
+msgid "Odoo and %(count)s repositories will be frozen, each at the commit it runs, or at its branch's current commit when none is recorded."
+msgstr "Se congelarán Odoo y %(count)s repositorios, cada uno en el commit que ejecuta, o en el commit actual de su rama cuando no hay ninguno registrado."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.js:0
+msgid "%(count)s repositories will be frozen, each at the commit it runs, or at its branch's current commit when none is recorded."
+msgstr "Se congelarán %(count)s repositorios, cada uno en el commit que ejecuta, o en el commit actual de su rama cuando no hay ninguno registrado."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.js:0
+msgid "Could not freeze Odoo."
+msgstr "No se pudo congelar Odoo."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.js:0
+msgid "Odoo frozen at its series' current commit %(sha)s: the running one is not recorded."
+msgstr "Odoo congelado en el commit actual de su serie %(sha)s: el que está en ejecución no está registrado."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.js:0
+msgid "Could not freeze the repositories."
+msgstr "No se pudieron congelar los repositorios."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.js:0
+msgid "%(running)s frozen at the commit they run, %(head)s at their branch's current commit."
+msgstr "%(running)s congelados en el commit que ejecutan, %(head)s en el commit actual de su rama."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
+msgid "Unpin Odoo and all repos — rebuilds will use branch tips"
+msgstr "Desfijar Odoo y todos los repos — las reconstrucciones usarán las puntas de las ramas"
+
+#. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_instance__running_heads
+msgid "Running Commits"
+msgstr "Commits en ejecución"
+
+#. module: incubacloud
+#: model:ir.model.fields,help:incubacloud.field_cloud_instance__running_heads
+msgid "The commit each repository of the instance runs, Odoo's included, as read from its image after its last deploy, rebuild or move. Empty until then."
+msgstr "El commit que ejecuta cada repositorio de la instancia, incluido el de Odoo, leído de su imagen tras su último despliegue, reconstrucción o traslado. Vacío hasta entonces."

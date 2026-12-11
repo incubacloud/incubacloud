@@ -144,6 +144,56 @@
     letter-spacing: 0.03em;
 }
 
+// What a line runs, read from the instance's image after its last rebuild.
+.ic-repo-running {
+    margin-top: 6px;
+    font-size: 11px;
+    color: var(--rl-fg2);
+}
+.ic-repo-running--unknown { color: var(--rl-faint); }
+.ic-repo-running--frozen_other,
+.ic-repo-running--changed { color: var(--rl-amber-text); }
+
+.ic-repo-commit {
+    font-family: var(--rl-fm);
+    font-size: 10.5px;
+    letter-spacing: 0.03em;
+    color: inherit;
+    background: none;
+    padding: 0;
+}
+a.ic-repo-commit {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+// Odoo's own row of an instance's Repositories: its commit and its lock.
+// Not an ``rl-repo``: the walks count those.
+.ic-odoo-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    padding-block: 11px;
+    padding-inline: 12px;
+    border: 1px solid var(--rl-line);
+    border-radius: 8px;
+    background: var(--rl-bg);
+    font-size: 12px;
+}
+.ic-odoo-row-name {
+    font-weight: 600;
+    color: var(--rl-fg);
+}
+.ic-odoo-row-repo {
+    font-family: var(--rl-fm);
+    color: var(--rl-fg2);
+}
+.ic-odoo-row .ic-repo-running {
+    margin-top: 0;
+    flex: 1 1 auto;
+}
+
 .ic-repo-fetch-error {
     font-size: 11px;
     color: var(--rl-red);

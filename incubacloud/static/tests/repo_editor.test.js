@@ -6,7 +6,10 @@ import {
     gitlabReposWithoutHook,
     pushRebuildOfHook,
     RepoEditor,
+    runningSentence,
+    runningView,
     settingsTab,
+    shortCommit,
 } from "@incubacloud/components/repo_editor/repo_editor";
 
 /**
@@ -472,5 +475,98 @@ describe("RepoEditor — module subfolders", () => {
         const block = getTemplate("incubacloud.RepoEditor").querySelector(".rl-repo-subdirs");
         expect(block).not.toBe(null);
         expect(block.closest("[t-if='props.hasAddons']")).not.toBe(null);
+    });
+});
+
+describe("RepoEditor — the commit a line runs", () => {
+    beforeEach(() => allowTranslations());
+
+    const RUNNING = "abc1234" + "0".repeat(33);
+    const OTHER = "def5678" + "0".repeat(33);
+
+    /**
+     * A RepoEditor stand-in on a saved line pinned at *pinned*, which runs
+     * *running*.
+     *
+     * @param {Object|null} running ``{sha, state, url}``
+     * @param {string} pinned the line's ``commit_sha``
+     * @param {string} [refusal] the instance's ``freeze_refusal``
+     * @returns {Object} the stand-in
+     */
+    function editor(running, pinned = "", refusal = "") {
+        const comp = Object.create(RepoEditor.prototype);
+        comp.env = { permissions: {} };
+        comp.props = {
+            repo: { id: 7, url: "https://github.com/OCA/web.git", branch: "19.0", commit_sha: pinned },
+            running,
+            freezeRefusal: refusal,
+        };
+        return comp;
+    }
+
+    test("each state of the line", () => {
+        expect(runningView(null, "")).toBe("none");
+        expect(runningView({ sha: "", state: "unknown" }, "")).toBe("unknown");
+        expect(runningView({ sha: RUNNING, state: "changed" }, "")).toBe("changed");
+        expect(runningView({ sha: RUNNING, state: "running" }, "")).toBe("running");
+        expect(runningView({ sha: RUNNING, state: "running" }, RUNNING)).toBe("frozen_running");
+        expect(runningView({ sha: RUNNING, state: "running" }, "ABC1234")).toBe("frozen_running");
+        expect(runningView({ sha: RUNNING, state: "running" }, OTHER)).toBe("frozen_other");
+    });
+
+    test("a line not saved yet shows nothing of it", () => {
+        const comp = editor({ sha: RUNNING, state: "running", url: "" });
+        comp.props.repo = { ...comp.props.repo, id: null };
+        expect(comp.runningView).toBe("none");
+    });
+
+    test("the lock says which commit it freezes", () => {
+        expect(editor({ sha: RUNNING, state: "running", url: "" }).freezeTitle).toBe(
+            "Freeze at the running commit abc1234"
+        );
+        expect(editor({ sha: "", state: "unknown", url: "" }).freezeTitle).toBe(
+            "Freeze at the branch's current commit: the running one is not recorded"
+        );
+        expect(editor({ sha: RUNNING, state: "changed", url: "" }).freezeTitle).toBe(
+            "Freeze at the branch's current commit: the running one is not recorded"
+        );
+        expect(editor(null).freezeTitle).toBe("Freeze to current HEAD");
+    });
+
+    test("a refusal is the lock's title while it is open", () => {
+        const refusal = "A deploy or rebuild of x is queued or running";
+        expect(editor({ sha: RUNNING, state: "running", url: "" }, "", refusal).freezeTitle).toBe(refusal);
+        expect(editor({ sha: RUNNING, state: "running", url: "" }, RUNNING, refusal).freezeTitle).toContain(
+            "click to unfreeze"
+        );
+    });
+
+    test("the alias is the URL's last part", () => {
+        expect(editor(null).alias).toBe("web");
+        expect(shortCommit(RUNNING)).toBe("abc1234");
+    });
+
+    test("each state's sentence, split around its commit", () => {
+        expect(runningSentence("none")).toEqual([]);
+        expect(runningSentence("unknown")).toEqual(["Not recorded yet: the next rebuild records it"]);
+        expect(runningSentence("running")).toEqual(["Running ", ""]);
+        expect(runningSentence("frozen_running")).toEqual(["Frozen at the running commit ", ""]);
+        expect(runningSentence("frozen_other", OTHER)).toEqual([
+            "Frozen at def5678 · running ", ": rebuild to apply",
+        ]);
+        expect(runningSentence("changed", "", "web")).toEqual([
+            "Changed since the last rebuild: web runs ", "",
+        ]);
+    });
+
+    test("the template puts the commit between, linked to its page", () => {
+        const row = getTemplate("incubacloud.RepoEditor").querySelector(".ic-repo-running");
+        expect(row.getAttribute("t-if")).toBe("runningView !== 'none'");
+        expect(row.querySelector("[t-call]").getAttribute("t-call")).toBe("incubacloud.RepoEditor.running");
+        const freeze = getTemplate("incubacloud.RepoEditor").querySelector("button.rl-repo-freeze");
+        expect(freeze.getAttribute("t-att-title")).toBe("freezeTitle");
+        expect(freeze.getAttribute("t-att-disabled")).toInclude("props.freezeRefusal");
+        const commit = getTemplate("incubacloud.RepoEditor.commit");
+        expect(commit.querySelector("a.ic-repo-commit").getAttribute("rel")).toBe("noopener noreferrer");
     });
 });

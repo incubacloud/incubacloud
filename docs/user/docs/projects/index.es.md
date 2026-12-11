@@ -104,15 +104,27 @@ módulos no carga nada, y el registro del despliegue lo dice.
 
 ### Congelar un repositorio { #freezing-a-repository }
 
-**Congelar** (el candado de una fila de repositorio, o **Congelar todos**)
-fija el repositorio al commit al que apunta su rama en ese momento:
+Cada fila de repositorio de una instancia muestra el commit que la
+instancia ejecuta, leído de su imagen tras su último despliegue o
+reconstrucción, con un enlace a él. Odoo tiene su propia fila, la primera
+de la lista. Una instancia que no se ha reconstruido desde que el panel lo
+registra muestra **Aún sin registrar** hasta su próxima reconstrucción.
+
+**Congelar** (el candado de una fila de repositorio o de la de Odoo, o
+**Congelar todos**, que incluye Odoo) fija el repositorio al commit que la
+instancia ejecuta. Cuando ese commit no se conoce (una fila añadida o
+cambiada desde la última reconstrucción, una instancia aún sin
+reconstruir), fija el commit al que apunta su rama en ese momento, y lo
+indica. Mientras haya un despliegue o una reconstrucción de la instancia en
+cola o en curso, congelar espera a que termine. Una vez congelado:
 
 - cada despliegue y reconstrucción construye ese commit, no el más reciente de
   la rama;
 - un push a la rama no reconstruye la instancia;
 - el `requirements.txt` del repositorio no se vuelve a leer.
 
-Descongele para volver a seguir la rama.
+Descongele para volver a seguir la rama. En las filas de un proyecto, que
+no ejecuta nada, **Congelar** fija el commit actual de la rama.
 
 ### Paquetes de Python y del sistema { #python-and-system-packages }
 
