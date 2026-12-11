@@ -6,6 +6,7 @@ import { rpc } from "@web/core/network/rpc";
 import {
     FirstSteps,
     firstStepsStore,
+    PROGRESS_POLL_LIMIT_MS,
     PROGRESS_POLL_MS,
     registerFirstStepsHeader,
 } from "@incubacloud/components/first_steps/first_steps";
@@ -201,6 +202,23 @@ describe("FirstStepsQuick — Create my Odoo", () => {
         expect(calls.filter(([url]) => url === "/cloud/first_steps").length).toBe(1);
         await advanceTime(PROGRESS_POLL_MS);
         expect(calls.filter(([url]) => url === "/cloud/first_steps").length).toBe(2);
+    });
+
+    test("a server set up for longer than half an hour is still asked about, up to the limit", async () => {
+        const waiting = () => stateWith(deployStep({
+            quick: { phase: "waiting_server" }, progress: true, actions: [],
+            help: "Your server is being set up. Your Odoo comes next.",
+        }));
+        const calls = answerCalls({ "/cloud/first_steps": waiting });
+        await mountCard(waiting());
+        const asked = () => calls.filter(([url]) => url === "/cloud/first_steps").length;
+        await advanceTime(40 * 60 * 1000);
+        expect(asked()).toBeGreaterThan((30 * 60 * 1000) / PROGRESS_POLL_MS + 1);
+        await advanceTime(PROGRESS_POLL_LIMIT_MS);
+        const atLimit = asked();
+        expect(atLimit).toBeLessThan((PROGRESS_POLL_LIMIT_MS / PROGRESS_POLL_MS) + 2);
+        await advanceTime(10 * PROGRESS_POLL_MS);
+        expect(asked()).toBe(atLimit);
     });
 
     test("nothing in progress, nothing asked again", async () => {
