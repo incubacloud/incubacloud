@@ -905,7 +905,8 @@ class FullSetupExecutor(
         my Odoo» found no server to use. Non-fatal, as
         ``_chain_observability``: the host is set up, and the cron measures
         it anyway. A hidden background type, it neither waits for this job
-        nor holds the host. The hook's own writes are flushed first,
+        nor holds the host: it starts at once (``bypass_running_check``, as
+        every enqueue chained from a callback must say). The hook's own writes are flushed first,
         outside the guard: a conflict on them is the hook's to fail on, as
         in ``cloud.host._enqueue_direct_sync``.
         """
@@ -913,7 +914,9 @@ class FullSetupExecutor(
         self.env.flush_all()
         try:
             with self.env.cr.savepoint():
-                self.env["cloud.job"].sudo().enqueue(host.id, False, "host_metrics")
+                self.env["cloud.job"].sudo().enqueue(
+                    host.id, False, "host_metrics", bypass_running_check=True,
+                )
         except Exception as exc:  # noqa: BLE001 — never fail the setup
             _logger.warning(
                 "Could not queue the first metrics of host %s: %s", host.name, exc,
