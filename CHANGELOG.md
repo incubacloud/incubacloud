@@ -24,6 +24,14 @@ copy first, then failed saying only "'Create backup' exited with status 1".
   stopped at "Install host tools" without copier, invoke, pre-commit or
   zip. It installs a pipx below 1.19 instead: 1.18.0 where Python is 3.11
   or later, 1.17.12 on 3.10, and still never the 1.19 that broke the tools.
+- **The first steps card follows a server's setup to its end.** While a
+  step is in progress the card asked again for 30 minutes at most, from
+  the moment it began; a server whose order, hardening and Full Setup
+  took 38 minutes left it at "Your server is being set up" until the page
+  was reloaded. It asks for two hours at most now
+  (`PROGRESS_POLL_LIMIT_MS`): the Full Setup's own cap of an hour, the
+  order and hardening before it and the deploy after it fit, and a job
+  that never ends still stops it.
 - **The backup container keeps its name.** A new field of
   `cloud.instance`, `backup_hostname` (read-only, not copied, at most 64
   letters, digits, dots, hyphens and underscores), is set over the
