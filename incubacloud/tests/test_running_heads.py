@@ -9,6 +9,7 @@ answers what each line runs and whether it is still the line built; and
 refuses while a deploy or a rebuild is on its way.
 """
 import asyncio
+import shlex
 from unittest.mock import MagicMock, patch
 
 from odoo.http import Request
@@ -126,7 +127,8 @@ class TestEveryFlowThatPutsAnImageInServiceReadsIt(BaseCase):
 
     def test_its_command_reads_the_instance_directory(self):
         step = dict(c[:2] for c in _make_rebuild_executor().get_commands())[LABEL_RUNNING_HEADS]
-        self.assertIn("deploy.sh running-heads ~/projects/test-inst", step)
+        self.assertEqual(shlex.split(step)[-2:], ["running-heads", "~/projects/test-inst"])
+        self.assertTrue(shlex.split(step)[1].endswith("/deploy.sh"))
 
     def test_every_registered_executor_that_carries_it_records_it(self):
         """Each one names the step whose start changes what runs, or none."""
@@ -440,7 +442,7 @@ class TestFreezeTakesWhatRuns(_RunningCase):
         answer, branch_head = self._route("cloud_freeze_odoo", self.inst.id)
         self.assertEqual(answer["source"], "branch_head")
         branch_head.assert_called_once()
-        self.assertEqual(branch_head.call_args.args[1:], ("https://github.com/odoo/odoo", "19.0"))
+        self.assertEqual(branch_head.call_args.args, ("https://github.com/odoo/odoo", "19.0"))
 
     def test_freeze_all_takes_odoo_too_and_counts_how(self):
         self._record()

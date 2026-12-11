@@ -1300,6 +1300,8 @@ describe("InstanceDetail — the save bar", () => {
             },
         });
         const comp = withRepos();
+        // «Freeze all» says how it went (1.0.250).
+        comp.env = { toast: { success: () => {}, warning: () => {}, error: () => {} } };
         await comp.freezeAllRepos();
         expect(comp.state.form.repos.map((r) => r.commit_sha)).toEqual(["aaa111", "bbb222", ""]);
         expect(comp.unsavedCount).toBe(0);

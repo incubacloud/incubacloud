@@ -536,7 +536,7 @@ describe("RepoEditor — the commit a line runs", () => {
     test("a refusal is the lock's title while it is open", () => {
         const refusal = "A deploy or rebuild of x is queued or running";
         expect(editor({ sha: RUNNING, state: "running", url: "" }, "", refusal).freezeTitle).toBe(refusal);
-        expect(editor({ sha: RUNNING, state: "running", url: "" }, RUNNING, refusal).freezeTitle).toContain(
+        expect(editor({ sha: RUNNING, state: "running", url: "" }, RUNNING, refusal).freezeTitle).toInclude(
             "click to unfreeze"
         );
     });
@@ -560,7 +560,9 @@ describe("RepoEditor — the commit a line runs", () => {
     });
 
     test("the template puts the commit between, linked to its page", () => {
-        const row = getTemplate("incubacloud.RepoEditor").querySelector(".ic-repo-running");
+        const row = getTemplate("incubacloud.RepoEditor").querySelector(
+            "[t-attf-class^='ic-repo-running']"
+        );
         expect(row.getAttribute("t-if")).toBe("runningView !== 'none'");
         expect(row.querySelector("[t-call]").getAttribute("t-call")).toBe("incubacloud.RepoEditor.running");
         const freeze = getTemplate("incubacloud.RepoEditor").querySelector("button.rl-repo-freeze");
