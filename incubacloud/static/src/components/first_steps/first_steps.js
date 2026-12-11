@@ -90,8 +90,13 @@ export function canReopenFirstSteps(data) {
 
 /** How often the card asks again while a step is in progress. */
 export const PROGRESS_POLL_MS = 10 * 1000;
-/** For how long at most it asks, from the moment a step is in progress. */
-export const PROGRESS_POLL_LIMIT_MS = 30 * 60 * 1000;
+/**
+ * For how long at most it asks, from the moment a step is in progress: a
+ * new server's setup (an order, its hardening and a Full Setup of up to
+ * an hour) and the deploy that follows, under one count. An OVH server
+ * took 38 minutes, past the 30 asked before; a stuck job still ends it.
+ */
+export const PROGRESS_POLL_LIMIT_MS = 2 * 60 * 60 * 1000;
 
 const STATE_LABELS = {
     done: () => _t("Done"),
