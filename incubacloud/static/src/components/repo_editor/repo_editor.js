@@ -54,98 +54,79 @@ export function gitlabReposWithoutHook(repos) {
 }
 
 /**
- * The origins the Repositories tab sorts its lines by, in the pills' order
- * after «All»: OCA's (github.com/OCA/…), Odoo S.A.'s (github.com/odoo/…),
- * and every other one, the project's own included. Read from the URL in
- * the browser: nothing is stored.
- */
-export const REPO_GROUPS = Object.freeze(["oca", "odoo", "other"]);
-
-/** The GitHub owner of a repository URL: https, SSH (git@github.com:) or bare. */
-const GITHUB_OWNER_RE = /^(?:[a-z][a-z0-9+.-]*:\/\/)?(?:[^@/\s]+@)?(?:www\.)?github\.com[/:]([^/\s]+)\/[^/\s]/i;
-
-/**
- * The origin of a repository line, read from its URL.
+ * The first seven characters of a commit, as the panel shows one.
  *
- * @param {string} url the line's URL, as typed or saved
- * @returns {string} ``oca``, ``odoo`` or ``other``
- */
-export function repoGroup(url) {
-    const match = GITHUB_OWNER_RE.exec((url || "").trim());
-    const owner = match ? match[1].toLowerCase() : "";
-    return owner === "oca" || owner === "odoo" ? owner : "other";
-}
-
-/**
- * The label of an origin, on its pill and at the start of each line.
- *
- * @param {string} group ``oca``, ``odoo`` or ``other``
+ * @param {string} sha a commit
  * @returns {string}
  */
-export function repoGroupLabel(group) {
-    if (group === "oca") {
-        return _t("OCA");
-    }
-    return group === "odoo" ? _t("Odoo") : _t("Other");
+export function shortCommit(sha) {
+    return (sha || "").slice(0, 7);
 }
 
 /**
- * Whether a repository line matches the Repositories tab's filter: its URL,
- * or a module it names, to use or to leave out, at its root or in one of
- * its module subfolders.
+ * What the Repositories tab says of the commit a line runs.
  *
- * @param {Object} repo the line: ``url``, ``addons``, ``excludes``, ``addons_paths``
- * @param {string} query the filter, already in lower case; empty matches all
- * @returns {boolean}
+ * @param {Object|null} running ``{sha, state, url}`` as ``/cloud/get_instance``
+ *     gives it (``running_commit``, ``running_state``,
+ *     ``running_commit_url``), or null where nothing runs
+ * @param {string} pinned the line's pinned commit, "" when it follows its branch
+ * @returns {string} ``none``, ``unknown``, ``changed``, ``running``,
+ *     ``frozen_running`` or ``frozen_other``
  */
-export function repoMatches(repo, query) {
-    if (!query) {
-        return true;
+export function runningView(running, pinned) {
+    if (!running) {
+        return "none";
     }
-    const texts = [repo.url, repo.addons, repo.excludes];
-    for (const entry of repo.addons_paths || []) {
-        texts.push(entry.addons, entry.excludes);
+    if (running.state !== "running" && running.state !== "changed") {
+        return "unknown";
     }
-    return texts.some((text) => (text || "").toLowerCase().includes(query));
+    if (running.state === "changed") {
+        return "changed";
+    }
+    if (!pinned) {
+        return "running";
+    }
+    return running.sha.startsWith(pinned.toLowerCase()) ? "frozen_running" : "frozen_other";
 }
 
-/**
- * The lines the Repositories tab shows: those matching the filter, within
- * the open origin.
- *
- * @param {Object[]} repos the lines, as the page keeps them
- * @param {string} query the filter, as typed
- * @param {string} group ``all`` or one of :data:`REPO_GROUPS`
- * @returns {Object[]} the lines shown, in their order
- */
-export function filterRepos(repos, query, group) {
-    const q = (query || "").trim().toLowerCase();
-    return (repos || []).filter(
-        (repo) => repoMatches(repo, q) && (group === "all" || repoGroup(repo.url) === group)
-    );
-}
+/** Stands for the linked commit inside a translated sentence. */
+const COMMIT_MARK = "\u0001";
 
 /**
- * The pills above the Repositories tab's lines: «All» and one per origin,
- * each counting the lines that match the filter. A line without a URL yet
- * (a new one) has no origin: «All» counts it, no origin does.
+ * What the Repositories tab says of what a line runs, as the text before
+ * its commit and the text after it: the commit goes between, linked.
  *
- * @param {Object[]} repos the lines, as the page keeps them
- * @param {string} query the filter, as typed
- * @returns {{key: string, label: string, count: number}[]}
+ * @param {string} view what ``runningView`` answered
+ * @param {string} [pinned] the line's pinned commit
+ * @param {string} [alias] the line's alias, as repos.yaml names it
+ * @returns {string[]} ``[]`` for nothing to say, ``[text]`` for a sentence
+ *     without a commit, ``[before, after]`` around it
  */
-export function repoGroupPills(repos, query) {
-    const matching = filterRepos(repos, query, "all");
-    return [
-        {key: "all", label: _t("All"), count: matching.length},
-        ...REPO_GROUPS.map((group) => ({
-            key: group,
-            label: repoGroupLabel(group),
-            count: matching.filter(
-                (repo) => (repo.url || "").trim() && repoGroup(repo.url) === group
-            ).length,
-        })),
-    ];
+export function runningSentence(view, pinned = "", alias = "") {
+    const commit = COMMIT_MARK;
+    let text;
+    switch (view) {
+        case "running":
+            text = _t("Running %(commit)s", { commit });
+            break;
+        case "frozen_running":
+            text = _t("Frozen at the running commit %(commit)s", { commit });
+            break;
+        case "frozen_other":
+            text = _t("Frozen at %(pinned)s · running %(commit)s: rebuild to apply", {
+                pinned: shortCommit(pinned),
+                commit,
+            });
+            break;
+        case "changed":
+            text = _t("Changed since the last rebuild: %(alias)s runs %(commit)s", { alias, commit });
+            break;
+        case "unknown":
+            return [_t("Not recorded yet: the next rebuild records it")];
+        default:
+            return [];
+    }
+    return String(text).split(COMMIT_MARK);
 }
 
 /**
@@ -158,6 +139,9 @@ export function repoGroupPills(repos, query) {
  *   hasAddons — bool (true for instance repos, false for project repos)
  *   onChange  — (field, value) => void
  *   onRemove  — () => void
+ *   running   — what the line runs, ``{sha, state, url}``, or null where
+ *               the instance runs nothing (not deployed, a project's line)
+ *   freezeRefusal — why freezing is refused now, or ""
  */
 export class RepoEditor extends Component {
     static template = "incubacloud.RepoEditor";
@@ -171,6 +155,8 @@ export class RepoEditor extends Component {
         onFetchRequirements: { type: Function, optional: true },
         repoModel:          { type: String, optional: true },
         hideFreeze:         { type: Boolean, optional: true },
+        running:            { type: [Object, { value: null }], optional: true },
+        freezeRefusal:      { type: String, optional: true },
     };
 
     setup() {
@@ -247,7 +233,54 @@ export class RepoEditor extends Component {
     }
 
     get shortSha() {
-        return (this.props.repo.commit_sha || "").slice(0, 7);
+        return shortCommit(this.props.repo.commit_sha);
+    }
+
+    /**
+     * What runs of this saved line, or null for a line not saved yet or an
+     * instance that runs nothing.
+     *
+     * @returns {Object|null} ``{sha, state, url}``
+     */
+    get running() {
+        return this.props.repo.id ? this.props.running || null : null;
+    }
+
+    /** How the line shows what it runs (``runningView``). */
+    get runningView() {
+        return runningView(this.running, this.props.repo.commit_sha || "");
+    }
+
+    /** What the line says of what it runs (``runningSentence``). */
+    get runningSentence() {
+        return runningSentence(this.runningView, this.props.repo.commit_sha || "", this.alias);
+    }
+
+    /** The running commit, shortened. */
+    get runningShort() {
+        return shortCommit(this.running?.sha);
+    }
+
+    /** The line's alias, as repos.yaml names it: its URL's last part. */
+    get alias() {
+        return (this.props.repo.url || "").trim().replace(/\/+$/, "").replace(/\.git$/, "").split("/").pop();
+    }
+
+    /** The freeze button's tooltip. */
+    get freezeTitle() {
+        if (this.isFrozen) {
+            return _t("Pinned to %(sha)s — click to unfreeze", { sha: this.props.repo.commit_sha });
+        }
+        if (this.props.freezeRefusal) {
+            return this.props.freezeRefusal;
+        }
+        if (this.runningView === "running") {
+            return _t("Freeze at the running commit %(sha)s", { sha: this.runningShort });
+        }
+        if (this.running) {
+            return _t("Freeze at the branch's current commit: the running one is not recorded");
+        }
+        return _t("Freeze to current HEAD");
     }
 
     /**
@@ -572,6 +605,13 @@ export class RepoEditor extends Component {
                 const res = await rpc("/cloud/freeze_repo", { repo_id: id, model });
                 if (res.ok) {
                     sha = res.sha;
+                    if (res.source === "branch_head" && this.running) {
+                        this.env.toast?.warning(
+                            _t("Frozen at the branch's current commit %(sha)s: the running one is not recorded.", {
+                                sha: shortCommit(sha),
+                            })
+                        );
+                    }
                 } else {
                     this.state.branchError = res.error || "Could not freeze";
                     this.state.branchSettingsHint = settingsTab(res.settings_hint);

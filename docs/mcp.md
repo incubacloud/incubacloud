@@ -207,7 +207,7 @@ N+1 starts where page N ended.
 | `send_relay_test_mail` | consultant (one mail to the user's own address, five an hour per instance) | | |
 | `update_instance` | consultant (a repository line's URL: project manager) | | a repository, branch or pinned commit a production does not deploy from yet |
 | `apply_config` | consultant | | a repository, branch or pinned commit of the project's that a production does not deploy from yet |
-| `freeze_repos` | consultant | | pinning or releasing the commit of a production's line |
+| `freeze_repos` | consultant | | pinning or releasing the commit of a production's line, or its Odoo's, unless pinned at the commit it runs |
 | `delete_instance` | consultant (production: manager) | yes | always |
 | `create_project`, `import_project` | project manager | | |
 | `get_monitoring`, `list_backups`, `read_access_log`, `read_logs`, `read_metrics`, `staging_mailbox` | developer | | |
@@ -327,6 +327,10 @@ may connect the repository to the project).
   address too. `repo_create_branch`, `repo_write_files` and `repo_open_pull_request`
   answer that writing to GitLab is not available; `repo_create` is GitHub's.
   `get_project` and `get_instance` give each line's `repo_capabilities`.
+  `get_instance` also gives what runs (1.0.250): `odoo_running_commit`,
+  `running_commits_read_at`, and on each line `running_commit`, `running_state` and
+  `running_commit_url`, read from the instance's image after its last deploy,
+  rebuild or move; empty until its next rebuild.
 - **The branch rule is by user.** A new branch needs no approval: `incubacloud.mcp.agent.branch`
   records the branches an agent created, per user, so a branch any agent of the user
   created counts as the agent's, from another conversation or client. Writing to a
@@ -343,7 +347,9 @@ may connect the repository to the project).
   (`pull`) or let the project's line win a conflict, giving a production the project's
   branch and pinned commit (`_confirm_apply_config`). `freeze_repos` asks before it
   pins the commit of a production's line, listed as its branch's current commit, or
-  releases one that was pinned (`_confirm_freeze_repos`). The same lines in another
+  releases one that was pinned (`_confirm_freeze_repos`); Odoo too, with `odoo` and
+  `instance_id`. A line, or Odoo, pinned at the commit the instance runs brings no new
+  code and asks nothing (1.0.250). The same lines in another
   spelling, other modules of the same repository, a line taken out, the dependencies,
   the instance's side of `apply_config`, a project's lines and every change on a
   staging ask nothing.

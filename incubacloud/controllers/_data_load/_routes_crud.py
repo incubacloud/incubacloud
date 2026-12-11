@@ -2834,6 +2834,8 @@ class CrudMixin:
         ], order='id desc', limit=1)
         timeline = Job._get_instance_timeline(inst.id, max_visible=5)
         jobs_total = timeline['total']
+        # What runs, as read from the image (``cloud.instance.running_heads``).
+        running = inst._running_commits_payload()
         # SSH endpoint (ip/user/port) is developer-gated at the ORM layer
         # (same gate as the host credential) — redact it below that role.
         # Reading it directly here would AccessError for a consultant; the
@@ -2910,6 +2912,11 @@ class CrudMixin:
             'move_frozen_until': inst.move_frozen_until or None,
             'odoo_version': inst.odoo_version,
             'odoo_commit_sha': inst.odoo_commit_sha or '',
+            'odoo_running_commit': running['odoo']['sha'],
+            'odoo_running_state': running['odoo']['state'],
+            'odoo_running_commit_url': running['odoo']['url'],
+            'running_commits_read_at': running['read_at'],
+            'freeze_refusal': running['freeze_refusal'],
             'last_deploy_date': last_deploy.create_date if last_deploy else None,
             'last_deploy_state': last_deploy.state if last_deploy else None,
             'config_dirty': inst.config_dirty,
@@ -3014,6 +3021,9 @@ class CrudMixin:
                     'addons_paths': r.addons_paths or False,
                     'commit_sha': r.commit_sha or '',
                     'repo_capabilities': r.repo_capabilities,
+                    'running_commit': running['repos'][r.id]['sha'],
+                    'running_state': running['repos'][r.id]['state'],
+                    'running_commit_url': running['repos'][r.id]['url'],
                 }
                 for r in inst.repo_ids
             ],

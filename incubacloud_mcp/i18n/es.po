@@ -3568,3 +3568,9 @@ msgstr "Enrutamiento HTTP"
 #, python-format
 msgid "Get a link to download %(file)s of the instance %(instance)s. The instance's server serves it until the backup expires."
 msgstr "Obtener un enlace para descargar %(file)s de la instancia %(instance)s. Lo sirve el servidor de la instancia hasta que la copia caduque."
+
+#. module: incubacloud_mcp
+#. odoo-python
+#: code:addons/incubacloud_mcp/models/mcp_tools_operate.py:0
+msgid "Give instance_id with odoo."
+msgstr "Indique instance_id con odoo."

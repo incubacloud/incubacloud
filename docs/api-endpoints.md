@@ -78,7 +78,7 @@ Groups form a hierarchy (each implies the previous): `user` < `consultant` < `pr
 
 | Path | Gate | Description |
 |---|---|---|
-| `/cloud/get_instance` | record rules | Full instance detail (Odoo config, DB, SMTP, repos, domains). |
+| `/cloud/get_instance` | record rules | Full instance detail (Odoo config, DB, SMTP, repos, domains). What runs, read from its image after its last deploy, rebuild or move: `odoo_running_commit`, `odoo_running_state`, `odoo_running_commit_url`, `running_commits_read_at`, and on each repo `running_commit`, `running_state` (`running`, `changed`: the line is no longer the one built, `unknown`) and `running_commit_url`; `freeze_refusal` says why freezing is refused now, or is empty. |
 | `/cloud/create_instance` | create instance | Create instance with repos. May return `{blocked: true, reason}` (`pip_conflict`, `host_required`, `no_host`), and `warning` when GitLab repositories were left out of the module check (below). Each domain's `cert_resolver` is clamped to the field's options; anything else becomes the field's default (`auto`). |
 | `/cloud/save_instance` | consultant | Update instance (field whitelist enforced); `warning` as in `create_instance`. Rewrites the domain list from the request, with `cert_resolver` clamped as in `create_instance`. A set of repository lines that leaves out a module installed in the instance (from its latest reading) is refused before anything is written, with `{ok: false, error, coverage}`, and `can_save_anyway: true` when the user may save past it (Project Manager up, never through an agent); `save_anyway: true` then writes the lines and an audit row (`Save anyway`), and is an `AccessError` for anyone else. `apply_sync` takes the same `save_anyway`, and it and the lines' own `write` and `unlink` hold the same rule. |
 | `/cloud/keep_instance` | consultant | Reset a staging's autopurge window and clear its expiry warnings. |
@@ -237,8 +237,9 @@ and the deploy reads without them:
 | `/cloud/get_repo_modules` | Odoo addon names at a repository's root, and `subdirs`: the addons of each subfolder that holds some, for a line's `addons_paths`. |
 | `/cloud/get_repo_requirements` | `requirements.txt` content. |
 | `/cloud/fetch_odoojs_submodules` | `.gitmodules` for the Odoo.sh import wizard (create project; SSRF host allowlist). |
-| `/cloud/freeze_repo` / `/cloud/unfreeze_repo` | Toggle auto-rebuild freeze on one repo. |
-| `/cloud/freeze_all_repos` / `/cloud/unfreeze_all_repos` | Bulk freeze/unfreeze (record-rule scoped). |
+| `/cloud/freeze_repo` / `/cloud/unfreeze_repo` | Toggle auto-rebuild freeze on one repo. An instance's line is pinned at the commit the instance runs (`running_heads`), else at its branch's head; the answer's `source` says which (`running`, `branch_head`). Refused while a deploy or rebuild of the instance is queued or running. |
+| `/cloud/freeze_all_repos` / `/cloud/unfreeze_all_repos` | Bulk freeze/unfreeze (record-rule scoped). Freezing takes `instance_id` and `odoo` to pin the instance's Odoo too, and answers `counts` (`running`, `branch_head`) and Odoo's answer (`odoo`). |
+| `/cloud/freeze_odoo` | Freeze (`freeze`, default true) or unfreeze an instance's Odoo (`odoo_commit_sha`), by the same rule as a line. |
 
 ## Git providers (GitLab)
 

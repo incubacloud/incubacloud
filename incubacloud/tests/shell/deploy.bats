@@ -1324,3 +1324,135 @@ $HEADS_SHA	refs/heads/8.0
         [[ "$line" == *"--cap-drop ALL --security-opt no-new-privileges --pids-limit 512"* ]]
     done < <(grep '^docker run' "$CALLS")
 }
+
+# running-heads: a docker stub that answers ``compose ps``, ``inspect``,
+# ``create``, ``cp`` and ``rm`` as the variables below say, and logs each
+# call. RH_CID: the odoo container ("" for none); RH_HEADS: the file in
+# the image (unset for an image without it); RH_CP_HANG: ``cp`` waits for
+# a termination.
+running_heads_stub() {
+    cat > "$TMP/bin/docker" <<'STUB'
+#!/usr/bin/env bash
+echo "docker $*" >> "$CALLS"
+case "$1 ${2:-}" in
+    "compose ps") [ -z "${RH_CID:-}" ] || echo "$RH_CID" ;;
+    "inspect -f") echo "sha256:$(printf 'a%.0s' $(seq 64))" ;;
+    "cp "*)
+        if [ -n "${RH_CP_HANG:-}" ]; then
+            touch "$TMP/cp-started"
+            sleep 30
+        fi
+        if [ -z "${RH_HEADS+x}" ]; then
+            echo "Error response from daemon: Could not find the file /opt/odoo/custom/incubacloud-heads.txt in container x" >&2
+            exit 1
+        fi
+        printf '%s' "$RH_HEADS" > "$3"
+        ;;
+esac
+exit 0
+STUB
+    chmod +x "$TMP/bin/docker"
+    export TMP
+}
+
+SHA1="$(printf '1%.0s' $(seq 40))"
+SHA2="$(printf '2%.0s' $(seq 40))"
+
+@test "running-heads prints what the image of the odoo container holds, and removes its helper" {
+    running_heads_stub
+    export RH_CID=c0ffee
+    export RH_HEADS="odoo 19.0 $SHA1
+web 19.0 $SHA2
+"
+    run bash "$SCRIPT" running-heads "$DIR"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"[incubacloud] running head: odoo 19.0 $SHA1"* ]]
+    [[ "$output" == *"[incubacloud] running head: web 19.0 $SHA2"* ]]
+    [[ "$output" == *"[incubacloud] running heads: 2"* ]]
+    grep -q "^docker compose ps -aq odoo$" "$CALLS"
+    grep -q "^docker inspect -f {{.Image}} c0ffee$" "$CALLS"
+    # Created, never started, and removed.
+    grep -q "^docker create --name ic-heads-.* --network none --entrypoint /bin/true sha256:a" "$CALLS"
+    ! grep -q "^docker start" "$CALLS"
+    ! grep -q "^docker run" "$CALLS"
+    grep -q "^docker rm -f ic-heads-" "$CALLS"
+}
+
+@test "running-heads reads the image of a stopped container too" {
+    running_heads_stub
+    export RH_CID=stopped1
+    export RH_HEADS="odoo 19.0 $SHA1"
+    run bash "$SCRIPT" running-heads "$DIR"
+    [ "$status" -eq 0 ]
+    # The last line had no newline.
+    [[ "$output" == *"[incubacloud] running head: odoo 19.0 $SHA1"* ]]
+    [[ "$output" == *"[incubacloud] running heads: 1"* ]]
+}
+
+@test "running-heads says nothing of the commits without an odoo container" {
+    running_heads_stub
+    export RH_CID=""
+    run bash "$SCRIPT" running-heads "$DIR"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"has no odoo container"* ]]
+    [[ "$output" != *"running heads:"* ]]
+    ! grep -q "^docker create" "$CALLS"
+}
+
+@test "running-heads gives 0 for an image without the file" {
+    running_heads_stub
+    export RH_CID=c0ffee
+    unset RH_HEADS
+    run bash "$SCRIPT" running-heads "$DIR"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"[incubacloud] running heads: 0"* ]]
+    grep -q "^docker rm -f ic-heads-" "$CALLS"
+}
+
+@test "running-heads leaves out what it cannot trust" {
+    running_heads_stub
+    export RH_CID=c0ffee
+    export RH_HEADS="odoo 19.0 $SHA1
+web 19.0 unknown-1765432100-42-7
+merged 19.0 $SHA1
+merged feature $SHA2
+bad\$(x) 19.0 $SHA1
+private 19.0 $SHA1
+extra 19.0 $SHA1 more
+short 19.0 abc123
+"
+    run bash "$SCRIPT" running-heads "$DIR"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"[incubacloud] running head: odoo 19.0 $SHA1"* ]]
+    [[ "$output" == *"[incubacloud] running heads: 1"* ]]
+    [[ "$output" != *"running head: web"* ]]
+    [[ "$output" != *"running head: merged"* ]]
+    [[ "$output" != *"running head: extra"* ]]
+    [[ "$output" != *"running head: short"* ]]
+    [[ "$output" == *"merged merges several heads"* ]]
+    [ "$(grep -c "merges several heads" <<< "$output")" -eq 1 ]
+}
+
+@test "running-heads removes its helper when the step is cut" {
+    running_heads_stub
+    export RH_CID=c0ffee RH_HEADS="odoo 19.0 $SHA1" RH_CP_HANG=1
+    bash "$SCRIPT" running-heads "$DIR" > "$TMP/out" 2>&1 &
+    pid=$!
+    for _ in $(seq 100); do
+        [ -e "$TMP/cp-started" ] && break
+        sleep 0.1
+    done
+    [ -e "$TMP/cp-started" ]
+    kill -TERM "$pid"
+    wait "$pid" || true
+    grep -q "^docker rm -f ic-heads-" "$CALLS"
+    ! grep -q "running heads:" "$TMP/out"
+}
+
+@test "running-heads removes the helpers a killed run left" {
+    running_heads_stub
+    export RH_CID=""
+    run bash "$SCRIPT" running-heads "$DIR"
+    [ "$status" -eq 0 ]
+    grep -q "^docker ps -aq --filter label=ic.job=" "$CALLS"
+}
