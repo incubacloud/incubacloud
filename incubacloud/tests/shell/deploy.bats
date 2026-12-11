@@ -883,7 +883,7 @@ $HEADS_SHA	refs/heads/8.0
     [ "$status" -ne 0 ]
     [ "$(wc -l < "$CALLS.fetches")" -eq 1 ]
     [[ "$output" == *"addons: the download did not end within 600s"* ]]
-    grep -q '^docker rm -f ic-git-' "$CALLS"
+    grep -q '^docker rm -fv ic-git-' "$CALLS"
 }
 
 @test "fetch-repos starts over from what a killed run left" {
@@ -899,7 +899,7 @@ $HEADS_SHA	refs/heads/8.0
 " DOCKER_PS_IDS="c0ffee"
     _fetch
     [ "$status" -eq 0 ]
-    grep -q '^docker rm -f c0ffee$' "$CALLS"
+    grep -q '^docker rm -fv c0ffee$' "$CALLS"
     [ ! -e "$DIR/odoo/custom/src/.ic-tmp-addons" ]
     [ ! -e "$TREES/.tmp-$token-dead" ]
     # Another instance's download is not this run's.
@@ -927,7 +927,7 @@ $HEADS_SHA	refs/heads/8.0
         status=0
         wait "$pid" || status=$?
         [ "$status" -ne 0 ]
-        grep -q '^docker rm -f ic-git-' "$CALLS"
+        grep -q '^docker rm -fv ic-git-' "$CALLS"
         [ ! -e "$DIR/odoo/custom/src/.ic-heads/addons" ]
         [ -z "$(find "$TREES" -mindepth 1 -maxdepth 1 -name '.tmp-*')" ]
     done
@@ -984,7 +984,7 @@ $HEADS_SHA	refs/tags/v1
     [[ "$output" == *"head of gl2 (main): unknown-"* ]]
     [[ "$output" == *"head of odoo (8.0): $HEADS_SHA"* ]]
     # The container that ran out of time is removed, not left running.
-    grep -q '^docker rm -f ic-git-' "$CALLS"
+    grep -q '^docker rm -fv ic-git-' "$CALLS"
     [[ "$output" != *"$GL_TOKEN"* ]]
 }
 
@@ -1086,7 +1086,7 @@ $HEADS_SHA	refs/heads/8.0
 " DOCKER_PS_IDS="c0ffee" LEFTOVER_PROBE="$DIR/odoo/custom/src/.ic-tmp-addons"
     _fetch
     [ "$status" -eq 0 ]
-    grep -q '^leftover present at docker rm -f c0ffee$' "$CALLS"
+    grep -q '^leftover present at docker rm -fv c0ffee$' "$CALLS"
 }
 
 @test "fetch-repos removes a killed run's containers before its temporary HOMEs" {
@@ -1100,7 +1100,7 @@ $HEADS_SHA	refs/heads/8.0
 " DOCKER_PS_IDS="c0ffee" LEFTOVER_PROBE="$TMPDIR/ic-git-$token-dead"
     _fetch
     [ "$status" -eq 0 ]
-    grep -q '^leftover present at docker rm -f c0ffee$' "$CALLS"
+    grep -q '^leftover present at docker rm -fv c0ffee$' "$CALLS"
     [ ! -e "$TMPDIR/ic-git-$token-dead" ]
 }
 
@@ -1327,7 +1327,8 @@ $HEADS_SHA	refs/heads/8.0
 
 # running-heads: a docker stub that answers ``compose ps``, ``inspect``,
 # ``create``, ``cp`` and ``rm`` as the variables below say, and logs each
-# call. RH_CID: the odoo container ("" for none); RH_HEADS: the file in
+# call. RH_CID: the odoo container ("" for none); RH_ONEOFF: a one-off
+# container of ``compose run``, listed before it; RH_HEADS: the file in
 # the image (unset for an image without it); RH_CP_HANG: ``cp`` waits for
 # a termination.
 running_heads_stub() {
@@ -1335,7 +1336,10 @@ running_heads_stub() {
 #!/usr/bin/env bash
 echo "docker $*" >> "$CALLS"
 case "$1 ${2:-}" in
-    "compose ps") [ -z "${RH_CID:-}" ] || echo "$RH_CID" ;;
+    "compose ps")
+        [ -z "${RH_ONEOFF:-}" ] || echo "$RH_ONEOFF True"
+        [ -z "${RH_CID:-}" ] || echo "$RH_CID False"
+        ;;
     "inspect -f") echo "sha256:$(printf 'a%.0s' $(seq 64))" ;;
     "cp "*)
         if [ -n "${RH_CP_HANG:-}" ]; then
@@ -1369,13 +1373,13 @@ web 19.0 $SHA2
     [[ "$output" == *"[incubacloud] running head: odoo 19.0 $SHA1"* ]]
     [[ "$output" == *"[incubacloud] running head: web 19.0 $SHA2"* ]]
     [[ "$output" == *"[incubacloud] running heads: 2"* ]]
-    grep -q "^docker compose ps -aq odoo$" "$CALLS"
+    grep -qF 'docker compose ps -a --format {{.ID}} {{.Label "com.docker.compose.oneoff"}} odoo' "$CALLS"
     grep -q "^docker inspect -f {{.Image}} c0ffee$" "$CALLS"
     # Created, never started, and removed.
     grep -q "^docker create --name ic-heads-.* --network none --entrypoint /bin/true sha256:a" "$CALLS"
     ! grep -q "^docker start" "$CALLS"
     ! grep -q "^docker run" "$CALLS"
-    grep -q "^docker rm -f ic-heads-" "$CALLS"
+    grep -q "^docker rm -fv ic-heads-" "$CALLS"
 }
 
 @test "running-heads reads the image of a stopped container too" {
@@ -1387,6 +1391,26 @@ web 19.0 $SHA2
     # The last line had no newline.
     [[ "$output" == *"[incubacloud] running head: odoo 19.0 $SHA1"* ]]
     [[ "$output" == *"[incubacloud] running heads: 1"* ]]
+}
+
+@test "running-heads reads the service's container, not a one-off of compose run" {
+    running_heads_stub
+    export RH_ONEOFF=0ff0ff RH_CID=c0ffee RH_HEADS="odoo 19.0 $SHA1"
+    run bash "$SCRIPT" running-heads "$DIR"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"[incubacloud] running heads: 1"* ]]
+    grep -q "^docker inspect -f {{.Image}} c0ffee$" "$CALLS"
+    ! grep -q "^docker inspect .*0ff0ff" "$CALLS"
+}
+
+@test "running-heads says nothing of the commits with only a one-off of compose run" {
+    running_heads_stub
+    export RH_ONEOFF=0ff0ff RH_CID=""
+    run bash "$SCRIPT" running-heads "$DIR"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"has no odoo container"* ]]
+    [[ "$output" != *"running heads:"* ]]
+    ! grep -q "^docker inspect" "$CALLS"
 }
 
 @test "running-heads says nothing of the commits without an odoo container" {
@@ -1406,7 +1430,7 @@ web 19.0 $SHA2
     run bash "$SCRIPT" running-heads "$DIR"
     [ "$status" -eq 0 ]
     [[ "$output" == *"[incubacloud] running heads: 0"* ]]
-    grep -q "^docker rm -f ic-heads-" "$CALLS"
+    grep -q "^docker rm -fv ic-heads-" "$CALLS"
 }
 
 @test "running-heads leaves out what it cannot trust" {
@@ -1445,7 +1469,7 @@ short 19.0 abc123
     [ -e "$TMP/cp-started" ]
     kill -TERM "$pid"
     wait "$pid" || true
-    grep -q "^docker rm -f ic-heads-" "$CALLS"
+    grep -q "^docker rm -fv ic-heads-" "$CALLS"
     ! grep -q "running heads:" "$TMP/out"
 }
 

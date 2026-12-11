@@ -215,14 +215,17 @@ class MoveCutoverExecutor(RunningHeadsMixin, AbstractSSHExecutor):
         # cutover (``move_health_wait.sh`` gives the values' reasons).
         d = self._inst_dir(inst)
         return [
+            # What the destination runs, kept by ``on_success`` when the
+            # instance is handed to it. Never an error of the job: only
+            # the health check is (``parse_results``). Read before it,
+            # while the stack boots: the restore left its container, of
+            # the image it keeps, and every second after the health check
+            # is a second more of the cut.
+            self._running_heads_step(d),
             (
                 "health_wait",
                 self.run_script("move_health_wait.sh", [d]),
             ),
-            # What the destination runs, kept by ``on_success`` when the
-            # instance is handed to it. Never an error of the job: only
-            # the health check is (``parse_results``).
-            self._running_heads_step(d),
         ]
 
     def _running_heads_restart_label(self):

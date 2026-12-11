@@ -16,6 +16,7 @@ Flow:
      - Copy incubacloud_connect
   5. Rebuild the Odoo Docker image and restart.
 """
+import logging
 from datetime import datetime, timedelta, timezone
 
 from odoo import fields
@@ -895,10 +896,19 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
         # The error last: the log's last line is what the job's card shows.
         self._warn_unapplied(None)
         inst = self._inst()
-        # An attempt that began the restart leaves what runs unknown.
-        running = self._record_running_heads(None) if inst else {}
-        if running:
-            inst.write(running)
+        # An attempt that began the restart leaves what runs unknown. In a
+        # savepoint: a failure here must not take the error line and the
+        # preview's notice with it.
+        try:
+            with self.env.cr.savepoint():
+                running = self._record_running_heads(None) if inst else {}
+                if running:
+                    inst.write(running)
+        except Exception:  # noqa: BLE001 — logged, never fatal
+            logging.getLogger(__name__).warning(
+                "[job %s] could not clear the running commits of the instance",
+                self.job.id, exc_info=True,
+            )
         self._sys(f"✗ {type(exc).__name__}: {exc}")
         if inst:
             inst._preview_rebuild_failed(self.job)
