@@ -256,7 +256,7 @@ one cut short leaves deltas without their base, and a first copy taken
 over them would show a window that cannot be restored.
 
 The window is the one the instance has once archiving stopped. A layer
-that switches it off with a plan (one that overrides `_pitr_window_days`)
+that switches it off with a plan (one that imposes a retention, `_imposed_backup_retention`)
 dates it with the window after the change, often its destination's: with
 a shorter one before, the oldest data in the archive is that shorter
 window plus the new one old when it goes.

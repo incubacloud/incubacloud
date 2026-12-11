@@ -53,7 +53,10 @@ from odoo.addons.incubacloud_pitr.models._constants import (
     PREFIX_LEFT_MARK,
     rclone_obscure,
 )
-from odoo.addons.incubacloud_pitr.models.cloud_instance import PURGE_LABEL
+from odoo.addons.incubacloud_pitr.models.cloud_instance import (
+    PURGE_LABEL,
+    retention_days,
+)
 from odoo.addons.incubacloud.tests._transport import (
     take_the_tar,
     uploaded_scripts,
@@ -256,6 +259,63 @@ class TestWhatArchives(_PitrCase):
         # The bucket's rule decides: the destination's applies.
         self.backend.retention_owner = "lifecycle"
         self.assertEqual(self.inst._pitr_window_days(), 14)
+
+    def test_the_window_reads_what_a_layer_above_imposes_first(self):
+        """The same precedence as the retention the backups keep."""
+        self.backend.retention_owner = "cron"
+        self.inst.backup_retention = "1Y"
+        with patch.object(
+            self.Instance, "_imposed_backup_retention", autospec=True,
+            return_value="30D",
+        ):
+            self.assertEqual(self.inst._pitr_window_days(), 30)
+
+    def test_the_window_follows_the_retention_the_backups_keep(self):
+        for owner in ("cron", "lifecycle", "none"):
+            for own in ("", "1Y"):
+                with self.subTest(owner=owner, own=own):
+                    self.backend.retention_owner = owner
+                    self.inst.backup_retention = own
+                    self.assertEqual(
+                        self.inst._pitr_window_days(),
+                        retention_days(self.inst._written_backup_retention()),
+                    )
+
+    def test_with_no_retention_written_the_window_stays_at_seven_days(self):
+        """The template's ``3M`` is duplicity's, not a choice for the log."""
+        self.env.flush_all()
+        self.env.cr.execute(
+            "UPDATE cloud_backup_backend SET backup_retention = '' WHERE id = %s",
+            (self.backend.id,),
+        )
+        self.backend.invalidate_recordset(["backup_retention"])
+        self.assertEqual(self.inst._backup_retention(), "3M")
+        self.assertEqual(self.inst._pitr_window_days(), 7)
+        self.project.backup_backend_id = False
+        self.assertEqual(self.inst._pitr_window_days(), 7)
+
+    def test_a_retention_over_a_hundred_years_counts_as_a_hundred(self):
+        self.assertEqual(retention_days("100Y"), 36500)
+        self.assertEqual(retention_days("3000Y"), 36500)
+        self.assertEqual(retention_days("99999999999999999999D"), 36500)
+        self.assertEqual(retention_days("14D"), 14)
+        self.assertIsNone(retention_days("0D"))
+
+    def test_a_window_of_an_older_database_s_huge_retention_does_not_overflow(self):
+        """``3000Y`` was valid before the cap: a date would overflow."""
+        self.env.flush_all()
+        self.env.cr.execute(
+            "UPDATE cloud_backup_backend SET backup_retention = '3000Y' "
+            "WHERE id = %s",
+            (self.backend.id,),
+        )
+        self.backend.invalidate_recordset(["backup_retention"])
+        self.assertEqual(self.inst._pitr_window_days(), 36500)
+        executor = self._executor(ex.PitrBaseBackupExecutor, "pitr_base_backup")
+        self.assertLess(executor._cutoff(), fields.Datetime.now())
+        self.inst.pitr_rendered_prefix = "s3://bucket/backups/pp/pitr-inst-pitr"
+        self.inst._pitr_schedule_purge()
+        self.assertTrue(self.inst.pitr_purge_at)
 
     def test_the_prefix_is_beside_the_duplicity_one_never_under_it(self):
         self.assertEqual(

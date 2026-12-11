@@ -1012,7 +1012,7 @@ class CloudInstance(models.Model):
             ):
                 raise ValidationError(_(
                     "The retention period must be a number followed by D, "
-                    "W, M or Y in capitals (e.g. 30D, 3M, 1Y)."
+                    "W, M or Y in capitals (e.g. 30D, 3M, 1Y), at most 100 years."
                 ))
 
     def _inherited_backup_backend(self):
@@ -2362,12 +2362,25 @@ class CloudInstance(models.Model):
     def _backup_retention(self):
         """Return the retention this instance's backups keep (``7D``, ``3M``).
 
+        What :meth:`_written_backup_retention` gives, or ``3M`` (the
+        template's) when nothing is written anywhere. Every executor reads
+        it from here, as it reads :meth:`_backup_enabled`.
+
+        :rtype: str
+        """
+        self.ensure_one()
+        return self._written_backup_retention() or TEMPLATE_BACKUP_RETENTION
+
+    def _written_backup_retention(self):
+        """Return the retention somebody wrote for this instance, or "".
+
         In order: the one a layer above imposes
         (:meth:`_imposed_backup_retention`, a tenant's plan); the
         instance's own (``backup_retention``) while the backup service
-        deletes the old copies; the backup destination's; ``3M`` without
-        one or when it is empty. Every executor reads it from here, as it
-        reads :meth:`_backup_enabled`.
+        deletes the old copies; the backup destination's. Empty when none
+        is written: the template's ``3M`` is duplicity's default, not a
+        choice (the recovery window of ``incubacloud_pitr`` keeps its own
+        without one).
 
         :rtype: str
         """
@@ -2379,8 +2392,7 @@ class CloudInstance(models.Model):
         own = (self.backup_retention or "").strip()
         if own and bb and bb.retention_owner == "cron":
             return own
-        retention = (bb.backup_retention or "").strip() if bb else ""
-        return retention or TEMPLATE_BACKUP_RETENTION
+        return (bb.backup_retention or "").strip() if bb else ""
 
     def _imposed_backup_retention(self):
         """Return the retention a layer above sets for this instance, or "".

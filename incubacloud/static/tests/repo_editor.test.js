@@ -522,8 +522,18 @@ describe("RepoEditor — origin of a line", () => {
 
     test("the pills count the lines matching the filter, per origin", () => {
         const counts = (query) => repoGroupPills(LINES, query).map((p) => [p.key, p.count]);
-        expect(counts("")).toEqual([["all", 6], ["oca", 2], ["odoo", 1], ["other", 3]]);
+        expect(counts("")).toEqual([["all", 6], ["oca", 2], ["odoo", 1], ["other", 2]]);
         expect(counts("web")).toEqual([["all", 3], ["oca", 1], ["odoo", 0], ["other", 2]]);
+    });
+
+    test("a new line without a URL is in All only, not in an origin's count", () => {
+        const counts = repoGroupPills(LINES, "").map((p) => p.count);
+        expect(counts[0]).toBe(counts.slice(1).reduce((a, b) => a + b, 0) + 1);
+        const blank = [{ url: "  ", addons: "", excludes: "" }];
+        expect(repoGroupPills(blank, "").map((p) => [p.key, p.count])).toEqual(
+            [["all", 1], ["oca", 0], ["odoo", 0], ["other", 0]],
+        );
+        expect(filterRepos(blank, "", "all")).toEqual(blank);
     });
 
     test("a line labels its origin once it has a URL", () => {

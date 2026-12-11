@@ -827,6 +827,16 @@ msgid "Unknown recovery objective: %s"
 msgstr "Objetivo de recuperación desconocido: %s"
 
 #. module: incubacloud_pitr
+#. odoo-javascript
+#: code:addons/incubacloud_pitr/static/src/components/pitr_retention_note/pitr_retention_note.xml:0
+msgid ""
+"With continuous recovery on, its recovery window follows the new period from"
+" the next night, not at the rebuild."
+msgstr ""
+"Con la recuperación continua activada, su ventana de recuperación sigue el "
+"nuevo periodo desde la noche siguiente, no en la reconstrucción."
+
+#. module: incubacloud_pitr
 #: model:ir.model.fields,help:incubacloud_pitr.field_cloud_instance__pitr_resumed_at
 msgid ""
 "When the archive last began again after a gap: switched on again with the "

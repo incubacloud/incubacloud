@@ -258,7 +258,7 @@ class CloudBackupBackend(models.Model):
             if not valid_backup_retention(backend.backup_retention):
                 raise ValidationError(_(
                     "The retention period must be a number followed by D, "
-                    "W, M or Y in capitals (e.g. 30D, 3M, 1Y)."
+                    "W, M or Y in capitals (e.g. 30D, 3M, 1Y), at most 100 years."
                 ))
 
     # ── Advanced ────────────────────────────────────────────────────────────

@@ -23,7 +23,8 @@ be found (owner's review, 10-dec-2026).
   starts with its origin, the filter also matches the modules a line
   names (to use or to leave out, subfolders included) and works within
   the open pill, whose counts follow it. «All» is open by default and
-  «Add repository» opens it; «Freeze all», «Unfreeze all» and «Fit to
+  «Add repository» opens it with the filter cleared, and a new line
+  without a URL counts in «All» only; «Freeze all», «Unfreeze all» and «Fit to
   installed» still act on every line.
 - **An instance's own backup retention.** `cloud.instance.backup_retention`,
   empty by default: the destination's applies, as before. It counts while
@@ -33,8 +34,15 @@ be found (owner's review, 10-dec-2026).
   plan). `_backup_retention` reads them in that order, so the override's
   `remove-older-than`, the configuration snapshot (a change is pending
   until the next rebuild) and the recovery window of `incubacloud_pitr`
-  follow it. Checked as the destination's (`valid_backup_retention`),
-  and set from Developer up, as the destination is. Saved by
+  (`_pitr_window_days` reads `_written_backup_retention`, the same
+  precedence as `_backup_retention` without its template's `3M`: with
+  nothing written the window stays at 7 days)
+  follow it; the window follows a new period from the next night, not
+  from the rebuild. Checked as the destination's
+  (`valid_backup_retention`, a period of a hundred years at most:
+  `3000Y` overflowed the window's dates, and `retention_days` counts a
+  longer one already stored as a hundred), and set from Developer up, as
+  the destination is. Saved by
   `/cloud/save_instance` and by `update_instance` of the MCP; read by
   `/cloud/get_instance` and `get_instance`. No data migration: the column
   is created empty.
@@ -42,7 +50,9 @@ be found (owner's review, 10-dec-2026).
   line «Retention: 3 months · from the destination · Change»; «Change»
   chooses between the destination's and a period of its own, as a number
   and a unit. With the bucket's rule, nobody deleting, a plan that sets
-  it, or below Developer, the line only informs.
+  it, or below Developer, the line only informs. With continuous
+  recovery on, the editor adds that its recovery window follows the new
+  period from the next night, not at the rebuild.
 
 ### Changed
 

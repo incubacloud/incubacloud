@@ -1864,8 +1864,10 @@ export class InstanceDetail extends JobsMixin(
   // ── Repo management ───────────────────────────────────────────────────
 
   addRepo() {
-    // The new line has no origin yet: «All» shows it.
+    // The new line has no origin yet and matches no filter text: «All»
+    // with no filter shows it.
     this.state.repoGroup = "all";
+    this.state.repoSearch = "";
     this.state.form.repos.unshift({
       id: null,
       url: "",

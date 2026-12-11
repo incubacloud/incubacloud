@@ -85,18 +85,26 @@ export const url = (msg = "Invalid URL") =>
         catch (_e) { return msg; }
     };
 
+const RETENTION_UNIT_DAYS = { D: 1, W: 7, M: 30, Y: 365 };
+const MAX_RETENTION_DAYS = 100 * 365;
+
 /**
  * Retention string in duplicity format: ``<count><unit>``, a count of
  * at least one and a unit ``D`` (days), ``W`` (weeks), ``M`` (months)
- * or ``Y`` (years) in capitals. The same rule as the server's
- * ``BACKUP_RETENTION_RE`` (``models/_backup_retention.py``), surrounding
- * spaces ignored, so the form passes exactly what a save accepts.
+ * or ``Y`` (years) in capitals, no longer than a hundred years. The same
+ * rule as the server's ``BACKUP_RETENTION_RE`` and
+ * ``MAX_BACKUP_RETENTION_DAYS`` (``models/_backup_retention.py``),
+ * surrounding spaces ignored, so the form passes exactly what a save
+ * accepts.
  */
 export const retention = (
-    msg = "Use N + D/W/M/Y (e.g. 30D, 2W, 3M, 1Y)",
+    msg = "Use N + D/W/M/Y (e.g. 30D, 2W, 3M, 1Y), at most 100 years",
 ) => (v) => {
     if (v == null || String(v).trim() === "") return null;
-    return /^[1-9][0-9]*[DWMY]$/.test(String(v).trim()) ? null : msg;
+    const text = String(v).trim();
+    if (!/^[1-9][0-9]*[DWMY]$/.test(text)) return msg;
+    const days = Number(text.slice(0, -1)) * RETENTION_UNIT_DAYS[text.slice(-1)];
+    return days <= MAX_RETENTION_DAYS ? null : msg;
 };
 
 export const minLength = (n, msg = null) =>
