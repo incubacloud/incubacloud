@@ -54,6 +54,98 @@ export function gitlabReposWithoutHook(repos) {
 }
 
 /**
+ * The origins the Repositories tab sorts its lines by, in the pills' order
+ * after «All»: OCA's (github.com/OCA/…), Odoo S.A.'s (github.com/odoo/…),
+ * and every other one, the project's own included. Read from the URL in
+ * the browser: nothing is stored.
+ */
+export const REPO_GROUPS = Object.freeze(["oca", "odoo", "other"]);
+
+/** The GitHub owner of a repository URL: https, SSH (git@github.com:) or bare. */
+const GITHUB_OWNER_RE = /^(?:[a-z][a-z0-9+.-]*:\/\/)?(?:[^@/\s]+@)?(?:www\.)?github\.com[/:]([^/\s]+)\/[^/\s]/i;
+
+/**
+ * The origin of a repository line, read from its URL.
+ *
+ * @param {string} url the line's URL, as typed or saved
+ * @returns {string} ``oca``, ``odoo`` or ``other``
+ */
+export function repoGroup(url) {
+    const match = GITHUB_OWNER_RE.exec((url || "").trim());
+    const owner = match ? match[1].toLowerCase() : "";
+    return owner === "oca" || owner === "odoo" ? owner : "other";
+}
+
+/**
+ * The label of an origin, on its pill and at the start of each line.
+ *
+ * @param {string} group ``oca``, ``odoo`` or ``other``
+ * @returns {string}
+ */
+export function repoGroupLabel(group) {
+    if (group === "oca") {
+        return _t("OCA");
+    }
+    return group === "odoo" ? _t("Odoo") : _t("Other");
+}
+
+/**
+ * Whether a repository line matches the Repositories tab's filter: its URL,
+ * or a module it names, to use or to leave out, at its root or in one of
+ * its module subfolders.
+ *
+ * @param {Object} repo the line: ``url``, ``addons``, ``excludes``, ``addons_paths``
+ * @param {string} query the filter, already in lower case; empty matches all
+ * @returns {boolean}
+ */
+export function repoMatches(repo, query) {
+    if (!query) {
+        return true;
+    }
+    const texts = [repo.url, repo.addons, repo.excludes];
+    for (const entry of repo.addons_paths || []) {
+        texts.push(entry.addons, entry.excludes);
+    }
+    return texts.some((text) => (text || "").toLowerCase().includes(query));
+}
+
+/**
+ * The lines the Repositories tab shows: those matching the filter, within
+ * the open origin.
+ *
+ * @param {Object[]} repos the lines, as the page keeps them
+ * @param {string} query the filter, as typed
+ * @param {string} group ``all`` or one of :data:`REPO_GROUPS`
+ * @returns {Object[]} the lines shown, in their order
+ */
+export function filterRepos(repos, query, group) {
+    const q = (query || "").trim().toLowerCase();
+    return (repos || []).filter(
+        (repo) => repoMatches(repo, q) && (group === "all" || repoGroup(repo.url) === group)
+    );
+}
+
+/**
+ * The pills above the Repositories tab's lines: «All» and one per origin,
+ * each counting the lines that match the filter.
+ *
+ * @param {Object[]} repos the lines, as the page keeps them
+ * @param {string} query the filter, as typed
+ * @returns {{key: string, label: string, count: number}[]}
+ */
+export function repoGroupPills(repos, query) {
+    const matching = filterRepos(repos, query, "all");
+    return [
+        {key: "all", label: _t("All"), count: matching.length},
+        ...REPO_GROUPS.map((group) => ({
+            key: group,
+            label: repoGroupLabel(group),
+            count: matching.filter((repo) => repoGroup(repo.url) === group).length,
+        })),
+    ];
+}
+
+/**
  * RepoEditor — single repo card with branch and module selectors read from
  * GitHub or from a Git provider (GitLab).
  *
@@ -111,6 +203,26 @@ export class RepoEditor extends Component {
 
     get isFrozen() {
         return !!this.props.repo.commit_sha;
+    }
+
+    /**
+     * The origin of the line (``oca``, ``odoo``, ``other``), or nothing
+     * while it has no URL yet.
+     *
+     * @returns {string}
+     */
+    get group() {
+        return this.props.repo.url ? repoGroup(this.props.repo.url) : "";
+    }
+
+    /**
+     * The origin label at the start of the line (OCA, Odoo, Other), or
+     * nothing while it has no URL yet.
+     *
+     * @returns {string}
+     */
+    get groupLabel() {
+        return this.group ? repoGroupLabel(this.group) : "";
     }
 
     /**

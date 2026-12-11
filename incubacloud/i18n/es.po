@@ -15,6 +15,30 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
 #. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/retention_input/retention_input.js:0
+msgid "%(count)s days"
+msgstr "%(count)s días"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/retention_input/retention_input.js:0
+msgid "%(count)s months"
+msgstr "%(count)s meses"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/retention_input/retention_input.js:0
+msgid "%(count)s weeks"
+msgstr "%(count)s semanas"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/retention_input/retention_input.js:0
+msgid "%(count)s years"
+msgstr "%(count)s años"
+
+#. module: incubacloud
 #. odoo-python
 #: code:addons/incubacloud/models/cloud_backup_backend.py:0
 msgid ""
@@ -85,6 +109,30 @@ msgstr "%s está disponible."
 #: code:addons/incubacloud/static/src/components/instance_storage/instance_storage_details.js:0
 msgid "%s rows"
 msgstr "%s filas"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/retention_input/retention_input.js:0
+msgid "1 day"
+msgstr "1 día"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/retention_input/retention_input.js:0
+msgid "1 month"
+msgstr "1 mes"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/retention_input/retention_input.js:0
+msgid "1 week"
+msgstr "1 semana"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/retention_input/retention_input.js:0
+msgid "1 year"
+msgstr "1 año"
 
 #. module: incubacloud
 #. odoo-javascript
@@ -167,6 +215,12 @@ msgstr ""
 "authorized_keys del servidor y mantenga la línea anterior hasta que se hayan"
 " reconstruido todas las instancias de este destino: hasta entonces inician "
 "sesión con la clave anterior."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
+msgid "A period of its own"
+msgstr "Un período propio"
 
 #. module: incubacloud
 #. odoo-python
@@ -290,7 +344,18 @@ msgstr "Ruta de copia"
 
 #. module: incubacloud
 #. odoo-javascript
+#: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.xml:0
+msgid ""
+"Backups older than the retention period are deleted. An instance may keep "
+"its own period."
+msgstr ""
+"Se borran las copias más antiguas que el período de retención. Una instancia"
+" puede tener su propio período."
+
+#. module: incubacloud
+#. odoo-javascript
 #: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.js:0
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
 msgid "Change"
 msgstr "Cambiar"
 
@@ -494,10 +559,23 @@ msgid "Enter a host name or an IPv4 address"
 msgstr "Introduzca un nombre de host o una dirección IPv4"
 
 #. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.js:0
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.js:0
+msgid "Enter a whole number, 1 or more."
+msgstr "Introduzca un número entero, 1 o más."
+
+#. module: incubacloud
 #. odoo-python
 #: code:addons/incubacloud/models/cloud_backup_backend.py:0
 msgid "Enter the SFTP server as a host name or an IPv4 address."
 msgstr "Introduzca el servidor SFTP como nombre de host o dirección IPv4."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.xml:0
+msgid "Every backup is kept until someone deletes it."
+msgstr "Se conservan todas las copias hasta que alguien las borre."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -514,6 +592,13 @@ msgstr "Bytes del filestore"
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance_storage__filestore_status
 msgid "Filestore Status"
 msgstr "Estado del filestore"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
+#: code:addons/incubacloud/static/src/components/project_detail/project_detail.xml:0
+msgid "Filter repositories by origin"
+msgstr "Filtrar los repositorios por origen"
 
 #. module: incubacloud
 #. odoo-javascript
@@ -542,6 +627,20 @@ msgid ""
 msgstr ""
 "Carpetas del repositorio que contienen módulos además de la raíz, por "
 "ejemplo addons_external."
+
+#. module: incubacloud
+#: model:ir.model.fields,help:incubacloud.field_cloud_instance__backup_retention
+msgid ""
+"How long this instance's backups are kept (e.g. 2W, 3M, 1Y), over its backup"
+" destination's. Empty uses the destination's. It applies while the backup "
+"service (Duplicity) deletes the old backups; with the bucket's lifecycle "
+"rule, or when nobody deletes them, the destination decides."
+msgstr ""
+"Cuánto tiempo se conservan las copias de esta instancia (p. ej. 2W, 3M, 1Y),"
+" por encima de la de su destino de copias. Vacío, se usa la del destino. Se "
+"aplica mientras el servicio de copias (Duplicity) borra las copias antiguas;"
+" con la regla de ciclo de vida del bucket, o cuando nadie las borra, decide "
+"el destino."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -681,6 +780,12 @@ msgstr ""
 "debe ser una ruta relativa dentro de un repositorio de repos.yaml."
 
 #. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/retention_input/retention_input.js:0
+msgid "months"
+msgstr "meses"
+
+#. module: incubacloud
 #. odoo-python
 #: code:addons/incubacloud/controllers/github_setup.py:0
 msgid "My account"
@@ -717,9 +822,22 @@ msgstr "No hay ninguna versión más reciente publicada."
 
 #. module: incubacloud
 #. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
+#: code:addons/incubacloud/static/src/components/project_detail/project_detail.xml:0
+msgid "No repository matches the filter."
+msgstr "Ningún repositorio coincide con el filtro."
+
+#. module: incubacloud
+#. odoo-javascript
 #: code:addons/incubacloud/static/src/components/repo_editor/repo_editor.xml:0
 msgid "NONE"
 msgstr "NINGUNO"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
+msgid "none, every backup is kept"
+msgstr "ninguna, se conservan todas las copias"
 
 #. module: incubacloud
 #. odoo-javascript
@@ -736,6 +854,12 @@ msgid ""
 msgstr ""
 "Aún no es de confianza: las instancias no pueden hacer copias en este "
 "destino hasta que confíe en la clave del servidor."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/repo_editor/repo_editor.js:0
+msgid "OCA"
+msgstr "OCA"
 
 #. module: incubacloud
 #: model:ir.model.fields,help:incubacloud.field_cloud_instance_storage__missing_hints
@@ -767,6 +891,15 @@ msgid ""
 msgstr ""
 "Una vez al día, lee la última versión en GitHub y avisa a los "
 "administradores cuando es más reciente. No se envía nada sobre el panel."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_instance.py:0
+msgid ""
+"Only a Developer or an Administrator may choose how long backups are kept."
+msgstr ""
+"Solo un desarrollador o un administrador puede elegir cuánto tiempo se "
+"conservan las copias de seguridad."
 
 #. module: incubacloud
 #. odoo-python
@@ -802,6 +935,17 @@ msgstr "Organización"
 #: code:addons/incubacloud/controllers/github_setup.py:0
 msgid "Organization name"
 msgstr "Nombre de la organización"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/repo_editor/repo_editor.js:0
+msgid "Other"
+msgstr "Otros"
+
+#. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_instance__backup_retention
+msgid "Own Backup Retention"
+msgstr "Retención propia de las copias"
 
 #. module: incubacloud
 #. odoo-javascript
@@ -882,6 +1026,31 @@ msgstr ""
 #: code:addons/incubacloud/static/src/components/instance_storage/instance_storage.xml:0
 msgid "Repository"
 msgstr "Repositorio"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
+msgid "Retention of this instance's backups"
+msgstr "Retención de las copias de esta instancia"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
+msgid "Retention:"
+msgstr "Retención:"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
+msgid "Saved, it applies at the instance's next rebuild."
+msgstr ""
+"Una vez guardado, se aplica en la siguiente reconstrucción de la instancia."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
+msgid "set by the bucket's lifecycle rule, which the panel does not create"
+msgstr "la fija la regla de ciclo de vida del bucket, que el panel no crea"
 
 #. module: incubacloud
 #. odoo-javascript
@@ -1087,6 +1256,17 @@ msgstr "La App pertenece a la cuenta de GitHub %s."
 #: code:addons/incubacloud/static/src/components/settings/github_settings_block.js:0
 msgid "The App belongs to the GitHub organization %s."
 msgstr "La App pertenece a la organización de GitHub %s."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.xml:0
+msgid ""
+"The bucket's lifecycle rule sets how long backups are kept. The panel does "
+"not create that rule: set it up in your storage provider."
+msgstr ""
+"La regla de ciclo de vida del bucket fija cuánto tiempo se conservan las "
+"copias. El panel no crea esa regla: configúrela en su proveedor de "
+"almacenamiento."
 
 #. module: incubacloud
 #. odoo-python
@@ -3052,6 +3232,7 @@ msgstr "Alias"
 #: code:addons/incubacloud/static/src/components/alert_history/alert_history.xml:0
 #: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.js:0
 #: code:addons/incubacloud/static/src/components/job_history/job_history.xml:0
+#: code:addons/incubacloud/static/src/components/repo_editor/repo_editor.js:0
 msgid "All"
 msgstr "Todos"
 
@@ -3320,6 +3501,24 @@ msgstr "Aplicando…"
 
 #. module: incubacloud
 #. odoo-javascript
+#: code:addons/incubacloud/static/src/components/retention_input/retention_input.xml:0
+msgid "Unit of the retention period"
+msgstr "Unidad del período de retención"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.js:0
+msgid "Use the destination's (%(period)s)"
+msgstr "Usar la del destino (%(period)s)"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/retention_input/retention_input.js:0
+msgid "weeks"
+msgstr "semanas"
+
+#. module: incubacloud
+#. odoo-javascript
 #: model:ir.model.fields,help:incubacloud.field_cloud_settings__backup_download_delivery
 #: code:addons/incubacloud/static/src/components/settings/core_sections.js:0
 msgid ""
@@ -3337,6 +3536,12 @@ msgstr ""
 "mover nada. Servirla desde el servidor de la instancia necesita un dominio "
 "con certificado en un servidor con el proxy del panel; su enlace funciona "
 "durante 2 horas."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/retention_input/retention_input.js:0
+msgid "years"
+msgstr "años"
 
 #. module: incubacloud
 #. odoo-python
@@ -7229,12 +7434,6 @@ msgstr "Todo está sincronizado."
 #: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
 msgid "Exact database dump"
 msgstr "Dump exacto de la base de datos"
-
-#. module: incubacloud
-#. odoo-javascript
-#: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.xml:0
-msgid "Examples: 3M (3 months), 30D (30 days), 1Y (1 year)"
-msgstr "Ejemplos: 3M (3 meses), 30D (30 días), 1Y (1 año)"
 
 #. module: incubacloud
 #. odoo-javascript
@@ -13515,6 +13714,7 @@ msgstr "Repeticiones"
 #: code:addons/incubacloud/static/src/components/instance_storage/instance_storage_details.js:0
 #: code:addons/incubacloud/static/src/components/project_detail/project_detail.xml:0
 #: code:addons/incubacloud/static/src/components/project_sidebar/project_sidebar.xml:0
+#: code:addons/incubacloud/static/src/components/repo_editor/repo_editor.js:0
 msgid "Odoo"
 msgstr "Odoo"
 
@@ -15884,6 +16084,7 @@ msgstr "Período de retención"
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.xml:0
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
 msgid "Retention period"
 msgstr "Período de retención"
 
@@ -18244,6 +18445,7 @@ msgstr ""
 #. module: incubacloud
 #. odoo-python
 #: code:addons/incubacloud/models/cloud_backup_backend.py:0
+#: code:addons/incubacloud/models/cloud_instance.py:0
 msgid ""
 "The retention period must be a number followed by D, W, M or Y in capitals "
 "(e.g. 30D, 3M, 1Y)."
@@ -19845,12 +20047,6 @@ msgid "Use \""
 msgstr "Usar \""
 
 #. module: incubacloud
-#. odoo-javascript
-#: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.js:0
-msgid "Use N + D/W/M/Y (e.g. 30D, 2W, 3M, 1Y)"
-msgstr "Use N + D/W/M/Y (p. ej. 30D, 2W, 3M, 1Y)"
-
-#. module: incubacloud
 #: model:ir.model.fields,help:incubacloud.field_cloud_instance_domain__redirect_permanent
 msgid ""
 "Use a permanent (301) redirect instead of a temporary (302). Only relevant "
@@ -20836,12 +21032,6 @@ msgstr ""
 #: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
 msgid "Who can open SSH."
 msgstr "Quién puede abrir SSH."
-
-#. module: incubacloud
-#. odoo-javascript
-#: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.xml:0
-msgid "Backups older than the retention period are deleted by this."
-msgstr "Las copias con más antigüedad que el período de retención las borra esto."
 
 #. module: incubacloud
 #: model:ir.model.fields,help:incubacloud.field_cloud_backup_backend__retention_owner
@@ -22422,6 +22612,18 @@ msgstr "escrito"
 
 #. module: incubacloud
 #. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
+msgid "· from the destination"
+msgstr "· la del destino"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
+msgid "· set by the plan"
+msgstr "· la fija el plan"
+
+#. module: incubacloud
+#. odoo-javascript
 #: code:addons/incubacloud/static/src/components/hosts_dashboard/hosts_dashboard.xml:0
 msgid "· SSH untrusted"
 msgstr "· SSH no confiable"
@@ -22437,6 +22639,12 @@ msgstr "· SSH ✓"
 #: code:addons/incubacloud/static/src/components/host_detail/host_detail.xml:0
 msgid "· expires"
 msgstr "· caduca"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
+msgid "· this instance's own"
+msgstr "· propia de esta instancia"
 
 #. module: incubacloud
 #. odoo-javascript
@@ -25981,6 +26189,7 @@ msgstr "país"
 
 #. module: incubacloud
 #. odoo-javascript
+#: code:addons/incubacloud/static/src/components/retention_input/retention_input.js:0
 #: code:addons/incubacloud/static/src/components/settings/core_sections.js:0
 msgid "days"
 msgstr "días"

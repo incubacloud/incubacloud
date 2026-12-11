@@ -249,6 +249,14 @@ class TestWhatArchives(_PitrCase):
         self.backend.invalidate_recordset(["backup_retention"])
         self.assertEqual(self.inst._pitr_window_days(), 7)
 
+    def test_the_window_is_the_instance_s_own_retention_while_duplicity_deletes(self):
+        self.backend.retention_owner = "cron"
+        self.inst.backup_retention = "1Y"
+        self.assertEqual(self.inst._pitr_window_days(), 365)
+        # The bucket's rule decides: the destination's applies.
+        self.backend.retention_owner = "lifecycle"
+        self.assertEqual(self.inst._pitr_window_days(), 14)
+
     def test_the_prefix_is_beside_the_duplicity_one_never_under_it(self):
         self.assertEqual(
             self.inst._pitr_prefix_base(), "s3://bucket/backups/pp/pitr-inst-pitr",

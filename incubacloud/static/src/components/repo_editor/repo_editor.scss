@@ -376,6 +376,71 @@ input.ic-module-input {
     flex-wrap: wrap;
 }
 
+// The origin pills under the toolbar: All, OCA, Odoo, Other, each with the
+// lines that match the filter.
+.ic-repo-groups {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-block-start: -10px;
+}
+
+.ic-repo-groups__pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--rl-fg2);
+    background: var(--rl-surf);
+    border: 1px solid var(--rl-line2);
+    border-radius: 999px;
+    padding: 3px 10px;
+    cursor: pointer;
+
+    .ic-repo-groups__n {
+        color: var(--rl-faint);
+        font-variant-numeric: tabular-nums;
+    }
+
+    &[aria-pressed="true"] {
+        background: var(--rl-green-soft);
+        border-color: var(--rl-green);
+        color: var(--rl-green-text);
+
+        .ic-repo-groups__n { color: inherit; }
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--rl-green);
+        outline-offset: 2px;
+    }
+}
+
+// The origin at the start of a line.
+.rl-repo-group {
+    flex: none;
+    min-inline-size: 48px;
+    text-align: center;
+    font-family: var(--rl-fm);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: var(--rl-muted);
+    border: 1px solid var(--rl-line2);
+    border-radius: 4px;
+    padding: 2px 6px;
+}
+
+.ic-repos-nomatch {
+    color: var(--rl-muted);
+    font-size: 12px;
+    padding: 12px 0;
+    text-align: center;
+}
+
 .ic-repos-search {
     margin-left: auto;
     width: 200px;

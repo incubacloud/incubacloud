@@ -3,9 +3,13 @@ import { allowTranslations, patchWithCleanup } from "@web/../tests/web_test_help
 import { rpc } from "@web/core/network/rpc";
 import { getTemplate } from "@web/core/templates";
 import {
+    filterRepos,
     gitlabReposWithoutHook,
     pushRebuildOfHook,
     RepoEditor,
+    repoGroup,
+    repoGroupPills,
+    repoMatches,
     settingsTab,
 } from "@incubacloud/components/repo_editor/repo_editor";
 
@@ -472,5 +476,70 @@ describe("RepoEditor — module subfolders", () => {
         const block = getTemplate("incubacloud.RepoEditor").querySelector(".rl-repo-subdirs");
         expect(block).not.toBe(null);
         expect(block.closest("[t-if='props.hasAddons']")).not.toBe(null);
+    });
+});
+
+describe("RepoEditor — origin of a line", () => {
+    beforeEach(() => allowTranslations());
+
+    /** Lines of the three origins, one naming modules in a subfolder. */
+    const LINES = [
+        { url: "https://github.com/OCA/web", addons: "web_responsive", excludes: "" },
+        { url: "https://github.com/oca/server-tools.git", addons: "", excludes: "base_technical_user" },
+        { url: "https://github.com/odoo/enterprise", addons: "", excludes: "" },
+        { url: "https://github.com/acme/acme-addons", addons: "acme_sale",
+          addons_paths: [{ path: "vendor", addons: "acme_web_tweaks", excludes: "" }] },
+        { url: "https://gitlab.com/OCA/web", addons: "", excludes: "" },
+        { url: "", addons: "", excludes: "" },
+    ];
+
+    test("OCA and Odoo by the GitHub owner, in any case and form; the rest is Other", () => {
+        expect(repoGroup("https://github.com/OCA/web")).toBe("oca");
+        expect(repoGroup("https://www.github.com/oca/web.git")).toBe("oca");
+        expect(repoGroup("git@github.com:OCA/web.git")).toBe("oca");
+        expect(repoGroup("github.com/odoo/design-themes")).toBe("odoo");
+        expect(repoGroup("https://github.com/odoo-ide/x")).toBe("other");
+        expect(repoGroup("https://gitlab.com/OCA/web")).toBe("other");
+        expect(repoGroup("https://github.com/OCA")).toBe("other");
+        expect(repoGroup("")).toBe("other");
+    });
+
+    test("the filter matches the URL and the modules a line names, subfolders included", () => {
+        expect(repoMatches(LINES[0], "web_resp")).toBe(true);
+        expect(repoMatches(LINES[1], "technical")).toBe(true);
+        expect(repoMatches(LINES[3], "tweaks")).toBe(true);
+        expect(repoMatches(LINES[3], "enterprise")).toBe(false);
+        expect(repoMatches(LINES[2], "")).toBe(true);
+    });
+
+    test("lines shown: the filter within the open origin", () => {
+        expect(filterRepos(LINES, "", "all")).toHaveLength(6);
+        expect(filterRepos(LINES, "", "oca")).toEqual([LINES[0], LINES[1]]);
+        expect(filterRepos(LINES, "", "odoo")).toEqual([LINES[2]]);
+        expect(filterRepos(LINES, "WEB", "oca")).toEqual([LINES[0]]);
+        expect(filterRepos(LINES, "web", "other")).toEqual([LINES[3], LINES[4]]);
+    });
+
+    test("the pills count the lines matching the filter, per origin", () => {
+        const counts = (query) => repoGroupPills(LINES, query).map((p) => [p.key, p.count]);
+        expect(counts("")).toEqual([["all", 6], ["oca", 2], ["odoo", 1], ["other", 3]]);
+        expect(counts("web")).toEqual([["all", 3], ["oca", 1], ["odoo", 0], ["other", 2]]);
+    });
+
+    test("a line labels its origin once it has a URL", () => {
+        const line = Object.create(RepoEditor.prototype);
+        line.props = { repo: { url: "https://github.com/OCA/web" } };
+        expect(line.group).toBe("oca");
+        expect(line.groupLabel).toBe("OCA");
+        line.props = { repo: { url: "https://github.com/acme/x" } };
+        expect(line.groupLabel).toBe("Other");
+        line.props = { repo: { url: "" } };
+        expect(line.group).toBe("");
+        expect(line.groupLabel).toBe("");
+    });
+
+    test("the template puts the label at the start of the line", () => {
+        const main = getTemplate("incubacloud.RepoEditor").querySelector(".rl-repo-main");
+        expect(main.firstElementChild.getAttribute("class")).toBe("rl-repo-group");
     });
 });

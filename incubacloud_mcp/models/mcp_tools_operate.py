@@ -207,6 +207,14 @@ _UPDATE_INSTANCE = obj(
             enum=("staging", "production"),
         ),
         "odoo_conf": string("The [options] of the instance's odoo.conf."),
+        "backup_retention": string(
+            "How long this instance's backups are kept, over its backup"
+            " destination's: a number and D, W, M or Y (14D, 2W, 3M, 1Y);"
+            " empty uses the destination's. It applies while the backup"
+            " service (Duplicity) deletes the old backups, never over a"
+            " tenant's plan. From Developer up.",
+            max_length=12,
+        ),
         "auto_rebuild": boolean("Rebuild on a push to a branch it deploys."),
         "auto_update": boolean("Update the modules on a rebuild."),
         "boot_test": boolean(

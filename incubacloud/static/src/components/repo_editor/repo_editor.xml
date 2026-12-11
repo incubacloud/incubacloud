@@ -6,6 +6,12 @@
             <!-- ── Main row: URL + Branch + Freeze + Remove ──────────────── -->
             <div class="rl-repo-main">
 
+                <!-- Origin, read from the URL: OCA, Odoo or Other -->
+                <span t-if="group"
+                      class="rl-repo-group"
+                      t-att-class="'rl-repo-group--' + group"
+                      t-esc="groupLabel"/>
+
                 <!-- URL input + inline branch-fetch spinner -->
                 <input type="text"
                        class="rl-repo-url"

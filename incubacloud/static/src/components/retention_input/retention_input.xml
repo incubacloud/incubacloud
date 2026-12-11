@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <!-- How long backups are kept: a number and a unit, stored as 3M -->
+    <t t-name="incubacloud.RetentionInput">
+        <div class="ic-retention-input">
+            <input type="number"
+                   class="ic-retention-input__count"
+                   min="1"
+                   step="1"
+                   inputmode="numeric"
+                   t-att-id="props.id"
+                   t-att-value="countShown"
+                   t-att-disabled="props.disabled || null"
+                   t-att-aria-invalid="props.invalid ? 'true' : undefined"
+                   t-att-aria-describedby="props.describedby"
+                   t-on-input="onCount"/>
+            <RlSelect
+                value="unitShown"
+                options="unitOptions"
+                disabled="!!props.disabled"
+                ariaLabel.translate="Unit of the retention period"
+                onChange.bind="onUnit"
+            />
+        </div>
+    </t>
+
+</templates>

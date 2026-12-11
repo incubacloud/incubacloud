@@ -1,6 +1,6 @@
 {
     "name": "Incubacloud",
-    "version": "1.0.249",
+    "version": "1.0.251",
     "summary": "Deploy, manage and monitor doodba-based Odoo instances via SSH",
     "sequence": 10,
     "description": """
@@ -181,6 +181,7 @@ single-page application.
             "incubacloud/static/src/components/search_select/search_select.xml",
             "incubacloud/static/src/components/password_input/password_input.xml",
             "incubacloud/static/src/components/rl_select/rl_select.xml",
+            "incubacloud/static/src/components/retention_input/retention_input.xml",
             "incubacloud/static/src/components/instance_detail/instance_detail.xml",
             "incubacloud/static/src/components/instance_storage/instance_storage.xml",
             "incubacloud/static/src/components/instance_coverage/coverage_refusal_dialog.xml",
