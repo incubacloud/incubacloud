@@ -413,7 +413,7 @@ journal itself and its counters never expire).
   until step M of plan #84 measures Fluent Bit's memory with a buffer
   above Traefik's largest header (1 MB). bats checks the Lua against the
   jail's own filter on the same lines (`fluent_bit_lines.bats`, with
-  `IC_FLUENT_BIT_TEST=1`: it needs Docker, and the CI skips it); a test of
+  `IC_FLUENT_BIT_TEST=1`: it needs Docker, which the CI's bats job has); a test of
   the module pins the filter, the grep and the Lua's condition together,
   so none moves without running it.
 - **Counters**, scraped by vmagent from Fluent Bit (`job="security"`), with

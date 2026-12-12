@@ -49,8 +49,11 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install refurb
-        run: pip install refurb
+      # Exact versions, refurb's mypy too: a release of either changed
+      # what this job reports without any change here. PyYAML reads the
+      # workflow for the pins check below.
+      - name: Install refurb and PyYAML
+        run: pip install 'refurb==2.3.1' 'mypy==2.4.0' 'PyYAML==6.0.3'
 
       - name: Run refurb
         # Exclude ``migrations/`` — refurb uses mypy internally and two
@@ -77,6 +80,14 @@ jobs:
         # the manifest version; a higher one is never run and nothing
         # reports it.
         run: python3 .github/scripts/check_migration_versions.py .
+
+      - name: Tested pins are the audited pins
+        # The test and upgrade jobs install their own list; pip-audit reads
+        # requirements-ci.txt. When they disagree the audit passes on a
+        # version the tests never run (7-oct-2026: asyncssh 2.22.0 tested,
+        # 2.24.0 audited). A copy of the doodba repository's
+        # qa/check_pins_audited.py, which its tests hold to this file.
+        run: python3 .github/scripts/check_pins_audited.py .github/workflows/ci.yml requirements-ci.txt
 
       - name: Mock-spec ratchet
         # Decision log P18.3: test doubles stand in for real APIs, so
@@ -483,7 +494,22 @@ jobs:
       - name: Install copier
         run: pipx install copier==9.11.0
 
+      # fluent_bit_lines.bats renders the agents' playbook with PyYAML and
+      # Jinja2 before it starts the collector.
+      - uses: actions/setup-python@0b93645e9fea7318ecaed2b359559ac225c90a2b  # v5.3.0
+        with:
+          python-version: "3.12"
+
+      - name: Install PyYAML and Jinja2
+        run: pip install 'PyYAML==6.0.3' 'Jinja2==3.1.6'
+
+      # With IC_FLUENT_BIT_TEST=1 fluent_bit_lines.bats runs the collector's
+      # Lua on the real Fluent Bit image against the web-login jail, which
+      # needs Docker: this runner has it (until 12-dec-2026 only ci-1's
+      # suites ran them).
       - name: Run bats
+        env:
+          IC_FLUENT_BIT_TEST: "1"
         run: bats incubacloud/tests/shell incubacloud_pitr/tests/shell
 
       # The runner's user is not root, so the cases of the panel's key
