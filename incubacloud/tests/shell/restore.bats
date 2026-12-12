@@ -268,7 +268,27 @@ LINE 2: UPDATE res_users SET printer_id = NULL;'
     # What the panel runs when a load to neutralize never ended.
     run bash "$SCRIPT" drop-copy "$DIR" prod
     [ "$status" -eq 0 ]
-    [[ "$(cat "$CALLS")" == *"rm -rf \"/var/lib/odoo/filestore/\$1\""*"pg_terminate_backend"*"dropdb --if-exists \"\$1\" sh prod"* ]]
+    [[ "$(cat "$CALLS")" == *"rm -rf \"/var/lib/odoo/filestore/\$1\""*"pg_terminate_backend"*"dropdb --if-exists \"\$1\""*"sh prod"* ]]
+}
+
+@test "drop-copy leaves an empty database of the same name, which Odoo neither creates nor initializes" {
+    # Without one, a Start had Odoo create the database and install base
+    # with its default admin password, on the instance's public address.
+    run bash "$SCRIPT" drop-copy "$DIR" prod
+    [ "$status" -eq 0 ]
+    [[ "$(cat "$CALLS")" == *"dropdb --if-exists \"\$1\" && createdb \"\$1\""* ]]
+}
+
+@test "restore-db leaves an empty database in place of the copy it drops" {
+    LOAD_OUTPUT="$NEUTRALIZE_TRACEBACK" LOAD_STATUS=1 \
+        run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" 1
+    [ "$status" -eq 76 ]
+    [[ "$(cat "$CALLS")" == *"createdb"* ]]
+}
+
+@test "restore.sh starts its one-offs through the library's helpers" {
+    # The one-off rule (tests/oneoff_rules.py): out of Traefik and Sablier.
+    ! grep -n 'docker compose run' "$SCRIPT"
 }
 
 @test "drop-copy fails when the database cannot be dropped" {

@@ -261,9 +261,11 @@ server had it.
   oid, read before the load, is still the one there) leaves it as it was.
   When the step never ended (its process killed, the server restarted),
   the panel drops the copy itself (`restore.sh drop-copy`). A restore that
-  does not neutralize (a move, a plain restore) fails as before. The
-  instance stays stopped without a database: a «Start» serves no data and
-  a rebuild fails at its update, until a restore succeeds.
+  does not neutralize (a move, a plain restore) fails as before. An empty
+  database of the same name takes the copy's place: with none, the Odoo a
+  «Start» brought up would create it and install base with Odoo's default
+  admin password on the staging's address; an empty one it leaves
+  uninitialized and serves nothing from, until a restore succeeds.
 
 ### Security
 

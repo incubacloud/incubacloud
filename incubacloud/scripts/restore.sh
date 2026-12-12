@@ -31,8 +31,10 @@
 # dropped, and the script exits 76 after a last line on stdout
 # (``[incubacloud] ERROR: ...``) that says what failed, Odoo's or
 # PostgreSQL's error with it, and what the instance was left with: no
-# database, or its own when the load failed before replacing it (the
-# database's oid, read before the load, is still the one there). A stop
+# data, an empty database in the copy's place that Odoo serves nothing
+# from and does not initialize (``drop_copy``), or its own database when
+# the load failed before replacing it (the database's oid, read before
+# the load, is still the one there). A stop
 # (TERM, INT, HUP) removes the load's container and drops the same way.
 # A load that is not neutralized fails as it always did. ``drop-copy``
 # drops the database and its filestore the same way: for the panel, when
@@ -139,7 +141,7 @@ EXIT_NEUTRALIZED_LOAD_FAILED=76
 #   $1  database (an identifier)
 database_oid() {
     local answer
-    answer="$(docker compose run "${IC_ONEOFF_LABELS[@]}" --rm -e LOG_LEVEL=WARNING \
+    answer="$(ic_compose_run --rm -e LOG_LEVEL=WARNING \
         odoo psql -v ON_ERROR_STOP=1 -d postgres -tA -c \
         "SELECT oid FROM pg_database WHERE datname = '$1'" </dev/null)" || return 1
     printf '%s' "$answer" | tr -d '[:space:]'
@@ -149,15 +151,19 @@ database_oid() {
 # neutralize left. The filestore first: a database left alone is dropped
 # by the next restore (``--force``), a filestore left alone would take
 # the next one's inside it. What else is connected to it (the load's
-# backend, when the load was stopped) is ended first. Apart
-# (``_apart``): the trap calls it with TERM ignored.
+# backend, when the load was stopped) is ended first. An empty database
+# of the same name takes its place: with none, the Odoo a Start brings
+# up creates it and installs base with its default admin password, on the
+# instance's address; an empty one it leaves alone («not initialized»)
+# and serves nothing. The next restore replaces it (``--force``). Apart
+# (``ic_compose_run_apart``): the trap calls it with TERM ignored.
 #   $1  database (an identifier)
 drop_copy() {
     # shellcheck disable=SC2016  # expanded by the container's shell
-    _apart docker compose run "${IC_ONEOFF_LABELS[@]}" --rm -e LOG_LEVEL=WARNING \
+    ic_compose_run_apart --rm -e LOG_LEVEL=WARNING \
         odoo sh -c 'rm -rf "/var/lib/odoo/filestore/$1" \
 && psql -v ON_ERROR_STOP=1 -d postgres -tA -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '\''$1'\'' AND pid <> pg_backend_pid()" >/dev/null \
-&& dropdb --if-exists "$1"' sh "$1" </dev/null
+&& dropdb --if-exists "$1" && createdb "$1"' sh "$1" </dev/null
 }
 
 # Say what a load to neutralize that failed left, dropping the copy when
