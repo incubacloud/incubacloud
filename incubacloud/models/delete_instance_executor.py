@@ -150,10 +150,25 @@ class DeleteInstanceExecutor(HostBuildLockMixin, AbstractSSHExecutor):
     # for them the record must stay untouched.
     _owns_instance_lifecycle = True
 
-    # Set by ``_async_entry`` for a run on a server that no longer exists
-    # (``_server_gone``): nothing ran on it, and ``on_success`` removes
-    # the instance from the panel alone.
-    _panel_only = False
+    @classmethod
+    def _enqueue_refusal(cls, env, host_id, instance_id):
+        """Refuse the delete of an instance whose server is gone, or None.
+
+        Asked by ``cloud.job.enqueue``. The delete would try to reach a
+        server that no longer exists, time out and fail (QA, 12-dec-2026):
+        the server is restored, or deleted with its instances
+        (``cloud.host._gone_server_refusal``). Not for a move's cleanup,
+        which leaves the instance where it lives.
+
+        :param env: the caller's environment
+        :param int host_id: the job's host, the instance's
+        :param instance_id: the instance to delete
+        :rtype: str | None
+        """
+        if not cls._owns_instance_lifecycle:
+            return None
+        host = env["cloud.host"].browse(host_id)
+        return (host._gone_server_refusal() or None) if host.exists() else None
 
     # ── Helpers ────────────────────────────────────────────────────────────
 
@@ -317,45 +332,6 @@ class DeleteInstanceExecutor(HostBuildLockMixin, AbstractSSHExecutor):
     def _purge_exit_status(self, results):
         """Return the purge step's exit code, or None if it did not run."""
         return self._step_exit_status(results, PURGE_LABEL)
-
-    def _server_gone(self):
-        """Whether this run has no server left to tear the instance down on.
-
-        The host's server no longer exists (``cloud.host._server_gone``: a
-        managed server its provider released), and this run ends the
-        instance's life (``_owns_instance_lifecycle``). A move's cleanup
-        is left to connect as before: its instance lives on elsewhere.
-
-        :rtype: bool
-        """
-        host = self._host()
-        return bool(
-            self._owns_instance_lifecycle and host and host.sudo()._server_gone()
-        )
-
-    async def _async_entry(self):
-        """Remove the instance from the panel alone when its server is gone.
-
-        A server that no longer exists has nothing on it to remove, and the
-        connection only timed out: the delete failed, and the instance
-        could not be deleted at all (QA, 12-dec-2026). The run opens no
-        connection and closes through ``on_success`` (``_panel_only``),
-        which says so in the job's log. Any other run connects as before.
-        """
-        if not self._server_gone():
-            return await super()._async_entry()
-        self._panel_only = True
-        self._sys(
-            f"The server of host '{self._host().name}' no longer exists: "
-            "nothing is left on it to remove, so no connection is opened "
-            "and the instance is removed from the panel alone."
-        )
-        try:
-            await self._dispatch_outcome({})
-        except Exception as exc:
-            if not self._outcome_dispatched:
-                await self._dispatch_abort(exc)
-            raise
 
     # ── AbstractSSHExecutor hooks ──────────────────────────────────────────
 
@@ -564,20 +540,15 @@ class DeleteInstanceExecutor(HostBuildLockMixin, AbstractSSHExecutor):
         Alert = self.env["cloud.alert"].sudo()
         for code in self._purge_alert_targets():
             Alert.resolve_alert(code, host=self._host(), instance=inst)
-        host = inst.host_id
-        keep = self._keeps_the_record()
-        if self._panel_only:
-            keep = self._keep_on_gone_server(inst, keep)
-            # Its agents went with the server: nothing to refresh there.
-            host = False
-        else:
-            self._sys(f"✓ Instance '{inst.name}' removed from host.")
-        if self._owns_instance_lifecycle and not self._panel_only:
+        self._sys(f"✓ Instance '{inst.name}' removed from host.")
+        if self._owns_instance_lifecycle:
             # What an addon's step could not do and let the delete go on
             # without: the person reading the log is told here, and the
             # addon alerts (``cloud.instance._teardown_pre_steps_left``).
             for left in self._teardown_left(inst, results):
                 self._sys(f"⚠ {left}")
+        host = inst.host_id
+        keep = self._keeps_the_record()
         # The unlink is the one thing the hook must not do itself: it
         # would cascade onto this job's row and cost the job its commit.
         # It runs as the platform, as the archiving does: this delete was
@@ -589,41 +560,6 @@ class DeleteInstanceExecutor(HostBuildLockMixin, AbstractSSHExecutor):
             self._unlink_after_job_commit(inst, sudo=True)
         if host:
             host.refresh_observability_labels(reason="instance removed")
-
-    def _keep_on_gone_server(self, inst, keep):
-        """Say what a delete on a server that is gone does, and whether the record stays.
-
-        Nothing ran on the server (``_panel_only``). The copies a delete
-        empties (``_purge_prefixes``) are emptied from the server, by the
-        instance's backup container: with the server gone they stay in the
-        storage, and the record stays too, archived with them, so they
-        keep an owner that can name and delete them, as an archived
-        instance whose host is gone keeps its copy
-        (``cloud.instance.delete_archived``). An archive takes no
-        copy now: the last one taken before the server went is kept.
-
-        :param inst: the ``cloud.instance``, which exists
-        :param bool keep: whether the delete asked to keep the record
-        :return: whether the record stays, archived
-        :rtype: bool
-        """
-        if keep:
-            self._sys(
-                f"✓ Instance '{inst.name}' archived in the panel. No new copy "
-                "could be taken: the last one taken before the server went "
-                "is kept."
-            )
-            return True
-        if self._purge_prefixes(inst):
-            self._sys(
-                f"✓ Instance '{inst.name}' archived in the panel instead of "
-                "deleted: its backups are still in the storage, and only "
-                "its server could empty it. The archived instance keeps "
-                "them, so they can still be found and deleted."
-            )
-            return True
-        self._sys(f"✓ Instance '{inst.name}' removed from the panel.")
-        return False
 
     def _teardown_left(self, inst, results):
         """Ask the addons what their steps left, never at the delete's cost.

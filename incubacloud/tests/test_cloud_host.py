@@ -502,6 +502,29 @@ class TestCloudDeleteHostRoute(TransactionCase):
         self.assertEqual(setup.state, "cancelled")
         self.assertEqual(result, {"job_id": self._teardowns().id})
 
+    def test_a_server_that_is_gone_goes_with_its_instances_and_no_teardown(self):
+        """Its instances could not be deleted alone (QA, 12-dec-2026):
+        deleted, the server can never be restored, so they go with it."""
+        self._reached(traefik_deployed=True)
+        project = self.env["cloud.project"].create({"name": "gone-proj"})
+        inst = self.env["cloud.instance"].create({
+            "name": "gone-inst", "project_id": project.id,
+            "environment": "staging", "host_id": self.host.id,
+            "state": "deployed",
+        })
+        host_id = self.host.id
+        with patch.object(
+            type(self.host), "_server_gone", autospec=True, return_value=True,
+        ):
+            result = self._invoke_delete(host_id)
+        self.assertEqual(result, {"ok": True})
+        self.assertFalse(inst.exists())
+        self.assertFalse(self._teardowns())
+        self.assertFalse(
+            self.env["cloud.host"].with_context(active_test=False)
+            .search([("id", "=", host_id), ("active", "=", True)]),
+        )
+
     def test_a_server_never_reached_is_not_torn_down(self):
         """No trusted key: the panel never logged in there."""
         self.assertFalse(self.host._teardown_reaches_server())
