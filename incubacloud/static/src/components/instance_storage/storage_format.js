@@ -160,10 +160,12 @@ export function missingModulesText(names, hints) {
     return text;
   }
   const where = shownNames(hints.map((h) => `${h.name} (${h.alias}/${h.path})`));
-  return `${text} ${_t(
+  // Outside the template literal: the term export misses a _t() inside one.
+  const subfolders = _t(
     "Some are in subfolders of a repository: %(list)s. Add the subfolder to that repository and rebuild.",
     {list: where},
-  )}`;
+  );
+  return `${text} ${subfolders}`;
 }
 
 /**
