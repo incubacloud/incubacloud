@@ -268,8 +268,12 @@ server had it.
   The log viewer gets at most 5,000 lines a load and asks again at once
   while there are more; its first load of a log over 20,000 lines gets
   the first 1,000, a line that says how many are not shown, and the last
-  19,000. The download is read 5,000 lines at a time and sent as it is
-  read; its text is the same.
+  19,000; it keeps at most 20,000 lines painted, the oldest replaced by a
+  line that points to the download, and asks for one load at a time, so a
+  push during a load no longer paints its lines twice. The download is
+  read 5,000 lines at a time and sent as it is read; its text is the same.
+  The MCP's `get_job` reads 1,000 chunks at a time, not 50: a page of a
+  log at its cap took 17-18 s, now about 10.
 - **A backup's packaging says how many files it took**: «packaged
   <archive> (<n> files, <size>)», in `backup_download.sh package-full` and
   `package-sql`.
