@@ -138,18 +138,19 @@ class TestTheRangeOfEachType(_SlowerCase):
         self.Job._cron_watch_long_running()
         self.assertTrue(self._alerts(job))
 
-    def test_a_job_waiting_for_its_next_attempt_keeps_its_alert(self):
-        """Put back in the queue to try again later: it has not ended, and
-        its alert stays open, not closed and raised again at each try."""
+    def test_a_job_waiting_for_its_next_attempt_is_not_running(self):
+        """Put back in the queue to try again later: it does nothing while
+        it waits, and its alert closes; its next attempt counts afresh."""
         job = self._started("instance_health", 10, inst=self.inst)
         self.Job._cron_watch_long_running()
         alert = self._alerts(job)
+        self.assertTrue(alert)
         self.env.cr.execute(
             "UPDATE cloud_job SET state = 'pending' WHERE id = %s", (job.id,),
         )
         self.Job.invalidate_model(["state"])
         self.Job._cron_watch_long_running()
-        self.assertEqual(alert.state, "active")
+        self.assertEqual(alert.state, "dismissed")
 
     def test_a_job_that_never_started_raises_nothing(self):
         """Dispatched and waiting for a worker: not running yet."""
@@ -297,6 +298,8 @@ class TestTheFirstStart(_SlotCase):
             qjob.write({"state": "started"})
 
     def test_the_first_start_is_written_and_kept(self):
+        """Kept through a park and a dead worker's requeue: the job stays
+        ``started`` in between, still running."""
         job = self._running(state="pending", parked=True)
         first = fields.Datetime.now().replace(microsecond=0)
         self._starts(job, first)
@@ -304,7 +307,29 @@ class TestTheFirstStart(_SlotCase):
         self.assertEqual(job.started_at, first)
         self._starts(job, first + timedelta(minutes=5))
         job.invalidate_recordset()
+        self.assertEqual(job.state, "started")
         self.assertEqual(job.started_at, first)
+        qjob = self.env["queue.job"].sudo().search(
+            [("uuid", "=", job.queue_job_uuid)],
+        )
+        # queue_job's requeue of a dead worker's job: SQL, never mirrored.
+        self.env.cr.execute(
+            "UPDATE queue_job SET state = 'pending' WHERE id = %s", (qjob.id,),
+        )
+        qjob.invalidate_recordset(["state"])
+        with self._at(first + timedelta(minutes=9)):
+            qjob.write({"state": "started"})
+        job.invalidate_recordset()
+        self.assertEqual(job.started_at, first)
+
+    def test_a_start_after_a_wait_is_written_again(self):
+        """Put back in the queue without parking: the job was not running."""
+        job = self._running(state="pending")
+        first = fields.Datetime.now().replace(microsecond=0)
+        self._starts(job, first)
+        self._starts(job, first + timedelta(minutes=5))
+        job.invalidate_recordset()
+        self.assertEqual(job.started_at, first + timedelta(minutes=5))
 
     def test_a_hidden_job_has_it_too(self):
         """A probe hung is as slow as any other job."""
@@ -313,3 +338,91 @@ class TestTheFirstStart(_SlotCase):
         self._starts(job, moment)
         job.invalidate_recordset()
         self.assertEqual(job.started_at, moment)
+
+
+class TestAWaitIsNotRunning(_SlotCase):
+    """A job put back in the queue to try again later does nothing while it
+    waits: its range counts from the attempt that runs, not from its first
+    start. A park is not such a wait: the step goes on on the server."""
+
+    def _qjob(self, job):
+        """The ``queue.job`` of *job*."""
+        return self.env["queue.job"].sudo().search(
+            [("uuid", "=", job.queue_job_uuid)],
+        )
+
+    def _start(self, job, moment):
+        """queue_job stores *job*'s ``started`` at *moment*."""
+        with self._at(moment):
+            self._qjob(job).write({"state": "started"})
+
+    def _start_then_wait(self, job, moment):
+        """An attempt of *job* at *moment* that puts it back in the queue,
+        as a ``RetryableJobError`` leaves it: ``pending``, mirrored."""
+        self._start(job, moment)
+        with self._at(moment):
+            self._qjob(job).write({"state": "pending"})
+
+    def _alerts(self, job):
+        """The active slower-than-expected alerts of *job*."""
+        return self.env["cloud.alert"].sudo().search([
+            ("code", "=", SLOWER_THAN_EXPECTED_ALERT_CODE),
+            ("state", "=", "active"),
+            ("job_id", "=", job.id),
+        ])
+
+    def test_a_wait_behind_another_job_does_not_alert(self):
+        """A reading of the disk (6 min) behind a rebuild of its instance,
+        tried again for 10 min: never slower than expected."""
+        job = self._running(state="pending", code="measure_storage")
+        now = fields.Datetime.now().replace(microsecond=0)
+        for minutes in (10, 5):
+            self._start_then_wait(job, now - timedelta(minutes=minutes))
+            self.Job._cron_watch_long_running()
+            self.assertFalse(self._alerts(job), minutes)
+        self._start(job, now - timedelta(minutes=1))
+        job.invalidate_recordset()
+        self.assertEqual(job.started_at, now - timedelta(minutes=1))
+        self.Job._cron_watch_long_running()
+        self.assertFalse(self._alerts(job))
+
+    def test_a_probe_retrying_does_not_alert(self):
+        """A probe of the instance (6 min) whose connection failed three
+        times, 3 min apart: its last attempt runs for a minute."""
+        job = self._running(state="pending", code="instance_health")
+        now = fields.Datetime.now().replace(microsecond=0)
+        for minutes in (10, 7, 4):
+            self._start_then_wait(job, now - timedelta(minutes=minutes))
+        self._start(job, now - timedelta(minutes=1))
+        self.Job._cron_watch_long_running()
+        self.assertFalse(self._alerts(job))
+
+    def test_an_unblocked_job_counts_from_its_new_start(self):
+        """Started two days ago, blocked by an alert and unblocked now: it
+        has run for a minute, not 2,880."""
+        job = self._running(state="pending", code="instance_health")
+        now = fields.Datetime.now().replace(microsecond=0)
+        self.env.cr.execute(
+            "UPDATE cloud_job SET state = 'queued', started_at = %s"
+            " WHERE id = %s", (now - timedelta(days=2), job.id),
+        )
+        self.Job.invalidate_model(["state", "started_at"])
+        self._start(job, now - timedelta(minutes=1))
+        job.invalidate_recordset()
+        self.assertEqual(job.started_at, now - timedelta(minutes=1))
+        self.Job._cron_watch_long_running()
+        self.assertFalse(self._alerts(job))
+
+    def test_a_parked_job_keeps_counting_from_its_first_start(self):
+        """Parked between two attempts it is still running: 10 min since
+        its first start is past a probe's 6."""
+        job = self._running(state="pending", parked=True, code="instance_health")
+        now = fields.Datetime.now().replace(microsecond=0)
+        self._start_then_wait(job, now - timedelta(minutes=10))
+        job.invalidate_recordset()
+        self.assertEqual(job.state, "started")
+        self._start(job, now - timedelta(minutes=1))
+        job.invalidate_recordset()
+        self.assertEqual(job.started_at, now - timedelta(minutes=10))
+        self.Job._cron_watch_long_running()
+        self.assertTrue(self._alerts(job))
