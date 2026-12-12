@@ -31,8 +31,11 @@ _DEVELOPER = "group_cloud_developer"
 _MANAGER = "group_cloud_manager"
 
 _INSTANCE = record_id("The instance.")
-#: Log chunks read at a time while paging a job's log.
-_CHUNK_BATCH = 50
+#: Log chunks read at a time while paging a job's log. 1,000, not 50: a log
+#: at its cap (50 MB, some 520,000 chunks) took 17-18 s a page in 50s and
+#: 9.6 s in 1,000s, most of it the read; a real large update, 10-15 MB, takes
+#: 2-3 s (measured on ci-1, 12-dec-2026). No count is kept between pages.
+_CHUNK_BATCH = 1000
 #: How a line of a job's log names its kind, where the stored ``source``
 #: would mislead. ``stderr`` marks a line that reads as an error, whichever
 #: stream it came on (``abstract_executor._ERR_PATTERNS``): most of what a
