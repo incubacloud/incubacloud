@@ -1108,18 +1108,60 @@ class TestRestoreNeutralizationFails(BaseCase):
         else:
             opened.__aenter__.return_value = transport
         ex._host_record = host
+        # What a run leaves when its end hooks run: its directory, with
+        # the scripts in it, already removed (``_discard_staging``), or
+        # an attempt that adopted the checkpoint.
+        ex._job_dir_path = "/var/tmp/incubacloud-job-gone"
+        ex._job_dir_created = True
+        ex._scripts_requested = ex._scripts_uploaded = True
+        ex._private_uploads = ()
+        ex._private_queue = None
+        self.events = []
+
+        def upload(executor, _transport):
+            self.events.append((
+                "upload", executor._job_dir_path, executor._scripts_uploaded,
+            ))
+
+        def discard(executor, _transport):
+            self.events.append(("discard", executor._job_dir_path))
+
+        def run(command):
+            self.events.append(("run", command))
+            return CommandResult(stdout="", exit_status=exit_status)
+
+        transport.run.side_effect = run
         lines = []
         with patch.object(
             RestoreInstanceExecutor, "_sys", autospec=True,
             side_effect=lambda _self, line: lines.append(line),
         ), patch.object(
             RestoreInstanceExecutor, "_upload_scripts", autospec=True,
+            side_effect=upload,
+        ), patch.object(
+            RestoreInstanceExecutor, "_discard_staging", autospec=True,
+            side_effect=discard,
         ):
             asyncio.run(ex.on_abort(RuntimeError(
                 "'Restore database' neither ended nor runs on the server",
             )))
         commands = [c.args[0] for c in transport.run.call_args_list]
         return commands, lines
+
+    def test_the_scripts_go_up_again_to_a_directory_of_their_own(self):
+        # The run's directory is gone by the end hooks: the drop would
+        # find no script (127) and say, falsely, it could not drop.
+        commands, _lines = self._abort(
+            {"mode": "from_job", "neutralize": True}, {}, "Restore database",
+        )
+        kinds = [event[0] for event in self.events]
+        self.assertEqual(kinds, ["upload", "run", "discard"])
+        _kind, directory, uploaded = self.events[0]
+        self.assertIsNotNone(directory)
+        self.assertNotEqual(directory, "/var/tmp/incubacloud-job-gone")
+        self.assertFalse(uploaded)
+        self.assertIn(f"bash {directory}/scripts/restore.sh", commands[0])
+        self.assertEqual(self.events[2], ("discard", directory))
 
     def test_a_load_to_neutralize_that_never_ended_has_its_copy_dropped(self):
         # Killed with the server, the script dropped nothing: what is in
