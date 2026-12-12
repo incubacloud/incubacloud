@@ -220,13 +220,18 @@ server had it.
   When the step never ended (its process killed, the server restarted),
   the panel drops the copy itself (`restore.sh drop-copy`). A restore that
   does not neutralize (a move, a plain restore) fails as before. An empty
-  database of the same name takes the copy's place: with none, the Odoo a
-  «Start» brought up would create it and install base with Odoo's default
-  admin password on the staging's address; an empty one it leaves
-  uninitialized and serves nothing from, until a restore succeeds. A
-  rebuild that finds it stops at «Ensure incubacloud_connect»
-  (`restore.sh ensure-connect` exits 77), whose `-i` would have Odoo
-  initialize it the same way, and says to restore it again.
+  database of the same name takes the copy's place, and takes no
+  connections: with none, the Odoo a «Start» brought up would create it
+  and install base with Odoo's default admin password on the staging's
+  address, and an Odoo before 13.0 would do the same with an empty one it
+  could connect to. No Odoo serves it until a restore succeeds; the next
+  restore drops it before its load, as Odoo's own drop skips a database
+  that takes no connections. A rebuild never starts Odoo on it: with
+  «Auto-update modules» on it stops earlier, at the boot test or the
+  update; with it off, at «Ensure incubacloud_connect»
+  (`restore.sh ensure-connect` exits 77, read from the server's
+  catalogue), whose `-i` would have had Odoo initialize it, and it says
+  to restore it again.
 
 ### Security
 

@@ -16,21 +16,26 @@ setup() {
     : > "$CALLS"
     export STUB_DIR="$TMP"
     # docker: id -u prints a fake container UID; everything else records.
-    # The database's oid answers OID_BEFORE on its first read and
-    # OID_AFTER on the next ones; LOAD_OUTPUT and LOAD_STATUS are what the
+    # The database's oid answers OID_BEFORE on its first read, with
+    # ALLOW_BEFORE (t by default) for whether it takes connections, and
+    # OID_AFTER on the next ones; ALLOWCONN is what ensure-connect's probe
+    # reads, PROBE_FAILS fails it; LOAD_OUTPUT and LOAD_STATUS are what the
     # load prints and ends with, SQL_FAILS fails the panel's SQL
     # neutralization, DROP_FAILS the removal of a database.
     cat > "$TMP/bin/docker" <<'STUB'
 #!/usr/bin/env bash
 echo "docker $*" >> "$CALLS"
 case "$*" in
+    *"SELECT datallowconn FROM pg_database"*)
+        [ -z "${PROBE_FAILS:-}" ] || { echo 'psql: error: connection refused' >&2; exit 2; }
+        [ -z "${ALLOWCONN:-}" ] || echo "$ALLOWCONN" ;;
     *"FROM pg_database WHERE datname"*)
         [ -z "${OID_FAILS:-}" ] || { echo 'psql: error: connection refused' >&2; exit 2; }
         if [ -e "$STUB_DIR/oid_read" ]; then
-            echo "${OID_AFTER-200}"
+            [ -z "${OID_AFTER-200}" ] || echo "${OID_AFTER-200}|t"
         else
             : > "$STUB_DIR/oid_read"
-            echo "${OID_BEFORE-100}"
+            [ -z "${OID_BEFORE-100}" ] || echo "${OID_BEFORE-100}|${ALLOW_BEFORE:-t}"
         fi ;;
     *"dropdb"*) [ -z "${DROP_FAILS:-}" ] || exit 1 ;;
     *"click-odoo-restoredb"*|*" db load "*)
@@ -44,7 +49,6 @@ case "$*" in
         [ -z "${SQL_FAILS:-}" ] || { echo 'ERROR:  column "state" does not exist' >&2; exit 1; } ;;
     *"id -u"*) echo "1234" ;;
     *"name = 'incubacloud_connect'"*) [ -n "${CONNECT_STATE:-}" ] && echo "$CONNECT_STATE" ;;
-    *"to_regclass('public.ir_module_module')"*) [ -z "${MODULES_TABLE:-}" ] || echo "$MODULES_TABLE" ;;
     *"to_regclass('public.ir_config_parameter')"*)
         [ -z "${QUERY_FAILS:-}" ] || { echo 'psql: error: connection refused' >&2; exit 2; }
         echo "${HAS_PARAMS:-t}" ;;
@@ -250,12 +254,11 @@ LINE 2: UPDATE res_users SET printer_id = NULL;'
     [[ "$(cat "$CALLS")" != *"dropdb"* ]]
 }
 
-@test "restore-db neither reads nor drops anything for a load it does not neutralize" {
+@test "restore-db drops nothing when a load it does not neutralize fails" {
     # A move or a plain restore fails as it always did.
     LOAD_OUTPUT="Couldn't restore database" LOAD_STATUS=1 \
         run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" 0
     [ "$status" -eq 1 ]
-    [[ "$(cat "$CALLS")" != *"pg_database"* ]]
     [[ "$(cat "$CALLS")" != *"dropdb"* ]]
 }
 
@@ -278,6 +281,53 @@ LINE 2: UPDATE res_users SET printer_id = NULL;'
     run bash "$SCRIPT" drop-copy "$DIR" prod
     [ "$status" -eq 0 ]
     [[ "$(cat "$CALLS")" == *"dropdb --if-exists \"\$1\" && createdb \"\$1\""* ]]
+}
+
+@test "drop-copy locks the empty database against every connection" {
+    # Odoo before 13.0 initializes a database it connects to and finds
+    # empty: none of any series may connect to it.
+    run bash "$SCRIPT" drop-copy "$DIR" prod
+    [ "$status" -eq 0 ]
+    [[ "$(cat "$CALLS")" == *"createdb \"\$1\" && psql -v ON_ERROR_STOP=1 -d postgres -c \"ALTER DATABASE \\\"\$1\\\" ALLOW_CONNECTIONS false\""* ]]
+}
+
+@test "restore-db drops the locked empty database a failed restore left before it loads" {
+    # Odoo's own drop (--force) leaves a database that takes no
+    # connections, and the load then finds it there.
+    for neutralize in 0 1; do
+        rm -f "$STUB_DIR/oid_read"
+        : > "$CALLS"
+        ALLOW_BEFORE=f run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" "$neutralize"
+        [ "$status" -eq 0 ]
+        drop="$(grep -n 'odoo dropdb prod' "$CALLS" | head -1 | cut -d: -f1)"
+        load="$(grep -n 'restoredb' "$CALLS" | head -1 | cut -d: -f1)"
+        [ -n "$drop" ]
+        [ "$drop" -lt "$load" ]
+    done
+}
+
+@test "restore-db leaves a database that takes connections to the load" {
+    for neutralize in 0 1; do
+        rm -f "$STUB_DIR/oid_read"
+        : > "$CALLS"
+        run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" "$neutralize"
+        [ "$status" -eq 0 ]
+        [[ "$(cat "$CALLS")" != *"dropdb"* ]]
+    done
+}
+
+@test "restore-db loads nothing when it cannot read whether the database is locked" {
+    OID_FAILS=1 run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" 0
+    [ "$status" -ne 0 ]
+    [[ "$(cat "$CALLS")" != *"restoredb"* ]]
+}
+
+@test "restore-db of a move reads nothing before its load" {
+    # The cut a moving customer waits through; a new stack holds no
+    # locked database.
+    run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" 0 move
+    [ "$status" -eq 0 ]
+    [[ "$(cat "$CALLS")" != *"pg_database"* ]]
 }
 
 @test "restore-db leaves an empty database in place of the copy it drops" {
@@ -445,17 +495,26 @@ _wait_for() {
     [[ "$(cat "$CALLS")" == *"docker compose run --label traefik.enable=false --label sablier.enable=false --rm odoo odoo -d prod -i incubacloud_connect --stop-after-init --no-http"* ]]
 }
 
-@test "ensure-connect installs nothing on an empty database, and fails saying to restore it again" {
-    # The empty database a failed restore of a copy leaves: -i would
-    # have Odoo initialize base with its default admin password.
-    MODULES_TABLE=t run bash "$SCRIPT" ensure-connect "$DIR" odoo prod --no-http
+@test "ensure-connect installs nothing on the locked empty database, and fails saying to restore it again" {
+    # The empty database a failed restore of a copy leaves takes no
+    # connections: -i would have Odoo initialize base with its default
+    # admin password. Read from the server's catalogue, not the database.
+    ALLOWCONN=f run bash "$SCRIPT" ensure-connect "$DIR" odoo prod --no-http
     [ "$status" -eq 77 ]
     [[ "$output" == *"ERROR: prod is empty: the last restore of a copy into it failed. Restore it again"* ]]
+    [[ "$(cat "$CALLS")" == *"psql -U odoo -d postgres"*"SELECT datallowconn FROM pg_database WHERE datname = 'prod'"* ]]
     [[ "$(cat "$CALLS")" != *"-i incubacloud_connect"* ]]
 }
 
-@test "ensure-connect installs on a database that has its modules" {
-    MODULES_TABLE=f run bash "$SCRIPT" ensure-connect "$DIR" odoo prod --no-http
+@test "ensure-connect installs nothing when the server cannot say whether the database takes connections" {
+    PROBE_FAILS=1 run bash "$SCRIPT" ensure-connect "$DIR" odoo prod --no-http
+    [ "$status" -ne 0 ]
+    [ "$status" -ne 77 ]
+    [[ "$(cat "$CALLS")" != *"-i incubacloud_connect"* ]]
+}
+
+@test "ensure-connect installs on a database that takes connections" {
+    ALLOWCONN=t run bash "$SCRIPT" ensure-connect "$DIR" odoo prod --no-http
     [ "$status" -eq 0 ]
     [[ "$(cat "$CALLS")" == *"-i incubacloud_connect --stop-after-init --no-http"* ]]
 }
