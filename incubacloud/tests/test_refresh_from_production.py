@@ -1035,3 +1035,132 @@ class TestRestoreModuleUpdateFailure(BaseCase):
         })
         inst.write.assert_called_once_with({"status": "error"})
         self.assertFalse([line for line in lines if "could not be updated" in line])
+
+
+class TestRestoreNeutralizationFails(BaseCase):
+    """A copy that could not be neutralized is not left to be served.
+
+    ``restore.sh restore-db`` drops it itself and says so in its last
+    line (exit 76); a load that never ended said nothing, and the panel
+    drops what it may have left (12-dec-2026).
+    """
+
+    _SAID = (
+        "Neutralization failed (column \"printer_id\" of relation"
+        " \"res_users\" does not exist); the instance was left without a"
+        " database. Restore again."
+    )
+
+    def test_the_script_s_last_line_is_the_error(self):
+        ex = _make_restore_executor({"mode": "from_job", "neutralize": True})
+        errors = ex.parse_results({"Restore database": {
+            "exit_status": 76,
+            "stdout": (
+                "psycopg2.errors.UndefinedColumn: column \"printer_id\"\n"
+                f"[incubacloud] ERROR: {self._SAID}\n"
+            ),
+        }})
+        self.assertEqual(errors, [self._SAID])
+
+    def test_another_status_keeps_the_step_s_error(self):
+        ex = _make_restore_executor({"mode": "from_job", "neutralize": True})
+        errors = ex.parse_results({"Restore database": {
+            "exit_status": 1,
+            "stdout": "[incubacloud] ERROR: not a database name: x\n",
+        }})
+        self.assertEqual(errors, ["'Restore database' exited with status 1"])
+
+    def _abort(self, payload, ran, running, exit_status=0, fails=False):
+        """Run ``on_abort`` after the steps in *ran*, *running* cut off.
+
+        :param dict payload: the restore's payload
+        :param dict ran: the steps that answered
+        :param str running: the step the host never answered, or None
+        :param int exit_status: what the removal of the copy ends with
+        :param bool fails: whether the server cannot be reached for it
+        :return: the commands the host was given and the job's log
+        """
+        import asyncio
+
+        from odoo.addons.incubacloud.models.cloud_host import CloudHost
+        from odoo.addons.incubacloud.models.cloud_instance import CloudInstance
+        from odoo.addons.incubacloud.models.restore_instance_executor import (
+            RestoreInstanceExecutor,
+        )
+
+        ex = _make_restore_executor(payload)
+        inst = MagicMock(spec=CloudInstance)
+        inst.pr_number = 0
+        inst.postgres_dbname = "prod"
+        inst.odoo_version = "19.0"
+        ex.job.instance_id = inst
+        ex._step_results = ran
+        ex._running_step = running
+        transport = MagicMock(spec=SSHTransport)
+        transport.run.return_value = CommandResult(
+            stdout="", exit_status=exit_status,
+        )
+        host = MagicMock(spec=CloudHost)
+        opened = host.get_transport.return_value
+        if fails:
+            opened.__aenter__.side_effect = OSError("host down")
+        else:
+            opened.__aenter__.return_value = transport
+        ex._host_record = host
+        lines = []
+        with patch.object(
+            RestoreInstanceExecutor, "_sys", autospec=True,
+            side_effect=lambda _self, line: lines.append(line),
+        ), patch.object(
+            RestoreInstanceExecutor, "_upload_scripts", autospec=True,
+        ):
+            asyncio.run(ex.on_abort(RuntimeError(
+                "'Restore database' neither ended nor runs on the server",
+            )))
+        commands = [c.args[0] for c in transport.run.call_args_list]
+        return commands, lines
+
+    def test_a_load_to_neutralize_that_never_ended_has_its_copy_dropped(self):
+        # Killed with the server, the script dropped nothing: what is in
+        # the database's place may be production's data, not neutralized.
+        commands, lines = self._abort(
+            {"mode": "from_job", "neutralize": True}, {}, "Restore database",
+        )
+        self.assertEqual(len(commands), 1)
+        self.assertEqual(_argv((None, commands[0]))[2:], [
+            "drop-copy", INSTANCE_DIR, "prod",
+        ])
+        self.assertTrue(any(
+            "the instance was left without a database. Restore again." in line
+            for line in lines
+        ))
+
+    def test_a_copy_that_cannot_be_dropped_is_named_for_nobody_to_start(self):
+        for exit_status, fails in ((1, False), (0, True)):
+            with self.subTest(exit_status=exit_status, fails=fails):
+                _commands, lines = self._abort(
+                    {"mode": "from_job", "neutralize": True}, {},
+                    "Restore database", exit_status=exit_status, fails=fails,
+                )
+                said = [line for line in lines if "do not start it" in line]
+                self.assertEqual(len(said), 1)
+                self.assertIn("prod", said[0])
+
+    def test_a_load_that_ended_is_left_to_what_its_script_said(self):
+        # 76: the script dropped the copy and said so; 0: it was
+        # neutralized, and a later step is what never ended.
+        for status, running in ((76, None), (0, "Update changed modules")):
+            with self.subTest(status=status):
+                commands, _lines = self._abort(
+                    {"mode": "from_job", "neutralize": True},
+                    {"Restore database": {"exit_status": status, "stdout": ""}},
+                    running,
+                )
+                self.assertEqual(commands, [])
+
+    def test_a_load_that_is_not_neutralized_is_never_dropped(self):
+        # A move's or a plain restore: the instance's own data.
+        commands, _lines = self._abort(
+            {"mode": "from_job"}, {}, "Restore database",
+        )
+        self.assertEqual(commands, [])

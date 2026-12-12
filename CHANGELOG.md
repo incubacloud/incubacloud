@@ -242,6 +242,29 @@ server had it.
   the MCP masks the pending and the replaced keys as structured secrets.
 - `generate_key` on a server with a key says to rotate it.
 
+### Fixed
+
+- **A copy that could not be neutralized is no longer left to be served.**
+  A restore, refresh or clone into a staging loads production's copy with
+  `click-odoo-restoredb --neutralize`, which replaces the instance's
+  database first. When a module's `neutralize.sql` failed (one naming a
+  column only the update creates), the whole neutralization was undone and
+  the copy stayed under the instance's name with production's scheduled
+  actions, mail servers and payment providers on, and without the
+  neutralized mark: a «Start», or a rebuild, whose step that neutralizes
+  again reads that mark, served it. `restore.sh restore-db` now drops what
+  the load put in the database's place, the database and its filestore,
+  when the load or the neutralization fails or the step is stopped, and
+  the job fails with Odoo's or PostgreSQL's error: «Neutralization failed
+  (column … does not exist); the instance was left without a database.
+  Restore again.» A load that failed before replacing the database (its
+  oid, read before the load, is still the one there) leaves it as it was.
+  When the step never ended (its process killed, the server restarted),
+  the panel drops the copy itself (`restore.sh drop-copy`). A restore that
+  does not neutralize (a move, a plain restore) fails as before. The
+  instance stays stopped without a database: a «Start» serves no data and
+  a rebuild fails at its update, until a restore succeeds.
+
 ### Security
 
 - Deleting a server let an account of it reach root's files:
