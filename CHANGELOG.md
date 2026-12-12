@@ -256,9 +256,23 @@ server had it.
   a delete that succeeded would (`cloud.instance._remove_with_gone_server`),
   since a deleted server can never be restored, and archives the host. An
   instance whose delete would empty copies only its server could reach is
-  archived with them instead, and its audit row says they can be deleted
-  once another server is assigned to it. The host's page says so before it
-  deletes, from `server_gone` in `/cloud/get_host`.
+  archived with them instead, without a host, so nothing connects to the
+  gone server for it again; its audit row says they are deleted with it
+  from the project's Archived tab, on a server picked there. The host's
+  page says so before it deletes, from `server_gone` in `/cloud/get_host`,
+  and so does the MCP's `delete_host` approval.
+- **An archived instance whose server is gone can be deleted.** Its delete
+  queued the purge of its copy on its host: on a gone server it timed out,
+  and with no host left it was refused with "Assign a host to the
+  instance", which nothing in the panel could do. The purge's container
+  needs nothing of the instance's, so `cloud.instance.delete_archived`
+  and `/cloud/delete_archived_instance` take a `host_id`, as `revive`
+  does: any host still in the panel whose server is there
+  (`_archived_purge_host`), the instance's own when it can. One whose
+  host cannot (`needs_host` in `/cloud/get_archived_instances`) has the
+  Delete dialog ask for a server, and the MCP's `delete_archived_instance`
+  takes one too. The purge runs on the host it was queued on
+  (`PurgeArchivedBackupsExecutor._pinned_to_host`).
 - **Deleting a server stops its preparation.** The teardown waited in the
   host's queue for the whole Hardening and Full Setup of a server about to
   be deleted. `/cloud/delete_host` now cancels them first, with the

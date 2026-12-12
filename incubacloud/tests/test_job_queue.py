@@ -2839,19 +2839,20 @@ class TestCancellation(_QueueCase):
 
     def test_the_types_aimed_at_a_host_say_so(self):
         """What tears down or reaches a copy on a host named on purpose (a
-        move's, an upload grant's) keeps that host; what acts on the
-        instance wherever it lives follows it."""
+        move's, an upload grant's, the host an archived copy's purge was
+        given) keeps that host; what acts on the instance wherever it lives
+        follows it."""
         for code in (
             "move_rollback_cleanup", "move_cleanup_source", "move_cutover",
             "grant_restore_upload_key", "verify_restore_upload",
-            "revoke_restore_upload_key",
+            "revoke_restore_upload_key", "purge_archived_backups",
         ):
             with self.subTest(code=code):
                 self.assertTrue(self.Job._pinned_to_host(self._job(code)))
         for code in (
             "delete_instance", "restart_instance", "start_instance",
             "stop_instance", "restore_instance", "deploy_instance",
-            "backup_download", "purge_archived_backups",
+            "backup_download",
         ):
             with self.subTest(code=code):
                 self.assertFalse(self.Job._pinned_to_host(self._job(code)))

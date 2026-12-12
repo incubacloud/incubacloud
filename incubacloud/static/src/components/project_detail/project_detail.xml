@@ -674,6 +674,33 @@
                     so there is nothing left of it but the record.
                 </p>
 
+                <!-- Its own server is gone: another one runs the purge's
+                     container (cloud.instance.delete_archived) -->
+                <div class="ic-revive-field" t-if="state.deleteArchivedModal.instance.needs_host">
+                    <p class="ic-revive-sub">
+                        Its server no longer exists. Pick the server that
+                        deletes its copy: it runs the deletion in a temporary
+                        container, without deploying the instance.
+                    </p>
+                    <label for="pd-delete-host">Server</label>
+                    <t t-if="state.deleteArchivedModal.loading">
+                        <span class="ic-revive-loading">Loading hosts…</span>
+                    </t>
+                    <t t-elif="!deleteArchivedHostOptions.length">
+                        <span class="ic-revive-loading">
+                            No server can delete its copy right now.
+                        </span>
+                    </t>
+                    <t t-else="">
+                        <RlSelect id="'pd-delete-host'"
+                                  options="deleteArchivedHostOptions"
+                                  value="state.deleteArchivedModal.hostId"
+                                  ariaLabel="'Server that deletes its copy'"
+                                  placeholder.translate="Pick a server"
+                                  onChange="(v) => this.setDeleteArchivedHost(v)"/>
+                    </t>
+                </div>
+
                 <!-- The name is asked for from memory or from the row
                      behind the dialog: it is NOT rendered selectable in
                      here, or the barrier would evaporate. -->

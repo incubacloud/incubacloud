@@ -329,8 +329,13 @@ class TestAnInstanceOfAGoneServer(_TeardownBase):
         self.assertEqual(archived, self.instance)
         self.assertFalse(self.instance.active)
         self.assertEqual(self.instance.state, 'draft')
+        # Nothing connects to the gone server for it any more: its delete
+        # asks for a server (``delete_archived``).
+        self.assertFalse(self.instance.host_id)
         trail = self.env['cloud.audit.log'].search([
             ('instance_id', '=', self.instance.id),
             ('action', '=', 'Instance archived: its server is gone'),
         ])
-        self.assertIn('once another server is assigned', trail.details)
+        self.assertEqual(trail.host_id, self.source)
+        self.assertIn("project's Archived tab", trail.details)
+        self.assertIn('on a server picked there', trail.details)

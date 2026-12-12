@@ -66,7 +66,15 @@ TOOLS = (
         "delete_archived_instance",
         "Delete an archived instance and the backup copy it keeps, if it has one.",
         _MANAGER,
-        obj({"instance_id": _INSTANCE}, required=("instance_id",)),
+        obj(
+            {
+                "instance_id": _INSTANCE,
+                "host_id": record_id(
+                    "The server that deletes its copy, when its own is gone."
+                ),
+            },
+            required=("instance_id",),
+        ),
         handler="_tool_delete_archived_instance",
         requires="an archived instance.",
     ),
@@ -255,12 +263,18 @@ class McpToolsDestructive(models.AbstractModel):
 
     @api.model
     def _tool_delete_archived_instance(self, args):
-        """Delete an archived instance; the approval stands for typing its name."""
+        """Delete an archived instance; the approval stands for typing its name.
+
+        ``host_id``, when given, is the server its copy is deleted on, as
+        the panel's dialog asks for one when the instance has none left.
+        """
         instance = self._instance(args["instance_id"])
+        extra = {"host_id": args["host_id"]} if args.get("host_id") else {}
         return self._route(
             "/cloud/delete_archived_instance",
             instance_id=instance.id,
             confirm_name=instance.name,
+            **extra,
         )
 
     @api.model
@@ -351,9 +365,19 @@ class McpToolsDestructive(models.AbstractModel):
 
     @api.model
     def _confirm_delete_host(self, args):
-        """Name the server and its address."""
+        """Name the server and its address and, when its server is gone
+        (``cloud.host._server_gone``), say that its instances go from the
+        panel with it, as the panel's dialog does."""
         self.env["cloud.security.mixin"]._check_can_manage_hosts()
         host = self._record("cloud.host", args["host_id"], self.env._("Host not found"))
+        if host._server_gone():
+            return self.env._(
+                "Remove the server %(name)s (%(ip)s) from the panel. Its "
+                "server no longer exists: it is removed from the panel with "
+                "its instances. This cannot be undone.",
+                name=quoted(host.name),
+                ip=host.ip_address,
+            )
         return self.env._(
             "Remove the server %(name)s (%(ip)s) from the panel and take the "
             "panel's services off it. This cannot be undone.",

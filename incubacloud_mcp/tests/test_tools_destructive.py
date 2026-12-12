@@ -235,6 +235,47 @@ class TestDestructiveMessages(PanelFixtureMixin, McpUsersMixin, TransactionCase)
             {"instance_id": self.staging.id, "confirm_name": "mcp-acme-staging"},
         )
 
+    def test_an_archived_instance_with_no_server_is_deleted_on_the_one_named(self):
+        """One whose server is gone names the server that deletes its copy."""
+        Dispatch = type(self.env["incubacloud.mcp.dispatch"])
+        with patch.object(
+            Dispatch, "_call", autospec=True, return_value={"ok": True}
+        ) as call:
+            self.env["incubacloud.mcp.tools"].with_user(
+                self.manager
+            )._tool_delete_archived_instance(
+                {"instance_id": self.staging.id, "host_id": self.other_host.id}
+            )
+        call.assert_called_once_with(
+            self.env["incubacloud.mcp.dispatch"],
+            "/cloud/delete_archived_instance",
+            {
+                "instance_id": self.staging.id,
+                "confirm_name": "mcp-acme-staging",
+                "host_id": self.other_host.id,
+            },
+        )
+
+    def test_deleting_a_server_that_is_gone_says_its_instances_go_with_it(self):
+        """The panel's dialog says so; the approval too, and takes nothing
+        off a server that no longer exists."""
+        Host = type(self.env["cloud.host"])
+        message = self._message(self.manager, "delete_host", {"host_id": self.host.id})
+        self.assertIn("take the panel's services off it", message)
+        self.assertNotIn("its instances", message)
+        with patch.object(Host, "_server_gone", autospec=True, return_value=True):
+            message = self._message(
+                self.manager, "delete_host", {"host_id": self.host.id}
+            )
+        self.assertIn("10.0.0.90", message)
+        self.assertIn(
+            "Its server no longer exists: it is removed from the panel with "
+            "its instances.",
+            message,
+        )
+        self.assertIn("This cannot be undone.", message)
+        self.assertNotIn("take the panel's services off it", message)
+
     def test_a_deployed_instance_is_taken_off_its_server_by_a_job(self):
         """A deployed staging is deleted as the panel's Remove does: a
         ``delete_instance`` job that does not keep it in the panel."""

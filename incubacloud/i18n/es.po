@@ -66,6 +66,18 @@ msgstr "%(n)s módulos instalados no están en los repositorios: %(names)s. La s
 
 #. module: incubacloud
 #. odoo-python
+#: code:addons/incubacloud/models/cloud_instance.py:0
+msgid ""
+"%(name)s has an archived copy at %(path)s and no server left to delete it. "
+"Pick a server to delete it: deleting the record alone would leave the copy "
+"behind with nothing pointing at it."
+msgstr ""
+"%(name)s tiene una copia archivada en %(path)s y ya no le queda ningún "
+"servidor que la borre. Elija un servidor que la borre: borrar solo la ficha "
+"dejaría la copia atrás sin nada que apunte a ella."
+
+#. module: incubacloud
+#. odoo-python
 #: code:addons/incubacloud/models/purge_archived_executor.py:0
 msgid ""
 "%(path)s is not on the server of the backup destination %(name)s: nothing "
@@ -690,6 +702,16 @@ msgstr "Contraseña propia"
 
 #. module: incubacloud
 #. odoo-javascript
+#: code:addons/incubacloud/static/src/components/project_detail/project_detail.xml:0
+msgid ""
+"Its server no longer exists. Pick the server that deletes its copy: it runs "
+"the deletion in a temporary container, without deploying the instance."
+msgstr ""
+"Su servidor ya no existe. Elija el servidor que borra su copia: ejecuta el "
+"borrado en un contenedor temporal, sin desplegar la instancia."
+
+#. module: incubacloud
+#. odoo-javascript
 #: model:ir.model.fields.selection,name:incubacloud.selection__cloud_settings__backup_download_delivery__panel
 #: code:addons/incubacloud/static/src/components/settings/core_settings_block.js:0
 msgid "Keep it on the panel"
@@ -778,6 +800,28 @@ msgid ""
 msgstr ""
 "Subcarpetas de módulos de addons.yaml omitidas: %(keys)s. Una subcarpeta "
 "debe ser una ruta relativa dentro de un repositorio de repos.yaml."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/project_detail/project_detail.xml:0
+msgid "No server can delete its copy right now."
+msgstr "Ningún servidor puede borrar su copia ahora mismo."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/project_detail/project_detail.xml:0
+msgid "Pick a server"
+msgstr "Elija un servidor"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_instance.py:0
+msgid ""
+"That server cannot delete the copy of %(name)s: it was deleted, or no longer"
+" exists. Pick another one."
+msgstr ""
+"Ese servidor no puede borrar la copia de %(name)s: se eliminó o ya no "
+"existe. Elija otro."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -2014,19 +2058,6 @@ msgstr ""
 #: code:addons/incubacloud/models/cloud_session_access.py:0
 msgid "%(name)s (not verified)"
 msgstr "%(name)s (sin verificar)"
-
-#. module: incubacloud
-#. odoo-python
-#: code:addons/incubacloud/models/cloud_instance.py:0
-msgid ""
-"%(name)s has an archived copy at %(path)s but no host left to delete it "
-"from. Assign a host to the instance and try again — deleting the record "
-"alone would leave the copy behind with nothing pointing at it."
-msgstr ""
-"%(name)s tiene una copia archivada en %(path)s pero ya no le queda ningún "
-"host desde el que borrarla. Asigne un host a la instancia y vuelva a "
-"intentarlo: borrar solo la ficha dejaría la copia atrás sin nada que apunte "
-"a ella."
 
 #. module: incubacloud
 #. odoo-python

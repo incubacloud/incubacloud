@@ -1394,6 +1394,17 @@ msgstr ""
 #. odoo-python
 #: code:addons/incubacloud_mcp/models/mcp_tools_destructive.py:0
 msgid ""
+"Remove the server %(name)s (%(ip)s) from the panel. Its server no longer "
+"exists: it is removed from the panel with its instances. This cannot be "
+"undone."
+msgstr ""
+"Quitar el servidor %(name)s (%(ip)s) del panel. Su servidor ya no existe: se"
+" quita del panel junto con sus instancias. No se puede deshacer."
+
+#. module: incubacloud_mcp
+#. odoo-python
+#: code:addons/incubacloud_mcp/models/mcp_tools_destructive.py:0
+msgid ""
 "Replace the staging %(staging)s with a copy of %(origin)s (%(how)s, "
 "%(neutralized)s). Everything in the staging is lost."
 msgstr ""

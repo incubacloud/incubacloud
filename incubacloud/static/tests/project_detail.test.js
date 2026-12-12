@@ -1,5 +1,5 @@
-import { Deferred, describe, expect, test } from "@odoo/hoot";
-import { patchWithCleanup } from "@web/../tests/web_test_helpers";
+import { beforeEach, Deferred, describe, expect, test } from "@odoo/hoot";
+import { allowTranslations, patchWithCleanup } from "@web/../tests/web_test_helpers";
 import { rpc } from "@web/core/network/rpc";
 import { ProjectDetail } from "@incubacloud/components/project_detail/project_detail";
 
@@ -646,5 +646,83 @@ describe("ProjectDetail — the save bar", () => {
         expect(comp.state.pipDeps).toBe("requests");
         expect(comp.unsavedCount).toBe(0);
         expect.verifySteps(["clearErrors"]);
+    });
+});
+
+describe("ProjectDetail — deleting an archived instance", () => {
+    // Its notices are translated strings.
+    beforeEach(() => allowTranslations());
+
+    /**
+     * A page with no archived row, whose toasts, list refresh and tab
+     * change are logged as steps.
+     *
+     * @returns {ProjectDetail} the page, built without mounting it
+     */
+    function page() {
+        const comp = Object.create(ProjectDetail.prototype);
+        comp.state = { archived: [], deleteArchivedModal: null };
+        comp.env = {
+            toast: {
+                success: () => expect.step("deleting"),
+                error: (msg) => expect.step(`error: ${msg}`),
+            },
+        };
+        comp.refreshArchived = async () => expect.step("refresh");
+        comp.setTab = (tab) => expect.step(`tab ${tab}`);
+        return comp;
+    }
+
+    /**
+     * Answer the page's calls as the server would, logging each.
+     *
+     * @param {Array} calls receives ``[route, params]`` per call
+     */
+    function answer(calls) {
+        patchWithCleanup(rpc, {
+            _rpc: (url, params) => {
+                calls.push([url, params]);
+                if (url === "/cloud/get_hosts") {
+                    return Promise.resolve({ hosts: [
+                        { id: 7, name: "srv-live", status: "compatible", traefik_deployed: true },
+                        { id: 8, name: "srv-new", status: "unknown", traefik_deployed: false },
+                    ] });
+                }
+                return Promise.resolve({ ok: true, job_ids: [3] });
+            },
+        });
+    }
+
+    test("one with no server left to delete its copy asks for one and sends it", async () => {
+        const calls = [];
+        answer(calls);
+        const comp = page();
+        await comp.openDeleteArchived({ id: 5, name: "prod", has_copy: true, needs_host: true });
+        expect(comp.deleteArchivedHostOptions).toEqual([{ value: 7, label: "srv-live" }]);
+        comp.onDeleteArchivedInput({ target: { value: "prod" } });
+        expect(comp.deleteArchivedConfirmed).toBe(false);
+        comp.setDeleteArchivedHost(7);
+        expect(comp.deleteArchivedConfirmed).toBe(true);
+        await comp.confirmDeleteArchived();
+        expect(calls.at(-1)).toEqual([
+            "/cloud/delete_archived_instance",
+            { instance_id: 5, confirm_name: "prod", host_id: 7 },
+        ]);
+        expect.verifySteps(["deleting", "refresh", "tab general"]);
+    });
+
+    test("one whose server can delete its copy asks for none", async () => {
+        const calls = [];
+        answer(calls);
+        const comp = page();
+        await comp.openDeleteArchived({ id: 6, name: "stg", has_copy: true, needs_host: false });
+        expect(calls).toEqual([]);
+        comp.onDeleteArchivedInput({ target: { value: "stg" } });
+        expect(comp.deleteArchivedConfirmed).toBe(true);
+        await comp.confirmDeleteArchived();
+        expect(calls).toEqual([
+            ["/cloud/delete_archived_instance", { instance_id: 6, confirm_name: "stg" }],
+        ]);
+        expect.verifySteps(["deleting", "refresh", "tab general"]);
     });
 });
