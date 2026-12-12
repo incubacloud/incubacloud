@@ -1491,6 +1491,14 @@ msgstr ""
 #. module: incubacloud
 #. odoo-python
 #: code:addons/incubacloud/models/cloud_host.py:0
+msgid ""
+"The server %(name)s no longer exists. Restore the server or delete it."
+msgstr ""
+"El servidor %(name)s ya no existe. Restaure el servidor o elimínelo."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_host.py:0
 msgid "The server '%(name)s' logs in with a password, not an SSH key."
 msgstr ""
 "El servidor '%(name)s' inicia sesión con contraseña, no con clave SSH."
@@ -15599,6 +15607,16 @@ msgstr "Eliminar"
 #: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
 msgid "Remove \""
 msgstr "Eliminar \""
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_detail/host_detail.js:0
+msgid ""
+"Remove \"%s\"? Its server no longer exists: it is removed from the panel "
+"with its instances."
+msgstr ""
+"¿Eliminar \"%s\"? Su servidor ya no existe: se elimina del panel junto con "
+"sus instancias."
 
 #. module: incubacloud
 #. odoo-javascript

@@ -7519,6 +7519,44 @@ class CloudInstance(models.Model):
         self.env["cloud.settings"].sudo()._purge_instance_metrics(instance_ids)
         return result
 
+    def _remove_with_gone_server(self):
+        """Remove this instance from the panel with its server, which is gone.
+
+        For the deletion of a host whose server no longer exists
+        (``cloud.host._remove_instances_of_gone_server``): nothing on it is
+        left to tear down, so no job runs. The instance goes through
+        :meth:`_finalize_removal`, as a delete that succeeded, held to who
+        may delete it. One whose delete would empty copies only its server
+        could reach (the duplicity chain of its ``backup`` container, an
+        addon's prefixes) is archived with them instead, so they keep an
+        owner that names them; the audit trail says when they can be
+        deleted.
+
+        :return: whether it was archived instead of deleted
+        :rtype: bool
+        """
+        self.ensure_one()
+        self._check_can_delete_instance(self)
+        copies = [
+            *([self.instance_backup_dst] if (
+                self._renders_backup_service() and self.instance_backup_dst
+            ) else []),
+            *self._teardown_purge_prefixes(False),
+        ]
+        if copies:
+            self.env["cloud.audit.log"].sudo().create({
+                "action": "Instance archived: its server is gone",
+                **self._audit_target_vals(),
+                "details": (
+                    f"The server of '{self.name}' no longer exists: the "
+                    "instance is archived with its backups, which only a "
+                    "server can delete. They can be deleted once another "
+                    "server is assigned to it."
+                ),
+            })
+        self._finalize_removal(bool(copies))
+        return bool(copies)
+
     def _finalize_removal(self, keep_in_panel, unlink=True):
         """Apply the outcome of a successful ``delete_instance`` job.
 

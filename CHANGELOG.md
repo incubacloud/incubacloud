@@ -244,15 +244,21 @@ server had it.
 
 ### Fixed
 
-- **An instance of a server that no longer exists can be deleted.** The
-  delete connected to the server to tear the instance down, and on a
-  server that is gone (a layer's managed server its provider released) it
-  timed out and failed, every time. `cloud.host._server_gone` (False in
-  core) now says the server is gone, and the delete opens no connection:
-  the instance is removed from the panel, and its log says why. One whose
-  delete empties backups only its server could reach (`_purge_prefixes`)
-  is archived instead, keeping them; an archive takes no copy, and the
-  last one taken stays. A move's cleanup still connects.
+- **A server that no longer exists is deleted with its instances.** The
+  delete of one of its instances connected to the server to tear it down,
+  and on a server that is gone (a layer's managed server its provider
+  released) it timed out and failed, every time. `cloud.host._server_gone`
+  (False in core) now says the server is gone. The delete of one of its
+  instances is refused before it is queued, saying to restore the server
+  or delete it (`DeleteInstanceExecutor._enqueue_refusal`); a move's
+  cleanup is not refused. Deleting the server (`/cloud/delete_host`)
+  queues no teardown: it removes its instances from the panel with it, as
+  a delete that succeeded would (`cloud.instance._remove_with_gone_server`),
+  since a deleted server can never be restored, and archives the host. An
+  instance whose delete would empty copies only its server could reach is
+  archived with them instead, and its audit row says they can be deleted
+  once another server is assigned to it. The host's page says so before it
+  deletes, from `server_gone` in `/cloud/get_host`.
 - **Deleting a server stops its preparation.** The teardown waited in the
   host's queue for the whole Hardening and Full Setup of a server about to
   be deleted. `/cloud/delete_host` now cancels them first, with the

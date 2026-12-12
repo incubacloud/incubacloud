@@ -1144,7 +1144,10 @@ export class HostDetail extends Component {
         // The route runs the teardown on a server the panel reached even
         // with no proxy deployed there (``teardown_reaches_server``).
         let message = _t("Remove \"%s\"? Nothing has been deployed so no remote cleanup is needed.");
-        if (host.traefik_deployed) {
+        if (host.server_gone) {
+            // Nothing is left on it, and its instances go with it.
+            message = _t("Remove \"%s\"? Its server no longer exists: it is removed from the panel with its instances.");
+        } else if (host.traefik_deployed) {
             message = _t("Remove \"%s\"? Traefik will be stopped and all remote files deleted.");
         } else if (host.teardown_reaches_server) {
             message = _t("Remove \"%s\"? Nothing has been deployed, but the panel's access will be taken off the server.");

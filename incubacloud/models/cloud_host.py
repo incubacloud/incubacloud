@@ -3529,9 +3529,10 @@ class CloudHost(models.Model):
 
         Not a server that does not answer, which may come back: one a
         layer knows is gone, as a managed server its provider released.
-        Nothing is left on it to remove, so deleting an instance there
-        removes it from the panel without connecting
-        (``DeleteInstanceExecutor._async_entry``). Core knows of no such
+        An instance of it is not deleted on its own, which would try to
+        reach it (:meth:`_gone_server_refusal`): the server is restored,
+        or deleted, and its instances go from the panel with it
+        (:meth:`_remove_instances_of_gone_server`). Core knows of no such
         server.
 
         :return: whether the server is gone
@@ -3539,6 +3540,43 @@ class CloudHost(models.Model):
         """
         self.ensure_one()
         return False
+
+    def _gone_server_refusal(self):
+        """Say why an instance of this host cannot be deleted on its own, or "".
+
+        Its server is gone (:meth:`_server_gone`): the delete would try to
+        reach it and time out. Asked by ``DeleteInstanceExecutor`` before
+        a delete is queued.
+
+        :return: the refusal, translated, or ``""``
+        :rtype: str
+        """
+        self.ensure_one()
+        if not self.sudo()._server_gone():
+            return ""
+        return _(
+            "The server %(name)s no longer exists. Restore the server or "
+            "delete it.",
+            name=self.sudo().name,
+        )
+
+    def _remove_instances_of_gone_server(self):
+        """Remove this host's instances from the panel, its server being gone.
+
+        For ``/cloud/delete_host``: a server that no longer exists and is
+        deleted can never be restored, so nothing of its instances is left
+        on it to remove, and nothing would remove them later. Each goes as
+        ``cloud.instance._remove_with_gone_server`` says.
+
+        :return: the instances archived instead of deleted
+        :rtype: cloud.instance
+        """
+        self.ensure_one()
+        archived = self.env["cloud.instance"].browse()
+        for inst in self.instance_ids:
+            if inst._remove_with_gone_server():
+                archived |= inst
+        return archived
 
     def _cancel_preparation(self):
         """Cancel this host's preparation, waiting or running, for its deletion.

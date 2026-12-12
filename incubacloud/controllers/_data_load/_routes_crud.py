@@ -1019,6 +1019,9 @@ class CrudMixin:
             'traefik_deployed': host.traefik_deployed,
             # Whether deleting it runs the teardown on the server.
             'teardown_reaches_server': host._teardown_reaches_server(),
+            # Whether its server no longer exists: deleting it removes its
+            # instances from the panel with it.
+            'server_gone': host._server_gone(),
             'hardened': host.hardened,
             'hardened_at': (
                 host.hardened_at.isoformat() if host.hardened_at else ''
@@ -1170,19 +1173,28 @@ class CrudMixin:
         host = request.env['cloud.host'].browse(host_id)
         if not host.exists():
             return {'ok': False, 'error': _('Host not found')}
-        if host.instance_ids:
+        # A server that no longer exists has nothing left on it to tear
+        # down, and deleted it can never be restored: its instances go
+        # from the panel with it, and no teardown is queued.
+        gone = host._server_gone()
+        if host.instance_ids and not gone:
             return {'ok': False, 'error': _('Host still has instances. Delete all instances first.')}
         Settings = request.env['cloud.settings'].sudo()
         if host == Settings._live_central_host():
             # Before the teardown, which removes the host's proxy first.
             return {'ok': False, 'error': Settings._central_host_refusal(host)}
+        if gone:
+            host._remove_instances_of_gone_server()
         # A preparation still running or waiting is stopped first: the
         # teardown waited behind the whole setup of a server about to go.
         # It starts once the stopped one has ended (``_cancel_preparation``).
         host._cancel_preparation()
-        if not host.traefik_deployed and not host._teardown_reaches_server():
-            # The panel never reached the server, or cannot log in to it
-            # any more: there is nothing it could take off it. A server it
+        if gone or (
+            not host.traefik_deployed and not host._teardown_reaches_server()
+        ):
+            # The panel never reached the server, cannot log in to it any
+            # more, or the server is gone: there is nothing it could take
+            # off it. A server it
             # reached is torn down below even with no proxy deployed: its
             # key, and the operator account and sudo grant of a hardening,
             # may be there (a Full Setup that failed after the hardening).
