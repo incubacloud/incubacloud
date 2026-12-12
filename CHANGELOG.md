@@ -242,6 +242,13 @@ server had it.
   the MCP masks the pending and the replaced keys as structured secrets.
 - `generate_key` on a server with a key says to rotate it.
 
+### Fixed
+
+- Project settings, Archived: after deleting an archived instance the row
+  stayed in the list until the page was reloaded, although the job had
+  ended. The list is now read again when a job of the project ends, and
+  only that list, not the page (production, 10-dec-2026).
+
 ### Security
 
 - Deleting a server let an account of it reach root's files:
