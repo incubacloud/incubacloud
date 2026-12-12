@@ -115,6 +115,15 @@ _LABEL_RESTORE_DB = "Restore database"
 #: The step that neutralizes a copy again after its modules were updated.
 LABEL_NEUTRALIZE_AGAIN = "Neutralize again after the update"
 
+#: The exit of ``restore.sh restore-db`` when a copy to neutralize failed
+#: to load or to neutralize: the script dropped what the load put in the
+#: database's place, or says why it could not, in its last line
+#: (``_SCRIPT_ERROR_MARK``), which is the job's error.
+_EXIT_NEUTRALIZED_LOAD_FAILED = 76
+
+#: What a script's error line begins with (``lib/common.sh``).
+_SCRIPT_ERROR_MARK = "[incubacloud] ERROR: "
+
 #: How long a move's restore waits for its server once it cannot reach it
 #: while a step runs there, in seconds, instead of
 #: ``DETACHED_CONTACT_GRACE_S`` (12-nov-2026, Fable's review of phase 3):
@@ -322,7 +331,12 @@ class RestoreInstanceExecutor(
             that is the same production instance changing machines. On a
             staging, the placeholder server the neutralization inserts is
             then removed, so mail falls back to the stack's MailHog
-            instead of failing; the real servers stay archived.
+            instead of failing; the real servers stay archived. A copy
+            that fails to load or to neutralize is not left under the
+            instance's name: the script drops it and its last line is the
+            job's error, and a load that never ended has it dropped from
+            here (``_drop_copy_left_unfinished``). The instance is then
+            left stopped without a database.
         reset_base_url: overwrite the ``web.base.url`` that travelled
             inside the dump with this instance's own domain, and drop
             ``web.base.url.freeze``. Skipped when the instance has no
@@ -1608,6 +1622,16 @@ class RestoreInstanceExecutor(
                     f"'{label}' exited with status {data.get('exit_status')}"
                 ])
                 continue
+            if label == _LABEL_RESTORE_DB \
+                    and data.get('exit_status') == _EXIT_NEUTRALIZED_LOAD_FAILED:
+                said = [
+                    line.strip()[len(_SCRIPT_ERROR_MARK):]
+                    for line in (data.get('stdout') or '').splitlines()
+                    if line.strip().startswith(_SCRIPT_ERROR_MARK)
+                ]
+                if said:
+                    errors.append(said[-1])
+                    continue
             if label == "Download the archive" \
                     and data.get('exit_status') in _DOWNLOAD_TOO_LARGE:
                 errors.append(
@@ -1705,6 +1729,7 @@ class RestoreInstanceExecutor(
     async def on_failure(self, results, errors):
         for err in errors:
             self._sys(f"✗ {err}")
+        await self._drop_copy_left_unfinished(results)
         reason = self._report_failed_module_update(results)
         self._record_admin_password(results, loaded=self._loaded_unchecked(results))
         inst = self._inst()
@@ -1737,6 +1762,60 @@ class RestoreInstanceExecutor(
                 " without dismissing the alert."
             )
             self._follow_preview_restore(inst)
+
+    async def _drop_copy_left_unfinished(self, results):
+        """Drop what a load to neutralize left when its step never ended.
+
+        ``restore.sh restore-db`` drops the copy itself when its load or
+        its neutralization fails, or when it is stopped. A step that died
+        with its process (a KILL, the server restarting) or that the panel
+        lost sight of said nothing: what is in the database's place may be
+        the copy, not neutralized, for a Start or a rebuild to serve with
+        production's scheduled actions and mail on (12-dec-2026). So it is
+        dropped, with its filestore (``restore.sh drop-copy``), and the
+        log says the instance was left without a database; or, when that
+        could not be done, that nobody is to start it. A load that is not
+        neutralized (a move, a plain restore) is never dropped: it is the
+        instance's own data.
+
+        :param dict results: what the steps answered
+            (``{label: {'stdout': str, 'exit_status': int}}``)
+        """
+        step = (results or {}).get(_LABEL_RESTORE_DB)
+        if not (self.job.payload or {}).get("neutralize") or step is None \
+                or step.get("exit_status", 0) is not None:
+            return
+        inst = self._inst()
+        dbname = inst.postgres_dbname or "prod"
+        command = self.run_script(
+            "restore.sh", ["drop-copy", self._inst_dir(inst), dbname],
+        )
+        dropped = False
+        try:
+            async with self._host_record.get_transport() as transport:
+                await self._upload_scripts(transport)
+                answer = await transport.run(command)
+            dropped = answer.exit_status == 0
+        except Exception as exc:
+            if is_concurrency_error(exc):
+                raise
+            _logger.warning(
+                "Restore of %s: the copy its load left was not dropped: %s",
+                inst.name, exc,
+            )
+        if dropped:
+            self._sys(
+                f"✗ '{_LABEL_RESTORE_DB}' never ended: what it loaded, not"
+                " neutralized, was dropped; the instance was left without a"
+                " database. Restore again."
+            )
+        else:
+            self._sys(
+                f"✗ '{_LABEL_RESTORE_DB}' never ended, and what it loaded"
+                f" could not be dropped: the database {dbname} may hold the"
+                " copy, not neutralized. Odoo was left stopped: do not start"
+                " it; restore again."
+            )
 
     async def on_abort(self, exc):
         """A restore cut off halfway fails as one whose step failed.

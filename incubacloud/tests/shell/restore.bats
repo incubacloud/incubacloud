@@ -14,11 +14,34 @@ setup() {
     mkdir -p "$TMP/bin"
     export CALLS="$TMP/calls"
     : > "$CALLS"
+    export STUB_DIR="$TMP"
     # docker: id -u prints a fake container UID; everything else records.
+    # The database's oid answers OID_BEFORE on its first read and
+    # OID_AFTER on the next ones; LOAD_OUTPUT and LOAD_STATUS are what the
+    # load prints and ends with, SQL_FAILS fails the panel's SQL
+    # neutralization, DROP_FAILS the removal of a database.
     cat > "$TMP/bin/docker" <<'STUB'
 #!/usr/bin/env bash
 echo "docker $*" >> "$CALLS"
 case "$*" in
+    *"FROM pg_database WHERE datname"*)
+        [ -z "${OID_FAILS:-}" ] || { echo 'psql: error: connection refused' >&2; exit 2; }
+        if [ -e "$STUB_DIR/oid_read" ]; then
+            echo "${OID_AFTER-200}"
+        else
+            : > "$STUB_DIR/oid_read"
+            echo "${OID_BEFORE-100}"
+        fi ;;
+    *"dropdb"*) [ -z "${DROP_FAILS:-}" ] || exit 1 ;;
+    *"click-odoo-restoredb"*|*" db load "*)
+        if [ -n "${LOAD_STARTED:-}" ]; then
+            : > "$LOAD_STARTED"
+            /bin/sleep 30
+        fi
+        [ -z "${LOAD_OUTPUT:-}" ] || printf '%s\n' "$LOAD_OUTPUT" >&2
+        exit "${LOAD_STATUS:-0}" ;;
+    *"UPDATE ir_cron SET active = false"*)
+        [ -z "${SQL_FAILS:-}" ] || { echo 'ERROR:  column "state" does not exist' >&2; exit 1; } ;;
     *"id -u"*) echo "1234" ;;
     *"name = 'incubacloud_connect'"*) [ -n "${CONNECT_STATE:-}" ] && echo "$CONNECT_STATE" ;;
     *"to_regclass('public.ir_config_parameter')"*)
@@ -106,7 +129,7 @@ STUB
 @test "restore-db loads with the series' tool the panel names" {
     IC_DB_TOOL=odoo-db run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" 1
     [ "$status" -eq 0 ]
-    [[ "$(cat "$CALLS")" == *"docker compose run --label traefik.enable=false --label sablier.enable=false --rm -v $ZIP:/mnt/restore.zip:ro odoo odoo db load --neutralize --force prod /mnt/restore.zip"* ]]
+    [[ "$(cat "$CALLS")" == *"docker compose run --label traefik.enable=false --label sablier.enable=false --rm -v $ZIP:/mnt/restore.zip:ro --name incubacloud-restore-"*" odoo odoo db load --neutralize --force prod /mnt/restore.zip"* ]]
     [[ "$(cat "$CALLS")" != *"click-odoo"* ]]
 }
 
@@ -138,6 +161,153 @@ STUB
     run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" 0
     [ "$status" -eq 0 ]
     [[ "$(cat "$CALLS")" != *"incubacloud_cron_pause"* ]]
+}
+
+# What click-odoo-restoredb prints when a module's neutralize.sql fails.
+NEUTRALIZE_TRACEBACK='Traceback (most recent call last):
+  File "/opt/odoo/odoo/modules/neutralize.py", line 28, in neutralize_database
+    cursor.execute(query)
+psycopg2.errors.UndefinedColumn: column "printer_id" of relation "res_users" does not exist
+LINE 2: UPDATE res_users SET printer_id = NULL;'
+
+@test "restore-db drops the copy whose neutralization failed, and says why" {
+    # Loaded under the instance's name and not neutralized: a Start or a
+    # rebuild would have served production's data with its crons and mail.
+    LOAD_OUTPUT="$NEUTRALIZE_TRACEBACK" LOAD_STATUS=1 \
+        run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" 1
+    [ "$status" -eq 76 ]
+    [[ "$output" == *'[incubacloud] ERROR: Neutralization failed (column "printer_id" of relation "res_users" does not exist); the instance was left without a database. Restore again.'* ]]
+    [[ "$(cat "$CALLS")" == *"dropdb --if-exists"*" prod"* ]]
+    [[ "$(cat "$CALLS")" == *"/var/lib/odoo/filestore/"* ]]
+    [[ "$(cat "$CALLS")" != *"incubacloud_cron_pause"* ]]
+    load="$(grep -n 'restoredb' "$CALLS" | head -1 | cut -d: -f1)"
+    drop="$(grep -n 'dropdb' "$CALLS" | head -1 | cut -d: -f1)"
+    [ "$load" -lt "$drop" ]
+}
+
+@test "restore-db prints the reason of a failed neutralization on stdout, for the step's result" {
+    # A step run apart hands the panel its stdout alone.
+    LOAD_OUTPUT="$NEUTRALIZE_TRACEBACK" LOAD_STATUS=1 \
+        bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" 1 >"$TMP/stdout" 2>/dev/null || true
+    grep -q '^\[incubacloud\] ERROR: Neutralization failed (column "printer_id"' "$TMP/stdout"
+}
+
+@test "restore-db drops what a failed load of a copy to neutralize left in the database's place" {
+    LOAD_OUTPUT="Couldn't restore database" LOAD_STATUS=1 \
+        run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" 1
+    [ "$status" -eq 76 ]
+    [[ "$output" == *"ERROR: The archive could not be loaded; the instance was left without a database. Restore again."* ]]
+    [[ "$(cat "$CALLS")" == *"dropdb --if-exists"* ]]
+}
+
+@test "restore-db drops a copy loaded where there was no database" {
+    OID_BEFORE="" LOAD_OUTPUT="$NEUTRALIZE_TRACEBACK" LOAD_STATUS=1 \
+        run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" 1
+    [ "$status" -eq 76 ]
+    [[ "$(cat "$CALLS")" == *"dropdb --if-exists"* ]]
+}
+
+@test "restore-db leaves the instance's database alone when the load failed before replacing it" {
+    # The same database as before the load: nothing of the copy is in it.
+    OID_BEFORE=100 OID_AFTER=100 LOAD_OUTPUT="Error: Path is not readable" LOAD_STATUS=2 \
+        run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" 1
+    [ "$status" -eq 76 ]
+    [[ "$output" == *"ERROR: The archive could not be loaded; the instance's database was left as it was."* ]]
+    [[ "$(cat "$CALLS")" != *"dropdb"* ]]
+    [[ "$(cat "$CALLS")" != *"/var/lib/odoo/filestore/"* ]]
+}
+
+@test "restore-db says so loudly when the copy that failed to neutralize cannot be removed" {
+    DROP_FAILS=1 LOAD_OUTPUT="$NEUTRALIZE_TRACEBACK" LOAD_STATUS=1 \
+        run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" 1
+    [ "$status" -eq 76 ]
+    [[ "$output" == *"ERROR: Neutralization failed (column \"printer_id\" of relation \"res_users\" does not exist), and the copy could not be removed: the database prod holds it, not neutralized. Odoo was left stopped: do not start it; restore again."* ]]
+}
+
+@test "restore-db drops the copy the panel's SQL could not neutralize" {
+    IC_NEUTRALIZE=sql SQL_FAILS=1 run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" 1
+    [ "$status" -eq 76 ]
+    [[ "$output" == *'ERROR: Neutralization failed (column "state" does not exist); the instance was left without a database. Restore again.'* ]]
+    [[ "$(cat "$CALLS")" == *"dropdb --if-exists"* ]]
+    [[ "$(cat "$CALLS")" != *"incubacloud_cron_pause"* ]]
+}
+
+@test "restore-db reads which database is there before it loads a copy to neutralize" {
+    run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" 1
+    [ "$status" -eq 0 ]
+    read_line="$(grep -n 'FROM pg_database' "$CALLS" | head -1 | cut -d: -f1)"
+    load="$(grep -n 'restoredb' "$CALLS" | head -1 | cut -d: -f1)"
+    [ -n "$read_line" ]
+    [ "$read_line" -lt "$load" ]
+    [[ "$(cat "$CALLS")" != *"dropdb"* ]]
+}
+
+@test "restore-db loads nothing when it cannot read which database is there" {
+    OID_FAILS=1 run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" 1
+    [ "$status" -ne 0 ]
+    [[ "$(cat "$CALLS")" != *"restoredb"* ]]
+    [[ "$(cat "$CALLS")" != *"dropdb"* ]]
+}
+
+@test "restore-db neither reads nor drops anything for a load it does not neutralize" {
+    # A move or a plain restore fails as it always did.
+    LOAD_OUTPUT="Couldn't restore database" LOAD_STATUS=1 \
+        run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" 0
+    [ "$status" -eq 1 ]
+    [[ "$(cat "$CALLS")" != *"pg_database"* ]]
+    [[ "$(cat "$CALLS")" != *"dropdb"* ]]
+}
+
+@test "restore-db refuses a database name that is not an identifier" {
+    run bash "$SCRIPT" restore-db "$DIR" "prod'x" "$ZIP" 1
+    [ "$status" -ne 0 ]
+    [[ "$(cat "$CALLS")" != *"restoredb"* ]]
+}
+
+@test "drop-copy drops the database and its filestore" {
+    # What the panel runs when a load to neutralize never ended.
+    run bash "$SCRIPT" drop-copy "$DIR" prod
+    [ "$status" -eq 0 ]
+    [[ "$(cat "$CALLS")" == *"rm -rf \"/var/lib/odoo/filestore/\$1\""*"pg_terminate_backend"*"dropdb --if-exists \"\$1\" sh prod"* ]]
+}
+
+@test "drop-copy fails when the database cannot be dropped" {
+    DROP_FAILS=1 run bash "$SCRIPT" drop-copy "$DIR" prod
+    [ "$status" -ne 0 ]
+}
+
+@test "drop-copy refuses a database name that is not an identifier" {
+    run bash "$SCRIPT" drop-copy "$DIR" "prod;x"
+    [ "$status" -ne 0 ]
+    [[ "$(cat "$CALLS")" != *"dropdb"* ]]
+}
+
+_wait_for() {
+    for _ in $(seq 100); do
+        [ -e "$1" ] && return 0
+        /bin/sleep 0.05
+    done
+    return 1
+}
+
+@test "restore-db stopped while it loads a copy to neutralize removes the load's container, then the copy" {
+    # Run as detached_step.sh runs a step: a session of its own. compose
+    # run leaves on the TERM, and the load would go on in its container.
+    export LOAD_STARTED="$TMP/load.started"
+    setsid bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" 1 \
+        >"$TMP/out" 2>&1 </dev/null &
+    pid=$!
+    _wait_for "$LOAD_STARTED"
+    pkill -TERM -s "$pid"
+    status=0
+    wait "$pid" || status=$?
+    [ "$status" -eq 143 ]
+    rm_line="$(grep -n 'docker rm -f incubacloud-restore-' "$CALLS" | head -1 | cut -d: -f1)"
+    drop_line="$(grep -n 'dropdb' "$CALLS" | head -1 | cut -d: -f1)"
+    [ -n "$rm_line" ]
+    [ -n "$drop_line" ]
+    [ "$rm_line" -lt "$drop_line" ]
+    grep -q 'ERROR: The restore was stopped; the instance was left without a database. Restore again.' "$TMP/out"
 }
 
 @test "neutralize runs Odoo's own neutralization on the database" {
