@@ -1,5 +1,7 @@
 """Tools that operate the panel: create, change, deploy, back up, resolve."""
 
+from itertools import starmap
+
 from odoo import api, models
 from odoo.exceptions import UserError
 
@@ -212,7 +214,7 @@ _UPDATE_INSTANCE = obj(
             " destination's: a number and D, W, M or Y (14D, 2W, 3M, 1Y);"
             " empty uses the destination's. It applies while the backup"
             " service (Duplicity) deletes the old backups, never over a"
-            " tenant's plan. From Developer up.",
+            " plan of a managed panel. From Developer up.",
             max_length=12,
         ),
         "auto_rebuild": boolean("Rebuild on a push to a branch it deploys."),
@@ -801,11 +803,7 @@ class McpToolsOperate(models.AbstractModel):
                 "odoo/odoo", odoo.odoo_version or "",
                 _BRANCH_HEAD if freeze else "",
             ))
-        questions = [
-            self._ask_production_code(instance, instance_codes)
-            for instance, instance_codes in codes.items()
-            if instance_codes
-        ]
+        questions = starmap(self._ask_production_code, codes.items())
         return "\n\n".join(question for question in questions if question) or None
 
     @api.model
