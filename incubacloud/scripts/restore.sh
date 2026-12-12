@@ -83,7 +83,9 @@
 # every hardened host is.
 #
 # ``ensure-connect`` installs incubacloud_connect when the database lacks
-# it, with an Odoo that serves nothing. ``headless`` is the option that
+# it, with an Odoo that serves nothing. On an empty database (no
+# ``ir_module_module``: what a failed restore of a copy leaves) it installs
+# nothing and exits 77, saying to restore it again. ``headless`` is the option that
 # does that on the instance's series (``--no-http`` from 11.0,
 # ``--no-xmlrpc`` before), from the series' card in the panel: the
 # help of Odoo 19 and later no longer lists the server's options.
@@ -129,6 +131,11 @@ DELETE FROM ir_mail_server WHERE name='neutralization - disable emails' \
 AND smtp_host='invalid'; \
 END IF; END \$\$;"
 }
+
+#: The exit of ``ensure-connect`` on an empty database, the one a failed
+#: load to neutralize leaves (``_EXIT_DATABASE_EMPTY`` in
+#: models/rebuild_instance_executor.py, which stops the rebuild on it).
+EXIT_DATABASE_EMPTY=77
 
 #: The exit of a load to neutralize that failed, once its last line said
 #: what the instance was left with (``_EXIT_NEUTRALIZED_LOAD_FAILED`` in
@@ -381,6 +388,18 @@ END IF; END \$\$;"
         if [ "$state" = "installed" ]; then
             ic_log "incubacloud_connect is already installed on $dbname"
             exit 0
+        fi
+        # The empty database a failed restore of a copy leaves in its
+        # place (``drop_copy``): ``-i`` would have Odoo initialize it, base
+        # and its default admin password, and the restart serve it on the
+        # instance's address. Refused, so the rebuild stops here. A
+        # database that cannot be asked installs as before.
+        modules="$(docker compose exec -T db psql -U "$pg_user" -d "$dbname" -tA -c \
+"SELECT to_regclass('public.ir_module_module') IS NULL" 2>/dev/null || true)"
+        if [ "$(printf '%s' "$modules" | tr -d '[:space:]')" = "t" ]; then
+            printf '[incubacloud] ERROR: %s\n' \
+                "$dbname is empty: the last restore of a copy into it failed. Restore it again; nothing was installed, so Odoo does not initialize it." >&2
+            exit "$EXIT_DATABASE_EMPTY"
         fi
         ic_log "ensuring incubacloud_connect is installed on $dbname"
         # Headless, so it never takes the port of an Odoo sharing its

@@ -223,7 +223,10 @@ server had it.
   database of the same name takes the copy's place: with none, the Odoo a
   «Start» brought up would create it and install base with Odoo's default
   admin password on the staging's address; an empty one it leaves
-  uninitialized and serves nothing from, until a restore succeeds.
+  uninitialized and serves nothing from, until a restore succeeds. A
+  rebuild that finds it stops at «Ensure incubacloud_connect»
+  (`restore.sh ensure-connect` exits 77), whose `-i` would have Odoo
+  initialize it the same way, and says to restore it again.
 
 ### Security
 
