@@ -14,7 +14,8 @@
              runs keeps the default, 15 minutes. ``slow_by_history`` is
              for what lasts as long as its instance is big: a backup, a
              restore, a move's cutover, a rebuild (its boot test copies
-             the database). -->
+             the database). Factory values, updated with the module (not
+             ``noupdate``). -->
 
         <record id="host_probe" model="cloud.job.type">
             <field name="name">Host Probe</field>

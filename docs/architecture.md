@@ -587,13 +587,19 @@ each with its own review and QA.
 - **Slower than expected** (12-dec-2026). Each job type has a range,
   `cloud.job.type.slow_after_s` (15 minutes by default; the data files set
   what production's jobs of the type took: the larger of twice the median,
-  the median and 5 minutes, and 1.3 × the 95th percentile). A type
+  the median and 5 minutes, and 1.3 × the 95th percentile; factory values,
+  updated with the module, not `noupdate`). A type
   `slow_by_history` (a backup, a restore, a rebuild with its boot test)
   takes twice the median of the last ten of its type done on the same
-  instance when that is more. The same cron reads every job running since
-  its first start (`started_at`, kept through parks and retries) against
-  its range and raises `job_slower_than_expected`, one alert per job
-  (`dedup_key` `job:<id>`), with the provider's audience: a tenant's panel
+  instance when that is more. The same cron reads every `started` job
+  since its start (`started_at`) against its range and raises
+  `job_slower_than_expected`, one alert per job
+  (`dedup_key` `job:<id>`). The start is written by each attempt: a job
+  put back in the queue to try again later (a wait behind another job or
+  a server's build or restart, a connection retried, a job unblocked days
+  after its alert) did nothing while it waited. A park and a dead worker's
+  requeue keep it, as the job's cloud state stays `started` and its step
+  goes on. The alert goes with the provider's audience: a tenant's panel
   relays it to IncubaCloud with its key. It never stops the job; the job's
   end closes it (`_after_job_terminal`), and the cron closes one whose end
   no hook saw. The 45-minute ceiling above is unchanged.
