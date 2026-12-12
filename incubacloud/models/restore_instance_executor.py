@@ -944,11 +944,12 @@ class RestoreInstanceExecutor(
         It lands as ``<archive>.part``. A cut goes on from where it
         stopped, up to ``RELAY_RESUMES`` times, each after a wait longer
         than the last (``RELAY_RESUME_WAIT_S``) and once the job's own
-        connection here still answers (``_relay_target_answers``), both
-        connections opened again. The job's own connection, closed by
-        then, is opened again (``transport.renew``). The SHA-256 of what
-        arrived, and its size, must be those read on the source's server
-        before it was sent; only then is it renamed to the archive. Otherwise the part
+        connection here answers (``_relay_target_answers``), both
+        connections opened again. The job's own connection, found closed
+        before a resume or at the end, is opened again first
+        (``transport.renew``). The SHA-256 of what arrived, and its size,
+        must be those read on the source's server before it was sent;
+        only then is it renamed to the archive. Otherwise the part
         is removed and the restore fails. The source's copy is not
         touched here: it goes in ``on_success`` alone, so a restore that
         fails can be run again. No message names a path of the handoff.
@@ -1045,13 +1046,17 @@ class RestoreInstanceExecutor(
 
         Asked before each resume, ``RELAY_PROBE_S`` at most: that
         connection checks and renames what arrives, so a relay that went
-        on without it would send the archive again for nothing. A stop
-        that comes as a lost connection is still a stop
+        on without it would send the archive again for nothing. Found
+        closed, it is opened again first (``transport.renew``); a server
+        that presents another host key is refused as such, not reported
+        as lost. A stop that comes as a lost connection is still a stop
         (``_relay_stopped``).
 
         :param transport: the job's open transport (this job's server)
         :param str source_name: the server the archive is relayed from
         :raise RuntimeError: when ``true`` does not run there in time
+        :raise asyncssh.HostKeyNotVerifiable: when the server presents
+            another host key as the connection is opened again
         """
         lost = (
             f"The connection to {self.job.host_id.name} was lost while the"
@@ -1059,9 +1064,16 @@ class RestoreInstanceExecutor(
             f" The backup stays on {source_name}; run the restore again."
         )
         try:
+            if await transport.renew():
+                self._sys(
+                    f"The connection to {self.job.host_id.name} had closed:"
+                    " opened again."
+                )
             probe = await asyncio.wait_for(
                 transport.run("true"), RELAY_PROBE_S,
             )
+        except asyncssh.HostKeyNotVerifiable:
+            raise
         except Exception as exc:
             if _relay_stopped(exc):
                 raise asyncio.CancelledError() from exc
