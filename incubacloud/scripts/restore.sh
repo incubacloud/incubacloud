@@ -31,8 +31,8 @@
 # dropped, and the script exits 76 after a last line on stdout
 # (``[incubacloud] ERROR: ...``) that says what failed, Odoo's or
 # PostgreSQL's error with it, and what the instance was left with: no
-# data, an empty database in the copy's place that Odoo serves nothing
-# from and does not initialize (``drop_copy``), or its own database when
+# data, an empty database in the copy's place that takes no connections,
+# so no Odoo serves or initializes it (``drop_copy``), or its own database when
 # the load failed before replacing it (the database's oid, read before
 # the load, is still the one there). A stop
 # (TERM, INT, HUP) removes the load's container and drops the same way.
@@ -83,8 +83,8 @@
 # every hardened host is.
 #
 # ``ensure-connect`` installs incubacloud_connect when the database lacks
-# it, with an Odoo that serves nothing. On an empty database (no
-# ``ir_module_module``: what a failed restore of a copy leaves) it installs
+# it, with an Odoo that serves nothing. On the locked empty database a
+# failed restore of a copy leaves (``datallowconn`` false) it installs
 # nothing and exits 77, saying to restore it again. ``headless`` is the option that
 # does that on the instance's series (``--no-http`` from 11.0,
 # ``--no-xmlrpc`` before), from the series' card in the panel: the
@@ -142,16 +142,28 @@ EXIT_DATABASE_EMPTY=77
 #: models/restore_instance_executor.py).
 EXIT_NEUTRALIZED_LOAD_FAILED=76
 
-# Print the oid of database <db>, or nothing when there is none. Fails
-# when the database server cannot be asked. Doodba's entrypoint logs on
-# stderr, so stdout is psql's answer alone; quieter at WARNING.
+# Print database <db>'s row of the server's catalogue as ``<oid>|<t|f>``,
+# the second field whether it takes connections, or nothing when there is
+# none. Fails when the database server cannot be asked. Doodba's
+# entrypoint logs on stderr, so stdout is psql's answer alone; quieter at
+# WARNING.
 #   $1  database (an identifier)
-database_oid() {
+database_row() {
     local answer
     answer="$(ic_compose_run --rm -e LOG_LEVEL=WARNING \
         odoo psql -v ON_ERROR_STOP=1 -d postgres -tA -c \
-        "SELECT oid FROM pg_database WHERE datname = '$1'" </dev/null)" || return 1
+        "SELECT oid, datallowconn FROM pg_database WHERE datname = '$1'" </dev/null)" \
+        || return 1
     printf '%s' "$answer" | tr -d '[:space:]'
+}
+
+# Print the oid of database <db>, or nothing when there is none. Fails
+# when the database server cannot be asked.
+#   $1  database (an identifier)
+database_oid() {
+    local row
+    row="$(database_row "$1")" || return 1
+    printf '%s' "${row%%|*}"
 }
 
 # Drop database <db> and remove its filestore: the copy a load to
@@ -159,10 +171,12 @@ database_oid() {
 # by the next restore (``--force``), a filestore left alone would take
 # the next one's inside it. What else is connected to it (the load's
 # backend, when the load was stopped) is ended first. An empty database
-# of the same name takes its place: with none, the Odoo a Start brings
-# up creates it and installs base with its default admin password, on the
-# instance's address; an empty one it leaves alone («not initialized»)
-# and serves nothing. The next restore replaces it (``--force``). Apart
+# of the same name takes its place, and takes no connections: with none,
+# the Odoo a Start brings up creates it and installs base with its default
+# admin password, on the instance's address, and an Odoo before 13.0 does
+# the same with an empty one it can connect to. The next restore drops it
+# before its load (``restore-db``): Odoo's own drop skips a database that
+# takes no connections. Apart
 # (``ic_compose_run_apart``): the trap calls it with TERM ignored.
 #   $1  database (an identifier)
 drop_copy() {
@@ -170,7 +184,7 @@ drop_copy() {
     ic_compose_run_apart --rm -e LOG_LEVEL=WARNING \
         odoo sh -c 'rm -rf "/var/lib/odoo/filestore/$1" \
 && psql -v ON_ERROR_STOP=1 -d postgres -tA -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '\''$1'\'' AND pid <> pg_backend_pid()" >/dev/null \
-&& dropdb --if-exists "$1" && createdb "$1"' sh "$1" </dev/null
+&& dropdb --if-exists "$1" && createdb "$1" && psql -v ON_ERROR_STOP=1 -d postgres -c "ALTER DATABASE \"$1\" ALLOW_CONNECTIONS false"' sh "$1" </dev/null
 }
 
 # Say what a load to neutralize that failed left, dropping the copy when
@@ -210,10 +224,9 @@ failure_cause() {
 # (see the header). Exits the script.
 #   $1  database
 #   $2  the archive on the host
+#   $3  the database's oid before the load, empty when there is none
 restore_neutralized() {
-    local dbname="$1" remote="$2" before
-    before="$(database_oid "$dbname")" \
-        || ic_die "could not ask the database server which database is there: nothing was restored"
+    local dbname="$1" remote="$2" before="$3"
     log="$(mktemp)"
     load_container="incubacloud-restore-$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')"
     # Set while what is in the database's place may be a copy that is not
@@ -301,12 +314,28 @@ case "$op" in
             ic_log "restoring $dbname"
         fi
         ic_db_load_args "$dbname" /mnt/restore.zip "$neutralize" "$load_as"
-        if [ "$neutralize" = "1" ]; then
-            # Quoted into SQL and a shell by ``database_oid`` and
+        # The locked empty database a failed restore of a copy left
+        # (``drop_copy``) goes first: Odoo's own drop (``--force``) skips a
+        # database that takes no connections, and the load then finds it
+        # there. Not for a move, inside the cut its customer waits through,
+        # onto a new stack that holds none.
+        row=""
+        if [ "$neutralize" = "1" ] || [ "$load_as" != "move" ]; then
+            # Quoted into SQL and a shell by ``database_row`` and
             # ``drop_copy``; the panel allows no other name.
             [[ "$dbname" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] \
                 || ic_die "not a database name: $dbname"
-            restore_neutralized "$dbname" "$remote"
+            row="$(database_row "$dbname")" \
+                || ic_die "could not ask the database server which database is there: nothing was restored"
+            if [ "${row#*|}" = "f" ]; then
+                ic_log "dropping the empty database a failed restore left in $dbname's place"
+                ic_compose_run --rm -e LOG_LEVEL=WARNING odoo dropdb "$dbname" </dev/null \
+                    || ic_die "could not drop the empty database $dbname: nothing was restored"
+                row=""
+            fi
+        fi
+        if [ "$neutralize" = "1" ]; then
+            restore_neutralized "$dbname" "$remote" "${row%%|*}"
         fi
         ic_compose_run --rm -v "$remote:/mnt/restore.zip:ro" \
             odoo "${IC_DB_ARGS[@]}"
@@ -378,6 +407,23 @@ END IF; END \$\$;"
             --no-http|--no-xmlrpc) ;;
             *) ic_die "unknown headless option: $headless" ;;
         esac
+        # The empty database a failed restore of a copy leaves in its
+        # place (``drop_copy``) takes no connections, so it is read from
+        # the server's catalogue: ``-i`` would have Odoo initialize it,
+        # base and its default admin password, and the restart serve it on
+        # the instance's address. Refused, so the rebuild stops here. A
+        # server that cannot say installs nothing either.
+        [[ "$dbname" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] \
+            || ic_die "not a database name: $dbname"
+        allows="$(docker compose exec -T db psql -U "$pg_user" -d postgres \
+            -v ON_ERROR_STOP=1 -tA -c \
+            "SELECT datallowconn FROM pg_database WHERE datname = '$dbname'")" \
+            || ic_die "could not ask the database server whether $dbname takes connections: nothing was installed"
+        if [ "$(printf '%s' "$allows" | tr -d '[:space:]')" = "f" ]; then
+            printf '[incubacloud] ERROR: %s\n' \
+                "$dbname is empty: the last restore of a copy into it failed. Restore it again; nothing was installed, so Odoo does not initialize it." >&2
+            exit "$EXIT_DATABASE_EMPTY"
+        fi
         # Installed already (a panel restored by a move, most instances):
         # booting an Odoo only to learn that took 7 s of the window a
         # moving customer waits through (QA, 2026-10-20). Any other answer,
@@ -388,18 +434,6 @@ END IF; END \$\$;"
         if [ "$state" = "installed" ]; then
             ic_log "incubacloud_connect is already installed on $dbname"
             exit 0
-        fi
-        # The empty database a failed restore of a copy leaves in its
-        # place (``drop_copy``): ``-i`` would have Odoo initialize it, base
-        # and its default admin password, and the restart serve it on the
-        # instance's address. Refused, so the rebuild stops here. A
-        # database that cannot be asked installs as before.
-        modules="$(docker compose exec -T db psql -U "$pg_user" -d "$dbname" -tA -c \
-"SELECT to_regclass('public.ir_module_module') IS NULL" 2>/dev/null || true)"
-        if [ "$(printf '%s' "$modules" | tr -d '[:space:]')" = "t" ]; then
-            printf '[incubacloud] ERROR: %s\n' \
-                "$dbname is empty: the last restore of a copy into it failed. Restore it again; nothing was installed, so Odoo does not initialize it." >&2
-            exit "$EXIT_DATABASE_EMPTY"
         fi
         ic_log "ensuring incubacloud_connect is installed on $dbname"
         # Headless, so it never takes the port of an Odoo sharing its
