@@ -540,25 +540,31 @@
                     poll();
                 }, delay);
             }
+            /* A long log comes a batch at a time (``more``): the next
+             * batch is asked for at once, and the job reads as ended
+             * only once its last one is here. */
+            var more = false;
             function poll() {
                 rpc('load_chunks', [JOB_ID, afterId])
                     .then(function (result) {
                         if (!result) return;
                         appendChunks(result.chunks || []);
                         updateBadge(result.state);
+                        more = !!result.more;
 
-                        if (DONE_STATES.indexOf(result.state) !== -1) {
+                        if (!more &amp;&amp; DONE_STATES.indexOf(result.state) !== -1) {
                             polling = false;
                             cursor.style.display = 'none';
                             statusText.textContent = 'Job ' + result.state + '.';
                         } else {
-                            statusText.textContent = 'Running…';
+                            statusText.textContent = more ? 'Loading…' : 'Running…';
                         }
                     })
                     .catch(function (err) {
+                        more = false;
                         statusText.textContent = 'Connection error — retrying…';
                     })
-                    .finally(function () { scheduleNext(POLL_MS); });
+                    .finally(function () { scheduleNext(more ? 0 : POLL_MS); });
             }
 
             /* ── Websocket: push-based invalidation ──

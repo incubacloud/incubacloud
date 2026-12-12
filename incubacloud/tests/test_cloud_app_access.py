@@ -7,8 +7,12 @@ with none of them saw the Cloud app in the menu and could open
 and the panel's pages answer such a user as a page that does not exist.
 """
 
+from unittest.mock import patch
+
 from odoo.tests import new_test_user, tagged
 from odoo.tests.common import HttpCase
+
+from ..controllers import main
 
 
 @tagged("post_install", "-at_install")
@@ -109,3 +113,27 @@ class TestCloudAppAccess(HttpCase):
         self.assertEqual(self._status(path), 404)
         self.authenticate("app-manager", "app-manager-pw")
         self.assertEqual(self._status(path), 200)
+
+    def test_the_download_is_the_log_as_text(self):
+        """One line per line of the log, its time and its kind first; read
+        a batch at a time, the text is the same (12-dec-2026)."""
+        chunks = self.env["cloud.job.log.chunk"].create([
+            {"job_id": self.job.id, "source": "stdout", "content": "one\ntwo"},
+            {"job_id": self.job.id, "source": "system", "content": "✓ done"},
+            {"job_id": self.job.id, "source": "stderr", "content": "warn"},
+        ])
+        ts = chunks[0].create_date.strftime("%Y-%m-%d %H:%M:%SZ")
+        expected = (
+            f"{ts} [out] one\n{ts} [out] two\n{ts} [sys] ✓ done\n"
+            f"{ts} [err] warn\n"
+        )
+        path = f"/cloud/log/{self.job.id}/download"
+        self.authenticate("app-manager", "app-manager-pw")
+        response = self.url_open(path)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content.decode(), expected)
+        self.assertIn(
+            f'filename="job-{self.job.id}-', response.headers["Content-Disposition"],
+        )
+        with patch.object(main, "_LOG_DOWNLOAD_BATCH", 2):
+            self.assertEqual(self.url_open(path).content.decode(), expected)
