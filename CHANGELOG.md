@@ -212,14 +212,19 @@ server had it.
   `action_job_id` (the failed job, the one to retry) and `expected_action`
   (`retry_or_dismiss`, `resolve_conflict`, `resolve_alert` or `null`). The
   descriptions of `list_jobs`, `get_job` and `list_alerts`, and
-  `docs/mcp.md`, say how to read them. The hold itself is unchanged.
+  `docs/mcp.md`, say how to read them; a blocked job's answer carries them
+  too. Where a pip conflict raised as a warning and its job's `job_failed`
+  both hold the queue, the conflict is the alert named, and only its card
+  lists what it holds: dismissing the `job_failed` alone would leave the
+  queue held. The hold itself is unchanged.
 - **The alert of that failure names the instance.** `/cloud/get_alert_history`
   and the dashboard's alerts name an alert about an instance by the
   instance («project / instance») in `target` and `host`, with its server
   apart in `host_name`; the server's name led a person to look for the
   wrong thing. An active alert that holds a queue lists in `holds_jobs`
   the jobs it holds (`cloud.job._held_behind`), and says whether the
-  reader may retry its job (`job_may_retry`) and what type that job is
+  reader may retry its job (`job_may_retry`, asked only of an alert that
+  holds something; a conflict's card offers no Retry) and what type that job is
   (`job_type_code`).
 - **The alert card says what it holds and offers the way out.** Under the
   message, «Holds N jobs: …»; beside «View job», «Retry» (for whoever may

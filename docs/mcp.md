@@ -161,8 +161,13 @@ queues say so with the same fields the panel's lists read:
  "action_job_id": 811, "expected_action": "retry_or_dismiss"}
 ```
 
-A retry of the failure, a delete of the instance and the other jobs that
-pass a held queue read `queue_held: false`. `list_alerts` names what an alert
+A job blocked on an alert (`blocked: true`, a conflict found before it
+started) reads the same fields, with `expected_action` `resolve_conflict` or
+`resolve_alert`. When a conflict and the failure's `job_failed` both hold the
+queue (a pip conflict raised as a warning), the conflict is the alert named:
+dismissing the `job_failed` alone would leave the queue held. A retry of the
+failure, a delete of the instance and the other jobs that pass a held queue
+read `queue_held: false`. `list_alerts` names what an alert
 is about in `target` (project / instance, else the server) and its server in
 `host_name`; an active alert that holds a queue lists the jobs it holds in
 `holds_jobs` (`[{id, name}]`).

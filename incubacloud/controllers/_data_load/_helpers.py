@@ -502,10 +502,10 @@ def _job_response(env, job_id):
     nothing visible runs). Whether it needs a person and for what —
     a job held behind a failure reads ``queue_held``, the alert, the
     failed job to retry and ``expected_action`` — as the lists say it
-    (``cloud.job._action_fields``). If the job is blocked by a
-    pip-conflict alert, the response includes ``blocked=True`` plus the
-    conflict details so the frontend can show a clear notification
-    instead.
+    (``cloud.job._action_fields``), blocked or not. If the job is
+    blocked by a pip-conflict alert, the response includes
+    ``blocked=True`` plus the conflict details so the frontend can show
+    a clear notification instead.
     """
     job = env['cloud.job'].browse(job_id)
     alert = job.blocked_alert_id
@@ -530,4 +530,5 @@ def _job_response(env, job_id):
         'alert_code': alert.code or '',
         'message': alert.message or '',
         'conflicts': alert.conflict_data or [],
+        **job._action_fields()[job.id],
     }

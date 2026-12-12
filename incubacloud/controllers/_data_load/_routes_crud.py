@@ -792,8 +792,9 @@ class CrudMixin:
                     for job in held
                 ],
                 # Whether the reader may retry its failed job, for the
-                # card's Retry (``retry_job`` holds them to the same).
-                'job_may_retry': _may_retry(a.job_id),
+                # card's Retry (``retry_job`` holds them to the same):
+                # asked only of an alert that holds something.
+                'job_may_retry': bool(held) and _may_retry(a.job_id),
                 'job_id': a.job_id.id,
                 # What failed, for the card to say what continuing does.
                 'job_type_code': a.job_id.sudo().job_type_id.code or False,
