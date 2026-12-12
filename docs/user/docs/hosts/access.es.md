@@ -1,5 +1,5 @@
 ---
-translates: e4d636ad4458
+translates: 1f6ff7a9aab9
 ---
 # Acceso { #access }
 
@@ -30,6 +30,80 @@ seguridad), y las consolas que abre desde el panel. El acceso root sigue siendo
 suyo: puede iniciar sesión con sus propias claves en cualquier momento, y lo
 que cambie fuera del panel también es suyo.
 
+## Rotar la clave del panel { #rotating-the-panels-key }
+
+**Rotar clave SSH**, entre las acciones del servidor, sustituye la clave con
+la que inicia sesión el panel por una nueva, en el servidor y en el panel. Se
+ofrece en un servidor en el que el panel inicia sesión con una clave que puede
+leer y cuya clave de host conoce; no en uno que conectó con contraseña, ni en
+uno cuya clave usa otro servidor del panel para iniciar sesión en la misma
+máquina: la rotación también le quitaría el acceso a ese servidor. Dé antes a
+cada uno su propia clave. La tarea necesita `root` en el servidor, la propia
+cuenta del panel o su `sudo` sin contraseña, para cambiar la clave en todas
+las cuentas: un servidor sin él se rechaza antes de cambiar nada.
+
+La tarea:
+
+1. crea una clave nueva, que el panel guarda cifrada;
+2. la añade junto a la actual en todas las cuentas cuyo `authorized_keys`
+   lista la actual, con las mismas opciones (`from=`, `command=`,
+   `restrict`). El archivo de una cuenta se cambia como esa cuenta, nunca
+   como `root`, y solo donde `sshd` lo leería;
+3. inicia sesión solo con la clave nueva, y ejecuta `sudo` con ella donde la
+   actual podía. Si el servidor la rechaza, la clave nueva se quita y el
+   panel conserva la actual;
+4. pasa el panel a la clave nueva;
+5. quita la clave antigua de las cuentas que tienen la nueva a su lado,
+   cuando ya no se ejecuta ninguna tarea del panel que empezó con ella (6
+   horas como máximo, y mientras tanto las demás tareas del servidor esperan
+   detrás de la rotación). Luego comprueba que la nueva sigue iniciando
+   sesión, en una conexión propia, mientras sigue abierta la sesión que
+   quitó la antigua: si la nueva no inicia sesión, la antigua vuelve a su
+   sitio por esa sesión, el panel vuelve a usarla en cuanto inicia sesión de
+   nuevo y la tarea falla con una alerta crítica: después puede volver a
+   ejecutar Rotar clave SSH. Si el
+   servidor rechazara las dos claves y esa sesión se perdiera en ese mismo
+   momento, inicie sesión desde la consola de su proveedor y vuelva a poner
+   la clave del panel. Por último, comprueba que el servidor rechaza la
+   antigua para la cuenta con la que inicia sesión el panel; hasta entonces
+   el panel conserva la clave antigua, cifrada. Si para entonces otro
+   servidor del panel inicia sesión en la misma máquina con la clave
+   antigua, no se quita nada y una alerta de aviso nombra ese servidor.
+
+Una rotación que se detuvo a medias la termina la siguiente. Mientras está a
+medias, la clave, el tipo de inicio de sesión, la dirección y la clave de
+host del servidor no se pueden cambiar en el panel hasta que acabe su tarea,
+ni su usuario y su puerto mientras la tarea se ejecuta; una vez acabada, una
+clave, un tipo de inicio de sesión, una dirección o una clave de host nuevos
+puestos a mano abandonan la rotación, y una alerta de aviso por cada clave
+que puede haber dejado en el servidor, y que el panel ya no tiene, la nombra
+por su huella. Los Administradores reciben un correo cuando cambia la clave, y
+**Clave cambiada por última vez** en esta pestaña dice cuándo.
+
+La clave antigua sale de todas las cuentas que la listan: si usted, o una
+herramienta suya, inicia sesión con la clave del panel, ese acceso se va con
+ella, y en un servidor endurecido no queda contraseña ni inicio de sesión de
+`root` a los que recurrir. Cuando la clave antigua no se pudo quitar de todas
+partes (un archivo que es un enlace, que tiene otros nombres o que está en un
+directorio en el que puede escribir otra cuenta; una clave que el servidor
+deja entrar desde otro sitio; una cuenta en la que no se pudo añadir la
+nueva), la tarea termina con una alerta de aviso, para esa clave, que dice
+qué queda por quitar a mano. La comprobación de que el servidor rechaza la
+clave antigua cubre la cuenta con la que inicia sesión el panel: otra cuenta,
+o un `AuthorizedKeysCommand`, puede seguir dejándola entrar.
+
+Tenga en cuenta:
+
+- Entre el paso a la clave nueva y la retirada de la antigua, el servidor
+  sigue aceptando la antigua, y un inicio de sesión con ella desde las
+  direcciones del panel cuenta como del panel. El panel la conserva,
+  cifrada, solo hasta comprobar que el servidor la rechaza.
+- Una herramienta que reescribe `authorized_keys` (un gestor de
+  configuración, un agente del proveedor) puede volver a poner la clave
+  antigua o quitar la nueva.
+- Una copia del panel restaurada de antes de la rotación tiene la clave
+  antigua, que el servidor ya no acepta.
+
 ## Últimos inicios de sesión { #last-sign-ins }
 
 Los últimos diez inicios de sesión por SSH de los últimos siete días, el más
@@ -57,7 +131,9 @@ Antes de que el panel olvide el servidor, su tarea de eliminación le quita:
 
 - los agentes de métricas y de registros de seguridad, y sus programaciones;
 - el proxy (Traefik) y su directorio, y la guarda de la red del proxy;
-- la clave del panel, de todas las cuentas cuyo `authorized_keys` la lista;
+- la clave del panel, de todas las cuentas cuyo `authorized_keys` la lista,
+  y las claves que una rotación suya dejó a medias; una clave con la que
+  otro servidor del panel inicia sesión en la misma máquina se queda;
 - la cuenta operador y su regla de `sudo`, cuando las creó el endurecimiento
   del panel y ninguna otra clave inicia sesión con esa cuenta. Si hay otra
   clave en ella, la cuenta se queda: el endurecimiento copió allí las claves

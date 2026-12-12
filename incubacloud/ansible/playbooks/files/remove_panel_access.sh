@@ -5,41 +5,45 @@
 # it has run, the panel can no longer log in there.
 #
 # Environment:
-#   IC_PANEL_KEY      the panel's public key, "<type> <base64> [comment]";
-#                     empty when the panel logs in without one
+#   IC_PANEL_KEY      the panel's public keys, "<type> <base64> [comment]",
+#                     one a line: the key it logs in with, and the one a
+#                     rotation of it left half way (installed and not yet
+#                     used, or replaced and not yet removed); empty when
+#                     the panel logs in without one
 #   IC_CONNECT_USER   the account the panel connects as
 #   IC_OPERATOR_USER  the account hardening creates when the panel
 #                     connected as root
 #   IC_SUDOERS_FILE   hardening's sudo grant, by default
 #                     /etc/sudoers.d/incubacloud-system
 #
-# 1. The panel's key comes off the authorized_keys of every account: root,
+# 1. The panel's keys come off the authorized_keys of every account: root,
 #    the connecting account, the operator account, and any other a cloud
 #    image gave the same key (Ubuntu's ``ubuntu`` on some providers). Each
-#    line that holds it goes, whatever its options and comment; a line is
-#    read as sshd reads it (options, quoted strings included, then the
-#    key's type and base64), so a comment or an option's value that names
-#    it is another key's line and stays. The other lines stay, and the file
-#    keeps its owner and mode; a line's last carriage return (CRLF) does
-#    not hide the key. Root writes a file only where no other account can
-#    change the way to it: every directory from / to the .ssh, as the
-#    account's home is written in passwd (no link followed), a real
-#    directory of root's that no other account can write to (one with the
-#    sticky bit, as /tmp, passes on the way, the entry below it root's).
-#    Elsewhere the file is written as its account (setpriv), never by root,
-#    when the home and the .ssh are the account's or root's and no other
-#    account can change them or a directory above the home (as root's
-#    check has it): the account could otherwise put a link in place of the
-#    new file, or of a directory on the way, and have root write or hand it
-#    a file of root's. A file that is a link, one of an account of uid 0
-#    elsewhere, one without setpriv, or one in or under a directory a third
-#    account can change is left as it is, and that is said when its account
-#    finds the key in it or when that could not be checked: root never
-#    opens a file in an account's tree, and the account's reads stop after
-#    60 seconds. A file that could not be read, or whose presence could not
-#    be told (an error is not taken for no file), is said too, and so is an
-#    account list that could not be read; a last line counts the files
-#    that may still hold the key.
+#    line that holds one of them goes, whatever its options and comment; a
+#    line is read as sshd reads it (options, quoted strings included, then
+#    the key's type and base64), so a comment or an option's value that
+#    names one, or its base64 under another type, is another key's line and
+#    stays. The other lines stay, and the file keeps its owner and mode; a
+#    line's last carriage return (CRLF) does not hide a key. Root writes a
+#    file only where no other account can change the way to it: every
+#    directory from / to the .ssh, as the account's home is written in
+#    passwd (no link followed), a real directory of root's that no other
+#    account can write to (one with the sticky bit, as /tmp, passes on the
+#    way, the entry below it root's). Elsewhere the file is written as its
+#    account (setpriv), never by root, when the home and the .ssh are the
+#    account's or root's and no other account can change them or a
+#    directory above the home (as root's check has it): the account could
+#    otherwise put a link in place of the new file, or of a directory on
+#    the way, and have root write or hand it a file of root's. A file that
+#    is a link, one of an account of uid 0 elsewhere, one without setpriv,
+#    or one in or under a directory a third account can change is left as
+#    it is, and that is said when its account finds a key in it or when
+#    that could not be checked: root never opens a file in an account's
+#    tree, and the account's reads stop after 60 seconds. A file that
+#    could not be read, or whose presence could not be told (an error is
+#    not taken for no file), is said too, and so is an account list that
+#    could not be read; a last line counts the files that may still hold a
+#    key.
 # 2. The operator account goes, its home kept, only when it is one the
 #    panel made: its authorized_keys, in its home as passwd has it, is
 #    seen to be missing or to hold no key, so nobody else logs in with it
@@ -107,8 +111,8 @@ function parse(line,    i, n, c, q, rest) {
 }
 BEGIN { split(b, list, ","); for (k in list) key[list[k]] = 1 }'
 
-# The key, its type and base64 as parse() sets kkey; empty when it does
-# not read as a public key.
+# The keys, each its type and base64 as parse() sets kkey, separated by
+# commas; empty when one does not read as a public key.
 body=$(printf '%s\n' "$key" | awk -v types="$KEY_TYPES" '
     NF {
         if (NF < 2 || $1 !~ types || $2 !~ /^[A-Za-z0-9+\/]+=*$/) { bad = 1; exit }
@@ -148,8 +152,8 @@ exists() {
     [ -n "$1" ] && id -u "$1" >/dev/null 2>&1
 }
 
-# holds_key FILE: whether a line of FILE holds the key ($body): 0 when one
-# does, 1 when none does, 2 when FILE could not be read.
+# holds_key FILE: whether a line of FILE holds one of the keys ($body): 0
+# when one does, 1 when none does, 2 when FILE could not be read.
 holds_key() {
     local found
     # shellcheck disable=SC2016  # awk's own variables
@@ -258,8 +262,8 @@ look() {
 }
 
 # left FILE WHY UID GID: say that FILE, which WHY, was left as it is, when
-# its account (UID, GID) finds the key in it, or when that could not be
-# checked (look); returns 1 then, 0 when FILE does not hold the key.
+# its account (UID, GID) finds one of the keys in it, or when that could not be
+# checked (look); returns 1 then, 0 when FILE holds none.
 left() {
     look "$3" "$4" holds_key "$1"
     case $? in
@@ -270,11 +274,11 @@ left() {
     return 1
 }
 
-# strip_file FILE BODY OWNER: remove from FILE the lines that hold the key
-# BODY (as $body), keeping every other line and FILE's mode, and its owner
-# when OWNER is "owner". Run as the account the file is written as; says
-# what it did. Returns 0 when FILE no longer holds the key, 3 when it may
-# (it said why).
+# strip_file FILE BODY OWNER: remove from FILE the lines that hold one of
+# the keys in BODY (as $body), keeping every other line and FILE's mode,
+# and its owner when OWNER is "owner". Run as the account the file is
+# written as; says what it did. Returns 0 when FILE no longer holds any, 3
+# when it may (it said why).
 strip_file() {
     local file=$1 body=$2 tmp=
     if [ ! -f "$file" ] || [ -L "$file" ]; then
@@ -302,13 +306,13 @@ strip_file() {
     return 3
 }
 
-# strip_key UID GID ACCOUNT HOME: remove the key's lines from
+# strip_key UID GID ACCOUNT HOME: remove the keys' lines from
 # HOME/.ssh/authorized_keys, keeping every other line, its owner and its
 # mode. As root, written by root only where root alone can change the way
 # to it from / (root_path), no link followed; elsewhere as ACCOUNT (UID,
 # GID), whose it is, when no other account can change the home, the .ssh
 # or a directory above the home (root_path), or left and said. Counts in
-# $unchecked a file that may still hold the key.
+# $unchecked a file that may still hold one of them.
 strip_key() {
     local home=$4 dir file status up
     dir=${home%/}/.ssh

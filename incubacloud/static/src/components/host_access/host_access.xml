@@ -25,6 +25,10 @@
                             <span t-elif="a.login_type === 'password'" class="rl-v muted">None: the panel signs in with a password</span>
                             <span t-else="" class="rl-v muted">—</span>
                         </div>
+                        <div t-if="a.panel_key_changed_at" class="rl-ovrow" data-row="key-changed">
+                            <span class="rl-l">Key last changed</span>
+                            <span class="rl-v" t-esc="fmtAt(a.panel_key_changed_at)"/>
+                        </div>
                         <div class="rl-ovrow">
                             <span class="rl-l">Server's host key</span>
                             <span t-if="a.host_key_fingerprint" class="rl-v rl-mono" t-esc="a.host_key_fingerprint"/>

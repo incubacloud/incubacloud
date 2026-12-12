@@ -18,6 +18,11 @@ own, and the retention of the backups was folded under «Advanced» on the
 destination's page and shown nowhere on the instance's, so it could not
 be found (owner's review, 10-dec-2026).
 
+The SSH key the panel signs in to a server with could not be changed once
+the server used it: `generate_key` gave a key only to a server without
+one, and a key uploaded by hand replaced the panel's copy before the
+server had it.
+
 ### Added
 
 - **The commit each repository runs.** After the step that puts an image in
@@ -82,6 +87,100 @@ be found (owner's review, 10-dec-2026).
   it, or below Developer, the line only informs. With continuous
   recovery on, the editor adds that its recovery window follows the new
   period from the next night, not at the rebuild.
+- **Rotate SSH Key** (`host_key_rotation`), an action of the server's page
+  and `manage_host`'s `rotate_key` in the MCP, for a server that signs in
+  with a key the panel can read and whose host key it trusts, and whose
+  key no other server of the panel uses on the same machine
+  (`cloud.host._key_rotation_refusal`, asked when it is queued, by the
+  page and by the MCP, and again as the job starts). In five steps, each
+  one repeatable: a new Ed25519 key stored in `key_file_pending` (new,
+  encrypted, system administrators only, not copied) before anything
+  reaches the server; `scripts/rotate_panel_key.sh add` puts it beside the
+  old one in every account that lists the old one, with its options, as
+  root (the panel's account, or its `sudo -n`), any other refused with
+  nothing changed; a connection with
+  the new key alone, and its `sudo` where the old key had it; one
+  transaction switching `key_file` and keeping the old key in
+  `previous_key_public` (new, its public half) and `key_file_previous`
+  (new, encrypted, its private half until the removal is proven), with
+  the audit's «Host SSH key rotated» and an email to the Administrators
+  and whoever asked, the switch dated again once committed
+  (`key_switch_undated`, new, leaves it to the next attempt when the
+  worker dies first; an attempt that cannot date it parks the job without
+  removing the old key, as a job may have read it since, and the next one
+  dates it and waits from then); then, once no job of the panel whose
+  attempt started before the switch still runs (75 s at least, six hours
+  at most, the server's queue held meanwhile), `rotate_panel_key.sh drop`
+  removes the old key's lines where the new key is beside them, through the
+  job's session, which stays open for the whole job (right before, the
+  panel looks again for another server of its own that signs in to the
+  same machine with the old key, `cloud.host._key_rotation_twins`: one
+  given it since the rotation began keeps it, nothing is removed, the
+  rotation stays half done and the warning names that server), a new
+  connection proves the new key, and a refusal at authentication proves the
+  old one gone for the account the panel signs in as; a new key that fails
+  gets the old key's lines put back as they were through that same session
+  (`rotate_panel_key.sh put-back`, fed the records `rotate_panel_key.sh
+  list` printed of the lines `drop` would remove before it ran, kept on the
+  host in `previous_key_records` (new, cleared with the rest of the
+  rotation's state) so that a later attempt puts back what an earlier one
+  removed, and those `drop` printed as it removed them, all kept out of
+  the job's log: the same options, files, owner and mode, whether or not
+  the new key's line is still there; a line of the old key `put-back`
+  could not write back as it is, a tab in it, fails the job with nothing
+  removed and the warning names its file, and `drop` leaves such a file),
+  only while the database, read under the host's row lock, still holds the
+  removal's state; whatever `put-back` answered, a new connection then
+  tries the old key before the session closes, the panel goes back to it
+  once it signs in (`key_file`, the new key given up in
+  `discarded_key_public`), and the job fails with the critical alert, which
+  says Rotate SSH Key can be run again, or asks for the provider's console
+  when the old key does not sign in. A removal that raised has the new key
+  tried on a connection of its own, the recorded lines put back while the
+  session still runs a command, and, with the session gone, the old key
+  tried on a connection of its own: the panel goes back to it when it signs
+  in, and neither key signing in is the critical alert. The removal of a
+  key given up lists the lines of the key in use first, proves that key
+  after it and puts its lines back when it does not sign in, the critical
+  alert when it still does not.
+  Every change of the server runs under an advisory lock of the host's
+  rotation, once the database still says what the attempt expects on the
+  server it connected to; a lock another attempt holds puts the job back
+  in the queue. The script reads each line as sshd does (options, quoted
+  values, key types, ssh-rsa under its three names), changes a file only
+  where sshd would read it (real directories nobody else can write to, one
+  name), as the account whose home or .ssh it is (setpriv) and never as
+  root there, and only when it did not change meanwhile, reads each file as
+  its account before it changes it and removes only the lines it counted
+  there, and tells a stop a new run may finish (exit 7) from one it would
+  not (exit 4).
+- **What a step that fails leaves.** A new key the server refuses, or
+  that lacks the old key's `sudo`, is cleared from the database first and
+  only then from the server; a server that cannot be reached keeps both
+  keys, and the next run goes on with the same new key. Steps 1 to 4 raise
+  `host_key_rotation_failed` (critical), as does a new key that does not
+  sign in once the old key is removed, the old key put back first (and
+  the panel back on it once it signs in);
+  anything else of the
+  removal `host_key_old_not_removed` (warning), settled in the same
+  transaction that ends the rotation, and a rotation that completes closes
+  both. A new key given up is kept in `discarded_key_public` (new) until
+  its line left every account of the server, as root: a pending key an
+  earlier attempt may have installed is given up so too when the next
+  attempt finds no `sudo` or the old key gone from the account's file. The end of a rotation is audited («Host SSH
+  key rotation finished», the old key's fingerprint and whether it was
+  removed) under the job that ends it, in the transaction of the end, and
+  counts for that job as the switch does: a job whose rotation ended, its
+  own or one another job left half way, does not start another. Rotate SSH
+  Key again finishes a rotation left half way. An
+  error the panel did not word itself is told by its type.
+- **Its warnings, a key each.** `host_key_old_not_removed` is raised for
+  the old key's fingerprint, so that the end of one rotation never closes
+  the warning of another key still authorized.
+- **The security events.** The key being installed counts as the panel's,
+  and so does the old one until its removal, which dates the change
+  (`security_key_changed_at`); a new key that signed in and was discarded
+  stays the panel's for its sign-ins until then.
 
 ### Changed
 
@@ -105,6 +204,43 @@ be found (owner's review, 10-dec-2026).
   service deletes, as a number and a unit (days, weeks, months, years)
   stored as before (`3M`); with the bucket's lifecycle rule a note says
   the rule sets it and the panel does not create it.
+- A key (cleared included), a login type, an address or a host key
+  changed while a rotation is half done, or a key it gave up is still to
+  remove, and its job has not ended is
+  refused, whoever writes it, and so are a user and a port while the job
+  runs, but for the rotation's own step (`_write_key_rotation_step`, as the
+  superuser with a marker no call can send); a user and a port written
+  while it waits in the queue pass, as hardening ahead of it writes them;
+  a host key filed again under a new port is no change. With its job
+  ended, a new key, login type, address or host key gives the rotation
+  up, audited, with a warning for each key it may have left on the server
+  that the panel no longer holds, the rotation's new key included and the
+  key written by hand never.
+- Deleting a server removes the keys a rotation left half way too
+  (`remove_panel_access.sh` takes one key a line, reads each line as sshd
+  does), but for a key another active server of the panel signs in to the
+  same machine with, which stays and the job's log names; it forgets the
+  replaced key, and a teardown that failed on a server without a proxy
+  names by fingerprint the keys that may be left before forgetting them,
+  and says the key in use was kept, not to be removed, when another server
+  of the panel signs in to the same machine with it.
+- `neutralize.sql` clears `key_file_pending`, `previous_key_public`,
+  `previous_key_records`, `discarded_key_public`, `key_file_previous` and
+  `key_switch_undated`, and
+  the MCP masks the pending and the replaced keys as structured secrets.
+- `generate_key` on a server with a key says to rotate it.
+
+### Security
+
+- Deleting a server let an account of it reach root's files:
+  `remove_panel_access.sh` wrote each account's new `authorized_keys` as
+  root in the account's own `.ssh`, then gave it the old file's owner and
+  mode, so a link the account swapped in for the new file had root write,
+  chown and chmod its target. Such a file is now written as its account
+  (setpriv); one without setpriv, or in a directory a third account can
+  change, is left and said.
+
+No migration for Rotate SSH Key: its five columns are new and empty.
 
 ## [1.0.249] — unreleased
 

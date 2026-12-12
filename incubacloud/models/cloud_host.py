@@ -58,6 +58,34 @@ GENERATED_KEY_TTL = 24 * 3600
 #: The comment of every public key the panel shows, whatever the key's own
 #: comment says: the page offers it inside a command to run on a server.
 PUBLIC_KEY_COMMENT = "incubacloud"
+#: The context key of the rotation's own writes of the SSH login
+#: (``host_key_rotation``): the only ones a rotation half done lets through
+#: while its job runs (``_check_no_key_rotation_half_done``). Its value is
+#: :data:`_KEY_ROTATION_TOKEN`, set by ``_write_key_rotation_step`` alone.
+KEY_ROTATION_STEP = "host_key_rotation_step"
+#: An object only this module holds: a context an RPC call sends carries
+#: JSON values, never this one, so a call cannot pass for the rotation's
+#: own step (Codex's review of 9-dec-2026).
+_KEY_ROTATION_TOKEN = object()
+#: The context key of the panel's own revocation of a host key the server
+#: no longer presents (``_revoke_refused_host_key``): a rotation half done
+#: lets it through and is not given up by it, as its job's next step stops
+#: on the changed server. Its value is :data:`_KEY_ROTATION_TOKEN` too.
+HOST_KEY_REVOCATION = "host_key_refused_revocation"
+#: The SSH login a rotation half done reads as it goes on: a change of one
+#: of these, with the rotation's job not ended, is refused; with no such
+#: job, it gives the rotation up. The server's address and host key are
+#: the machine the rotation's keys are on.
+KEY_ROTATION_LOGIN_FIELDS = ("key_file", "login_type", "ip_address", "known_hosts_key")
+#: The account a rotation half done signs in as: refused only while its job
+#: runs (``started``), so that hardening, which a rotation queued behind it
+#: waits for, moves the panel to its operator account and port.
+KEY_ROTATION_ACCOUNT_FIELDS = ("user", "port")
+#: The states of a ``cloud.job`` that has not ended.
+_JOB_NOT_ENDED = ("queued", "pending", "enqueued", "wait_dependencies", "started")
+#: The alert of a key the panel no longer signs in with that may still be
+#: listed on the server (``host_key_rotation``, and a rotation given up).
+OLD_KEY_LEFT_ALERT = "host_key_old_not_removed"
 #: The header a CDN states the visitor's country in, by the header it
 #: states the address in (lower case). Cloudflare's, when its IP
 #: Geolocation is on for the zone; without it the header is absent and
@@ -315,6 +343,57 @@ class CloudHost(models.Model):
         string="SSH Key",
         groups="base.group_system",
         help="SSH private key for accessing the cloud host.",
+    )
+    # The state of a rotation of ``key_file`` (``host_key_rotation``), kept
+    # on the host so that every attempt of the job, and the next job, goes
+    # on from where the last one stopped.
+    key_file_pending = EncryptedChar(
+        string="SSH Key Being Installed",
+        groups="base.group_system",
+        copy=False,
+        help="The private key a rotation generated and is installing on the "
+             "server, until it replaces the SSH key or is discarded.",
+    )
+    previous_key_public = fields.Char(
+        string="SSH Key Being Removed",
+        groups="base.group_system",
+        copy=False,
+        readonly=True,
+        help="The public half of the key a rotation replaced, until it is "
+             "removed from the server's accounts.",
+    )
+    previous_key_records = fields.Text(
+        string="SSH Key Lines Being Removed",
+        groups="base.group_system",
+        copy=False,
+        readonly=True,
+        help="The lines of the key a rotation replaced, as the server's "
+             "authorized_keys held them before their removal: they are put "
+             "back should the new key not sign in once they are removed.",
+    )
+    discarded_key_public = fields.Char(
+        string="SSH Key Being Discarded",
+        groups="base.group_system",
+        copy=False,
+        readonly=True,
+        help="The public half of a key a rotation installed and gave up, "
+             "until it is removed from the server's accounts.",
+    )
+    key_file_previous = EncryptedChar(
+        string="SSH Key Replaced",
+        groups="base.group_system",
+        copy=False,
+        help="The private key a rotation replaced, until it is removed from "
+             "the server's accounts: the rotation checks that the server "
+             "refuses it.",
+    )
+    key_switch_undated = fields.Boolean(
+        string="SSH Key Switch Not Dated Yet",
+        groups="base.group_system",
+        copy=False,
+        readonly=True,
+        help="A rotation switched the SSH key and has not dated the switch "
+             "since it committed; its next attempt does.",
     )
     known_hosts_key = fields.Text(
         string="Known Hosts Key",
@@ -1440,7 +1519,7 @@ class CloudHost(models.Model):
         key is stored in ``key_file`` as the new-host form stores a
         generated one. A key already stored is never replaced here, since
         the server only accepts the new one once it is installed there:
-        it is changed in the panel.
+        it is rotated (``host_key_rotation``), which installs the new one.
 
         :return: the OpenSSH public line of the new key
         :rtype: str
@@ -1457,13 +1536,330 @@ class CloudHost(models.Model):
             ))
         if self.sudo().key_file:
             raise UserError(_(
-                "The server '%(name)s' already has an SSH key: it is changed "
-                "in the panel.",
+                "The server '%(name)s' already has an SSH key: rotate it "
+                "instead, which also replaces it on the server.",
                 name=self.name,
             ))
         pair = self._generate_ssh_key()
         self.write({"key_file": self._unseal_ssh_key(pair["sealed_key"])})
         return pair["public_key"]
+
+    def _key_rotation_refusal(self):
+        """Return why this host's SSH key cannot be rotated, or None.
+
+        Read before a rotation is queued (``HostKeyRotationExecutor``,
+        through ``cloud.job.enqueue``), by the host's page, which then does
+        not offer it (``_offered_actions``), and by the MCP. A rotation
+        needs a key the panel can read, to sign in with while it installs
+        the new one, and the server's trusted host key, to be sure the new
+        one is tested against the same machine. Nor is one whose key
+        another server of the panel signs in to the same machine with: the
+        rotation removes the old key from every account there, and the
+        other would lose its way in (:meth:`_key_rotation_twins`). A layer
+        whose servers keep their key elsewhere too refuses them. A rotation
+        half done is never refused: the next one finishes it.
+
+        :return: the refusal, in the user's language, or None
+        :rtype: str | None
+        """
+        self.ensure_one()
+        if self._key_rotation_half_done():
+            return None
+        if self.login_type != "ssh_key":
+            return _(
+                "The server '%(name)s' signs in with a password: it has no "
+                "SSH key to rotate.",
+                name=self.name,
+            )
+        if not self.sudo().key_file:
+            return _(
+                "The server '%(name)s' has no SSH key yet: give it one first.",
+                name=self.name,
+            )
+        if not self.known_hosts_key:
+            return _(
+                "The server '%(name)s' has no trusted SSH host key: trust it "
+                "first.",
+                name=self.name,
+            )
+        if not self._ssh_public_key():
+            return _(
+                "The SSH key of the server '%(name)s' cannot be read, for "
+                "example because it has a passphrase: upload a key without "
+                "one instead.",
+                name=self.name,
+            )
+        twins = self._key_rotation_twins()
+        if twins:
+            return _(
+                "The server '%(name)s' signs in with the same SSH key as "
+                "%(others)s, on the same machine: a rotation would remove "
+                "the key the other uses. Give each its own key first.",
+                name=self.name, others=", ".join(f"'{t.name}'" for t in twins),
+            )
+        return None
+
+    def _key_rotation_twins(self, body=None):
+        """Return the other servers of the panel that sign in here with this key.
+
+        Same machine: the same address, or the same trusted host key. Same
+        key: the same public half. Archived servers are left out: they no
+        longer connect.
+
+        :param str body: the base64 of the public key to look for; by
+            default the one this host signs in with (a rotation's step 5
+            asks with the old key it is about to remove)
+        :return: ``cloud.host`` records, as the superuser
+        """
+        self.ensure_one()
+        host = self.sudo()
+        mine = [body] if body else host._ssh_public_key().split()[1:2]
+        if not mine:
+            return self.browse()
+        domain = [("ip_address", "=", host.ip_address)]
+        trusted = (host.known_hosts_key or "").split()
+        if len(trusted) >= 3:
+            domain = ["|", ("known_hosts_key", "like", trusted[2])] + domain
+        return host.search([
+            ("id", "!=", host.id), ("login_type", "=", "ssh_key"),
+        ] + domain).filtered(
+            lambda other: other._ssh_public_key().split()[1:2] == mine,
+        )
+
+    def _key_rotation_half_done(self):
+        """Return whether a rotation of this host's SSH key is half done.
+
+        A key installed and not yet in use (``key_file_pending``), or one
+        replaced and not yet removed from the server
+        (``previous_key_public``): the next rotation goes on from there.
+
+        :rtype: bool
+        """
+        self.ensure_one()
+        host = self.sudo()
+        return bool(host.key_file_pending or host.previous_key_public)
+
+    def _key_rotation_public_lines(self):
+        """Return the public lines of the keys a rotation left on the server.
+
+        The key it installed and the panel does not sign in with yet, the
+        one it replaced and has yet to remove, and one it gave up and has
+        yet to remove: deleting the host takes them off the server too
+        (``delete_host``). A pending key that cannot be read is left out.
+
+        :return: zero to three OpenSSH public lines
+        :rtype: list[str]
+        """
+        self.ensure_one()
+        host = self.sudo()
+        lines = []
+        if host.key_file_pending:
+            try:
+                lines.append(self._openssh_public_line(
+                    asyncssh.import_private_key(base64.b64decode(host.key_file_pending)),
+                ))
+            except Exception as exc:  # noqa: BLE001 — the rest is still removed
+                _logger.warning(
+                    "[ssh] cannot read the key being installed on "
+                    "cloud.host(id=%s): %s", self.id, type(exc).__name__,
+                )
+        if host.previous_key_public:
+            lines.append(host.previous_key_public)
+        if host.discarded_key_public:
+            lines.append(host.discarded_key_public)
+        return lines
+
+    def _key_rotation_job_running(self):
+        """Return whether a ``host_key_rotation`` of this host has not ended.
+
+        Queued, waiting for its turn or for the jobs that read the old key,
+        or running: it reads the login as it goes on.
+
+        :rtype: bool
+        """
+        self.ensure_one()
+        return bool(self.env["cloud.job"].sudo().search_count([
+            ("host_id", "=", self.id),
+            ("job_type_id.code", "=", "host_key_rotation"),
+            ("state", "in", _JOB_NOT_ENDED),
+        ], limit=1))
+
+    def _key_rotation_job_started(self):
+        """Return whether a ``host_key_rotation`` of this host runs now.
+
+        ``started``: an attempt runs, or the job waits between two of its
+        attempts holding the server's queue. One still queued is not: the
+        jobs ahead of it, hardening among them, change the login first.
+
+        :rtype: bool
+        """
+        self.ensure_one()
+        return bool(self.env["cloud.job"].sudo().search_count([
+            ("host_id", "=", self.id),
+            ("job_type_id.code", "=", "host_key_rotation"),
+            ("state", "=", "started"),
+        ], limit=1))
+
+    def _write_key_rotation_step(self, vals):
+        """Write *vals* as the rotation's own step: the guard lets it through.
+
+        As the superuser, with the marker only Python code holds
+        (:data:`_KEY_ROTATION_TOKEN`): neither a user's call nor its
+        context can pass for it.
+
+        :param dict vals: the values to write
+        :return: what ``write`` returns
+        """
+        return self.sudo().with_context(
+            **{KEY_ROTATION_STEP: _KEY_ROTATION_TOKEN},
+        ).write(vals)
+
+    def _forget_key_rotation(self):
+        """Clear the rotation's state of a server the panel lets go.
+
+        Deleting the server took its keys off it (``delete_host``): the
+        keys being installed, replaced or given up, and the replaced one's
+        private half, leave the panel too.
+        """
+        self._write_key_rotation_step({
+            "key_file_pending": False,
+            "previous_key_public": False,
+            "previous_key_records": False,
+            "discarded_key_public": False,
+            "key_file_previous": False,
+            "key_switch_undated": False,
+        })
+
+    @staticmethod
+    def _login_value(field, value):
+        """Return *value* of the login *field* as a rotation compares it.
+
+        The host key by its keys alone: hardening files the same key under
+        the server's new port (``_relabel_known_hosts_entry``), which is no
+        change of the machine. A false value is ``False``.
+
+        :param str field: a field of :data:`KEY_ROTATION_LOGIN_FIELDS` or
+            :data:`KEY_ROTATION_ACCOUNT_FIELDS`
+        :param value: its value
+        """
+        if field == "known_hosts_key":
+            return CloudHost._known_hosts_material(value)
+        return value or False
+
+    @staticmethod
+    def _known_hosts_material(text):
+        """Return the keys of a ``known_hosts`` text, without their names.
+
+        :param str text: ``known_hosts`` lines
+        :return: the ``<type> <base64>`` of each key, sorted
+        :rtype: tuple
+        """
+        keys = set()
+        for line in (text or "").splitlines():
+            parts = line.split()
+            if len(parts) >= 3 and not parts[0].startswith("#"):
+                keys.add(" ".join(parts[1:3]))
+        return tuple(sorted(keys))
+
+    @staticmethod
+    def _public_body(line):
+        """Return the type and base64 of an OpenSSH public line, or None.
+
+        :param str line: ``<type> <base64> [comment]``
+        :rtype: str | None
+        """
+        parts = (line or "").split()
+        return " ".join(parts[:2]) if len(parts) >= 2 else None
+
+    def _abandon_key_rotation(self, vals):
+        """Give up the rotation half done on this host: its login changed by hand.
+
+        The keys the rotation put on the server that the panel no longer
+        holds once *vals* is written are named: the key being installed,
+        the one given up, the one replaced, and the rotation's new key when
+        *vals* replaces it. The key *vals* leaves the panel signing in with
+        is not among them, nor is its warning kept. The audit names them,
+        and one warning ``host_key_old_not_removed`` a key, by its
+        fingerprint, says to remove it there by hand.
+
+        :param dict vals: the values the login is being written with
+        """
+        self.ensure_one()
+        host = self.sudo()
+        lines = host._key_rotation_public_lines()
+        if host.previous_key_public:
+            # Since step 4 the key in use is the rotation's own new key.
+            lines.append(host._ssh_public_key())
+        if "key_file" in vals:
+            kept = self._public_body(self._key_file_public_line(vals["key_file"]))
+        else:
+            kept = self._public_body(host._ssh_public_key())
+        left, seen = [], set()
+        for line in lines:
+            body = self._public_body(line)
+            if not body or body == kept or body in seen:
+                continue
+            seen.add(body)
+            try:
+                left.append(asyncssh.import_public_key(line).get_fingerprint("sha256"))
+            except Exception as exc:  # noqa: BLE001 — the others are still named
+                _logger.warning(
+                    "[ssh] cannot read a key of the rotation given up on "
+                    "cloud.host(id=%s): %s", self.id, type(exc).__name__,
+                )
+        host._write_key_rotation_step({
+            "key_file_pending": False,
+            "previous_key_public": False,
+            "previous_key_records": False,
+            "discarded_key_public": False,
+            "key_file_previous": False,
+            "key_switch_undated": False,
+        })
+        self.env["cloud.audit.log"].sudo().create({
+            "action": "Host SSH key rotation given up",
+            "host_id": self.id,
+            "details": ", ".join(left)[:200] or False,
+        })
+        Alert = self.env["cloud.alert"].sudo()
+        if kept:
+            try:
+                Alert.resolve_alert(
+                    OLD_KEY_LEFT_ALERT, host=self,
+                    key=asyncssh.import_public_key(kept).get_fingerprint("sha256"),
+                )
+            except Exception as exc:  # noqa: BLE001 — nothing to settle
+                _logger.warning(
+                    "[ssh] cannot read the key kept on cloud.host(id=%s): %s",
+                    self.id, type(exc).__name__,
+                )
+        for fingerprint in left:
+            Alert.raise_alert(
+                OLD_KEY_LEFT_ALERT,
+                _(
+                    "The SSH login of the server '%(name)s' was changed by hand "
+                    "while a rotation of its key was half done: the rotation was "
+                    "given up, and its accounts may still list the key "
+                    "%(key)s, which the panel no longer holds. Remove it from "
+                    "the server's authorized_keys by hand.",
+                    name=self.name, key=fingerprint,
+                ),
+                level="warning", host=self, key=fingerprint,
+            )
+
+    def _key_file_public_line(self, key_file):
+        """Return the OpenSSH public line of a ``key_file`` value, or ``""``.
+
+        :param key_file: base64 of a private key, or a false value
+        :rtype: str
+        """
+        if not key_file:
+            return ""
+        try:
+            return self._openssh_public_line(
+                asyncssh.import_private_key(base64.b64decode(key_file)),
+            )
+        except Exception:  # noqa: BLE001 — a key that cannot be read keeps none
+            return ""
 
     def _ssh_public_key(self):
         """Return the OpenSSH public half of the stored key, or ``""``.
@@ -1932,7 +2328,9 @@ class CloudHost(models.Model):
                 durable = api.Environment(cr, self.env.uid, self.env.context)
                 host = durable["cloud.host"].sudo().browse(self.id)
                 if trusted_entry and host.known_hosts_key == trusted_entry:
-                    host.write({
+                    host.with_context(
+                        **{HOST_KEY_REVOCATION: _KEY_ROTATION_TOKEN},
+                    ).write({
                         "known_hosts_key": False,
                         "revoked_key_fingerprint": fingerprint,
                     })
@@ -2735,10 +3133,13 @@ class CloudHost(models.Model):
         :return: ``cloud.job.type`` records.
         """
         self.ensure_one()
-        return self.env["cloud.job.type"].search([
+        actions = self.env["cloud.job.type"].search([
             ("show_as_action", "=", True),
             ("apply_to", "=", "host"),
         ], order="action_order, id")
+        if self._key_rotation_refusal():
+            actions = actions.filtered(lambda t: t.code != "host_key_rotation")
+        return actions
 
     def _infra_compose_projects(self):
         """Return the Compose projects that are this host's own.
@@ -2847,8 +3248,83 @@ class CloudHost(models.Model):
         self.env["cloud.settings"].sudo()._purge_host_metrics(still_active)
         return result
 
+    def _check_no_key_rotation_half_done(self, vals):
+        """Guard the SSH login of a host whose key rotation is half done.
+
+        The rotation reads the login as it goes on, and the server holds a
+        key it installed or has yet to remove, or one it gave up and has yet
+        to remove (``discarded_key_public``), which the next run looks for
+        on the server the login names. While its job has not ended,
+        a change of the key, the login type, the address or the host key
+        (:data:`KEY_ROTATION_LOGIN_FIELDS`) is refused, whoever writes it
+        (superuser rights included), and so is a change of the user or the
+        port (:data:`KEY_ROTATION_ACCOUNT_FIELDS`) while the job runs: only
+        the rotation's own step passes (``_write_key_rotation_step``, as the
+        superuser with a marker no call can send). A user and a port
+        written while the job still waits in the queue pass: hardening,
+        ahead of it, moves the panel to its operator account. With no such
+        job, a change of the login gives the rotation up
+        (:meth:`_abandon_key_rotation`): nothing would finish it, and a
+        server that no longer takes the current key could never be fixed
+        otherwise; a new user or port is let through, the next rotation
+        going on with it. The host's row is locked first and the values
+        compared under the lock, so that a step of the rotation does not
+        slip in between. A value sent unchanged, as the host's form sends
+        the login type and the user on every save, is no change; a key
+        cleared (``False``) is one. The panel's own revocation of a host key
+        the server no longer presents (``_revoke_refused_host_key``, with
+        the marker of :data:`HOST_KEY_REVOCATION`) passes too, and does not
+        give the rotation up: its job's next step stops on the changed
+        server.
+
+        :param dict vals: the values being written
+        :raise UserError: naming the host and the way out
+        """
+        context = self.env.context
+        if self.env.su and (
+            context.get(KEY_ROTATION_STEP) is _KEY_ROTATION_TOKEN
+            or context.get(HOST_KEY_REVOCATION) is _KEY_ROTATION_TOKEN
+        ):
+            return
+        watched = [
+            f for f in KEY_ROTATION_LOGIN_FIELDS + KEY_ROTATION_ACCOUNT_FIELDS
+            if f in vals
+        ]
+        if not watched:
+            return
+        for host in self.sudo():
+            self.env.cr.execute(
+                "SELECT id FROM cloud_host WHERE id = %s FOR NO KEY UPDATE",
+                (host.id,),
+            )
+            host.invalidate_recordset([
+                "key_file_pending", "previous_key_public", "discarded_key_public",
+                *watched,
+            ])
+            if not (host._key_rotation_half_done() or host.discarded_key_public):
+                continue
+            changing = {
+                field for field in watched
+                if self._login_value(field, vals[field])
+                != self._login_value(field, host[field])
+            }
+            login = changing & set(KEY_ROTATION_LOGIN_FIELDS)
+            if (login and host._key_rotation_job_running()) or (
+                changing and host._key_rotation_job_started()
+            ):
+                raise UserError(_(
+                    "The SSH key of the server '%(name)s' is being rotated: "
+                    "wait for Rotate SSH Key to end, or cancel it, before "
+                    "changing its key, login type, user, port, address or "
+                    "host key.",
+                    name=host.name,
+                ))
+            if login:
+                host._abandon_key_rotation(vals)
+
     def write(self, vals):
         self._check_can_manage_hosts()
+        self._check_no_key_rotation_half_done(vals)
         self._check_password_login(vals)
         retiring = []
         if vals.get("active") is False:

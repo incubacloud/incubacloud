@@ -345,6 +345,24 @@
             <field name="active" eval="True"/>
         </record>
 
+        <record id="host_key_rotation" model="cloud.job.type">
+            <field name="name">Rotate SSH Key</field>
+            <field name="code">host_key_rotation</field>
+            <field name="apply_to">host</field>
+            <field name="description">Replaces the SSH key the panel signs in with: installs a new key beside the current one in every account that lists it, tests it, stores it, and removes the current one once no job still uses it. A rotation left half way is finished by the next one.</field>
+            <!-- Offered on a server that signs in with a key the panel can
+                 read and whose host key it trusts
+                 (cloud.host._key_rotation_refusal). Its failure does not
+                 hold the queue: whatever step failed, the panel keeps a
+                 key the server accepts. -->
+            <field name="show_as_action">True</field>
+            <field name="action_icon">fa-key</field>
+            <field name="action_order">50</field>
+            <field name="action_confirm">The panel's current SSH key is removed from every account of the server that lists it. Anyone who signs in with that key loses that access, and on a hardened server has no password or root login to fall back on.</field>
+            <field name="queue_exclusive">True</field>
+            <field name="active" eval="True"/>
+        </record>
+
         <record id="host_reboot_check" model="cloud.job.type">
             <field name="name">Check for a Pending Restart</field>
             <field name="code">host_reboot_check</field>

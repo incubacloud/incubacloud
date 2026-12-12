@@ -221,6 +221,7 @@ CORE_CALLS = {
     "job:full_setup": "run_host_action",
     "job:push_trusted_proxies": "run_host_action",
     "job:sync_direct_path": "run_host_action",
+    "job:host_key_rotation": "run_host_action",
 }
 #: Core's calls whose route is a variable: per file of the bundle, the
 #: expression the call passes and the paths it reaches.

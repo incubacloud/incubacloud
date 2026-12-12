@@ -929,6 +929,7 @@ msgstr "Manejadores de las herramientas MCP"
 #: code:addons/incubacloud_mcp/models/mcp_tools_destructive.py:0
 #: code:addons/incubacloud_mcp/models/mcp_tools_guarded.py:0
 #: code:addons/incubacloud_mcp/models/mcp_tools_jobs.py:0
+#: code:addons/incubacloud_mcp/models/mcp_tools_manager.py:0
 msgid "Host not found"
 msgstr "Host no encontrado"
 
@@ -3574,3 +3575,9 @@ msgstr "Obtener un enlace para descargar %(file)s de la instancia %(instance)s. 
 #: code:addons/incubacloud_mcp/models/mcp_tools_operate.py:0
 msgid "Give instance_id with odoo."
 msgstr "Indique instance_id con odoo."
+
+#. module: incubacloud_mcp
+#. odoo-python
+#: code:addons/incubacloud_mcp/models/mcp_tools_manager.py:0
+msgid "Give the server (host_id) alone with rotate_key."
+msgstr "Indique solo el servidor (host_id) con rotate_key."

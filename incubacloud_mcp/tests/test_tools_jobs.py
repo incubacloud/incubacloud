@@ -10,6 +10,8 @@ from odoo.exceptions import AccessError, UserError
 from odoo.tests import tagged
 from odoo.tests.common import HttpCase, TransactionCase
 
+from odoo.addons.incubacloud.models.host_key_rotation_executor import _new_key_file
+
 from .common import ConfirmMixin, McpHttpMixin, McpUsersMixin, PanelFixtureMixin
 
 
@@ -239,6 +241,63 @@ class TestJobTools(PanelFixtureMixin, McpUsersMixin, TransactionCase):
                 "run_host_action",
                 {"host_id": self.host.id, "action": "delete_host"},
             )
+
+    # ── manage_host rotate_key ────────────────────────────────────────────
+
+    def _key_host(self):
+        """A server the panel signs in to with a key, its host key trusted."""
+        host_key = asyncssh.generate_private_key("ssh-ed25519")
+        return self.env["cloud.host"].create(
+            {
+                "name": "mcp-key-host",
+                "ip_address": "10.0.0.91",
+                "user": "root",
+                "wildcard_domain": "key.mcp.example.com",
+                "login_type": "ssh_key",
+                "key_file": _new_key_file(),
+                "known_hosts_key": "10.0.0.91 "
+                + host_key.export_public_key("openssh").decode().strip(),
+            }
+        )
+
+    def test_rotating_a_key_asks_what_it_removes_and_queues_the_button_s_job(self):
+        """rotate_key asks with the words of the server's own button, which
+        say the key in use leaves every account, and queues that job."""
+        host = self._key_host()
+        args, message = self._ask(
+            self.manager, "manage_host", {"host_id": host.id, "rotate_key": True}
+        )
+        self.assertIn('"Rotate SSH Key" on the server "mcp-key-host" (10.0.0.91)', message)
+        self.assertIn("removed from every account", message)
+        self.assertIn("no password or root login to fall back on", message)
+        answer = self._tools(self.manager)._tool_manage_host(args)
+        self.assertEqual(answer, {"ok": True, "job_id": 4242})
+        self.enqueue.assert_called_once_with(
+            self.env["cloud.job"], host.id, False, "host_key_rotation"
+        )
+        _args, same = self._ask(
+            self.manager, "run_host_action",
+            {"host_id": host.id, "action": "host_key_rotation"},
+        )
+        self.assertEqual(same, message)
+
+    def test_a_server_that_cannot_rotate_is_refused_before_being_asked(self):
+        """A password server: refused by its reason, with nothing queued."""
+        with self.assertRaisesRegex(UserError, "signs in with a password"):
+            self._ask(
+                self.manager, "manage_host", {"host_id": self.host.id, "rotate_key": True}
+            )
+        with self.assertRaises(UserError):
+            self._ask(
+                self.manager,
+                "run_host_action",
+                {"host_id": self.host.id, "action": "host_key_rotation"},
+            )
+        with self.assertRaises(UserError):
+            self._tools(self.manager)._tool_manage_host(
+                {"host_id": self.host.id, "rotate_key": True, "vals": {"name": "x"}}
+            )
+        self.enqueue.assert_not_called()
 
     # ── cancel_job, retry_job ─────────────────────────────────────────────
 

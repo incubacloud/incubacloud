@@ -180,8 +180,14 @@ never leaves the panel, and the answer carries the public half
 (`ssh_public_key`) and the next steps — add it to the user's
 `~/.ssh/authorized_keys` on the server, then `trust_host_key` and
 `run_host_action` `full_setup`. `generate_key=true` with `host_id` gives a key
-server created without a key its key; a key already stored is changed in the
-panel only, since the server must have the new one before the panel uses it.
+server created without a key its key; a key already stored is rotated instead:
+`rotate_key=true` with `host_id` queues the job of the server's Rotate SSH Key
+button (`host_key_rotation`) and answers its `job_id`, always with the user's
+approval, which says that the key in use leaves every account of the server.
+A server the panel cannot rotate (a password login, a key it cannot read, no
+trusted host key, or one a module refuses) is refused before anyone is asked;
+one where the panel has no `root` (its account without `sudo`) or no
+`systemd` fails the job at its second step, nothing changed.
 
 `get_job` reads a clean view of the job's log, the same for every kind of
 job; the panel's log stays as it came. Terminal escape codes are taken out,

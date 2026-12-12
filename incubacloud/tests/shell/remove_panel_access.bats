@@ -250,14 +250,26 @@ own_rule() {
     [[ "$output" == *"Removed the panel's key from $TMP/home/debian/.ssh/authorized_keys."* ]]
 }
 
-@test "a comment or an option's value that holds the panel's base64 is another key's line, and stays" {
-    local b
-    b=$(awk '{print $2}' <<< "$PANEL")
-    keys root "$OWNER owner $b" "command=\"echo $b done\" $OWNER cmd" "$PANEL incubacloud"
-    IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
+@test "a rotation's other key goes too, one key a line" {
+    # The key a rotation installed and did not use yet, or replaced and did
+    # not remove yet (host_key_rotation): the teardown takes both off.
+    ROTATED="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIRotatedKeyRotatedKeyRotatedKey"
+    keys root "$OWNER owner" "$PANEL incubacloud" "$ROTATED incubacloud"
+    keys ubuntu "$ROTATED incubacloud"
+    IC_PANEL_KEY="$(printf '%s\n' "$PANEL incubacloud" "$ROTATED incubacloud")" \
+        IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
     [ "$status" -eq 0 ]
-    [ "$(cat "$TMP/home/root/.ssh/authorized_keys")" = "$(printf '%s\n' "$OWNER owner $b" "command=\"echo $b done\" $OWNER cmd")" ]
-    [[ "$output" == *"Removed the panel's key from $TMP/home/root/.ssh/authorized_keys."* ]]
+    [ "$(cat "$TMP/home/root/.ssh/authorized_keys")" = "$OWNER owner" ]
+    [ ! -s "$TMP/home/ubuntu/.ssh/authorized_keys" ]
+}
+
+@test "one of the keys that does not read as one removes none" {
+    keys root "$PANEL incubacloud"
+    IC_PANEL_KEY="$(printf '%s\n' "$PANEL incubacloud" "ssh-ed25519 AAAA'x")" \
+        IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"does not read as a public key"* ]]
+    [ "$(cat "$TMP/home/root/.ssh/authorized_keys")" = "$PANEL incubacloud" ]
 }
 
 # own_account NAME LINE...: an account whose home and .ssh are its own,
@@ -392,6 +404,15 @@ STUB
     IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
     [ "$status" -eq 0 ]
     [[ "$output" != *"$TMP/home/mallory/.ssh/authorized_keys"* ]]
+}
+
+@test "a line that names the panel's key in a comment or an option, or under another type, is another key's and stays" {
+    body=$(echo "$PANEL" | cut -d' ' -f2)
+    keys root "$OWNER see $body" "command=\"echo $body\" $OWNER cmd" \
+        "ssh-rsa $body wrong type" "no-pty $PANEL incubacloud"
+    IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$TMP/home/root/.ssh/authorized_keys")" = "$(printf '%s\n' "$OWNER see $body" "command=\"echo $body\" $OWNER cmd" "ssh-rsa $body wrong type")" ]
 }
 
 @test "a file of CRLF lines loses the panel's key and keeps the others" {

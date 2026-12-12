@@ -145,7 +145,10 @@ class TestSecrets(TransactionCase):
         """The fields that hold JSON or a PEM key are split: a key's lines
         are masked one by one."""
         self.assertLessEqual(
-            {"secret_payload", "private_key", "tls_default_key", "key_file"},
+            {
+                "secret_payload", "private_key", "tls_default_key", "key_file",
+                "key_file_pending", "key_file_previous",
+            },
             self.Secrets._structured_secret_fields(),
         )
         line = "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVphYmNkZWZnaGlqa2xtbm9w"
