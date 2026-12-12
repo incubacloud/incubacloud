@@ -141,6 +141,124 @@ class TestCloudJobLoadChunks(TransactionCase):
         self.assertEqual(result['chunks'], [])
 
 
+class TestCloudJobLogReadsAreBounded(TransactionCase):
+    """A job log up to its cap, some 400,000 lines, is never read whole by
+    the lists, the history or the viewer (12-dec-2026)."""
+
+    def setUp(self):
+        """Two jobs of a host: one with a short log, one with a long one."""
+        super().setUp()
+        host = self.env['cloud.host'].create({
+            'name': 'Long Log Host',
+            'ip_address': '10.0.0.1',
+            'user': 'ubuntu', 'wildcard_domain': 'test.example.com',
+        })
+        job_type = _ensure_job_type(self.env, 'test_long_log', apply_to='host')
+        self.short, self.long = self.env['cloud.job'].create([
+            {'host_id': host.id, 'job_type_id': job_type.id, 'name': name}
+            for name in ('Short Log', 'Long Log')
+        ])
+        self._fill(self.short, 3)
+        self._fill(self.long, 50_000)
+
+    def _fill(self, job, count):
+        """Write *count* lines in *job*'s log, in SQL: ``line-<n>``, from 1.
+
+        Every thousandth, and the last, is the executor's own (``system``).
+
+        :param job: the ``cloud.job``
+        :param int count: how many lines
+        """
+        self.env.flush_all()
+        self.env.cr.execute(
+            """
+            INSERT INTO cloud_job_log_chunk
+                (job_id, source, content, create_uid, write_uid,
+                 create_date, write_date)
+            SELECT %(job)s,
+                   CASE WHEN n %% 1000 = 0 OR n = %(count)s
+                        THEN 'system' ELSE 'stdout' END,
+                   'line-' || n, %(uid)s, %(uid)s,
+                   now() at time zone 'UTC', now() at time zone 'UTC'
+              FROM generate_series(1, %(count)s) n
+            """,
+            {'job': job.id, 'count': count, 'uid': self.env.uid},
+        )
+        self.env.invalidate_all()
+
+    def _queries(self, func):
+        """Return how many queries *func* makes on a cold cache, and its result.
+
+        :param func: a callable without arguments
+        :rtype: tuple
+        """
+        self.env.invalidate_all()
+        before = self.env.cr.sql_log_count
+        result = func()
+        return self.env.cr.sql_log_count - before, result
+
+    def test_the_last_system_message_reads_no_more_of_a_long_log(self):
+        short, message = self._queries(self.short._get_last_system_message)
+        self.assertEqual(message, 'line-3')
+        long_, message = self._queries(self.long._get_last_system_message)
+        self.assertEqual(message, 'line-50000')
+        self.assertEqual(long_, short)
+
+    def test_the_lists_and_the_history_read_no_more_of_a_long_log(self):
+        for method in ('_format', '_format_history'):
+            with self.subTest(method=method):
+                short, rows = self._queries(getattr(self.short, method))
+                long_, long_rows = self._queries(getattr(self.long, method))
+                self.assertEqual(long_, short)
+                self.assertEqual(long_rows[0]['last_system_message'], 'line-50000')
+        history = (self.short | self.long)._format_history()
+        self.assertEqual([row['log_lines'] for row in history], [3, 50_000])
+
+    def test_a_log_comes_to_the_viewer_5000_lines_at_a_time(self):
+        """With ``more`` while lines are left; the viewer asks again."""
+        self._fill(self.short, 12_000)
+        first_id = self.env['cloud.job.log.chunk'].search(
+            [('job_id', '=', self.short.id)], limit=1,
+        ).id
+        load = self.env['cloud.job'].load_chunks
+        sizes = []
+        after = first_id
+        while True:
+            result = load(self.short.id, after_id=after)
+            sizes.append(len(result['chunks']))
+            after = result['chunks'][-1]['id']
+            if not result['more']:
+                break
+        self.assertEqual(sizes, [5000, 5000, 2002])
+
+    def test_the_first_load_of_a_long_log_skips_its_middle(self):
+        """The first 1,000 lines, one that says how many are not shown, then
+        the last 19,000, 5,000 at a time: never more than 20,000 at once."""
+        load = self.env['cloud.job'].load_chunks
+        first = load(self.long.id)
+        self.assertTrue(first['more'])
+        contents = [chunk['content'] for chunk in first['chunks']]
+        self.assertEqual(len(contents), 1001)
+        self.assertEqual(contents[:2], ['line-1', 'line-2'])
+        self.assertEqual(contents[999], 'line-1000')
+        self.assertEqual(
+            contents[1000],
+            '… 30000 lines not shown here: download the log to read them.',
+        )
+        self.assertEqual(first['chunks'][1000]['source'], 'system')
+        after = first['chunks'][-1]['id']
+        rest = []
+        while True:
+            result = load(self.long.id, after_id=after)
+            rest += [chunk['content'] for chunk in result['chunks']]
+            after = result['chunks'][-1]['id']
+            if not result['more']:
+                break
+        self.assertEqual(len(rest), 19_000)
+        self.assertEqual((rest[0], rest[-1]), ('line-31001', 'line-50000'))
+        self.assertFalse(load(self.long.id, after_id=after)['chunks'])
+
+
 class TestCloudJobCancelRetry(TransactionCase):
 
     def setUp(self):

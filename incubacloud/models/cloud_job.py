@@ -171,6 +171,14 @@ _CHAIN_REF_RE = re.compile(r"^__chain_job_(\d+)__$")
 #: links to the job log for the rest (8-dec-2026, it was 100).
 _FAILURE_EXCERPT_LENGTH = 200
 
+#: What the log viewer gets of a job log at a time (``CloudJob.load_chunks``):
+#: at most ``LOAD_CHUNKS_BATCH`` lines a load, and on its first load of a log
+#: longer than the head and the tail together, only these two. A log up to
+#: its cap (``MAX_LOG_BYTES_PER_JOB``) is some 400,000 lines (12-dec-2026).
+LOAD_CHUNKS_BATCH = 5000
+LOAD_CHUNKS_HEAD = 1000
+LOAD_CHUNKS_TAIL = 19000
+
 #: The alert of a job running past the range of its type
 #: (``cloud.job.type.slow_after_s``): one per job, raised while it still
 #: runs and closed when it ends (``_watch_slower_than_expected``).
@@ -6886,28 +6894,75 @@ class CloudJob(models.Model):
         return machine, login, password or ""
 
     def _get_last_system_message(self):
-        system_chunks = self.log_chunk_ids.filtered(lambda c: c.source == "system")
-        return system_chunks[-1].content if system_chunks else ""
+        """Return the job's last line of the executor's own, or ''.
+
+        One indexed read of that line (``cloud.job.log.chunk.init``): a
+        log up to its cap is some 400,000 lines, and the lists ask this of
+        every job they show. The reader's record rules apply.
+
+        :rtype: str
+        """
+        self.ensure_one()
+        last = self.env["cloud.job.log.chunk"].search(
+            [("job_id", "=", self.id), ("source", "=", "system")],
+            order="id desc", limit=1,
+        )
+        return last.content or ""
 
     @api.model
     def load_chunks(self, job_id, after_id=0):
-        """Return log chunks for the terminal view.
+        """Return log chunks for the terminal view, a batch at a time.
 
         Source-based and project-based scoping is enforced by record
         rules on ``cloud.job.log.chunk`` (``rule_job_log_chunk_member``
         filters stakeholders/consultants to ``source='system'`` and
-        project membership). The search below honours those rules
+        project membership). The searches below honour those rules
         automatically.
+
+        At most ``LOAD_CHUNKS_BATCH`` chunks after *after_id*, with
+        ``more`` while there are others: the viewer asks again at once.
+        The first load (*after_id* 0) of a log longer than
+        ``LOAD_CHUNKS_HEAD + LOAD_CHUNKS_TAIL`` chunks gives its first
+        ``LOAD_CHUNKS_HEAD``, then a line that says how many are not shown,
+        whose ``id`` is the last of these: the next load starts at the last
+        ``LOAD_CHUNKS_TAIL``. The viewer never paints more at once than it
+        did before the log's cap was 50 MB (12-dec-2026).
+
+        :param int job_id: the job
+        :param int after_id: the last chunk the viewer has, 0 for none
+        :return: ``{chunks, more, state}``
+        :rtype: dict
         """
-        chunks = self.env["cloud.job.log.chunk"].search(
-            [
-                ("job_id", "=", job_id),
-                ("id", ">", after_id),
-            ]
-        )
+        Chunk = self.env["cloud.job.log.chunk"]
+        domain = [("job_id", "=", job_id)]
         job = self.browse(job_id)
+        if not after_id:
+            total = Chunk.search_count(domain)
+            if total > LOAD_CHUNKS_HEAD + LOAD_CHUNKS_TAIL:
+                head = Chunk.search(domain, limit=LOAD_CHUNKS_HEAD)
+                last_hidden = Chunk.search(
+                    domain, order="id desc", offset=LOAD_CHUNKS_TAIL, limit=1,
+                )
+                hidden = total - LOAD_CHUNKS_HEAD - LOAD_CHUNKS_TAIL
+                return {
+                    "chunks": head._format() + [{
+                        "id": last_hidden.id,
+                        "source": "system",
+                        "content": (
+                            f"… {hidden} lines not shown here: download the"
+                            " log to read them."
+                        ),
+                        "ts": "",
+                    }],
+                    "more": True,
+                    "state": job.state,
+                }
+        chunks = Chunk.search(
+            domain + [("id", ">", after_id)], limit=LOAD_CHUNKS_BATCH + 1,
+        )
         return {
-            "chunks": chunks._format(),
+            "chunks": chunks[:LOAD_CHUNKS_BATCH]._format(),
+            "more": len(chunks) > LOAD_CHUNKS_BATCH,
             "state": job.state,
         }
 
@@ -7142,6 +7197,10 @@ class CloudJob(models.Model):
         unanswered = self._unanswered_holders(set(server_waits.values()))
         stopping = self._stopping_ids([("id", "in", self.ids)])
         build_waits = self._build_waits()
+        # Counted by the database: a log up to its cap is some 400,000 lines.
+        log_lines = dict(self.env["cloud.job.log.chunk"]._read_group(
+            [("job_id", "in", self.ids)], ["job_id"], ["__count"],
+        ))
         result = []
         for job in self:
             start = job.create_date
@@ -7188,7 +7247,7 @@ class CloudJob(models.Model):
                     "create_date": job.create_date,
                     "write_date": job.write_date,
                     "duration_s": max(0, duration_s),
-                    "log_lines": len(job.log_chunk_ids),
+                    "log_lines": log_lines.get(job, 0),
                     "last_system_message": job._get_last_system_message(),
                     "user_id": job.create_uid.id,
                     "user_name": job.create_uid.name or "",

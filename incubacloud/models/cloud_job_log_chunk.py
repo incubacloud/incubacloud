@@ -39,6 +39,20 @@ class CloudJobLogChunk(models.Model):
         required=True,
     )
 
+    def init(self):
+        """Create the index the last line of the executor's own is read by.
+
+        A partial one, of the ``system`` lines only:
+        ``cloud.job._get_last_system_message`` reads the last of them for
+        every job a list shows, and a log up to its cap is some 400,000 lines
+        (12-dec-2026). In SQL rather than as a declared index, which Odoo
+        18 does not have.
+        """
+        self.env.cr.execute("""
+            CREATE INDEX IF NOT EXISTS cloud_job_log_chunk_system_idx
+                ON cloud_job_log_chunk (job_id, id) WHERE source = 'system'
+        """)
+
     def _format(self):
         return [{
             "id": chunk.id,
