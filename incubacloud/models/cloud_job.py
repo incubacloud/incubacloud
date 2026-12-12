@@ -170,6 +170,11 @@ _CHAIN_REF_RE = re.compile(r"^__chain_job_(\d+)__$")
 #: links to the job log for the rest (8-dec-2026, it was 100).
 _FAILURE_EXCERPT_LENGTH = 200
 
+#: The alert of a job running past the range of its type
+#: (``cloud.job.type.slow_after_s``): one per job, raised while it still
+#: runs and closed when it ends (``_watch_slower_than_expected``).
+SLOWER_THAN_EXPECTED_ALERT_CODE = "job_slower_than_expected"
+
 
 def _scope_label(scope):
     """Name a queue for a log line: ``instance N`` or ``host N``."""
