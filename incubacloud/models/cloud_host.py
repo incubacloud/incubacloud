@@ -9,7 +9,7 @@ import re
 import secrets
 import shlex
 import shutil
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 
 import asyncssh
 import yaml
@@ -2994,9 +2994,28 @@ class CloudHost(models.Model):
         trusted = self.sudo().known_hosts_key
         connected = False
         try:
-            async with asyncssh.connect(**connect_kw) as conn:
+            async with AsyncExitStack() as renewed, \
+                    asyncssh.connect(**connect_kw) as conn:
                 connected = True
-                yield SSHTransport(conn)
+
+                async def reopen():
+                    """Open this host's connection again, as the first one.
+
+                    The same arguments, so the same trusted key: a refusal
+                    of it is this host's, and revokes it as the first
+                    connection's does. Closed with the transport.
+
+                    :return: the new ``asyncssh.SSHClientConnection``
+                    :raise HostKeyChanged: when the server presents another key
+                    """
+                    try:
+                        return await renewed.enter_async_context(
+                            asyncssh.connect(**connect_kw),
+                        )
+                    except asyncssh.HostKeyNotVerifiable as exc:
+                        raise self._revoke_refused_host_key(trusted) from exc
+
+                yield SSHTransport(conn, reopen=reopen)
         except asyncssh.HostKeyNotVerifiable as exc:
             # Raised inside the session it is another connection's — a
             # job reaching a second host from this one's — not this host's.

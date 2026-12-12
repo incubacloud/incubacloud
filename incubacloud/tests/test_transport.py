@@ -393,6 +393,57 @@ class TestSSHTransportRun(BaseCase):
         process.wait.assert_awaited_once_with(check=False)
 
 
+class TestSSHTransportRenew(BaseCase):
+    """``renew``: a connection that closed is opened again, and what the
+    transport runs next goes through the new one."""
+
+    def _transport(self, closed, reopen=True):
+        """Return a transport over a connection that is *closed* or not.
+
+        :param bool closed: whether its connection closed
+        :param bool reopen: whether it was given a way to open it again
+        :return: ``(transport, the new connection, the opener)``
+        """
+        from odoo.addons.incubacloud.models.transport import SSHTransport
+
+        conn, _process = _conn_answering("old", 0)
+        conn.is_closed.return_value = closed
+        fresh, _process = _conn_answering("new", 0)
+        opener = AsyncMock(return_value=fresh)
+        transport = SSHTransport(conn, reopen=opener if reopen else None)
+        return transport, fresh, opener
+
+    def test_a_closed_connection_is_opened_again(self):
+        transport, fresh, opener = self._transport(closed=True)
+        self.assertTrue(_run(transport.renew()))
+        opener.assert_awaited_once_with()
+        self.assertEqual(_run(transport.run("true")).stdout, "new")
+        fresh.create_process.assert_awaited_once_with("true")
+
+    def test_an_open_connection_is_kept(self):
+        transport, _fresh, opener = self._transport(closed=False)
+        self.assertFalse(_run(transport.renew()))
+        opener.assert_not_awaited()
+        self.assertEqual(_run(transport.run("true")).stdout, "old")
+
+    def test_without_a_way_to_reopen_nothing_changes(self):
+        transport, _fresh, _opener = self._transport(closed=True, reopen=False)
+        self.assertFalse(_run(transport.renew()))
+        self.assertEqual(_run(transport.run("true")).stdout, "old")
+
+    def test_the_base_transport_renews_nothing(self):
+        """Not abstract: another backend still works, its connection as
+        it is."""
+        from odoo.addons.incubacloud.models.transport import (
+            BaseTransport,
+            SSHTransport,
+        )
+
+        self.assertNotIn("renew", BaseTransport.__abstractmethods__)
+        other = MagicMock(spec=SSHTransport)
+        self.assertFalse(_run(BaseTransport.renew(other)))
+
+
 class TestSSHTransportRunWithStdin(BaseCase):
     """A command fed its input whole (the scripts' tar, 16-nov-2026)."""
 

@@ -143,6 +143,18 @@ class BaseTransport(ABC):
         """
         raise NotImplementedError
 
+    async def renew(self) -> bool:
+        """Open the connection again if it closed; say whether it did.
+
+        What the transport runs afterwards goes through the new one. Not
+        abstract: a transport that cannot do it keeps its connection as
+        it is.
+
+        :return: whether a new connection took the closed one's place
+        :rtype: bool
+        """
+        return False
+
     @abstractmethod
     async def upload_text_files(self, files: dict, mode=None) -> None:
         """Write text files to the remote target.
@@ -245,8 +257,24 @@ class SSHTransport(BaseTransport):
     is managed by ``cloud.host.get_transport()``, not here.
     """
 
-    def __init__(self, conn):
+    def __init__(self, conn, reopen=None):
+        """Wrap *conn*.
+
+        :param conn: the open ``asyncssh.SSHClientConnection``
+        :param reopen: an async callable that opens a new connection to
+            the same server, with the same checks, and closes it with the
+            transport (``cloud.host.get_transport``); None when it cannot
+            be renewed
+        """
         self._conn = conn
+        self._reopen = reopen
+
+    async def renew(self) -> bool:
+        """Open the connection again if it closed (``BaseTransport``)."""
+        if self._reopen is None or not self._conn.is_closed():
+            return False
+        self._conn = await self._reopen()
+        return True
 
     async def execute(
         self, command: str, on_stdout, on_stderr,

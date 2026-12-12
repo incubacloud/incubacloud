@@ -473,6 +473,19 @@ class TestIsTransientConnectionError(BaseCase):
             asyncssh.OPEN_CONNECT_FAILED, "SSH connection closed",
         )))
 
+    def test_asyncssh_still_says_its_connection_closed_so(self):
+        """The reason matched above is asyncssh's own words (2.24.0,
+        pinned in requirements.txt), raised here by asyncssh's code for
+        a channel asked of a connection that closed: a release that
+        words it otherwise fails this test, not a relay in production."""
+        import asyncssh
+        conn = object.__new__(asyncssh.SSHClientConnection)
+        conn._transport = None
+        with self.assertRaises(asyncssh.ChannelOpenError) as caught:
+            conn.add_channel(None)
+        self.assertEqual(caught.exception.code, asyncssh.OPEN_CONNECT_FAILED)
+        self.assertTrue(self.f(caught.exception))
+
     def test_a_channel_the_server_refused_is_not_transient(self):
         """OpenSSH refuses a session past its ``MaxSessions`` with the
         same code as a connection that closed, its reason «open failed»:

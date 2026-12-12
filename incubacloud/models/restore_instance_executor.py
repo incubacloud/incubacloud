@@ -931,9 +931,10 @@ class RestoreInstanceExecutor(
         stopped, up to ``RELAY_RESUMES`` times, each after a wait longer
         than the last (``RELAY_RESUME_WAIT_S``) and once the job's own
         connection here still answers (``_relay_target_answers``), both
-        connections opened again. The SHA-256 of what arrived, and its
-        size, must be those read on the source's server before it was
-        sent; only then is it renamed to the archive. Otherwise the part
+        connections opened again. The job's own connection, closed by
+        then, is opened again (``transport.renew``). The SHA-256 of what
+        arrived, and its size, must be those read on the source's server
+        before it was sent; only then is it renamed to the archive. Otherwise the part
         is removed and the restore fails. The source's copy is not
         touched here: it goes in ``on_success`` alone, so a restore that
         fails can be run again. No message names a path of the handoff.
@@ -988,6 +989,14 @@ class RestoreInstanceExecutor(
                 )
             await asyncio.sleep(wait)
             await self._relay_target_answers(transport, name)
+        # Idle while the archive was sent, the job's own connection may
+        # have closed: what arrived is checked and renamed through a new
+        # one, not sent again by a job that fails here.
+        if await transport.renew():
+            self._sys(
+                f"The connection to {self.job.host_id.name} closed while the"
+                " backup was sent: opened again."
+            )
         quoted_part = shlex.quote(part)
         arrived = await transport.run(f"stat -c %s -- {quoted_part}")
         arrived_size = (

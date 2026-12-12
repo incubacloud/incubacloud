@@ -1200,6 +1200,72 @@ class TestRefusedKeyRevokesTrust(KnownHostsCase):
         self.assertFalse(self._alerts(host))
         self.assertIn("Host key is not trusted", str(exc))
 
+    def _renewed(self, host, refuse_again=False):
+        """Open ``get_transport``, have its connection close, and renew it.
+
+        :param host: the ``cloud.host`` to connect to
+        :param bool refuse_again: whether the second connection's key
+            exchange refuses the stored key
+        :return: ``(connect mock, the two connections' doubles, whether
+            it renewed, the connection the transport holds, what it
+            raised)``
+        """
+        wrappers = []
+        for closed in (True, False):
+            conn = MagicMock(spec=asyncssh.SSHClientConnection)
+            conn.is_closed.return_value = closed
+            wrapper = MagicMock(spec=_ACMWrapper)
+            wrapper.__aenter__.return_value = conn
+            wrapper.__aexit__.return_value = False
+            wrappers.append(wrapper)
+        if refuse_again:
+            wrappers[1].__aenter__.side_effect = asyncssh.HostKeyNotVerifiable(
+                "Host key is not trusted for host 10.0.0.7",
+            )
+        seen = {}
+
+        async def _open():
+            """Renew the transport's connection once, inside its block."""
+            async with host.get_transport() as transport:
+                seen["renewed"] = await transport.renew()
+                seen["conn"] = transport._conn
+
+        caught = None
+        with patch.object(asyncssh, "connect", side_effect=wrappers) as connect:
+            try:
+                asyncio.run(_open())
+            except asyncssh.HostKeyNotVerifiable as exc:
+                caught = exc
+        host.invalidate_recordset()
+        return connect, wrappers, seen, caught
+
+    def test_a_renewed_connection_checks_the_same_key(self):
+        """Opened with what the first was opened with, its trusted key
+        among it, and closed with the transport."""
+        host = self._host()
+        connect, wrappers, seen, caught = self._renewed(host)
+        self.assertIsNone(caught)
+        self.assertTrue(seen["renewed"])
+        self.assertIs(seen["conn"], wrappers[1].__aenter__.return_value)
+        self.assertEqual(connect.call_count, 2)
+        self.assertEqual(connect.call_args_list[0], connect.call_args_list[1])
+        for wrapper in wrappers:
+            wrapper.__aexit__.assert_awaited_once()
+
+    def test_a_renewed_connection_refused_revokes_the_key(self):
+        """The renewal is a connection to this host: a refusal of its key
+        is this host's, as the first connection's is."""
+        host = self._host()
+        trusted = host.known_hosts_fingerprint
+        _connect, _wrappers, _seen, caught = self._renewed(
+            host, refuse_again=True,
+        )
+        self.assertIsNotNone(caught)
+        self.assertIn("Trust SSH Key", str(caught))
+        self.assertFalse(host.known_hosts_key)
+        self.assertEqual(host.revoked_key_fingerprint, trusted)
+        self.assertEqual(len(self._alerts(host)), 1)
+
     def test_trusting_again_reports_the_new_machine(self):
         """The way out: Trust SSH Key closes the revocation and, the key
         being another one, raises the critical change a person confirms."""
