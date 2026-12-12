@@ -156,6 +156,10 @@ class PurgeArchivedBackupsExecutor(AbstractSSHExecutor):
     # Its instance is archived by definition: the queue must not cancel
     # it for that (``AbstractExecutor._runs_on_archived_instance``).
     _runs_on_archived_instance = True
+    # It runs on the host it was given (``cloud.instance.delete_archived``),
+    # which may not be the instance's: that one may be gone, and the
+    # container needs nothing of the instance's on the host.
+    _pinned_to_host = True
 
     def _inst(self):
         # ``active_test=False``: the whole point is that this instance is

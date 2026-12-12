@@ -1936,6 +1936,9 @@ class CrudMixin:
                 'copy_state': i.archive_copy_state or '',
                 'copy_bytes': i.archive_copy_bytes or 0.0,
                 'copy_checked_at': i.archive_copy_checked_at,
+                # Its delete, a manager's, asks for a server to delete the
+                # copy on: its own is gone, or it has none left.
+                'needs_host': is_manager and i._archived_purge_needs_host(),
             } for i in archived],
         }
 
@@ -1967,7 +1970,8 @@ class CrudMixin:
 
     @http.route(['/cloud/delete_archived_instance'], type='json',
                 auth='user')
-    def cloud_delete_archived_instance(self, instance_id, confirm_name=None):
+    def cloud_delete_archived_instance(self, instance_id, confirm_name=None,
+                                       host_id=None):
         """Delete an archived instance and the copy it still owns.
 
         Manager-gated, and it asks for the name in writing. There is no
@@ -1975,7 +1979,9 @@ class CrudMixin:
         and unlike a live instance there is not even a running system to
         notice the mistake afterwards. The typing is checked here and
         not only in the browser, so a direct RPC call faces the same
-        friction the dialog does.
+        friction the dialog does. ``host_id`` is the server the dialog
+        asks for when the instance has none that can delete its copy
+        (``cloud.instance.delete_archived``).
         """
         self._sec()._check_cloud_group('group_cloud_manager')
         inst = request.env['cloud.instance'].with_context(
@@ -1988,7 +1994,7 @@ class CrudMixin:
                 'Type the instance name exactly to confirm.'
             )}
         try:
-            job_ids = inst.delete_archived()
+            job_ids = inst.delete_archived(host_id=host_id)
         except UserError as exc:
             return {'ok': False, 'error': str(exc)}
         return {'ok': True, 'job_ids': job_ids}

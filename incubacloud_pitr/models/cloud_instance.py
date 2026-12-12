@@ -570,7 +570,7 @@ class CloudInstance(models.Model):
                 paths.append(prefix)
         return paths
 
-    def delete_archived(self, payload=None):
+    def delete_archived(self, payload=None, host_id=None):
         """Say so when the recovery archive cannot go with the copy.
 
         An instance archived before the prefix was frozen, whose chain
@@ -582,6 +582,7 @@ class CloudInstance(models.Model):
         the record.
 
         :param payload: as for core's ``delete_archived``
+        :param host_id: as for core's ``delete_archived``
         :return: as for core's ``delete_archived``
         """
         self.ensure_one()
@@ -604,7 +605,7 @@ class CloudInstance(models.Model):
                 "resolve this alert."
             )
             backend = self.effective_backup_backend
-        result = super().delete_archived(payload=payload)
+        result = super().delete_archived(payload=payload, host_id=host_id)
         if unknown:
             self._pitr_alert_prefix_left(message, key, backend)
         return result

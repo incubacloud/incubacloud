@@ -128,6 +128,99 @@ class TestDeleteArchivedGuards(_ArchivedPurgeBase):
         self.assertTrue(inst.exists())
 
 
+class TestDeleteArchivedOnAPickedHost(_ArchivedPurgeBase):
+    """The purge runs on any live host: the one it was archived from, or
+    one picked when that one cannot run it.
+
+    Review of fix-borrados, 13-dec-2026: an instance its gone server left
+    archived kept that server as its host, and its delete queued the
+    purge there, where nothing answers.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.other = self.env["cloud.host"].create({
+            "name": "pa-other", "ip_address": "10.0.12.2", "port": 22,
+            "user": "root", "login_type": "ssh_key",
+            "wildcard_domain": "pa-other.example.com",
+            "status": "compatible", "traefik_deployed": True,
+        })
+
+    def _purges(self):
+        """The purge jobs of the instance, whatever their host."""
+        return self.env["cloud.job"].search([
+            ("instance_id", "=", self.instance.id),
+            ("job_type_id.code", "=", "purge_archived_backups"),
+        ])
+
+    def _gone(self, host):
+        """Patch ``_server_gone`` so that only *host*'s server is gone.
+
+        :return: the patcher, started; stopped at cleanup
+        """
+        gone = patch.object(
+            type(host), "_server_gone", autospec=True,
+            side_effect=lambda rec: rec.id == host.id,
+        )
+        gone.start()
+        self.addCleanup(gone.stop)
+
+    def test_one_its_gone_server_left_queues_nothing_there(self):
+        self._gone(self.host)
+        self.assertTrue(self.instance._remove_with_gone_server())
+        self.assertFalse(self.instance.active)
+        self.assertFalse(self.instance.host_id)
+        self.assertTrue(self.instance.custom_backup_dst)
+        self.assertTrue(self.instance._archived_purge_needs_host())
+        with self.assertRaises(UserError) as caught:
+            self.instance.delete_archived()
+        self.assertIn("Pick a server", str(caught.exception))
+        self.assertFalse(self._purges())
+        self.assertTrue(self.instance.exists())
+
+    def test_with_a_live_host_picked_the_purge_runs_there(self):
+        self._gone(self.host)
+        self.instance._remove_with_gone_server()
+        job = self.env["cloud.job"].browse(
+            self.instance.delete_archived(host_id=self.other.id)[0],
+        )
+        self.assertEqual(job.host_id, self.other)
+        self.assertEqual(job.job_type_id.code, "purge_archived_backups")
+        # Started where it was queued, not sent after the instance's host.
+        self.assertTrue(self.env["cloud.job"]._pinned_to_host(job))
+
+    def test_an_archived_one_whose_host_is_gone_since_asks_for_another(self):
+        inst = self._archive()
+        self._gone(self.host)
+        self.assertTrue(inst._archived_purge_needs_host())
+        with self.assertRaises(UserError):
+            inst.delete_archived()
+        self.assertFalse(self._purges())
+        job = self.env["cloud.job"].browse(
+            inst.delete_archived(host_id=self.other.id)[0],
+        )
+        self.assertEqual(job.host_id, self.other)
+
+    def test_its_own_live_host_needs_no_pick(self):
+        inst = self._archive()
+        self.assertFalse(inst._archived_purge_needs_host())
+        job = self.env["cloud.job"].browse(inst.delete_archived()[0])
+        self.assertEqual(job.host_id, self.host)
+
+    def test_a_picked_host_that_cannot_run_it_is_refused(self):
+        inst = self._archive()
+        self._gone(self.other)
+        with self.assertRaises(UserError):
+            inst.delete_archived(host_id=self.other.id)
+        self.other.sudo().write({"active": False})
+        with self.assertRaises(UserError):
+            inst.delete_archived(host_id=self.other.id)
+        with self.assertRaises(UserError):
+            inst.delete_archived(host_id=999999)
+        self.assertFalse(self._purges())
+        self.assertFalse(inst.purge_cutoff_at)
+
+
 class TestPurgeCutoff(_ArchivedPurgeBase):
     """The purge is bounded to the chain that existed when it was decided.
 
