@@ -11,8 +11,9 @@ run (7-oct-2026: asyncssh 2.22.0 tested, 2.24.0 audited). Every install
 line counts, conditional or not: the runner reaches them all on some push.
 Exit 1 naming each disagreement, 0 without any.
 
-Kept in the doodba repository (``qa/``), with its tests; core and saas carry
-copies of it in ``.github/scripts/``, which those tests hold equal to it.
+Kept in the doodba repository (``qa/``), with its tests; the modules'
+repositories carry copies of it in ``.github/scripts/``, which those tests
+hold equal to it.
 """
 
 # pylint: disable=print-used  # a command line: its output is its answer
