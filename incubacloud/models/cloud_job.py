@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import json
 import logging
+import math
 import re
 import time
 import urllib.request
@@ -436,6 +437,18 @@ class CloudJob(models.Model):
             " yet: queue_job writes no date when it finds a worker dead,"
             " and the alert of a stop nobody closes counts from here"
             " (_alert_unclosed_stops). Cleared when the job starts again."
+        ),
+    )
+    started_at = fields.Datetime(
+        string="Started At",
+        copy=False,
+        readonly=True,
+        help=(
+            "When the job started for the first time, written as its first"
+            " attempt starts and kept through the next ones: a job parked"
+            " between two attempts is still running, and its range"
+            " (_watch_slower_than_expected) counts from here. Empty on jobs"
+            " that never started and on jobs from before it existed."
         ),
     )
     date_done = fields.Datetime(
@@ -3582,7 +3595,9 @@ class CloudJob(models.Model):
         """Called once *self* reached a terminal state, before the queue moves.
 
         Core refreshes the state of the instance a job that changes it
-        has just acted on (``_refresh_instance_state``). A layer overrides
+        has just acted on (``_refresh_instance_state``) and closes the
+        job's own slower-than-expected alert
+        (``_close_slower_than_expected_alert``). A layer overrides
         it to react to how a job ended (say, undoing what it set up for
         a deploy that failed or was cancelled before it started); call
         super(). Runs in the
@@ -3604,6 +3619,7 @@ class CloudJob(models.Model):
         :param str new_state: ``done``, ``failed`` or ``cancelled``
         """
         self._refresh_instance_state(new_state)
+        self._close_slower_than_expected_alert()
 
     @api.model
     def _get_state_refresh_job_types(self):
@@ -4064,8 +4080,20 @@ class CloudJob(models.Model):
 
         The point is to surface jobs about to hit the limit **with real
         data**, so it is tuned from evidence instead of guessed.
+
+        First, each job against the range of its type
+        (``_watch_slower_than_expected``), in a savepoint: what fails there
+        leaves the ceiling its pass.
         """
         now = fields.Datetime.now()
+        try:
+            with self.env.cr.savepoint():
+                self._watch_slower_than_expected(now)
+        except Exception:
+            # The ceiling below is the older guard; it runs all the same.
+            _logger.exception(
+                "cloud.job: the watch of jobs slower than expected failed",
+            )
         limit = self._server_limit_time_real()
         ceiling = (
             limit * self._LONG_RUNNING_SHARE if limit > 0
@@ -4143,6 +4171,147 @@ class CloudJob(models.Model):
                     host=alert.host_id or None,
                     instance=alert.instance_id or None,
                 )
+
+    @api.model
+    def _watch_slower_than_expected(self, now):
+        """Warn of each running job past the range of its type; close the rest.
+
+        A job running (``started``, parked between two attempts included,
+        or put back in the queue for its next attempt once it started) for
+        longer than ``_slow_after_s`` since its first start raises
+        ``job_slower_than_expected``: one alert per job (its ``dedup_key``
+        names it), refreshed at each pass with how long it has run. It
+        never stops nor fails the job. Its audience is the provider's: on
+        a tenant's panel the alert goes to IncubaCloud, who runs it, as
+        the other provider alerts do (``_route_provider_alert``); on any
+        other panel its operator is told.
+
+        The alert of a job that no longer runs, or no longer runs past its
+        range (a range widened meanwhile), is closed here; the end of the
+        job closes it first (``_close_slower_than_expected_alert``). The
+        end of another job of its type never does.
+
+        :param now: the time to judge by
+        :return: the ids of the jobs found slower than expected
+        :rtype: set
+        """
+        self.env.flush_all()
+        alerts = self.env["cloud.alert"].sudo()
+        slow = set()
+        for job in self.sudo().search([
+            "|", ("state", "=", "started"),
+            "&", ("state", "in", ("pending", "enqueued")),
+            ("started_at", "!=", False),
+        ]):
+            since = (
+                job.started_at
+                or (job.queue_job_id.date_started if job.queue_job_id else None)
+                or job.create_date
+            )
+            floor = job.job_type_id.slow_after_s
+            if not since or not floor:
+                continue
+            elapsed = (now - since).total_seconds()
+            # The type's own seconds are the least any range is: the
+            # history is read only for a job already past them.
+            if elapsed < floor:
+                continue
+            after = job._slow_after_s()
+            if elapsed < after:
+                continue
+            slow.add(job.id)
+            alerts.raise_alert(
+                SLOWER_THAN_EXPECTED_ALERT_CODE,
+                _(
+                    "Job %(name)s (#%(id)d) has been running for %(minutes)d"
+                    " minutes; a job of its type usually ends within"
+                    " %(expected)d minutes.",
+                    name=job.display_name or job.job_type_id.code,
+                    id=job.id,
+                    minutes=int(elapsed // 60),
+                    expected=math.ceil(after / 60),
+                ),
+                level="warning",
+                host=job.host_id or None,
+                instance=job.instance_id or None,
+                job=job,
+                key=f"job:{job.id}",
+                audience="provider",
+                payload={"elapsed_s": int(elapsed), "expected_s": int(after)},
+            )
+        for alert in alerts.search([
+            ("code", "=", SLOWER_THAN_EXPECTED_ALERT_CODE),
+            ("state", "=", "active"),
+        ]):
+            if alert.job_id.id not in slow:
+                alerts.resolve_alert(
+                    SLOWER_THAN_EXPECTED_ALERT_CODE,
+                    host=alert.host_id or None,
+                    instance=alert.instance_id or None,
+                    key=alert.dedup_key,
+                )
+        return slow
+
+    def _slow_after_s(self):
+        """Return the seconds past which this job is slower than expected.
+
+        Its type's ``slow_after_s``; for a type ``slow_by_history``, twice
+        the median of the last ten of its type that ended done on its
+        instance (on its host, for a job about the host), when that is
+        more. Each of those is measured from its first start
+        (``started_at``; the creation of its queue job before that field
+        existed) to its end.
+
+        :return: seconds; 0 when its type has no range
+        :rtype: float
+        """
+        self.ensure_one()
+        job_type = self.job_type_id
+        floor = job_type.slow_after_s or 0
+        if not floor or not job_type.slow_by_history:
+            return floor
+        if self.instance_id:
+            where, target = "c.instance_id = %s", self.instance_id.id
+        else:
+            where, target = (
+                "c.host_id = %s AND c.instance_id IS NULL", self.host_id.id,
+            )
+        self.env.cr.execute(
+            "SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY s.d) FROM ("
+            "  SELECT EXTRACT(EPOCH FROM"
+            "         c.date_done - COALESCE(c.started_at, q.date_created)) AS d"
+            "    FROM cloud_job c"
+            "    LEFT JOIN queue_job q ON q.id = c.queue_job_id"
+            "   WHERE c.job_type_id = %s AND c.state = 'done'"
+            f"    AND {where}"
+            "     AND c.date_done IS NOT NULL"
+            "     AND COALESCE(c.started_at, q.date_created) IS NOT NULL"
+            "   ORDER BY c.date_done DESC LIMIT 10"
+            ") s",
+            (job_type.id, target),
+        )
+        median = self.env.cr.fetchone()[0]
+        return max(floor, 2 * median) if median else floor
+
+    def _close_slower_than_expected_alert(self):
+        """Close the slower-than-expected alert of these jobs, which ended.
+
+        The alert is the job's own: its end closes it, whatever another
+        job of its type does. Announced as resolved, as an alert the
+        platform closes is (``resolve_alert``).
+        """
+        Alert = self.env["cloud.alert"].sudo()
+        for alert in Alert.search([
+            ("code", "=", SLOWER_THAN_EXPECTED_ALERT_CODE),
+            ("state", "=", "active"),
+            ("job_id", "in", self.ids),
+        ]):
+            Alert.resolve_alert(
+                SLOWER_THAN_EXPECTED_ALERT_CODE,
+                host=alert.host_id or None,
+                instance=alert.instance_id or None,
+                key=alert.dedup_key,
+            )
 
     #: How long a job's two rows must have stood still before the
     #: reconciliation reads them as final. Only for what may still be in

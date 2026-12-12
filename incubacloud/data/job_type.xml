@@ -8,6 +8,13 @@
              ``failure_holds_queue`` holds the target's queue after a
              failure until it is retried or its alert dismissed. -->
 
+        <!-- Ranges (see cloud.job.type, 12-dec-2026): ``slow_after_s``
+             comes from what production's jobs of the type took, dispatch
+             to done over the last 60 days; a type with fewer than five
+             runs keeps the default, 15 minutes. ``slow_by_history`` is
+             for what lasts as long as its instance is big: a backup, a
+             restore, a move's cutover. -->
+
         <record id="host_probe" model="cloud.job.type">
             <field name="name">Host Probe</field>
             <field name="code">host_probe</field>
@@ -20,6 +27,7 @@
         <record id="host_metrics" model="cloud.job.type">
             <field name="name">Host Metrics</field>
             <field name="code">host_metrics</field>
+            <field name="slow_after_s">300</field>
             <field name="apply_to">host</field>
             <field name="description">Collects CPU cores, total RAM and disk health from the host.</field>
             <field name="priority_tier">low</field>
@@ -67,6 +75,7 @@
         <record id="sync_direct_path" model="cloud.job.type">
             <field name="name">Sync Direct Path</field>
             <field name="code">sync_direct_path</field>
+            <field name="slow_after_s">360</field>
             <field name="apply_to">host</field>
             <field name="description">Applies the list of platform addresses admitted on the host's direct port, in nftables and in Traefik, reads it back, and probes the direct names the host publishes. Never restarts the proxy.</field>
             <!-- Shown on the page of a host that publishes a direct port
@@ -110,6 +119,7 @@
         <record id="stop_instance" model="cloud.job.type">
             <field name="name">Stop Instance</field>
             <field name="code">stop_instance</field>
+            <field name="slow_after_s">360</field>
             <field name="apply_to">instance</field>
             <field name="description">Stops a running doodba instance (docker compose stop).</field>
             <field name="queue_collapse">True</field>
@@ -169,6 +179,7 @@
         <record id="purge_archived_backups" model="cloud.job.type">
             <field name="name">Delete Archived Copy</field>
             <field name="code">purge_archived_backups</field>
+            <field name="slow_by_history" eval="True"/>
             <field name="apply_to">instance</field>
             <field name="description">Empties an archived instance's backup prefix from a throwaway container, then removes the record. Nothing is redeployed.</field>
             <field name="active" eval="True"/>
@@ -177,6 +188,7 @@
         <record id="restore_instance" model="cloud.job.type">
             <field name="name">Restore Database</field>
             <field name="code">restore_instance</field>
+            <field name="slow_by_history" eval="True"/>
             <field name="apply_to">instance</field>
             <field name="description">Restores a doodba instance database from a .zip backup file.</field>
             <field name="queue_exclusive">True</field>
@@ -221,6 +233,7 @@
         <record id="move_cutover" model="cloud.job.type">
             <field name="name">Move Cutover</field>
             <field name="code">move_cutover</field>
+            <field name="slow_by_history" eval="True"/>
             <field name="apply_to">instance</field>
             <field name="description">Verifies the destination instance is healthy and cuts the instance over to the new host (flips host_id, re-points DNS).</field>
             <field name="failure_holds_queue">True</field>
@@ -278,6 +291,7 @@
         <record id="export_instance" model="cloud.job.type">
             <field name="name">Export for Development</field>
             <field name="code">export_instance</field>
+            <field name="slow_by_history" eval="True"/>
             <field name="apply_to">instance</field>
             <field name="description">Packages the instance's Doodba project as a development copy — configuration, repositories and dependencies, without env files, keys, tokens or logs — and makes it available for download.</field>
             <field name="queue_collapse">True</field>
@@ -295,6 +309,7 @@
         <record id="install_observability" model="cloud.job.type">
             <field name="name">Install Observability</field>
             <field name="code">install_observability</field>
+            <field name="slow_after_s">360</field>
             <field name="apply_to">host</field>
             <field name="description">Installs the metrics agents (node_exporter, cAdvisor, vmagent, and Fluent Bit where the host sends its security logs) on the host and labels every container with its instance/project so the panel can attribute metrics. Push-only: no inbound port is opened.</field>
             <field name="priority_tier">low</field>
@@ -317,6 +332,7 @@
         <record id="deploy_metrics_central" model="cloud.job.type">
             <field name="name">Deploy Metrics Central</field>
             <field name="code">deploy_metrics_central</field>
+            <field name="slow_after_s">360</field>
             <field name="apply_to">host</field>
             <field name="description">Deploys the central metrics stack on the target host: VictoriaMetrics, vmauth and Loki, the store of the hosts' security logs. Run it again against another host to move it.</field>
             <field name="active" eval="True"/>
@@ -325,6 +341,7 @@
         <record id="sync_metrics_accounts" model="cloud.job.type">
             <field name="name">Sync Metrics Accounts</field>
             <field name="code">sync_metrics_accounts</field>
+            <field name="slow_after_s">360</field>
             <field name="apply_to">host</field>
             <!-- Deliberately NOT in cloud.job._hidden_job_types: hidden
                  types are exempt from the active-job guard, and this one
@@ -348,6 +365,7 @@
         <record id="host_reboot_check" model="cloud.job.type">
             <field name="name">Check for a Pending Restart</field>
             <field name="code">host_reboot_check</field>
+            <field name="slow_after_s">360</field>
             <field name="apply_to">host</field>
             <field name="description">Reads whether the server waits for a restart to install its updates, and queues the restart inside the server's window when nothing of the panel runs there.</field>
             <field name="priority_tier">low</field>
@@ -375,6 +393,7 @@
         <record id="docker_prune" model="cloud.job.type">
             <field name="name">Docker Prune</field>
             <field name="code">docker_prune</field>
+            <field name="slow_after_s">360</field>
             <field name="apply_to">host</field>
             <field name="description">Reclaims disk space by removing unused Docker containers, images, networks and build cache (docker system prune -af).</field>
             <field name="priority_tier">low</field>
@@ -392,6 +411,7 @@
         <record id="backup_list" model="cloud.job.type">
             <field name="name">List Backups</field>
             <field name="code">backup_list</field>
+            <field name="slow_after_s">360</field>
             <field name="apply_to">instance</field>
             <field name="description">Lists available backups via duplicity collection-status.</field>
             <field name="queue_collapse">True</field>
@@ -401,6 +421,7 @@
         <record id="backup_create" model="cloud.job.type">
             <field name="name">Create Backup</field>
             <field name="code">backup_create</field>
+            <field name="slow_by_history" eval="True"/>
             <field name="apply_to">instance</field>
             <field name="description">Creates a manual backup (duplicity for production, click-odoo-backupdb for others).</field>
             <field name="queue_collapse">True</field>
@@ -410,6 +431,7 @@
         <record id="backup_download" model="cloud.job.type">
             <field name="name">Download Backup</field>
             <field name="code">backup_download</field>
+            <field name="slow_by_history" eval="True"/>
             <field name="apply_to">instance</field>
             <field name="description">Downloads a specific backup from duplicity as a ZIP file.</field>
             <field name="active" eval="True"/>
@@ -418,6 +440,7 @@
         <record id="backup_download_neutralized" model="cloud.job.type">
             <field name="name">Download Neutralized Backup</field>
             <field name="code">backup_download_neutralized</field>
+            <field name="slow_by_history" eval="True"/>
             <field name="apply_to">instance</field>
             <field name="description">Downloads a neutralized copy of a backup (crons off, mail servers archived, credentials scrubbed, database.is_neutralized=true). Safe for testing/troubleshooting.</field>
             <field name="active" eval="True"/>
@@ -426,6 +449,7 @@
         <record id="backup_restore" model="cloud.job.type">
             <field name="name">Restore Backup</field>
             <field name="code">backup_restore</field>
+            <field name="slow_by_history" eval="True"/>
             <field name="apply_to">instance</field>
             <field name="description">Restores a production instance from a duplicity backup (destructive operation).</field>
             <field name="queue_exclusive">True</field>
@@ -436,6 +460,7 @@
         <record id="instance_health" model="cloud.job.type">
             <field name="name">Instance Health Check</field>
             <field name="code">instance_health</field>
+            <field name="slow_after_s">360</field>
             <field name="apply_to">instance</field>
             <field name="description">Checks container state, HTTP health, CPU/memory peaks and error log count for a deployed instance.</field>
             <field name="priority_tier">low</field>
@@ -481,6 +506,7 @@
         <record id="measure_storage" model="cloud.job.type">
             <field name="name">Measure Storage</field>
             <field name="code">measure_storage</field>
+            <field name="slow_after_s">360</field>
             <field name="apply_to">instance</field>
             <field name="description">Reads the size of an instance's database and filestore, its largest tables and its installed modules with the repository each comes from, for the Storage card. Changes nothing in the instance.</field>
             <field name="priority_tier">low</field>

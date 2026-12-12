@@ -51,11 +51,13 @@ class _SlowerCase(_QueueCase):
             "name": f"slower {code}",
         })
         job.flush_recordset()
+        since = fields.Datetime.now() - timedelta(minutes=minutes)
         self.env.cr.execute(
-            "UPDATE cloud_job SET state = %s, started_at = %s WHERE id = %s",
-            (state, fields.Datetime.now() - timedelta(minutes=minutes), job.id),
+            "UPDATE cloud_job SET state = %s, started_at = %s, create_date = %s"
+            " WHERE id = %s",
+            (state, since, since, job.id),
         )
-        self.Job.invalidate_model(["state", "started_at"])
+        self.Job.invalidate_model(["state", "started_at", "create_date"])
         return job
 
     def _ended(self, job, minutes_ago=0):
@@ -128,9 +130,36 @@ class TestTheRangeOfEachType(_SlowerCase):
             "model_name": "cloud.job",
             "func_string": "execute()",
         })
-        job.sudo().queue_job_uuid = qjob.uuid
+        self.env.cr.execute(
+            "UPDATE cloud_job SET queue_job_uuid = %s, queue_job_id = %s"
+            " WHERE id = %s", (qjob.uuid, qjob.id, job.id),
+        )
+        self.Job.invalidate_model(["queue_job_uuid", "queue_job_id"])
         self.Job._cron_watch_long_running()
         self.assertTrue(self._alerts(job))
+
+    def test_a_job_waiting_for_its_next_attempt_keeps_its_alert(self):
+        """Put back in the queue to try again later: it has not ended, and
+        its alert stays open, not closed and raised again at each try."""
+        job = self._started("instance_health", 10, inst=self.inst)
+        self.Job._cron_watch_long_running()
+        alert = self._alerts(job)
+        self.env.cr.execute(
+            "UPDATE cloud_job SET state = 'pending' WHERE id = %s", (job.id,),
+        )
+        self.Job.invalidate_model(["state"])
+        self.Job._cron_watch_long_running()
+        self.assertEqual(alert.state, "active")
+
+    def test_a_job_that_never_started_raises_nothing(self):
+        """Dispatched and waiting for a worker: not running yet."""
+        job = self._started("instance_health", 10, inst=self.inst, state="pending")
+        self.env.cr.execute(
+            "UPDATE cloud_job SET started_at = NULL WHERE id = %s", (job.id,),
+        )
+        self.Job.invalidate_model(["started_at"])
+        self.Job._cron_watch_long_running()
+        self.assertFalse(self._alerts(job))
 
     def test_each_slow_job_has_its_own_alert(self):
         """The host's prune and the instance's probe: two alerts."""
