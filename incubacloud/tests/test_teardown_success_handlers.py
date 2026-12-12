@@ -261,3 +261,106 @@ class TestMoveCleanupSource(_TeardownBase):
 
         self.assertTrue(self.instance.exists())
         self.assertEqual(self.instance.state, state_before)
+
+
+class TestDeleteInstanceOnAGoneServer(_TeardownBase):
+    """A delete on a server that no longer exists opens no connection.
+
+    QA, 12-dec-2026: the instances of a server released for non-payment
+    could not be deleted. The delete tried SSH at an address nothing
+    answers at, timed out and failed, every time.
+    """
+
+    def setUp(self):
+        super().setUp()
+        # The hooks run on durable cursors: in test mode they ride on
+        # this transaction and see the job it created.
+        self.registry_enter_test_mode()
+        for name in ('_server_gone', '_refresh_specs_from_metrics_now'):
+            patcher = patch.object(
+                type(self.source), name, autospec=True,
+                return_value=name == '_server_gone',
+            )
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        transport = patch.object(
+            type(self.source), 'get_transport', autospec=True,
+            side_effect=AssertionError('no connection may be opened'),
+        )
+        self.transport = transport.start()
+        self.addCleanup(transport.stop)
+
+    def _run(self, payload=None):
+        """Run a ``delete_instance`` of the instance, as a worker would.
+
+        :param dict payload: the job's payload
+        :return: the executor, with its log
+        """
+        job = self._job('delete_instance')
+        job.payload = payload or {}
+        # Read by the hooks from the database, as a worker reads it.
+        self.env.flush_all()
+        ex = DeleteInstanceExecutor(job, self.source)
+        asyncio.run(ex._async_entry())
+        # What the hooks wrote, through environments of their own.
+        self.env.invalidate_all()
+        return ex
+
+    def _log(self, ex):
+        """The executor's log, one string."""
+        return '\n'.join(line for line, _kind in ex._log_buffer)
+
+    def test_the_instance_goes_with_no_connection(self):
+        ex = self._run()
+        self.transport.assert_not_called()
+        self.assertTrue(self.instance.removal_finalized)
+        self.assertEqual(self.instance.state, 'draft')
+        log = self._log(ex)
+        self.assertIn('no longer exists', log)
+        self.assertIn("removed from the panel", log)
+        self.assertNotIn('removed from host', log)
+
+    def test_kept_in_panel_it_is_archived(self):
+        ex = self._run({'keep_in_panel': True})
+        self.transport.assert_not_called()
+        self.assertTrue(self.instance.exists())
+        self.assertFalse(self.instance.active)
+        self.assertFalse(self.instance.removal_finalized)
+        self.assertIn('No new copy', self._log(ex))
+
+    def test_backups_left_in_the_storage_keep_the_record_archived(self):
+        """Only the server could empty them: unlinked, nothing would
+        know where they are."""
+        with patch.object(
+            DeleteInstanceExecutor, '_purge_prefixes', autospec=True,
+            return_value=['s3://bucket/backups/td-inst'],
+        ):
+            ex = self._run()
+        self.assertTrue(self.instance.exists())
+        self.assertFalse(self.instance.active)
+        self.assertFalse(self.instance.removal_finalized)
+        self.assertIn('archived in the panel instead of deleted', self._log(ex))
+
+    def test_the_labels_of_a_gone_server_are_not_refreshed(self):
+        with patch.object(
+            type(self.source), 'refresh_observability_labels',
+        ) as refresh:
+            self._run()
+        refresh.assert_not_called()
+
+    def test_a_server_that_exists_is_connected_to(self):
+        type(self.source)._server_gone.return_value = False
+        job = self._job('delete_instance')
+        ex = DeleteInstanceExecutor(job, self.source)
+        with patch.object(
+            AbstractSSHExecutor, '_async_entry', autospec=True,
+        ) as entry:
+            asyncio.run(ex._async_entry())
+        entry.assert_called_once_with(ex)
+        self.assertFalse(ex._panel_only)
+
+    def test_a_move_cleanup_does_not_take_the_server_for_gone(self):
+        """Its instance lives on elsewhere: its record is not touched."""
+        job = self._job('move_cleanup_source')
+        ex = MoveCleanupSourceExecutor(job, self.source)
+        self.assertFalse(ex._server_gone())

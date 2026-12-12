@@ -4415,3 +4415,56 @@ class TestEveryRoleNamesTheBackupBackends(HttpCase):
         answer = self._backends("roles-manager")
         item = next(i for i in answer["result"]["items"] if i["name"] == "Roles S3")
         self.assertEqual(item["s3_bucket"], "roles-secret-bucket")
+
+
+class TestDeletingAHostBeingPrepared(_QueueCase):
+    """Deleting a server stops its preparation instead of waiting for it.
+
+    QA, 12-dec-2026: the teardown of a server still being set up waited
+    in the host's queue for the whole hardening and Full Setup of a
+    server about to be deleted.
+    """
+
+    def _preparation(self):
+        """The chain "Prepare server" queues: Hardening, then Full Setup.
+
+        :return: the two jobs, the hardening running
+        """
+        chain = self.Job.browse(self.Job.enqueue_chain([
+            {"host_id": self.host.id, "instance_id": False,
+             "job_type_code": code}
+            for code in ("host_hardening", "full_setup")
+        ]))
+        _run_after_commit(self.env)
+        hardening, setup = chain.sorted("id")
+        hardening.queue_job_id.write({"state": "started"})
+        self.assertEqual(hardening.state, "started")
+        return hardening, setup
+
+    def test_the_preparation_is_cancelled_and_the_teardown_waits_for_its_stop(self):
+        hardening, setup = self._preparation()
+        cancelled = self.host._cancel_preparation()
+        self.assertEqual(cancelled, hardening)
+        self.assertEqual(hardening.state, "cancelled")
+        teardown = self._enqueue("delete_host", inst=False)
+        _run_after_commit(self.env)
+        self.assertEqual(teardown.state, "queued", "the playbook still stops")
+        self.env.flush_all()
+        hardening.queue_job_id.write({
+            "state": "done", "result": CANCELLED_WHILE_RUNNING,
+        })
+        _run_after_commit(self.env)
+        self.assertEqual(setup.state, "cancelled")
+        self.assertEqual(teardown.state, "pending")
+
+    def test_a_preparation_waiting_in_the_queue_is_cancelled_at_once(self):
+        self._job("delete_project", inst=False)
+        setup = self._enqueue("full_setup", inst=False)
+        self.assertEqual(setup.state, "queued")
+        self.assertEqual(self.host._cancel_preparation(), setup)
+        self.assertEqual(setup.state, "cancelled")
+
+    def test_nothing_else_of_the_host_is_cancelled(self):
+        other = self._job("delete_project", inst=False)
+        self.assertFalse(self.host._cancel_preparation())
+        self.assertEqual(other.state, "started")

@@ -1211,6 +1211,10 @@ class CrudMixin:
         if host == Settings._live_central_host():
             # Before the teardown, which removes the host's proxy first.
             return {'ok': False, 'error': Settings._central_host_refusal(host)}
+        # A preparation still running or waiting is stopped first: the
+        # teardown waited behind the whole setup of a server about to go.
+        # It starts once the stopped one has ended (``_cancel_preparation``).
+        host._cancel_preparation()
         if not host.traefik_deployed and not host._teardown_reaches_server():
             # The panel never reached the server, or cannot log in to it
             # any more: there is nothing it could take off it. A server it

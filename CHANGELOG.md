@@ -202,36 +202,28 @@ server had it.
 
 ### Fixed
 
-- **A copy that could not be neutralized is no longer left to be served.**
-  A restore, refresh or clone into a staging loads production's copy with
-  `click-odoo-restoredb --neutralize`, which replaces the instance's
-  database first. When a module's `neutralize.sql` failed (one naming a
-  column only the update creates), the whole neutralization was undone and
-  the copy stayed under the instance's name with production's scheduled
-  actions, mail servers and payment providers on, and without the
-  neutralized mark: a «Start», or a rebuild, whose step that neutralizes
-  again reads that mark, served it. `restore.sh restore-db` now drops what
-  the load put in the database's place, the database and its filestore,
-  when the load or the neutralization fails or the step is stopped, and
-  the job fails with Odoo's or PostgreSQL's error: «Neutralization failed
-  (column … does not exist); the instance was left without a database.
-  Restore again.» A load that failed before replacing the database (its
-  oid, read before the load, is still the one there) leaves it as it was.
-  When the step never ended (its process killed, the server restarted),
-  the panel drops the copy itself (`restore.sh drop-copy`). A restore that
-  does not neutralize (a move, a plain restore) fails as before. An empty
-  database of the same name takes the copy's place, and takes no
-  connections: with none, the Odoo a «Start» brought up would create it
-  and install base with Odoo's default admin password on the staging's
-  address, and an Odoo before 13.0 would do the same with an empty one it
-  could connect to. No Odoo serves it until a restore succeeds; the next
-  restore drops it before its load, as Odoo's own drop skips a database
-  that takes no connections. A rebuild never starts Odoo on it: with
-  «Auto-update modules» on it stops earlier, at the boot test or the
-  update; with it off, at «Ensure incubacloud_connect»
-  (`restore.sh ensure-connect` exits 77, read from the server's
-  catalogue), whose `-i` would have had Odoo initialize it, and it says
-  to restore it again.
+- **An instance of a server that no longer exists can be deleted.** The
+  delete connected to the server to tear the instance down, and on a
+  server that is gone (a layer's managed server its provider released) it
+  timed out and failed, every time. `cloud.host._server_gone` (False in
+  core) now says the server is gone, and the delete opens no connection:
+  the instance is removed from the panel, and its log says why. One whose
+  delete empties backups only its server could reach (`_purge_prefixes`)
+  is archived instead, keeping them; an archive takes no copy, and the
+  last one taken stays. A move's cleanup still connects.
+- **Deleting a server stops its preparation.** The teardown waited in the
+  host's queue for the whole Hardening and Full Setup of a server about to
+  be deleted. `/cloud/delete_host` now cancels them first, with the
+  caller's rights, as their Cancel button does
+  (`cloud.host._cancel_preparation`), and the teardown starts once the
+  stopped one has ended.
+- **A stopped playbook ends before its job does.** A job cancelled while
+  its playbook ran ended at once, and the playbook went on for a few
+  seconds more: the host's queue could start the next job beside it, and
+  the playbook's private directory, with its key, was removed under it.
+  The run now waits until ansible-runner has killed the playbook's process
+  group, and its log says that a command already started on the server may
+  still finish there.
 
 ### Security
 
