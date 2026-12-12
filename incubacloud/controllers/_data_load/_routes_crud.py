@@ -2971,6 +2971,24 @@ class CrudMixin:
                 inst.effective_backup_backend.name
                 if inst.effective_backup_backend else ''
             ),
+            # The Backups tab's «Retention» line: the instance's own, the
+            # destination it falls back to without one of its own, what
+            # its effective destination keeps and who deletes there, and
+            # what a layer above imposes (a tenant's plan), read as the
+            # platform: a plan the viewer may not read.
+            'backup_retention': inst.backup_retention or '',
+            'inherited_backup_backend_id': (
+                inst._inherited_backup_backend().id or None
+            ),
+            'effective_backup_retention': (
+                inst.effective_backup_backend.backup_retention or ''
+            ),
+            'effective_retention_owner': (
+                inst.effective_backup_backend.retention_owner or ''
+            ),
+            'imposed_backup_retention': (
+                inst.sudo()._imposed_backup_retention() or ''
+            ),
             # Whether removing it archives a copy or purges a chain: the
             # teardown's own rule, so the remove dialog promises only
             # what the job does. As the platform: a yes or no read from
@@ -3059,6 +3077,10 @@ class CrudMixin:
                 # the SSH endpoint above. Non-managers still get id/name so
                 # the instance form can label the effective backend.
                 'backup_dst': (b.backup_dst or '') if is_manager else '',
+                # How long it keeps backups and who deletes them: the
+                # instance's Backups tab says it under the destination.
+                'backup_retention': b.backup_retention or '',
+                'retention_owner': b.retention_owner or '',
             } for b in backends],
         }
 
@@ -3075,6 +3097,8 @@ class CrudMixin:
         'smtp_relay_oauth_client_id', 'smtp_relay_oauth_client_secret',
         'odoo_conf', 'pip_dependencies', 'apt_dependencies',
         'backup_backend_id', 'auto_rebuild', 'auto_update', 'boot_test',
+        # The instance's own retention; empty, its destination's.
+        'backup_retention',
         'tag_ids',
         'autopurge_exempt',
         # The exception to the edge guard; never on create: an instance

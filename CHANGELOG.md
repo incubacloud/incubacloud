@@ -6,6 +6,63 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.251] — unreleased
+
+A long list of repositories gave no way to tell OCA's from the project's
+own, and the retention of the backups was folded under «Advanced» on the
+destination's page and shown nowhere on the instance's, so it could not
+be found (owner's review, 10-dec-2026).
+
+### Added
+
+- **Repositories by origin.** The Repositories tab of an instance and of
+  a project's settings has the pills «All · OCA · Odoo · Other», each
+  with the lines it holds: OCA is `github.com/OCA/…`, Odoo is
+  `github.com/odoo/…`, and every other line, the project's own included,
+  is Other. Read from the URL in the browser; nothing is stored. Each line
+  starts with its origin, the filter also matches the modules a line
+  names (to use or to leave out, subfolders included) and works within
+  the open pill, whose counts follow it. «All» is open by default and
+  «Add repository» opens it with the filter cleared, and a new line
+  without a URL counts in «All» only; «Freeze all», «Unfreeze all» and «Fit to
+  installed» still act on every line.
+- **An instance's own backup retention.** `cloud.instance.backup_retention`,
+  empty by default: the destination's applies, as before. It counts while
+  the backup service (Duplicity) deletes the old backups; with the bucket's
+  lifecycle rule or nobody deleting, the destination decides, and a
+  layer above may impose one (`_imposed_backup_retention`: a tenant's
+  plan). `_backup_retention` reads them in that order, so the override's
+  `remove-older-than`, the configuration snapshot (a change is pending
+  until the next rebuild) and the recovery window of `incubacloud_pitr`
+  (`_pitr_window_days` reads `_written_backup_retention`, the same
+  precedence as `_backup_retention` without its template's `3M`: with
+  nothing written the window stays at 7 days)
+  follow it; the window follows a new period from the next night, not
+  from the rebuild. Checked as the destination's
+  (`valid_backup_retention`, a period of a hundred years at most:
+  `3000Y` overflowed the window's dates, and `retention_days` counts a
+  longer one already stored as a hundred), and set from Developer up, as
+  the destination is. Saved by
+  `/cloud/save_instance` and by `update_instance` of the MCP; read by
+  `/cloud/get_instance` and `get_instance`. No data migration: the column
+  is created empty.
+- **The Backups tab says the retention.** Under «Backup destination», a
+  line «Retention: 3 months · from the destination · Change»; «Change»
+  chooses between the destination's and a period of its own, as a number
+  and a unit. With the bucket's rule, nobody deleting, a plan that sets
+  it, or below Developer, the line only informs. With continuous
+  recovery on, the editor adds that its recovery window follows the new
+  period from the next night, not at the rebuild.
+
+### Changed
+
+- **The destination's retention in sight.** On a backup destination's
+  page, «Who deletes old backups» leaves the «Advanced» fold, which keeps
+  only the timezone; the retention period shows only while the backup
+  service deletes, as a number and a unit (days, weeks, months, years)
+  stored as before (`3M`); with the bucket's lifecycle rule a note says
+  the rule sets it and the panel does not create it.
+
 ## [1.0.249] — unreleased
 
 A new main domain broke an instance's backups: the doodba template names

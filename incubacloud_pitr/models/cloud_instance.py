@@ -29,6 +29,10 @@ from odoo.exceptions import UserError
 
 from odoo.addons.incubacloud.models import _odoo_versions, sftp_dst, ssh_host_keys
 from odoo.addons.incubacloud.models._backup_dst import compose_env_line
+from odoo.addons.incubacloud.models._backup_retention import (
+    BACKUP_RETENTION_UNIT_DAYS,
+    MAX_BACKUP_RETENTION_DAYS,
+)
 from odoo.addons.incubacloud.models.encrypted_char import EncryptedChar
 
 from ._constants import (
@@ -80,7 +84,6 @@ PITR_HELD_ON_DESTINATION = ("sftp_key_untrusted", "sftp_login")
 _TARGET_RE = re.compile(r"^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?Z?$")
 #: ``backup_retention`` (duplicity syntax) to days.
 _RETENTION_RE = re.compile(r"^(\d+)([DWMY])$")
-_RETENTION_DAYS = {"D": 1, "W": 7, "M": 30, "Y": 365}
 #: Fields only a manager — or the panel itself — writes. Switching the
 #: archive off or pointing it at the wrong cluster loses a customer's
 #: history: a write is not a lesser way to do what the actions guard.
@@ -104,6 +107,10 @@ _BASE_RETRY_AFTER = timedelta(hours=1)
 def retention_days(retention):
     """Read a backup retention in duplicity's terms (``14D``, ``3M``) as days.
 
+    A longer one than the panel accepts (``MAX_BACKUP_RETENTION_DAYS``, a
+    hundred years) counts as that: ``3000Y`` from an older database must
+    not overflow a date.
+
     :param str retention: what a backend or a plan keeps
     :return: days, or None for anything else (``0`` included)
     :rtype: int | None
@@ -111,7 +118,8 @@ def retention_days(retention):
     match = _RETENTION_RE.match((retention or "").strip().upper())
     if not match or not int(match.group(1)):
         return None
-    return int(match.group(1)) * _RETENTION_DAYS[match.group(2)]
+    days = int(match.group(1)) * BACKUP_RETENTION_UNIT_DAYS[match.group(2)]
+    return min(days, MAX_BACKUP_RETENTION_DAYS)
 
 
 class CloudInstance(models.Model):
@@ -350,12 +358,18 @@ class CloudInstance(models.Model):
     def _pitr_window_days(self):
         """How far back the instance can be restored: its backup retention.
 
-        :return: days (7 when the retention cannot be read)
+        The one ``_written_backup_retention`` gives (a layer's imposed one,
+        the instance's own while the backup service deletes the old copies,
+        else its destination's), so the two cannot disagree. Without one
+        written, or one that cannot be read, 7 days: the template's ``3M``
+        is duplicity's default, and would keep 90 days of write-ahead log
+        of every instance that never chose it.
+
+        :return: days (7 when no retention is written or it cannot be read)
         :rtype: int
         """
         self.ensure_one()
-        backend = self.effective_backup_backend
-        return retention_days(backend.backup_retention if backend else "") or 7
+        return retention_days(self._written_backup_retention()) or 7
 
     def _pitr_dst_path(self):
         """The recovery prefix's path inside the instance's destination.

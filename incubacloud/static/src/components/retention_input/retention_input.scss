@@ -1,0 +1,16 @@
+// How long backups are kept: the number, then its unit, on one row.
+.ic-retention-input {
+    display: flex;
+    align-items: stretch;
+    gap: 6px;
+
+    .ic-retention-input__count {
+        inline-size: 5.5em;
+        flex: none;
+    }
+
+    .rl-sel {
+        flex: 1;
+        min-inline-size: 7em;
+    }
+}

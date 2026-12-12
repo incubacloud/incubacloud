@@ -11,7 +11,12 @@ import {
 import {rpc} from "@web/core/network/rpc";
 import {useService} from "@web/core/utils/hooks";
 import {_t} from "@web/core/l10n/translation";
-import {RepoEditor, gitlabReposWithoutHook} from "../repo_editor/repo_editor";
+import {
+  RepoEditor,
+  filterRepos,
+  gitlabReposWithoutHook,
+  repoGroupPills,
+} from "../repo_editor/repo_editor";
 import {agoText, parseUTC} from "../../utils/dates";
 import {formatNumber} from "../metrics/formatters";
 import {useSafePoll} from "../../utils/use_safe_poll";
@@ -22,12 +27,13 @@ import {announceJob} from "../../utils/job_queue";
 import {pipFocusHint, usePipFocus} from "../../utils/pip_focus";
 import {bareNameRelation, replaceReqLine} from "../../utils/pip_specs";
 import {useFormValidation} from "../../utils/use_form_validation";
-import {required, instanceName, portRange, when} from "../../utils/validators";
+import {required, instanceName, portRange, retention, when} from "../../utils/validators";
 import {PasswordInput} from "../password_input/password_input";
 import {TagSelector, tagStyle, tagDotStyle} from "../tag_selector/tag_selector";
 import {IcConfirmDialog} from "../ic_confirm_dialog/ic_confirm_dialog";
 import {IcModal} from "../ic_modal/ic_modal";
 import {SearchSelect} from "../search_select/search_select";
+import {RetentionInput, retentionText} from "../retention_input/retention_input";
 import {RlSelect} from "../rl_select/rl_select";
 import {restoreForm, SaveBar, unsavedCount} from "../settings_form/save_bar";
 import {IcPager} from "../ic_pager/ic_pager";
@@ -242,6 +248,7 @@ export const FIELD_TABS = {
   aptDeps: "deps",
   odoo_conf: "config",
   backup_backend_id: "backups",
+  backup_retention: "backups",
   auto_rebuild: "build",
   auto_update: "build",
   boot_test: "build",
@@ -310,7 +317,11 @@ export class InstanceDetail extends JobsMixin(
     FitToInstalledDialog,
     SaveBar,
     TabBar,
+    RetentionInput,
   };
+
+  /** A retention in words («3 months»), for the Backups tab's line. */
+  retentionText = retentionText;
 
   get isCreate() {
     return !this.props.instance_id;
@@ -354,6 +365,89 @@ export class InstanceDetail extends JobsMixin(
    */
   get backupBackendLocked() {
     return !this.env.permissions?.can_manage_backups;
+  }
+
+  /**
+   * The Backups tab's «Retention» line, for the destination the form
+   * chooses (or the one it falls back to without one): what is kept and
+   * who decides it, as ``mode``:
+   *
+   * - ``plan``: a layer above imposes it (a tenant's plan); it only informs;
+   * - ``lifecycle``: the bucket's lifecycle rule decides; it only informs;
+   * - ``none``: nobody deletes; it only informs;
+   * - ``destination`` or ``own``: the backup service deletes after the
+   *   destination's period or the instance's own; «Change» edits it for
+   *   whoever chooses where backups are kept.
+   *
+   * @returns {{mode: string, value: string, destinationValue: string,
+   *     editable: boolean}|null} null without a destination or before the
+   *     instance exists
+   */
+  get backupRetention() {
+    const inst = this.state.inst;
+    if (this.isCreate || !inst) return null;
+    const id = this.state.form.backup_backend_id || inst.inherited_backup_backend_id || null;
+    if (!id) return null;
+    const listed = (this.state.backupBackends || []).find((b) => b.id === id);
+    let dest = null;
+    if (listed?.retention_owner) {
+      dest = {owner: listed.retention_owner, retention: listed.backup_retention};
+    } else if (id === inst.effective_backup_backend_id) {
+      dest = {owner: inst.effective_retention_owner, retention: inst.effective_backup_retention};
+    }
+    if (!dest) return null;
+    const destinationValue = dest.retention || "3M";
+    if (inst.imposed_backup_retention) {
+      return {mode: "plan", value: inst.imposed_backup_retention, destinationValue, editable: false};
+    }
+    if (dest.owner === "lifecycle" || dest.owner === "none") {
+      return {mode: dest.owner, value: "", destinationValue, editable: false};
+    }
+    const own = (this.state.form.backup_retention || "").trim();
+    return {
+      mode: own ? "own" : "destination",
+      value: own || destinationValue,
+      destinationValue,
+      editable: !this.backupBackendLocked,
+    };
+  }
+
+  /** «Change»: open or close the choice of the instance's retention. */
+  toggleRetentionEdit() {
+    this.state.retentionEditing = !this.state.retentionEditing;
+  }
+
+  /**
+   * The «Use the destination's» choice, with the destination's period.
+   *
+   * @param {string} value the destination's retention as stored (``3M``)
+   * @returns {string}
+   */
+  useDestinationLabel(value) {
+    return _t("Use the destination's (%(period)s)", {period: retentionText(value)});
+  }
+
+  /** «Use the destination's»: the instance keeps no retention of its own. */
+  useDestinationRetention() {
+    this.state.form.backup_retention = "";
+    this.validator.touch("backup_retention");
+  }
+
+  /** «A period of its own»: start from the destination's, to change. */
+  useOwnRetention() {
+    if (!(this.state.form.backup_retention || "").trim()) {
+      this.state.form.backup_retention = this.backupRetention?.destinationValue || "3M";
+    }
+  }
+
+  /**
+   * The instance's own period, as its number and unit give it (``2W``).
+   *
+   * @param {string} value the retention as stored
+   */
+  onOwnRetention(value) {
+    this.state.form.backup_retention = value;
+    this.validator.touch("backup_retention");
   }
 
   /** Rows per page for the server-paginated lists (backups, audit log). */
@@ -484,6 +578,10 @@ export class InstanceDetail extends JobsMixin(
       langSearch: "",
       langOpen: false,
       repoSearch: "",
+      // The Backups tab's «Change» of the retention, open.
+      retentionEditing: false,
+      // The origin pill open in the Repositories tab: all, oca, odoo, other.
+      repoGroup: "all",
       // Uncommitted text in the whitelist tab's input. Deliberately
       // outside ``form``: the dirty check compares the whole form, so
       // typing a hostname and thinking better of it would otherwise
@@ -577,6 +675,8 @@ export class InstanceDetail extends JobsMixin(
         ),
       ],
       smtp_relay_port: [portRange(_t("Use a port between 1 and 65535."))],
+      // Empty: the destination's applies.
+      backup_retention: [retention(_t("Enter a whole number, 1 or more."))],
     }));
     this._busService = useService("bus_service");
     // Shared guard for every recursive setTimeout(poll, …) in this
@@ -751,6 +851,7 @@ export class InstanceDetail extends JobsMixin(
       smtp_memory_limit: inst.smtp_memory_limit || "256m",
       smtp_cpus: inst.smtp_cpus || 0.25,
       backup_backend_id: inst.backup_backend_id || null,
+      backup_retention: inst.backup_retention || "",
       auto_rebuild: inst.auto_rebuild || false,
       autopurge_exempt: inst.autopurge_exempt || false,
       website_info_public: inst.website_info_public || false,
@@ -850,6 +951,7 @@ export class InstanceDetail extends JobsMixin(
           smtp_memory_limit: "256m",
           smtp_cpus: 0.25,
           backup_backend_id: project?.backup_backend_id || null,
+          backup_retention: "",
           auto_rebuild: false,
           autopurge_exempt: false,
           website_info_public: false,
@@ -1457,13 +1559,25 @@ export class InstanceDetail extends JobsMixin(
     return list.slice(0, 10);
   }
 
+  /**
+   * The repository lines shown: those matching the filter (URL or module
+   * name) within the open origin pill, each with its index in the form.
+   *
+   * @returns {Object[]}
+   */
   get filteredRepos() {
-    const q = (this.state.repoSearch || "").toLowerCase();
-    const repos = this.state.form.repos || [];
-    if (!q) return repos.map((r, i) => ({...r, _origIdx: i}));
-    return repos
-      .map((r, i) => ({...r, _origIdx: i}))
-      .filter((r) => (r.url || "").toLowerCase().includes(q));
+    const repos = (this.state.form.repos || []).map((r, i) => ({...r, _origIdx: i}));
+    return filterRepos(repos, this.state.repoSearch, this.state.repoGroup || "all");
+  }
+
+  /**
+   * The origin pills of the Repositories tab, each counting the lines that
+   * match the filter.
+   *
+   * @returns {{key: string, label: string, count: number}[]}
+   */
+  get repoGroupPills() {
+    return repoGroupPills(this.state.form.repos, this.state.repoSearch);
   }
 
   onLangBlur() {
@@ -1750,6 +1864,10 @@ export class InstanceDetail extends JobsMixin(
   // ── Repo management ───────────────────────────────────────────────────
 
   addRepo() {
+    // The new line has no origin yet and matches no filter text: «All»
+    // with no filter shows it.
+    this.state.repoGroup = "all";
+    this.state.repoSearch = "";
     this.state.form.repos.unshift({
       id: null,
       url: "",

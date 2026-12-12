@@ -129,41 +129,67 @@
                                     </div>
                                 </div>
 
-                                <!-- Who deletes old backups and when: the
-                                     defaults serve nearly everyone -->
+                                <!-- Who deletes old backups, and after how long when
+                                     the backup service does -->
+                                <div class="ic-set-block__body">
+                                    <div class="ic-rgrid">
+                                        <div class="rl-frow ic-w-m">
+                                            <label for="bbd-retention_owner">Who deletes old backups</label>
+                                            <RlSelect
+                    id="'bbd-retention_owner'"
+                    value="state.form.retention_owner"
+                    ariaLabel="'Who deletes old backups'"
+                    ariaDescribedby="'bbd-retention_owner-note'"
+                    options="retentionOwnerOptions"
+                    onChange="(value) => this.onInput('retention_owner', { target: { value: value } })"
+                  />
+                                            <span
+                    class="ic-form-note"
+                    id="bbd-retention_owner-note"
+                  >
+                                                <t t-if="state.form.retention_owner === 'lifecycle'">The bucket's lifecycle rule sets how long backups are kept. The panel does not create that rule: set it up in your storage provider.</t>
+                                                <t t-elif="state.form.retention_owner === 'none'">Every backup is kept until someone deletes it.</t>
+                                                <t t-else="">Backups older than the retention period are deleted. An instance may keep its own period.</t>
+                                            </span>
+                                            <t
+                    t-if="!isNew and !state.retention_owner_declared"
+                  >
+                                                <span class="ic-field-error">
+                                                    Unconfirmed — migrated from the old on/off flag. Pick a value and save to confirm.
+                                                </span>
+                                            </t>
+                                        </div>
+                                        <div
+                  t-if="state.form.retention_owner === 'cron'"
+                  t-att-class="'rl-frow ic-w-s' + (validator.fieldError('backup_retention') ? ' has-error' : '')"
+                >
+                                            <label for="bbd-retention">Retention period</label>
+                                            <RetentionInput
+                    id="'bbd-retention'"
+                    value="state.form.backup_retention || ''"
+                    invalid="!!validator.fieldError('backup_retention')"
+                    describedby="validator.fieldError('backup_retention') ? 'bbd-err-backup_retention' : undefined"
+                    onChange="(value) => this.onRetention(value)"
+                  />
+                                            <t t-if="validator.fieldError('backup_retention')">
+                                                <span
+                      class="ic-field-error"
+                      t-att-id="'bbd-err-backup_retention'"
+                      t-esc="validator.fieldError('backup_retention')"
+                    />
+                                            </t>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- The timezone of the backup schedule: UTC serves
+                                     nearly everyone -->
                                 <SettingAdvanced
                   fields="advancedFields"
                   changed="advancedChanged"
-                  forceOpen="advancedNeedsLook"
                 >
                                     <div class="ic-set-block__body">
                                         <div class="ic-rgrid">
-                                            <div
-                      t-att-class="'rl-frow ic-w-s' + (validator.fieldError('backup_retention') ? ' has-error' : '')"
-                    >
-                                                <label for="bbd-retention">Retention period</label>
-                                                <input
-                        id="bbd-retention"
-                        t-att-aria-invalid="validator.fieldError('backup_retention') ? 'true' : undefined"
-                        t-att-aria-describedby="validator.fieldError('backup_retention') ? 'bbd-retention-note bbd-err-backup_retention' : 'bbd-retention-note'"
-                        type="text"
-                        placeholder="3M"
-                        t-att-value="state.form.backup_retention"
-                        t-on-input="(ev) => this.onInput('backup_retention', ev)"
-                        t-on-blur="() => validator.touch('backup_retention')"
-                      />
-                                                <span
-                        class="ic-form-note"
-                        id="bbd-retention-note"
-                      >Examples: 3M (3 months), 30D (30 days), 1Y (1 year)</span>
-                                                <t t-if="validator.fieldError('backup_retention')">
-                                                    <span
-                          class="ic-field-error"
-                          t-att-id="'bbd-err-backup_retention'"
-                          t-esc="validator.fieldError('backup_retention')"
-                        />
-                                                </t>
-                                            </div>
                                             <div class="rl-frow ic-w-s">
                                                 <label for="bbd-tz">Timezone</label>
                                                 <input
@@ -173,28 +199,6 @@
                         t-att-value="state.form.backup_tz"
                         t-on-input="(ev) => this.onInput('backup_tz', ev)"
                       />
-                                            </div>
-                                            <div class="rl-frow ic-w-m">
-                                                <label for="bbd-retention_owner">Who deletes old backups</label>
-                                                <RlSelect
-                        id="'bbd-retention_owner'"
-                        value="state.form.retention_owner"
-                        ariaLabel="'Who deletes old backups'"
-                        ariaDescribedby="'bbd-retention_owner-note'"
-                        options="retentionOwnerOptions"
-                        onChange="(value) => this.onInput('retention_owner', { target: { value: value } })"
-                      />
-                                                <span
-                        class="ic-form-note"
-                        id="bbd-retention_owner-note"
-                      >Backups older than the retention period are deleted by this.</span>
-                                                <t
-                        t-if="!isNew and !state.retention_owner_declared"
-                      >
-                                                    <span class="ic-field-error">
-                                                        Unconfirmed — migrated from the old on/off flag. Pick a value and save to confirm.
-                                                    </span>
-                                                </t>
                                             </div>
                                         </div>
                                     </div>

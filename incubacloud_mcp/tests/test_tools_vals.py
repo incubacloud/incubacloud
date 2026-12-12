@@ -313,6 +313,27 @@ class TestToolValsRoundTrip(PanelFixtureMixin, McpUsersMixin, McpHttpMixin, Http
         created = self.env["cloud.instance"].search([("name", "=", "mcp-trip-prod")])
         self.assertEqual(created.backup_backend_id, self.backend)
 
+    def test_an_instance_s_own_retention_is_checked_as_the_panel_checks_it(self):
+        """update_instance writes backup_retention under the panel's rules:
+        duplicity's form, from Developer up; get_instance reads it back."""
+        args = {"instance_id": self.staging.id, "vals": {"backup_retention": "2W"}}
+        result = self._call_tool(self.key, "update_instance", args)
+        self.assertTrue(result["isError"])
+        self.assertIn("how long backups are kept", result["content"][-1]["text"])
+        self._ok("update_instance", args, key=self.developer_key)
+        self.assertEqual(self.staging.backup_retention, "2W")
+        read = self._ok(
+            "get_instance", {"instance_id": self.staging.id}, key=self.developer_key,
+        )
+        self.assertEqual(read["backup_retention"], "2W")
+        result = self._call_tool(
+            self.developer_key, "update_instance",
+            {"instance_id": self.staging.id, "vals": {"backup_retention": "2w"}},
+        )
+        self.assertTrue(result["isError"])
+        self.assertIn("D, W, M or Y", result["content"][-1]["text"])
+        self.assertEqual(self.staging.backup_retention, "2W")
+
     def test_the_answers_never_cut_what_an_update_writes_back_whole(self):
         """The guard knows the fields the update tools replace whole."""
         whole = self.env["incubacloud.mcp.server"]._replaced_whole()

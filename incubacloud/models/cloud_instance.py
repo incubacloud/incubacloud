@@ -983,6 +983,52 @@ class CloudInstance(models.Model):
         "Set automatically when importing existing instances.",
     )
 
+    # The instance's own, over its destination's (dueño 10-dic-2026): empty,
+    # the destination's applies. It counts only while the backup service
+    # deletes the old copies (``_backup_retention``).
+    backup_retention = fields.Char(
+        string="Own Backup Retention",
+        copy=False,
+        help="How long this instance's backups are kept (e.g. 2W, 3M, 1Y), "
+        "over its backup destination's. Empty uses the destination's. It "
+        "applies while the backup service (Duplicity) deletes the old "
+        "backups; with the bucket's lifecycle rule, or when nobody deletes "
+        "them, the destination decides.",
+    )
+
+    @api.constrains("backup_retention")
+    def _check_backup_retention(self):
+        """Refuse an own retention the backup container must not run.
+
+        The same rule as the destination's (``valid_backup_retention``):
+        it reaches duplicity's ``remove-older-than`` through a shell.
+        Empty is allowed: the destination's applies.
+
+        :raises ValidationError: for any other value
+        """
+        for inst in self:
+            if inst.backup_retention and not valid_backup_retention(
+                inst.backup_retention
+            ):
+                raise ValidationError(_(
+                    "The retention period must be a number followed by D, "
+                    "W, M or Y in capitals (e.g. 30D, 3M, 1Y), at most 100 years."
+                ))
+
+    def _inherited_backup_backend(self):
+        """Return the destination the instance uses without one of its own.
+
+        Its project's, else the panel's default (``incubacloud.backup_backend_id``).
+
+        :rtype: cloud.backup.backend
+        """
+        self.ensure_one()
+        if self.project_id.backup_backend_id:
+            return self.project_id.backup_backend_id
+        ICP = self.env["ir.config_parameter"].sudo()
+        global_id = int(ICP.get_param(_GLOBAL_BACKUP_PARAM, 0) or 0)
+        return self.env["cloud.backup.backend"].browse(global_id).exists()
+
     @api.depends("backup_backend_id", "project_id.backup_backend_id")
     def _compute_effective_backup_backend(self):
         ICP = self.env["ir.config_parameter"].sudo()
@@ -2316,17 +2362,49 @@ class CloudInstance(models.Model):
     def _backup_retention(self):
         """Return the retention this instance's backups keep (``7D``, ``3M``).
 
-        Default: the backup destination's, ``3M`` without one or when it
-        is empty. Modules layered on top (e.g. one that keeps a retention
-        of its own per instance) may override; every executor reads it
-        from here, as it reads :meth:`_backup_enabled`.
+        What :meth:`_written_backup_retention` gives, or ``3M`` (the
+        template's) when nothing is written anywhere. Every executor reads
+        it from here, as it reads :meth:`_backup_enabled`.
 
         :rtype: str
         """
         self.ensure_one()
+        return self._written_backup_retention() or TEMPLATE_BACKUP_RETENTION
+
+    def _written_backup_retention(self):
+        """Return the retention somebody wrote for this instance, or "".
+
+        In order: the one a layer above imposes
+        (:meth:`_imposed_backup_retention`, a tenant's plan); the
+        instance's own (``backup_retention``) while the backup service
+        deletes the old copies; the backup destination's. Empty when none
+        is written: the template's ``3M`` is duplicity's default, not a
+        choice (the recovery window of ``incubacloud_pitr`` keeps its own
+        without one).
+
+        :rtype: str
+        """
+        self.ensure_one()
+        imposed = self._imposed_backup_retention()
+        if imposed:
+            return imposed
         bb = self.effective_backup_backend
-        retention = (bb.backup_retention or "").strip() if bb else ""
-        return retention or TEMPLATE_BACKUP_RETENTION
+        own = (self.backup_retention or "").strip()
+        if own and bb and bb.retention_owner == "cron":
+            return own
+        return (bb.backup_retention or "").strip() if bb else ""
+
+    def _imposed_backup_retention(self):
+        """Return the retention a layer above sets for this instance, or "".
+
+        Core imposes none: the instance's own or its destination's applies.
+        A module that decides it elsewhere (a tenant's plan) returns it,
+        and the instance's page then shows it without «Change».
+
+        :rtype: str
+        """
+        self.ensure_one()
+        return ""
 
     def _cron_backup_retention(self):
         """Return the retention the backup container's cleanup applies, or None.
@@ -6623,6 +6701,7 @@ class CloudInstance(models.Model):
             "postgres_version",
             "postgres_dbname",
             "backup_backend_id",
+            "backup_retention",
             "active",
             "autopurge_exempt",
             "website_info_public",
@@ -6713,6 +6792,18 @@ class CloudInstance(models.Model):
                 raise AccessError(_(
                     "Only a Developer or an Administrator may choose where "
                     "backups are kept.",
+                ))
+        if "backup_retention" in vals and not self._has_cloud_group(
+            "group_cloud_developer",
+        ):
+            retention = (vals["backup_retention"] or "").strip()
+            if any(
+                (inst.backup_retention or "").strip() != retention
+                for inst in self
+            ) or (not self and retention):
+                raise AccessError(_(
+                    "Only a Developer or an Administrator may choose how "
+                    "long backups are kept.",
                 ))
         names = sorted(_MANAGER_FIELDS.intersection(vals))
         if names:

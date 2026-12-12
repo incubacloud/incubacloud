@@ -4,7 +4,11 @@ import {animationFrame} from "@odoo/hoot-mock";
 import {user} from "@web/core/user";
 import {relayIcon} from "@incubacloud/utils/icons";
 import {rpc} from "@web/core/network/rpc";
-import {BackupBackendDetail} from "@incubacloud/components/backup_backend_detail/backup_backend_detail";
+import {
+  BackupBackendDetail,
+  retentionRules,
+} from "@incubacloud/components/backup_backend_detail/backup_backend_detail";
+import {getTemplate} from "@web/core/templates";
 import {SettingAdvanced} from "@incubacloud/components/settings_form/settings_form";
 
 /**
@@ -250,6 +254,8 @@ describe("BackupBackendDetail — the save bar", () => {
 });
 
 describe("BackupBackendDetail — Advanced", () => {
+  beforeEach(() => allowTranslations());
+
   /**
    * A destination as loaded, its form saved as it is.
    *
@@ -269,21 +275,40 @@ describe("BackupBackendDetail — Advanced", () => {
     return comp;
   }
 
-  test("counts only the unsaved fields folded under it", () => {
+  test("counts only the unsaved fields folded under it: the timezone", () => {
     const comp = loaded();
     comp.state.form.quota_gb = 20;
+    comp.state.form.retention_owner = "lifecycle";
+    comp.state.form.backup_retention = "1Y";
     expect(comp.advancedChanged).toBe(0);
     comp.state.form.backup_tz = "Europe/Madrid";
-    comp.state.form.retention_owner = "lifecycle";
-    expect(comp.advancedChanged).toBe(2);
+    expect(comp.advancedChanged).toBe(1);
   });
 
-  test("stays open for a retention period to fix or an owner to confirm", () => {
-    expect(loaded().advancedNeedsLook).toBe(false);
-    expect(loaded({retention_owner_declared: false}).advancedNeedsLook).toBe(true);
-    const wrong = loaded();
-    wrong.validator = {fieldError: (field) => (field === "backup_retention" ? "Use N + D/M/Y" : null)};
-    expect(wrong.advancedNeedsLook).toBe(true);
+  test("who deletes and the period are in sight, the period only while duplicity deletes", () => {
+    const general = getTemplate("incubacloud.BackupBackendDetail");
+    const fold = general.querySelector("SettingAdvanced");
+    expect(fold.querySelector("#bbd-tz")).not.toBe(null);
+    expect(fold.querySelector("RetentionInput")).toBe(null);
+    expect(fold.querySelector("RlSelect")).toBe(null);
+    const period = general.querySelector("RetentionInput").closest("[t-if]");
+    expect(period.getAttribute("t-if")).toBe("state.form.retention_owner === 'cron'");
+  });
+
+  test("the period is checked only while duplicity deletes", () => {
+    const rules = retentionRules();
+    const check = (form) => rules.map((rule) => rule(form.backup_retention, form)).find(Boolean) || null;
+    expect(check({retention_owner: "cron", backup_retention: "0M"})).not.toBe(null);
+    expect(check({retention_owner: "cron", backup_retention: "2W"})).toBe(null);
+    expect(check({retention_owner: "lifecycle", backup_retention: "0M"})).toBe(null);
+  });
+
+  test("a period chosen is stored as duplicity reads it, and checked at once", () => {
+    const comp = loaded();
+    comp.validator = {touch: (field) => expect.step(`touch ${field}`), fieldError: () => null};
+    comp.onRetention("2W");
+    expect(comp.state.form.backup_retention).toBe("2W");
+    expect.verifySteps(["touch backup_retention"]);
   });
 
   test("the fold takes what the page tells: open, and how many changed", () => {
@@ -313,19 +338,17 @@ describe("BackupBackendDetail — Advanced", () => {
   });
 
   test("hands the fold the same fields it counts", () => {
-    expect(loaded().advancedFields).toEqual(["backup_retention", "backup_tz", "retention_owner"]);
+    expect(loaded().advancedFields).toEqual(["backup_tz"]);
   });
 
-  test("saving confirms the retention owner, so the fold is no longer forced open", async () => {
+  test("saving confirms the retention owner", async () => {
     patchWithCleanup(rpc, {_rpc: async () => ({ok: true, retention_owner_declared: true})});
     const comp = loaded({retention_owner_declared: false, saving: false, backend: {name: "r2"}});
     comp.props = {backend_id: 5};
     comp.validator = {validate: () => ({isValid: true, firstError: ""}), fieldError: () => null};
     comp.env = {toast: {success: () => {}}};
-    expect(comp.advancedNeedsLook).toBe(true);
     await comp.save();
     expect(comp.state.retention_owner_declared).toBe(true);
-    expect(comp.advancedNeedsLook).toBe(false);
   });
 });
 

@@ -1921,3 +1921,51 @@
     color: rgba(var(--rl-muted-rgb), 0.9);
     overflow-wrap: anywhere;
 }
+
+// ── Backups: the retention line under the destination ────────────────────
+.ic-retention-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 6px;
+    margin-block-start: 12px;
+    font-size: 13px;
+    color: var(--rl-fg2);
+
+    .ic-retention-line__label { color: var(--rl-muted); }
+    .ic-retention-line__src { color: var(--rl-muted); }
+    strong { color: var(--rl-fg); font-weight: 600; }
+}
+
+.ic-retention-line__change {
+    border: 0;
+    background: transparent;
+    padding: 0;
+    color: var(--rl-green-text);
+    font: inherit;
+    cursor: pointer;
+
+    &:hover { text-decoration: underline; }
+    &:focus-visible {
+        outline: 2px solid var(--rl-green);
+        outline-offset: 2px;
+    }
+}
+
+.ic-retention-edit {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-block-start: 10px;
+    padding: 12px;
+    border: 1px solid var(--rl-line);
+    border-radius: var(--rl-rsm);
+
+    .ic-retention-edit__opt {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13px;
+        cursor: pointer;
+    }
+}

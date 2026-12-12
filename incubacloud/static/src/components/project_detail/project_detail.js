@@ -2,7 +2,7 @@ import { Component, useState, onWillStart, onMounted, onWillUnmount, useEnv } fr
 import { rpc } from "@web/core/network/rpc";
 import { _t } from "@web/core/l10n/translation";
 import { TagSelector } from "../tag_selector/tag_selector";
-import { RepoEditor } from "../repo_editor/repo_editor";
+import { RepoEditor, filterRepos, repoGroupPills } from "../repo_editor/repo_editor";
 import { IcConfirmDialog } from "../ic_confirm_dialog/ic_confirm_dialog";
 import { IcModal } from "../ic_modal/ic_modal";
 import { RlSelect } from "../rl_select/rl_select";
@@ -317,6 +317,8 @@ export class ProjectDetail extends Component {
             memberResults: [],
             confirmDialog: null,
             repoSearch: '',
+            // The origin pill open in the Repositories tab: all, oca, odoo, other.
+            repoGroup: 'all',
             // Initial language picker
             langSearch: "",
             langOpen: false,
@@ -461,12 +463,24 @@ export class ProjectDetail extends Component {
 
     }
 
+    /**
+     * The repository lines shown: those matching the filter (URL or module
+     * name) within the open origin pill.
+     *
+     * @returns {Object[]}
+     */
     get filteredRepos() {
-        const q = (this.state.repoSearch || '').toLowerCase();
-        if (!q) return this.state.repos;
-        return this.state.repos.filter(r =>
-            (r.url || '').toLowerCase().includes(q)
-        );
+        return filterRepos(this.state.repos, this.state.repoSearch, this.state.repoGroup || 'all');
+    }
+
+    /**
+     * The origin pills of the Repositories tab, each counting the lines that
+     * match the filter.
+     *
+     * @returns {{key: string, label: string, count: number}[]}
+     */
+    get repoGroupPills() {
+        return repoGroupPills(this.state.repos, this.state.repoSearch);
     }
 
     onBackendChange(ev) {
@@ -560,6 +574,10 @@ export class ProjectDetail extends Component {
     // ── Repo list management ─────────────────────────────────────────────────
 
     addRepo() {
+        // The new line has no origin yet and matches no filter text: «All»
+        // with no filter shows it.
+        this.state.repoGroup = 'all';
+        this.state.repoSearch = '';
         this.state.repos.unshift({ _key: newRepoKey(), id: null, url: "", branch: "main", addons: "", excludes: "", addons_paths: false, commit_sha: "" });
 
     }

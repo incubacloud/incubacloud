@@ -6,6 +6,7 @@ import {IcConfirmDialog} from "../ic_confirm_dialog/ic_confirm_dialog";
 import {RlSelect} from "../rl_select/rl_select";
 import {restoreForm, SaveBar, unsavedCount} from "../settings_form/save_bar";
 import {SettingAdvanced} from "../settings_form/settings_form";
+import {RetentionInput} from "../retention_input/retention_input";
 import {useNavGuard} from "../../utils/use_nav_guard";
 import {useFormValidation} from "../../utils/use_form_validation";
 import {required, email, retention, hostname, portRange, when} from "../../utils/validators";
@@ -39,10 +40,11 @@ const EMPTY_FORM = () => ({
   alert_email: "",
 });
 
-// Folded under Advanced at the end of General: their defaults serve nearly
+// Folded under Advanced at the end of General: its default serves nearly
 // every destination (form standard §4). The template hands the same list to
-// the fold, through ``advancedFields``.
-const ADVANCED_FIELDS = ["backup_retention", "backup_tz", "retention_owner"];
+// the fold, through ``advancedFields``. Who deletes old backups and the
+// retention period stay in sight (dueño 10-dic-2026).
+const ADVANCED_FIELDS = ["backup_tz"];
 
 /** @returns {boolean} whether the form is an S3 destination's */
 const isS3 = (form) => (form.backend_type || "s3") === "s3";
@@ -50,6 +52,22 @@ const isS3 = (form) => (form.backend_type || "s3") === "s3";
 const isSftp = (form) => form.backend_type === "sftp";
 /** @returns {boolean} whether the form is an SFTP destination's that logs in with a password */
 const isSftpPassword = (form) => isSftp(form) && form.sftp_auth_method === "password";
+/** @returns {boolean} whether the backup service deletes the old backups, after the retention period */
+const isCron = (form) => (form.retention_owner || "cron") === "cron";
+
+/**
+ * The checks of the retention period: only while the backup service
+ * deletes; with the bucket's rule or nobody, the period is not shown and
+ * keeps what it had.
+ *
+ * @returns {Function[]} the form's validators of ``backup_retention``
+ */
+export function retentionRules() {
+  return [
+    when(isCron, required(_t("Retention period is required"))),
+    when(isCron, retention(_t("Enter a whole number, 1 or more."))),
+  ];
+}
 
 export class BackupBackendDetail extends Component {
   static props = {backend_id: {type: Number, optional: true}};
@@ -57,7 +75,9 @@ export class BackupBackendDetail extends Component {
 
   /** The templates write their GB and percentages with the user's decimal separator. */
   formatNumber = formatNumber;
-  static components = {PasswordInput, IcConfirmDialog, RlSelect, SaveBar, SettingAdvanced};
+  static components = {
+    PasswordInput, IcConfirmDialog, RlSelect, SaveBar, SettingAdvanced, RetentionInput,
+  };
 
   setup() {
     this.env = useEnv();
@@ -107,10 +127,7 @@ export class BackupBackendDetail extends Component {
       ],
       email_from: [email(_t("Sender email is invalid"))],
       email_to: [email(_t("Recipient email is invalid"))],
-      backup_retention: [
-        required(_t("Retention period is required")),
-        retention(_t("Use N + D/W/M/Y (e.g. 30D, 2W, 3M, 1Y)")),
-      ],
+      backup_retention: retentionRules(),
     }));
 
     if (!this.isNew) {
@@ -156,14 +173,13 @@ export class BackupBackendDetail extends Component {
   }
 
   /**
-   * Whether Advanced stays open: a retention period to fix, or a retention
-   * owner still to confirm, is inside it.
+   * The retention period chosen with its number and unit (``3M``).
    *
-   * @returns {boolean}
+   * @param {string} value the retention as stored
    */
-  get advancedNeedsLook() {
-    return Boolean(this.validator.fieldError("backup_retention"))
-      || (!this.isNew && !this.state.retention_owner_declared);
+  onRetention(value) {
+    this.state.form.backup_retention = value;
+    this.validator.touch("backup_retention");
   }
 
   /** Put the form back as it was loaded or last saved. */
