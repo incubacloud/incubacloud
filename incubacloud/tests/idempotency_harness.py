@@ -605,7 +605,10 @@ class IdempotencyCase(TransactionCase):
         """Return a ``cloud.job`` of *code* as the runner hands it over.
 
         Linked to a ``queue.job`` in ``started``, by uuid and id, with
-        the retry budget every ``cloud.job`` gets.
+        the retry budget every ``cloud.job`` gets, and the ``started_at``
+        that storing ``started`` writes on it: every attempt that starts
+        has one, the first too, so the photo of one attempt and of two
+        compares.
 
         :param str code: the job type
         :param host: the ``cloud.host`` it runs on
@@ -632,6 +635,7 @@ class IdempotencyCase(TransactionCase):
             "payload": payload or {},
             "queue_job_uuid": qjob.uuid,
             "queue_job_id": qjob.id,
+            "started_at": datetime.datetime.now(),
         })
         return job
 
