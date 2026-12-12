@@ -474,6 +474,29 @@ class TestJobTools(PanelFixtureMixin, McpUsersMixin, TransactionCase):
         self.assertEqual(rows[waiting.id]["build_wait"]["job_id"], holder.id)
         self.assertIsNone(rows[holder.id]["build_wait"])
 
+    def test_a_job_held_behind_a_failure_is_listed_with_what_to_do(self):
+        """list_jobs reads queue_held, the alert, the failed job to retry and
+        what to do for a job waiting behind a failed restore; nothing for
+        the job running beside it."""
+        restore = self._job("restore_instance", "failed", instance=self.staging)
+        self.env["cloud.job"]._create_job_failed_alert(restore, exc_message="boom")
+        alert = self.env["cloud.alert"].search([
+            ("job_id", "=", restore.id), ("code", "=", "job_failed"),
+        ])
+        running = self._job("backup_create", "started", instance=self.staging)
+        held = self._job("restart_instance", "queued", instance=self.staging)
+        self.env.flush_all()
+        page = self._tools(self.consultant)._tool_list_jobs(
+            {"instance_id": self.staging.id}
+        )
+        rows = {row["id"]: row for row in page["items"]}
+        self.assertIs(rows[held.id]["queue_held"], True)
+        self.assertEqual(rows[held.id]["queue_held_alert_id"], alert.id)
+        self.assertEqual(rows[held.id]["action_job_id"], restore.id)
+        self.assertEqual(rows[held.id]["expected_action"], "retry_or_dismiss")
+        self.assertIs(rows[running.id]["queue_held"], False)
+        self.assertIsNone(rows[running.id]["expected_action"])
+
     # ── clean_frozen_copy ─────────────────────────────────────────────────
 
     def test_cleaning_a_frozen_copy_names_its_server_and_is_a_manager_s(self):

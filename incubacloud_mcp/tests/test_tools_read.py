@@ -328,6 +328,41 @@ class TestReadTools(PanelFixtureMixin, McpUsersMixin, McpHttpMixin, HttpCase):
         )
         self.assertIs(payload["stopping"], False)
 
+    def test_a_job_held_behind_a_failure_says_what_to_do(self):
+        """get_job of a job waiting behind a failed restore reads
+        queue_held, the alert, the failed job to retry and what to do."""
+        restore_type = self.env["cloud.job.type"].search(
+            [("code", "=", "restore_instance")], limit=1
+        )
+        restore = (
+            self.env["cloud.job"]
+            .sudo()
+            .create(
+                {
+                    "name": "restore",
+                    "instance_id": self.production.id,
+                    "host_id": self.host.id,
+                    "job_type_id": restore_type.id,
+                    "state": "failed",
+                }
+            )
+        )
+        self.env["cloud.job"]._create_job_failed_alert(restore, exc_message="boom")
+        alert = self.env["cloud.alert"].search([
+            ("job_id", "=", restore.id), ("code", "=", "job_failed"),
+        ])
+        self.job.sudo().write({"state": "queued"})
+        self.env.flush_all()
+        payload = self._payload(
+            self._call_tool(self.key, "get_job", {"job_id": self.job.id})
+        )
+        self.assertEqual(payload["state"], "queued")
+        self.assertIs(payload["queue_held"], True)
+        self.assertEqual(payload["queue_held_alert_id"], alert.id)
+        self.assertEqual(payload["action_alert_id"], alert.id)
+        self.assertEqual(payload["action_job_id"], restore.id)
+        self.assertEqual(payload["expected_action"], "retry_or_dismiss")
+
     def test_a_job_deferred_by_the_build_lock_says_what_it_waits_for(self):
         """get_job reads build_wait while another build on its server
         defers the job, naming that build, and none once it runs."""

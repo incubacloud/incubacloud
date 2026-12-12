@@ -194,6 +194,22 @@ class TestToolRequirements(TransactionCase):
         listed = catalog._spec("create_instance").listed()["description"]
         self.assertIn("vals takes these fields", listed)
 
+    def test_the_job_tools_say_how_a_held_job_reads_and_what_to_do(self):
+        """list_jobs and get_job name the fields of a held job and the two
+        tools that release it; list_alerts, what an alert holds."""
+        catalog = self.env["incubacloud.mcp.catalog"]
+        for name in ("list_jobs", "get_job"):
+            with self.subTest(tool=name):
+                listed = catalog._spec(name).listed()["description"]
+                for word in (
+                    "queue_held", "action_alert_id", "action_job_id",
+                    "expected_action", "retry_job", "dismiss_alerts",
+                ):
+                    self.assertIn(word, listed)
+        listed = catalog._spec("list_alerts").listed()["description"]
+        self.assertIn("holds_jobs", listed)
+        self.assertIn("host_name", listed)
+
 
 class TestJsCalls(BaseCase):
     """The reader of the screens finds the calls, and nothing in a comment."""
