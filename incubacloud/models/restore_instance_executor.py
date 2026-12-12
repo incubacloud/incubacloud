@@ -1772,8 +1772,9 @@ class RestoreInstanceExecutor(
         lost sight of said nothing: what is in the database's place may be
         the copy, not neutralized, for a Start or a rebuild to serve with
         production's scheduled actions and mail on (12-dec-2026). So it is
-        dropped, with its filestore (``restore.sh drop-copy``), and the
-        log says the instance was left without a database; or, when that
+        dropped, with its filestore, an empty database left in its place
+        (``restore.sh drop-copy``), and the log says the instance was left
+        without a database; or, when that
         could not be done, that nobody is to start it. A load that is not
         neutralized (a move, a plain restore) is never dropped: it is the
         instance's own data.
@@ -1787,14 +1788,24 @@ class RestoreInstanceExecutor(
             return
         inst = self._inst()
         dbname = inst.postgres_dbname or "prod"
+        # By the end hooks the run's directory, its scripts in it, is
+        # gone (``_discard_staging``), or this attempt adopted a
+        # checkpoint that says they were uploaded: a directory of its own
+        # for this command, its scripts uploaded again, removed after.
+        self._job_dir_path = None
+        self._job_dir_created = False
+        self._scripts_uploaded = False
         command = self.run_script(
             "restore.sh", ["drop-copy", self._inst_dir(inst), dbname],
         )
         dropped = False
         try:
             async with self._host_record.get_transport() as transport:
-                await self._upload_scripts(transport)
-                answer = await transport.run(command)
+                try:
+                    await self._upload_scripts(transport)
+                    answer = await transport.run(command)
+                finally:
+                    await self._discard_staging(transport)
             dropped = answer.exit_status == 0
         except Exception as exc:
             if is_concurrency_error(exc):
