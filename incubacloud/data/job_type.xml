@@ -13,7 +13,8 @@
              to done over the last 60 days; a type with fewer than five
              runs keeps the default, 15 minutes. ``slow_by_history`` is
              for what lasts as long as its instance is big: a backup, a
-             restore, a move's cutover. -->
+             restore, a move's cutover, a rebuild (its boot test copies
+             the database). -->
 
         <record id="host_probe" model="cloud.job.type">
             <field name="name">Host Probe</field>
@@ -151,6 +152,7 @@
         <record id="rebuild_instance" model="cloud.job.type">
             <field name="name">Rebuild Instance</field>
             <field name="code">rebuild_instance</field>
+            <field name="slow_by_history" eval="True"/>
             <field name="apply_to">instance</field>
             <field name="description">Rebuilds the Odoo Docker image without cache (docker compose build --pull --no-cache odoo).</field>
             <field name="queue_collapse">True</field>

@@ -584,6 +584,19 @@ each with its own review and QA.
   parked job 600 s late to come back says so once in its log and raises
   `job_running_too_long`, naming the channel it waits for; the slow job
   warning otherwise measures the attempt against 0.75 × `limit_time_real`.
+- **Slower than expected** (12-dec-2026). Each job type has a range,
+  `cloud.job.type.slow_after_s` (15 minutes by default; the data files set
+  what production's jobs of the type took: the larger of twice the median,
+  the median and 5 minutes, and 1.3 × the 95th percentile). A type
+  `slow_by_history` (a backup, a restore, a rebuild with its boot test)
+  takes twice the median of the last ten of its type done on the same
+  instance when that is more. The same cron reads every job running since
+  its first start (`started_at`, kept through parks and retries) against
+  its range and raises `job_slower_than_expected`, one alert per job
+  (`dedup_key` `job:<id>`), with the provider's audience: a tenant's panel
+  relays it to IncubaCloud with its key. It never stops the job; the job's
+  end closes it (`_after_job_terminal`), and the cron closes one whose end
+  no hook saw. The 45-minute ceiling above is unchanged.
 - **At startup**, besides the limits, the log says when `root.user` has no
   capacity of its own and which channels other modules' jobs used in the
   last 30 days: a parked job may wait for those. Only logged: the alert
