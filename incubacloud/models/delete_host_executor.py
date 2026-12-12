@@ -23,6 +23,10 @@ from .abstract_executor import CANCELLED_WHILE_RUNNING, JobRefused
 from .ansible_executor import AnsibleExecutor
 from .host_hardening_executor import DEFAULT_HARDENED_USER
 
+#: The alert on an archived host whose teardown may have left the panel's
+#: key on the server: a line in the job's log alone went unseen.
+PANEL_KEY_LEFT_ALERT = "host_panel_key_left"
+
 
 class DeleteHostExecutor(AnsibleExecutor):
     _job_type = "delete_host"
@@ -116,6 +120,20 @@ class DeleteHostExecutor(AnsibleExecutor):
             + " may still be there too."
         )
 
+    def _alert_key_left(self, host, message):
+        """Raise the alert that the panel's key may be left on *host*'s server.
+
+        Raised once the host is archived: archiving closes the host's open
+        alerts (``cloud.host._dismiss_alerts_on_retirement``), and this one
+        is about what the archive leaves behind.
+
+        :param host: the archived ``cloud.host``
+        :param str message: what may be left, and what to do
+        """
+        self.env["cloud.alert"].sudo().raise_alert(
+            PANEL_KEY_LEFT_ALERT, message, level="warning", host=host, job=self.job,
+        )
+
     def pre_run_checks(self):
         """Refuse to tear down the server the metrics central runs on.
 
@@ -140,14 +158,16 @@ class DeleteHostExecutor(AnsibleExecutor):
         ``ic_panel_key_left`` is the playbook's word that the access step
         ended without seeing the key gone from every ``authorized_keys``:
         the script said which ones may still hold it, or the step failed.
-        The deletion goes on all the same.
+        The deletion goes on all the same, and the archived host keeps an
+        alert that says so.
 
         :param dict results: the playbook's result
         """
         host = self._host()
         name = host.name if host else "?"
         left = self.playbook_facts().get("ic_panel_key_left")
-        if str(left).strip().lower() in ("true", "1", "yes"):
+        left = str(left).strip().lower() in ("true", "1", "yes")
+        if left:
             self._sys(
                 "⚠ The panel's key may still be on the server: the output "
                 "above names the authorized_keys it may be in; remove it "
@@ -157,6 +177,13 @@ class DeleteHostExecutor(AnsibleExecutor):
         if host:
             host._forget_key_rotation()
             host.write({'active': False})
+            if left:
+                self._alert_key_left(
+                    host,
+                    f"Host '{name}' was deleted, and the panel's key may still "
+                    "be on its server: the log of its deletion names the "
+                    "authorized_keys it may be in. Remove it from them by hand.",
+                )
 
     async def on_failure(self, results, errors):
         """Say what failed; archive a host that never had a proxy all the same.
@@ -166,8 +193,8 @@ class DeleteHostExecutor(AnsibleExecutor):
         had reached its server (``cloud.host._teardown_reaches_server``):
         before that it was archived with no teardown at all, and a server
         that is gone, or no longer lets the panel in, must not keep it from
-        being deleted. Its record is archived, and the log says what may
-        be left on the server.
+        being deleted. Its record is archived, and the log and an alert on
+        it say what may be left on the server.
 
         :param dict results: the playbook's result
         :param list errors: what failed
@@ -194,15 +221,17 @@ class DeleteHostExecutor(AnsibleExecutor):
                     + " from the authorized_keys of root and of the user the "
                     "panel connected as, and /etc/sudoers.d/incubacloud-system."
                 )
-            self._sys(
-                f"⚠ Host '{host.name}' had no proxy deployed: its record is "
+            message = (
+                f"Host '{host.name}' had no proxy deployed: its record is "
                 "archived all the same. What the panel left on the server may "
                 "still be there: as root on it, remove "
                 + access
                 + self._rotation_keys_note(host)
             )
+            self._sys(f"⚠ {message}")
             host._forget_key_rotation()
             host.write({'active': False})
+            self._alert_key_left(host, message)
 
     async def on_cancelled_running(self, results, exc):
         """A teardown a person stopped leaves the host as it is.

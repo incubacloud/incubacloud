@@ -431,6 +431,18 @@ class TestDockerPruneSummary(HostStateCase):
 
 class TestDeleteHostArchive(HostStateCase):
 
+    def _executor(self, cls, *, host=None, facts=None):
+        """Build the executor on a real ``delete_host`` job, which an alert names."""
+        ex = super()._executor(cls, host=host, facts=facts)
+        ex.job = self.env["cloud.job"].create({
+            "name": "Delete Host",
+            "host_id": ex.job.host_id.id,
+            "job_type_id": self.env["cloud.job.type"].search(
+                [("code", "=", "delete_host")], limit=1,
+            ).id,
+        })
+        return ex
+
     def test_success_archives_the_host(self):
         host = self._host()
         ex = self._executor(DeleteHostExecutor, host=host)
@@ -449,6 +461,36 @@ class TestDeleteHostArchive(HostStateCase):
         said = " ".join(line for line, _src in ex._log_buffer)
         self.assertIn("⚠ The panel's key may still be on the server", said)
 
+    def _key_left_alerts(self, host):
+        """Return the active alerts that the panel's key may be left on *host*."""
+        return self.env["cloud.alert"].sudo().search([
+            ("host_id", "=", host.id),
+            ("code", "=", "host_panel_key_left"),
+            ("state", "=", "active"),
+        ])
+
+    def test_a_key_that_may_be_left_raises_an_alert_on_the_archived_host(self):
+        """A line in the job's log is not seen: the operator gets an alert."""
+        host = self._host()
+        ex = self._executor(
+            DeleteHostExecutor, host=host, facts={"ic_panel_key_left": True},
+        )
+        _run(ex.on_success({}))
+        alert = self._key_left_alerts(host)
+        self.assertEqual(len(alert), 1)
+        self.assertFalse(host.active)
+        self.assertEqual(alert.level, "warning")
+        self.assertEqual(alert.job_id, ex.job)
+        self.assertIn("'H'", alert.message)
+        self.assertIn("authorized_keys", alert.message)
+
+    def test_a_failed_teardown_of_a_host_without_a_proxy_raises_the_alert(self):
+        host = self._host()
+        ex = self._executor(DeleteHostExecutor, host=host)
+        _run(ex.on_failure({}, ["unreachable"]))
+        self.assertFalse(host.active)
+        self.assertEqual(len(self._key_left_alerts(host)), 1)
+
     def test_a_clean_access_step_warns_nothing(self):
         for facts in ({"ic_panel_key_left": "False"}, {}):
             host = self._host()
@@ -457,6 +499,7 @@ class TestDeleteHostArchive(HostStateCase):
             self.assertFalse(host.active)
             said = " ".join(line for line, _src in ex._log_buffer)
             self.assertNotIn("⚠", said)
+            self.assertFalse(self._key_left_alerts(host))
 
     def test_a_failed_teardown_keeps_a_host_with_its_proxy(self):
         """It can run again: the proxy and the agents are still there."""
