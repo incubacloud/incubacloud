@@ -15,6 +15,68 @@ server had it.
 
 ### Added
 
+- **The commit each repository runs.** After the step that puts an image in
+  service (a deploy's «Start instance», a rebuild's «Restart instance»; in a
+  move's cutover, before its health check, so the cut does not wait for
+  it), a step «Read the running commits» reads, with
+  `deploy.sh running-heads`, the `incubacloud-heads.txt` that the build
+  copied into the image of the service's `odoo` container (not a one-off
+  of `compose run`): the container is created from that image, never
+  started, the file copied out and the container removed with its
+  anonymous volume. The hook keeps it in `cloud.instance.running_heads` (Json, by
+  alias), in the write it already makes on the instance, only once the
+  restart began: a rebuild stopped by its boot test, or failed or stopped
+  before its restart, keeps what was kept; one whose reading did not come
+  whole leaves nothing kept. The deploy of a move's destination reads
+  nothing: the cutover does. The step never fails a job. No migration: each
+  instance shows «Not recorded yet» until its next rebuild.
+- **Odoo's row in Repositories**, first in the list, with its running commit
+  and its lock (`odoo_commit_sha`, `/cloud/freeze_odoo`). Each row shows the
+  commit it runs, linked to its page on GitHub or GitLab, whether it is
+  frozen at another one (rebuild to apply), or whether it changed since the
+  last rebuild.
+- **`get_instance`** answers `odoo_running_commit`, `odoo_running_state`,
+  `odoo_running_commit_url`, `running_commits_read_at`, `freeze_refusal`,
+  and on each repository `running_commit`, `running_state` and
+  `running_commit_url`.
+- **Repositories by origin.** The Repositories tab of an instance and of
+  a project's settings has the pills «All · OCA · Odoo · Other», each
+  with the lines it holds: OCA is `github.com/OCA/…`, Odoo is
+  `github.com/odoo/…`, and every other line, the project's own included,
+  is Other. Read from the URL in the browser; nothing is stored. Each line
+  starts with its origin, the filter also matches the modules a line
+  names (to use or to leave out, subfolders included) and works within
+  the open pill, whose counts follow it. «All» is open by default and
+  «Add repository» opens it with the filter cleared, and a new line
+  without a URL counts in «All» only; «Freeze all», «Unfreeze all» and «Fit to
+  installed» still act on every line.
+- **An instance's own backup retention.** `cloud.instance.backup_retention`,
+  empty by default: the destination's applies, as before. It counts while
+  the backup service (Duplicity) deletes the old backups; with the bucket's
+  lifecycle rule or nobody deleting, the destination decides, and a
+  layer above may impose one (`_imposed_backup_retention`: a managed
+  panel's plan). `_backup_retention` reads them in that order, so the override's
+  `remove-older-than`, the configuration snapshot (a change is pending
+  until the next rebuild) and the recovery window of `incubacloud_pitr`
+  (`_pitr_window_days` reads `_written_backup_retention`, the same
+  precedence as `_backup_retention` without its template's `3M`: with
+  nothing written the window stays at 7 days)
+  follow it; the window follows a new period from the next night, not
+  from the rebuild. Checked as the destination's
+  (`valid_backup_retention`, a period of a hundred years at most:
+  `3000Y` overflowed the window's dates, and `retention_days` counts a
+  longer one already stored as a hundred), and set from Developer up, as
+  the destination is. Saved by
+  `/cloud/save_instance` and by `update_instance` of the MCP; read by
+  `/cloud/get_instance` and `get_instance`. No data migration: the column
+  is created empty.
+- **The Backups tab says the retention.** Under «Backup destination», a
+  line «Retention: 3 months · from the destination · Change»; «Change»
+  chooses between the destination's and a period of its own, as a number
+  and a unit. With the bucket's rule, nobody deleting, a plan that sets
+  it, or below Developer, the line only informs. With continuous
+  recovery on, the editor adds that its recovery window follows the new
+  period from the next night, not at the rebuild.
 - **Rotate SSH Key** (`host_key_rotation`), an action of the server's page
   and `manage_host`'s `rotate_key` in the MCP, for a server that signs in
   with a key the panel can read and whose host key it trusts, and whose
