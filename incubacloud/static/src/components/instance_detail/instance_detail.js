@@ -16,6 +16,9 @@ import {
   filterRepos,
   gitlabReposWithoutHook,
   repoGroupPills,
+  runningSentence,
+  runningView,
+  shortCommit,
 } from "../repo_editor/repo_editor";
 import {agoText, parseUTC} from "../../utils/dates";
 import {formatNumber} from "../metrics/formatters";
@@ -1894,30 +1897,154 @@ export class InstanceDetail extends JobsMixin(
     }
   }
 
+  /**
+   * What a saved line of a deployed instance runs, for its RepoEditor.
+   *
+   * @param {Object} repo a line of the form, as ``/cloud/get_instance`` sent it
+   * @returns {Object|null} ``{sha, state, url}``, or null where nothing runs
+   */
+  runningOf(repo) {
+    if (this.isCreate || !this.state.inst?.deployed || !repo.id) return null;
+    return {
+      sha: repo.running_commit || "",
+      state: repo.running_state || "unknown",
+      url: repo.running_commit_url || "",
+    };
+  }
+
+  /** How Odoo's row shows the commit it runs (``runningView``). */
+  get odooRunningView() {
+    const inst = this.state.inst;
+    if (this.isCreate || !inst?.deployed) return "none";
+    return runningView(
+      {sha: inst.odoo_running_commit || "", state: inst.odoo_running_state || "unknown"},
+      inst.odoo_commit_sha || ""
+    );
+  }
+
+  /** What Odoo's row says of what it runs (``runningSentence``). */
+  get odooRunningSentence() {
+    return runningSentence(this.odooRunningView, this.state.inst?.odoo_commit_sha || "", "odoo");
+  }
+
+  /** The tooltip of Odoo's lock. */
+  get odooFreezeTitle() {
+    const inst = this.state.inst || {};
+    if (inst.odoo_commit_sha) {
+      return _t("Pinned to %(sha)s — click to unfreeze", {sha: inst.odoo_commit_sha});
+    }
+    if (inst.freeze_refusal) return inst.freeze_refusal;
+    if (this.odooRunningView === "running") {
+      return _t("Freeze at the running commit %(sha)s", {sha: shortCommit(inst.odoo_running_commit)});
+    }
+    if (inst.deployed) {
+      return _t("Freeze at the branch's current commit: the running one is not recorded");
+    }
+    return _t("Freeze to current HEAD");
+  }
+
+  /** The saved lines «Freeze all» would pin: those not pinned yet. */
+  get _linesToFreeze() {
+    return this.state.form.repos.filter((r) => r.id && r.url && r.branch && !r.commit_sha);
+  }
+
+  /** The tooltip of «Freeze all»: what it pins, Odoo included. */
+  get freezeAllTitle() {
+    if (!this.isCreate && this.state.inst?.freeze_refusal) return this.state.inst.freeze_refusal;
+    const count = this._linesToFreeze.length;
+    if (!this.isCreate && this.state.inst && !this.state.inst.odoo_commit_sha) {
+      return _t("Odoo and %(count)s repositories will be frozen, each at the commit it runs, or at its branch's current commit when none is recorded.", {count});
+    }
+    return _t("%(count)s repositories will be frozen, each at the commit it runs, or at its branch's current commit when none is recorded.", {count});
+  }
+
+  /**
+   * Odoo's lock: freeze the instance's Odoo at the commit it runs, else at
+   * its series' current commit, or unfreeze it (``/cloud/freeze_odoo``).
+   *
+   * @returns {Promise<void>}
+   */
+  async toggleFreezeOdoo() {
+    const inst = this.state.inst;
+    if (!inst) return;
+    const freeze = !inst.odoo_commit_sha;
+    this.state.freezingOdoo = true;
+    try {
+      const res = await rpc("/cloud/freeze_odoo", {instance_id: inst.id, freeze});
+      if (!res.ok) {
+        this.env.toast?.error(res.error || _t("Could not freeze Odoo."));
+        return;
+      }
+      inst.odoo_commit_sha = freeze ? res.sha : "";
+      if (freeze && res.source === "branch_head" && inst.deployed) {
+        this.env.toast?.warning(
+          _t("Odoo frozen at its series' current commit %(sha)s: the running one is not recorded.", {
+            sha: shortCommit(res.sha),
+          })
+        );
+      }
+    } catch {
+      this.env.toast?.error(_t("Could not reach the server."));
+    } finally {
+      this.state.freezingOdoo = false;
+    }
+  }
+
+  /**
+   * «Freeze all»: every saved line not pinned, and Odoo when it is not,
+   * each at the commit it runs, else at its branch's current commit; the
+   * toast says how many went each way.
+   *
+   * @returns {Promise<void>}
+   */
   async freezeAllRepos() {
-    const ids = this.state.form.repos
-      .filter((r) => r.id && r.url && r.branch && !r.commit_sha)
-      .map((r) => r.id);
-    if (!ids.length) return;
+    const ids = this._linesToFreeze.map((r) => r.id);
+    const inst = this.isCreate ? null : this.state.inst;
+    const odoo = !!inst && !inst.odoo_commit_sha;
+    if (!ids.length && !odoo) return;
     this.state.freezingAll = true;
     try {
       const res = await rpc("/cloud/freeze_all_repos", {
         repo_ids: ids,
         model: "cloud.instance.repo",
+        ...(odoo ? {instance_id: inst.id, odoo: true} : {}),
       });
-      if (res.ok) {
-        for (const repo of this.state.form.repos) {
-          if (res.results[repo.id]) {
-            repo.commit_sha = res.results[repo.id];
-            this._pinSaved(repo.id, repo.commit_sha);
-          }
+      if (!res.ok) {
+        this.env.toast?.error(res.error || _t("Could not freeze the repositories."));
+        return;
+      }
+      for (const repo of this.state.form.repos) {
+        if (res.results[repo.id]) {
+          repo.commit_sha = res.results[repo.id];
+          this._pinSaved(repo.id, repo.commit_sha);
         }
+      }
+      const counts = {running: 0, branch_head: 0, ...(res.counts || {})};
+      if (res.odoo?.ok) {
+        inst.odoo_commit_sha = res.odoo.sha;
+        counts[res.odoo.source] = (counts[res.odoo.source] || 0) + 1;
+      } else if (res.odoo) {
+        this.env.toast?.error(res.odoo.error || _t("Could not freeze Odoo."));
+      }
+      const message = _t("%(running)s frozen at the commit they run, %(head)s at their branch's current commit.", {
+        running: counts.running,
+        head: counts.branch_head,
+      });
+      if (counts.branch_head && inst?.deployed) {
+        this.env.toast?.warning(message);
+      } else {
+        this.env.toast?.success(message);
       }
     } finally {
       this.state.freezingAll = false;
     }
   }
 
+  /**
+   * «Unfreeze all»: every line, and Odoo, back to following its branch.
+   *
+   * @returns {Promise<void>}
+   */
   async unfreezeAllRepos() {
     const ids = this.state.form.repos
       .filter((r) => r.id && r.commit_sha)
@@ -1927,6 +2054,11 @@ export class InstanceDetail extends JobsMixin(
         repo_ids: ids,
         model: "cloud.instance.repo",
       });
+    }
+    const inst = this.isCreate ? null : this.state.inst;
+    if (inst?.odoo_commit_sha) {
+      const res = await rpc("/cloud/freeze_odoo", {instance_id: inst.id, freeze: false});
+      if (res.ok) inst.odoo_commit_sha = "";
     }
     for (const repo of this.state.form.repos) {
       repo.commit_sha = "";

@@ -725,20 +725,56 @@ class GitHubMixin:
             }
         return error
 
+    def _freeze_target(self, repo):
+        """Return the commit a freeze of *repo* pins, and where it comes from.
+
+        An instance's line that runs the commit kept from its image
+        (``cloud.instance._running_commit_of``, state ``running``) pins
+        that commit: what the instance runs stays, whatever its branch
+        did since. Otherwise — a project's line, a line added or changed
+        since the last rebuild, an instance not rebuilt since the panel
+        records it — its branch's current commit, as before.
+
+        :param repo: a ``cloud.project.repo`` or ``cloud.instance.repo``
+        :return: ``{'ok': True, 'sha', 'source'}``, *source* ``running``
+            or ``branch_head``; or the branch read's error
+        :rtype: dict
+        """
+        if repo._name == 'cloud.instance.repo':
+            running = repo.instance_id._running_commit_of(repo)
+            if running['state'] == 'running':
+                return {'ok': True, 'sha': running['sha'], 'source': 'running'}
+        res = self.cloud_get_branch_head(repo.url, repo.branch)
+        if not res.get('ok'):
+            return res
+        return {'ok': True, 'sha': res['sha'], 'source': 'branch_head'}
+
     @http.route(['/cloud/freeze_repo'], type='jsonrpc', auth='user')
     def cloud_freeze_repo(self, repo_id, model):
-        """Freeze a repo to its current branch HEAD. Writes commit_sha to DB."""
+        """Freeze a repo at the commit it runs, else at its branch's head.
+
+        :meth:`_freeze_target` says which; the answer's ``source`` too.
+        Refused for an instance whose deploy or rebuild is queued or
+        running (``cloud.instance._freeze_refusal``).
+        """
         self._sec()._check_cloud_group('group_cloud_consultant')
         if model not in ('cloud.project.repo', 'cloud.instance.repo'):
             return {'ok': False, 'error': _('Invalid model')}
         repo = request.env[model].browse(repo_id)
         if not repo.exists():
             return {'ok': False, 'error': _('Repo not found')}
-        res = self.cloud_get_branch_head(repo.url, repo.branch)
+        if model == 'cloud.instance.repo':
+            refusal = repo.instance_id._freeze_refusal()
+            if refusal:
+                return {'ok': False, 'error': refusal}
+        res = self._freeze_target(repo)
         if not res.get('ok'):
             return res
         repo.write({'commit_sha': res['sha']})
-        return {'ok': True, 'sha': res['sha']}
+        if model == 'cloud.project.repo':
+            # A project runs nothing: always its branch's head, as before.
+            return {'ok': True, 'sha': res['sha']}
+        return res
 
     @http.route(['/cloud/unfreeze_repo'], type='jsonrpc', auth='user')
     def cloud_unfreeze_repo(self, repo_id, model):
@@ -752,9 +788,68 @@ class GitHubMixin:
         repo.write({'commit_sha': False})
         return {'ok': True}
 
+    def _freeze_odoo_target(self, inst):
+        """Return the commit of Odoo a freeze of *inst* pins, and its source.
+
+        The commit kept from its image when its Odoo is the one built
+        (``cloud.instance._running_odoo_commit``, state ``running``);
+        otherwise the current commit of ``odoo/odoo`` on the instance's
+        series.
+
+        :param inst: a ``cloud.instance``
+        :return: as :meth:`_freeze_target`
+        :rtype: dict
+        """
+        running = inst._running_odoo_commit()
+        if running['state'] == 'running':
+            return {'ok': True, 'sha': running['sha'], 'source': 'running'}
+        res = self.cloud_get_branch_head(
+            inst._ODOO_REPO_URL, inst.odoo_version or '',
+        )
+        if not res.get('ok'):
+            return res
+        return {'ok': True, 'sha': res['sha'], 'source': 'branch_head'}
+
+    @http.route(['/cloud/freeze_odoo'], type='jsonrpc', auth='user')
+    def cloud_freeze_odoo(self, instance_id, freeze=True):
+        """Freeze an instance's Odoo, or unfreeze it (``odoo_commit_sha``).
+
+        Frozen at the commit it runs, else at its series' current commit
+        (:meth:`_freeze_odoo_target`), and refused as a line's freeze is.
+        Unfreezing clears the pin, as a line's does.
+
+        :param int instance_id: the instance
+        :param bool freeze: freeze (True) or unfreeze (False)
+        :return: ``{'ok', 'sha', 'source'}``, or ``{'ok': False, 'error'}``
+        :rtype: dict
+        """
+        self._sec()._check_cloud_group('group_cloud_consultant')
+        inst = request.env['cloud.instance'].browse(int(instance_id or 0))
+        if not inst.exists():
+            return {'ok': False, 'error': _('Instance not found')}
+        if not freeze:
+            inst.write({'odoo_commit_sha': False})
+            return {'ok': True}
+        refusal = inst._freeze_refusal()
+        if refusal:
+            return {'ok': False, 'error': refusal}
+        res = self._freeze_odoo_target(inst)
+        if not res.get('ok'):
+            return res
+        inst.write({'odoo_commit_sha': res['sha']})
+        return res
+
     @http.route(['/cloud/freeze_all_repos'], type='jsonrpc', auth='user')
-    def cloud_freeze_all_repos(self, repo_ids, model):
-        """Freeze multiple repos at once."""
+    def cloud_freeze_all_repos(self, repo_ids, model, instance_id=None, odoo=False):
+        """Freeze every line not frozen yet, each by :meth:`_freeze_target`.
+
+        With *odoo* and *instance_id*, the instance's Odoo too when it is
+        not frozen («Freeze all»). Refused whole for an instance whose
+        deploy or rebuild is queued or running. The answer counts the
+        lines frozen at the commit they run (``running``) and at their
+        branch's head (``branch_head``); ``odoo`` is Odoo's own answer,
+        when it was asked and not frozen already.
+        """
         self._sec()._check_cloud_group('group_cloud_consultant')
         if model not in ('cloud.project.repo', 'cloud.instance.repo'):
             return {'ok': False, 'error': _('Invalid model')}
@@ -762,16 +857,33 @@ class GitHubMixin:
         # silently filters out rows the caller has no access to,
         # avoiding a leak of project-internal SHAs to a non-member
         # who passed foreign repo_ids.
-        repos = request.env[model].search([('id', 'in', repo_ids)])
+        repos = request.env[model].search([('id', 'in', repo_ids or [])])
+        inst = request.env['cloud.instance']
+        if model == 'cloud.instance.repo':
+            inst = repos.instance_id
+            if instance_id:
+                inst |= request.env['cloud.instance'].browse(int(instance_id)).exists()
+            for one in inst:
+                refusal = one._freeze_refusal()
+                if refusal:
+                    return {'ok': False, 'error': refusal}
         results = {}
+        counts = {'running': 0, 'branch_head': 0}
         for repo in repos:
             if not repo.url or not repo.branch or repo.commit_sha:
                 continue
-            res = self.cloud_get_branch_head(repo.url, repo.branch)
+            res = self._freeze_target(repo)
             if res.get('ok'):
                 repo.write({'commit_sha': res['sha']})
                 results[repo.id] = res['sha']
-        return {'ok': True, 'results': results}
+                counts[res['source']] += 1
+        answer = {'ok': True, 'results': results, 'counts': counts}
+        if odoo and len(inst) == 1 and not inst.odoo_commit_sha:
+            res = self._freeze_odoo_target(inst)
+            if res.get('ok'):
+                inst.write({'odoo_commit_sha': res['sha']})
+            answer['odoo'] = res
+        return answer
 
     @http.route(['/cloud/unfreeze_all_repos'], type='jsonrpc', auth='user')
     def cloud_unfreeze_all_repos(self, repo_ids, model):

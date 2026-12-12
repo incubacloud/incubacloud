@@ -149,6 +149,82 @@ export function repoGroupPills(repos, query) {
 }
 
 /**
+ * The first seven characters of a commit, as the panel shows one.
+ *
+ * @param {string} sha a commit
+ * @returns {string}
+ */
+export function shortCommit(sha) {
+    return (sha || "").slice(0, 7);
+}
+
+/**
+ * What the Repositories tab says of the commit a line runs.
+ *
+ * @param {Object|null} running ``{sha, state, url}`` as ``/cloud/get_instance``
+ *     gives it (``running_commit``, ``running_state``,
+ *     ``running_commit_url``), or null where nothing runs
+ * @param {string} pinned the line's pinned commit, "" when it follows its branch
+ * @returns {string} ``none``, ``unknown``, ``changed``, ``running``,
+ *     ``frozen_running`` or ``frozen_other``
+ */
+export function runningView(running, pinned) {
+    if (!running) {
+        return "none";
+    }
+    if (running.state !== "running" && running.state !== "changed") {
+        return "unknown";
+    }
+    if (running.state === "changed") {
+        return "changed";
+    }
+    if (!pinned) {
+        return "running";
+    }
+    return running.sha.startsWith(pinned.toLowerCase()) ? "frozen_running" : "frozen_other";
+}
+
+/** Stands for the linked commit inside a translated sentence. */
+const COMMIT_MARK = "\u0001";
+
+/**
+ * What the Repositories tab says of what a line runs, as the text before
+ * its commit and the text after it: the commit goes between, linked.
+ *
+ * @param {string} view what ``runningView`` answered
+ * @param {string} [pinned] the line's pinned commit
+ * @param {string} [alias] the line's alias, as repos.yaml names it
+ * @returns {string[]} ``[]`` for nothing to say, ``[text]`` for a sentence
+ *     without a commit, ``[before, after]`` around it
+ */
+export function runningSentence(view, pinned = "", alias = "") {
+    const commit = COMMIT_MARK;
+    let text;
+    switch (view) {
+        case "running":
+            text = _t("Running %(commit)s", { commit });
+            break;
+        case "frozen_running":
+            text = _t("Frozen at the running commit %(commit)s", { commit });
+            break;
+        case "frozen_other":
+            text = _t("Frozen at %(pinned)s · running %(commit)s: rebuild to apply", {
+                pinned: shortCommit(pinned),
+                commit,
+            });
+            break;
+        case "changed":
+            text = _t("Changed since the last rebuild: %(alias)s runs %(commit)s", { alias, commit });
+            break;
+        case "unknown":
+            return [_t("Not recorded yet: the next rebuild records it")];
+        default:
+            return [];
+    }
+    return String(text).split(COMMIT_MARK);
+}
+
+/**
  * RepoEditor — single repo card with branch and module selectors read from
  * GitHub or from a Git provider (GitLab).
  *
@@ -158,6 +234,9 @@ export function repoGroupPills(repos, query) {
  *   hasAddons — bool (true for instance repos, false for project repos)
  *   onChange  — (field, value) => void
  *   onRemove  — () => void
+ *   running   — what the line runs, ``{sha, state, url}``, or null where
+ *               the instance runs nothing (not deployed, a project's line)
+ *   freezeRefusal — why freezing is refused now, or ""
  */
 export class RepoEditor extends Component {
     static template = "incubacloud.RepoEditor";
@@ -171,6 +250,8 @@ export class RepoEditor extends Component {
         onFetchRequirements: { type: Function, optional: true },
         repoModel:          { type: String, optional: true },
         hideFreeze:         { type: Boolean, optional: true },
+        running:            { type: [Object, { value: null }], optional: true },
+        freezeRefusal:      { type: String, optional: true },
     };
 
     setup() {
@@ -247,7 +328,54 @@ export class RepoEditor extends Component {
     }
 
     get shortSha() {
-        return (this.props.repo.commit_sha || "").slice(0, 7);
+        return shortCommit(this.props.repo.commit_sha);
+    }
+
+    /**
+     * What runs of this saved line, or null for a line not saved yet or an
+     * instance that runs nothing.
+     *
+     * @returns {Object|null} ``{sha, state, url}``
+     */
+    get running() {
+        return this.props.repo.id ? this.props.running || null : null;
+    }
+
+    /** How the line shows what it runs (``runningView``). */
+    get runningView() {
+        return runningView(this.running, this.props.repo.commit_sha || "");
+    }
+
+    /** What the line says of what it runs (``runningSentence``). */
+    get runningSentence() {
+        return runningSentence(this.runningView, this.props.repo.commit_sha || "", this.alias);
+    }
+
+    /** The running commit, shortened. */
+    get runningShort() {
+        return shortCommit(this.running?.sha);
+    }
+
+    /** The line's alias, as repos.yaml names it: its URL's last part. */
+    get alias() {
+        return (this.props.repo.url || "").trim().replace(/\/+$/, "").replace(/\.git$/, "").split("/").pop();
+    }
+
+    /** The freeze button's tooltip. */
+    get freezeTitle() {
+        if (this.isFrozen) {
+            return _t("Pinned to %(sha)s — click to unfreeze", { sha: this.props.repo.commit_sha });
+        }
+        if (this.props.freezeRefusal) {
+            return this.props.freezeRefusal;
+        }
+        if (this.runningView === "running") {
+            return _t("Freeze at the running commit %(sha)s", { sha: this.runningShort });
+        }
+        if (this.running) {
+            return _t("Freeze at the branch's current commit: the running one is not recorded");
+        }
+        return _t("Freeze to current HEAD");
     }
 
     /**
@@ -572,6 +700,13 @@ export class RepoEditor extends Component {
                 const res = await rpc("/cloud/freeze_repo", { repo_id: id, model });
                 if (res.ok) {
                     sha = res.sha;
+                    if (res.source === "branch_head" && this.running) {
+                        this.env.toast?.warning(
+                            _t("Frozen at the branch's current commit %(sha)s: the running one is not recorded.", {
+                                sha: shortCommit(sha),
+                            })
+                        );
+                    }
                 } else {
                     this.state.branchError = res.error || "Could not freeze";
                     this.state.branchSettingsHint = settingsTab(res.settings_hint);

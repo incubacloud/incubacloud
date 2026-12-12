@@ -764,3 +764,60 @@ class TestProductionConfigAndFreezeAsk(
         )
         self.assertIsNone(self._freeze("cloud.instance.repo", self.staging.repo_ids))
         self.assertIsNone(self._freeze("cloud.project.repo", self.project_line))
+
+    def _running(self, odoo_sha="a" * 40, line_sha="d" * 40):
+        """Production deployed, running what its image said after a rebuild."""
+        if not self.production.deployed:
+            self.production._transition("deployed")
+        self.production.running_heads = {
+            "read_at": "2026-12-11 08:00:00", "job_id": False, "image": "",
+            "heads": {
+                "odoo": {
+                    "sha": odoo_sha, "ref": self.production.odoo_version,
+                    "url": "https://github.com/odoo/odoo",
+                    "branch": self.production.odoo_version, "pinned": False,
+                },
+                "x": {
+                    "sha": line_sha, "ref": "main", "url": "https://github.com/acme/x",
+                    "branch": "main", "pinned": False,
+                },
+            },
+        }
+
+    def test_freezing_production_at_what_it_runs_asks_nothing(self):
+        """No new code reaches production: the commit is the one it runs."""
+        self._running()
+        self.assertIsNone(self._freeze("cloud.instance.repo", self.line))
+
+    def test_freezing_productions_odoo_asks_unless_it_runs_a_known_commit(self):
+        args = {
+            "model": "cloud.instance.repo", "repo_ids": [], "freeze": True,
+            "instance_id": self.production.id, "odoo": True,
+        }
+        message = self._ask_tool("freeze_repos", args)
+        self.assertIn('"odoo/odoo"', message)
+        self.assertIn("pinned at its current commit", message)
+        self._running()
+        self.assertIsNone(self._ask_tool("freeze_repos", args))
+        self.production.odoo_commit_sha = "a" * 40
+        message = self._ask_tool("freeze_repos", {**args, "freeze": False})
+        self.assertIn('"odoo/odoo"', message)
+
+    def test_odoo_alone_goes_by_its_route_and_with_lines_by_freeze_all(self):
+        tools = self.env["incubacloud.mcp.tools"]
+        with patch.object(
+            type(tools), "_route", autospec=True, return_value={"ok": True},
+        ) as route:
+            tools._tool_freeze_repos({
+                "model": "cloud.instance.repo", "repo_ids": [],
+                "instance_id": self.production.id, "odoo": True,
+            })
+            tools._tool_freeze_repos({
+                "model": "cloud.instance.repo", "repo_ids": [self.line.id],
+                "instance_id": self.production.id, "odoo": True,
+            })
+        first, second = route.call_args_list
+        self.assertEqual(first.args[1], "/cloud/freeze_odoo")
+        self.assertEqual(first.kwargs, {"instance_id": self.production.id, "freeze": True})
+        self.assertEqual(second.args[1], "/cloud/freeze_all_repos")
+        self.assertEqual(second.kwargs["odoo"], True)

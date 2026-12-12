@@ -93,14 +93,25 @@ nothing, and the deploy's log says so.
 
 ### Freezing a repository
 
-**Freeze** (the lock on a repository row, or **Freeze all**) pins the
-repository to the commit its branch points to at that moment:
+Each repository row of an instance shows the commit the instance runs,
+read from its image after its last deploy or rebuild, with a link to it.
+Odoo has a row of its own, first in the list. An instance not rebuilt
+since the panel records it shows **Not recorded yet** until its next
+rebuild.
+
+**Freeze** (the lock on a repository row or on Odoo's, or **Freeze all**,
+which takes Odoo too) pins the repository to the commit the instance runs.
+When that commit is not known (a row added or changed since the last
+rebuild, an instance not rebuilt yet), it pins the commit its branch points
+to at that moment, and says so. While a deploy or rebuild of the instance
+is queued or running, freezing waits for it to end. Once frozen:
 
 - every deploy and rebuild builds that commit, not the branch's newest one;
 - a push to the branch does not rebuild the instance;
 - the repository's `requirements.txt` is not read again.
 
-Unfreeze to follow the branch again.
+Unfreeze to follow the branch again. On a project's rows, which run
+nothing, **Freeze** pins the branch's current commit.
 
 ### Python and system packages
 

@@ -11,6 +11,7 @@
 #   deploy.sh set-system-params  <dir> <pg_user> <dbname> <base_url_sql> <report_url>
 #   deploy.sh fetch-repos        <dir> <spec_file> <helper_image> <series> [retry_wait] [budget]
 #   deploy.sh debian-archive     <dir>
+#   deploy.sh running-heads      <dir>
 #
 # The executor keeps each deploy step as its own labelled command (so
 # subclasses of other modules can still splice by label); this script only
@@ -87,10 +88,14 @@ IC_GIT_ENV=()
 IC_JOB_TOKEN="$(printf '%s' "$dir" | sha256sum | cut -c1-16)"
 
 # Remove the helper container in flight and the temporary directories.
+# With ``-v``: doodba's image, which the helpers run, declares
+# ``VOLUME /var/lib/odoo``, so each of them has an anonymous volume that a
+# removal without it leaves on the host. Their mounts are binds, which
+# ``-v`` never removes.
 ic_git_cleanup() {
     local tmp
     if [ -n "$IC_GIT_CONTAINER" ]; then
-        docker rm -f "$IC_GIT_CONTAINER" >/dev/null 2>&1 || true
+        docker rm -fv "$IC_GIT_CONTAINER" >/dev/null 2>&1 || true
         IC_GIT_CONTAINER=""
     fi
     for tmp in "${IC_TMP_DIRS[@]}"; do
@@ -127,12 +132,14 @@ ic_git_sweep() {
     done
 }
 
-# Remove the helper containers an earlier run on this directory left.
+# Remove the helper containers an earlier run on this directory left,
+# with their anonymous volumes (ic_git_cleanup's ``-v``): only the
+# helpers carry the ``ic.job`` label.
 ic_git_reap() {
     local ids=()
     mapfile -t ids < <(docker ps -aq --filter "label=ic.job=$IC_JOB_TOKEN" 2>/dev/null || true)
     if [ "${#ids[@]}" -gt 0 ]; then
-        docker rm -f "${ids[@]}" >/dev/null 2>&1 || true
+        docker rm -fv "${ids[@]}" >/dev/null 2>&1 || true
     fi
 }
 
@@ -177,7 +184,7 @@ ic_git_container() {
     "$IC_TIMEOUT" -k 5 "$secs" docker "${args[@]}" 9>&- &
     wait "$!" || rc=$?
     if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
-        docker rm -f "$name" >/dev/null 2>&1 || true
+        docker rm -fv "$name" >/dev/null 2>&1 || true
     fi
     IC_GIT_CONTAINER=""
     return "$rc"
@@ -764,6 +771,130 @@ ic_tree_store() {
     printf '%s' "$entry"
 }
 
+# Seconds each docker call of running-heads may take: it reads one small
+# file out of an image already on the host.
+RUNNING_HEADS_TIMEOUT="${IC_RUNNING_HEADS_TIMEOUT:-60}"
+
+# Print the commits the image of the instance's ``odoo`` container holds:
+# the ``incubacloud-heads.txt`` fetch-repos wrote, which the build copied
+# into it with the trees (``COPY custom /opt/odoo/custom``). Read from the
+# image the container was created from, not from the container, whose
+# own layer the instance may write, and not from the host's files, which
+# after a refused boot test name the image that was not applied. Whether
+# the container runs does not matter. No process of the image is run:
+# a container is created from it, never started, the file is copied out
+# and the container removed, by the trap if the step is cut.
+#
+# Prints one ``[incubacloud] running head: <alias> <ref> <sha>`` line per
+# alias, then ``[incubacloud] running heads: <N>``, the panel's sign that
+# the reading came whole (an image without the file gives 0). Without a
+# container, or when the image could not be read, no such line: the
+# panel records nothing. Lines it cannot trust are left out, with a
+# warning: an alias fetch-repos would refuse, a sha that is not 40 or 64
+# hexadecimal digits (the ``unknown-...`` of a head not read), and an
+# alias of several lines (several merges, whose tree is no one commit).
+#
+# Usage: ic_running_heads <dir>
+ic_running_heads() {
+    local dir="$1" cid="" image tmp rc=0 err n=0 alias ref sha extra line
+    local listed id oneoff
+    local -A count=() warned=()
+    local -a lines=()
+    # What a run cut by a SIGKILL left.
+    ic_git_reap
+    ic_git_traps
+    # The service's own container, not a one-off of ``compose run``, which
+    # ``compose ps`` lists too and whose ``--filter`` takes no label. Read
+    # whole and then line by line: a ``head`` in a pipe would cut
+    # ``compose ps`` with a SIGPIPE, and pipefail would empty the answer.
+    listed="$(cd "$dir" && timeout "$RUNNING_HEADS_TIMEOUT" \
+        docker compose ps -a \
+        --format '{{.ID}} {{.Label "com.docker.compose.oneoff"}}' \
+        odoo 2>/dev/null)" || listed=""
+    while read -r id oneoff; do
+        if [ -n "$id" ] && [ "$oneoff" = False ]; then
+            cid="$id"
+            break
+        fi
+    done <<< "$listed"
+    if [ -z "$cid" ]; then
+        ic_log "the instance has no odoo container: its running commits are not known"
+        return 0
+    fi
+    image="$(timeout "$RUNNING_HEADS_TIMEOUT" \
+        docker inspect -f '{{.Image}}' "$cid" 2>/dev/null)" || image=""
+    if [[ ! "$image" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+        ic_warn "the image of the odoo container could not be read: its running commits are not known"
+        return 0
+    fi
+    ic_log "image of the odoo container: $image"
+    ic_git_tmpdir
+    tmp="$IC_TMP"
+    [ -n "$tmp" ] && [ -d "$tmp" ] || return 0
+    # Named before it exists, so the trap removes it even when the step
+    # is cut while ``docker create`` runs.
+    IC_GIT_CONTAINER="ic-heads-$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')"
+    # Each docker call in the background and waited for, so a hang-up or
+    # a termination reaches the trap at once (as ic_git_container's).
+    timeout "$RUNNING_HEADS_TIMEOUT" docker create \
+        --name "$IC_GIT_CONTAINER" --label "ic.job=$IC_JOB_TOKEN" \
+        --network none --entrypoint /bin/true "$image" \
+        >/dev/null 2>"$tmp/err" < /dev/null &
+    wait "$!" || rc=$?
+    if [ "$rc" -ne 0 ]; then
+        ic_warn "the image of the odoo container could not be opened (status $rc): its running commits are not known"
+        return 0
+    fi
+    timeout "$RUNNING_HEADS_TIMEOUT" docker cp \
+        "$IC_GIT_CONTAINER:/opt/odoo/custom/incubacloud-heads.txt" \
+        "$tmp/heads.txt" >/dev/null 2>"$tmp/err" < /dev/null &
+    wait "$!" || rc=$?
+    docker rm -fv "$IC_GIT_CONTAINER" >/dev/null 2>&1 || true
+    IC_GIT_CONTAINER=""
+    if [ "$rc" -ne 0 ]; then
+        err="$(cat "$tmp/err")"
+        if [[ "$err" == *"Could not find the file"* ]] || [[ "$err" == *"No such file"* ]]; then
+            ic_log "the image has no incubacloud-heads.txt: it was built before the panel downloaded its repositories"
+            printf '[incubacloud] running heads: 0\n'
+        else
+            ic_warn "the commits of the image could not be read (status $rc): its running commits are not known"
+        fi
+        return 0
+    fi
+    while read -r alias ref sha extra || [ -n "$alias" ]; do
+        [ -n "$alias" ] || continue
+        # Checked before it is a key of an array.
+        if [[ ! "$alias" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]] \
+            || ic_reserved_alias "$alias"; then
+            ic_warn "running commits: an invalid alias is left out"
+            continue
+        fi
+        count[$alias]=$(( ${count[$alias]:-0} + 1 ))
+        lines+=("$alias $ref $sha $extra")
+    done < "$tmp/heads.txt"
+    for line in "${lines[@]}"; do
+        read -r alias ref sha extra <<< "$line"
+        if [ "${count[$alias]}" -gt 1 ]; then
+            if [ -z "${warned[$alias]+x}" ]; then
+                ic_warn "running commits: $alias merges several heads, and is left out"
+                warned[$alias]=1
+            fi
+            continue
+        fi
+        if [[ ! "$ref" =~ ^[A-Za-z0-9._/+-]{1,200}$ ]] || [ -n "$extra" ]; then
+            ic_warn "running commits: $alias has a line that cannot be read, and is left out"
+            continue
+        fi
+        if [[ ! "$sha" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]; then
+            ic_warn "running commits: the commit of $alias is not known, and is left out"
+            continue
+        fi
+        printf '[incubacloud] running head: %s %s %s\n' "$alias" "$ref" "$sha"
+        n=$((n + 1))
+    done
+    printf '[incubacloud] running heads: %s\n' "$n"
+}
+
 case "$op" in
     check-project)
         # Before anything of the deploy or the rebuild touches the stack:
@@ -1192,6 +1323,14 @@ ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value; END IF; END \$\$;"
         # 6. The seconds this took, which the build's repetition counts.
         printf '%s\n' "$SECONDS" > "$src/.ic-fetch-seconds"
         ic_log "${#ALIASES[@]} repositories ready for the build, $fetched fetched, $cached from the host's cache, in ${SECONDS}s"
+        ;;
+
+    running-heads)
+        # After the restart of a deploy, a rebuild or a move's cutover:
+        # what the instance runs, for the panel (ic_running_heads). Never
+        # fails the step: what it cannot read, it does not print.
+        ic_running_heads "$dir" || true
+        exit 0
         ;;
 
     *)

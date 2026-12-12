@@ -1311,6 +1311,8 @@ describe("InstanceDetail — the save bar", () => {
             },
         });
         const comp = withRepos();
+        // «Freeze all» says how it went (1.0.250).
+        comp.env = { toast: { success: () => {}, warning: () => {}, error: () => {} } };
         await comp.freezeAllRepos();
         expect(comp.state.form.repos.map((r) => r.commit_sha)).toEqual(["aaa111", "bbb222", ""]);
         expect(comp.unsavedCount).toBe(0);
@@ -1353,5 +1355,117 @@ describe("InstanceDetail — the save bar", () => {
         expect(comp.state.pipDeps).toBe("");
         expect(comp.unsavedCount).toBe(0);
         expect.verifySteps(["clearErrors"]);
+    });
+});
+
+describe("InstanceDetail — Odoo's row and «Freeze all»", () => {
+    const RUNNING = "abc1234" + "0".repeat(33);
+
+    /**
+     * A deployed instance's Repositories tab, with one saved line not
+     * pinned and Odoo not pinned.
+     *
+     * @param {object} [inst] what the instance says besides
+     * @returns {InstanceDetail} a stand-in on the real prototype
+     */
+    function tab(inst = {}) {
+        allowTranslations();
+        const comp = Object.create(InstanceDetail.prototype);
+        comp.props = { instance_id: 9 };
+        comp.toasts = [];
+        comp.env = {
+            permissions: {},
+            toast: {
+                success: (text) => comp.toasts.push(["success", text]),
+                warning: (text) => comp.toasts.push(["warning", text]),
+                error: (text) => comp.toasts.push(["error", text]),
+            },
+        };
+        comp.state = {
+            inst: {
+                id: 9, deployed: true, odoo_version: "19.0", odoo_commit_sha: "",
+                odoo_running_commit: RUNNING, odoo_running_state: "running",
+                odoo_running_commit_url: `https://github.com/odoo/odoo/commit/${RUNNING}`,
+                freeze_refusal: "",
+                ...inst,
+            },
+            form: {
+                repos: [{
+                    id: 5, url: "https://github.com/OCA/web", branch: "19.0", commit_sha: "",
+                    running_commit: RUNNING, running_state: "running", running_commit_url: "",
+                }],
+            },
+        };
+        comp._savedForm = null;
+        return comp;
+    }
+
+    test("a line of a deployed instance tells its RepoEditor what it runs", () => {
+        const comp = tab();
+        expect(comp.runningOf(comp.state.form.repos[0])).toEqual({ sha: RUNNING, state: "running", url: "" });
+        expect(comp.runningOf({ id: null })).toBe(null);
+        comp.state.inst.deployed = false;
+        expect(comp.runningOf(comp.state.form.repos[0])).toBe(null);
+    });
+
+    test("Odoo's row says what runs and what its lock freezes", () => {
+        const comp = tab();
+        expect(comp.odooRunningView).toBe("running");
+        expect(comp.odooFreezeTitle).toBe("Freeze at the running commit abc1234");
+        comp.state.inst.odoo_running_state = "unknown";
+        expect(comp.odooRunningView).toBe("unknown");
+        expect(comp.odooFreezeTitle).toBe(
+            "Freeze at the branch's current commit: the running one is not recorded"
+        );
+    });
+
+    test("«Freeze all» names Odoo and the lines it pins", () => {
+        expect(tab().freezeAllTitle).toInclude("Odoo and 1 repositories will be frozen");
+        expect(tab({ odoo_commit_sha: RUNNING }).freezeAllTitle).toInclude("1 repositories will be frozen");
+        expect(tab({ freeze_refusal: "busy" }).freezeAllTitle).toBe("busy");
+    });
+
+    test("«Freeze all» pins Odoo with the lines, and counts how", async () => {
+        let sent = null;
+        patchWithCleanup(rpc, {
+            _rpc: (route, params) => {
+                sent = { route, params };
+                return Promise.resolve({
+                    ok: true, results: { 5: RUNNING }, counts: { running: 1, branch_head: 0 },
+                    odoo: { ok: true, sha: RUNNING, source: "running" },
+                });
+            },
+        });
+        const comp = tab();
+        await InstanceDetail.prototype.freezeAllRepos.call(comp);
+        expect(sent.route).toBe("/cloud/freeze_all_repos");
+        expect(sent.params).toEqual({
+            repo_ids: [5], model: "cloud.instance.repo", instance_id: 9, odoo: true,
+        });
+        expect(comp.state.form.repos[0].commit_sha).toBe(RUNNING);
+        expect(comp.state.inst.odoo_commit_sha).toBe(RUNNING);
+        expect(comp.toasts).toEqual([
+            ["success", "2 frozen at the commit they run, 0 at their branch's current commit."],
+        ]);
+    });
+
+    test("Odoo's lock freezes by its route and warns when it took the branch's head", async () => {
+        patchWithCleanup(rpc, {
+            _rpc: () => Promise.resolve({ ok: true, sha: RUNNING, source: "branch_head" }),
+        });
+        const comp = tab({ odoo_running_state: "unknown" });
+        await InstanceDetail.prototype.toggleFreezeOdoo.call(comp);
+        expect(comp.state.inst.odoo_commit_sha).toBe(RUNNING);
+        expect(comp.toasts[0][0]).toBe("warning");
+    });
+
+    test("a refused freeze leaves Odoo as it was and says why", async () => {
+        patchWithCleanup(rpc, {
+            _rpc: () => Promise.resolve({ ok: false, error: "A rebuild is running" }),
+        });
+        const comp = tab();
+        await InstanceDetail.prototype.toggleFreezeOdoo.call(comp);
+        expect(comp.state.inst.odoo_commit_sha).toBe("");
+        expect(comp.toasts).toEqual([["error", "A rebuild is running"]]);
     });
 });

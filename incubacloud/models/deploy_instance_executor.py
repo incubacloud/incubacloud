@@ -75,6 +75,7 @@ from .docker_prune_executor import (
     parse_build_room,
 )
 from ._admin_password import LABEL_ADMIN_PASSWORD, AdminPasswordMixin
+from ._running_heads import LABEL_RUNNING_HEADS, RunningHeadsMixin
 from .registry import executor_registry
 from .secret_key_escrow import SecretKeyEscrowMixin
 
@@ -555,7 +556,8 @@ def _merge_override_fragment(entry, fragment):
 
 
 class DeployInstanceExecutor(
-    AdminPasswordMixin, SecretKeyEscrowMixin, AbstractSSHExecutor,
+    AdminPasswordMixin, RunningHeadsMixin, SecretKeyEscrowMixin,
+    AbstractSSHExecutor,
 ):
     """Deploy a doodba instance via copier copy."""
 
@@ -3525,6 +3527,9 @@ class DeployInstanceExecutor(
                 "Start instance",
                 f"cd {d} && docker compose up -d",
             ),
+            # 16. What the image just started runs, for the record of the
+            #     running commits (``_record_running_heads``).
+            self._running_heads_step(d),
         ]
         if inst.move_origin_host_id:
             skipped = self._move_skipped_labels()
@@ -3551,11 +3556,26 @@ class DeployInstanceExecutor(
             "Initialize module checksums",
             LABEL_ADMIN_PASSWORD,
             "Set system parameters",
+            # The source still serves: what runs is read at the cutover.
+            LABEL_RUNNING_HEADS,
         }
+
+    def _running_heads_restart_label(self):
+        """Return «Start instance», or None for a move's destination.
+
+        The deploy of a move's destination does not read what runs: the
+        source still serves, and the cutover reads the destination.
+
+        :rtype: str | None
+        """
+        inst = self._inst()
+        if not inst or inst.move_origin_host_id:
+            return None
+        return "Start instance"
 
     def parse_results(self, results):
         errors = []
-        ignored = {"List services"}
+        ignored = {"List services", LABEL_RUNNING_HEADS}
         for label, data in results.items():
             exit_code = data.get("exit_status", 1)
             if exit_code != 0 and label not in ignored:
@@ -3660,6 +3680,8 @@ class DeployInstanceExecutor(
                 # Config-drift anchor: this deploy just shipped exactly
                 # the current snapshot, so the saved config is applied.
                 **inst._applied_config_vals(),
+                # What its image runs; nothing for a move's destination.
+                **self._record_running_heads(results),
             }
         )
         # A move deploys the record on its target while it is still live

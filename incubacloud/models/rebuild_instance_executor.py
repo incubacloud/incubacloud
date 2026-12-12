@@ -16,6 +16,7 @@ Flow:
      - Copy incubacloud_connect
   5. Rebuild the Odoo Docker image and restart.
 """
+import logging
 from datetime import datetime, timedelta, timezone
 
 from odoo import fields
@@ -31,6 +32,7 @@ from .deploy_instance_executor import (
     _then_context_prune,
 )
 from ._admin_password import LABEL_ADMIN_PASSWORD
+from ._running_heads import LABEL_RUNNING_HEADS
 from .docker_prune_executor import after_build_prune, build_cache_prune_if_low
 from .restore_instance_executor import LABEL_NEUTRALIZE_AGAIN
 
@@ -489,6 +491,11 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
                     f"cd {d} && docker compose up -d --remove-orphans", d,
                 ),
             ),
+            # 13. What the restart left running, read from the image of
+            #     the odoo container that exists now: the new one, or the
+            #     previous one when the restart failed. Its own step, so a
+            #     layer that replaces the restart's command keeps it.
+            self._running_heads_step(d),
             # 13a. The previous image, which the restart freed, and the
             #      build cache where the disk is short (16-nov-2026): until
             #      the daily prune they filled a small disk. Its own step,
@@ -561,7 +568,7 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
             return [stopped]
         # "List services" exit_status != 0 only means compose isn't configured;
         # don't treat it as a fatal error — the rebuild itself may have worked.
-        ignored = {"List services", LABEL_ADMIN_PASSWORD}
+        ignored = {"List services", LABEL_ADMIN_PASSWORD, LABEL_RUNNING_HEADS}
         return [
             f"'{label}' exited with status {data.get('exit_status')}"
             for label, data in results.items()
@@ -695,6 +702,8 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
         # only full deploys re-anchored, and a drift-curing rebuild left
         # the config_dirty pill lit forever.
         write_vals.update(inst._applied_config_vals())
+        # What the restart left running (``_record_running_heads``).
+        write_vals.update(self._record_running_heads(results))
         # Its restart step brought the stack up (``docker compose up -d``):
         # it says so, as a deploy does, and the metrics cron gives the
         # recreated odoo's series time to arrive. Not for a stack whose
@@ -886,8 +895,21 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
         """
         # The error last: the log's last line is what the job's card shows.
         self._warn_unapplied(None)
-        self._sys(f"✗ {type(exc).__name__}: {exc}")
         inst = self._inst()
+        # An attempt that began the restart leaves what runs unknown. In a
+        # savepoint: a failure here must not take the error line and the
+        # preview's notice with it.
+        try:
+            with self.env.cr.savepoint():
+                running = self._record_running_heads(None) if inst else {}
+                if running:
+                    inst.write(running)
+        except Exception:  # noqa: BLE001 — logged, never fatal
+            logging.getLogger(__name__).warning(
+                "[job %s] could not clear the running commits of the instance",
+                self.job.id, exc_info=True,
+            )
+        self._sys(f"✗ {type(exc).__name__}: {exc}")
         if inst:
             inst._preview_rebuild_failed(self.job)
 
@@ -917,6 +939,10 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
                 " again now."
             )
         inst = self._inst()
+        # Stopped after the restart began: what it left running.
+        running = self._record_running_heads(results) if inst else {}
+        if running:
+            inst.write(running)
         if inst:
             inst._refresh_state_now()
 
@@ -1039,6 +1065,13 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
         )
         return last.content != f"Running: {_LABEL_RESTART}"
 
+    def _running_heads_restart_label(self):
+        """Return «Restart instance»: its start changes what the instance runs.
+
+        :rtype: str
+        """
+        return _LABEL_RESTART
+
     def _failure_leaves_error(self, results):
         """Whether a failed run leaves the instance in error.
 
@@ -1056,8 +1089,12 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
             self._sys(f"✗ {err}")
         self._report_cpu_clamps()
         inst = self._inst()
+        # What a restart that began left running, in the same write.
+        vals = self._record_running_heads(results) if inst else {}
         if inst and self._failure_leaves_error(results):
-            inst.write({"status": "error"})
+            vals["status"] = "error"
+        if vals:
+            inst.write(vals)
         if inst and LABEL_ADMIN_PASSWORD in (results or {}):
             # A step after the check failed: what it found stands.
             self._record_admin_password(results, loaded=False)

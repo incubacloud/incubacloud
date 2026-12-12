@@ -19,6 +19,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from odoo.tests.common import BaseCase, TransactionCase
 
+from ..models._running_heads import LABEL_RUNNING_HEADS
 from ..models.abstract_executor import JobRefused
 from ..models.docker_prune_executor import (
     BUILD_CACHE_RESERVED,
@@ -219,8 +220,12 @@ class TestTheRebuildChecksItsRoom(BaseCase):
 class TestTheRebuildsPlan(BaseCase):
 
     def test_the_cleanup_follows_the_restart(self):
+        """After the restart and the reading of what it left running."""
         labels = [c[0] for c in _make_rebuild_executor().get_commands()]
-        self.assertEqual(labels[labels.index(_RESTART) + 1], _AFTER)
+        self.assertEqual(
+            labels[labels.index(_RESTART) + 1], LABEL_RUNNING_HEADS,
+        )
+        self.assertEqual(labels[labels.index(_RESTART) + 2], _AFTER)
 
     def test_its_step_never_stops_the_run(self):
         step = next(c for c in _make_rebuild_executor().get_commands() if c[0] == _AFTER)

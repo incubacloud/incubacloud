@@ -3699,15 +3699,15 @@
                     <button
             class="rl-btn rl-btn-ghost rl-btn-sm"
             t-on-click="freezeAllRepos"
-            t-att-disabled="state.freezingAll"
-            title="Pin all repos to their current HEAD"
+            t-att-disabled="state.freezingAll or (!isCreate and !!state.inst?.freeze_refusal)"
+            t-att-title="freezeAllTitle"
           >
                         <t t-out="env.icon('lock', 15)" /> Freeze all
                     </button>
                     <button
             class="rl-btn rl-btn-ghost rl-btn-sm"
             t-on-click="unfreezeAllRepos"
-            title="Unpin all repos — rebuilds will use branch tips"
+            title="Unpin Odoo and all repos — rebuilds will use branch tips"
           >
                         <t t-out="env.icon('unlock', 15)" /> Unfreeze all
                     </button>
@@ -3729,6 +3729,29 @@
             t-on-input="(ev) => { state.repoSearch = ev.target.value; }"
           />
                 </t>
+            </div>
+            <!-- Odoo's own row: the commit it runs and its lock (odoo_commit_sha). -->
+            <div t-if="!isCreate and state.inst" class="ic-odoo-row">
+                <span class="ic-odoo-row-name">Odoo</span>
+                <span class="ic-odoo-row-repo" t-translation="off">odoo/odoo · <t t-esc="state.inst.odoo_version || '—'"/></span>
+                <div t-if="odooRunningView !== 'none'" t-attf-class="ic-repo-running ic-repo-running--{{ odooRunningView }}">
+                    <t t-call="incubacloud.RepoEditor.running">
+                        <t t-set="sentence" t-value="odooRunningSentence"/>
+                        <t t-set="sha" t-value="state.inst.odoo_running_commit"/>
+                        <t t-set="url" t-value="state.inst.odoo_running_commit_url"/>
+                    </t>
+                </div>
+                <button
+          class="rl-repo-freeze ic-odoo-freeze"
+          t-att-class="{ 'on': !!state.inst.odoo_commit_sha }"
+          t-att-disabled="state.freezingOdoo or (!state.inst.odoo_commit_sha and !!state.inst.freeze_refusal)"
+          t-att-title="odooFreezeTitle"
+          t-on-click.stop="toggleFreezeOdoo"
+        >
+                    <t t-if="state.freezingOdoo"><span class="ic-repo-spinner">⟳</span></t>
+                    <t t-elif="state.inst.odoo_commit_sha"><t t-out="env.icon('lock', 13)" /><span class="ic-repo-sha" t-esc="state.inst.odoo_commit_sha.slice(0, 7)" /></t>
+                    <t t-else=""><t t-out="env.icon('unlock', 13)" /></t>
+                </button>
             </div>
             <div
         class="ic-repo-groups"
@@ -3754,6 +3777,8 @@
           repo="repo"
           hasAddons="true"
           repoModel="'cloud.instance.repo'"
+          running="runningOf(repo)"
+          freezeRefusal="isCreate ? '' : (state.inst?.freeze_refusal || '')"
           onChange="(field, value) => this.onRepoChange(repo._origIdx, field, value)"
           onRemove="() => this.removeRepo(repo._origIdx)"
           preferredBranch="'' + (state.form.odoo_version || '')"
