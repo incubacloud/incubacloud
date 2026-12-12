@@ -444,11 +444,13 @@ class CloudJob(models.Model):
         copy=False,
         readonly=True,
         help=(
-            "When the job started for the first time, written as its first"
-            " attempt starts and kept through the next ones: a job parked"
-            " between two attempts is still running, and its range"
-            " (_watch_slower_than_expected) counts from here. Empty on jobs"
-            " that never started and on jobs from before it existed."
+            "When the job started running, written as an attempt starts. A"
+            " job parked between two attempts, or whose worker died, is still"
+            " running and keeps it; one put back in the queue to try again"
+            " later did nothing meanwhile, and its next attempt writes it"
+            " again. Its range (_watch_slower_than_expected) counts from"
+            " here. Empty on jobs that never started and on jobs from before"
+            " it existed."
         ),
     )
     date_done = fields.Datetime(
@@ -4176,15 +4178,18 @@ class CloudJob(models.Model):
     def _watch_slower_than_expected(self, now):
         """Warn of each running job past the range of its type; close the rest.
 
-        A job running (``started``, parked between two attempts included,
-        or put back in the queue for its next attempt once it started) for
-        longer than ``_slow_after_s`` since its first start raises
+        A job running (``started``, parked between two attempts included)
+        for longer than ``_slow_after_s`` since its start raises
         ``job_slower_than_expected``: one alert per job (its ``dedup_key``
         names it), refreshed at each pass with how long it has run. It
         never stops nor fails the job. Its audience is the provider's: on
         a tenant's panel the alert goes to IncubaCloud, who runs it, as
         the other provider alerts do (``_route_provider_alert``); on any
         other panel its operator is told.
+
+        A job put back in the queue to try again later (``pending``) does
+        nothing while it waits: not counted, and its next attempt starts
+        its clock again (``queue.job._first_start``).
 
         The alert of a job that no longer runs, or no longer runs past its
         range (a range widened meanwhile), is closed here; the end of the
@@ -4198,11 +4203,7 @@ class CloudJob(models.Model):
         self.env.flush_all()
         alerts = self.env["cloud.alert"].sudo()
         slow = set()
-        for job in self.sudo().search([
-            "|", ("state", "=", "started"),
-            "&", ("state", "in", ("pending", "enqueued")),
-            ("started_at", "!=", False),
-        ]):
+        for job in self.sudo().search([("state", "=", "started")]):
             since = (
                 job.started_at
                 or (job.queue_job_id.date_started if job.queue_job_id else None)
@@ -4258,7 +4259,7 @@ class CloudJob(models.Model):
         Its type's ``slow_after_s``; for a type ``slow_by_history``, twice
         the median of the last ten of its type that ended done on its
         instance (on its host, for a job about the host), when that is
-        more. Each of those is measured from its first start
+        more. Each of those is measured from its start
         (``started_at``; the creation of its queue job before that field
         existed) to its end.
 

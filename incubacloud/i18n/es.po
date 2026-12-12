@@ -32022,16 +32022,19 @@ msgstr "Iniciado el"
 #. module: incubacloud
 #: model:ir.model.fields,help:incubacloud.field_cloud_job__started_at
 msgid ""
-"When the job started for the first time, written as its first attempt "
-"starts and kept through the next ones: a job parked between two attempts is "
-"still running, and its range (_watch_slower_than_expected) counts from here."
-" Empty on jobs that never started and on jobs from before it existed."
+"When the job started running, written as an attempt starts. A job parked "
+"between two attempts, or whose worker died, is still running and keeps it; "
+"one put back in the queue to try again later did nothing meanwhile, and its "
+"next attempt writes it again. Its range (_watch_slower_than_expected) counts"
+" from here. Empty on jobs that never started and on jobs from before it "
+"existed."
 msgstr ""
-"Cuándo empezó el trabajo por primera vez: se escribe al empezar su primer "
-"intento y se conserva en los siguientes, porque un trabajo aparcado entre "
-"dos intentos sigue en ejecución, y su rango (_watch_slower_than_expected) "
-"cuenta desde aquí. Vacío en los trabajos que nunca empezaron y en los "
-"anteriores a este campo."
+"Cuándo empezó a ejecutarse el trabajo: se escribe al empezar un intento. Un "
+"trabajo aparcado entre dos intentos, o cuyo worker murió, sigue en ejecución "
+"y lo conserva; uno devuelto a la cola para reintentarlo más tarde no hizo "
+"nada mientras tanto, y su siguiente intento lo vuelve a escribir. Su rango "
+"(_watch_slower_than_expected) cuenta desde aquí. Vacío en los trabajos que "
+"nunca empezaron y en los anteriores a este campo."
 
 #. module: incubacloud
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_job_type__slow_after_s

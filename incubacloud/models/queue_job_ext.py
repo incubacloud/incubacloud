@@ -692,19 +692,25 @@ class QueueJob(models.Model):
 
     @staticmethod
     def _first_start(cjob, new_state):
-        """Return the ``started_at`` of *cjob*'s first start, once.
+        """Return the ``started_at`` of the start *cjob* is running since.
 
-        In the transaction that stores its first ``started``: a later
-        attempt, after a park or a worker that died, keeps it, as the job
-        has been running since then (``cloud.job.started_at``). Nothing for
-        another state or a job that has one.
+        In the transaction that stores its ``started``. A job put back in
+        the queue to try again later (a wait behind another job, a
+        connection retried, a run that ended blocked and was unblocked)
+        did nothing meanwhile: its cloud job shows ``pending`` or
+        ``queued``, and the new attempt is its start. A job that parked,
+        or whose worker died, comes back with its cloud job still
+        ``started`` — its step went on on the server — and keeps the start
+        it has (``cloud.job.started_at``). Nothing for another state.
 
         :param cjob: the ``cloud.job`` whose mirror is written
         :param str new_state: the state being mirrored
         :return: values for its mirror's write
         :rtype: dict
         """
-        if new_state != "started" or cjob.started_at:
+        if new_state != "started" or (
+            cjob.state == "started" and cjob.started_at
+        ):
             return {}
         return {"started_at": fields.Datetime.now()}
 
