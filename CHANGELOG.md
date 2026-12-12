@@ -242,6 +242,31 @@ server had it.
   the MCP masks the pending and the replaced keys as structured secrets.
 - `generate_key` on a server with a key says to rotate it.
 
+### Fixed
+
+- **An instance of a server that no longer exists can be deleted.** The
+  delete connected to the server to tear the instance down, and on a
+  server that is gone (a layer's managed server its provider released) it
+  timed out and failed, every time. `cloud.host._server_gone` (False in
+  core) now says the server is gone, and the delete opens no connection:
+  the instance is removed from the panel, and its log says why. One whose
+  delete empties backups only its server could reach (`_purge_prefixes`)
+  is archived instead, keeping them; an archive takes no copy, and the
+  last one taken stays. A move's cleanup still connects.
+- **Deleting a server stops its preparation.** The teardown waited in the
+  host's queue for the whole Hardening and Full Setup of a server about to
+  be deleted. `/cloud/delete_host` now cancels them first, with the
+  caller's rights, as their Cancel button does
+  (`cloud.host._cancel_preparation`), and the teardown starts once the
+  stopped one has ended.
+- **A stopped playbook ends before its job does.** A job cancelled while
+  its playbook ran ended at once, and the playbook went on for a few
+  seconds more: the host's queue could start the next job beside it, and
+  the playbook's private directory, with its key, was removed under it.
+  The run now waits until ansible-runner has killed the playbook's process
+  group, and its log says that a command already started on the server may
+  still finish there.
+
 ### Security
 
 - Deleting a server let an account of it reach root's files:

@@ -488,6 +488,20 @@ class TestCloudDeleteHostRoute(TransactionCase):
         self.assertFalse(self._teardowns())
         self.assertFalse(self.env["cloud.host"].browse(host_id).exists())
 
+    def test_a_preparation_running_is_cancelled_before_the_teardown(self):
+        """The teardown waited behind the whole Full Setup of a server
+        about to be deleted (QA, 12-dec-2026)."""
+        self._reached()
+        setup = self.env["cloud.job"].sudo().create({
+            "name": "Full Setup",
+            "host_id": self.host.id,
+            "job_type_id": self.env.ref("incubacloud.full_setup").id,
+            "state": "started",
+        })
+        result = self._invoke_delete(self.host.id)
+        self.assertEqual(setup.state, "cancelled")
+        self.assertEqual(result, {"job_id": self._teardowns().id})
+
     def test_a_server_never_reached_is_not_torn_down(self):
         """No trusted key: the panel never logged in there."""
         self.assertFalse(self.host._teardown_reaches_server())

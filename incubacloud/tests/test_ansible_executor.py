@@ -9,6 +9,7 @@ carries the credentials and the host-key pinning), the private data dir
 we build for it, and the way playbook output reaches the job log.
 """
 import asyncio
+import contextlib
 import errno
 import os
 import re
@@ -643,6 +644,50 @@ class TestPlaybookStopped(_RunnerCase):
         self.assertIn("The playbook was stopped", self._log(self.executor))
         results = outcome.call_args.args[1]
         self.assertEqual(results[PING_PLAYBOOK]["exit_status"], 254)
+
+
+class TestAStoppedRunWaitsForItsPlaybook(_RunnerCase):
+    """A stopped run ends once its playbook has, never before.
+
+    It ended at once while the playbook ran on (QA, 12-dec-2026): the job
+    let go of the host's queue, so the next job could start beside it,
+    and the playbook's private directory was removed under it.
+    """
+
+    def test_the_run_ends_after_the_playbook(self):
+        ended = []
+        dirs = []
+
+        def during(kwargs):
+            """Run until stopped, as ansible-runner between two reads."""
+            dirs.append(kwargs["private_data_dir"])
+            deadline = time.monotonic() + 10
+            while not kwargs["cancel_callback"]() and time.monotonic() < deadline:
+                time.sleep(0.01)
+            time.sleep(0.2)
+            ended.append(os.path.isdir(kwargs["private_data_dir"]))
+
+        self._mock_runner(status="canceled", rc=254, during=during)
+
+        async def stop_the_run():
+            """Start the run, stop it, and say what had ended by then."""
+            task = asyncio.ensure_future(self.executor._async_entry())
+            await asyncio.sleep(0.3)
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+            return list(ended), os.path.isdir(dirs[0])
+
+        with (
+            patch.object(ansible_noshm, "semaphore_error", return_value=None),
+            patch.object(AbstractExecutor, "_dispatch_outcome", autospec=True) as outcome,
+        ):
+            ended_then, dir_left = asyncio.run(stop_the_run())
+        self.assertEqual(ended_then, [True], "the run ended before its playbook")
+        self.assertFalse(dir_left)
+        self.assertTrue(self.executor._cancel_requested)
+        outcome.assert_not_called()
+        self.assertIn("may still finish there", self._log(self.executor))
 
 
 class TestPasswordHostRun(_RunnerCase):
