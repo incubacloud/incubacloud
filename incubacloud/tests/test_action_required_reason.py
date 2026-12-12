@@ -59,3 +59,99 @@ class TestTheReasonOfActionRequired(_QueueCase):
         row = self._row(retry)
         self.assertFalse(row["queue_held"])
         self.assertIsNone(row["action_alert_id"])
+
+
+class TestTheHeldQueueReadsAlikeEverywhere(_QueueCase):
+    """The lists, the history and the answer of one job say the same of a hold.
+
+    A job waiting behind a failure that holds its queue reads
+    ``queue_held``, the alert, the failed job to retry (``action_job_id``)
+    and what to do (``expected_action``) wherever it is read: the job
+    lists (``_format``), the history the MCP's ``list_jobs`` reads
+    (``_format_history``) and the answer ``get_job`` reads
+    (``_job_response``). A restore failed on 11-dec-2026 left two jobs
+    behind it reading ``queued`` and nothing else in the MCP.
+    """
+
+    _FIELDS = (
+        "requires_action", "queue_held", "queue_held_alert_id",
+        "action_alert_id", "action_alert_code", "action_job_type_code",
+        "action_job_id", "expected_action",
+    )
+
+    def _held_behind_a_failed_restore(self):
+        """A failed restore with its alert, a running job, a restart held behind.
+
+        :return: ``(restore, alert, restart)``
+        """
+        restore, alert = self._failed_with_alert("restore_instance")
+        self._job("backup_create")
+        restart = self._enqueue("restart_instance")
+        self.assertEqual(restart.state, "queued")
+        return restore, alert, restart
+
+    def test_the_history_names_the_hold_the_failed_job_and_what_to_do(self):
+        restore, alert, restart = self._held_behind_a_failed_restore()
+        row = restart._format_history()[0]
+        self.assertIs(row["queue_held"], True)
+        self.assertEqual(row["queue_held_alert_id"], alert.id)
+        self.assertIs(row["requires_action"], True)
+        self.assertEqual(row["action_alert_id"], alert.id)
+        self.assertEqual(row["action_alert_code"], "job_failed")
+        self.assertEqual(row["action_job_type_code"], "restore_instance")
+        self.assertEqual(row["action_job_id"], restore.id)
+        self.assertEqual(row["expected_action"], "retry_or_dismiss")
+
+    def test_a_retry_and_a_delete_are_not_held(self):
+        restore, _alert, _restart = self._held_behind_a_failed_restore()
+        retry = self.Job.browse(restore.retry_job())
+        delete = self._enqueue("delete_instance")
+        for job in (retry, delete):
+            self.assertEqual(job.state, "queued", job.job_type_id.code)
+            row = job._format_history()[0]
+            self.assertIs(row["queue_held"], False, job.job_type_id.code)
+            self.assertIs(row["requires_action"], False, job.job_type_id.code)
+            self.assertIsNone(row["action_job_id"], job.job_type_id.code)
+            self.assertIsNone(row["expected_action"], job.job_type_id.code)
+
+    def test_the_lists_and_the_history_agree(self):
+        restore, _alert, restart = self._held_behind_a_failed_restore()
+        retry = self.Job.browse(restore.retry_job())
+        jobs = restore | restart | retry
+        listed = {row["id"]: row for row in jobs._format()}
+        history = {row["id"]: row for row in jobs._format_history()}
+        for job in jobs:
+            for field in self._FIELDS:
+                self.assertEqual(
+                    listed[job.id][field], history[job.id][field],
+                    f"{field} of {job.job_type_id.code}",
+                )
+
+    def test_a_conflict_asks_to_resolve_it(self):
+        failed = self._job("deploy_instance", state="failed")
+        self.env["cloud.alert"].sudo().raise_alert(
+            "pip_conflict", "conflict", level="critical", instance=self.inst, job=failed,
+        )
+        row = failed._format()[0]
+        self.assertEqual(row["expected_action"], "resolve_conflict")
+        self.assertEqual(row["action_job_id"], failed.id)
+
+    def test_another_alert_asks_to_resolve_it(self):
+        alert = self.env["cloud.alert"].sudo().raise_alert(
+            "qa_operator_check", "look first", instance=self.inst,
+        )
+        blocked = self._job("deploy_instance", state=False, blocked_alert_id=alert.id)
+        row = blocked._format_history()[0]
+        self.assertIs(row["requires_action"], True)
+        self.assertEqual(row["expected_action"], "resolve_alert")
+
+    def test_the_answer_of_one_job_says_it_too(self):
+        from ..controllers._data_load._helpers import _job_response
+
+        restore, alert, restart = self._held_behind_a_failed_restore()
+        answer = _job_response(self.env, restart.id)
+        self.assertEqual(answer["state"], "queued")
+        self.assertIs(answer["queue_held"], True)
+        self.assertEqual(answer["queue_held_alert_id"], alert.id)
+        self.assertEqual(answer["action_job_id"], restore.id)
+        self.assertEqual(answer["expected_action"], "retry_or_dismiss")
