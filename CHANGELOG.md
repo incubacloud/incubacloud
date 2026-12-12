@@ -64,8 +64,8 @@ server had it.
   empty by default: the destination's applies, as before. It counts while
   the backup service (Duplicity) deletes the old backups; with the bucket's
   lifecycle rule or nobody deleting, the destination decides, and a
-  layer above may impose one (`_imposed_backup_retention`: a tenant's
-  plan). `_backup_retention` reads them in that order, so the override's
+  layer above may impose one (`_imposed_backup_retention`: a managed
+  panel's plan). `_backup_retention` reads them in that order, so the override's
   `remove-older-than`, the configuration snapshot (a change is pending
   until the next rebuild) and the recovery window of `incubacloud_pitr`
   (`_pitr_window_days` reads `_written_backup_retention`, the same

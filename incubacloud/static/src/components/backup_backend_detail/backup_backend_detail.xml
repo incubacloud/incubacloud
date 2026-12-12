@@ -167,8 +167,8 @@
                                             <RetentionInput
                     id="'bbd-retention'"
                     value="state.form.backup_retention || ''"
-                    invalid="!!validator.fieldError('backup_retention')"
-                    describedby="validator.fieldError('backup_retention') ? 'bbd-err-backup_retention' : undefined"
+                    ariaInvalid="!!validator.fieldError('backup_retention')"
+                    ariaDescribedby="validator.fieldError('backup_retention') ? 'bbd-err-backup_retention' : undefined"
                     onChange="(value) => this.onRetention(value)"
                   />
                                             <t t-if="validator.fieldError('backup_retention')">

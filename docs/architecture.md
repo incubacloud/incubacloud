@@ -599,8 +599,8 @@ each with its own review and QA.
   a server's build or restart, a connection retried, a job unblocked days
   after its alert) did nothing while it waited. A park and a dead worker's
   requeue keep it, as the job's cloud state stays `started` and its step
-  goes on. The alert goes with the provider's audience: a tenant's panel
-  relays it to IncubaCloud with its key. It never stops the job; the job's
+  goes on. The alert goes with the provider's audience: a panel hosted by
+  someone else relays it to whoever runs it, with its key. It never stops the job; the job's
   end closes it (`_after_job_terminal`), and the cron closes one whose end
   no hook saw. The 45-minute ceiling above is unchanged.
 - **At startup**, besides the limits, the log says when `root.user` has no

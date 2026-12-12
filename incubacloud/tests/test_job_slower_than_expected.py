@@ -172,7 +172,7 @@ class TestTheRangeOfEachType(_SlowerCase):
         self.assertEqual(self._alerts(prune).host_id, self.host)
 
     def test_it_goes_to_whoever_runs_the_service(self):
-        """A provider alert: a tenant's panel relays it to IncubaCloud."""
+        """A provider alert: a panel hosted by someone else relays it to them."""
         job = self._started("instance_health", 10, inst=self.inst)
         self.Job._cron_watch_long_running()
         self.assertEqual(self._alerts(job).audience, "provider")

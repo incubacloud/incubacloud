@@ -2576,7 +2576,7 @@ class CloudInstance(models.Model):
         """Return the retention somebody wrote for this instance, or "".
 
         In order: the one a layer above imposes
-        (:meth:`_imposed_backup_retention`, a tenant's plan); the
+        (:meth:`_imposed_backup_retention`, a managed panel's plan); the
         instance's own (``backup_retention``) while the backup service
         deletes the old copies; the backup destination's. Empty when none
         is written: the template's ``3M`` is duplicity's default, not a
@@ -2599,7 +2599,7 @@ class CloudInstance(models.Model):
         """Return the retention a layer above sets for this instance, or "".
 
         Core imposes none: the instance's own or its destination's applies.
-        A module that decides it elsewhere (a tenant's plan) returns it,
+        A module that decides it elsewhere (a managed panel's plan) returns it,
         and the instance's page then shows it without «Change».
 
         :rtype: str

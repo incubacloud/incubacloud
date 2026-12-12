@@ -2981,7 +2981,7 @@ class CrudMixin:
             # The Backups tab's «Retention» line: the instance's own, the
             # destination it falls back to without one of its own, what
             # its effective destination keeps and who deletes there, and
-            # what a layer above imposes (a tenant's plan), read as the
+            # what a layer above imposes (a managed panel's plan), read as the
             # platform: a plan the viewer may not read.
             'backup_retention': inst.backup_retention or '',
             'inherited_backup_backend_id': (

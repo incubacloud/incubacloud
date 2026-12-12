@@ -3040,14 +3040,14 @@
                                     <RetentionInput
                     id="'idet-backup_retention'"
                     value="state.form.backup_retention || ''"
-                    invalid="!!validator.fieldError('backup_retention')"
-                    describedby="validator.fieldError('backup_retention') ? 'idet-err-backup_retention' : undefined"
+                    ariaInvalid="!!validator.fieldError('backup_retention')"
+                    ariaDescribedby="validator.fieldError('backup_retention') ? 'idet-err-backup_retention' : undefined"
                     onChange="(value) => this.onOwnRetention(value)"
                   />
                                     <t t-if="validator.fieldError('backup_retention')">
                                         <span
                       class="ic-field-error"
-                      id="idet-err-backup_retention"
+                      t-att-id="'idet-err-backup_retention'"
                       t-esc="validator.fieldError('backup_retention')"
                     />
                                     </t>
