@@ -44,6 +44,7 @@ case "$*" in
         [ -z "${SQL_FAILS:-}" ] || { echo 'ERROR:  column "state" does not exist' >&2; exit 1; } ;;
     *"id -u"*) echo "1234" ;;
     *"name = 'incubacloud_connect'"*) [ -n "${CONNECT_STATE:-}" ] && echo "$CONNECT_STATE" ;;
+    *"to_regclass('public.ir_module_module')"*) [ -z "${MODULES_TABLE:-}" ] || echo "$MODULES_TABLE" ;;
     *"to_regclass('public.ir_config_parameter')"*)
         [ -z "${QUERY_FAILS:-}" ] || { echo 'psql: error: connection refused' >&2; exit 2; }
         echo "${HAS_PARAMS:-t}" ;;
@@ -442,6 +443,21 @@ _wait_for() {
     [ "$status" -eq 0 ]
     [[ "$(cat "$CALLS")" == *"psql -U odoo -d prod"* ]]
     [[ "$(cat "$CALLS")" == *"docker compose run --label traefik.enable=false --label sablier.enable=false --rm odoo odoo -d prod -i incubacloud_connect --stop-after-init --no-http"* ]]
+}
+
+@test "ensure-connect installs nothing on an empty database, and fails saying to restore it again" {
+    # The empty database a failed restore of a copy leaves: -i would
+    # have Odoo initialize base with its default admin password.
+    MODULES_TABLE=t run bash "$SCRIPT" ensure-connect "$DIR" odoo prod --no-http
+    [ "$status" -eq 77 ]
+    [[ "$output" == *"ERROR: prod is empty: the last restore of a copy into it failed. Restore it again"* ]]
+    [[ "$(cat "$CALLS")" != *"-i incubacloud_connect"* ]]
+}
+
+@test "ensure-connect installs on a database that has its modules" {
+    MODULES_TABLE=f run bash "$SCRIPT" ensure-connect "$DIR" odoo prod --no-http
+    [ "$status" -eq 0 ]
+    [[ "$(cat "$CALLS")" == *"-i incubacloud_connect --stop-after-init --no-http"* ]]
 }
 
 @test "ensure-connect goes headless with the option the panel hands it" {
