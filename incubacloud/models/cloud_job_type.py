@@ -113,6 +113,33 @@ class CloudJobType(models.Model):
         ),
     )
 
+    # The range of a job of this type (``cloud.job``,
+    # ``_watch_slower_than_expected``). Set in the data files from what
+    # production's jobs of the type took (dispatch to done, done jobs of
+    # the last 60 days, 12-dec-2026): the larger of twice the median, the
+    # median and 5 minutes, and 1.3 times the 95th percentile, rounded up
+    # to the minute. A type with fewer than five such runs keeps the
+    # default, 15 minutes.
+    slow_after_s = fields.Integer(
+        string="Slower Than Expected After (s)",
+        default=900,
+        help=(
+            "Seconds a job of this type may run before the panel warns that"
+            " it is slower than expected. The warning never stops the job"
+            " and closes when it ends. 0: no warning for this type."
+        ),
+    )
+    slow_by_history = fields.Boolean(
+        string="Expected Duration From Its History",
+        default=False,
+        help=(
+            "For a job whose duration follows the size of what it handles"
+            " (a backup, a restore): it is slower than expected past twice"
+            " the median of the last ten of its type that ended on the same"
+            " instance (or host), never before the seconds above."
+        ),
+    )
+
     def unlink(self):
         """Delete the types without jobs; archive the ones that have them.
 

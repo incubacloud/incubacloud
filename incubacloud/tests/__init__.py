@@ -127,6 +127,7 @@ from . import test_session_reconcile
 from . import test_backup_kind
 from . import test_alert_resolution_notify
 from . import test_job_duration_watch
+from . import test_job_slower_than_expected
 from . import test_job_history_floor
 from . import test_platform_actor
 from . import test_platform_actor_invariant

@@ -32581,3 +32581,69 @@ msgstr ""
 "Las líneas de la clave que una rotación sustituyó, tal como las tenían los "
 "authorized_keys del servidor antes de quitarlas: se vuelven a poner si la "
 "clave nueva no inicia sesión una vez quitadas."
+
+#. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_job__started_at
+msgid "Started At"
+msgstr "Iniciado el"
+
+#. module: incubacloud
+#: model:ir.model.fields,help:incubacloud.field_cloud_job__started_at
+msgid ""
+"When the job started running, written as an attempt starts. A job parked "
+"between two attempts, or whose worker died, is still running and keeps it; "
+"one put back in the queue to try again later did nothing meanwhile, and its "
+"next attempt writes it again. Its range (_watch_slower_than_expected) counts"
+" from here. Empty on jobs that never started and on jobs from before it "
+"existed."
+msgstr ""
+"Cuándo empezó a ejecutarse el trabajo: se escribe al empezar un intento. Un "
+"trabajo aparcado entre dos intentos, o cuyo worker murió, sigue en ejecución "
+"y lo conserva; uno devuelto a la cola para reintentarlo más tarde no hizo "
+"nada mientras tanto, y su siguiente intento lo vuelve a escribir. Su rango "
+"(_watch_slower_than_expected) cuenta desde aquí. Vacío en los trabajos que "
+"nunca empezaron y en los anteriores a este campo."
+
+#. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_job_type__slow_after_s
+msgid "Slower Than Expected After (s)"
+msgstr "Más lento de lo esperado a partir de (s)"
+
+#. module: incubacloud
+#: model:ir.model.fields,help:incubacloud.field_cloud_job_type__slow_after_s
+msgid ""
+"Seconds a job of this type may run before the panel warns that it is slower"
+" than expected. The warning never stops the job and closes when it ends. 0: "
+"no warning for this type."
+msgstr ""
+"Segundos que puede durar un trabajo de este tipo antes de que el panel avise "
+"de que va más lento de lo esperado. El aviso nunca detiene el trabajo y se "
+"cierra cuando este termina. 0: sin aviso para este tipo."
+
+#. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_job_type__slow_by_history
+msgid "Expected Duration From Its History"
+msgstr "Duración esperada según su historial"
+
+#. module: incubacloud
+#: model:ir.model.fields,help:incubacloud.field_cloud_job_type__slow_by_history
+msgid ""
+"For a job whose duration follows the size of what it handles (a backup, a "
+"restore): it is slower than expected past twice the median of the last ten "
+"of its type that ended on the same instance (or host), never before the "
+"seconds above."
+msgstr ""
+"Para un trabajo cuya duración depende del tamaño de lo que maneja (una "
+"copia, una restauración): va más lento de lo esperado cuando pasa del doble "
+"de la mediana de los diez últimos de su tipo que terminaron en la misma "
+"instancia (o servidor), nunca antes de los segundos indicados arriba."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_job.py:0
+msgid ""
+"Job %(name)s (#%(id)d) has been running for %(minutes)d minutes; a job of "
+"its type usually ends within %(expected)d minutes."
+msgstr ""
+"El trabajo %(name)s (#%(id)d) lleva %(minutes)d minutos en ejecución; un "
+"trabajo de su tipo suele terminar en %(expected)d minutos."

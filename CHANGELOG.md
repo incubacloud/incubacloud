@@ -181,6 +181,18 @@ server had it.
   and so does the old one until its removal, which dates the change
   (`security_key_changed_at`); a new key that signed in and was discarded
   stays the panel's for its sign-ins until then.
+- **A job slower than expected.** Each job type has a range,
+  `cloud.job.type.slow_after_s` (new; 15 minutes by default, the data
+  files set what production's jobs of the type took), and a type
+  `slow_by_history` (new: a backup, a restore, a move's cutover, a rebuild
+  with its boot test) also compares with the last ten of its type on the
+  same instance. A job still running past its range raises
+  `job_slower_than_expected` (warning, one per job, for whoever runs the
+  service), which never stops it and closes when that job ends. The range
+  counts from the attempt that runs (`cloud.job.started_at`, new): a job
+  put back in the queue to try again later did nothing meanwhile; a park
+  and a dead worker's requeue keep the start. No migration: the columns are
+  new, and a job running at the update counts from its queue job's start.
 
 ### Changed
 
