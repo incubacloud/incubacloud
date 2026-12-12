@@ -8,7 +8,7 @@ name: CI
 # repository already ran on its push.
 on:
   push:
-    branches: ["19.0-dev", "subida/**", "hotfix/**"]
+    branches: ["19.0-dev", "update/**", "hotfix/**"]
   pull_request:
     branches: ["19.0-dev"]
   # A run lost to an Actions outage cannot be recovered: GitHub keeps
