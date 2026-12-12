@@ -590,7 +590,7 @@ class TestStepsApart(TransactionCase):
             "Many", "for i in $(seq 1 30); do echo line-$i; done; exit 4",
         ))
         with patch.object(
-            abstract_executor, "MAX_CHUNKS_PER_JOB", 1,
+            abstract_executor, "MAX_LOG_BYTES_PER_JOB", 1,
         ), patch.object(abstract_executor, "LOG_TAIL_LINES", 5):
             self._raised(RuntimeError, self._run, executor)
         log = self._log()
@@ -606,6 +606,46 @@ class TestStepsApart(TransactionCase):
         ])
         self.assertLess(log.index(failure[0]), len(log) - 6)
         self.assertNotIn("line-25", log)
+
+    def test_a_park_during_the_steps_leaves_the_kept_lines_in_its_checkpoint(self):
+        """Past the cap, an attempt that parks during its steps keeps the
+        lines it held back in the checkpoint, their tokens out; whoever
+        takes the job up has them, adds its own and writes them once
+        (12-dec-2026)."""
+        plan = [["Apart", "true", {"detached": True}]]
+        first = self._executor(("Apart", "true", {"detached": True}))
+        first._checkpoint = True
+        first._checkpoint_data = {"plan": plan, "results": {}}
+        first._write_checkpoint({
+            "next_index": 0, "data": json.dumps(first._checkpoint_data),
+        })
+        first._cap_marker_emitted = True
+        first._log_buffer = [
+            ("first", "stdout"),
+            ("https://someone:a-token@git.example.com/repo", "stderr"),
+        ]
+        first._flush_logs()
+        first._park(0, "This attempt's time is up.")
+        row = self._row()
+        row.invalidate_recordset()
+        self.assertEqual(row._data()["log_tail"], [
+            ["first", "stdout"], ["https://git.example.com/repo", "stderr"],
+        ])
+        later = self._executor(("Apart", "true", {"detached": True}))
+        later._adopt_checkpoint(row)
+        self.assertEqual(list(later._log_tail), [
+            ("first", "stdout"), ("https://git.example.com/repo", "stderr"),
+        ])
+        later._log_buffer = [("second", "stdout")]
+        later._flush_logs()
+        self.assertEqual(later._flush_log_tail(), 4)
+        row.invalidate_recordset()
+        self.assertNotIn("log_tail", row._data())
+        self.assertEqual(self._log()[-4:], [
+            "⚠ 3 lines came past the log cap; the last 3 follow.",
+            "first", "https://git.example.com/repo", "second",
+        ])
+        self.assertEqual(later._flush_log_tail(), 0)
 
 
 class TestDiskCause(BaseCase):
@@ -723,12 +763,11 @@ class TestAPlanWithoutStepsApart(BaseCase):
             """Both."""
 
         executor = object.__new__(_Both)
-        executor._chunks_persisted = 0
         executor._cap_marker_emitted = False
         self.assertEqual(
             executor._carried_names(),
             (
-                "_chunks_persisted", "_cap_marker_emitted",
+                "_log_bytes_persisted", "_cap_marker_emitted",
                 "_system_past_cap", "_output_past_cap", "_b", "_a",
             ),
         )

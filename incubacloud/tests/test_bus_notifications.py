@@ -18,7 +18,7 @@ from odoo.tests.common import TransactionCase, tagged
 
 from ..models.abstract_executor import (
     LOG_TAIL_LINES,
-    MAX_CHUNKS_PER_JOB,
+    MAX_LOG_BYTES_PER_JOB,
     MAX_SYSTEM_PAST_CAP,
     AbstractExecutor,
     JobCancelled,
@@ -66,6 +66,25 @@ class _BusTestCase(TransactionCase):
             'name': 'Bus Test',
         })
 
+    def _recorded(self):
+        """Record the rows given to ``create``, without writing them.
+
+        :return: the list the rows' contents go to, and the patch
+        """
+        rows = []
+        empty = self.env['cloud.job.log.chunk']
+
+        def _create(_model, vals):
+            """Keep the contents; write nothing."""
+            rows.extend(
+                row['content'] for row in (vals if isinstance(vals, list) else [vals])
+            )
+            return empty
+
+        return rows, patch.object(
+            type(empty), 'create', autospec=True, side_effect=_create,
+        )
+
 
 class TestFlushLogsCount(_BusTestCase):
     """``_flush_logs`` reports how many chunks it actually wrote."""
@@ -74,7 +93,7 @@ class TestFlushLogsCount(_BusTestCase):
         ex = object.__new__(_TestExecutor)
         ex.job = self.job
         ex._log_buffer = []
-        ex._chunks_persisted = 0
+        ex._log_bytes_persisted = 0
         ex._cap_marker_emitted = False
         return ex
 
@@ -108,7 +127,7 @@ class TestFlushLogsCount(_BusTestCase):
         silence that follows is what must not keep the bus busy.
         """
         ex = self._executor()
-        ex._chunks_persisted = MAX_CHUNKS_PER_JOB
+        ex._log_bytes_persisted = MAX_LOG_BYTES_PER_JOB
         ex._log_buffer = [('over the cap', 'stdout')]
         with self._no_write():
             self.assertEqual(ex._flush_logs(), 1)
@@ -139,28 +158,9 @@ class TestTheLogCapKeepsTheEnd(_BusTestCase):
         ex = object.__new__(_TestExecutor)
         ex.job = self.job
         ex._log_buffer = []
-        ex._chunks_persisted = MAX_CHUNKS_PER_JOB
+        ex._log_bytes_persisted = MAX_LOG_BYTES_PER_JOB
         ex._cap_marker_emitted = False
         return ex
-
-    def _recorded(self):
-        """Record the rows given to ``create``, without writing them.
-
-        :return: the list the rows' contents go to, and the patch
-        """
-        rows = []
-        empty = self.env['cloud.job.log.chunk']
-
-        def _create(_model, vals):
-            """Keep the contents; write nothing."""
-            rows.extend(
-                row['content'] for row in (vals if isinstance(vals, list) else [vals])
-            )
-            return empty
-
-        return rows, patch.object(
-            type(empty), 'create', autospec=True, side_effect=_create,
-        )
 
     def test_a_failure_past_the_cap_is_written(self):
         """The marker, then the executor's own line; the output waits."""
@@ -224,11 +224,61 @@ class TestTheLogCapKeepsTheEnd(_BusTestCase):
     def test_nothing_kept_back_writes_nothing(self):
         """Under the cap there is no tail, and no database round-trip."""
         ex = self._executor()
-        ex._chunks_persisted = 0
+        ex._log_bytes_persisted = 0
         rows, recording = self._recorded()
         with recording:
             self.assertEqual(ex._flush_log_tail(), 0)
         self.assertEqual(rows, [])
+
+
+class TestTheLogCapCountsBytes(_BusTestCase):
+    """The job log's cap is 50 MB of its lines, not 20,000 of them (12-dec-2026)."""
+
+    def _executor(self):
+        """Return an executor of the job, none of its log written yet."""
+        ex = object.__new__(_TestExecutor)
+        ex.job = self.job
+        ex._log_buffer = []
+        ex._log_bytes_persisted = 0
+        ex._cap_marker_emitted = False
+        return ex
+
+    def test_under_the_cap_more_than_20000_lines_are_written(self):
+        """An update of a few hundred modules writes them all."""
+        ex = self._executor()
+        ex._log_buffer = [(f'line-{i}', 'stdout') for i in range(20_001)]
+        rows, recording = self._recorded()
+        with recording:
+            self.assertEqual(ex._flush_logs(), 20_001)
+        self.assertFalse(ex._cap_marker_emitted)
+        self.assertEqual(rows[-1], 'line-20000')
+        self.assertFalse([row for row in rows if row.startswith('⚠ Log cap')])
+
+    def test_the_count_is_of_utf8_bytes(self):
+        """Not of characters: 'ñandú' takes seven."""
+        ex = self._executor()
+        ex._log_buffer = [('ñandú', 'stdout'), ('abc', 'stderr')]
+        rows, recording = self._recorded()
+        with recording:
+            ex._flush_logs()
+        self.assertEqual(ex._log_bytes_persisted, 10)
+
+    def test_past_50_mb_the_marker_then_the_executor_s_lines(self):
+        """The line that reaches the cap is written; the next waits."""
+        cap = MAX_LOG_BYTES_PER_JOB
+        self.assertEqual(cap, 50 * 1024 * 1024)
+        ex = self._executor()
+        ex._log_bytes_persisted = cap - 1
+        ex._log_buffer = [
+            ('reaches it', 'stdout'), ('over', 'stdout'), ('✗ boom', 'system'),
+        ]
+        rows, recording = self._recorded()
+        with recording:
+            self.assertEqual(ex._flush_logs(), 3)
+        self.assertEqual(rows[0], 'reaches it')
+        self.assertTrue(rows[1].startswith('⚠ Log cap reached (50 MB).'), rows)
+        self.assertEqual(rows[2], '✗ boom')
+        self.assertEqual(list(ex._log_tail), [('over', 'stdout')])
 
 
 class TestTheEndOfARunWritesTheTail(_BusTestCase):
@@ -319,7 +369,7 @@ class TestSilentTicksDoNotPublish(_BusTestCase):
         ex = object.__new__(_TestExecutor)
         ex.job = self.job
         ex._log_buffer = []
-        ex._chunks_persisted = 0
+        ex._log_bytes_persisted = 0
         ex._cap_marker_emitted = False
         ex._bus_audience_ids = None
         ex.sleep_interval = 0
@@ -526,7 +576,7 @@ class TestExecutorPublishesProgress(TestFlushLogsCount):
 
     def test_the_log_cap_marker_counts_as_a_system_message(self):
         ex = self._executor()
-        ex._chunks_persisted = 10 ** 9
+        ex._log_bytes_persisted = 10 ** 9
         ex._log_buffer = [('line', 'stdout')]
         with self._no_write():
             ex._flush_logs()
