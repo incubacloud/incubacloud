@@ -26,7 +26,7 @@ describe("Action required — the reason", () => {
     test("a failed deploy holding the queue says so", () => {
         patchTranslations();
         expect(String(holdReason(HELD_BY_DEPLOY))).toBe(
-            "Waiting: the previous deploy failed. Retry it or resolve its alert.",
+            "Waiting: the previous deploy failed. Retry it or dismiss its alert.",
         );
     });
 
@@ -36,12 +36,12 @@ describe("Action required — the reason", () => {
             action_alert_code: "job_failed", action_job_type_code: type,
         }));
         expect(failed("rebuild_instance")).toBe(
-            "Waiting: the previous rebuild failed. Retry it or resolve its alert.",
+            "Waiting: the previous rebuild failed. Retry it or dismiss its alert.",
         );
         expect(failed("restore_instance")).toBe(failed("backup_restore"));
         expect(failed("delete_instance")).toMatch(/previous delete failed/);
         expect(failed("move_cutover")).toBe(
-            "Waiting: an earlier job failed. Retry it or resolve its alert.",
+            "Waiting: an earlier job failed. Retry it or dismiss its alert.",
         );
     });
 
