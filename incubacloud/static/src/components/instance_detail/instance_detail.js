@@ -375,7 +375,7 @@ export class InstanceDetail extends JobsMixin(
    * chooses (or the one it falls back to without one): what is kept and
    * who decides it, as ``mode``:
    *
-   * - ``plan``: a layer above imposes it (a tenant's plan); it only informs;
+   * - ``plan``: a layer above imposes it (a managed panel's plan); it only informs;
    * - ``lifecycle``: the bucket's lifecycle rule decides; it only informs;
    * - ``none``: nobody deletes; it only informs;
    * - ``destination`` or ``own``: the backup service deletes after the

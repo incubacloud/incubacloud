@@ -4195,7 +4195,7 @@ class CloudJob(models.Model):
         ``job_slower_than_expected``: one alert per job (its ``dedup_key``
         names it), refreshed at each pass with how long it has run. It
         never stops nor fails the job. Its audience is the provider's: on
-        a tenant's panel the alert goes to IncubaCloud, who runs it, as
+        a panel hosted by someone else the alert goes to whoever runs it, as
         the other provider alerts do (``_route_provider_alert``); on any
         other panel its operator is told.
 

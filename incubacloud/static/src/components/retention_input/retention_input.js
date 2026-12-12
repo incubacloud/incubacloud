@@ -69,8 +69,8 @@ export function retentionText(value) {
  *   onChange  — (value) => void, with the retention as stored
  *   id        — the number's id, for a ``<label for>``
  *   disabled  — read-only
- *   invalid   — the row is in error (aria-invalid on the number)
- *   describedby — ids of the notes and errors under it
+ *   ariaInvalid     — the row is in error (aria-invalid on the number)
+ *   ariaDescribedby — ids of the notes and errors under it
  */
 export class RetentionInput extends Component {
     static template = "incubacloud.RetentionInput";
@@ -80,8 +80,8 @@ export class RetentionInput extends Component {
         onChange: {type: Function},
         id: {type: String, optional: true},
         disabled: {type: Boolean, optional: true},
-        invalid: {type: Boolean, optional: true},
-        describedby: {type: String, optional: true},
+        ariaInvalid: {type: Boolean, optional: true},
+        ariaDescribedby: {type: String, optional: true},
     };
 
     /** @returns {{count: string, unit: string}} the value, as the inputs show it */

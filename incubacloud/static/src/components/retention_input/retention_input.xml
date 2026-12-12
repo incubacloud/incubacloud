@@ -12,8 +12,8 @@
                    t-att-id="props.id"
                    t-att-value="countShown"
                    t-att-disabled="props.disabled || null"
-                   t-att-aria-invalid="props.invalid ? 'true' : undefined"
-                   t-att-aria-describedby="props.describedby"
+                   t-att-aria-invalid="props.ariaInvalid ? 'true' : undefined"
+                   t-att-aria-describedby="props.ariaDescribedby"
                    t-on-input="onCount"/>
             <RlSelect
                 value="unitShown"
