@@ -32161,94 +32161,69 @@ msgid "SSH Key Being Removed"
 msgstr "Clave SSH en retirada"
 
 #. module: incubacloud
-#: model:ir.model.fields,help:incubacloud.field_cloud_host__previous_key_public
+#: model:ir.model,name:incubacloud.model_ir_binary
+msgid "File streaming helper model for controllers"
+msgstr "Modelo de ayuda para la transmisión de archivos para controladores"
+
+#. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_job__started_at
+msgid "Started At"
+msgstr "Iniciado el"
+
+#. module: incubacloud
+#: model:ir.model.fields,help:incubacloud.field_cloud_job__started_at
 msgid ""
-"The public half of the key a rotation replaced, until it is removed from the"
-" server's accounts."
+"When the job started for the first time, written as its first attempt "
+"starts and kept through the next ones: a job parked between two attempts is "
+"still running, and its range (_watch_slower_than_expected) counts from here."
+" Empty on jobs that never started and on jobs from before it existed."
 msgstr ""
-"La mitad pública de la clave que una rotación sustituyó, hasta que se quita "
-"de las cuentas del servidor."
+"Cuándo empezó el trabajo por primera vez: se escribe al empezar su primer "
+"intento y se conserva en los siguientes, porque un trabajo aparcado entre "
+"dos intentos sigue en ejecución, y su rango (_watch_slower_than_expected) "
+"cuenta desde aquí. Vacío en los trabajos que nunca empezaron y en los "
+"anteriores a este campo."
+
+#. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_job_type__slow_after_s
+msgid "Slower Than Expected After (s)"
+msgstr "Más lento de lo esperado a partir de (s)"
+
+#. module: incubacloud
+#: model:ir.model.fields,help:incubacloud.field_cloud_job_type__slow_after_s
+msgid ""
+"Seconds a job of this type may run before the panel warns that it is slower"
+" than expected. The warning never stops the job and closes when it ends. 0: "
+"no warning for this type."
+msgstr ""
+"Segundos que puede durar un trabajo de este tipo antes de que el panel avise "
+"de que va más lento de lo esperado. El aviso nunca detiene el trabajo y se "
+"cierra cuando este termina. 0: sin aviso para este tipo."
+
+#. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_job_type__slow_by_history
+msgid "Expected Duration From Its History"
+msgstr "Duración esperada según su historial"
+
+#. module: incubacloud
+#: model:ir.model.fields,help:incubacloud.field_cloud_job_type__slow_by_history
+msgid ""
+"For a job whose duration follows the size of what it handles (a backup, a "
+"restore): it is slower than expected past twice the median of the last ten "
+"of its type that ended on the same instance (or host), never before the "
+"seconds above."
+msgstr ""
+"Para un trabajo cuya duración depende del tamaño de lo que maneja (una "
+"copia, una restauración): va más lento de lo esperado cuando pasa del doble "
+"de la mediana de los diez últimos de su tipo que terminaron en la misma "
+"instancia (o servidor), nunca antes de los segundos indicados arriba."
 
 #. module: incubacloud
 #. odoo-python
-#: code:addons/incubacloud/models/cloud_host.py:0
+#: code:addons/incubacloud/models/cloud_job.py:0
 msgid ""
-"The server '%(name)s' signs in with the same SSH key as %(others)s, on the "
-"same machine: a rotation would remove the key the other uses. Give each its "
-"own key first."
+"Job %(name)s (#%(id)d) has been running for %(minutes)d minutes; a job of "
+"its type usually ends within %(expected)d minutes."
 msgstr ""
-"El servidor '%(name)s' inicia sesión con la misma clave SSH que %(others)s, "
-"en la misma máquina: una rotación quitaría la clave que usa el otro. Dé "
-"antes a cada uno su propia clave."
-
-#. module: incubacloud
-#. odoo-python
-#: code:addons/incubacloud/models/cloud_host.py:0
-msgid ""
-"The SSH login of the server '%(name)s' was changed by hand while a rotation "
-"of its key was half done: the rotation was given up, and its accounts may "
-"still list the key %(key)s, which the panel no longer holds. Remove it from "
-"the server's authorized_keys by hand."
-msgstr ""
-"El inicio de sesión SSH del servidor '%(name)s' se cambió a mano con una "
-"rotación de su clave a medias: la rotación se abandonó, y sus cuentas pueden"
-" seguir listando la clave %(key)s, que el panel ya no tiene. Quítela a mano "
-"del authorized_keys del servidor."
-
-#. module: incubacloud
-#: model:ir.model.fields,field_description:incubacloud.field_cloud_host__key_file_previous
-msgid "SSH Key Replaced"
-msgstr "Clave SSH sustituida"
-
-#. module: incubacloud
-#: model:ir.model.fields,help:incubacloud.field_cloud_host__key_file_previous
-msgid ""
-"The private key a rotation replaced, until it is removed from the server's "
-"accounts: the rotation checks that the server refuses it."
-msgstr ""
-"La clave privada que una rotación sustituyó, hasta que se quita de las "
-"cuentas del servidor: la rotación comprueba que el servidor la rechaza."
-
-#. module: incubacloud
-#: model:ir.model.fields,field_description:incubacloud.field_cloud_host__key_switch_undated
-msgid "SSH Key Switch Not Dated Yet"
-msgstr "Cambio de clave SSH aún sin fechar"
-
-#. module: incubacloud
-#: model:ir.model.fields,help:incubacloud.field_cloud_host__key_switch_undated
-msgid ""
-"A rotation switched the SSH key and has not dated the switch since it "
-"committed; its next attempt does."
-msgstr ""
-"Una rotación cambió la clave SSH y no ha fechado el cambio desde que lo "
-"confirmó; lo fecha su siguiente intento."
-
-#. module: incubacloud
-#: model:ir.model.fields,field_description:incubacloud.field_cloud_host__discarded_key_public
-msgid "SSH Key Being Discarded"
-msgstr "Clave SSH en descarte"
-
-#. module: incubacloud
-#: model:ir.model.fields,help:incubacloud.field_cloud_host__discarded_key_public
-msgid ""
-"The public half of a key a rotation installed and gave up, until it is "
-"removed from the server's accounts."
-msgstr ""
-"La mitad pública de una clave que una rotación instaló y abandonó, hasta que"
-" se quita de las cuentas del servidor."
-
-#. module: incubacloud
-#: model:ir.model.fields,field_description:incubacloud.field_cloud_host__previous_key_records
-msgid "SSH Key Lines Being Removed"
-msgstr "Líneas de la clave SSH en retirada"
-
-#. module: incubacloud
-#: model:ir.model.fields,help:incubacloud.field_cloud_host__previous_key_records
-msgid ""
-"The lines of the key a rotation replaced, as the server's authorized_keys "
-"held them before their removal: they are put back should the new key not "
-"sign in once they are removed."
-msgstr ""
-"Las líneas de la clave que una rotación sustituyó, tal como las tenían los "
-"authorized_keys del servidor antes de quitarlas: se vuelven a poner si la "
-"clave nueva no inicia sesión una vez quitadas."
+"El trabajo %(name)s (#%(id)d) lleva %(minutes)d minutos en ejecución; un "
+"trabajo de su tipo suele terminar en %(expected)d minutos."

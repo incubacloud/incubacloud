@@ -471,8 +471,10 @@ class QueueJob(models.Model):
             # — the operator who cancels a queued job has no write on
             # queue jobs — and without the state hook: the end is acted
             # on below, once its alerts are recorded.
-            mirror = {"state": new_state} | self._new_attempt_clears(
-                cjob, new_state,
+            mirror = (
+                {"state": new_state}
+                | self._new_attempt_clears(cjob, new_state)
+                | self._first_start(cjob, new_state)
             )
             # An earlier attempt's point of no return stays with a new
             # one: the database it updated is ahead all the same
@@ -687,6 +689,24 @@ class QueueJob(models.Model):
             )
             if cjob[name]
         }
+
+    @staticmethod
+    def _first_start(cjob, new_state):
+        """Return the ``started_at`` of *cjob*'s first start, once.
+
+        In the transaction that stores its first ``started``: a later
+        attempt, after a park or a worker that died, keeps it, as the job
+        has been running since then (``cloud.job.started_at``). Nothing for
+        another state or a job that has one.
+
+        :param cjob: the ``cloud.job`` whose mirror is written
+        :param str new_state: the state being mirrored
+        :return: values for its mirror's write
+        :rtype: dict
+        """
+        if new_state != "started" or cjob.started_at:
+            return {}
+        return {"started_at": fields.Datetime.now()}
 
     def _late_return_s(self, cjob):
         """Return how late *cjob* comes back from a park, in seconds.

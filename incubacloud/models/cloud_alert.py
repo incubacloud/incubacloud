@@ -42,6 +42,9 @@ PROVIDER_ALERT_CODES = frozenset({
     "job_server_limits_too_low",
     # A newer version of the panel's code is published (``panel_version``).
     "panel_update_available",
+    # A job running past the range of its type (``cloud.job``): the
+    # platform's to look at, as the panel's code is.
+    "job_slower_than_expected",
 })
 
 
