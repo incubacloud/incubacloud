@@ -1,5 +1,6 @@
 import { Component, useState, onWillStart, onMounted, onWillUnmount, useEnv } from "@odoo/owl";
 import { rpc } from "@web/core/network/rpc";
+import { useService } from "@web/core/utils/hooks";
 import { _t } from "@web/core/l10n/translation";
 import { TagSelector } from "../tag_selector/tag_selector";
 import { RepoEditor, filterRepos, repoGroupPills } from "../repo_editor/repo_editor";
@@ -16,6 +17,7 @@ import { confirmVia } from "../../utils/use_confirm";
 import { pipFocusHint, usePipFocus } from "../../utils/pip_focus";
 import { bareNameRelation, replaceReqLine } from "../../utils/pip_specs";
 import { parseUTC } from "../../utils/dates";
+import { useDebouncedBus } from "../../utils/use_debounced_bus";
 import { formatNumber } from "../metrics/formatters";
 import {
     copyStateBadgeClass,
@@ -347,6 +349,21 @@ export class ProjectDetail extends Component {
         }));
 
         usePipFocus(this);
+        // A job that ends (the copy purge of a deleted archived instance
+        // among them) re-reads only the archived list, not the page.
+        this._busService = useService("bus_service");
+        this._triggerArchivedRefresh = useDebouncedBus(
+            () => this._silentRefreshArchived()
+        );
+        this._onJobUpdate = (payload) => this._handleJobEvent(payload);
+        onMounted(() => {
+            if (!this.isCreate) {
+                this._busService.subscribe("cloud_jobs", this._onJobUpdate);
+            }
+        });
+        onWillUnmount(() => {
+            this._busService.unsubscribe("cloud_jobs", this._onJobUpdate);
+        });
         onWillStart(() => this.loadProject());
         useNavGuard(
             () => this.hasUnsavedChanges,
@@ -825,6 +842,31 @@ export class ProjectDetail extends Component {
     /** Re-read the archived list, e.g. after a revive was launched. */
     async refreshArchived() {
         this.state.archived = await this._fetchArchived();
+    }
+
+    /**
+     * React to a ``cloud_jobs`` bus event: when a job ends for this
+     * project (or one with no known project) and there are archived
+     * rows, ask for a debounced re-read of the archived list.
+     * @param {{state?: string, project_id?: ?number}} payload bus event
+     */
+    _handleJobEvent(payload) {
+        if (payload?.state !== "done" && payload?.state !== "failed") return;
+        if (!this.state.archived.length) return;
+        const pid = payload.project_id;
+        if (pid && pid !== this.props.project_id) return;
+        this._triggerArchivedRefresh?.();
+    }
+
+    /**
+     * Re-read the archived list without touching the rest of the page;
+     * leaves the Archived tab when the last row went away.
+     */
+    async _silentRefreshArchived() {
+        this.state.archived = await this._fetchArchived();
+        if (this.state.tab === "archived" && !this.state.archived.length) {
+            this.setTab("general");
+        }
     }
 
     /** Human-readable size of an archived chain. */
