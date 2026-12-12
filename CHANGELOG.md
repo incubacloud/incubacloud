@@ -242,6 +242,38 @@ server had it.
   the MCP masks the pending and the replaced keys as structured secrets.
 - `generate_key` on a server with a key says to rotate it.
 
+### Fixed
+
+- **A job log is cut at 50 MB, not at 20,000 lines.** 20,000 lines are
+  2-3 MB, less than an update of some 320 modules writes: a rebuild's log
+  stopped at «Log cap reached (20000 chunks)» while it loaded views, and
+  hid whether the update went well (job 16909, 11-dec-2026). The cap
+  (`MAX_LOG_BYTES_PER_JOB`) counts the UTF-8 bytes of the lines written as
+  they come, carried by the checkpoint as the count of lines was; the
+  marker says «Log cap reached (50 MB)». Past it the head stays, the
+  middle goes, and the executor's own lines and the last 200 lines are
+  written as before (1.0.249).
+- **The last lines of a capped job are those of all its attempts.** An
+  attempt that parks during its steps kept them in memory and lost them:
+  the job's end wrote only the last attempt's, a few lines when the step
+  ended seconds after it was taken up, and the start of its error was
+  gone. They go with the checkpoint (`log_tail`, tokens out) and the next
+  attempt adds its own; whoever writes them takes them out of it in the
+  same transaction. A checkpoint of 1.0.249 resumes as before, its count of
+  bytes from 0.
+- **A long job log is read a part at a time.** The lists and the history
+  read every line of every job they showed to find its last message, and
+  the history to count them; now one indexed read of the last `system`
+  line (a partial index, created on update) and one count for the page.
+  The log viewer gets at most 5,000 lines a load and asks again at once
+  while there are more; its first load of a log over 20,000 lines gets
+  the first 1,000, a line that says how many are not shown, and the last
+  19,000. The download is read 5,000 lines at a time and sent as it is
+  read; its text is the same.
+- **A backup's packaging says how many files it took**: «packaged
+  <archive> (<n> files, <size>)», in `backup_download.sh package-full` and
+  `package-sql`.
+
 ### Security
 
 - Deleting a server let an account of it reach root's files:
