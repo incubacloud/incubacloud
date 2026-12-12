@@ -27,19 +27,25 @@
 #    line's last carriage return (CRLF) does not hide a key. Root writes a
 #    file only where no other account can change the way to it: every
 #    directory from / to the .ssh, as the account's home is written in
-#    passwd (no link followed), a real directory of root's that no other
-#    account can write to (one with the sticky bit, as /tmp, passes on the
-#    way, the entry below it root's). Elsewhere the file is written as its
+#    passwd, a real directory of root's that no other account can write to
+#    (one with the sticky bit, as /tmp, passes on the way, the entry below
+#    it root's). A link on the way (/home -> /data/home on some providers),
+#    or an authorized_keys that is a link, is followed only when it is
+#    root's in a directory only root can write to, so that no other
+#    account could have put it there, and the way to where it points is
+#    held to the same rule; root writes the file it points to, never
+#    through it. Elsewhere the file is written as its
 #    account (setpriv), never by root, when the home and the .ssh are the
 #    account's or root's and no other account can change them or a
 #    directory above the home (as root's check has it): the account could
 #    otherwise put a link in place of the new file, or of a directory on
 #    the way, and have root write or hand it a file of root's. A file that
-#    is a link, one of an account of uid 0 elsewhere, one without setpriv,
-#    or one in or under a directory a third account can change is left as
-#    it is, and that is said when its account finds a key in it or when
-#    that could not be checked: root never opens a file in an account's
-#    tree, and the account's reads stop after 60 seconds. A file that
+#    is any other link, one of an account of uid 0 elsewhere, one without
+#    setpriv, or one in or under a directory a third account can change is
+#    left as it is, and that is said when its account finds a key in it
+#    (reading its own links, as sshd does) or when that could not be
+#    checked: root never opens a file in an account's tree, and the
+#    account's reads stop after 60 seconds. A file that
 #    could not be read, or whose presence could not be told (an error is
 #    not taken for no file), is said too, and so is an account list that
 #    could not be read; a last line counts the files that may still hold a
@@ -190,13 +196,34 @@ fit() {
     { [ "$owner" = 0 ] || [ "$owner" = "$2" ]; } && (( (8#$perms & 8#022) == 0 ))
 }
 
-# root_path DIR: whether DIR, as written, and every directory on the way to
-# it from / are real directories of root's (none a link, none followed)
-# that no other account can write to; one on the way with the sticky bit
-# (as /tmp) passes, the entry below it being root's, which only root can
-# then move. Checked from / down, so that nothing checked can change after.
+# root_link LINK: set link_target to where LINK points, as an absolute
+# path, when LINK is root's and in a directory root alone can write to
+# (root_path, and no sticky bit taken): then only root could have put it
+# there or can change it. Fails otherwise, and sets refused_link to LINK.
+root_link() {
+    local up=${1%/*} target
+    up=${up:-/}
+    if [ "$(stat -c %u -- "$1" 2>/dev/null)" = 0 ] && root_path "$up" &&
+        (( (8#$(stat -c %a -- "$up") & 8#022) == 0 )) &&
+        target=$(readlink -- "$1") && [ -n "$target" ]; then
+        [[ $target == /* ]] || target=${up%/}/$target
+        link_target=$target
+        return 0
+    fi
+    refused_link=$1
+    return 1
+}
+
+# root_path DIR [LINKS]: whether DIR, as written, and every directory on the
+# way to it from / are real directories of root's that no other account can
+# write to; one on the way with the sticky bit (as /tmp) passes, the entry
+# below it being root's, which only root can then move. A link on the way
+# (/home -> /data/home on some providers) passes when root_link takes it,
+# and the way is then checked again from / through where it points, at
+# most 8 links in all; any other link fails, named in refused_link.
+# Checked from / down, so that nothing checked can change after.
 root_path() {
-    local path='' part perms last parts i
+    local path='' part perms last parts i target rest links=${2:-0}
     [[ $1 == /* ]] || return 1
     IFS=/ read -ra parts <<< "$1"
     last=$(( ${#parts[@]} - 1 ))
@@ -208,7 +235,14 @@ root_path() {
         else
             path=${path%/}/$part
         fi
-        [ -d "$path" ] && [ ! -L "$path" ] && perms=$(stat -c %u:%a -- "$path") || return 1
+        if [ -L "$path" ]; then
+            (( links < 8 )) && root_link "$path" || return 1
+            target=$link_target
+            rest=$(IFS=/; printf '%s' "${parts[*]:i+1}")
+            root_path "$target${rest:+/$rest}" $(( links + 1 ))
+            return
+        fi
+        [ -d "$path" ] && perms=$(stat -c %u:%a -- "$path") || return 1
         [ "${perms%%:*}" = 0 ] || return 1
         perms=${perms#*:}
         if (( (8#$perms & 8#022) != 0 )); then
@@ -229,10 +263,11 @@ as_account() {
 # look UID GID FUNC FILE: what FUNC (holds_key or keys_left) says of FILE,
 # 0 or 1, read by root only where root alone can change the way to it
 # (root_path), else by its account UID (GID), whose 1 is told by $NONE;
-# 2 when it could not be checked: FILE not a regular file, an account of
-# uid 0 or no setpriv where root does not read, a setpriv or shell that
-# failed, or no answer in time. Root never opens a file in an account's
-# tree.
+# 2 when it could not be checked: FILE not a regular file (root follows
+# no link at its end, the account follows its own, as sshd reads the file
+# as the account), an account of uid 0 or no setpriv where root does not
+# read, a setpriv or shell that failed, or no answer in time. Root never
+# opens a file in an account's tree.
 look() {
     local status
     if (( EUID != 0 )) || root_path "${4%/*}"; then
@@ -242,7 +277,7 @@ look() {
     elif [ "$1" != 0 ] && command -v setpriv >/dev/null; then
         # shellcheck disable=SC2016,SC2090  # expanded by that shell
         as_account "$1" "$2" bash -c "$(declare -p KEY_TYPES AWK_LIB body NONE; declare -f holds_key keys_left)"'
-            [ -f "$2" ] && [ ! -L "$2" ] || exit 2
+            [ -f "$2" ] || exit 2
             "$1" "$2"
             case $? in
                 0) exit 0 ;;
@@ -314,12 +349,13 @@ strip_file() {
 # or a directory above the home (root_path), or left and said. Counts in
 # $unchecked a file that may still hold one of them.
 strip_key() {
-    local home=$4 dir file status up
+    local home=$4 dir file status up target why
     dir=${home%/}/.ssh
     file=$dir/authorized_keys
     # The directory the home is in; / for a home at /.
     up=${home%/}
     up=${up%/*}
+    refused_link=
     # No home, no .ssh or no file: nothing to remove. An error is not that.
     present "$file"
     case $? in
@@ -331,12 +367,24 @@ strip_key() {
             ;;
     esac
     if [ -L "$file" ]; then
-        left "$file" "$file is a link" "$1" "$2" || unchecked=$((unchecked + 1))
+        # Followed only where root alone could have put it, to a file
+        # where root alone can change the way to it; never written through.
+        if ! root_link "$file"; then
+            left "$file" "$file is a link that is not root's, or not in a directory only root can write to" "$1" "$2" ||
+                unchecked=$((unchecked + 1))
+        elif target=$link_target && root_path "${target%/*}" && [ -f "$target" ] && [ ! -L "$target" ]; then
+            strip_file "$target" "$body" owner || unchecked=$((unchecked + 1))
+        else
+            left "$target" "$file is a link to $target, which is not a file in a directory only root can change" "$1" "$2" ||
+                unchecked=$((unchecked + 1))
+        fi
     elif (( EUID != 0 )) || { root_path "$dir" && [ -f "$file" ]; }; then
         strip_file "$file" "$body" owner || unchecked=$((unchecked + 1))
     elif [ "$1" = 0 ] || ! root_path "${up:-/}" || ! fit "$home" "$1" || ! fit "$dir" "$1"; then
-        left "$file" "$file is in or under a directory another account can change" "$1" "$2" ||
-            unchecked=$((unchecked + 1))
+        why="$file is in or under a directory another account can change"
+        [ -z "$refused_link" ] ||
+            why="$file is reached through $refused_link, a link that is not root's, or not in a directory only root can write to"
+        left "$file" "$why" "$1" "$2" || unchecked=$((unchecked + 1))
     elif ! command -v setpriv >/dev/null; then
         left "$file" "$file belongs to $3, and without setpriv it is not changed as that account" "$1" "$2" ||
             unchecked=$((unchecked + 1))
