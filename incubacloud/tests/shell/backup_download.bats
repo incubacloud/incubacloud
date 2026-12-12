@@ -342,6 +342,32 @@ teardown() {
     [[ "$(cat "$CALLS")" == *"zip -q -r /tmp/out.zip dump.sql filestore"* ]]
 }
 
+@test "package-sql says how many files it packaged" {
+    mkdir -p "$TMPDIR_ARG"
+    : > "$TMPDIR_ARG/dump.sql"
+    run bash "$SCRIPT" package-sql "$DIR" prod "$TMPDIR_ARG" /tmp/out.zip
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"packaged /tmp/out.zip (1 file, "* ]]
+}
+
+@test "package-full says how many files it packaged, the dump's with them" {
+    mkdir -p "$TMPDIR_ARG/odoo/filestore/prod/ab" "$TMPDIR_ARG/odoo/filestore/prod/cd"
+    : > "$TMPDIR_ARG/prod.sql"
+    : > "$TMPDIR_ARG/odoo/filestore/prod/ab/one"
+    : > "$TMPDIR_ARG/odoo/filestore/prod/cd/two"
+    run bash "$SCRIPT" package-full "$DIR" prod "$TMPDIR_ARG" /tmp/out.zip
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"packaged /tmp/out.zip (3 files, "* ]]
+}
+
+@test "package-full with no filestore counts the dump alone" {
+    mkdir -p "$TMPDIR_ARG"
+    : > "$TMPDIR_ARG/prod.sql"
+    run bash "$SCRIPT" package-full "$DIR" prod "$TMPDIR_ARG" /tmp/out.zip
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"packaged /tmp/out.zip (1 file, "* ]]
+}
+
 @test "a tilde instance directory resolves against HOME" {
     run bash "$SCRIPT" restore-sql "~/projects/inst" prod latest /tmp/out.zip
     [ "$status" -eq 0 ]
