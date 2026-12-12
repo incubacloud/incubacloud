@@ -252,9 +252,12 @@ server had it.
   on.
 - A relay between two servers whose job's own connection to its server
   closed while the archive was sent failed at the check of what arrived,
-  and the restore was run again from the start. That connection is now
-  opened again first, with the same trusted key: a server that presents
-  another one has it revoked, as at the first connection.
+  and the restore was run again from the start; one that closed with a
+  cut failed the restore before the resume. That connection is now
+  opened again first, at the end and before each resume, with the same
+  trusted key: a server that presents another one has it revoked, as at
+  the first connection, and the restore fails saying so, not that the
+  connection was lost.
 - `requirements.txt` says that the lost-connection check depends on
   asyncssh 2.24.0's «SSH connection closed», and a test raises it from
   asyncssh's own code.
