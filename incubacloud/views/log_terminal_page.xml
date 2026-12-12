@@ -459,6 +459,12 @@
 
             /* ── Render chunks ── */
             var PREFIX = { stdout: 'out', stderr: 'err', system: 'sys' };
+            /* At most MAX_PAINTED lines stay painted: a live log up to its
+             * cap is some 400,000 lines. Past them the oldest go, and one
+             * line at the top says where to read them. */
+            var MAX_PAINTED = 20000;
+            var painted = 0;
+            var dropped = null;
 
             function appendChunks(chunks) {
                 var query = searchInput.value.trim();
@@ -477,7 +483,17 @@
 
                     afterId = Math.max(afterId, chunk.id);
                     lineCount++;
+                    painted++;
                 });
+                if (painted &gt; MAX_PAINTED &amp;&amp; !dropped) {
+                    dropped = document.createElement('span');
+                    dropped.className = 'line system';
+                    dropped.textContent = 'Older lines: download the log to read them.\n';
+                    terminal.insertBefore(dropped, terminal.firstChild);
+                }
+                for (; painted &gt; MAX_PAINTED; painted--) {
+                    terminal.removeChild(dropped.nextElementSibling);
+                }
                 lineCountEl.textContent = lineCount + ' line' + (lineCount !== 1 ? 's' : '');
                 if (query) {
                     applySearch(query);
@@ -544,7 +560,14 @@
              * batch is asked for at once, and the job reads as ended
              * only once its last one is here. */
             var more = false;
+            /* One request at a time: a push that came while one was out
+             * would ask from the same afterId and paint its lines twice;
+             * it asks again once that one is back. */
+            var inFlight = false;
+            var again = false;
             function poll() {
+                if (inFlight) { again = true; return; }
+                inFlight = true;
                 rpc('load_chunks', [JOB_ID, afterId])
                     .then(function (result) {
                         if (!result) return;
@@ -564,7 +587,11 @@
                         more = false;
                         statusText.textContent = 'Connection error — retrying…';
                     })
-                    .finally(function () { scheduleNext(more ? 0 : POLL_MS); });
+                    .finally(function () {
+                        inFlight = false;
+                        scheduleNext(more || again ? 0 : POLL_MS);
+                        again = false;
+                    });
             }
 
             /* ── Websocket: push-based invalidation ──
