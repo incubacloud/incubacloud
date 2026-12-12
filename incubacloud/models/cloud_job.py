@@ -6721,7 +6721,12 @@ class CloudJob(models.Model):
                 holding_by_scope[scope] = self._queue_holding_alerts(*scope)
             alerts = holding_by_scope[scope]
             if alerts and not self._passes_hold(entry[:1], alerts.mapped("job_id")):
-                held[job_id] = alerts[:1]
+                # A conflict first: a pip conflict raised at warning
+                # leaves its job's ``job_failed`` beside it, and
+                # dismissing that one alone leaves the queue held.
+                held[job_id] = next(
+                    (a for a in alerts if a.code in actionable_codes), alerts[:1],
+                )
 
         result = {}
         for job in self:
@@ -6775,6 +6780,15 @@ class CloudJob(models.Model):
         scope = self._scope_of_step(alert.instance_id.id, alert.host_id.id)
         holding = self._queue_holding_alerts(*scope)
         if alert not in holding:
+            return self.browse()
+        # A ``job_failed`` beside a conflict of the same job (a pip
+        # conflict raised at warning): the conflict's card says what it
+        # holds; dismissing the failure alone releases nothing.
+        if alert.code == "job_failed" and any(
+            other.job_id == alert.job_id
+            and other.code in self._get_actionable_alert_codes()
+            for other in holding
+        ):
             return self.browse()
         holding_jobs = holding.mapped("job_id")
         hidden = set(self._get_hidden_job_types())

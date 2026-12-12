@@ -174,7 +174,7 @@
                                             <t t-out="env.icon('check', 15)"/> View resolving job
                                         </button>
                                     </t>
-                                    <t t-if="holds(alert) and alert.job_may_retry">
+                                    <t t-if="holds(alert) and alert.job_may_retry and alert.code !== 'pip_conflict' and alert.code !== 'addon_conflict'">
                                         <button class="rl-tl-abtn ah-btn-retry"
                                                 title="Runs the failed job again: if it succeeds, this alert closes and the jobs waiting go on"
                                                 t-on-click="() => this.retryJob(alert)">
