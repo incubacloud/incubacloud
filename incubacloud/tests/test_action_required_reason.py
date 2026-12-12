@@ -161,3 +161,42 @@ class TestTheHeldQueueReadsAlikeEverywhere(_QueueCase):
         self.assertEqual(answer["queue_held_alert_id"], alert.id)
         self.assertEqual(answer["action_job_id"], restore.id)
         self.assertEqual(answer["expected_action"], "retry_or_dismiss")
+
+    def test_a_warning_conflict_beside_its_failure_asks_to_resolve_it(self):
+        """A pip conflict raised at warning leaves the job's ``job_failed``
+        too; both hold the queue, and the conflict is what to resolve: a
+        dismissal of the ``job_failed`` alone would leave the queue held."""
+        # The deploy raises its conflict while it runs, and fails after.
+        deploy = self._job("deploy_instance", state="failed")
+        conflict = self.env["cloud.alert"].sudo().raise_alert(
+            "pip_conflict", "conflict", level="warning", instance=self.inst, job=deploy,
+        )
+        self.Job._create_job_failed_alert(deploy, exc_message="boom")
+        failed = self.env["cloud.alert"].search([
+            ("job_id", "=", deploy.id), ("code", "=", "job_failed"),
+            ("state", "=", "active"),
+        ])
+        self.assertGreater(failed.id, conflict.id)
+        self._job("backup_create")
+        restart = self._enqueue("restart_instance")
+        row = restart._format_history()[0]
+        self.assertIs(row["queue_held"], True)
+        self.assertEqual(row["queue_held_alert_id"], conflict.id)
+        self.assertEqual(row["action_alert_code"], "pip_conflict")
+        self.assertEqual(row["expected_action"], "resolve_conflict")
+        self.assertEqual(row["action_job_id"], deploy.id)
+        self.assertFalse(self.Job._held_behind(failed))
+        self.assertEqual(self.Job._held_behind(conflict), restart)
+
+    def test_the_answer_of_a_blocked_job_says_what_to_do(self):
+        from ..controllers._data_load._helpers import _job_response
+
+        alert = self.env["cloud.alert"].sudo().raise_alert(
+            "addon_conflict", "conflict", instance=self.inst,
+        )
+        blocked = self._job("deploy_instance", state=False, blocked_alert_id=alert.id)
+        answer = _job_response(self.env, blocked.id)
+        self.assertIs(answer["blocked"], True)
+        self.assertIs(answer["requires_action"], True)
+        self.assertEqual(answer["action_alert_id"], alert.id)
+        self.assertEqual(answer["expected_action"], "resolve_conflict")

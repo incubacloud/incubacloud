@@ -717,7 +717,9 @@ describe("AlertHistory — an alert that holds a queue", () => {
         const go = tpl.querySelector("button.ah-btn-continue");
         expect(retry.textContent.trim()).toBe("Retry");
         expect(go.textContent.trim()).toBe("Dismiss and continue");
-        expect(retry.parentElement.getAttribute("t-if")).toBe("holds(alert) and alert.job_may_retry");
+        expect(retry.parentElement.getAttribute("t-if")).toBe(
+            "holds(alert) and alert.job_may_retry and alert.code !== 'pip_conflict' and alert.code !== 'addon_conflict'",
+        );
         expect(go.getAttribute("t-if")).toBe("holds(alert)");
         expect(tpl.querySelector(".ah-card-holds").getAttribute("t-if")).toBe("holds(alert)");
         expect(tpl.querySelector(".ah-card-host").getAttribute("t-esc")).toBe("alert.host_name");
