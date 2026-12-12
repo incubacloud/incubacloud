@@ -102,17 +102,23 @@ class TestTheHeldQueueReadsAlikeEverywhere(_QueueCase):
         self.assertEqual(row["action_job_id"], restore.id)
         self.assertEqual(row["expected_action"], "retry_or_dismiss")
 
-    def test_a_retry_and_a_delete_are_not_held(self):
+    def _assert_not_held(self, job):
+        """*job* waits in its queue and reads nothing to do."""
+        self.assertEqual(job.state, "queued", job.job_type_id.code)
+        row = job._format_history()[0]
+        self.assertIs(row["queue_held"], False, job.job_type_id.code)
+        self.assertIs(row["requires_action"], False, job.job_type_id.code)
+        self.assertIsNone(row["action_job_id"], job.job_type_id.code)
+        self.assertIsNone(row["expected_action"], job.job_type_id.code)
+
+    def test_a_retry_is_not_held(self):
         restore, _alert, _restart = self._held_behind_a_failed_restore()
-        retry = self.Job.browse(restore.retry_job())
-        delete = self._enqueue("delete_instance")
-        for job in (retry, delete):
-            self.assertEqual(job.state, "queued", job.job_type_id.code)
-            row = job._format_history()[0]
-            self.assertIs(row["queue_held"], False, job.job_type_id.code)
-            self.assertIs(row["requires_action"], False, job.job_type_id.code)
-            self.assertIsNone(row["action_job_id"], job.job_type_id.code)
-            self.assertIsNone(row["expected_action"], job.job_type_id.code)
+        self._assert_not_held(self.Job.browse(restore.retry_job()))
+
+    def test_a_delete_is_not_held(self):
+        """The delete cancels what waits (spec §8) and waits for the running job."""
+        self._held_behind_a_failed_restore()
+        self._assert_not_held(self._enqueue("delete_instance"))
 
     def test_the_lists_and_the_history_agree(self):
         restore, _alert, restart = self._held_behind_a_failed_restore()

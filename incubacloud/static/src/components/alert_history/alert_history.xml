@@ -90,6 +90,10 @@
                                         <span class="rl-at ah-card-target"
                                               t-esc="alert.target or alert.host or '—'"/>
                                     </t>
+                                    <span t-if="alert.instance_id and alert.host_name"
+                                          class="ah-card-host"
+                                          title="Server"
+                                          t-esc="alert.host_name"/>
                                     <span class="ah-card-code" t-esc="alert.code"/>
                                 </div>
                                 <div class="ah-card-right">
@@ -103,6 +107,7 @@
                                 </div>
                             </div>
                             <div class="rl-ad ah-card-message" t-esc="alert.message"/>
+                            <div t-if="holds(alert)" class="ah-card-holds" t-esc="holdsText(alert)"/>
                             <t t-set="links" t-value="updateLinks(alert)"/>
                             <div t-if="links" class="ah-card-links">
                                 <a t-att-href="links.changelog" target="_blank" rel="noopener noreferrer">What changes</a>
@@ -169,8 +174,22 @@
                                             <t t-out="env.icon('check', 15)"/> View resolving job
                                         </button>
                                     </t>
+                                    <t t-if="holds(alert) and alert.job_may_retry">
+                                        <button class="rl-tl-abtn ah-btn-retry"
+                                                title="Runs the failed job again: if it succeeds, this alert closes and the jobs waiting go on"
+                                                t-on-click="() => this.retryJob(alert)">
+                                            <t t-out="env.icon('refresh', 15)"/> Retry
+                                        </button>
+                                    </t>
                                     <t t-if="alert.state === 'active' and alert.code !== 'pip_conflict' and alert.code !== 'addon_conflict'">
-                                        <button class="rl-tl-abtn"
+                                        <button t-if="holds(alert)"
+                                                class="rl-tl-abtn ah-btn-continue"
+                                                title="Dismisses this alert for all users, and the jobs waiting run"
+                                                t-on-click="() => this.dismissAlert(alert)">
+                                            <t t-out="env.icon('check', 15)"/> Dismiss and continue
+                                        </button>
+                                        <button t-else=""
+                                                class="rl-tl-abtn"
                                                 title="Dismisses this alert for all users"
                                                 t-on-click="() => this.dismissAlert(alert)">
                                             <t t-out="env.icon('check', 15)"/> Dismiss
