@@ -351,7 +351,9 @@ class TestReadTools(PanelFixtureMixin, McpUsersMixin, McpHttpMixin, HttpCase):
         alert = self.env["cloud.alert"].search([
             ("job_id", "=", restore.id), ("code", "=", "job_failed"),
         ])
-        self.job.sudo().write({"state": "queued"})
+        self.job.sudo().with_context(ic_skip_state_hook=True).write(
+            {"state": "queued"}
+        )
         self.env.flush_all()
         payload = self._payload(
             self._call_tool(self.key, "get_job", {"job_id": self.job.id})

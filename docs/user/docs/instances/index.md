@@ -75,8 +75,10 @@ itself when the one ahead of it ends, in the order they were asked for.
     When a deploy, rebuild, restore or delete fails, what is queued behind it
     does not start: a restart after a broken deploy would only fail again. The
     waiting actions show **Action required**, which leads to the failure's
-    alert. **Retry** the failed action — once it succeeds the queue moves on —
-    or **dismiss** the alert in **Alerts** to let the queue go on as it is.
+    alert; the alert names the instance and the actions it holds. **Retry**
+    the failed action — once it succeeds the queue moves on — or press
+    **Dismiss and continue** on the alert, which first says what continuing
+    does, to let the queue go on as it is.
     With **Auto-rebuild**, a rebuild that failed does not stop the next
     push: pushing the fix rebuilds the instance, and once that rebuild
     succeeds the alert closes by itself.

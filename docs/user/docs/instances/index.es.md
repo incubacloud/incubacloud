@@ -1,5 +1,5 @@
 ---
-translates: 35ada6df0f6a
+translates: 7183a58f91ab
 ---
 # Instancias { #instances }
 
@@ -86,9 +86,11 @@ en que se pidieron.
     Cuando falla un despliegue, una reconstrucción, una restauración o un
     borrado, lo que está en cola detrás no empieza: un reinicio tras un
     despliegue roto solo volvería a fallar. Las acciones en espera muestran
-    **Acción requerida**, que lleva a la alerta del fallo. **Reintente** la
-    acción fallida (cuando tenga éxito, la cola avanza) o **descarte** la
-    alerta en **Alertas** para que la cola siga tal cual. Con la
+    **Acción requerida**, que lleva a la alerta del fallo; la alerta nombra la
+    instancia y las acciones que retiene. **Reintente** la acción fallida
+    (cuando tenga éxito, la cola avanza) o pulse **Descartar y continuar** en
+    la alerta, que antes le dice qué supone continuar, para que la cola siga
+    tal cual. Con la
     **Reconstrucción automática al hacer push**, una reconstrucción fallida no
     detiene el siguiente push: al hacer push de la corrección se reconstruye la
     instancia, y cuando esa reconstrucción tiene éxito la alerta se cierra sola.

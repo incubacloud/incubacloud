@@ -156,7 +156,17 @@ TOOLS = (
         "cancelled job reads stopping=true while what it left on its server "
         "is still being stopped. A pending job another build on its server "
         "defers reads build_wait: the job it waits for (job_id, null when "
-        "the user may not read it) and when it tries again (until). The log "
+        "the user may not read it) and when it tries again (until). A job "
+        "that needs a person reads requires_action=true, action_alert_id (the "
+        "alert to look at, in list_alerts), action_alert_code and "
+        "expected_action. One waiting behind a failure that holds its queue "
+        "reads state queued with queue_held=true, queue_held_alert_id and "
+        "action_job_id, the job that failed; expected_action "
+        "retry_or_dismiss: retry_job of action_job_id (its success releases "
+        "the queue) or dismiss_alerts of the alert (the jobs waiting then run "
+        "on the instance as the failure left it). resolve_conflict asks for "
+        "resolve_conflict of the alert; resolve_alert, for whatever the alert "
+        "says. The log "
         "is a clean view of the panel's: terminal colour codes are taken out, "
         "and consecutive lines that differ only in their numbers (download or "
         "extraction progress) show as the first and the last of them, with "
@@ -192,7 +202,12 @@ TOOLS = (
     ),
     ToolSpec(
         "list_alerts",
-        "The alerts the user can see, newest first, in pages.",
+        "The alerts the user can see, newest first, in pages. target names "
+        "what an alert is about (project / instance, else the server), "
+        "host_name its server. An active alert of a failed job lists in "
+        "holds_jobs the jobs ({id, name}) it holds in their queue until that "
+        "job is retried (retry_job of job_id) or the alert dismissed "
+        "(dismiss_alerts).",
         _USER,
         obj(
             {

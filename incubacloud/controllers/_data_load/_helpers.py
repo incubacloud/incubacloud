@@ -499,9 +499,13 @@ def _job_response(env, job_id):
     on its server, so the frontend can say which: ``job_type`` names the job's type, in
     the language of *env*, and ``queued_behind`` what it waits behind
     (``_queued_behind``; ``False`` for a job that started, or when
-    nothing visible runs). If the job is blocked by a pip-conflict
-    alert, the response includes ``blocked=True`` plus the conflict
-    details so the frontend can show a clear notification instead.
+    nothing visible runs). Whether it needs a person and for what —
+    a job held behind a failure reads ``queue_held``, the alert, the
+    failed job to retry and ``expected_action`` — as the lists say it
+    (``cloud.job._action_fields``). If the job is blocked by a
+    pip-conflict alert, the response includes ``blocked=True`` plus the
+    conflict details so the frontend can show a clear notification
+    instead.
     """
     job = env['cloud.job'].browse(job_id)
     alert = job.blocked_alert_id
@@ -516,6 +520,7 @@ def _job_response(env, job_id):
             'queued_behind': (
                 _queued_behind(env, job) if job.state == 'queued' else False
             ),
+            **job._action_fields()[job.id],
         }
     return {
         'job_id': job_id,

@@ -110,9 +110,18 @@
 
 .ah-card-left {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: 4px 8px;
     min-width: 0;
+}
+
+// The server of an alert about an instance, beside the instance.
+.ah-card-host {
+    font-family: $font-mono;
+    font-size: 11px;
+    color: $text-secondary;
+    overflow-wrap: anywhere;
 }
 
 .ah-card-right {
@@ -146,6 +155,13 @@
 }
 
 .ah-card-message {
+    word-break: break-word;
+}
+
+// What the alert holds in its queue: "Holds 2 jobs: …".
+.ah-card-holds {
+    font-size: 12.5px;
+    color: $state-warning-text;
     word-break: break-word;
 }
 
