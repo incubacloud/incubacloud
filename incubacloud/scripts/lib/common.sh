@@ -404,6 +404,13 @@ ic_compose_run() {
     docker compose run "${IC_ONEOFF_LABELS[@]}" "$@"
 }
 
+# ``ic_compose_run`` in a session of its own (``_apart``), for a trap that
+# has to finish what it started while TERM is ignored: ``_apart`` runs a
+# program, not a shell function. Same arguments as ``ic_compose_run``.
+ic_compose_run_apart() {
+    _apart docker compose run "${IC_ONEOFF_LABELS[@]}" "$@"
+}
+
 # Print the services of the compose in the current directory that are
 # running now, one per line, one-off containers left out. Returns 1 when
 # docker cannot list them, so a caller can tell "nothing runs" from
