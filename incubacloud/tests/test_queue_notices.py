@@ -326,3 +326,9 @@ class TestTheAlertOfAHeldQueue(_NoticeCase):
         self.assertEqual(row["target"], "notice-host")
         self.assertEqual(row["host_name"], "notice-host")
         self.assertEqual(row["holds_jobs"], [])
+
+    def test_a_server_s_alert_that_holds_nothing_asks_nothing_of_its_job(self):
+        """Whether the reader may retry is said only of an alert that holds."""
+        restore, alert, restart = self._held()
+        restart.state = "cancelled"
+        self.assertIs(self._row(alert)["job_may_retry"], False)
