@@ -1,15 +1,28 @@
 name: CI
 
+# Once per commit (plan of 11-dec-2026, section 4.6): on the branches of
+# uploads and candidates, never on a push to 19.0, which only ever moves
+# (fast-forward, rama-publicar in the doodba repository) to a commit that
+# already passed here; its checks are the commit's, not the branch's.
+# Pull requests go to 19.0-dev and run only from a fork: a branch of this
+# repository already ran on its push.
 on:
   push:
-    branches: ["19.0"]
+    branches: ["19.0-dev", "subida/**", "hotfix/**"]
   pull_request:
-    branches: ["19.0"]
+    branches: ["19.0-dev"]
   # A run lost to an Actions outage cannot be recovered: GitHub keeps
   # reporting it queued while cancel, rerun and force-cancel all refuse
   # it as already completed. Without a manual trigger the only way back
-  # to a green check for that commit is pushing another one.
+  # to a green check for that commit is pushing another one. With
+  # solo_actualizacion only the upgrade test runs: rama-publicar launches
+  # it when 19.0 moved after this commit's run, the rest is not repeated.
   workflow_dispatch:
+    inputs:
+      solo_actualizacion:
+        description: "Run only the upgrade test, from the current 19.0"
+        type: boolean
+        default: false
 
 # CN-010: Deny all permissions by default; grant read-only per job.
 # This prevents a compromised step from using GITHUB_TOKEN to push code.
@@ -24,6 +37,7 @@ env:
 jobs:
   lint:
     name: Lint (refurb)
+    if: inputs.solo_actualizacion != true && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -96,6 +110,7 @@ jobs:
 
   js-syntax:
     name: Lint (JS syntax)
+    if: inputs.solo_actualizacion != true && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -126,6 +141,7 @@ jobs:
 
   relay-oauth:
     name: relay-oauth renewer (pytest)
+    if: inputs.solo_actualizacion != true && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -150,6 +166,7 @@ jobs:
 
   test:
     name: Tests
+    if: inputs.solo_actualizacion != true && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
     runs-on: ubuntu-22.04
     permissions:
       contents: read
@@ -254,6 +271,7 @@ jobs:
 
   upgrade:
     name: Test (upgrade path)
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     # The test job installs CLEAN, so migration scripts never execute
     # there — yet the module ships *mandatory* pre-migrates (1.0.13,
     # 1.0.17…) without which existing databases fail to boot. This job
@@ -264,6 +282,8 @@ jobs:
     permissions:
       contents: read
     container: ghcr.io/oca/oca-ci/py3.10-odoo19.0@sha256:9147149654ace4f05a16a4b76772a9f5e4021932291fdffcc8918a13ae80446c
+    outputs:
+      base: ${{ steps.base.outputs.base }}
 
     services:
       postgres:
@@ -294,26 +314,24 @@ jobs:
 
       - name: Resolve base revision
         id: base
-        # PR → the target branch tip; push → the previous tip. A manual
-        # run (workflow_dispatch) and a branch's first push name none:
-        # the parent commit stands in, the step a push would have taken.
-        # Never skipped: green here means the upgrade really ran.
+        # The published 19.0, what production and a self-hoster run: the
+        # upgrade a release makes starts there, whatever branch or pull
+        # request this is (plan of 11-dec-2026, section 4.6). Only when
+        # nothing was published before this commit (a run on 19.0 itself)
+        # does its parent stand in. Never skipped: green here means the
+        # upgrade really ran. The job below records the base it used.
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          if [ -n "${{ github.event.pull_request.base.sha }}" ]; then
-            base="${{ github.event.pull_request.base.sha }}"
-          else
-            base="${{ github.event.before }}"
-          fi
-          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] \
-             || ! git cat-file -e "$base" 2>/dev/null; then
+          base="$(git rev-parse --verify --quiet refs/remotes/origin/19.0 || true)"
+          if [ -z "$base" ] || [ "$base" = "$(git rev-parse HEAD)" ]; then
             base="$(git rev-parse --verify --quiet HEAD^ || true)"
-            echo "No previous tip: upgrading from the parent commit ($base)."
+            echo "Nothing published before this commit: upgrading from its parent ($base)."
           fi
           if [ -z "$base" ]; then
             echo "::error::No revision to upgrade from: this is the first commit."
             exit 1
           fi
+          echo "Upgrading from 19.0 at $base."
           echo "base=$base" >> "$GITHUB_OUTPUT"
 
       - name: Install extra dependencies
@@ -387,8 +405,35 @@ jobs:
             exit 1
           fi
 
+  upgrade-base:
+    name: Record the upgrade's base
+    # The pair «published base -> this commit» that rama-publicar checks
+    # before it moves 19.0 here: a green upgrade does not say from which
+    # 19.0 it started, and 19.0 may have moved since. A commit status
+    # (context upgrade-base, the base in its description), written by this
+    # job alone: the upgrade job runs the code under test and keeps a
+    # read-only token. A fork's pull request has no token to write it.
+    needs: upgrade
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      statuses: write
+    steps:
+      - name: Write the commit status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ needs.upgrade.outputs.base }}
+        run: |
+          curl -fsS -o /dev/null -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+            -d "{\"state\":\"success\",\"context\":\"upgrade-base\",\"description\":\"$BASE\"}"
+          echo "Recorded: upgraded from 19.0 at $BASE."
+
   shellcheck:
     name: Lint (shellcheck)
+    if: inputs.solo_actualizacion != true && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -418,6 +463,7 @@ jobs:
 
   bats:
     name: Shell tests (bats)
+    if: inputs.solo_actualizacion != true && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -451,6 +497,7 @@ jobs:
 
   firewall:
     name: Firewall ruleset (nft -c, every supported OS)
+    if: inputs.solo_actualizacion != true && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -487,6 +534,7 @@ jobs:
 
   connect-old-python:
     name: incubacloud_connect compiles (Python 2.7, 3.5)
+    if: inputs.solo_actualizacion != true && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -510,6 +558,7 @@ jobs:
 
   ansible-lint:
     name: Lint (ansible-lint)
+    if: inputs.solo_actualizacion != true && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -531,6 +580,7 @@ jobs:
 
   ansible-noshm:
     name: Ansible without /dev/shm (pytest)
+    if: inputs.solo_actualizacion != true && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -562,6 +612,7 @@ jobs:
 
   bandit:
     name: Security (bandit)
+    if: inputs.solo_actualizacion != true && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -585,6 +636,7 @@ jobs:
 
   pip-audit:
     name: Deps audit (pip-audit)
+    if: inputs.solo_actualizacion != true && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -607,6 +659,7 @@ jobs:
 
   gitleaks:
     name: Secret scan (gitleaks)
+    if: inputs.solo_actualizacion != true && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
     runs-on: ubuntu-24.04
     permissions:
       contents: read
