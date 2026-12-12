@@ -558,6 +558,8 @@ class _Relay:
         """
         link = create_autospec(SSHTransport, instance=True)
         take_the_tar(link)
+        # Its connection stays open.
+        link.renew.return_value = False
 
         def run(command, *_args, **_kwargs):
             """Answer *command* from the host's files."""
@@ -959,6 +961,49 @@ class TestTheRelayBetweenServers(_HandoffBase):
                 self.assertEqual(
                     relay.source_commands(), ["stat", "sha256sum"],
                 )
+
+    def test_a_connection_here_closed_by_the_end_of_the_relay_is_opened_again(self):
+        """The job's own connection to this server closed while the
+        archive was sent: it is opened again before what arrived is
+        checked and renamed, instead of failing the restore, which would
+        then send it all again."""
+        _, ex = self._restore_pair(self.host_b)
+        relay = _Relay(self, self._ARCHIVE)
+        write = relay.own.write_chunks.side_effect
+        answer = relay.own.run.side_effect
+        state = {"closed": False}
+
+        async def written_then_closed(path, chunks, offset=0):
+            """Write as the target does; the job's connection closes."""
+            written = await write(path, chunks, offset=offset)
+            state["closed"] = True
+            return written
+
+        def closed_or_answer(command, *args, **kwargs):
+            """Refuse every command while the connection is closed."""
+            if state["closed"]:
+                raise asyncssh.ChannelOpenError(
+                    asyncssh.OPEN_CONNECT_FAILED, "SSH connection closed",
+                )
+            return answer(command, *args, **kwargs)
+
+        async def renew():
+            """Open it again when it closed, as ``SSHTransport`` does."""
+            closed, state["closed"] = state["closed"], False
+            return closed
+
+        relay.own.write_chunks.side_effect = written_then_closed
+        relay.own.run.side_effect = closed_or_answer
+        relay.own.renew.side_effect = renew
+        self.assertIsNone(self._run(relay, ex))
+        relay.own.renew.assert_awaited_once_with()
+        self.assertEqual(
+            bytes(relay.disk[ex._job_path("restore.zip")]), self._ARCHIVE,
+        )
+        self.assertIn(
+            f"The connection to {self.host_b.name} closed while the backup"
+            " was sent: opened again.", self._log(ex),
+        )
 
     def test_a_lost_sftp_session_or_channel_is_a_cut(self):
         """The SFTP session that lost its connection, and the one asked

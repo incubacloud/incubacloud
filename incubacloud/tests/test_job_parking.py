@@ -11,7 +11,9 @@ The steps run for real, on this machine, through ``bash``: the transport
 is a mock of ``SSHTransport`` whose commands run locally. Registry test
 mode: the durable cursors ride on the test's transaction.
 """
+import asyncio
 import contextlib
+import errno
 import inspect
 import json
 import os
@@ -668,8 +670,12 @@ class TestAWorkerDiesAtEachBoundary(_ParkingCase):
 class TestLostContact(_ParkingCase):
     """The server of a running step cannot be reached: the job waits for it."""
 
-    def _losing(self):
-        """A transport whose second read of the step loses the connection."""
+    def _losing(self, error=None):
+        """A transport whose second read of the step loses the connection.
+
+        :param Exception error: what that read raises, a lost connection
+            when None
+        """
         transport = _local_transport()
         real_run = transport.run.side_effect
         reads = {"n": 0}
@@ -679,7 +685,7 @@ class TestLostContact(_ParkingCase):
             if "ctl.sh read" in command:
                 reads["n"] += 1
                 if reads["n"] == 2:
-                    raise asyncssh.ConnectionLost("Connection lost")
+                    raise error or asyncssh.ConnectionLost("Connection lost")
             return await real_run(command, timeout)
 
         transport.run.side_effect = _run
@@ -717,6 +723,27 @@ class TestLostContact(_ParkingCase):
         self.assertEqual(self._runs(), ["First", "Apart", "Last"])
         self._assert_lines_once("line-1", "line-2", "line-3")
         self.assertFalse(self._row())
+
+    def test_a_socket_that_timed_out_parks_and_the_step_goes_on(self):
+        """From Python 3.11 ``asyncio.TimeoutError`` is the builtin
+        ``TimeoutError``: one that carries an errno (ETIMEDOUT) is the
+        connection's, not the step's cap, and the step is left to run."""
+        cls = self._class(self._plan())
+        exc = self._execute(cls, self._losing(
+            TimeoutError(errno.ETIMEDOUT, "Connection timed out"),
+        ))
+        self.assertIsInstance(exc, abstract_executor.JobParked)
+        self.assertTrue(self._row().lost_contact_since)
+        self.assertTrue(Path(self._dir(1)).exists())
+
+    def test_the_step_s_cap_still_stops_the_step(self):
+        """A timeout without an errno is the step's own cap: the step is
+        stopped and its directory removed, and the job does not park."""
+        cls = self._class(self._plan())
+        with mute_logger("AbstractExecutor"):
+            exc = self._execute(cls, self._losing(asyncio.TimeoutError()))
+        self.assertNotIsInstance(exc, abstract_executor.JobParked)
+        self.assertFalse(Path(self._dir(1)).exists())
 
     def test_a_resumed_attempt_that_cannot_connect_between_steps_parks(self):
         """No step runs on the server: the job waits for it all the same."""
