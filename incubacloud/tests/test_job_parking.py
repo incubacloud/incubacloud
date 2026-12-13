@@ -809,9 +809,12 @@ _NO_EXECUTOR = (
 )
 
 #: A step apart that says when it started, then waits for its stop and
-#: says it trapped it.
+#: says it trapped it, once: a stop's TERM reaches it from ``pkill`` and
+#: again from the ``timeout`` it runs under, and a second one coming
+#: during the trap ran it again in about 3 runs in 100.
 _TRAPPED = (
-    "trap 'echo trapped; exit 7' TERM; echo Apart >> {runs}; echo line-1;"
+    "trap 'trap \"\" TERM; echo trapped; exit 7' TERM; echo Apart >> {runs};"
+    " echo line-1;"
     " sleep 300 & wait"
 )
 
