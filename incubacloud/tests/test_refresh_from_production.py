@@ -1053,8 +1053,9 @@ class TestRestoreNeutralizationFails(BaseCase):
     )
 
     def test_the_script_s_last_line_is_the_error(self):
-        ex = _make_restore_executor({"mode": "from_job", "neutralize": True})
-        errors = ex.parse_results({"Restore database": {
+        errors = _make_restore_executor(
+            {"mode": "from_job", "neutralize": True},
+        ).parse_results({"Restore database": {
             "exit_status": 76,
             "stdout": (
                 "psycopg2.errors.UndefinedColumn: column \"printer_id\"\n"
@@ -1064,8 +1065,9 @@ class TestRestoreNeutralizationFails(BaseCase):
         self.assertEqual(errors, [self._SAID])
 
     def test_another_status_keeps_the_step_s_error(self):
-        ex = _make_restore_executor({"mode": "from_job", "neutralize": True})
-        errors = ex.parse_results({"Restore database": {
+        errors = _make_restore_executor(
+            {"mode": "from_job", "neutralize": True},
+        ).parse_results({"Restore database": {
             "exit_status": 1,
             "stdout": "[incubacloud] ERROR: not a database name: x\n",
         }})

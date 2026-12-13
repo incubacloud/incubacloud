@@ -17,7 +17,7 @@ import { confirmVia } from "../../utils/use_confirm";
 import { pipFocusHint, usePipFocus } from "../../utils/pip_focus";
 import { bareNameRelation, replaceReqLine } from "../../utils/pip_specs";
 import { parseUTC } from "../../utils/dates";
-import { useDebouncedBus } from "../../utils/use_debounced_bus";
+import { refreshesOn, useDebouncedBus } from "../../utils/use_debounced_bus";
 import { formatNumber } from "../metrics/formatters";
 import {
     copyStateBadgeClass,
@@ -847,10 +847,12 @@ export class ProjectDetail extends Component {
     /**
      * React to a ``cloud_jobs`` bus event: when a job ends for this
      * project (or one with no known project) and there are archived
-     * rows, ask for a debounced re-read of the archived list.
-     * @param {{state?: string, project_id?: ?number}} payload bus event
+     * rows, ask for a debounced re-read of the archived list. A job's
+     * output (``refreshesOn``) never counts.
+     * @param {{kind?: string, state?: string, project_id?: ?number}} payload bus event
      */
     _handleJobEvent(payload) {
+        if (!refreshesOn(payload)) return;
         if (payload?.state !== "done" && payload?.state !== "failed") return;
         if (!this.state.archived.length) return;
         const pid = payload.project_id;
