@@ -13,6 +13,7 @@ mode: the durable cursors ride on the test's transaction.
 """
 import contextlib
 import inspect
+import json
 import os
 import subprocess
 import tempfile
@@ -451,7 +452,7 @@ class TestParkAndResume(_ParkingCase):
             " echo line-2; sleep 0.4; echo line-3; exit 5"
         )
         cls = self._class(self._plan(apart=apart), spend_at="follow")
-        with patch.object(abstract_executor, "MAX_CHUNKS_PER_JOB", 1):
+        with patch.object(abstract_executor, "MAX_LOG_BYTES_PER_JOB", 1):
             parked = self._execute(cls)
             self.assertIsInstance(parked, abstract_executor.JobParked)
             self.assertFalse(
@@ -484,6 +485,53 @@ class TestParkAndResume(_ParkingCase):
         self.assertTrue(
             tail[0].startswith("⚠ 5 lines came past the log cap"), tail,
         )
+
+    def test_a_capped_job_s_tail_has_the_lines_of_every_attempt(self):
+        """The lines an attempt that parks during a step kept back past the
+        cap go with the checkpoint: the job's end writes the last ones of
+        both attempts, in order, each once (12-dec-2026). Before, only the
+        last attempt's: a step that ended seconds after it was taken up
+        left a few lines, and the start of its error was lost."""
+        apart = (
+            f"echo Apart >> {self.runs}; echo line-1; sleep 0.4;"
+            " echo line-2; sleep 0.4; echo line-3; exit 5"
+        )
+        cls = self._class(self._plan(apart=apart), spend_at="follow")
+        with patch.object(abstract_executor, "MAX_LOG_BYTES_PER_JOB", 1):
+            parked = self._execute(cls)
+            self.assertIsInstance(parked, abstract_executor.JobParked)
+            kept = [line for line, _source in self._row()._data()["log_tail"]]
+            self.assertEqual(kept[0], "first-out")
+            self.assertIsInstance(self._execute(cls), JobError)
+        log = self._log()
+        counts = [
+            index for index, line in enumerate(log)
+            if "came past the log cap" in line
+        ]
+        self.assertEqual(len(counts), 1, log)
+        self.assertEqual(
+            log[counts[0] + 1:counts[0] + 6],
+            ["first-out", "line-1", "line-2", "line-3", "last-out"],
+        )
+        self.assertFalse(self._row())
+
+    def test_a_checkpoint_of_the_release_before_resumes(self):
+        """A job parked by the release that counted chunks: its checkpoint
+        carries ``_chunks_persisted`` and no kept lines. It resumes, counts
+        bytes from 0 and ends (12-dec-2026)."""
+        cls = self._class(self._plan(), spend_at="follow")
+        self.assertIsInstance(self._execute(cls), abstract_executor.JobParked)
+        row = self._row()
+        data = row._data()
+        carried = data["carried"]
+        carried["_chunks_persisted"] = carried.pop("_log_bytes_persisted", 12)
+        data.pop("log_tail", None)
+        row.write({"data": json.dumps(data)})
+        self.env.flush_all()
+        self.assertIsNone(self._execute(cls))
+        self.assertEqual(self._runs(), ["First", "Apart", "Last"])
+        self._assert_lines_once("line-1", "line-2", "line-3", "last-out")
+        self.assertNotIn("_chunks_persisted", vars(cls.instances[-1]))
 
 
 class TestAWorkerDiesAtEachBoundary(_ParkingCase):
@@ -974,7 +1022,7 @@ class TestAParkedJobIsStopped(_StopCase):
 
     def test_a_capped_job_s_close_writes_what_its_step_said_last(self):
         """Past the log's cap, what the close reads of the step is written."""
-        with patch.object(abstract_executor, "MAX_CHUNKS_PER_JOB", 1):
+        with patch.object(abstract_executor, "MAX_LOG_BYTES_PER_JOB", 1):
             cls = self._parked()
             self.job.cancel_job()
             self.env.flush_all()
@@ -1239,7 +1287,7 @@ class TestTheReconciliationReachesTheServer(_StopCase):
 
     def test_a_capped_job_cancelled_by_hand(self):
         """Past the log's cap, what the cron reads of the step is written."""
-        with patch.object(abstract_executor, "MAX_CHUNKS_PER_JOB", 1):
+        with patch.object(abstract_executor, "MAX_LOG_BYTES_PER_JOB", 1):
             cls = self._parked()
             self._postponed()
             self.qjob.write({

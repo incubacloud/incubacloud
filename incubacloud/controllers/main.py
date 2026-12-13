@@ -8,7 +8,7 @@ from pathlib import Path
 import asyncssh
 from markupsafe import Markup
 
-from odoo import http
+from odoo import api, http
 from odoo.http import Controller, request
 
 from odoo.addons.bus.websocket import WebsocketConnectionHandler
@@ -27,6 +27,55 @@ from ._rate_limit import Rule, first_tripped
 from .async_utils import run_async
 
 _logger = logging.getLogger(__name__)
+
+#: How many chunks of a job log its download reads at a time
+#: (``_log_download_text``): a log up to its cap is some 400,000 of them,
+#: 50 MB, never all in memory at once (12-dec-2026).
+_LOG_DOWNLOAD_BATCH = 5000
+
+
+def _log_download_text(registry, uid, context, job_id):
+    """Yield the text of a job log's download, a batch of chunks at a time.
+
+    One line per line of the log, its time and its kind (``out``, ``err``,
+    ``sys``) first. Read on a cursor of its own, as the response is sent:
+    the request's is closed by then. As *uid*, with *context*: the record
+    rules of ``cloud.job.log.chunk`` decide which lines (a stakeholder,
+    only the panel's own).
+
+    :param registry: the database's registry
+    :param int uid: the user who downloads it
+    :param dict context: the request's context
+    :param int job_id: the job
+    :return: a generator of UTF-8 encoded pieces of the text; an empty log
+        is a single newline, as before
+    """
+    source_tag = {"stdout": "out", "stderr": "err", "system": "sys"}
+    written = False
+    with registry.cursor() as cr:
+        Chunk = api.Environment(cr, uid, context)["cloud.job.log.chunk"]
+        last = 0
+        while True:
+            chunks = Chunk.search(
+                [("job_id", "=", job_id), ("id", ">", last)],
+                order="id", limit=_LOG_DOWNLOAD_BATCH,
+            )
+            if not chunks:
+                break
+            last = chunks[-1].id
+            lines = []
+            for c in chunks:
+                ts = c.create_date.strftime("%Y-%m-%d %H:%M:%SZ") if c.create_date else ""
+                tag = source_tag.get(c.source, c.source)
+                lines.extend(
+                    f"{ts} [{tag}] {line}" for line in (c.content or "").splitlines()
+                )
+            chunks.invalidate_recordset()
+            if lines:
+                written = True
+                yield ("\n".join(lines) + "\n").encode()
+    if not written:
+        yield b"\n"
 
 #: Largest archive a restore upload may rebuild, unless
 #: ``incubacloud.restore_upload_max_bytes`` says otherwise. The staged
@@ -148,24 +197,12 @@ class CloudController(Controller):
         job = request.env["cloud.job"].browse(job_id)
         if not job.exists():
             return request.not_found()
-        chunks = request.env["cloud.job.log.chunk"].search(
-            [
-                ("job_id", "=", job_id),
-            ],
-            order="id",
-        )
-        source_tag = {"stdout": "out", "stderr": "err", "system": "sys"}
-        lines = []
-        for c in chunks:
-            ts = c.create_date.strftime("%Y-%m-%d %H:%M:%SZ") if c.create_date else ""
-            tag = source_tag.get(c.source, c.source)
-            for line in (c.content or "").splitlines():
-                lines.append(f"{ts} [{tag}] {line}")
-        content = "\n".join(lines) + "\n"
         slug = (job.name or "job").replace(" ", "-").lower()
         filename = f"job-{job_id}-{slug}.log"
         return request.make_response(
-            content,
+            _log_download_text(
+                request.env.registry, request.env.uid, request.env.context, job_id,
+            ),
             headers=[
                 ("Content-Type", "text/plain; charset=utf-8"),
                 ("Content-Disposition", f'attachment; filename="{filename}"'),

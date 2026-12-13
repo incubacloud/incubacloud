@@ -388,6 +388,20 @@ gib() {
     printf '%d.%d GiB' $(( tenths / 10 )) $(( tenths % 10 ))
 }
 
+# files_in <dir> <path>...: how many files the paths under <dir> hold, as
+# "N files" ("1 file"), for the line that says what was packaged; a path
+# that is not there holds none. Only a count: a directory find cannot read
+# is zip's to fail on.
+files_in() {
+    local dir=$1 path n=0
+    shift
+    for path in "$@"; do
+        [ -e "$dir/$path" ] || continue
+        n=$(( n + $(find "$dir/$path" -type f 2>/dev/null | wc -l || true) ))
+    done
+    if [ "$n" -eq 1 ]; then echo "1 file"; else echo "$n files"; fi
+}
+
 # bkdl_disks <dir>: print the device and the bytes free of the disk of
 # <dir>, then of Docker's (``DockerRootDir``), on one line; fail when any
 # cannot be read (``restore_space.disks_command`` measures the same).
@@ -615,10 +629,11 @@ case "$op" in
         mkdir -p "$tmpdir"
         docker compose cp "backup:$CTR_TMP/${dbname}.sql" "$tmpdir/dump.sql"
         docker compose exec -T backup rm -rf "$CTR_TMP"
-        # -q and one line of its size: the list of files zip prints
-        # filled the job log up to its cap (8-dec-2026).
+        # -q and one line of its files and size: the list of files zip
+        # prints filled the job log up to its cap (8-dec-2026).
+        files=$(files_in "$tmpdir" dump.sql)
         (cd "$tmpdir" && zip -q -r "$archive" dump.sql)
-        ic_log "packaged $archive ($(du -h --apparent-size -- "$archive" | cut -f1))"
+        ic_log "packaged $archive ($files, $(du -h --apparent-size -- "$archive" | cut -f1))"
         rm -rf "$tmpdir"
         ;;
 
@@ -649,12 +664,14 @@ case "$op" in
             # archive then just carries the dump. Moved, not copied: a
             # copy was a third archive's worth on the disk.
             mv "odoo/filestore/${dbname}" filestore 2>/dev/null || true
-            # -q: listing every file of a filestore filled the job log
-            # up to its cap, and the line that said a step failed was
-            # dropped with the rest (8-dec-2026).
-            zip -q -r "$archive" dump.sql filestore
         )
-        ic_log "packaged $archive ($(du -h --apparent-size -- "$archive" | cut -f1))"
+        # -q: listing every file of a filestore filled the job log up to
+        # its cap, and the line that said a step failed was dropped with
+        # the rest (8-dec-2026). How many there are goes in the line that
+        # says it was packaged.
+        files=$(files_in "$tmpdir" dump.sql filestore)
+        (cd "$tmpdir" && zip -q -r "$archive" dump.sql filestore)
+        ic_log "packaged $archive ($files, $(du -h --apparent-size -- "$archive" | cut -f1))"
         rm -rf "$tmpdir"
         ;;
 

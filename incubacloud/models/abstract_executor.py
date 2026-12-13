@@ -236,9 +236,12 @@ def _looks_like_error(line):
 # that produces an infinite stream).
 #   * MAX_LOG_LINE_LEN bounds a single line — anything past is truncated
 #     with a marker so the operator sees it happened.
-#   * MAX_CHUNKS_PER_JOB bounds the total chunks per cloud.job. When
-#     reached, a single "cap reached" system marker is emitted and the
-#     output is no longer written as it comes (the job continues running).
+#   * MAX_LOG_BYTES_PER_JOB bounds the bytes (UTF-8) of the lines a
+#     cloud.job writes as they come. When reached, a single "cap reached"
+#     system marker is emitted and the output is no longer written as it
+#     comes (the job continues running). In bytes, not lines: 20,000
+#     lines, 2-3 MB, were less than an update of ~320 modules writes
+#     (12-dec-2026).
 #   * Past it, MAX_SYSTEM_PAST_CAP of the executor's own lines (``system``)
 #     are still written as they come, and the last LOG_TAIL_LINES of the
 #     rest are kept and written as the job ends, or parks once its steps
@@ -246,9 +249,11 @@ def _looks_like_error(line):
 #     last lines, and was dropped with the rest (8-dec-2026). Past the cap
 #     a job writes its marker, MAX_SYSTEM_PAST_CAP rows as they come, and,
 #     each time the kept lines are written, a line that counts them and
-#     LOG_TAIL_LINES of them at most.
+#     LOG_TAIL_LINES of them at most. The kept lines go with the checkpoint
+#     of an attempt that parks during its steps (``_park``): the next
+#     attempt adds its own to them.
 MAX_LOG_LINE_LEN = 8192
-MAX_CHUNKS_PER_JOB = 20_000
+MAX_LOG_BYTES_PER_JOB = 50 * 1024 * 1024
 MAX_SYSTEM_PAST_CAP = 200
 LOG_TAIL_LINES = 200
 
@@ -1159,9 +1164,11 @@ class AbstractExecutor(ABC):
     #: Carried for every executor: the job log's cap is the job's, not the
     #: attempt's, and so are the counts past it.
     _CARRIED_ALWAYS = (
-        "_chunks_persisted", "_cap_marker_emitted",
+        "_log_bytes_persisted", "_cap_marker_emitted",
         "_system_past_cap", "_output_past_cap",
     )
+    # The bytes of the lines written as they came (``_entries_to_write``).
+    _log_bytes_persisted = 0
     # Past the job log's cap: how many of the executor's own lines were
     # written, how many other lines came, and the last of these, which the
     # job's end writes (``_flush_log_tail``); None until the first.
@@ -1224,14 +1231,15 @@ class AbstractExecutor(ABC):
         self.port = conn.port
         self.username = conn.user
         self.sleep_interval = sleep_interval
-        # Per-job log cap counters. ``_chunks_persisted`` is bumped
-        # every time a chunk is written to ``cloud.job.log.chunk``;
-        # when it reaches MAX_CHUNKS_PER_JOB we emit a single marker
-        # and keep back the rest (``_entries_to_write``). Counters live
-        # for the lifetime of this executor instance — a retry creates a
-        # fresh executor so its counter restarts; that is acceptable and
-        # keeps the logic cheap (no per-flush COUNT(*) round-trip).
-        self._chunks_persisted = 0
+        # Per-job log cap counters. ``_log_bytes_persisted`` adds the
+        # bytes of every line written to ``cloud.job.log.chunk`` as it
+        # comes; when it reaches MAX_LOG_BYTES_PER_JOB we emit a single
+        # marker and keep back the rest (``_entries_to_write``). Carried
+        # by the checkpoint to the attempts that resume the job
+        # (``_CARRIED_ALWAYS``); a retry from the start creates a fresh
+        # executor so its counter restarts; that is acceptable and keeps
+        # the logic cheap (no per-flush COUNT(*) round-trip).
+        self._log_bytes_persisted = 0
         self._cap_marker_emitted = False
         # Whether the chunks written since the last publish include a
         # system message: what ``_publish_bus`` tells the watchers.
@@ -2505,8 +2513,9 @@ class AbstractExecutor(ABC):
     def _entries_to_write(self, entries):
         """Return the lines of *entries* the job log takes now, in order.
 
-        Under the job's cap (``MAX_CHUNKS_PER_JOB``) all of them; the line
-        that reaches it comes after the cap's marker. Past it, the
+        Under the job's cap (``MAX_LOG_BYTES_PER_JOB``, the UTF-8 bytes of
+        the lines written so far) all of them; the line after the one that
+        reaches it comes after the cap's marker. Past it, the
         executor's own lines (``system``), up to ``MAX_SYSTEM_PAST_CAP``:
         the failure that ends a job is one of them. The rest, the output
         and the executor's lines past their own cap, is no longer written
@@ -2520,12 +2529,12 @@ class AbstractExecutor(ABC):
         kept = []
         for line, source in entries:
             if not self._cap_marker_emitted:
-                if self._chunks_persisted < MAX_CHUNKS_PER_JOB:
-                    self._chunks_persisted += 1
+                if self._log_bytes_persisted < MAX_LOG_BYTES_PER_JOB:
+                    self._log_bytes_persisted += len(line.encode("utf-8"))
                     kept.append((line, source))
                     continue
                 kept.append((
-                    f"⚠ Log cap reached ({MAX_CHUNKS_PER_JOB} chunks)."
+                    f"⚠ Log cap reached ({MAX_LOG_BYTES_PER_JOB // 1024 // 1024} MB)."
                     f" Further output is not written as it comes: its last"
                     f" {LOG_TAIL_LINES} lines are written when the job ends;"
                     f" the job continues running.",
@@ -2546,12 +2555,14 @@ class AbstractExecutor(ABC):
         """Write the last lines the job log's cap kept back.
 
         Called as the job ends, and when an attempt parks once its steps
-        are over (``_park``), not when one parks during them: the next
-        attempt goes on with the job, and its end writes its own tail.
-        First a line that says how many lines came past the cap and were
-        not written as they came, then the last ``LOG_TAIL_LINES`` of them,
-        in order. The lines are written once: a second call writes only
-        what came after the first.
+        are over (``_park``), not when one parks during them: that one
+        leaves them in the checkpoint, and the next attempt adds its own
+        to them (``_adopt_checkpoint``). First a line that says how many
+        lines came past the cap and were not written as they came, then
+        the last ``LOG_TAIL_LINES`` of them, in order. The lines are
+        written once: a second call writes only what came after the
+        first, and the checkpoint loses them in the same transaction, so
+        whoever closes the job later does not write them again.
 
         :returns: number of ``cloud.job.log.chunk`` rows created
         """
@@ -2560,6 +2571,12 @@ class AbstractExecutor(ABC):
         tail = list(self._log_tail)
         self._log_tail.clear()
         with self._durable_env() as env:
+            if self._checkpoint_data is not None and (
+                self._checkpoint_data.pop("log_tail", None) is not None
+            ):
+                env["cloud.job.checkpoint"].sudo().search(
+                    [("job_id", "=", self.job.id)], limit=1,
+                ).write({"data": json.dumps(self._checkpoint_data)})
             env['cloud.job.log.chunk'].sudo().create([
                 {
                     'job_id': self.job.id,
@@ -2954,7 +2971,8 @@ class AbstractExecutor(ABC):
 
         The lines read so far go first, with the offset of the step apart
         they come from (``_flush_logs``), and, with *tail*, the last lines
-        the log's cap kept back (``_flush_log_tail``). Then, in one durable
+        the log's cap kept back (``_flush_log_tail``); without, those go
+        with the checkpoint. Then, in one durable
         transaction, where the job is: the step it goes on from, the
         results so far, the carried state, ``parked`` and when it connects
         again. Then the job log says why, and its watchers hear of it.
@@ -2966,12 +2984,18 @@ class AbstractExecutor(ABC):
         :param int seconds: how long until the next attempt
         :param dict vals: more checkpoint values to write with the rest
         :param bool tail: whether to write the kept-back lines: for a park
-            once the steps are over, whose next attempt reads no more of them
+            once the steps are over, whose next attempt reads no more of
+            them. Otherwise they go in the checkpoint (``log_tail``,
+            their tokens out), for the attempt that resumes the job
         :rtype: JobParked
         """
         self._flush_logs()
         if tail:
             self._flush_log_tail()
+        elif self._log_tail:
+            self._checkpoint_data["log_tail"] = [
+                [_redact_tokens(line), source] for line, source in self._log_tail
+            ]
         if self._step_results is not None:
             # An attempt that parks before its steps keeps the row's.
             self._checkpoint_data["results"] = self._kept_results()
@@ -3076,8 +3100,9 @@ class AbstractExecutor(ABC):
         """Take on what the job's earlier attempts left, as the checkpoint says.
 
         Its plan, its working directory and the scripts in it, the
-        secrets it staged, the steps' results, the carried state, and the
-        step that may run on the server. For an attempt that resumes the
+        secrets it staged, the steps' results, the carried state, the
+        lines past the log's cap not written yet, and the step that may
+        run on the server. For an attempt that resumes the
         job, and for whoever closes it without running it: a stop when
         the job comes back, the reconciliation.
 
@@ -3099,6 +3124,13 @@ class AbstractExecutor(ABC):
         for name, value in carried.items():
             if name in names:
                 setattr(self, name, value)
+        # The lines past the log's cap an attempt that parked during its
+        # steps kept back (``_park``): this attempt's come after them.
+        if data.get("log_tail"):
+            self._log_tail = collections.deque(
+                (tuple(entry) for entry in data["log_tail"]),
+                maxlen=LOG_TAIL_LINES,
+            )
         if row.detached_started:
             self._on_server_index = row.next_index
             self._resumed_step_started_at = row.step_started_at
