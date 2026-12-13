@@ -24,6 +24,7 @@ tests drive the very same import graph the runtime uses.
 import ast
 import asyncio
 import base64
+import contextlib
 import json
 import os
 import sys
@@ -600,7 +601,9 @@ class TestTerminalSpawnSecrets(BaseCase):
                 tmp_prefix='ic-terminal-test-', fail_label='Terminal',
             )
             payload = json.loads(result.read_text(encoding='utf-8'))
-            os.kill(process_id, 9)
+            # The child exits once it has printed its port: it may be gone.
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(process_id, 9)
 
         self.assertEqual(port, 32123)
         self.assertEqual(payload['token'], token)
