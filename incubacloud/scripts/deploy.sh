@@ -775,12 +775,68 @@ ic_tree_store() {
 # file out of an image already on the host.
 RUNNING_HEADS_TIMEOUT="${IC_RUNNING_HEADS_TIMEOUT:-60}"
 
+# Print what a docker call wrote to <file> as one line of at most 300
+# characters, for the warning that says why the call failed.
+#
+# Usage: ic_err_line <file>
+ic_err_line() {
+    local text
+    text="$(tr -s '[:cntrl:]' ' ' < "$1" 2>/dev/null)" || text=""
+    text="${text# }"
+    text="${text% }"
+    printf '%s' "${text:0:300}"
+}
+
+# Create IC_GIT_CONTAINER, never started, from the image of the odoo
+# container <cid> under the name the container was created with, when the
+# image id it names is no longer on the host. Docker's containerd store
+# gives an image the id of its index, and a build whose result did not
+# change moves the tag to a new index all the same (a new provenance
+# attestation) and drops the old one; ``compose up``, which compares the
+# platform manifest, keeps the container (QA 91af, 13-dec-2026). The name
+# is never pulled, and the helper is kept only if its manifest is the
+# container's own: the same config and layers, so the same file. A Docker
+# that does not say the container's manifest, or a classic store, whose
+# ids do not move so, is not tried.
+#
+# Usage: ic_heads_by_manifest <cid> <tmp>
+# Returns 0 with the helper created, 1 otherwise (said in a line).
+ic_heads_by_manifest() {
+    local cid="$1" tmp="$2" ref="" manifest="" got rc=0
+    read -r ref manifest < <(timeout "$RUNNING_HEADS_TIMEOUT" docker inspect \
+        -f '{{.Config.Image}} {{if .ImageManifestDescriptor}}{{.ImageManifestDescriptor.Digest}}{{end}}' \
+        "$cid" 2>/dev/null) || true
+    if [ -z "$ref" ] || [[ ! "$manifest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+        return 1
+    fi
+    timeout "$RUNNING_HEADS_TIMEOUT" docker create --pull never \
+        --name "$IC_GIT_CONTAINER" --label "ic.job=$IC_JOB_TOKEN" \
+        --network none --entrypoint /bin/true "$ref" \
+        >/dev/null 2>"$tmp/err" < /dev/null &
+    wait "$!" || rc=$?
+    if [ "$rc" -ne 0 ]; then
+        ic_log "the image is not under its name $ref either (status $rc: $(ic_err_line "$tmp/err"))"
+        return 1
+    fi
+    got="$(timeout "$RUNNING_HEADS_TIMEOUT" docker inspect \
+        -f '{{if .ImageManifestDescriptor}}{{.ImageManifestDescriptor.Digest}}{{end}}' \
+        "$IC_GIT_CONTAINER" 2>/dev/null)" || got=""
+    if [ "$got" != "$manifest" ]; then
+        docker rm -fv "$IC_GIT_CONTAINER" >/dev/null 2>&1 || true
+        ic_log "$ref holds another image than the odoo container's"
+        return 1
+    fi
+    ic_log "the image id of the odoo container is no longer on the host: read from $ref, which holds its manifest $manifest"
+}
+
 # Print the commits the image of the instance's ``odoo`` container holds:
 # the ``incubacloud-heads.txt`` fetch-repos wrote, which the build copied
 # into it with the trees (``COPY custom /opt/odoo/custom``). Read from the
 # image the container was created from, not from the container, whose
 # own layer the instance may write, and not from the host's files, which
-# after a refused boot test name the image that was not applied. Whether
+# after a refused boot test name the image that was not applied; when
+# Docker no longer has that image under its id, under the container's
+# image name if it holds the same manifest (ic_heads_by_manifest). Whether
 # the container runs does not matter. No process of the image is run:
 # a container is created from it, never started, the file is copied out
 # and the container removed, by the trap if the step is cut.
@@ -842,8 +898,12 @@ ic_running_heads() {
         >/dev/null 2>"$tmp/err" < /dev/null &
     wait "$!" || rc=$?
     if [ "$rc" -ne 0 ]; then
-        ic_warn "the image of the odoo container could not be opened (status $rc): its running commits are not known"
-        return 0
+        err="$(ic_err_line "$tmp/err")"
+        if ! ic_heads_by_manifest "$cid" "$tmp"; then
+            ic_warn "the image of the odoo container could not be opened (status $rc: $err): its running commits are not known"
+            return 0
+        fi
+        rc=0
     fi
     timeout "$RUNNING_HEADS_TIMEOUT" docker cp \
         "$IC_GIT_CONTAINER:/opt/odoo/custom/incubacloud-heads.txt" \
@@ -857,7 +917,7 @@ ic_running_heads() {
             ic_log "the image has no incubacloud-heads.txt: it was built before the panel downloaded its repositories"
             printf '[incubacloud] running heads: 0\n'
         else
-            ic_warn "the commits of the image could not be read (status $rc): its running commits are not known"
+            ic_warn "the commits of the image could not be read (status $rc: $(ic_err_line "$tmp/err")): its running commits are not known"
         fi
         return 0
     fi
