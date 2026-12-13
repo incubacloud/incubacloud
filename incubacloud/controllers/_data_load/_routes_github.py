@@ -764,7 +764,7 @@ class GitHubMixin:
         if not repo.exists():
             return {'ok': False, 'error': _('Repo not found')}
         if model == 'cloud.instance.repo':
-            refusal = repo.instance_id._freeze_refusal()
+            refusal = repo.instance_id._freeze_refusal(lock=True)
             if refusal:
                 return {'ok': False, 'error': refusal}
         res = self._freeze_target(repo)
@@ -830,7 +830,7 @@ class GitHubMixin:
         if not freeze:
             inst.write({'odoo_commit_sha': False})
             return {'ok': True}
-        refusal = inst._freeze_refusal()
+        refusal = inst._freeze_refusal(lock=True)
         if refusal:
             return {'ok': False, 'error': refusal}
         res = self._freeze_odoo_target(inst)
@@ -863,8 +863,10 @@ class GitHubMixin:
             inst = repos.instance_id
             if instance_id:
                 inst |= request.env['cloud.instance'].browse(int(instance_id)).exists()
-            for one in inst:
-                refusal = one._freeze_refusal()
+            # In the order of ``cloud.job._lock_scopes``, which takes the
+            # queues' locks by instance id.
+            for one in inst.sorted('id'):
+                refusal = one._freeze_refusal(lock=True)
                 if refusal:
                     return {'ok': False, 'error': refusal}
         results = {}
