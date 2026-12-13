@@ -800,9 +800,12 @@ class CloudFirstSteps(models.AbstractModel):
     def _production_deploying(self, production):
         """Whether *production* is being deployed.
 
-        In ``deploying``, or in ``draft`` with a ``deploy_instance`` that
-        waits or runs and does not wait for an alert: a retry started from
-        Jobs leaves the instance in ``draft``.
+        In ``deploying``, or in ``draft`` or ``deployed`` with a
+        ``deploy_instance`` that waits or runs and does not wait for an
+        alert: a retry started from Jobs leaves the instance in ``draft``,
+        and the deploy writes it ``deployed`` before the queue ends its job,
+        which is what achieves the ``deploy`` mark. A card that asked in
+        between saw neither and stopped asking (QA c1, 13-dec-2026).
 
         :param production: a ``cloud.instance``, or an empty recordset
         :rtype: bool
@@ -811,7 +814,7 @@ class CloudFirstSteps(models.AbstractModel):
             return False
         if production.state == "deploying":
             return True
-        if production.state != "draft":
+        if production.state not in ("draft", "deployed"):
             return False
         Job = self.env["cloud.job"]
         return bool(self._jobs().search_count([

@@ -422,6 +422,29 @@ class TestQuickState(_QuickCase, TransactionCase):
         self.assertNotIn("create_odoo", codes)
         self.assertNotIn("retry_deploy", codes)
 
+    def test_a_deploy_not_yet_closed_keeps_deploying_until_its_job_ends(self):
+        """The deploy writes the production deployed before its job ends.
+
+        Its ``on_success`` commits the production ``deployed`` and the
+        queue writes the job ``done`` a moment later: a card that asked in
+        between got a step neither deploying nor done, without ``progress``,
+        and stopped asking for good (QA c1, copias por SFTP, 13-dec-2026).
+        """
+        production = self._production()
+        production.with_user(self.manager).deploy()
+        job = self._deploys(production)
+        job.write({"state": "started"})
+        production._transition("deployed")
+        step = self._deploy_step()
+        self.assertEqual(step["state"], "started")
+        self.assertEqual(step["quick"], {"phase": "deploying"})
+        self.assertTrue(step["progress"])
+        job.write({"state": "done", "date_done": fields.Datetime.now()})
+        step = self._deploy_step()
+        self.assertEqual(step["state"], "done")
+        self.assertNotIn("quick", step)
+        self.assertFalse(step["progress"])
+
     def test_see_what_failed_leads_to_the_production_shown(self):
         production = self._production()
         self._failed_deploy(production)
