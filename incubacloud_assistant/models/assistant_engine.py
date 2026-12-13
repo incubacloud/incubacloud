@@ -626,9 +626,15 @@ class AssistantEngine(models.AbstractModel):
                     + where
                 )
             scrubber = env["incubacloud.mcp.secrets"]._scrubber()
+            detail = scrubber.text(error.message)[:500]
+            _logger.warning(
+                "assistant: the AI provider failed conversation %s (%s): %s",
+                conversation_id,
+                error.kind,
+                detail,
+            )
             text = texts.get(error.kind) or env._(
-                "The AI provider refused the request: %s",
-                scrubber.text(error.message)[:500],
+                "The AI provider refused the request: %s", detail
             )
             conv._halt("error", text, error=True)
 

@@ -438,8 +438,16 @@ class AssistantConversation(models.Model):
         :param bool ask_continue: the notice offers to go on (step cap)
         :param bool unread: the button shows that something happened while
             the person was away (not while the task only waits for a job)
+
+        An error is also logged (a warning with the conversation's id and
+        the text, which holds no secret: the provider's message is scrubbed
+        before it reaches here).
         """
         self.ensure_one()
+        if state == "error":
+            _logger.warning(
+                "assistant: conversation %s ended in error: %s", self.id, text
+            )
         if text:
             self._add_message(
                 {
@@ -558,6 +566,12 @@ class AssistantConversation(models.Model):
             )
             lost = not job or job.state in ("done", "failed", "cancelled")
         if lost:
+            _logger.warning(
+                "assistant: conversation %s lost its step (started %s, job %s)",
+                self.id,
+                self.step_started_at,
+                self.job_uuid,
+            )
             self._halt(
                 "error",
                 self.env._("The assistant stopped unexpectedly. Retry to go on."),

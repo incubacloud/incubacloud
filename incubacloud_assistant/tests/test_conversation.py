@@ -257,6 +257,24 @@ class TestConversation(AssistantMixin, TransactionCase):
             self.assertTrue(mine._retry())
         trap.assert_jobs_count(1)
 
+    def test_a_lost_step_is_logged_when_it_is_healed(self):
+        """The error it ends in says in the log which conversation it was."""
+        mine = self._conversation()
+        mine.sudo().write(
+            {
+                "state": "working",
+                "step_started_at": fields.Datetime.now() - timedelta(minutes=61),
+            }
+        )
+        with self.assertLogs(
+            "odoo.addons.incubacloud_assistant.models.assistant_conversation",
+            "WARNING",
+        ) as logs:
+            mine._heal()
+        text = "\n".join(logs.output)
+        self.assertIn(f"conversation {mine.id} lost its step", text)
+        self.assertIn(f"conversation {mine.id} ended in error", text)
+
     def test_thirty_days_without_activity_and_it_is_gone(self):
         """The cron deletes the old, a stuck one too, and keeps the recent."""
         old, recent, stuck = (self._conversation() for _i in range(3))
