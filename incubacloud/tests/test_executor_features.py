@@ -379,7 +379,7 @@ class TestRebuildCommandsBootTest(BaseCase):
             ],
         )
         ensure = _find_cmd(self.cmds, "Ensure incubacloud_connect")
-        self.assertEqual(len(ensure), 2)
+        self.assertEqual(ensure[2], {"stop_on": (77,)})
 
     def test_a_boot_test_that_stopped_itself_says_why(self):
         """#91: the script's reason (no room, no time) is the job's error,
@@ -767,6 +767,43 @@ class TestRebuildRenewsNeutralization(BaseCase):
             environment="staging", auto_update=False,
         ).get_commands()
         self.assertNotIn(self.LABEL, self._labels(cmds))
+
+
+class TestRebuildStopsOnAnEmptyDatabase(BaseCase):
+    """A rebuild stops at an empty database instead of starting Odoo on it.
+
+    A restore of a copy that failed to neutralize leaves an empty database
+    in its place (``restore.sh drop-copy``). «Ensure incubacloud_connect»
+    would have Odoo initialize it with base and its default admin password
+    (``-i``), and the restart serve it: ``restore.sh ensure-connect``
+    refuses with 77, and the rebuild stops there (12-dec-2026).
+    """
+
+    LABEL = "Ensure incubacloud_connect"
+
+    def test_the_step_stops_the_rebuild_on_an_empty_database(self):
+        for auto_update in (True, False):
+            with self.subTest(auto_update=auto_update):
+                cmds = _make_rebuild_executor(
+                    environment="staging", auto_update=auto_update,
+                ).get_commands()
+                step = _find_cmd(cmds, self.LABEL)
+                self.assertEqual(step[2].get("stop_on"), (77,))
+                self.assertFalse(step[2].get("stop_on_failure"))
+                labels = [c[0] for c in cmds]
+                self.assertLess(
+                    labels.index(self.LABEL), labels.index("Restart instance"),
+                )
+
+    def test_the_error_says_to_restore_again(self):
+        errors = _make_rebuild_executor().parse_results({
+            self.LABEL: {"exit_status": 77, "stdout": ""},
+        })
+        self.assertEqual(errors, [
+            "The instance's database is empty: the last restore of a copy"
+            " into it failed. Restore it again; the rebuild stopped before"
+            " Odoo could start on it.",
+        ])
 
 
 class TestAutoUpdateFlag(BaseCase):

@@ -48,6 +48,12 @@ _CRONS_BUSY_PATIENCE = timedelta(minutes=30)
 #: boot test — so they are five minutes apart: within the half hour of
 #: patience that is six of them, not thirty.
 _CRONS_BUSY_RETRY_S = 300
+#: ``restore.sh ensure-connect`` exits with this on an empty database, the
+#: one a failed restore of a copy leaves: the rebuild stops there rather
+#: than have Odoo initialize it with its default admin password.
+_EXIT_DATABASE_EMPTY = 77
+#: The step that installs incubacloud_connect when the database lacks it.
+_LABEL_ENSURE_CONNECT = "Ensure incubacloud_connect"
 #: The step that rewrites the stack's files on the host, and the one that
 #: puts what they describe in service (``on_cancelled_running``).
 _LABEL_COPIER = "Update with copier"
@@ -462,8 +468,12 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
             #      boots no Odoo for a module already there: attached, as
             #      a rebuild's database nearly always has it (phase 3,
             #      12-nov-2026; a restore's may not, and runs it apart).
+            #      An empty database (what a failed restore of a copy
+            #      leaves) stops the rebuild here (``_EXIT_DATABASE_EMPTY``):
+            #      ``-i`` would have Odoo initialize it with its default
+            #      admin password, and the restart serve it.
             (
-                "Ensure incubacloud_connect",
+                _LABEL_ENSURE_CONNECT,
                 self.run_script(
                     "restore.sh",
                     [
@@ -473,6 +483,7 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
                         headless_flag(inst.odoo_version),
                     ],
                 ),
+                {"stop_on": (_EXIT_DATABASE_EMPTY,)},
             ),
             # 12b. Ready ``logs/`` (and its logrotate config) before the
             #      stack comes back up: Docker creates a missing
@@ -566,6 +577,13 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
         stopped = self._boot_test_stop_reason(results)
         if stopped:
             return [stopped]
+        ensure = results.get(_LABEL_ENSURE_CONNECT, {})
+        if ensure.get("exit_status") == _EXIT_DATABASE_EMPTY:
+            return [
+                "The instance's database is empty: the last restore of a"
+                " copy into it failed. Restore it again; the rebuild stopped"
+                " before Odoo could start on it."
+            ]
         # "List services" exit_status != 0 only means compose isn't configured;
         # don't treat it as a fatal error — the rebuild itself may have worked.
         ignored = {"List services", LABEL_ADMIN_PASSWORD, LABEL_RUNNING_HEADS}

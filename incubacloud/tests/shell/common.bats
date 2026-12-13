@@ -491,6 +491,22 @@ _oneoff_docker() {
     [ "$(tail -n 1 "$TMP/argv")" = "echo two words" ]
 }
 
+@test "ic_compose_run_apart keeps the one-off out of Traefik and Sablier, in a session of its own" {
+    # A binary, not a function: setsid runs a program.
+    mkdir -p "$TMP/bin"
+    cat > "$TMP/bin/docker" <<'STUB'
+#!/usr/bin/env bash
+printf '%s|%s\n' "$*" "$(ps -o sid= -p $$ | tr -d ' ')" > "$STUB_OUT"
+STUB
+    chmod +x "$TMP/bin/docker"
+    STUB_OUT="$TMP/calls" PATH="$TMP/bin:$PATH" run ic_compose_run_apart --rm odoo true
+    [ "$status" -eq 0 ]
+    [ "$(cut -d'|' -f1 "$TMP/calls")" = "compose run --label traefik.enable=false --label sablier.enable=false --rm odoo true" ]
+    if command -v setsid >/dev/null 2>&1; then
+        [ "$(cut -d'|' -f2 "$TMP/calls")" != "$(ps -o sid= -p $$ | tr -d ' ')" ]
+    fi
+}
+
 @test "ic_running_services leaves one-off containers out" {
     _oneoff_docker
     STUB_IDS=$'a1\nb2\nc3\n'
