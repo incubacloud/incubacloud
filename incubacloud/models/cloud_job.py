@@ -6674,6 +6674,143 @@ class CloudJob(models.Model):
             limit=limit,
         )._format()
 
+    def _action_fields(self, places=None):
+        """Say, per job of *self*, whether it needs a person and for what.
+
+        One answer for every place a job is read: the job lists
+        (``_format``), the history ``list_jobs`` reads
+        (``_format_history``) and the answer of one job ``get_job`` reads
+        (``_job_response``), so a held job reads alike in the three (a
+        restore failed on 11-dec-2026 left two jobs reading ``queued``
+        and nothing else in the MCP).
+
+        A job needs a person when it is blocked on an alert, when it
+        waits behind a failure holding its queue and does not pass the
+        hold (a retry, a delete, a move's rollback, a push's rebuild after
+        failed rebuilds pass), or when a conflict alert of its own is
+        open. Informational alerts of its own (``job_failed``) do not
+        count: a failed job only needs a Retry. Alerts are read with
+        ``sudo``: the job is the reader's, and so is the alert that keeps
+        it.
+
+        :param places: ``_queue_places()`` of *self*, when the caller has
+            read it already
+        :return: ``{job id: fields}``, the fields being
+            ``requires_action``; ``queue_held`` and ``queue_held_alert_id``
+            (the alert holding the queue); ``action_alert_id``,
+            ``action_alert_code`` and ``action_job_type_code`` (the alert
+            the job needs a person for, its code, the type of its job);
+            ``action_job_id`` (that alert's job: the failure to retry);
+            and ``expected_action``: ``retry_or_dismiss`` for a failure
+            holding the queue (``retry_job`` of ``action_job_id``, or
+            ``dismiss_alerts`` of the alert), ``resolve_conflict`` for a
+            conflict alert, ``resolve_alert`` for any other, ``None``
+            when nothing is needed
+        :rtype: dict
+        """
+        Alert = self.env["cloud.alert"].sudo()
+        actionable_codes = self._get_actionable_alert_codes()
+        conflicts = {}
+        if self.ids:
+            for alert in Alert.search(
+                [
+                    ("job_id", "in", self.ids),
+                    ("state", "=", "active"),
+                    ("code", "in", list(actionable_codes)),
+                ],
+                order="id desc",
+            ):
+                conflicts.setdefault(alert.job_id.id, alert)
+        if places is None:
+            places = self._queue_places()
+        holding_by_scope, held = {}, {}
+        for job_id, (scope, _position, entry) in places.items():
+            if scope not in holding_by_scope:
+                holding_by_scope[scope] = self._queue_holding_alerts(*scope)
+            alerts = holding_by_scope[scope]
+            if alerts and not self._passes_hold(entry[:1], alerts.mapped("job_id")):
+                # A conflict first: a pip conflict raised at warning
+                # leaves its job's ``job_failed`` beside it, and
+                # dismissing that one alone leaves the queue held.
+                held[job_id] = next(
+                    (a for a in alerts if a.code in actionable_codes), alerts[:1],
+                )
+
+        result = {}
+        for job in self:
+            hold = held.get(job.id, Alert)
+            alert = (
+                job.blocked_alert_id.sudo() or hold
+                or conflicts.get(job.id, Alert)
+            )
+            if not alert:
+                expected = None
+            elif alert.code in actionable_codes:
+                expected = "resolve_conflict"
+            elif hold or alert.code == "job_failed":
+                expected = "retry_or_dismiss"
+            else:
+                expected = "resolve_alert"
+            result[job.id] = {
+                "requires_action": bool(alert),
+                "queue_held": bool(hold),
+                "queue_held_alert_id": hold.id or None,
+                "action_alert_id": alert.id or None,
+                "action_alert_code": alert.code or None,
+                "action_job_type_code": alert.job_id.job_type_id.code or None,
+                "action_job_id": alert.job_id.id or None,
+                "expected_action": expected,
+            }
+        return result
+
+    @api.model
+    def _held_behind(self, alert):
+        """Return the jobs *alert* holds in their queue, in dispatch order.
+
+        The jobs waiting in the queue of the alert's target (the
+        instance, or the server for a server's own alert) that do not
+        pass the hold (``_passes_hold``), while the alert is one of those
+        holding it (``_queue_holding_alerts``). Hidden types are left out,
+        as the lists leave them out. Read as the superuser: the alert is
+        the reader's, and so are the jobs of its target.
+
+        :param alert: a ``cloud.alert`` record
+        :return: ``cloud.job`` records, empty when the alert holds nothing
+        """
+        alert = alert.sudo()
+        if (
+            alert.state != "active" or not alert.job_id
+            or alert.code not in self._queue_holding_alert_codes()
+        ):
+            return self.browse()
+        if not (alert.instance_id or alert.host_id):
+            return self.browse()
+        scope = self._scope_of_step(alert.instance_id.id, alert.host_id.id)
+        holding = self._queue_holding_alerts(*scope)
+        if alert not in holding:
+            return self.browse()
+        # A ``job_failed`` beside a conflict of the same job (a pip
+        # conflict raised at warning): the conflict's card says what it
+        # holds; dismissing the failure alone releases nothing.
+        if alert.code == "job_failed" and any(
+            other.job_id == alert.job_id
+            and other.code in self._get_actionable_alert_codes()
+            for other in holding
+        ):
+            return self.browse()
+        holding_jobs = holding.mapped("job_id")
+        hidden = set(self._get_hidden_job_types())
+        held = self.sudo().browse()
+        for entry in self._queue_entries(scope):
+            if self._passes_hold(entry[:1], holding_jobs):
+                continue
+            held |= entry.filtered(
+                lambda job: job.state == "queued"
+                and job._scope_of() == scope
+                and job.job_type_id.code not in hidden
+            )
+        return held
+
     def _format(self):
         # Build a map of job_id → attachment_id for jobs that have a
         # downloadable file (e.g. export_instance).  Uses a single query
@@ -6691,57 +6828,8 @@ class CloudJob(models.Model):
         for att in attachments:
             att_map.setdefault(att.res_id, att)
 
-        # Jobs whose active alert actually demands operator action
-        # (conflicts that block re-running). Informational alerts
-        # (``job_failed``, …) don't count — a failed job only needs a
-        # Retry, so flagging it "Action required" would be misleading.
-        actionable_codes = list(self._get_actionable_alert_codes())
-        action_alerts = {}
-        if self.ids:
-            for alert in self.env["cloud.alert"].search(
-                [
-                    ("job_id", "in", self.ids),
-                    ("state", "=", "active"),
-                    ("code", "in", actionable_codes),
-                ],
-                order="id desc",
-            ):
-                action_alerts.setdefault(alert.job_id.id, alert)
-        action_job_ids = set(action_alerts)
-
-        # What a waiting job's queue looks like: how many entries go
-        # before it, and the alert holding the queue, if the job does
-        # not pass the hold (it then needs the operator as much as a
-        # blocked one does; what passes — a retry, a delete, a move's
-        # rollback, a push's rebuild after failed rebuilds — does not).
         places = self._queue_places()
-        holding_by_scope, held = {}, {}
-        for job_id, (scope, _position, entry) in places.items():
-            if scope not in holding_by_scope:
-                holding_by_scope[scope] = self._queue_holding_alerts(*scope)
-            alerts = holding_by_scope[scope]
-            if alerts and not self._passes_hold(entry[:1], alerts.mapped("job_id")):
-                held[job_id] = alerts[:1]
-
-        def action_fields(job):
-            """Why *job* reads "Action required", for the chip to say so.
-
-            The alert it needs a person for — what blocks it, what holds
-            its queue, or a conflict of its own — its code, and the type
-            of the job it is on (the failure holding the queue). Read
-            with ``sudo``: the job is the reader's, and so is the alert
-            that keeps it.
-            """
-            alert = (
-                job.blocked_alert_id or held.get(job.id)
-                or action_alerts.get(job.id) or self.env["cloud.alert"]
-            ).sudo()
-            return {
-                "action_alert_id": alert.id or None,
-                "action_alert_code": alert.code or None,
-                "action_job_type_code": alert.job_id.job_type_id.code or None,
-            }
-
+        actions = self._action_fields(places)
         parked = self._parked_rows()
         waits = self._channel_waits()
         server_waits = self._server_waits(places)
@@ -6763,19 +6851,10 @@ class CloudJob(models.Model):
                 # Cancelled, and what it left on its server not stopped
                 # yet (``_stopping_ids``): the lists say "Cancelling…".
                 "stopping": job.id in stopping,
-                "requires_action": (
-                    bool(job.blocked_alert_id)
-                    or job.id in action_job_ids
-                    or bool(held.get(job.id))
-                ),
                 "queue_position": places[job.id][1] if job.id in places else None,
                 # A step of a chain: cancelling it takes the rest with it.
                 "in_chain": bool(job.queue_chain_key),
-                "queue_held": bool(held.get(job.id)),
-                "queue_held_alert_id": (
-                    held[job.id].id if held.get(job.id) else None
-                ),
-                **action_fields(job),
+                **actions[job.id],
                 "create_date": job.create_date,
                 "last_system_message": job._get_last_system_message(),
                 # A backup the instance's server serves: the panel's route,
@@ -7185,6 +7264,7 @@ class CloudJob(models.Model):
     def _format_history(self):
         now = fields.Datetime.now()
         places = self._queue_places()
+        actions = self._action_fields(places)
         parked = self._parked_rows()
         waits = self._channel_waits()
         server_waits = self._server_waits(places)
@@ -7238,6 +7318,9 @@ class CloudJob(models.Model):
                     ),
                     "build_wait": build_waits.get(job.id),
                     **job._parked_fields(parked.get(job.id)),
+                    # Whether it needs a person and for what, as in
+                    # ``_format`` (``_action_fields``).
+                    **actions[job.id],
                     "create_date": job.create_date,
                     "write_date": job.write_date,
                     "duration_s": max(0, duration_s),

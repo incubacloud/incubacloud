@@ -111,6 +111,40 @@ def _repo_lines(instance):
     ]
 
 
+def _alert_target(alert):
+    """Name what an alert is about, for its card and the dashboard.
+
+    Its instance, as «project / instance», when it names one, even with
+    its server named too (a failed instance job carries both); else its
+    server; else its project.
+
+    :param alert: ``cloud.alert`` record
+    :return: the name, ``'—'`` when it names nothing
+    :rtype: str
+    """
+    inst = alert.instance_id
+    if inst:
+        if inst.project_id:
+            return f"{inst.project_id.name} / {inst.name}"
+        return inst.name
+    return alert.host_id.name or alert.project_id.name or '—'
+
+
+def _may_retry(job):
+    """Whether the reader may retry *job*: it failed, and they may ask for its type.
+
+    ``cloud.job._reader_may_control``, as the job lists offer Retry; a
+    job the reader cannot read is not offered.
+
+    :param job: ``cloud.job`` record, possibly empty
+    :rtype: bool
+    """
+    try:
+        return bool(job) and job.state == 'failed' and job._reader_may_control()
+    except AccessError:
+        return False
+
+
 class _SettingRefused(Exception):
     """A value of a Settings save the model refused, with its field.
 
@@ -507,11 +541,10 @@ class CrudMixin:
                     'host_id': a.host_id.id,
                     'instance_id': a.instance_id.id,
                     'project_id': a.instance_id.project_id.id if a.instance_id else False,
-                    'host': (
-                        a.host_id.name
-                        if a.host_id
-                        else f"{a.instance_id.project_id.name} / {a.instance_id.name}"
-                    ),
+                    # The instance when it names one, as the alert
+                    # history says it; the server apart.
+                    'host': _alert_target(a),
+                    'host_name': a.host_id.name or False,
                     'job_id': a.job_id.id,
                     'message': a.message,
                     'level': a.level,
@@ -729,12 +762,15 @@ class CrudMixin:
         except (TypeError, ValueError):
             offset, limit = 0, 20
         Alert = request.env['cloud.alert']
+        Job = request.env['cloud.job']
         total = Alert.search_count(domain)
         alerts = Alert.search(
             domain, order='create_date desc', offset=offset, limit=limit,
         )
-        entries = [
-            {
+        entries = []
+        for a in alerts:
+            held = Job._held_behind(a)
+            entries.append({
                 'id': a.id,
                 'code': a.code,
                 'level': a.level,
@@ -742,25 +778,26 @@ class CrudMixin:
                 'message': a.message,
                 'create_date': a.create_date,
                 'last_raised_at': a.last_raised_at,
-                'host': (
-                    a.host_id.name
-                    if a.host_id
-                    else (
-                        f"{a.instance_id.project_id.name} / {a.instance_id.name}"
-                        if a.instance_id
-                        else (a.project_id.name or '—')
-                    )
-                ),
-                'target': (
-                    a.host_id.name if a.host_id
-                    else (
-                        f"{a.instance_id.project_id.name} / {a.instance_id.name}"
-                        if a.instance_id and a.instance_id.project_id
-                        else (a.instance_id.name if a.instance_id
-                              else (a.project_id.name or '—'))
-                    )
-                ),
+                # What it is about: the instance when it names one,
+                # whose server goes apart in ``host_name`` — a failed
+                # instance job carries both, and was read as the
+                # server's (11-dec-2026).
+                'host': _alert_target(a),
+                'target': _alert_target(a),
+                'host_name': a.host_id.name or False,
+                # The jobs it holds in their queue until its job is
+                # retried or it is dismissed, in the reader's language.
+                'holds_jobs': [
+                    {'id': job.id, 'name': job.job_type_id.name or job.name}
+                    for job in held
+                ],
+                # Whether the reader may retry its failed job, for the
+                # card's Retry (``retry_job`` holds them to the same):
+                # asked only of an alert that holds something.
+                'job_may_retry': bool(held) and _may_retry(a.job_id),
                 'job_id': a.job_id.id,
+                # What failed, for the card to say what continuing does.
+                'job_type_code': a.job_id.sudo().job_type_id.code or False,
                 'resolution': a.resolution or False,
                 'resolved_at': a.resolved_at,
                 'resolved_by_job_id': a.resolved_by_job_id.id or False,
@@ -776,9 +813,7 @@ class CrudMixin:
                     a.instance_id.project_id.id if a.instance_id
                     else (a.project_id.id or False)
                 ),
-            }
-            for a in alerts
-        ]
+            })
         return {'total': total, 'alerts': entries}
 
     @http.route(['/cloud/resolve_pip_conflict'], type='jsonrpc', auth='user')

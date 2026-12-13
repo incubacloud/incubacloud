@@ -5,6 +5,7 @@ import { getTemplate } from "@web/core/templates";
 import {
     AlertHistory,
     ORPHAN_VM_ALERT_CODE,
+    continuePrompt,
 } from "@incubacloud/components/alert_history/alert_history";
 
 /**
@@ -597,5 +598,130 @@ describe("AlertHistory — a dismissal and the reads of the list", () => {
         const comp = list("all");
         await comp.dismissAlert(comp.state.alerts[1]);
         expect(comp.state.alerts[1].resolved_at).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+    });
+});
+
+/**
+ * A ``job_failed`` alert that holds two jobs in their queue, as
+ * ``get_alert_history`` lists it.
+ *
+ * @param {Object} [extra] fields to change
+ * @returns {Object} the alert entry
+ */
+function holding(extra = {}) {
+    return {
+        id: 7,
+        code: "job_failed",
+        state: "active",
+        resolution: false,
+        job_id: 811,
+        job_type_code: "restore_instance",
+        job_may_retry: true,
+        holds_jobs: [
+            { id: 812, name: "Rebuild Instance" },
+            { id: 813, name: "Revoke upload key" },
+        ],
+        ...extra,
+    };
+}
+
+describe("AlertHistory — an alert that holds a queue", () => {
+    beforeEach(() => allowTranslations());
+
+    test("it says what it holds, one job or several", () => {
+        const comp = list();
+        expect(String(comp.holdsText(holding()))).toBe(
+            "Holds 2 jobs: Rebuild Instance, Revoke upload key",
+        );
+        expect(String(comp.holdsText(holding({ holds_jobs: [{ id: 1, name: "Restart Instance" }] })))).toBe(
+            "Holds 1 job: Restart Instance",
+        );
+        expect(comp.holds(holding())).toBe(true);
+        expect(comp.holds(holding({ holds_jobs: [] }))).toBe(false);
+        expect(comp.holds(holding({ state: "dismissed" }))).toBe(false);
+    });
+
+    test("Dismiss and continue asks first, saying what continuing does", async () => {
+        const urls = [];
+        patchWithCleanup(rpc, {
+            _rpc(url) {
+                urls.push(url);
+                return Promise.resolve({ ok: true });
+            },
+        });
+        const comp = list();
+        const done = comp.dismissAlert(holding());
+        expect(comp.state.confirmDialog.title).toBe("Dismiss and continue");
+        expect(comp.state.confirmDialog.message).toBe(
+            "The restore failed. If you continue, the jobs waiting run on the instance " +
+            "with its database as the restore left it: Rebuild Instance, Revoke upload key.",
+        );
+        expect(urls).toEqual([]);
+        comp.state.confirmDialog.onConfirm();
+        await done;
+        expect(urls).toEqual(["/cloud/dismiss_alert"]);
+        expect(listedIds(comp)).toEqual([5, 6]);
+    });
+
+    test("cancelling it dismisses nothing", async () => {
+        const urls = [];
+        patchWithCleanup(rpc, {
+            _rpc(url) {
+                urls.push(url);
+                return Promise.resolve({ ok: true });
+            },
+        });
+        const comp = list();
+        const done = comp.dismissAlert(holding());
+        comp.state.confirmDialog.onCancel();
+        await done;
+        expect(urls).toEqual([]);
+        expect(listedIds(comp)).toEqual([5, 6, 7]);
+    });
+
+    test("each failed type says what continuing does, any other the generic words", () => {
+        const say = (type) => String(continuePrompt(holding({ job_type_code: type })));
+        expect(say("rebuild_instance")).toMatch(/^The rebuild failed\. If you continue/);
+        expect(say("deploy_instance")).toMatch(/^The deploy failed\. If you continue/);
+        expect(say("delete_instance")).toMatch(/^The delete failed\. If you continue/);
+        expect(say("backup_restore")).toBe(say("restore_instance"));
+        expect(say("move_cutover")).toBe(
+            "An earlier job failed. If you continue, the jobs waiting run as it left " +
+            "things: Rebuild Instance, Revoke upload key.",
+        );
+    });
+
+    test("Retry asks for the failed job again and reads the list again", async () => {
+        const calls = [];
+        patchWithCleanup(rpc, {
+            _rpc: () => Promise.resolve({ state: "queued", job_type: "Restore", queued_behind: false }),
+        });
+        const comp = list();
+        comp.orm = {
+            call: async (model, method, args) => {
+                calls.push([model, method, args]);
+                return 900;
+            },
+        };
+        comp.env.toast.warning = () => {};
+        comp.env.toast.info = () => {};
+        await comp.retryJob(holding());
+        expect(calls).toEqual([["cloud.job", "retry_job", [811]]]);
+        expect(comp.reloads).toBe(1);
+        expect(comp.errors).toEqual([]);
+    });
+
+    test("the card offers Retry and Dismiss and continue only on an alert that holds", () => {
+        const tpl = getTemplate("incubacloud.AlertHistory");
+        const retry = tpl.querySelector("button.ah-btn-retry");
+        const go = tpl.querySelector("button.ah-btn-continue");
+        expect(retry.textContent.trim()).toBe("Retry");
+        expect(go.textContent.trim()).toBe("Dismiss and continue");
+        expect(retry.parentElement.getAttribute("t-if")).toBe(
+            "holds(alert) and alert.job_may_retry and alert.code !== 'pip_conflict' and alert.code !== 'addon_conflict'",
+        );
+        expect(go.getAttribute("t-if")).toBe("holds(alert)");
+        expect(tpl.querySelector(".ah-card-holds").getAttribute("t-if")).toBe("holds(alert)");
+        expect(tpl.querySelector(".ah-card-host").getAttribute("t-esc")).toBe("alert.host_name");
     });
 });

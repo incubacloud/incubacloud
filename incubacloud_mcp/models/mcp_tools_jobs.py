@@ -160,7 +160,10 @@ TOOLS = (
         "by state, dates or category (operational by default; admin are the "
         "background ones). The panel reads at most the newest 200 that match. "
         "A pending job another build on its server defers reads build_wait, "
-        "as in get_job.",
+        "and a job waiting behind a failure reads queue_held, as in get_job: "
+        "requires_action, queue_held, queue_held_alert_id, action_alert_id, "
+        "action_alert_code, action_job_id and expected_action (retry_or_dismiss: "
+        "retry_job of action_job_id, or dismiss_alerts of the alert).",
         _USER,
         obj(
             {

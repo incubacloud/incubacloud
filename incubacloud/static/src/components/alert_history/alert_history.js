@@ -3,6 +3,7 @@
 import { Component, useState, useEnv } from "@odoo/owl";
 import { rpc } from "@web/core/network/rpc";
 import { _t } from "@web/core/l10n/translation";
+import { useService } from "@web/core/utils/hooks";
 import { announceJob } from "../../utils/job_queue";
 import { parseUTC, userLocale } from "../../utils/dates";
 import { confirmVia } from "../../utils/use_confirm";
@@ -16,6 +17,46 @@ import { IcPager } from "../ic_pager/ic_pager";
  */
 export const ORPHAN_VM_ALERT_CODE = "vps_orphan_vm";
 
+/**
+ * What dismissing an alert that holds a queue does, by the type of the job
+ * that failed: the jobs waiting run on what that failure left.
+ *
+ * @param {{job_type_code?: string|false, holds_jobs?: Array<{name: string}>}} alert
+ *     an entry of ``get_alert_history`` that holds jobs
+ * @returns {string} the confirmation's message
+ */
+export function continuePrompt(alert) {
+    const names = (alert.holds_jobs || []).map((job) => job.name).join(", ");
+    const restore = _t(
+        "The restore failed. If you continue, the jobs waiting run on the instance " +
+        "with its database as the restore left it: %s.",
+        names,
+    );
+    return {
+        restore_instance: restore,
+        backup_restore: restore,
+        rebuild_instance: _t(
+            "The rebuild failed. If you continue, the jobs waiting run on the instance " +
+            "as the rebuild left it: %s.",
+            names,
+        ),
+        deploy_instance: _t(
+            "The deploy failed. If you continue, the jobs waiting run on the instance " +
+            "as the deploy left it: %s.",
+            names,
+        ),
+        delete_instance: _t(
+            "The delete failed. If you continue, the jobs waiting run on what the " +
+            "delete left of the instance: %s.",
+            names,
+        ),
+    }[alert.job_type_code] || _t(
+        "An earlier job failed. If you continue, the jobs waiting run as it left " +
+        "things: %s.",
+        names,
+    );
+}
+
 export class AlertHistory extends Component {
     static template = "incubacloud.AlertHistory";
     static components = { IcConfirmDialog, IcModal, IcPager };
@@ -27,6 +68,7 @@ export class AlertHistory extends Component {
 
     setup() {
         this.env = useEnv();
+        this.orm = useService("orm");
         this.state = useState({
             alerts: [],
             total: 0,
@@ -312,20 +354,9 @@ export class AlertHistory extends Component {
      *   dismissal is refused or cancelled
      */
     async dismissAlert(alert) {
-        if (alert.code === ORPHAN_VM_ALERT_CODE) {
-            const ok = await confirmVia(this.state, {
-                title: _t("Dismiss orphan VM alert"),
-                message: _t(
-                    "First check at the provider that this server is gone: " +
-                    "once closed, the request no longer holds its project, " +
-                    "and nothing here will release that server.",
-                ),
-                confirmLabel: _t("Dismiss"),
-                isDanger: true,
-            });
-            if (!ok) {
-                return;
-            }
+        const question = this._dismissQuestion(alert);
+        if (question && !(await confirmVia(this.state, question))) {
+            return;
         }
         const shown = this.state.alerts;
         const putBack = this._showDismissed(alert.id);
@@ -349,6 +380,84 @@ export class AlertHistory extends Component {
         }
         this.env.refreshAlertCount?.();
         await this._fillPage();
+    }
+
+    /**
+     * The question asked before dismissing *alert*, or null to dismiss it at once.
+     *
+     * An orphan VM alert asks to check the provider first. An alert that
+     * holds jobs in their queue (``holds_jobs``) says what continuing
+     * does (:func:`continuePrompt`): they run on what the failure left.
+     *
+     * @param {Object} alert alert entry from ``get_alert_history``
+     * @returns {Object|null} the options of ``confirmVia``
+     */
+    _dismissQuestion(alert) {
+        if (alert.code === ORPHAN_VM_ALERT_CODE) {
+            return {
+                title: _t("Dismiss orphan VM alert"),
+                message: _t(
+                    "First check at the provider that this server is gone: " +
+                    "once closed, the request no longer holds its project, " +
+                    "and nothing here will release that server.",
+                ),
+                confirmLabel: _t("Dismiss"),
+                isDanger: true,
+            };
+        }
+        if (this.holds(alert)) {
+            return {
+                title: _t("Dismiss and continue"),
+                message: continuePrompt(alert),
+                confirmLabel: _t("Dismiss and continue"),
+                isDanger: true,
+            };
+        }
+        return null;
+    }
+
+    /**
+     * Whether *alert* holds jobs in their queue: active, with ``holds_jobs``.
+     *
+     * @param {Object} alert alert entry from ``get_alert_history``
+     * @returns {boolean}
+     */
+    holds(alert) {
+        return alert.state === "active" && Boolean(alert.holds_jobs?.length);
+    }
+
+    /**
+     * The line that says what *alert* holds: "Holds 2 jobs: A, B".
+     *
+     * @param {Object} alert alert entry from ``get_alert_history``
+     * @returns {string} the translated line
+     */
+    holdsText(alert) {
+        const jobs = alert.holds_jobs || [];
+        const names = jobs.map((job) => job.name).join(", ");
+        return jobs.length === 1
+            ? _t("Holds 1 job: %s", names)
+            : _t("Holds %(count)s jobs: %(names)s", { count: jobs.length, names });
+    }
+
+    /**
+     * Retry the failed job of *alert*, as the job lists' Retry does.
+     *
+     * The retry passes the hold; when it succeeds the alert closes and
+     * the jobs waiting go on. The notice says whether it started or
+     * waits, and the list is read again.
+     *
+     * @param {Object} alert alert entry from ``get_alert_history``
+     * @returns {Promise<void>} once the list is read again
+     */
+    async retryJob(alert) {
+        try {
+            const newJobId = await this.orm.call("cloud.job", "retry_job", [alert.job_id]);
+            if (newJobId) await announceJob(this.env.toast, newJobId);
+        } catch (e) {
+            this.env.toast?.error(_t("Retry failed: ") + (e.data?.message || e.message));
+        }
+        await this.loadAlerts();
     }
 
     /**

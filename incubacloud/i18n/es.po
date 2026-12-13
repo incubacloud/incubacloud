@@ -1116,6 +1116,7 @@ msgstr "Servirla desde el servidor de la instancia"
 
 #. module: incubacloud
 #. odoo-javascript
+#: code:addons/incubacloud/static/src/components/alert_history/alert_history.xml:0
 #: code:addons/incubacloud/static/src/components/backup_backend_detail/backup_backend_detail.xml:0
 msgid "Server"
 msgstr "Servidor"
@@ -16099,11 +16100,13 @@ msgstr "Quién borra las copias antiguas"
 #: code:addons/incubacloud/static/src/components/monitoring/monitoring.xml:0
 #: code:addons/incubacloud/static/src/components/project_dashboard/project_dashboard.xml:0
 #: code:addons/incubacloud/models/cloud_first_step.py:0
+#: code:addons/incubacloud/static/src/components/alert_history/alert_history.xml:0
 msgid "Retry"
 msgstr "Reintentar"
 
 #. module: incubacloud
 #. odoo-javascript
+#: code:addons/incubacloud/static/src/components/alert_history/alert_history.js:0
 #: code:addons/incubacloud/static/src/components/host_detail/host_detail.js:0
 #: code:addons/incubacloud/static/src/components/instance_detail/instance_detail_jobs.js:0
 msgid "Retry failed: "
@@ -22995,38 +22998,38 @@ msgstr ""
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/utils/job_queue.js:0
-msgid "Waiting: an earlier job failed. Retry it or resolve its alert."
+msgid "Waiting: an earlier job failed. Retry it or dismiss its alert."
 msgstr ""
-"En espera: falló una tarea anterior. Reinténtela o resuelva su alerta."
+"En espera: falló una tarea anterior. Reinténtela o descarte su alerta."
 
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/utils/job_queue.js:0
-msgid "Waiting: the previous delete failed. Retry it or resolve its alert."
+msgid "Waiting: the previous delete failed. Retry it or dismiss its alert."
 msgstr ""
-"En espera: falló la eliminación anterior. Reinténtela o resuelva su alerta."
+"En espera: falló la eliminación anterior. Reinténtela o descarte su alerta."
 
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/utils/job_queue.js:0
-msgid "Waiting: the previous deploy failed. Retry it or resolve its alert."
+msgid "Waiting: the previous deploy failed. Retry it or dismiss its alert."
 msgstr ""
-"En espera: falló el despliegue anterior. Reinténtelo o resuelva su alerta."
+"En espera: falló el despliegue anterior. Reinténtelo o descarte su alerta."
 
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/utils/job_queue.js:0
-msgid "Waiting: the previous rebuild failed. Retry it or resolve its alert."
+msgid "Waiting: the previous rebuild failed. Retry it or dismiss its alert."
 msgstr ""
-"En espera: falló la reconstrucción anterior. Reinténtela o resuelva su "
+"En espera: falló la reconstrucción anterior. Reinténtela o descarte su "
 "alerta."
 
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/utils/job_queue.js:0
-msgid "Waiting: the previous restore failed. Retry it or resolve its alert."
+msgid "Waiting: the previous restore failed. Retry it or dismiss its alert."
 msgstr ""
-"En espera: falló la restauración anterior. Reinténtela o resuelva su alerta."
+"En espera: falló la restauración anterior. Reinténtela o descarte su alerta."
 
 #. module: incubacloud
 #: model:ir.model.constraint,message:incubacloud.constraint_cloud_job_no_return_job_uniq
@@ -32641,3 +32644,91 @@ msgid ""
 msgstr ""
 "El trabajo %(name)s (#%(id)d) lleva %(minutes)d minutos en ejecución; un "
 "trabajo de su tipo suele terminar en %(expected)d minutos."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/alert_history/alert_history.js:0
+#: code:addons/incubacloud/static/src/components/alert_history/alert_history.xml:0
+msgid "Dismiss and continue"
+msgstr "Descartar y continuar"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/alert_history/alert_history.xml:0
+msgid ""
+"Runs the failed job again: if it succeeds, this alert closes and the "
+"jobs waiting go on"
+msgstr ""
+"Vuelve a ejecutar la tarea fallida: si termina bien, esta alerta se "
+"cierra y las tareas en espera continúan"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/alert_history/alert_history.xml:0
+msgid "Dismisses this alert for all users, and the jobs waiting run"
+msgstr ""
+"Descarta esta alerta para todos los usuarios, y las tareas en espera se "
+"ejecutan"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/alert_history/alert_history.js:0
+msgid "Holds 1 job: %s"
+msgstr "Retiene 1 tarea: %s"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/alert_history/alert_history.js:0
+msgid "Holds %(count)s jobs: %(names)s"
+msgstr "Retiene %(count)s tareas: %(names)s"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/alert_history/alert_history.js:0
+msgid ""
+"The restore failed. If you continue, the jobs waiting run on the "
+"instance with its database as the restore left it: %s."
+msgstr ""
+"La restauración falló. Si continúa, las tareas en espera se ejecutan "
+"sobre la instancia con su base de datos tal como la dejó la "
+"restauración: %s."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/alert_history/alert_history.js:0
+msgid ""
+"The rebuild failed. If you continue, the jobs waiting run on the "
+"instance as the rebuild left it: %s."
+msgstr ""
+"La reconstrucción falló. Si continúa, las tareas en espera se ejecutan "
+"sobre la instancia tal como la dejó la reconstrucción: %s."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/alert_history/alert_history.js:0
+msgid ""
+"The deploy failed. If you continue, the jobs waiting run on the "
+"instance as the deploy left it: %s."
+msgstr ""
+"El despliegue falló. Si continúa, las tareas en espera se ejecutan sobre "
+"la instancia tal como la dejó el despliegue: %s."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/alert_history/alert_history.js:0
+msgid ""
+"The delete failed. If you continue, the jobs waiting run on what the "
+"delete left of the instance: %s."
+msgstr ""
+"La eliminación falló. Si continúa, las tareas en espera se ejecutan sobre "
+"lo que la eliminación dejó de la instancia: %s."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/alert_history/alert_history.js:0
+msgid ""
+"An earlier job failed. If you continue, the jobs waiting run as it "
+"left things: %s."
+msgstr ""
+"Una tarea anterior falló. Si continúa, las tareas en espera se ejecutan "
+"con todo tal como ella lo dejó: %s."

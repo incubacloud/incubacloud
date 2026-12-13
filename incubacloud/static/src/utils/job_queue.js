@@ -202,13 +202,13 @@ export function holdReason(job) {
     const code = job?.action_alert_code;
     if (code === "job_failed") {
         return {
-            deploy_instance: _t("Waiting: the previous deploy failed. Retry it or resolve its alert."),
-            rebuild_instance: _t("Waiting: the previous rebuild failed. Retry it or resolve its alert."),
-            restore_instance: _t("Waiting: the previous restore failed. Retry it or resolve its alert."),
-            backup_restore: _t("Waiting: the previous restore failed. Retry it or resolve its alert."),
-            delete_instance: _t("Waiting: the previous delete failed. Retry it or resolve its alert."),
+            deploy_instance: _t("Waiting: the previous deploy failed. Retry it or dismiss its alert."),
+            rebuild_instance: _t("Waiting: the previous rebuild failed. Retry it or dismiss its alert."),
+            restore_instance: _t("Waiting: the previous restore failed. Retry it or dismiss its alert."),
+            backup_restore: _t("Waiting: the previous restore failed. Retry it or dismiss its alert."),
+            delete_instance: _t("Waiting: the previous delete failed. Retry it or dismiss its alert."),
         }[job.action_job_type_code]
-            || _t("Waiting: an earlier job failed. Retry it or resolve its alert.");
+            || _t("Waiting: an earlier job failed. Retry it or dismiss its alert.");
     }
     if (code === "pip_conflict") {
         return _t("The Python dependencies conflict. Resolve its alert to go on.");

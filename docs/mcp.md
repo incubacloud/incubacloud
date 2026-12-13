@@ -136,7 +136,41 @@ schema, not listed) and refused with the accepted codes when none matches. A
 secret among the arguments is refused as a secret before its key is checked.
 A tool above the user's role is not listed, and a call to it gets the
 role check's message. Operations that queue a job answer at once with its
-`job_id`, its state and what it waits behind; `get_job` follows it.
+`job_id`, its state and what it waits behind; `get_job` follows it, with
+whether the job needs a person (below).
+
+**A job held behind a failure.** A failed deploy, rebuild, restore or delete
+holds its instance's queue while its alert is active: what was queued after
+it waits, `queued`, until the failed job is retried successfully or the
+alert is dismissed. `get_job`, `list_jobs` and the answer of a tool that
+queues say so with the same fields the panel's lists read:
+
+| Field | Meaning |
+|---|---|
+| `requires_action` | The job needs a person: it is held, blocked on an alert, or has a conflict of its own. |
+| `queue_held`, `queue_held_alert_id` | It waits behind a failure, and the alert that holds the queue. |
+| `action_alert_id`, `action_alert_code` | The alert to look at (`list_alerts`) and its code. |
+| `action_job_id`, `action_job_type_code` | That alert's job, the one that failed, and its type. |
+| `expected_action` | `retry_or_dismiss`: `retry_job` of `action_job_id` (its success closes the alert and the queue goes on), or `dismiss_alerts` of the alert (what waits then runs on the instance as the failure left it). `resolve_conflict`: `resolve_conflict` of the alert. `resolve_alert`: whatever the alert says. `null`: nothing. |
+
+```json
+{"job_id": 812, "state": "queued", "job_type": "Rebuild Instance",
+ "queued_behind": false, "requires_action": true, "queue_held": true,
+ "queue_held_alert_id": 77, "action_alert_id": 77,
+ "action_alert_code": "job_failed", "action_job_type_code": "restore_instance",
+ "action_job_id": 811, "expected_action": "retry_or_dismiss"}
+```
+
+A job blocked on an alert (`blocked: true`, a conflict found before it
+started) reads the same fields, with `expected_action` `resolve_conflict` or
+`resolve_alert`. When a conflict and the failure's `job_failed` both hold the
+queue (a pip conflict raised as a warning), the conflict is the alert named:
+dismissing the `job_failed` alone would leave the queue held. A retry of the
+failure, a delete of the instance and the other jobs that pass a held queue
+read `queue_held: false`. `list_alerts` names what an alert
+is about in `target` (project / instance, else the server) and its server in
+`host_name`; an active alert that holds a queue lists the jobs it holds in
+`holds_jobs` (`[{id, name}]`).
 
 **A tool answers what it did (rule of 6-nov-2026).** In every case the MCP
 answers what it actually did, and when it cannot find or cannot do what it

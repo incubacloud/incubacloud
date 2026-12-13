@@ -277,6 +277,39 @@ server had it.
 - **A backup's packaging says how many files it took**: «packaged
   <archive> (<n> files, <size>)», in `backup_download.sh package-full` and
   `package-sql`.
+- **A job held behind a failure says so everywhere.** A restore that failed
+  on 11-dec-2026 held the rebuild and the key revocation behind it: the
+  panel's lists said «Action required», the MCP only `queued`. One method
+  (`cloud.job._action_fields`) now gives the job lists, the history that
+  `list_jobs` reads and the answer `get_job` reads the same fields:
+  `requires_action`, `queue_held`, `queue_held_alert_id`,
+  `action_alert_id`, `action_alert_code`, `action_job_type_code`, and new,
+  `action_job_id` (the failed job, the one to retry) and `expected_action`
+  (`retry_or_dismiss`, `resolve_conflict`, `resolve_alert` or `null`). The
+  descriptions of `list_jobs`, `get_job` and `list_alerts`, and
+  `docs/mcp.md`, say how to read them; a blocked job's answer carries them
+  too. Where a pip conflict raised as a warning and its job's `job_failed`
+  both hold the queue, the conflict is the alert named, and only its card
+  lists what it holds: dismissing the `job_failed` alone would leave the
+  queue held. The hold itself is unchanged.
+- **The alert of that failure names the instance.** `/cloud/get_alert_history`
+  and the dashboard's alerts name an alert about an instance by the
+  instance («project / instance») in `target` and `host`, with its server
+  apart in `host_name`; the server's name led a person to look for the
+  wrong thing. An active alert that holds a queue lists in `holds_jobs`
+  the jobs it holds (`cloud.job._held_behind`), and says whether the
+  reader may retry its job (`job_may_retry`, asked only of an alert that
+  holds something; a conflict's card offers no Retry) and what type that job is
+  (`job_type_code`).
+- **The alert card says what it holds and offers the way out.** Under the
+  message, «Holds N jobs: …»; beside «View job», «Retry» (for whoever may
+  retry the job) and «Dismiss and continue», which first says in the
+  page's own dialog what continuing does — «The restore failed. If you
+  continue, the jobs waiting run on the instance with its database as the
+  restore left it: …», by the type that failed. An alert that holds
+  nothing keeps «Dismiss» without a question. The reason of «Action
+  required» says «dismiss its alert», the button's word, where it said
+  «resolve».
 
 ### Security
 

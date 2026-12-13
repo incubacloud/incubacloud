@@ -260,3 +260,74 @@ class TestRoutesAnswerTheJob(_NoticeCase):
         )
         row = next(row for row in answer["alerts"] if row["id"] == alert.id)
         self.assertEqual(row["resolved_by_job_name"], "Reconstruir instancia")
+
+
+class TestTheAlertOfAHeldQueue(_NoticeCase):
+    """The alert of a failure that holds a queue names the instance and what waits.
+
+    A ``job_failed`` of an instance's job carries the instance and its
+    server; the list named the server, and a person looked for the
+    instance (11-dec-2026). ``target`` and ``host`` name the instance,
+    ``host_name`` the server, and ``holds_jobs`` the jobs that wait behind
+    it, the retry that passes the hold left out.
+    """
+
+    _call = TestRoutesAnswerTheJob._call
+
+    def _held(self):
+        """A failed restore with its alert, a running job and a restart behind.
+
+        :return: ``(restore, alert, restart)``
+        """
+        restore = self._job("restore_instance", "failed")
+        self.env["cloud.job"]._create_job_failed_alert(restore, exc_message="boom")
+        alert = self.env["cloud.alert"].search([
+            ("job_id", "=", restore.id), ("code", "=", "job_failed"),
+        ])
+        self.assertTrue(alert)
+        self._job("backup_create", "started")
+        restart = self._job("restart_instance", "queued")
+        return restore, alert, restart
+
+    def _row(self, alert):
+        """The alert's entry in the alert history."""
+        answer = self._call("cloud_get_alert_history", state_filter="active")
+        return next(row for row in answer["alerts"] if row["id"] == alert.id)
+
+    def test_it_names_the_instance_and_its_server_apart(self):
+        _restore, alert, _restart = self._held()
+        row = self._row(alert)
+        self.assertEqual(row["target"], "Notice / notice-inst")
+        self.assertEqual(row["host"], "Notice / notice-inst")
+        self.assertEqual(row["host_name"], "notice-host")
+
+    def test_it_lists_what_it_holds_and_not_the_retry(self):
+        restore, alert, restart = self._held()
+        retry = self._job("restore_instance", "queued")
+        retry.retry_of_id = restore
+        row = self._row(alert)
+        self.assertEqual(
+            row["holds_jobs"], [{"id": restart.id, "name": "Restart Instance"}],
+        )
+        self.assertIs(row["job_may_retry"], True)
+
+    def test_an_alert_that_holds_nothing_lists_nothing(self):
+        restore, alert, restart = self._held()
+        restart.state = "cancelled"
+        row = self._row(alert)
+        self.assertEqual(row["holds_jobs"], [])
+
+    def test_a_server_s_own_alert_still_names_the_server(self):
+        alert = self.env["cloud.alert"].sudo().raise_alert(
+            "qa_operator_check", "look first", host=self.host,
+        )
+        row = self._row(alert)
+        self.assertEqual(row["target"], "notice-host")
+        self.assertEqual(row["host_name"], "notice-host")
+        self.assertEqual(row["holds_jobs"], [])
+
+    def test_a_server_s_alert_that_holds_nothing_asks_nothing_of_its_job(self):
+        """Whether the reader may retry is said only of an alert that holds."""
+        restore, alert, restart = self._held()
+        restart.state = "cancelled"
+        self.assertIs(self._row(alert)["job_may_retry"], False)
