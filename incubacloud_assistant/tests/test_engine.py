@@ -238,6 +238,37 @@ class TestEngineStep(EngineMixin, TransactionCase):
                 self.assertIn(words, notice.content)
                 self.assertNotIn(KEY, notice.content)
 
+    def test_a_failure_of_the_provider_is_logged_without_its_secrets(self):
+        """The log keeps the conversation, the kind and the provider's message,
+        scrubbed: the notice says only what it means."""
+        self._provider(ProviderError("invalid_key", f"refused {HOST_PASSWORD}"))
+        conversation = self._working(self.dev)
+        with self.assertLogs(
+            "odoo.addons.incubacloud_assistant.models.assistant_engine", "WARNING"
+        ) as logs:
+            self._step(conversation)
+        self.assertEqual(conversation.state, "error")
+        text = "\n".join(logs.output)
+        self.assertIn(f"conversation {conversation.id} (invalid_key)", text)
+        self.assertIn("refused ", text)
+        self.assertNotIn(HOST_PASSWORD, text)
+        self.assertNotIn(KEY, text)
+
+    def test_an_answer_cut_before_it_said_anything_is_logged(self):
+        """Any other way into error leaves its line in the log too."""
+        self._provider(answer("", stop="max_tokens"))
+        conversation = self._working(self.dev)
+        with self.assertLogs(
+            "odoo.addons.incubacloud_assistant.models.assistant_conversation",
+            "WARNING",
+        ) as logs:
+            self._step(conversation)
+        self.assertEqual(conversation.state, "error")
+        self.assertIn(
+            f"conversation {conversation.id} ended in error: ", "\n".join(logs.output)
+        )
+        self.assertIn("output limit", "\n".join(logs.output))
+
     def test_a_refusal_of_the_panel_s_own_is_said_in_the_person_s_words(self):
         """Not the English of the panel's code: what it means, where to change it."""
         self._provider(ProviderError("bad_request", "Unknown model.", ours=True))
