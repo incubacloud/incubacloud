@@ -75,6 +75,13 @@ keys() {
     chmod 600 "$file"
 }
 
+# ubuntu_link: ubuntu's authorized_keys a link to root's, put there by
+# ubuntu (uid 1001) when the test runs as root, so not followed.
+ubuntu_link() {
+    ln -s "$TMP/home/root/.ssh/authorized_keys" "$TMP/home/ubuntu/.ssh/authorized_keys"
+    [ "$(command -p id -u)" != 0 ] || chown -h 1001:1001 "$TMP/home/ubuntu/.ssh/authorized_keys"
+}
+
 grant() {
     echo "$1 ALL=(ALL) NOPASSWD: ALL" > "$IC_SUDOERS_FILE"
 }
@@ -212,7 +219,7 @@ own_rule() {
 
 @test "a linked authorized_keys is left as it is" {
     keys root "$PANEL incubacloud"
-    ln -s "$TMP/home/root/.ssh/authorized_keys" "$TMP/home/ubuntu/.ssh/authorized_keys"
+    ubuntu_link
     IC_CONNECT_USER=ubuntu IC_OPERATOR_USER="" run bash "$SCRIPT"
     [ "$status" -eq 3 ]
     [ -L "$TMP/home/ubuntu/.ssh/authorized_keys" ]
@@ -433,16 +440,106 @@ STUB
     [ ! -s "$TMP/home/root/.ssh/authorized_keys" ]
 }
 
-@test "as root, a home reached through a link is not written by root" {
+@test "as root, a home reached through a link of root's, in a directory only root writes to, is written by root" {
+    as_root
+    keys root "$OWNER owner" "$PANEL incubacloud"
+    ln -s "$TMP/home/root" "$TMP/root-link"
+    sed -i '/^root:/d' "$TMP/passwd"
+    echo "root:x:0:0::$TMP/root-link:/bin/bash" >> "$TMP/passwd"
+    IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$TMP/home/root/.ssh/authorized_keys")" = "$OWNER owner" ]
+    [ -L "$TMP/root-link" ]
+    [[ "$output" == *"Removed the panel's key from $TMP/root-link/.ssh/authorized_keys."* ]]
+}
+
+@test "as root, homes under a link of root's (/home -> /data/home) lose the key as their account" {
+    as_root
+    own_account mallory "$OWNER owner" "$PANEL incubacloud"
+    ln -s "$TMP/home" "$TMP/homes"
+    sed -i '/^mallory:/d' "$TMP/passwd"
+    echo "mallory:x:65534:65534::$TMP/homes/mallory:/bin/bash" >> "$TMP/passwd"
+    IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$TMP/home/mallory/.ssh/authorized_keys")" = "$OWNER owner" ]
+    [ "$(stat -c %u "$TMP/home/mallory/.ssh/authorized_keys")" = "$OWN_UID" ]
+    [[ "$output" == *"Removed the panel's key from $TMP/homes/mallory/.ssh/authorized_keys."* ]]
+}
+
+@test "as root, a link on the way another account owns is not followed, and is named" {
     as_root
     keys root "$PANEL incubacloud"
     ln -s "$TMP/home/root" "$TMP/root-link"
+    chown -h 65534:65534 "$TMP/root-link"
     sed -i '/^root:/d' "$TMP/passwd"
     echo "root:x:0:0::$TMP/root-link:/bin/bash" >> "$TMP/passwd"
     IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
     [ "$status" -eq 3 ]
     [ "$(cat "$TMP/home/root/.ssh/authorized_keys")" = "$PANEL incubacloud" ]
-    [[ "$output" == *"$TMP/root-link/.ssh/authorized_keys is in or under a directory another account can change: it was left as it is, and whether it holds the panel's key could not be checked"* ]]
+    [[ "$output" == *"$TMP/root-link/.ssh/authorized_keys is reached through $TMP/root-link, a link that is not root's, or not in a directory only root can write to: it was left as it is"* ]]
+}
+
+@test "as root, a link of root's in a directory others can write to is not followed" {
+    as_root
+    keys root "$PANEL incubacloud"
+    mkdir "$TMP/pub"
+    chmod 1777 "$TMP/pub"
+    ln -s "$TMP/home/root" "$TMP/pub/root-link"
+    sed -i '/^root:/d' "$TMP/passwd"
+    echo "root:x:0:0::$TMP/pub/root-link:/bin/bash" >> "$TMP/passwd"
+    IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
+    [ "$status" -eq 3 ]
+    [ "$(cat "$TMP/home/root/.ssh/authorized_keys")" = "$PANEL incubacloud" ]
+    [[ "$output" == *"is reached through $TMP/pub/root-link, a link that is not root's"* ]]
+}
+
+@test "as root, an authorized_keys that is a link of root's in root's .ssh is followed to its file" {
+    as_root
+    mkdir -m 700 "$TMP/keys"
+    printf '%s\n' "$OWNER owner" "$PANEL incubacloud" > "$TMP/keys/root"
+    chmod 640 "$TMP/keys/root"
+    rm "$TMP/home/root/.ssh/authorized_keys" 2>/dev/null || true
+    ln -s ../../../keys/root "$TMP/home/root/.ssh/authorized_keys"
+    IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ -L "$TMP/home/root/.ssh/authorized_keys" ]
+    [ "$(cat "$TMP/keys/root")" = "$OWNER owner" ]
+    [ "$(stat -c %u:%a "$TMP/keys/root")" = 0:640 ]
+    [[ "$output" == *"Removed the panel's key from $TMP/home/root/.ssh/../../../keys/root."* ]]
+    # Without the key, a second run names nothing.
+    IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"authorized_keys"* ]]
+}
+
+@test "as root, a link of root's to a file in a directory another account can change is left" {
+    as_root
+    mkdir -m 755 "$TMP/mal"
+    chown 65534:65534 "$TMP/mal"
+    printf '%s\n' "$PANEL incubacloud" > "$TMP/mal/keys"
+    ln -s "$TMP/mal/keys" "$TMP/home/root/.ssh/authorized_keys"
+    IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
+    [ "$status" -eq 3 ]
+    [ "$(cat "$TMP/mal/keys")" = "$PANEL incubacloud" ]
+    [[ "$output" == *"$TMP/home/root/.ssh/authorized_keys is a link to $TMP/mal/keys, which is not a file in a directory only root can change: it was left as it is"* ]]
+}
+
+@test "as root, an account's own link is read as the account, and named only when it holds the key" {
+    as_root
+    own_account mallory "$OWNER owner"
+    file=$TMP/home/mallory/.ssh/authorized_keys
+    mv "$file" "$TMP/home/mallory/real"
+    ln -s ../real "$file"
+    chown -h 65534:65534 "$file"
+    IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"$file"* ]]
+    printf '%s\n' "$PANEL incubacloud" >> "$TMP/home/mallory/real"
+    IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
+    [ "$status" -eq 3 ]
+    [ -L "$file" ]
+    [ "$(cat "$TMP/home/mallory/real")" = "$(printf '%s\n' "$OWNER owner" "$PANEL incubacloud")" ]
+    [[ "$output" == *"$file is a link that is not root's, or not in a directory only root can write to: it was left as it is; remove the panel's key from it by hand."* ]]
 }
 
 @test "as root, a FIFO an account puts in place of its file holds nothing up, and root never opens it" {
@@ -513,7 +610,7 @@ STUB
 
 @test "a file that may still hold the key ends the script with 3, a clean run with 0" {
     keys root "$PANEL incubacloud"
-    ln -s "$TMP/home/root/.ssh/authorized_keys" "$TMP/home/ubuntu/.ssh/authorized_keys"
+    ubuntu_link
     IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
     [ "$status" -eq 3 ]
     rm "$TMP/home/ubuntu/.ssh/authorized_keys"

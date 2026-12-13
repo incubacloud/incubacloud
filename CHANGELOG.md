@@ -396,6 +396,19 @@ server had it.
   chown and chmod its target. Such a file is now written as its account
   (setpriv); one without setpriv, or in a directory a third account can
   change, is left and said.
+- On a server whose `/home` is a link (`/home -> /data/home` on some
+  providers) no account lost the panel's key, and the log blamed «another
+  account». A link on the way, or an `authorized_keys` that is a link, is
+  now followed when it is root's in a directory only root can write to,
+  the way to where it points held to the same rule; root writes the file
+  it points to, never through it. Any other link is left, and the log
+  names it as one that is not root's or not in such a directory; an
+  account's own link is read as that account, as sshd reads it, so one
+  without the panel's key is no longer counted as one that may hold it.
+- A teardown that may have left the panel's key on the server said so
+  only in its job's log: the archived host now gets a warning alert
+  `host_panel_key_left`, linked to that job, as does one archived after a
+  failed teardown without a proxy.
 
 No migration for Rotate SSH Key: its five columns are new and empty.
 
