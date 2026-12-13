@@ -49,6 +49,17 @@ found in review.
   jobs of those types through `job_type_id`'s index: 0.2 ms on that copy.
   The marks written are the same.
 
+- **The first steps card no longer stops at «Started» after a first
+  deploy that went well.** A deploy writes its production `deployed` a
+  moment before its job is written `done`; a refresh of the card in that
+  gap found the step neither deploying nor done, and the card stopped
+  asking. The step stays deploying while the production's deploy job has
+  not ended, and the next refresh shows it done.
+- **An assistant conversation that ends in error leaves a warning in the
+  panel's log**, with its id, the kind of failure and the provider's
+  message as the person sees it, cleaned of secrets. A quick refusal of
+  the provider ended a task with nothing in the log to tell why.
+
 ### Security
 
 - On a server whose `/home` is a link (`/home -> /data/home` on some
