@@ -1330,7 +1330,13 @@ $HEADS_SHA	refs/heads/8.0
 # call. RH_CID: the odoo container ("" for none); RH_ONEOFF: a one-off
 # container of ``compose run``, listed before it; RH_HEADS: the file in
 # the image (unset for an image without it); RH_CP_HANG: ``cp`` waits for
-# a termination.
+# a termination; RH_CP_ERR: ``cp`` fails with this error. RH_ID_GONE:
+# the image id the container names is no longer on the host, as Docker's
+# containerd store leaves it when a build whose result did not change
+# moves the tag to a new index and ``compose up`` keeps the container;
+# RH_MANIFEST: the container's platform manifest (unset: a Docker that
+# does not say it); RH_TAG_MANIFEST: the one a container created from
+# the container's image name gets (RH_MANIFEST by default).
 running_heads_stub() {
     cat > "$TMP/bin/docker" <<'STUB'
 #!/usr/bin/env bash
@@ -1340,11 +1346,27 @@ case "$1 ${2:-}" in
         [ -z "${RH_ONEOFF:-}" ] || echo "$RH_ONEOFF True"
         [ -z "${RH_CID:-}" ] || echo "$RH_CID False"
         ;;
-    "inspect -f") echo "sha256:$(printf 'a%.0s' $(seq 64))" ;;
+    "inspect -f")
+        case "$3" in
+            '{{.Image}}') echo "sha256:$(printf 'a%.0s' $(seq 64))" ;;
+            '{{.Config.Image}} '*) echo "inst-odoo ${RH_MANIFEST:-}" ;;
+            *) echo "${RH_TAG_MANIFEST-${RH_MANIFEST:-}}" ;;
+        esac
+        ;;
+    "create "*)
+        if [ -n "${RH_ID_GONE:-}" ] && [[ "${*: -1}" == sha256:* ]]; then
+            echo "Error response from daemon: No such image: ${*: -1}" >&2
+            exit 1
+        fi
+        ;;
     "cp "*)
         if [ -n "${RH_CP_HANG:-}" ]; then
             touch "$TMP/cp-started"
             sleep 30
+        fi
+        if [ -n "${RH_CP_ERR:-}" ]; then
+            echo "$RH_CP_ERR" >&2
+            exit 1
         fi
         if [ -z "${RH_HEADS+x}" ]; then
             echo "Error response from daemon: Could not find the file /opt/odoo/custom/incubacloud-heads.txt in container x" >&2
@@ -1380,6 +1402,58 @@ web 19.0 $SHA2
     ! grep -q "^docker start" "$CALLS"
     ! grep -q "^docker run" "$CALLS"
     grep -q "^docker rm -fv ic-heads-" "$CALLS"
+}
+
+@test "running-heads reads the image under the container's name when its id is gone and the name holds the same manifest" {
+    running_heads_stub
+    export RH_CID=c0ffee RH_ID_GONE=1 RH_HEADS="odoo 19.0 $SHA1"
+    export RH_MANIFEST="sha256:$(printf 'b%.0s' $(seq 64))"
+    run bash "$SCRIPT" running-heads "$DIR"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"[incubacloud] running head: odoo 19.0 $SHA1"* ]]
+    [[ "$output" == *"[incubacloud] running heads: 1"* ]]
+    [[ "$output" == *"read from inst-odoo, which holds its manifest $RH_MANIFEST"* ]]
+    [[ "$output" != *"WARNING"* ]]
+    # Never pulled, created and never started, and removed.
+    grep -q "^docker create --pull never --name ic-heads-.* --network none --entrypoint /bin/true inst-odoo$" "$CALLS"
+    ! grep -q "^docker start" "$CALLS"
+    grep -q "^docker rm -fv ic-heads-" "$CALLS"
+}
+
+@test "running-heads does not read the container's name when it holds another manifest" {
+    running_heads_stub
+    export RH_CID=c0ffee RH_ID_GONE=1 RH_HEADS="odoo 19.0 $SHA1"
+    export RH_MANIFEST="sha256:$(printf 'b%.0s' $(seq 64))"
+    export RH_TAG_MANIFEST="sha256:$(printf 'c%.0s' $(seq 64))"
+    run bash "$SCRIPT" running-heads "$DIR"
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"running heads:"* ]]
+    [[ "$output" == *"inst-odoo holds another image than the odoo container's"* ]]
+    [[ "$output" == *"could not be opened (status 1: Error response from daemon: No such image: sha256:a"* ]]
+    ! grep -q "^docker cp" "$CALLS"
+    grep -q "^docker rm -fv ic-heads-" "$CALLS"
+}
+
+@test "running-heads says docker's reason when the image of the container cannot be opened" {
+    running_heads_stub
+    export RH_CID=c0ffee RH_ID_GONE=1 RH_HEADS="odoo 19.0 $SHA1"
+    run bash "$SCRIPT" running-heads "$DIR"
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"running heads:"* ]]
+    [[ "$output" == *"WARNING: the image of the odoo container could not be opened (status 1: Error response from daemon: No such image: sha256:a"*"): its running commits are not known"* ]]
+    # Without the container's manifest, its name is not tried.
+    ! grep -q "^docker create --pull never" "$CALLS"
+}
+
+@test "running-heads says docker's reason when the commits of the image cannot be read" {
+    running_heads_stub
+    export RH_CID=c0ffee RH_HEADS="odoo 19.0 $SHA1"
+    export RH_CP_ERR="Error response from daemon: disk
+quota exceeded"
+    run bash "$SCRIPT" running-heads "$DIR"
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"running heads:"* ]]
+    [[ "$output" == *"the commits of the image could not be read (status 1: Error response from daemon: disk quota exceeded): its running commits are not known"* ]]
 }
 
 @test "running-heads reads the image of a stopped container too" {
