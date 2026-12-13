@@ -704,8 +704,9 @@ msgstr "Contraseña propia"
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/project_detail/project_detail.xml:0
 msgid ""
-"Its server no longer exists. Pick the server that deletes its copy: it runs "
-"the deletion in a temporary container, without deploying the instance."
+"Its server no longer exists. Pick the server that\n"
+"                        deletes its copy: it runs the deletion in a temporary\n"
+"                        container, without deploying the instance."
 msgstr ""
 "Su servidor ya no existe. Elija el servidor que borra su copia: ejecuta el "
 "borrado en un contenedor temporal, sin desplegar la instancia."
