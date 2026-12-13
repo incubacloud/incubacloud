@@ -279,7 +279,18 @@ class CloudFirstSteps(models.AbstractModel):
         """
         if not types:
             return None
-        search = [("job_type_id.code", "in", list(types)), *domain]
+        # The types' ids, not ``job_type_id.code``: against a subquery on
+        # the codes Postgres cannot tell how few jobs match, and on a panel
+        # with hundreds of thousands of jobs it walked the whole primary key
+        # in ``id`` order (~0.3 s a call); with the ids it reads the few
+        # jobs of those types by ``job_type_id``. Archived types count, as
+        # the subquery counted them.
+        type_ids = self.env["cloud.job.type"].sudo().with_context(
+            active_test=False,
+        ).search([("code", "in", list(types))]).ids
+        if not type_ids:
+            return None
+        search = [("job_type_id", "in", type_ids), *domain]
         if state:
             search.append(("state", "=", state))
         if state == "done":

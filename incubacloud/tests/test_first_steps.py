@@ -6,6 +6,7 @@ the triggers write the marks in the request that makes them true without
 ever breaking it, and what the card shows to whom.
 """
 import importlib.util
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from unittest.mock import patch
 
@@ -152,6 +153,36 @@ class TestFirstStepMarks(_FirstStepsBase):
         self._job("full_setup", host)
         self.Steps._reconcile()
         self.assertTrue(self._row("server").achieved_at)
+
+    def test_the_first_job_is_searched_by_its_types_ids(self):
+        """The oldest job is searched by its types' ids, not by their codes.
+
+        Against a subquery on the codes Postgres walked a copy of
+        production's 685,000 jobs in ``id`` order, 0.3 s for each mark and
+        each domain.
+        """
+        host = self._host()
+        job = self._job("full_setup", host)
+        queries = []
+        with contextmanager(self._patchExecute)(queries):
+            found = self.Steps._first_job_date(
+                ("full_setup",), "done", when="created",
+            )
+        self.assertEqual(found, job.create_date)
+        job_queries = [query for query in queries if 'FROM "cloud_job" ' in query]
+        self.assertTrue(job_queries)
+        for query in job_queries:
+            self.assertNotIn('"cloud_job_type"', query)
+
+    def test_a_job_of_an_archived_type_still_achieves(self):
+        """A type a release retired is archived; its jobs done still count."""
+        host = self._host()
+        job = self._job("full_setup", host)
+        self.env.ref("incubacloud.full_setup").active = False
+        self.Steps._reconcile()
+        self.assertEqual(
+            self._row("server").achieved_at, job.date_done or job.write_date,
+        )
 
     def test_the_failure_moves_until_achieved_then_stays(self):
         host = self._host()
