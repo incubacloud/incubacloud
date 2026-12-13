@@ -27,6 +27,7 @@ instance that had left.
 import asyncio
 from unittest.mock import patch
 
+from odoo.exceptions import UserError
 from odoo.tests.common import TransactionCase
 
 from ..models.abstract_executor import AbstractSSHExecutor
@@ -261,3 +262,80 @@ class TestMoveCleanupSource(_TeardownBase):
 
         self.assertTrue(self.instance.exists())
         self.assertEqual(self.instance.state, state_before)
+
+
+class TestAnInstanceOfAGoneServer(_TeardownBase):
+    """An instance of a server that no longer exists is not deleted alone.
+
+    QA, 12-dec-2026: the delete of an instance of a server released for
+    non-payment tried SSH at an address nothing answers at, timed out and
+    failed, every time. It is refused, saying to restore the server or
+    delete it; deleting the server removes its instances from the panel
+    with it (owner's choice, 12-dec-2026).
+    """
+
+    def setUp(self):
+        super().setUp()
+        # The queue reads through cursors of its own: in test mode they
+        # ride on this transaction.
+        self.registry_enter_test_mode()
+        gone = patch.object(
+            type(self.source), '_server_gone', autospec=True, return_value=True,
+        )
+        self.gone = gone.start()
+        self.addCleanup(gone.stop)
+
+    def _enqueue(self, code='delete_instance'):
+        """Queue *code* on the instance, as its Delete button does.
+
+        :return: the ``cloud.job`` id
+        """
+        return self.env['cloud.job'].enqueue(
+            self.source.id, self.instance.id, code, {'keep_in_panel': False},
+        )
+
+    def test_its_delete_is_refused_with_the_way_out(self):
+        with self.assertRaises(UserError) as caught:
+            self._enqueue()
+        said = str(caught.exception)
+        self.assertIn('The server td-src no longer exists', said)
+        self.assertIn('Restore the server or delete it', said)
+        self.assertFalse(self.env['cloud.job'].search([
+            ('instance_id', '=', self.instance.id),
+            ('job_type_id.code', '=', 'delete_instance'),
+        ]))
+        self.assertEqual(self.instance.state, 'deployed')
+
+    def test_a_server_that_exists_is_not_refused(self):
+        self.gone.return_value = False
+        self.assertTrue(self._enqueue())
+
+    def test_a_move_cleanup_is_not_refused(self):
+        """Its instance lives on elsewhere: it is not a delete."""
+        self.assertIsNone(MoveCleanupSourceExecutor._enqueue_refusal(
+            self.env, self.source.id, self.instance.id,
+        ))
+
+    def test_with_its_server_an_instance_without_copies_goes(self):
+        self.assertFalse(self.source._remove_instances_of_gone_server())
+        self.assertFalse(self.instance.exists())
+
+    def test_one_whose_copies_only_its_server_could_delete_stays_archived(self):
+        with patch.object(
+            type(self.instance), '_teardown_purge_prefixes', autospec=True,
+            return_value=['s3://bucket/wal/td-inst'],
+        ):
+            archived = self.source._remove_instances_of_gone_server()
+        self.assertEqual(archived, self.instance)
+        self.assertFalse(self.instance.active)
+        self.assertEqual(self.instance.state, 'draft')
+        # Nothing connects to the gone server for it any more: its delete
+        # asks for a server (``delete_archived``).
+        self.assertFalse(self.instance.host_id)
+        trail = self.env['cloud.audit.log'].search([
+            ('instance_id', '=', self.instance.id),
+            ('action', '=', 'Instance archived: its server is gone'),
+        ])
+        self.assertEqual(trail.host_id, self.source)
+        self.assertIn("project's Archived tab", trail.details)
+        self.assertIn('on a server picked there', trail.details)

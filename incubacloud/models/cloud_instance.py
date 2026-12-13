@@ -5680,7 +5680,7 @@ class CloudInstance(models.Model):
             return "unreachable", 0.0
         return ("present" if count else "missing"), total
 
-    def delete_archived(self, payload=None):
+    def delete_archived(self, payload=None, host_id=None):
         """Delete an archived instance together with its backup chain.
 
         The record and the chain go together or not at all. An archived
@@ -5701,8 +5701,12 @@ class CloudInstance(models.Model):
         further prefix of its copy either
         (``_archived_copy_extra_prefixes``), it unlinks here; one that
         names one goes through the job for it. And an instance whose
-        host is gone cannot run a container anywhere, which is a refusal
-        rather than a licence to unlink: the objects would outlive it.
+        host cannot run the container (none, archived, or its server
+        gone: :meth:`_archived_purge_host`) is refused until a host that
+        can is named, rather than unlinked: the objects would outlive it.
+        Any live host does, as ``revive`` takes one: the container needs
+        nothing of the instance's, and the job runs where it was queued
+        (``PurgeArchivedBackupsExecutor._pinned_to_host``).
 
         The first call stamps ``purge_cutoff_at`` and every later one
         reuses it, so a retry deletes exactly what the original call
@@ -5712,9 +5716,11 @@ class CloudInstance(models.Model):
 
         :param payload: extra job payload, for a caller that needs to
             chain something onto the purge's success.
+        :param host_id: the host to run the purge on; the instance's own
+            when not given.
         :return: list of enqueued job ids, empty when it unlinked here.
         :raises UserError: if the instance is not archived, or has a
-            chain but no host left to purge it from.
+            chain but no host that can purge it.
         :raises AccessError: for a caller below Administrator, as the
             route it serves: public, it is reachable through ``call_kw``,
             and the branch without a copy unlinks with ``sudo``.
@@ -5723,24 +5729,26 @@ class CloudInstance(models.Model):
         self.env["cloud.security.mixin"]._check_cloud_group("group_cloud_manager")
         if self.active:
             raise UserError(_("This instance is not archived."))
-        prefixes = [
-            dst for dst in (
-                self.custom_backup_dst, *self._archived_copy_extra_prefixes(),
-            ) if dst
-        ]
+        prefixes = self._archived_copy_prefixes()
         if not prefixes:
             # Archived with nothing behind it — the teardown destroyed
             # its data and no copy was ever taken.
             self.sudo().unlink()
             return []
-        if not self.host_id:
+        host = self._archived_purge_host(host_id)
+        if host_id and not host:
+            raise UserError(_(
+                "That server cannot delete the copy of %(name)s: it was "
+                "deleted, or no longer exists. Pick another one.",
+                name=self.name,
+            ))
+        if not host:
             raise UserError(
                 _(
-                    "%(name)s has an archived copy at %(path)s but no "
-                    "host left to delete it from. Assign a host to the "
-                    "instance and try again — deleting the record alone "
-                    "would leave the copy behind with nothing pointing "
-                    "at it.",
+                    "%(name)s has an archived copy at %(path)s and no "
+                    "server left to delete it. Pick a server to delete "
+                    "it: deleting the record alone would leave the copy "
+                    "behind with nothing pointing at it.",
                     name=self.name, path=prefixes[0],
                 )
             )
@@ -5749,11 +5757,65 @@ class CloudInstance(models.Model):
         # A list, so callers and the route see the same shape whether
         # this enqueued something or unlinked here.
         return [self.env["cloud.job"].enqueue(
-            self.host_id.id,
+            host.id,
             self.id,
             "purge_archived_backups",
             payload=payload or {},
         )]
+
+    def _archived_copy_prefixes(self):
+        """Every prefix of this archived instance's copy, its chain's first.
+
+        The frozen chain path (``custom_backup_dst``), then what an addon
+        keeps beside it (:meth:`_archived_copy_extra_prefixes`): what
+        :meth:`delete_archived` has a job empty.
+
+        :return: the prefixes, empty when it has no copy
+        :rtype: list
+        """
+        self.ensure_one()
+        return [
+            dst for dst in (
+                self.custom_backup_dst, *self._archived_copy_extra_prefixes(),
+            ) if dst
+        ]
+
+    def _archived_purge_host(self, host_id=None):
+        """The host that runs the purge of this archived instance's copy.
+
+        *host_id* when given, else the host the instance was archived
+        from. Only one that can run the purge's container: still in the
+        panel (active) and with its server there (``cloud.host.
+        _server_gone``). A named host is read with the caller's rights,
+        so a layer that scopes hosts refuses one the caller may not use.
+
+        :param host_id: the host picked, or None for the instance's own
+        :return: that host, or an empty recordset when it cannot run it
+        :rtype: cloud.host
+        :raises AccessError: when the caller may not read the host named
+        """
+        self.ensure_one()
+        Host = self.env["cloud.host"].with_context(active_test=False)
+        host = (Host.browse(int(host_id)) if host_id else self.host_id).exists()
+        if not host:
+            return Host.browse()
+        if host_id:
+            host.check_access("read")
+        if not host.active or host.sudo()._server_gone():
+            return Host.browse()
+        return host
+
+    def _archived_purge_needs_host(self):
+        """Whether deleting this archived instance asks for a host.
+
+        It has a copy to purge (:meth:`_archived_copy_prefixes`) and no
+        host that can purge it (:meth:`_archived_purge_host`): the
+        panel's delete dialog asks for one.
+
+        :rtype: bool
+        """
+        self.ensure_one()
+        return bool(self._archived_copy_prefixes()) and not self._archived_purge_host()
 
     def _freeze_backup_dst(self):
         """Pin the archived copy's location into ``custom_backup_dst``.
@@ -7518,6 +7580,47 @@ class CloudInstance(models.Model):
         # transaction: a rollback keeps both the record and its series.
         self.env["cloud.settings"].sudo()._purge_instance_metrics(instance_ids)
         return result
+
+    def _remove_with_gone_server(self):
+        """Remove this instance from the panel with its server, which is gone.
+
+        For the deletion of a host whose server no longer exists
+        (``cloud.host._remove_instances_of_gone_server``): nothing on it is
+        left to tear down, so no job runs. The instance goes through
+        :meth:`_finalize_removal`, as a delete that succeeded, held to who
+        may delete it. One whose delete would empty copies only its server
+        could reach (the duplicity chain of its ``backup`` container, an
+        addon's prefixes) is archived with them instead, so they keep an
+        owner that names them, and without a host: nothing connects to the
+        gone server for it again, and its delete asks for a server to run
+        the purge on (:meth:`delete_archived`), as the audit trail says.
+
+        :return: whether it was archived instead of deleted
+        :rtype: bool
+        """
+        self.ensure_one()
+        self._check_can_delete_instance(self)
+        copies = [
+            *([self.instance_backup_dst] if (
+                self._renders_backup_service() and self.instance_backup_dst
+            ) else []),
+            *self._teardown_purge_prefixes(False),
+        ]
+        if copies:
+            self.env["cloud.audit.log"].sudo().create({
+                "action": "Instance archived: its server is gone",
+                **self._audit_target_vals(),
+                "details": (
+                    f"The server of '{self.name}' no longer exists: the "
+                    "instance is archived with its backups, which only a "
+                    "server can delete. Deleting it from the project's "
+                    "Archived tab deletes them, on a server picked there."
+                ),
+            })
+        self._finalize_removal(bool(copies))
+        if copies:
+            self.sudo().write({"host_id": False})
+        return bool(copies)
 
     def _finalize_removal(self, keep_in_panel, unlink=True):
         """Apply the outcome of a successful ``delete_instance`` job.

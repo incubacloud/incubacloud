@@ -1054,6 +1054,9 @@ class CrudMixin:
             'traefik_deployed': host.traefik_deployed,
             # Whether deleting it runs the teardown on the server.
             'teardown_reaches_server': host._teardown_reaches_server(),
+            # Whether its server no longer exists: deleting it removes its
+            # instances from the panel with it.
+            'server_gone': host._server_gone(),
             'hardened': host.hardened,
             'hardened_at': (
                 host.hardened_at.isoformat() if host.hardened_at else ''
@@ -1205,15 +1208,28 @@ class CrudMixin:
         host = request.env['cloud.host'].browse(host_id)
         if not host.exists():
             return {'ok': False, 'error': _('Host not found')}
-        if host.instance_ids:
+        # A server that no longer exists has nothing left on it to tear
+        # down, and deleted it can never be restored: its instances go
+        # from the panel with it, and no teardown is queued.
+        gone = host._server_gone()
+        if host.instance_ids and not gone:
             return {'ok': False, 'error': _('Host still has instances. Delete all instances first.')}
         Settings = request.env['cloud.settings'].sudo()
         if host == Settings._live_central_host():
             # Before the teardown, which removes the host's proxy first.
             return {'ok': False, 'error': Settings._central_host_refusal(host)}
-        if not host.traefik_deployed and not host._teardown_reaches_server():
-            # The panel never reached the server, or cannot log in to it
-            # any more: there is nothing it could take off it. A server it
+        if gone:
+            host._remove_instances_of_gone_server()
+        # A preparation still running or waiting is stopped first: the
+        # teardown waited behind the whole setup of a server about to go.
+        # It starts once the stopped one has ended (``_cancel_preparation``).
+        host._cancel_preparation()
+        if gone or (
+            not host.traefik_deployed and not host._teardown_reaches_server()
+        ):
+            # The panel never reached the server, cannot log in to it any
+            # more, or the server is gone: there is nothing it could take
+            # off it. A server it
             # reached is torn down below even with no proxy deployed: its
             # key, and the operator account and sudo grant of a hardening,
             # may be there (a Full Setup that failed after the hardening).
@@ -1920,6 +1936,9 @@ class CrudMixin:
                 'copy_state': i.archive_copy_state or '',
                 'copy_bytes': i.archive_copy_bytes or 0.0,
                 'copy_checked_at': i.archive_copy_checked_at,
+                # Its delete, a manager's, asks for a server to delete the
+                # copy on: its own is gone, or it has none left.
+                'needs_host': is_manager and i._archived_purge_needs_host(),
             } for i in archived],
         }
 
@@ -1951,7 +1970,8 @@ class CrudMixin:
 
     @http.route(['/cloud/delete_archived_instance'], type='jsonrpc',
                 auth='user')
-    def cloud_delete_archived_instance(self, instance_id, confirm_name=None):
+    def cloud_delete_archived_instance(self, instance_id, confirm_name=None,
+                                       host_id=None):
         """Delete an archived instance and the copy it still owns.
 
         Manager-gated, and it asks for the name in writing. There is no
@@ -1959,7 +1979,9 @@ class CrudMixin:
         and unlike a live instance there is not even a running system to
         notice the mistake afterwards. The typing is checked here and
         not only in the browser, so a direct RPC call faces the same
-        friction the dialog does.
+        friction the dialog does. ``host_id`` is the server the dialog
+        asks for when the instance has none that can delete its copy
+        (``cloud.instance.delete_archived``).
         """
         self._sec()._check_cloud_group('group_cloud_manager')
         inst = request.env['cloud.instance'].with_context(
@@ -1972,7 +1994,7 @@ class CrudMixin:
                 'Type the instance name exactly to confirm.'
             )}
         try:
-            job_ids = inst.delete_archived()
+            job_ids = inst.delete_archived(host_id=host_id)
         except UserError as exc:
             return {'ok': False, 'error': str(exc)}
         return {'ok': True, 'job_ids': job_ids}

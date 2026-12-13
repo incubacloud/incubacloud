@@ -3524,6 +3524,95 @@ class CloudHost(models.Model):
             [("id", "=", self.id)] + self._ssh_ready_domain(), limit=1,
         ))
 
+    def _server_gone(self):
+        """Whether the server behind this host no longer exists.
+
+        Not a server that does not answer, which may come back: one a
+        layer knows is gone, as a managed server its provider released.
+        An instance of it is not deleted on its own, which would try to
+        reach it (:meth:`_gone_server_refusal`): the server is restored,
+        or deleted, and its instances go from the panel with it
+        (:meth:`_remove_instances_of_gone_server`). Core knows of no such
+        server.
+
+        :return: whether the server is gone
+        :rtype: bool
+        """
+        self.ensure_one()
+        return False
+
+    def _gone_server_refusal(self):
+        """Say why an instance of this host cannot be deleted on its own, or "".
+
+        Its server is gone (:meth:`_server_gone`): the delete would try to
+        reach it and time out. Asked by ``DeleteInstanceExecutor`` before
+        a delete is queued.
+
+        :return: the refusal, translated, or ``""``
+        :rtype: str
+        """
+        self.ensure_one()
+        if not self.sudo()._server_gone():
+            return ""
+        return _(
+            "The server %(name)s no longer exists. Restore the server or "
+            "delete it.",
+            name=self.sudo().name,
+        )
+
+    def _remove_instances_of_gone_server(self):
+        """Remove this host's instances from the panel, its server being gone.
+
+        For ``/cloud/delete_host``: a server that no longer exists and is
+        deleted can never be restored, so nothing of its instances is left
+        on it to remove, and nothing would remove them later. Each goes as
+        ``cloud.instance._remove_with_gone_server`` says.
+
+        :return: the instances archived instead of deleted
+        :rtype: cloud.instance
+        """
+        self.ensure_one()
+        archived = self.env["cloud.instance"].browse()
+        for inst in self.instance_ids:
+            if inst._remove_with_gone_server():
+                archived |= inst
+        return archived
+
+    def _cancel_preparation(self):
+        """Cancel this host's preparation, waiting or running, for its deletion.
+
+        Its Hardening and Full Setup (``host_hardening``, ``full_setup``):
+        the deletion waited behind the whole setup of a server about to be
+        deleted (QA, 12-dec-2026). Each is cancelled as its Cancel button
+        does (``cloud.job.cancel_job``), with the caller's rights, the rest
+        of its chain with it; one an earlier cancellation already ended is
+        skipped. One running stops at the executor's next check, its
+        playbook's processes killed (``AnsibleExecutor._async_entry``), and
+        the host's queue counts it running until it has stopped
+        (``cloud.job._scope_busy``): the teardown queued next starts then,
+        never beside it.
+
+        :return: the jobs cancelled
+        :rtype: cloud.job
+        :raise AccessError: when one may not be stopped by the caller
+        """
+        self.ensure_one()
+        Job = self.env["cloud.job"]
+        jobs = Job.sudo().search([
+            ("host_id", "=", self.id),
+            ("job_type_id.code", "in", ("host_hardening", "full_setup")),
+            ("state", "in", Job._active_states),
+        ], order="id")
+        cancelled = ended = Job.sudo().browse()
+        for job in jobs:
+            job.invalidate_recordset(["state"])
+            if job in ended or job.state not in Job._active_states:
+                continue
+            ended |= job._ended_with()
+            job.with_env(self.env).cancel_job()
+            cancelled |= job
+        return cancelled
+
     # Private: ``ir.cron`` runs it as the platform; nothing calls it
     # through ``call_kw``.
     @api.private

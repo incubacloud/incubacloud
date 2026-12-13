@@ -340,6 +340,48 @@ server had it.
   (`restore.sh ensure-connect` exits 77, read from the server's
   catalogue), whose `-i` would have had Odoo initialize it, and it says
   to restore it again.
+- **A server that no longer exists is deleted with its instances.** The
+  delete of one of its instances connected to the server to tear it down,
+  and on a server that is gone (a layer's managed server its provider
+  released) it timed out and failed, every time. `cloud.host._server_gone`
+  (False in core) now says the server is gone. The delete of one of its
+  instances is refused before it is queued, saying to restore the server
+  or delete it (`DeleteInstanceExecutor._enqueue_refusal`); a move's
+  cleanup is not refused. Deleting the server (`/cloud/delete_host`)
+  queues no teardown: it removes its instances from the panel with it, as
+  a delete that succeeded would (`cloud.instance._remove_with_gone_server`),
+  since a deleted server can never be restored, and archives the host. An
+  instance whose delete would empty copies only its server could reach is
+  archived with them instead, without a host, so nothing connects to the
+  gone server for it again; its audit row says they are deleted with it
+  from the project's Archived tab, on a server picked there. The host's
+  page says so before it deletes, from `server_gone` in `/cloud/get_host`,
+  and so does the MCP's `delete_host` approval.
+- **An archived instance whose server is gone can be deleted.** Its delete
+  queued the purge of its copy on its host: on a gone server it timed out,
+  and with no host left it was refused with "Assign a host to the
+  instance", which nothing in the panel could do. The purge's container
+  needs nothing of the instance's, so `cloud.instance.delete_archived`
+  and `/cloud/delete_archived_instance` take a `host_id`, as `revive`
+  does: any host still in the panel whose server is there
+  (`_archived_purge_host`), the instance's own when it can. One whose
+  host cannot (`needs_host` in `/cloud/get_archived_instances`) has the
+  Delete dialog ask for a server, and the MCP's `delete_archived_instance`
+  takes one too. The purge runs on the host it was queued on
+  (`PurgeArchivedBackupsExecutor._pinned_to_host`).
+- **Deleting a server stops its preparation.** The teardown waited in the
+  host's queue for the whole Hardening and Full Setup of a server about to
+  be deleted. `/cloud/delete_host` now cancels them first, with the
+  caller's rights, as their Cancel button does
+  (`cloud.host._cancel_preparation`), and the teardown starts once the
+  stopped one has ended.
+- **A stopped playbook ends before its job does.** A job cancelled while
+  its playbook ran ended at once, and the playbook went on for a few
+  seconds more: the host's queue could start the next job beside it, and
+  the playbook's private directory, with its key, was removed under it.
+  The run now waits until ansible-runner has killed the playbook's process
+  group, and its log says that a command already started on the server may
+  still finish there.
 
 ### Security
 

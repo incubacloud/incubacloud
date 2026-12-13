@@ -883,13 +883,7 @@ export class ProjectDetail extends Component {
             submitting: false,
         };
         try {
-            const res = await rpc("/cloud/get_hosts", {});
-            // Same filter the create-instance form applies: reviving
-            // deploys a real instance, so a host that cannot receive one
-            // must not be offered here either.
-            const hosts = (res?.hosts || []).filter(
-                h => h.status === "compatible" && h.traefik_deployed
-            );
+            const hosts = await this._fetchPickableHosts();
             if (!this.state.reviveModal) return;   // closed while loading
             this.state.reviveModal.hosts = hosts;
             // Pre-select the host it was archived from when it is still
@@ -901,6 +895,23 @@ export class ProjectDetail extends Component {
         } finally {
             if (this.state.reviveModal) this.state.reviveModal.loading = false;
         }
+    }
+
+    /**
+     * Fetch the hosts the archived instances' dialogs offer.
+     *
+     * Same filter the create-instance form applies: reviving deploys a
+     * real instance, and deleting one runs its purge's container there,
+     * so a host that cannot receive one must not be offered either.
+     *
+     * @returns {Promise<Object[]>} the hosts of ``/cloud/get_hosts`` that
+     *     are compatible with Traefik deployed
+     */
+    async _fetchPickableHosts() {
+        const res = await rpc("/cloud/get_hosts", {});
+        return (res?.hosts || []).filter(
+            h => h.status === "compatible" && h.traefik_deployed
+        );
     }
 
     /** Close the revive dialog without doing anything. */
@@ -961,13 +972,42 @@ export class ProjectDetail extends Component {
         }
     }
 
-    /** Open the delete dialog for one archived instance. */
-    openDeleteArchived(inst) {
+    /**
+     * Open the delete dialog for one archived instance.
+     *
+     * One with no server left that can delete its copy (its own is gone)
+     * asks for one: the hosts are fetched here, as Revive does.
+     */
+    async openDeleteArchived(inst) {
         this.state.deleteArchivedModal = {
             instance: inst,
             typed: "",
             submitting: false,
+            hostId: null,
+            hosts: [],
+            loading: !!inst.needs_host,
         };
+        if (!inst.needs_host) return;
+        try {
+            const hosts = await this._fetchPickableHosts();
+            if (!this.state.deleteArchivedModal) return;   // closed while loading
+            this.state.deleteArchivedModal.hosts = hosts;
+        } catch {
+            this.env.toast?.error(_t("Failed to load hosts."));
+        } finally {
+            if (this.state.deleteArchivedModal) this.state.deleteArchivedModal.loading = false;
+        }
+    }
+
+    /** Options for the server picker inside the delete dialog. */
+    get deleteArchivedHostOptions() {
+        const hosts = this.state.deleteArchivedModal?.hosts || [];
+        return hosts.map(h => ({ value: h.id, label: h.name }));
+    }
+
+    /** Record the server chosen in the delete dialog. */
+    setDeleteArchivedHost(value) {
+        if (this.state.deleteArchivedModal) this.state.deleteArchivedModal.hostId = value;
     }
 
     /** Close the delete dialog without deleting anything. */
@@ -987,11 +1027,13 @@ export class ProjectDetail extends Component {
      * Same reasoning as deleting a live instance: the expensive mistake
      * is not "I did not mean to delete", it is "I deleted the wrong
      * one", and only typing the name catches that. A barrier that
-     * forgives is a barrier you clear on autopilot.
+     * forgives is a barrier you clear on autopilot. When the dialog asks
+     * for a server, one must be picked too.
      */
     get deleteArchivedConfirmed() {
         const modal = this.state.deleteArchivedModal;
-        return !!modal && modal.typed === modal.instance.name;
+        return !!modal && modal.typed === modal.instance.name
+            && (!modal.instance.needs_host || !!modal.hostId);
     }
 
     /**
@@ -1009,6 +1051,7 @@ export class ProjectDetail extends Component {
             const res = await rpc("/cloud/delete_archived_instance", {
                 instance_id: modal.instance.id,
                 confirm_name: modal.typed,
+                ...(modal.instance.needs_host ? { host_id: modal.hostId } : {}),
             });
             if (!res?.ok) {
                 this.env.toast?.error(

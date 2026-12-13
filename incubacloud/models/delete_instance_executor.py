@@ -150,6 +150,26 @@ class DeleteInstanceExecutor(HostBuildLockMixin, AbstractSSHExecutor):
     # for them the record must stay untouched.
     _owns_instance_lifecycle = True
 
+    @classmethod
+    def _enqueue_refusal(cls, env, host_id, instance_id):
+        """Refuse the delete of an instance whose server is gone, or None.
+
+        Asked by ``cloud.job.enqueue``. The delete would try to reach a
+        server that no longer exists, time out and fail (QA, 12-dec-2026):
+        the server is restored, or deleted with its instances
+        (``cloud.host._gone_server_refusal``). Not for a move's cleanup,
+        which leaves the instance where it lives.
+
+        :param env: the caller's environment
+        :param int host_id: the job's host, the instance's
+        :param instance_id: the instance to delete
+        :rtype: str | None
+        """
+        if not cls._owns_instance_lifecycle:
+            return None
+        host = env["cloud.host"].browse(host_id)
+        return (host._gone_server_refusal() or None) if host.exists() else None
+
     # ── Helpers ────────────────────────────────────────────────────────────
 
     def _inst(self):

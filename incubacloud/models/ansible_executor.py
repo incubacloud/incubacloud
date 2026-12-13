@@ -346,6 +346,29 @@ class AnsibleExecutor(AbstractExecutor):
             self._cancel_requested = True
             raise
 
+    async def _wait_for_stopped_playbook(self, playbook):
+        """Wait until the playbook of a stopped run has ended on the panel.
+
+        The run was stopped (a person cancelled the job): ansible-runner
+        reads ``_cancel_requested`` between two reads of the playbook's
+        output, every few seconds, and kills the playbook's process group.
+        Until then the run is not let go: the job's queue.job runs on, so
+        the host's queue counts the job running (``cloud.job._scope_busy``)
+        and starts nothing beside the playbook, a teardown of the server
+        included; and the private directory, with the key, is removed only
+        then. The playbook's own time limit bounds the wait. What it had
+        started on the server goes on there without it, and the log says
+        so.
+
+        :param playbook: the future of ``_run_playbook``
+        """
+        self._cancel_requested = True
+        await asyncio.gather(playbook, return_exceptions=True)
+        self._sys(
+            "The playbook was stopped on the panel. A command it had "
+            "already started on the server may still finish there."
+        )
+
     # ===============================
     # ASYNC ENTRYPOINT
     # ===============================
@@ -399,9 +422,16 @@ class AnsibleExecutor(AbstractExecutor):
             # The playbook is the run's one step: cancelled from here on,
             # the job closes through ``on_failure``.
             self._step_results = {}
-            rc, status = await asyncio.get_running_loop().run_in_executor(
+            playbook = asyncio.get_running_loop().run_in_executor(
                 None, self._run_playbook, root, semaphore_error,
             )
+            try:
+                # Shielded: a stop must not let go of the run while the
+                # playbook still runs (``_wait_for_stopped_playbook``).
+                rc, status = await asyncio.shield(playbook)
+            except asyncio.CancelledError:
+                await self._wait_for_stopped_playbook(playbook)
+                raise
         except Exception as e:
             _logger.exception("[ansible] playbook failed: %s", e)
             self._sys(f"✗ {type(e).__name__}: {e}")
