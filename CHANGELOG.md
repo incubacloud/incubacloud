@@ -169,6 +169,31 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - `requirements.txt` says that the lost-connection check depends on
   asyncssh 2.24.0's «SSH connection closed», and a test raises it from
   asyncssh's own code.
+- **Freezing after a rebuild that left the database ahead** is refused.
+  A rebuild that began «Update changed modules» and ended before its
+  restart left the database updated to the new image while the commits
+  kept were the previous image's; freezing pinned those, and the next
+  rebuild took the code back under the updated database.
+  `cloud.instance._freeze_refusal` now refuses while a job of the instance
+  that may change what runs, newer than the reading kept
+  (`running_heads.job_id`), still has its point-of-no-return mark
+  (`cloud.job.no.return`, which a failed job keeps), and says to rebuild
+  again. A later rebuild, or the same job run again through its restart,
+  lifts it.
+- **A fork of Odoo is its own line.** A line of alias `odoo` (say
+  `https://github.com/acme/odoo`) replaces Odoo's in `repos.yaml`;
+  `_running_heads_record` matched the alias `odoo` to Odoo's own repository
+  all the same, so the Odoo row showed the fork's commit with a link to
+  `odoo/odoo` that does not exist, and the fork's line showed as changed.
+  The alias's line now goes first, Odoo's own only without one, and Odoo's
+  row knows nothing while a fork replaces it.
+- **The freeze's check and its write hold the instance's queue lock.**
+  The freeze routes call `_freeze_refusal(lock=True)`, which takes the
+  advisory lock `cloud.job` takes to enqueue on the instance
+  (`_lock_scopes`) before checking, and reads the unfinished jobs also as
+  a fresh READ COMMITTED cursor sees them (`_fresh_rows`): a rebuild queued
+  while the freeze waited is seen, and one queued after waits for the
+  freeze's commit. Showing the refusal on the instance takes no lock.
 
 ### Security
 

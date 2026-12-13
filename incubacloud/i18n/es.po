@@ -32269,6 +32269,12 @@ msgid "A deploy or rebuild of %(name)s is queued or running: freeze once it ends
 msgstr "Hay un despliegue o una reconstrucción de %(name)s en cola o en curso: congele cuando termine, para que el commit congelado sea el que deje en ejecución."
 
 #. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_instance.py:0
+msgid "The last rebuild of %(name)s updated its database and ended before restarting it: the commits it shows running are older than its database. Rebuild it again, then freeze."
+msgstr "La última reconstrucción de %(name)s actualizó su base de datos y terminó antes de reiniciar la instancia: los commits que se muestran en ejecución son anteriores a esa base de datos. Reconstrúyala de nuevo y después congele."
+
+#. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/repo_editor/repo_editor.js:0
 msgid "Running %(commit)s"
