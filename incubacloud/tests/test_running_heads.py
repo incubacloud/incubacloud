@@ -184,11 +184,25 @@ class _RunningCase(TransactionCase):
             ("own", OWN_SHA, OWN_SHA),
         )}}
 
-    def _record(self):
-        """Keep the reading on the instance, as a hook does."""
+    def _record(self, job=None):
+        """Keep the reading on the instance, as a hook does.
+
+        :param job: the ``cloud.job`` that read it, or None
+        """
         self.inst.running_heads = self.inst._running_heads_record(
-            parse_running_heads(self._read()[LABEL_RUNNING_HEADS]["stdout"]),
+            parse_running_heads(self._read()[LABEL_RUNNING_HEADS]["stdout"]), job,
         )
+
+    def _job(self, code, state):
+        """A *code* job of the instance in *state*.
+
+        :rtype: cloud.job
+        """
+        job_type = self.env["cloud.job.type"].search([("code", "=", code)], limit=1)
+        return self.env["cloud.job"].create({
+            "name": code, "host_id": self.host.id, "instance_id": self.inst.id,
+            "job_type_id": job_type.id, "state": state,
+        })
 
 
 class TestWhatEachLineRuns(_RunningCase):
@@ -258,6 +272,28 @@ class TestWhatEachLineRuns(_RunningCase):
             f"https://github.com/OCA/web/commit/{WEB_SHA}",
         )
         self.assertTrue(payload["read_at"])
+
+    def test_a_fork_of_odoo_runs_on_its_own_line(self):
+        """A line of alias ``odoo`` replaces Odoo's own in repos.yaml: what
+        runs is the fork's, on the fork's row, and Odoo's row knows none."""
+        fork = self.env["cloud.instance.repo"].create({
+            "instance_id": self.inst.id, "url": "https://github.com/acme/odoo",
+            "branch": "19.0",
+        })
+        self._record()
+        self.assertEqual(
+            self.inst.running_heads["heads"]["odoo"]["url"], "https://github.com/acme/odoo",
+        )
+        self.assertEqual(self.inst._running_commit_of(fork), {
+            "sha": ODOO_SHA, "state": "running", "alias": "odoo",
+        })
+        self.assertEqual(self.inst._running_odoo_commit(), {"sha": "", "state": "unknown"})
+        payload = self.inst._running_commits_payload()
+        self.assertEqual(payload["odoo"]["url"], "")
+        self.assertEqual(
+            payload["repos"][fork.id]["url"],
+            f"https://github.com/acme/odoo/commit/{ODOO_SHA}",
+        )
 
     def test_the_record_moves_no_fingerprint_nor_snapshot(self):
         fingerprint = self.inst.rebuild_fingerprint
@@ -523,3 +559,80 @@ class TestFreezeTakesWhatRuns(_RunningCase):
         self.inst.odoo_commit_sha = ODOO_SHA
         answer, _head = self._route("cloud_freeze_odoo", self.inst.id, freeze=False)
         self.assertTrue(answer["ok"])
+
+    def _left_ahead(self):
+        """A rebuild after the reading that updated the database and failed
+        before its restart: its point-of-no-return mark is kept.
+
+        :rtype: cloud.job
+        """
+        self._record(self._job("rebuild_instance", "done"))
+        failed = self._job("rebuild_instance", "failed")
+        self.env["cloud.job.no.return"].create({
+            "job_id": failed.id, "step": "Update changed modules",
+        })
+        return failed
+
+    def test_refused_after_a_rebuild_that_left_the_database_ahead(self):
+        """The commits kept are older than the database: rebuild first."""
+        self._left_ahead()
+        for method, args, kwargs in (
+            ("cloud_freeze_repo", (self.web.id, "cloud.instance.repo"), {}),
+            ("cloud_freeze_odoo", (self.inst.id,), {}),
+            ("cloud_freeze_all_repos", ([self.web.id], "cloud.instance.repo"), {
+                "instance_id": self.inst.id, "odoo": True,
+            }),
+        ):
+            with self.subTest(method=method):
+                answer, _head = self._route(method, *args, **kwargs)
+                self.assertFalse(answer["ok"])
+                self.assertIn("Rebuild it again", answer["error"])
+        self.assertFalse(self.web.commit_sha)
+        self.assertFalse(self.inst.odoo_commit_sha)
+        self.assertIn(
+            "Rebuild it again", self.inst._running_commits_payload()["freeze_refusal"],
+        )
+
+    def test_a_rebuild_that_restarted_after_lifts_that_refusal(self):
+        failed = self._left_ahead()
+        self._record(self._job("rebuild_instance", "done"))
+        self.assertEqual(self.inst._freeze_refusal(), "")
+        # The same job run again, through its restart.
+        self._record(failed)
+        self.assertEqual(self.inst._freeze_refusal(), "")
+
+    def test_a_rebuild_that_failed_before_its_update_does_not_refuse(self):
+        self._record(self._job("rebuild_instance", "done"))
+        self._job("rebuild_instance", "failed")
+        self.assertEqual(self.inst._freeze_refusal(), "")
+
+    def test_the_check_and_the_write_hold_the_queues_lock(self):
+        """Taken before the check, as an enqueue takes it before its own:
+        a rebuild queued meanwhile waits for the freeze, or is seen."""
+        self._record()
+        Job = type(self.env["cloud.job"])
+        with patch.object(Job, "_lock_scopes", autospec=True) as lock:
+            answer, _head = self._route(
+                "cloud_freeze_repo", self.web.id, "cloud.instance.repo",
+            )
+        self.assertTrue(answer["ok"])
+        lock.assert_called_once()
+        self.assertEqual(lock.call_args.args[1], {(self.inst.id, None)})
+        with patch.object(Job, "_lock_scopes", autospec=True) as lock:
+            self.inst._running_commits_payload()
+        lock.assert_not_called()
+
+    def test_a_rebuild_committed_after_the_snapshot_refuses(self):
+        """Seen only by a fresh read: queued by another transaction while
+        this one waited for the lock."""
+        self._record()
+        with patch.object(
+            type(self.env["cloud.job"]), "_fresh_rows", autospec=True,
+            return_value=[{"id": 0}],
+        ):
+            answer, _head = self._route(
+                "cloud_freeze_repo", self.web.id, "cloud.instance.repo",
+            )
+        self.assertFalse(answer["ok"])
+        self.assertIn("queued or running", answer["error"])
+        self.assertFalse(self.web.commit_sha)

@@ -2094,13 +2094,15 @@ class CloudInstance(models.Model):
         """Return what ``running_heads`` keeps of a reading of the image.
 
         ``sha`` and ``ref`` come from the image. ``url``, ``branch`` and
-        ``pinned`` come from the alias's line (Odoo's: its repository, the
-        instance's series and ``odoo_commit_sha``) as it is now, as
+        ``pinned`` come from the alias's line as it is now, as
         ``_applied_config_vals`` anchors the configuration, and only when
         it squares with the image: a line that follows its branch built
         that branch (``ref``); a pinned one, a commit starting with its
         pin. Otherwise the alias is kept without them, and its line shows
-        as changed until the next rebuild.
+        as changed until the next rebuild. ``odoo`` without a line of its
+        own takes Odoo's (its repository, the instance's series and
+        ``odoo_commit_sha``); a line of that alias, a fork of Odoo, replaces
+        Odoo's in repos.yaml (``_repos_yaml_content``), and here too.
 
         :param dict reading: what ``parse_running_heads`` returned
         :param job: the ``cloud.job`` that read it
@@ -2115,17 +2117,17 @@ class CloudInstance(models.Model):
             entry = {"sha": sha, "ref": ref}
             # A pinned merge is named by its commit (``_repo_heads_spec``).
             pinned = bool(re.fullmatch(r"[0-9a-f]{7,64}", ref)) and sha.startswith(ref)
-            if alias == "odoo":
-                url, branch = self._ODOO_REPO_URL, self.odoo_version or ""
-                pin = (self.odoo_commit_sha or "").strip().lower()
-            else:
-                line = lines.get(alias)
-                if not line:
-                    heads[alias] = entry
-                    continue
+            line = lines.get(alias)
+            if line:
                 url = _normalize_url(line.url)
                 branch = (line.branch or "main").strip()
                 pin = (line.commit_sha or "").strip().lower()
+            elif alias == "odoo":
+                url, branch = self._ODOO_REPO_URL, self.odoo_version or ""
+                pin = (self.odoo_commit_sha or "").strip().lower()
+            else:
+                heads[alias] = entry
+                continue
             squares = (
                 sha.startswith(pin) if pinned and pin
                 else pinned or ref == branch
@@ -2184,10 +2186,15 @@ class CloudInstance(models.Model):
     def _running_odoo_commit(self):
         """Return the commit of Odoo this instance runs, and how it is known.
 
+        Unknown when a line of alias ``odoo`` (a fork of Odoo) replaces
+        Odoo's in repos.yaml: what runs is that line's, on its own row.
+
         :return: see ``_running_head_state``
         :rtype: dict
         """
         self.ensure_one()
+        if "odoo" in self._repo_line_by_alias():
+            return {"sha": "", "state": "unknown"}
         return self._running_head_state(
             "odoo", self._ODOO_REPO_URL, self.odoo_version or "",
         )
@@ -2197,32 +2204,56 @@ class CloudInstance(models.Model):
         "queued", "pending", "enqueued", "wait_dependencies", "started",
     )
 
-    def _freeze_refusal(self):
+    def _freeze_refusal(self, lock=False):
         """Return why the instance's commits may not be frozen now, or ''.
 
         While a deploy, a rebuild or a move's cutover of it is queued or
         running (``RunningHeadsMixin._running_heads_job_codes``): freezing
         would pin the commit that runs before it, the job would leave
         another one running, and the next rebuild would take the code back
-        under a database already updated.
+        under a database already updated. And after such a job that began
+        updating the database (its ``cloud.job.no.return`` mark, which a
+        failed job keeps) and read nothing after: the commits kept are the
+        ones from before that update, and so older than the database.
 
+        :param bool lock: for a freeze about to be written: the instance's
+            queue lock is taken first (``cloud.job._lock_scopes``), held
+            until the transaction ends as an enqueue holds it, and a job
+            another transaction committed after this one's snapshot counts
+            too (``cloud.job._fresh_rows``). Without it, to show the refusal.
         :rtype: str
         """
         self.ensure_one()
         from ._running_heads import RunningHeadsMixin
-        busy = self.env["cloud.job"].sudo().search_count([
+        Job = self.env["cloud.job"].sudo()
+        codes = RunningHeadsMixin._running_heads_job_codes()
+        domain = [
             ("instance_id", "=", self.id),
-            ("job_type_id.code", "in", RunningHeadsMixin._running_heads_job_codes()),
+            ("job_type_id.code", "in", codes),
             ("state", "in", self._UNFINISHED_JOB_STATES),
-        ], limit=1)
-        if not busy:
-            return ""
-        return _(
-            "A deploy or rebuild of %(name)s is queued or running: freeze"
-            " once it ends, so the commit frozen is the one it leaves"
-            " running.",
-            name=self.name,
-        )
+        ]
+        if lock:
+            Job._lock_scopes({Job._scope_of_step(self.id, self.host_id.id)})
+        if Job.search_count(domain, limit=1) or (lock and Job._fresh_rows(domain)):
+            return _(
+                "A deploy or rebuild of %(name)s is queued or running: freeze"
+                " once it ends, so the commit frozen is the one it leaves"
+                " running.",
+                name=self.name,
+            )
+        record = self.running_heads if self.deployed else None
+        if record and self.env["cloud.job.no.return"].sudo().search_count([
+            ("job_id.instance_id", "=", self.id),
+            ("job_id.job_type_id.code", "in", codes),
+            ("job_id", ">", record.get("job_id") or 0),
+        ], limit=1):
+            return _(
+                "The last rebuild of %(name)s updated its database and ended"
+                " before restarting it: the commits it shows running are"
+                " older than its database. Rebuild it again, then freeze.",
+                name=self.name,
+            )
+        return ""
 
     def _running_commits_payload(self):
         """Return the running commits as the panel and the MCP show them.
