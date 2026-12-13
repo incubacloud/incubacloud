@@ -3648,9 +3648,14 @@ class AbstractExecutor(ABC):
             self._detached_running = None
             raise
         except Exception as exc:
-            if is_transient_connection_error(exc) and not isinstance(
-                exc, asyncio.TimeoutError,
-            ):
+            # The step's cap raises a bare ``asyncio.TimeoutError``. From
+            # Python 3.11 that is the builtin ``TimeoutError`` a socket
+            # raises too, which carries its errno (ETIMEDOUT): that one is
+            # the connection's.
+            capped = isinstance(exc, asyncio.TimeoutError) and (
+                getattr(exc, "errno", None) is None
+            )
+            if is_transient_connection_error(exc) and not capped:
                 # The server cannot be reached: nothing can be stopped, and
                 # the job parks to connect again (``_park_on_lost_contact``).
                 self._detached_running = None

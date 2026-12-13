@@ -386,6 +386,23 @@ server had it.
   stayed in the list until the page was reloaded, although the job had
   ended. The list is now read again when a job of the project ends, and
   only that list, not the page (production, 10-dec-2026).
+- A connection to a server that timed out while a step ran there apart
+  (`TimeoutError` with errno 110) was taken for the step's own cap, since
+  from Python 3.11 `asyncio.TimeoutError` is the builtin one: the step was
+  stopped and the job failed. Only a timeout without an errno is the cap
+  now; the other parks the job, which connects again, and the step goes
+  on.
+- A relay between two servers whose job's own connection to its server
+  closed while the archive was sent failed at the check of what arrived,
+  and the restore was run again from the start; one that closed with a
+  cut failed the restore before the resume. That connection is now
+  opened again first, at the end and before each resume, with the same
+  trusted key: a server that presents another one has it revoked, as at
+  the first connection, and the restore fails saying so, not that the
+  connection was lost.
+- `requirements.txt` says that the lost-connection check depends on
+  asyncssh 2.24.0's «SSH connection closed», and a test raises it from
+  asyncssh's own code.
 
 ### Security
 

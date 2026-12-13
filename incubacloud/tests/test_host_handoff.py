@@ -50,6 +50,7 @@ from odoo.addons.incubacloud.models.abstract_executor import (
     handoff_dir,
 )
 from odoo.addons.incubacloud.models import restore_instance_executor
+from odoo.addons.incubacloud.models.cloud_host import HostKeyChanged
 from odoo.addons.incubacloud.models.registry import executor_registry
 from odoo.addons.incubacloud.models.restore_instance_executor import (
     RELAY_RESUME_WAIT_S,
@@ -558,6 +559,8 @@ class _Relay:
         """
         link = create_autospec(SSHTransport, instance=True)
         take_the_tar(link)
+        # Its connection stays open.
+        link.renew.return_value = False
 
         def run(command, *_args, **_kwargs):
             """Answer *command* from the host's files."""
@@ -959,6 +962,132 @@ class TestTheRelayBetweenServers(_HandoffBase):
                 self.assertEqual(
                     relay.source_commands(), ["stat", "sha256sum"],
                 )
+
+    def test_a_connection_here_closed_by_the_end_of_the_relay_is_opened_again(self):
+        """The job's own connection to this server closed while the
+        archive was sent: it is opened again before what arrived is
+        checked and renamed, instead of failing the restore, which would
+        then send it all again."""
+        _, ex = self._restore_pair(self.host_b)
+        relay = _Relay(self, self._ARCHIVE)
+        write = relay.own.write_chunks.side_effect
+        answer = relay.own.run.side_effect
+        state = {"closed": False}
+
+        async def written_then_closed(path, chunks, offset=0):
+            """Write as the target does; the job's connection closes."""
+            written = await write(path, chunks, offset=offset)
+            state["closed"] = True
+            return written
+
+        def closed_or_answer(command, *args, **kwargs):
+            """Refuse every command while the connection is closed."""
+            if state["closed"]:
+                raise asyncssh.ChannelOpenError(
+                    asyncssh.OPEN_CONNECT_FAILED, "SSH connection closed",
+                )
+            return answer(command, *args, **kwargs)
+
+        async def renew():
+            """Open it again when it closed, as ``SSHTransport`` does."""
+            closed, state["closed"] = state["closed"], False
+            return closed
+
+        relay.own.write_chunks.side_effect = written_then_closed
+        relay.own.run.side_effect = closed_or_answer
+        relay.own.renew.side_effect = renew
+        self.assertIsNone(self._run(relay, ex))
+        relay.own.renew.assert_awaited_once_with()
+        self.assertEqual(
+            bytes(relay.disk[ex._job_path("restore.zip")]), self._ARCHIVE,
+        )
+        self.assertIn(
+            f"The connection to {self.host_b.name} closed while the backup"
+            " was sent: opened again.", self._log(ex),
+        )
+
+    def _closed_by_a_cut(self, relay, renew):
+        """Have the job's own connection close when the first write is cut.
+
+        Every command then fails as on a closed connection until *renew*
+        opens it again.
+
+        :param relay: the test's ``_Relay``, its first write to be cut
+        :param renew: what ``renew`` does, given the state
+            ``{"closed": bool}``; it returns whether it opened it again
+        :return: the state
+        """
+        write = relay.own.write_chunks.side_effect
+        answer = relay.own.run.side_effect
+        state = {"closed": False}
+
+        async def cut_then_closed(path, chunks, offset=0):
+            """Write as the target does; a cut closes the connection."""
+            try:
+                return await write(path, chunks, offset=offset)
+            except asyncssh.ConnectionLost:
+                state["closed"] = True
+                raise
+
+        def closed_or_answer(command, *args, **kwargs):
+            """Refuse every command while the connection is closed."""
+            if state["closed"]:
+                raise asyncssh.ChannelOpenError(
+                    asyncssh.OPEN_CONNECT_FAILED, "SSH connection closed",
+                )
+            return answer(command, *args, **kwargs)
+
+        async def renewing():
+            """Renew as the test says."""
+            return renew(state)
+
+        relay.own.write_chunks.side_effect = cut_then_closed
+        relay.own.run.side_effect = closed_or_answer
+        relay.own.renew.side_effect = renewing
+        return state
+
+    def test_a_connection_here_closed_before_a_resume_is_opened_again(self):
+        """The cut closed the job's own connection too: it is opened again
+        before the resume is asked for, and the relay goes on."""
+        _, ex = self._restore_pair(self.host_b)
+        relay = _Relay(self, self._ARCHIVE)
+        relay.faults = [("cut", 2 * _PIECE + 2)]
+
+        def reopened(state):
+            """Open it again when it closed."""
+            closed, state["closed"] = state["closed"], False
+            return closed
+
+        self._closed_by_a_cut(relay, reopened)
+        with patch.object(restore_instance_executor, "RELAY_CHUNK", _PIECE):
+            self.assertIsNone(self._run(relay, ex))
+        self.assertEqual(relay.own.write_chunks.await_count, 2)
+        self.assertEqual(relay.own.renew.await_count, 2)
+        self.assertEqual(
+            bytes(relay.disk[ex._job_path("restore.zip")]), self._ARCHIVE,
+        )
+        self.assertIn(
+            f"The connection to {self.host_b.name} had closed: opened again.",
+            self._log(ex),
+        )
+        self.assertNotIn("was lost", self._log(ex))
+
+    def test_a_key_refused_as_it_is_opened_again_is_not_a_lost_connection(self):
+        """The server presents another host key: the refusal goes up as
+        it is, not as a connection lost, and nothing is sent again."""
+        _, ex = self._restore_pair(self.host_b)
+        relay = _Relay(self, self._ARCHIVE)
+        relay.faults = [("cut", 3)]
+        refused = HostKeyChanged("ho-host-b presented another host key")
+
+        def refusing(state):
+            """The new connection's key exchange refuses the server."""
+            raise refused
+
+        self._closed_by_a_cut(relay, refusing)
+        self.assertIs(self._run(relay, ex), refused)
+        relay.own.write_chunks.assert_awaited_once()
+        self.assertNotIn(("run", False, "true"), relay.events)
 
     def test_a_lost_sftp_session_or_channel_is_a_cut(self):
         """The SFTP session that lost its connection, and the one asked
