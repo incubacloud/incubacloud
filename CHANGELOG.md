@@ -447,6 +447,18 @@ server had it.
   the MCP masks the pending and the replaced keys as structured secrets.
 - `generate_key` on a server with a key says to rotate it.
 
+### Fixed
+
+- **The first steps no longer slow down each new server, project or
+  domain on a panel with many jobs.** The oldest job a mark reads was
+  searched through its type's code (`job_type_id.code`), a join Postgres
+  could not estimate: with a mark or a domain not yet achieved it walked
+  every job in `id` order, 0.26 s a search on a copy of production's
+  685,000 jobs, once per mark and per domain. It is searched now by the
+  types' ids (archived types included, as before), which reads the few
+  jobs of those types through `job_type_id`'s index: 0.2 ms on that copy.
+  The marks written are the same.
+
 ### Security
 
 - Deleting a server let an account of it reach root's files:
