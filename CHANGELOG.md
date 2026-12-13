@@ -382,6 +382,10 @@ server had it.
   The run now waits until ansible-runner has killed the playbook's process
   group, and its log says that a command already started on the server may
   still finish there.
+- Project settings, Archived: after deleting an archived instance the row
+  stayed in the list until the page was reloaded, although the job had
+  ended. The list is now read again when a job of the project ends, and
+  only that list, not the page (production, 10-dec-2026).
 
 ### Security
 

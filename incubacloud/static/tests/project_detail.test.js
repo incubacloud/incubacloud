@@ -44,6 +44,24 @@ describe("ProjectDetail — class structure", () => {
         expect(page.state.tab).toBe("archived");
     });
 
+    test("a job that ends for this project re-reads the archived list", () => {
+        const page = Object.create(ProjectDetail.prototype);
+        let calls = 0;
+        page._triggerArchivedRefresh = () => { calls++; };
+        page.props = { project_id: 7 };
+        page.state = { archived: [{ id: 1 }] };
+        page._handleJobEvent({ state: "done", project_id: 7 });
+        page._handleJobEvent({ state: "failed", project_id: null });
+        expect(calls).toBe(2);
+        page._handleJobEvent({ state: "done", project_id: 8 });
+        page._handleJobEvent({ kind: "progress", project_id: 7 });
+        page._handleJobEvent({ state: "running", project_id: 7 });
+        expect(calls).toBe(2);
+        page.state.archived = [];
+        page._handleJobEvent({ state: "done", project_id: 7 });
+        expect(calls).toBe(2);
+    });
+
     test("components includes TagSelector and RepoEditor", () => {
         expect("TagSelector" in ProjectDetail.components).toBe(true);
         expect("RepoEditor" in ProjectDetail.components).toBe(true);
