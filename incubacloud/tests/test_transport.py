@@ -426,9 +426,20 @@ class TestSSHTransportRenew(BaseCase):
         opener.assert_not_awaited()
         self.assertEqual(_run(transport.run("true")).stdout, "old")
 
+    def test_a_connection_cut_before_it_says_so_is_opened_again_when_forced(self):
+        """asyncssh refuses new channels («SSH connection closed») a
+        moment before ``is_closed`` says so: ``force`` opens it again
+        all the same."""
+        transport, fresh, opener = self._transport(closed=False)
+        self.assertTrue(_run(transport.renew(force=True)))
+        opener.assert_awaited_once_with()
+        self.assertEqual(_run(transport.run("true")).stdout, "new")
+        fresh.create_process.assert_awaited_once_with("true")
+
     def test_without_a_way_to_reopen_nothing_changes(self):
         transport, _fresh, _opener = self._transport(closed=True, reopen=False)
         self.assertFalse(_run(transport.renew()))
+        self.assertFalse(_run(transport.renew(force=True)))
         self.assertEqual(_run(transport.run("true")).stdout, "old")
 
     def test_the_base_transport_renews_nothing(self):
