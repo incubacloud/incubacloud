@@ -9,7 +9,7 @@ let nextId = 0;
  * Stored passwords are never fetched back from the server. When a value is
  * already saved, the field shows «Stored» with a lock and a «Replace»
  * button, as Settings' secrets do (ESTANDAR-FORMULARIOS §8); Replace opens
- * an empty input with «Keep stored» beside it, which drops what was typed
+ * an empty input with «Cancel» beside it, which drops what was typed
  * and shows «Stored» again. With nothing stored, the input is empty and
  * says «Not set».
  *
@@ -64,8 +64,8 @@ export class PasswordInput extends Component {
 
     /**
      * Hold whether a stored value is being replaced (open already when the
-     * form holds a new value), and move the focus when Replace or Keep
-     * stored takes away the button it was on.
+     * form holds a new value), and move the focus when Replace or Cancel
+     * takes away the button it was on.
      */
     setup() {
         this.state = useState({

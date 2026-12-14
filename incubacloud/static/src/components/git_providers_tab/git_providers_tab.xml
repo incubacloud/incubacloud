@@ -355,7 +355,7 @@
                                t-att-value="cred.token"
                                t-on-input="(ev) => cred.token = ev.target.value"/>
                         <button t-if="cred.has_token" type="button" class="rl-btn rl-btn-ghost rl-btn-sm"
-                                t-on-click="() => this.keepToken(cred, cred_index)">Keep stored</button>
+                                t-on-click="() => this.keepToken(cred, cred_index)">Cancel</button>
                     </div>
                 </div>
                 <div class="rl-frow" t-if="cred.kind === 'deploy'">

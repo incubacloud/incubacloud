@@ -101,8 +101,8 @@ export class GitProvidersTab extends Component {
             hookBusy: null,
         });
         this.safePoll = useSafePoll();
-        // The id of the control the focus goes to once Replace or Keep
-        // stored took away the button it was on, taken on the next render.
+        // The id of the control the focus goes to once Replace or Cancel
+        // took away the button it was on, taken on the next render.
         this.focusNext = null;
         useEffect(() => this.restoreFocus());
         onWillStart(() => this.load());
