@@ -226,6 +226,17 @@ own_rule() {
     [[ "$output" == *"$TMP/home/ubuntu/.ssh/authorized_keys is a link"* ]]
 }
 
+@test "after the count, a line names each account whose authorized_keys may still hold the key" {
+    keys root "$PANEL incubacloud"
+    ubuntu_link
+    ln -s "$TMP/home/root/.ssh/authorized_keys" "$TMP/home/incubacloud/.ssh/authorized_keys"
+    [ "$(command -p id -u)" != 0 ] || chown -h 1000:1000 "$TMP/home/incubacloud/.ssh/authorized_keys"
+    IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
+    [ "$status" -eq 3 ]
+    [[ "$output" == *"The panel's key may still be in 2 authorized_keys of this server"* ]]
+    [ "${lines[-1]}" = "Accounts to check by hand: incubacloud, ubuntu" ]
+}
+
 @test "a userdel that fails is said, puts the grant back and still exits 0" {
     keys incubacloud "$PANEL incubacloud"
     grant incubacloud
@@ -437,6 +448,8 @@ STUB
     [ "$status" -eq 3 ]
     [[ "$output" == *"The server's accounts could not be listed"* ]]
     [[ "$output" == *"The panel's key may still be in 1 authorized_keys of this server"* ]]
+    # No account to name: the panel's alert sends the reader to the log.
+    [[ "$output" != *"Accounts to check by hand"* ]]
     [ ! -s "$TMP/home/root/.ssh/authorized_keys" ]
 }
 

@@ -19,6 +19,8 @@ Prerequisites (enforced at the controller level):
 
 import asyncssh
 
+from odoo import _
+
 from .abstract_executor import CANCELLED_WHILE_RUNNING, JobRefused
 from .ansible_executor import AnsibleExecutor
 from .host_hardening_executor import DEFAULT_HARDENED_USER
@@ -159,14 +161,15 @@ class DeleteHostExecutor(AnsibleExecutor):
         ended without seeing the key gone from every ``authorized_keys``:
         the script said which ones may still hold it, or the step failed.
         The deletion goes on all the same, and the archived host keeps an
-        alert that says so.
+        alert that says so, naming the accounts the script named
+        (``ic_panel_key_left_accounts``).
 
         :param dict results: the playbook's result
         """
         host = self._host()
         name = host.name if host else "?"
-        left = self.playbook_facts().get("ic_panel_key_left")
-        left = str(left).strip().lower() in ("true", "1", "yes")
+        facts = self.playbook_facts()
+        left = str(facts.get("ic_panel_key_left")).strip().lower() in ("true", "1", "yes")
         if left:
             self._sys(
                 "⚠ The panel's key may still be on the server: the output "
@@ -178,12 +181,41 @@ class DeleteHostExecutor(AnsibleExecutor):
             host._forget_key_rotation()
             host.write({'active': False})
             if left:
-                self._alert_key_left(
-                    host,
-                    f"Host '{name}' was deleted, and the panel's key may still "
-                    "be on its server: the log of its deletion names the "
-                    "authorized_keys it may be in. Remove it from them by hand.",
-                )
+                self._alert_key_left(host, self._key_left_message(
+                    name, facts.get("ic_panel_key_left_accounts"),
+                ))
+
+    def _key_left_message(self, name, accounts):
+        """Return the alert's text for a deletion that may have left the key.
+
+        In the job's language (``self.env``, which ``_`` reads): the
+        operator reads it in the panel, not in the job's log.
+
+        :param str name: the deleted host's name
+        :param accounts: the accounts whose ``authorized_keys`` may still
+            hold the key, as the access script named them (``ubuntu,
+            deploy``); empty when it named none (the step failed, or the
+            accounts could not be listed)
+        :return: what may be left, where, and what to do
+        :rtype: str
+        """
+        accounts = str(accounts or "").strip()
+        if accounts:
+            return _(
+                "Host '%(host)s' was deleted, and the panel's key may still be "
+                "in the authorized_keys of %(accounts)s on its server: it could "
+                "not be seen gone from them. As root on that server, remove the "
+                "panel's key from them; the log of its deletion says why each "
+                "one was left.",
+                host=name, accounts=accounts,
+            )
+        return _(
+            "Host '%(host)s' was deleted, and the panel's key may still be on "
+            "its server: the log of its deletion names the authorized_keys it "
+            "may be in. As root on that server, remove the panel's key from "
+            "them.",
+            host=name,
+        )
 
     async def on_failure(self, results, errors):
         """Say what failed; archive a host that never had a proxy all the same.

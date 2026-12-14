@@ -483,6 +483,37 @@ class TestDeleteHostArchive(HostStateCase):
         self.assertIn("'H'", alert.message)
         self.assertIn("authorized_keys", alert.message)
 
+    def test_the_alert_names_the_accounts_left_and_what_to_do(self):
+        """The operator reads which accounts to check without the job's log."""
+        host = self._host()
+        ex = self._executor(DeleteHostExecutor, host=host, facts={
+            "ic_panel_key_left": True,
+            "ic_panel_key_left_accounts": "ubuntu, deploy",
+        })
+        _run(ex.on_success({}))
+        message = self._key_left_alerts(host).message
+        self.assertIn("the authorized_keys of ubuntu, deploy", message)
+        self.assertIn("As root on that server, remove the panel's key", message)
+
+    def test_the_alert_is_written_in_the_language_of_the_job(self):
+        """A Spanish user's deletion files its alert in Spanish."""
+        self.env["res.lang"]._activate_lang("es_ES")
+        for accounts, said in (
+            ("ubuntu", "en los authorized_keys de ubuntu en ese servidor"),
+            ("", "el registro de su borrado nombra los authorized_keys"),
+        ):
+            host = self._host()
+            ex = self._executor(DeleteHostExecutor, host=host, facts={
+                "ic_panel_key_left": True,
+                "ic_panel_key_left_accounts": accounts,
+            })
+            ex.env = self.env(context=self.env.context | {"lang": "es_ES"})
+            _run(ex.on_success({}))
+            message = self._key_left_alerts(host).message
+            self.assertIn("Se borró el servidor «H»", message)
+            self.assertIn(said, message)
+            self.assertIn("Como root en ese servidor, quite la clave del panel", message)
+
     def test_a_failed_teardown_of_a_host_without_a_proxy_raises_the_alert(self):
         host = self._host()
         ex = self._executor(DeleteHostExecutor, host=host)
@@ -612,10 +643,15 @@ class TestDeleteHostTakesThePanelsAccess(HostStateCase):
         run = step["block"][0]
         self.assertEqual(run["failed_when"], "ic_panel_access.rc not in [0, 3]")
         (stats,) = step["always"]
+        data = stats["ansible.builtin.set_stats"]["data"]
         self.assertEqual(
-            stats["ansible.builtin.set_stats"]["data"],
-            {"ic_panel_key_left": "{{ (ic_panel_access.rc | default(1)) != 0 }}"},
+            data["ic_panel_key_left"],
+            "{{ (ic_panel_access.rc | default(1)) != 0 }}",
         )
+        # The accounts the alert names, read from the script's own line.
+        marker = "Accounts to check by hand: "
+        self.assertIn(f"'^{marker}'", data["ic_panel_key_left_accounts"])
+        self.assertIn(f'echo "{marker}', _ACCESS_SCRIPT.read_text())
 
     def test_the_script_removes_what_hardening_puts_in(self):
         """The grant's file and the operator's name are hardening's."""

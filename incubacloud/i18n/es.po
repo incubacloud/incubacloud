@@ -10164,6 +10164,32 @@ msgstr ""
 
 #. module: incubacloud
 #. odoo-python
+#: code:addons/incubacloud/models/delete_host_executor.py:0
+msgid ""
+"Host '%(host)s' was deleted, and the panel's key may still be in the "
+"authorized_keys of %(accounts)s on its server: it could not be seen gone "
+"from them. As root on that server, remove the panel's key from them; the log"
+" of its deletion says why each one was left."
+msgstr ""
+"Se borró el servidor «%(host)s», y la clave del panel puede seguir en los "
+"authorized_keys de %(accounts)s en ese servidor: no se pudo comprobar que se"
+" quitara de ellos. Como root en ese servidor, quite la clave del panel de "
+"ellos; el registro de su borrado dice por qué se dejó cada uno."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/delete_host_executor.py:0
+msgid ""
+"Host '%(host)s' was deleted, and the panel's key may still be on its server:"
+" the log of its deletion names the authorized_keys it may be in. As root on "
+"that server, remove the panel's key from them."
+msgstr ""
+"Se borró el servidor «%(host)s», y la clave del panel puede seguir en ese "
+"servidor: el registro de su borrado nombra los authorized_keys en los que "
+"puede estar. Como root en ese servidor, quite la clave del panel de ellos."
+
+#. module: incubacloud
+#. odoo-python
 #: code:addons/incubacloud/models/cloud_host.py:0
 msgid ""
 "Host '%(name)s' has no trusted SSH key. Open the host page and click 'Trust "
