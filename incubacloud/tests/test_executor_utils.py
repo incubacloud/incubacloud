@@ -568,6 +568,28 @@ class TestLoopExceptionHandler(BaseCase):
             ["WARNING"],
         )
 
+    def test_an_sftp_session_without_connection_is_a_warning(self):
+        import asyncssh
+        self.assertEqual(
+            self._levels(asyncssh.SFTPNoConnection("Connection not open")),
+            ["WARNING"],
+        )
+
+    def test_a_context_without_exception_goes_to_the_default_handler(self):
+        """A context with no ``exception`` is written by asyncio's own
+        handler, at ERROR."""
+        import asyncio
+        from odoo.addons.incubacloud.models.abstract_executor import (
+            loop_exception_handler,
+        )
+        loop = asyncio.new_event_loop()
+        try:
+            with self.assertLogs("asyncio", level="WARNING") as logs:
+                loop_exception_handler(loop, {"message": "Something odd"})
+        finally:
+            loop.close()
+        self.assertEqual([r.levelname for r in logs.records], ["ERROR"])
+
     def test_a_socket_that_timed_out_is_a_warning(self):
         import errno
         self.assertEqual(

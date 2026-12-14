@@ -230,10 +230,14 @@ def loop_exception_handler(loop, context):
     if not (isinstance(exc, asyncio.CancelledError) or is_connection_cut(exc)):
         loop.default_exception_handler(context)
         return
+    reason = (
+        "cancelled" if isinstance(exc, asyncio.CancelledError)
+        else "the connection was cut"
+    )
     _ASYNCIO_LOGGER.warning(
-        "%s (the connection was cut): %s: %s; %s",
+        "%s (%s): %s: %s; %s",
         context.get("message") or "Unhandled exception in event loop",
-        type(exc).__name__, exc,
+        reason, type(exc).__name__, exc,
         context.get("task") or context.get("future"),
     )
 
