@@ -49,7 +49,8 @@
 #    could not be read, or whose presence could not be told (an error is
 #    not taken for no file), is said too, and so is an account list that
 #    could not be read; a last line counts the files that may still hold a
-#    key.
+#    key, and the next one, "Accounts to check by hand: ...", names the
+#    accounts they belong to, for the panel's alert.
 # 2. The operator account goes, its home kept, only when it is one the
 #    panel made: its authorized_keys, in its home as passwd has it, is
 #    seen to be missing or to hold no key, so nobody else logs in with it
@@ -66,7 +67,7 @@
 # Root's account, other accounts and their keys, sshd's configuration and
 # the homes are never touched. Every step says what it did. The script
 # exits 0, or 3 when an authorized_keys may still hold the panel's key
-# (the last line counts them): host_teardown.yml takes both as done, so
+# (counted, and their accounts named, above): host_teardown.yml takes both as done, so
 # what it leaves never stops the teardown, and the panel warns on 3.
 set -u
 
@@ -341,13 +342,21 @@ strip_file() {
     return 3
 }
 
+# may_hold ACCOUNT: count in $unchecked one more authorized_keys that may
+# still hold one of the keys, and add ACCOUNT, whose it is, to $holders,
+# which the line after the count names for the panel's alert.
+may_hold() {
+    unchecked=$((unchecked + 1))
+    holders=${holders:+$holders, }$1
+}
+
 # strip_key UID GID ACCOUNT HOME: remove the keys' lines from
 # HOME/.ssh/authorized_keys, keeping every other line, its owner and its
 # mode. As root, written by root only where root alone can change the way
 # to it from / (root_path), no link followed; elsewhere as ACCOUNT (UID,
 # GID), whose it is, when no other account can change the home, the .ssh
-# or a directory above the home (root_path), or left and said. Counts in
-# $unchecked a file that may still hold one of them.
+# or a directory above the home (root_path), or left and said. Counts a
+# file that may still hold one of them (may_hold).
 strip_key() {
     local home=$4 dir file status up target why
     dir=${home%/}/.ssh
@@ -362,7 +371,7 @@ strip_key() {
         1) return 0 ;;
         2)
             echo "Whether $file exists could not be checked: whether it holds the panel's key is not known; remove the panel's key from it by hand if it does."
-            unchecked=$((unchecked + 1))
+            may_hold "$3"
             return 0
             ;;
     esac
@@ -371,23 +380,23 @@ strip_key() {
         # where root alone can change the way to it; never written through.
         if ! root_link "$file"; then
             left "$file" "$file is a link that is not root's, or not in a directory only root can write to" "$1" "$2" ||
-                unchecked=$((unchecked + 1))
+                may_hold "$3"
         elif target=$link_target && root_path "${target%/*}" && [ -f "$target" ] && [ ! -L "$target" ]; then
-            strip_file "$target" "$body" owner || unchecked=$((unchecked + 1))
+            strip_file "$target" "$body" owner || may_hold "$3"
         else
             left "$target" "$file is a link to $target, which is not a file in a directory only root can change" "$1" "$2" ||
-                unchecked=$((unchecked + 1))
+                may_hold "$3"
         fi
     elif (( EUID != 0 )) || { root_path "$dir" && [ -f "$file" ]; }; then
-        strip_file "$file" "$body" owner || unchecked=$((unchecked + 1))
+        strip_file "$file" "$body" owner || may_hold "$3"
     elif [ "$1" = 0 ] || ! root_path "${up:-/}" || ! fit "$home" "$1" || ! fit "$dir" "$1"; then
         why="$file is in or under a directory another account can change"
         [ -z "$refused_link" ] ||
             why="$file is reached through $refused_link, a link that is not root's, or not in a directory only root can write to"
-        left "$file" "$why" "$1" "$2" || unchecked=$((unchecked + 1))
+        left "$file" "$why" "$1" "$2" || may_hold "$3"
     elif ! command -v setpriv >/dev/null; then
         left "$file" "$file belongs to $3, and without setpriv it is not changed as that account" "$1" "$2" ||
-            unchecked=$((unchecked + 1))
+            may_hold "$3"
     else
         # shellcheck disable=SC2090  # declare -p quotes them for that shell
         as_account "$1" "$2" bash -c "$(declare -p KEY_TYPES AWK_LIB; declare -f holds_key unreadable strip_file); strip_file \"\$@\"" \
@@ -396,12 +405,13 @@ strip_key() {
         if [ "$status" != 0 ]; then
             [ "$status" = 3 ] ||
                 echo "The panel's key could not be removed from $file as $3: remove its line by hand."
-            unchecked=$((unchecked + 1))
+            may_hold "$3"
         fi
     fi
 }
 
 unchecked=0
+holders=
 if [ -n "$body" ]; then
     if ! accounts=$(getent passwd); then
         echo "The server's accounts could not be listed: the panel's key could not be looked for in their authorized_keys; remove it from them by hand."
@@ -418,6 +428,8 @@ if [ -n "$body" ]; then
              awk -F: 'NF >= 6 && $6 != "" && !seen[$6]++ {print $3 ":" $4 ":" $1 ":" $6}')
     if [ "$unchecked" != 0 ]; then
         echo "The panel's key may still be in $unchecked authorized_keys of this server, or where it could not be looked for: see above."
+        # host_teardown.yml hands this line's accounts to the panel.
+        [ -z "$holders" ] || echo "Accounts to check by hand: $holders"
     fi
 fi
 

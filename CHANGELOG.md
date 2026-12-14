@@ -266,6 +266,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   only in its job's log: the archived host now gets a warning alert
   `host_panel_key_left`, linked to that job, as does one archived after a
   failed teardown without a proxy.
+- That alert, after a teardown that went through, names the accounts
+  whose `authorized_keys` may still hold the panel's key and says to
+  remove it as root on the server, in the job's language (Spanish
+  translated). `remove_panel_access.sh` names them after its count, on a
+  line «Accounts to check by hand: …» that `host_teardown.yml` hands to
+  the panel (`ic_panel_key_left_accounts`); without one (the step failed,
+  or the accounts could not be listed) the alert sends the reader to the
+  job's log.
 
 ## [1.0.250] — unreleased
 
