@@ -82,7 +82,7 @@ describe("GitProvidersTab — a stored token", () => {
         expect(helpers().credId(2, "token")).toBe("ic-gitp-cred-2-token");
     });
 
-    test("Replace, a new token typed and saved; Keep stored sends none", async () => {
+    test("Replace, a new token typed and saved; Cancel sends none", async () => {
         const saved = [];
         patchWithCleanup(rpc, {
             _rpc(url, params) {
@@ -132,11 +132,11 @@ describe("GitProvidersTab — a stored token", () => {
         expect("input#ic-gitp-cred-0-token").toHaveAttribute("placeholder", "New value");
         expect("#ic-gitp-cred-0-token-label").toHaveAttribute("for", "ic-gitp-cred-0-token");
         await edit("glpat-new");
-        // The second: Replace, something typed, then Keep stored.
+        // The second: Replace, something typed, then Cancel.
         await click("#ic-gitp-cred-1-token-replace");
         await animationFrame();
         await edit("typed-by-mistake");
-        await click(queryAll(".ic-gitp-credrow button:contains(Keep stored)")[1]);
+        await click(queryAll(".ic-gitp-credrow button:contains(Cancel)")[1]);
         await animationFrame();
         expect("#ic-gitp-cred-1-token-replace").toBeFocused();
         expect("input#ic-gitp-cred-1-token").toHaveCount(0);
