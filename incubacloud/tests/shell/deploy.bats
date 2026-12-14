@@ -485,6 +485,74 @@ STUB
     [ ! -e "$TMP/ca2/isrg-root-ye.crt" ]
 }
 
+# ── Odoo in pip's compat editable mode (14-dec-2026) ──
+
+@test "pip-compat puts its two steps around doodba's 700-odoo-install" {
+    run bash "$SCRIPT" pip-compat "$DIR"
+    [ "$status" -eq 0 ]
+    on="$DIR/odoo/custom/build.d/690-incubacloud-pip-compat-on"
+    off="$DIR/odoo/custom/build.d/710-incubacloud-pip-compat-off"
+    [ -x "$on" ]
+    [ -x "$off" ]
+    cmp "$on" "${BATS_TEST_DIRNAME}/../../scripts/doodba/pip_compat_on.sh"
+    cmp "$off" "${BATS_TEST_DIRNAME}/../../scripts/doodba/pip_compat_off.sh"
+    # doodba's build runs them in name order, its own steps among them.
+    order="$(printf '%s\n' 500-compile 690-incubacloud-pip-compat-on \
+        700-odoo-install 710-incubacloud-pip-compat-off 800-permissions | LC_ALL=C sort)"
+    [ "$order" = "$(printf '%s\n' 500-compile 690-incubacloud-pip-compat-on \
+        700-odoo-install 710-incubacloud-pip-compat-off 800-permissions)" ]
+}
+
+@test "pip-compat writes its steps again over older ones" {
+    mkdir -p "$DIR/odoo/custom/build.d"
+    echo old > "$DIR/odoo/custom/build.d/690-incubacloud-pip-compat-on"
+    echo old > "$DIR/odoo/custom/build.d/710-incubacloud-pip-compat-off"
+    run bash "$SCRIPT" pip-compat "$DIR"
+    [ "$status" -eq 0 ]
+    cmp "$DIR/odoo/custom/build.d/690-incubacloud-pip-compat-on" \
+        "${BATS_TEST_DIRNAME}/../../scripts/doodba/pip_compat_on.sh"
+    cmp "$DIR/odoo/custom/build.d/710-incubacloud-pip-compat-off" \
+        "${BATS_TEST_DIRNAME}/../../scripts/doodba/pip_compat_off.sh"
+}
+
+@test "the compat steps write pip.conf for Odoo's install and take it away after" {
+    on="${BATS_TEST_DIRNAME}/../../scripts/doodba/pip_compat_on.sh"
+    off="${BATS_TEST_DIRNAME}/../../scripts/doodba/pip_compat_off.sh"
+    export IC_PIP_CONF="$TMP/etc/pip.conf"
+    export IC_PIP_CONSTRAINTS="$TMP/etc/constraints.txt"
+    mkdir -p "$TMP/etc"
+    run bash "$on"
+    [ "$status" -eq 0 ]
+    grep -qx 'config-settings = editable_mode=compat' "$IC_PIP_CONF"
+    grep -qx "constraint = $IC_PIP_CONSTRAINTS" "$IC_PIP_CONF"
+    grep -qx 'setuptools<85' "$IC_PIP_CONSTRAINTS"
+    # Under [install], the section of pip install's own options.
+    [ "$(grep -n '^\[install\]$' "$IC_PIP_CONF" | cut -d: -f1)" -lt \
+        "$(grep -n '^config-settings' "$IC_PIP_CONF" | cut -d: -f1)" ]
+    run bash "$off"
+    [ "$status" -eq 0 ]
+    [ ! -e "$IC_PIP_CONF" ]
+    [ ! -e "$IC_PIP_CONSTRAINTS" ]
+}
+
+@test "the compat steps leave a pip.conf that is not theirs" {
+    on="${BATS_TEST_DIRNAME}/../../scripts/doodba/pip_compat_on.sh"
+    off="${BATS_TEST_DIRNAME}/../../scripts/doodba/pip_compat_off.sh"
+    export IC_PIP_CONF="$TMP/etc/pip.conf"
+    export IC_PIP_CONSTRAINTS="$TMP/etc/constraints.txt"
+    mkdir -p "$TMP/etc"
+    printf '[global]\nindex-url = https://pypi.acme.tld/simple\n' > "$IC_PIP_CONF"
+    cp "$IC_PIP_CONF" "$TMP/theirs"
+    run bash "$on"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"already there"* ]]
+    cmp "$IC_PIP_CONF" "$TMP/theirs"
+    [ ! -e "$IC_PIP_CONSTRAINTS" ]
+    run bash "$off"
+    [ "$status" -eq 0 ]
+    cmp "$IC_PIP_CONF" "$TMP/theirs"
+}
+
 # An instance as fetch-repos finds it, a git repository with the
 # template's .dockerignore and the repos.yaml the panel wrote, and the
 # host's cache of trees under $HOME.

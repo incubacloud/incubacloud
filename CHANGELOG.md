@@ -216,6 +216,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   message as the person sees it, cleaned of secrets. A quick refusal of
   the provider ended a task with nothing in the log to tell why.
 
+### Changed
+
+- **An instance's image installs Odoo in pip's compat editable mode,
+  about a minute faster on 19.0.** doodba's `700-odoo-install` runs
+  `pip install --editable` on Odoo's tree, and setuptools' default mode
+  took 38 s on 2 vCPU of Hetzner and 94 s on OVH's `d2-4`; compat mode,
+  which puts the tree's root on `sys.path` as `setup.py develop` did,
+  6.7 and 22 s (14-dec-2026). Every deploy and rebuild now writes two
+  steps into the image's build (`deploy.sh pip-compat`, step «Install
+  Odoo in compat editable mode»): `690-incubacloud-pip-compat-on` writes
+  an `/etc/pip.conf` with `editable_mode=compat` and a cap of
+  `setuptools<85`, which pip also applies in the environment it builds
+  in, and `710-incubacloud-pip-compat-off` removes both right after. A
+  `pip.conf` already in the image is left as it was. On ci-1 the install
+  of 19.0 went from 80 s to 9 s; 18.0, whose pip 23.0 still installs
+  through `setup.py develop`, took 3.5 s with and without it.
+
 ### Security
 
 - On a server whose `/home` is a link (`/home -> /data/home` on some

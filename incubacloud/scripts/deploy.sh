@@ -11,6 +11,7 @@
 #   deploy.sh set-system-params  <dir> <pg_user> <dbname> <base_url_sql> <report_url>
 #   deploy.sh fetch-repos        <dir> <spec_file> <helper_image> <series> [retry_wait] [budget]
 #   deploy.sh debian-archive     <dir>
+#   deploy.sh pip-compat         <dir>
 #   deploy.sh running-heads      <dir>
 #
 # The executor keeps each deploy step as its own labelled command (so
@@ -1027,6 +1028,25 @@ case "$op" in
         install -m 0755 "$(dirname "$0")/doodba/isrg_roots.sh" \
             "$build_d/06-incubacloud-isrg-roots"
         ic_log "the image's apt will read Freexian's Extended LTS"
+        ;;
+
+    pip-compat)
+        # Every series: doodba's 700-odoo-install installs Odoo with
+        # ``pip install --editable``, and 690 and 710, around it, have it
+        # do so in setuptools' compat mode, about 80 % faster (see
+        # doodba/pip_compat_on.sh). Name order, as for debian-archive:
+        # doodba's 500-compile comes before and 800-permissions after.
+        # Written again by every deploy and rebuild. Undone by having this
+        # remove the two files instead, as fetch-repos does with
+        # 060-incubacloud-git: the next deploy or rebuild of each instance
+        # then installs Odoo in the default mode.
+        build_d="$dir/odoo/custom/build.d"
+        mkdir -p "$build_d"
+        install -m 0755 "$(dirname "$0")/doodba/pip_compat_on.sh" \
+            "$build_d/690-incubacloud-pip-compat-on"
+        install -m 0755 "$(dirname "$0")/doodba/pip_compat_off.sh" \
+            "$build_d/710-incubacloud-pip-compat-off"
+        ic_log "the image installs Odoo in pip's compat editable mode"
         ;;
 
     ensure-secret-key)
