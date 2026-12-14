@@ -483,12 +483,99 @@ class TestDeleteHostArchive(HostStateCase):
         self.assertIn("'H'", alert.message)
         self.assertIn("authorized_keys", alert.message)
 
+    def test_the_alert_names_the_accounts_left_and_what_to_do(self):
+        """The operator reads which accounts to check without the job's log."""
+        host = self._host()
+        ex = self._executor(DeleteHostExecutor, host=host, facts={
+            "ic_panel_key_left": True,
+            "ic_panel_key_left_accounts": "ubuntu, deploy",
+        })
+        _run(ex.on_success({}))
+        message = self._key_left_alerts(host).message
+        self.assertIn("the authorized_keys of ubuntu, deploy", message)
+        self.assertIn("As root on that server, remove the panel's key", message)
+
+    def test_the_alert_is_written_in_the_language_of_the_job(self):
+        """A Spanish user's deletion files its alert in Spanish."""
+        self.env["res.lang"]._activate_lang("es_ES")
+        for accounts, said in (
+            ("ubuntu", "en los authorized_keys de ubuntu en ese servidor"),
+            ("", "el registro de su borrado nombra los authorized_keys"),
+        ):
+            host = self._host()
+            ex = self._executor(DeleteHostExecutor, host=host, facts={
+                "ic_panel_key_left": True,
+                "ic_panel_key_left_accounts": accounts,
+            })
+            ex.env = self.env(context=self.env.context | {"lang": "es_ES"})
+            _run(ex.on_success({}))
+            message = self._key_left_alerts(host).message
+            self.assertIn("Se borró el servidor «H»", message)
+            self.assertIn(said, message)
+            self.assertIn("Como root en ese servidor, quite la clave del panel", message)
+
     def test_a_failed_teardown_of_a_host_without_a_proxy_raises_the_alert(self):
         host = self._host()
         ex = self._executor(DeleteHostExecutor, host=host)
         _run(ex.on_failure({}, ["unreachable"]))
         self.assertFalse(host.active)
         self.assertEqual(len(self._key_left_alerts(host)), 1)
+
+    def _ssh_key_host(self, key, **kw):
+        """Return a host that signs in with *key*, a private key's OpenSSH export."""
+        return self._host(
+            login_type="ssh_key",
+            key_file=base64.b64encode(key.export_private_key("openssh")).decode(),
+            **kw,
+        )
+
+    def test_the_alert_of_a_failed_teardown_is_written_in_the_language_of_the_job(self):
+        """A Spanish user's failed deletion of a host with no proxy files
+        its alert in Spanish, whatever the server's login or its twins."""
+        self.env["res.lang"]._activate_lang("es_ES")
+        key = asyncssh.generate_private_key("ssh-ed25519")
+        stem = "El servidor «H» no tenía proxy desplegado: su registro se archiva de todos modos"
+        cases = {
+            "no key": (
+                self._host(),
+                "quite la clave del panel de los authorized_keys de root",
+            ),
+            "key": (
+                self._ssh_key_host(key, ip_address="10.0.0.2"),
+                "quite la clave del panel (SHA256:",
+            ),
+            "twin": (
+                self._ssh_key_host(key),
+                "usa esa clave, así que déjela",
+            ),
+        }
+        for label, (host, said) in cases.items():
+            with self.subTest(label):
+                if label == "twin":
+                    self._ssh_key_host(key, name="Twin")
+                ex = self._executor(DeleteHostExecutor, host=host)
+                ex.env = self.env(context=self.env.context | {"lang": "es_ES"})
+                _run(ex.on_failure({}, ["unreachable"]))
+                alert = self._key_left_alerts(host)
+                self.assertFalse(host.active)
+                self.assertEqual(len(alert), 1)
+                self.assertIn(stem, alert.message)
+                self.assertIn(said, alert.message)
+                self.assertNotIn("had no proxy deployed", alert.message)
+
+    def test_the_alert_of_a_failed_teardown_names_the_keys_a_rotation_left(self):
+        """A rotation half done: its keys are named, in the job's language."""
+        self.env["res.lang"]._activate_lang("es_ES")
+        host = self._host(previous_key_public=(
+            asyncssh.generate_private_key("ssh-ed25519")
+            .convert_to_public().export_public_key("openssh").decode().strip()
+        ))
+        ex = self._executor(DeleteHostExecutor, host=host)
+        ex.env = self.env(context=self.env.context | {"lang": "es_ES"})
+        _run(ex.on_failure({}, ["unreachable"]))
+        message = self._key_left_alerts(host).message
+        self.assertIn("Una rotación de su clave quedó a medias: las claves SHA256:", message)
+        self.assertIn("pueden seguir también allí.", message)
 
     def test_a_clean_access_step_warns_nothing(self):
         for facts in ({"ic_panel_key_left": "False"}, {}):
@@ -612,10 +699,15 @@ class TestDeleteHostTakesThePanelsAccess(HostStateCase):
         run = step["block"][0]
         self.assertEqual(run["failed_when"], "ic_panel_access.rc not in [0, 3]")
         (stats,) = step["always"]
+        data = stats["ansible.builtin.set_stats"]["data"]
         self.assertEqual(
-            stats["ansible.builtin.set_stats"]["data"],
-            {"ic_panel_key_left": "{{ (ic_panel_access.rc | default(1)) != 0 }}"},
+            data["ic_panel_key_left"],
+            "{{ (ic_panel_access.rc | default(1)) != 0 }}",
         )
+        # The accounts the alert names, read from the script's own line.
+        marker = "Accounts to check by hand: "
+        self.assertIn(f"'^{marker}'", data["ic_panel_key_left_accounts"])
+        self.assertIn(f'echo "{marker}', _ACCESS_SCRIPT.read_text())
 
     def test_the_script_removes_what_hardening_puts_in(self):
         """The grant's file and the operator's name are hardening's."""

@@ -10164,6 +10164,87 @@ msgstr ""
 
 #. module: incubacloud
 #. odoo-python
+#: code:addons/incubacloud/models/delete_host_executor.py:0
+msgid ""
+"Host '%(host)s' was deleted, and the panel's key may still be in the "
+"authorized_keys of %(accounts)s on its server: it could not be seen gone "
+"from them. As root on that server, remove the panel's key from them; the log"
+" of its deletion says why each one was left."
+msgstr ""
+"Se borró el servidor «%(host)s», y la clave del panel puede seguir en los "
+"authorized_keys de %(accounts)s en ese servidor: no se pudo comprobar que se"
+" quitara de ellos. Como root en ese servidor, quite la clave del panel de "
+"ellos; el registro de su borrado dice por qué se dejó cada uno."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/delete_host_executor.py:0
+msgid ""
+"Host '%(host)s' was deleted, and the panel's key may still be on its server:"
+" the log of its deletion names the authorized_keys it may be in. As root on "
+"that server, remove the panel's key from them."
+msgstr ""
+"Se borró el servidor «%(host)s», y la clave del panel puede seguir en ese "
+"servidor: el registro de su borrado nombra los authorized_keys en los que "
+"puede estar. Como root en ese servidor, quite la clave del panel de ellos."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/delete_host_executor.py:0
+msgid ""
+"A rotation of its key was half done: the keys %(keys)s may still be there "
+"too."
+msgstr ""
+"Una rotación de su clave quedó a medias: las claves %(keys)s pueden seguir "
+"también allí."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/delete_host_executor.py:0
+msgid ""
+"Host '%(host)s' had no proxy deployed: its record is archived all the same. "
+"What the panel left on the server may still be there: as root on it, remove "
+"the panel's key from the authorized_keys of root and of the user the panel "
+"connected as, and /etc/sudoers.d/incubacloud-system."
+msgstr ""
+"El servidor «%(host)s» no tenía proxy desplegado: su registro se archiva de "
+"todos modos. Lo que el panel dejó en el servidor puede seguir allí: como "
+"root en él, quite la clave del panel de los authorized_keys de root y del "
+"usuario con el que se conectó el panel, y /etc/sudoers.d/incubacloud-system."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/delete_host_executor.py:0
+msgid ""
+"Host '%(host)s' had no proxy deployed: its record is archived all the same. "
+"What the panel left on the server may still be there: as root on it, remove "
+"/etc/sudoers.d/incubacloud-system. The panel's key (%(fingerprint)s) was "
+"kept on purpose: %(twins)s still signs in to the same machine with it, so "
+"leave it."
+msgstr ""
+"El servidor «%(host)s» no tenía proxy desplegado: su registro se archiva de "
+"todos modos. Lo que el panel dejó en el servidor puede seguir allí: como "
+"root en él, quite /etc/sudoers.d/incubacloud-system. La clave del panel "
+"(%(fingerprint)s) se conservó a propósito: el acceso de %(twins)s a la misma"
+" máquina usa esa clave, así que déjela."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/delete_host_executor.py:0
+msgid ""
+"Host '%(host)s' had no proxy deployed: its record is archived all the same. "
+"What the panel left on the server may still be there: as root on it, remove "
+"the panel's key (%(fingerprint)s) from the authorized_keys of root and of "
+"the user the panel connected as, and /etc/sudoers.d/incubacloud-system."
+msgstr ""
+"El servidor «%(host)s» no tenía proxy desplegado: su registro se archiva de "
+"todos modos. Lo que el panel dejó en el servidor puede seguir allí: como "
+"root en él, quite la clave del panel (%(fingerprint)s) de los "
+"authorized_keys de root y del usuario con el que se conectó el panel, y "
+"/etc/sudoers.d/incubacloud-system."
+
+#. module: incubacloud
+#. odoo-python
 #: code:addons/incubacloud/models/cloud_host.py:0
 msgid ""
 "Host '%(name)s' has no trusted SSH key. Open the host page and click 'Trust "

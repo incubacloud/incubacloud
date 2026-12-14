@@ -19,6 +19,8 @@ Prerequisites (enforced at the controller level):
 
 import asyncssh
 
+from odoo import _
+
 from .abstract_executor import CANCELLED_WHILE_RUNNING, JobRefused
 from .ansible_executor import AnsibleExecutor
 from .host_hardening_executor import DEFAULT_HARDENED_USER
@@ -105,19 +107,20 @@ class DeleteHostExecutor(AnsibleExecutor):
 
         Read before the rotation's state is forgotten: the keys a rotation
         left half way, by their SHA256 fingerprints, which may still be on
-        the server since the playbook failed.
+        the server since the playbook failed. In the job's language, as the
+        alert it ends.
 
         :param host: the ``cloud.host`` being archived
-        :return: a sentence to append, or ``""``
+        :return: a sentence, or ``""``
         :rtype: str
         """
         prints = [self._fingerprint(line) for line in host._key_rotation_public_lines()]
         if not prints:
             return ""
-        return (
-            " A rotation of its key was half done: the keys "
-            + ", ".join(prints)
-            + " may still be there too."
+        return _(
+            "A rotation of its key was half done: the keys %(keys)s may "
+            "still be there too.",
+            keys=", ".join(prints),
         )
 
     def _alert_key_left(self, host, message):
@@ -159,14 +162,15 @@ class DeleteHostExecutor(AnsibleExecutor):
         ended without seeing the key gone from every ``authorized_keys``:
         the script said which ones may still hold it, or the step failed.
         The deletion goes on all the same, and the archived host keeps an
-        alert that says so.
+        alert that says so, naming the accounts the script named
+        (``ic_panel_key_left_accounts``).
 
         :param dict results: the playbook's result
         """
         host = self._host()
         name = host.name if host else "?"
-        left = self.playbook_facts().get("ic_panel_key_left")
-        left = str(left).strip().lower() in ("true", "1", "yes")
+        facts = self.playbook_facts()
+        left = str(facts.get("ic_panel_key_left")).strip().lower() in ("true", "1", "yes")
         if left:
             self._sys(
                 "⚠ The panel's key may still be on the server: the output "
@@ -178,12 +182,85 @@ class DeleteHostExecutor(AnsibleExecutor):
             host._forget_key_rotation()
             host.write({'active': False})
             if left:
-                self._alert_key_left(
-                    host,
-                    f"Host '{name}' was deleted, and the panel's key may still "
-                    "be on its server: the log of its deletion names the "
-                    "authorized_keys it may be in. Remove it from them by hand.",
-                )
+                self._alert_key_left(host, self._key_left_message(
+                    name, facts.get("ic_panel_key_left_accounts"),
+                ))
+
+    def _key_left_message(self, name, accounts):
+        """Return the alert's text for a deletion that may have left the key.
+
+        In the job's language (``self.env``, which ``_`` reads): the
+        operator reads it in the panel, not in the job's log.
+
+        :param str name: the deleted host's name
+        :param accounts: the accounts whose ``authorized_keys`` may still
+            hold the key, as the access script named them (``ubuntu,
+            deploy``); empty when it named none (the step failed, or the
+            accounts could not be listed)
+        :return: what may be left, where, and what to do
+        :rtype: str
+        """
+        accounts = str(accounts or "").strip()
+        if accounts:
+            return _(
+                "Host '%(host)s' was deleted, and the panel's key may still be "
+                "in the authorized_keys of %(accounts)s on its server: it could "
+                "not be seen gone from them. As root on that server, remove the "
+                "panel's key from them; the log of its deletion says why each "
+                "one was left.",
+                host=name, accounts=accounts,
+            )
+        return _(
+            "Host '%(host)s' was deleted, and the panel's key may still be on "
+            "its server: the log of its deletion names the authorized_keys it "
+            "may be in. As root on that server, remove the panel's key from "
+            "them.",
+            host=name,
+        )
+
+    def _no_proxy_message(self, host, key, twins):
+        """Return the alert's text for a failed teardown of a host with no proxy.
+
+        In the job's language (``self.env``, which ``_`` reads): the
+        operator reads it in the panel.
+
+        :param host: the ``cloud.host`` archived all the same
+        :param key: the panel's public key line for *host*, or empty when
+            it signs in with no key it can read
+        :param twins: the other servers that sign in to the same machine
+            with that key (``_keys_to_remove`` leaves the key on it)
+        :return: what the panel may have left on the server, and what to do
+        :rtype: str
+        """
+        if twins:
+            return _(
+                "Host '%(host)s' had no proxy deployed: its record is "
+                "archived all the same. What the panel left on the server "
+                "may still be there: as root on it, remove "
+                "/etc/sudoers.d/incubacloud-system. The panel's key "
+                "(%(fingerprint)s) was kept on purpose: %(twins)s still "
+                "signs in to the same machine with it, so leave it.",
+                host=host.name, fingerprint=self._fingerprint(key),
+                twins=", ".join(f"'{twin.name}'" for twin in twins),
+            )
+        if key:
+            return _(
+                "Host '%(host)s' had no proxy deployed: its record is "
+                "archived all the same. What the panel left on the server "
+                "may still be there: as root on it, remove the panel's key "
+                "(%(fingerprint)s) from the authorized_keys of root and of "
+                "the user the panel connected as, and "
+                "/etc/sudoers.d/incubacloud-system.",
+                host=host.name, fingerprint=self._fingerprint(key),
+            )
+        return _(
+            "Host '%(host)s' had no proxy deployed: its record is archived "
+            "all the same. What the panel left on the server may still be "
+            "there: as root on it, remove the panel's key from the "
+            "authorized_keys of root and of the user the panel connected "
+            "as, and /etc/sudoers.d/incubacloud-system.",
+            host=host.name,
+        )
 
     async def on_failure(self, results, errors):
         """Say what failed; archive a host that never had a proxy all the same.
@@ -206,28 +283,10 @@ class DeleteHostExecutor(AnsibleExecutor):
             key = host._ssh_public_key()
             body = (key or "").split()[1:2]
             twins = host._key_rotation_twins(body[0]) if body else host.browse()
-            if twins:
-                # _keys_to_remove left it out: another server signs in with it.
-                access = (
-                    "/etc/sudoers.d/incubacloud-system. The panel's key "
-                    f"({self._fingerprint(key)}) was kept on purpose: "
-                    + ", ".join(f"'{twin.name}'" for twin in twins)
-                    + " still signs in to the same machine with it, so leave it."
-                )
-            else:
-                access = (
-                    "the panel's key"
-                    + (f" ({self._fingerprint(key)})" if key else "")
-                    + " from the authorized_keys of root and of the user the "
-                    "panel connected as, and /etc/sudoers.d/incubacloud-system."
-                )
-            message = (
-                f"Host '{host.name}' had no proxy deployed: its record is "
-                "archived all the same. What the panel left on the server may "
-                "still be there: as root on it, remove "
-                + access
-                + self._rotation_keys_note(host)
-            )
+            message = self._no_proxy_message(host, key, twins)
+            note = self._rotation_keys_note(host)
+            if note:
+                message = f"{message} {note}"
             self._sys(f"⚠ {message}")
             host._forget_key_rotation()
             host.write({'active': False})
