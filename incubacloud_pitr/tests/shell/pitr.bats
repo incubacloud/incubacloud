@@ -1227,6 +1227,18 @@ STUB
     [ $(( $(date +%s) - start )) -ge 5 ]
 }
 
+@test "a gateway that never answers, the server reached: the agent looks, makes no bucket through it, and ends" {
+    gateway_env
+    printf '#!/bin/sh\nexit 1\n' > "$TMP/bin/nc"
+    export IC_GATEWAY_START_S=2 IC_GATEWAY_PAUSE_S=1
+    run timeout 40 sh "$AGENT" loop 1 3
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"did not answer within 2 s"* ]]
+    grep -q "^rclone lsf --max-depth 1 pitr:" "$CALLS"
+    # Through a gateway that is not there rclone waits minutes on its port.
+    ! grep -q "^rclone mkdir pitrgw:" "$CALLS" || false
+}
+
 @test "waiting for the gateway: once it answers, or not within the time" {
     gateway_env
     run sh "$AGENT" gateway-wait 1

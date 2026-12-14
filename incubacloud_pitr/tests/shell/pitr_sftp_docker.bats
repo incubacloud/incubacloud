@@ -151,11 +151,14 @@ trust_server_key() {
         | awk '{print "[sshd]:2222 " $1 " " $2}' > "$DIR/.docker/backup-ssh/known_hosts"
 }
 
-# The agent's environment for the account $1 (bk: a key, pw: a password).
+# The agent's environment for the account $1, which logs in as $2 says
+# (key or password; when omitted, bk with a key and pw with a password).
 write_env() {
-    local login obscured filestore
+    local login obscured filestore how
+    how="${2:-}"
+    [ -n "$how" ] || { [ "$1" = pw ] && how=password || how=key; }
     filestore="$(docker run --rm "$RCLONE_IMAGE" obscure "filestore-$JOB")"
-    if [ "$1" = pw ]; then
+    if [ "$how" = password ]; then
         obscured="$(docker run --rm "$RCLONE_IMAGE" obscure "$PASSWORD")"
         login="RCLONE_CONFIG_PITRSFTP_PASS=$obscured"
         rm -f "$DIR/.docker/backup-ssh/id_ed25519"
@@ -208,10 +211,11 @@ EOF
     chmod 600 "$DIR/.docker/pitr.env"
 }
 
-# Bring the stack up with the account $1 and switch archiving on; the
-# file the first copy takes is in the filestore by then.
+# Bring the stack up with the account $1 (logging in as $2 says, as for
+# write_env) and switch archiving on; the file the first copy takes is in
+# the filestore by then.
 switch_on() {
-    write_env "$1"
+    write_env "$1" "${2:-}"
     docker compose up -d --quiet-pull >/dev/null 2>&1
     wait_db
     docker compose exec -T pitr sh -c \
@@ -388,6 +392,52 @@ archive_now() {
     archive_now
     docker compose logs sshd 2>&1 | grep -q "Accepted password for pw"
     ! docker compose logs sshd 2>&1 | grep -q "Accepted publickey" || false
+}
+
+@test "switched from a key to a password, the key gone from the server: the agent created again archives with the password" {
+    # pw takes the agent's key too, as the QA's account did before its switch.
+    ssh-keygen -y -f "$DIR/.docker/backup-ssh/id_ed25519" \
+        | on_server 'mkdir -p /home/pw/.ssh && cat > /home/pw/.ssh/authorized_keys && chown -R pw /home/pw/.ssh && chmod 600 /home/pw/.ssh/authorized_keys'
+    switch_on pw key
+    archive_now
+    # The key off the server, its open connections cut, and a penalty
+    # longer than the gateway's retries (PerSourcePenalties; OpenSSH's 5 s
+    # a failure add up to the same on a busy agent).
+    on_server 'rm -f /home/pw/.ssh/authorized_keys && sed -i "1i PerSourcePenalties authfail:40s" /etc/ssh/sshd_config'
+    docker compose restart -t 1 sshd >/dev/null 2>&1
+    # The rebuild onto the password: the key pair gone from beside the
+    # agent, whose gateway still holds it, as it read it when it started.
+    write_env pw password
+    sql_admin "SELECT txid_current()" >/dev/null
+    sql_admin "SELECT pg_switch_wal()" >/dev/null
+    for _ in $(seq 1 180); do
+        docker compose logs sshd 2>&1 | grep -q "penalty of" && break
+        sleep 1
+    done
+    docker compose logs sshd 2>&1 | grep "Failed publickey for pw" | grep -q ED25519
+    # The rebuild's restart, as a penalty begins: the agent created again
+    # with the new pitr.env while the address is held off.
+    penalties="$(docker compose logs sshd 2>&1 | grep -c "penalty of")"
+    for _ in $(seq 1 120); do
+        [ "$(docker compose logs sshd 2>&1 | grep -c "penalty of")" -gt "$penalties" ] && break
+        sleep 0.5
+    done
+    agent="$(docker compose ps -q pitr)"
+    docker compose up -d pitr >/dev/null 2>&1
+    [ "$(docker compose ps -q pitr)" != "$agent" ]
+    # What PostgreSQL kept and a segment more reach the server within
+    # five minutes, as the QA's walk waits, signed in with the password.
+    before="$(archived)"
+    sql_admin "SELECT txid_current()" >/dev/null
+    sql_admin "SELECT pg_switch_wal()" >/dev/null
+    for _ in $(seq 1 300); do
+        [ "$(archived)" -gt "$((before + 1))" ] && break
+        sleep 1
+    done
+    docker compose logs -t pitr 2>&1 | tail -n 40
+    docker compose logs -t sshd 2>&1 | grep -E 'penalty|Accepted|Failed' | tail -n 40
+    [ "$(archived)" -gt "$((before + 1))" ]
+    docker compose logs sshd 2>&1 | grep -q "Accepted password for pw"
 }
 
 @test "the gateway refuses a request that is not signed with its key" {

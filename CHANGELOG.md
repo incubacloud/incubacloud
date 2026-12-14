@@ -13,6 +13,177 @@ found in review.
 
 ### Fixed
 
+- **Continuous recovery on SFTP starts again within minutes when the
+  server held the VPS off as it started.** A server that limits failed
+  sign-ins (OpenSSH's `PerSourcePenalties`, fail2ban) drops every
+  connection from the address for a while: after a switch to the
+  destination's password the old agent keeps offering the key its gateway
+  read when it started, until the rebuild creates it again. The new agent,
+  started in that while, saw its gateway fail, and then made the bucket
+  through that absent gateway: rclone waited some 12 minutes on its port
+  before the agent paused and Docker started it again, and nothing was
+  archived meanwhile (QA, the SFTP backups walk, 14-dec-2026). On the
+  gateway's failure the agent now only looks at the server, and starts
+  again a minute later.
+- **A job log is cut at 50 MB, not at 20,000 lines.** 20,000 lines are
+  2-3 MB, less than an update of some 320 modules writes: a rebuild's log
+  stopped at «Log cap reached (20000 chunks)» while it loaded views, and
+  hid whether the update went well (job 16909, 11-dec-2026). The cap
+  (`MAX_LOG_BYTES_PER_JOB`) counts the UTF-8 bytes of the lines written as
+  they come, carried by the checkpoint as the count of lines was; the
+  marker says «Log cap reached (50 MB)». Past it the head stays, the
+  middle goes, and the executor's own lines and the last 200 lines are
+  written as before (1.0.249).
+- **The last lines of a capped job are those of all its attempts.** An
+  attempt that parks during its steps kept them in memory and lost them:
+  the job's end wrote only the last attempt's, a few lines when the step
+  ended seconds after it was taken up, and the start of its error was
+  gone. They go with the checkpoint (`log_tail`, tokens out) and the next
+  attempt adds its own; whoever writes them takes them out of it in the
+  same transaction. A checkpoint of 1.0.250 or earlier resumes as
+  before, its count of bytes from 0.
+- **A long job log is read a part at a time.** The lists and the history
+  read every line of every job they showed to find its last message, and
+  the history to count them; now one indexed read of the last `system`
+  line (a partial index, created on update) and one count for the page.
+  The log viewer gets at most 5,000 lines a load and asks again at once
+  while there are more; its first load of a log over 20,000 lines gets
+  the first 1,000, a line that says how many are not shown, and the last
+  19,000; it keeps at most 20,000 lines painted, the oldest replaced by a
+  line that points to the download, and asks for one load at a time, so a
+  push during a load no longer paints its lines twice. The download is
+  read 5,000 lines at a time and sent as it is read; its text is the same.
+  The MCP's `get_job` reads 1,000 chunks at a time, not 50: a page of a
+  log at its cap took 17-18 s, now about 10.
+- **A backup's packaging says how many files it took**: «packaged
+  <archive> (<n> files, <size>)», in `backup_download.sh package-full` and
+  `package-sql`.
+- **A job held behind a failure says so everywhere.** A restore that failed
+  on 11-dec-2026 held the rebuild and the key revocation behind it: the
+  panel's lists said «Action required», the MCP only `queued`. One method
+  (`cloud.job._action_fields`) now gives the job lists, the history that
+  `list_jobs` reads and the answer `get_job` reads the same fields:
+  `requires_action`, `queue_held`, `queue_held_alert_id`,
+  `action_alert_id`, `action_alert_code`, `action_job_type_code`, and new,
+  `action_job_id` (the failed job, the one to retry) and `expected_action`
+  (`retry_or_dismiss`, `resolve_conflict`, `resolve_alert` or `null`). The
+  descriptions of `list_jobs`, `get_job` and `list_alerts`, and
+  `docs/mcp.md`, say how to read them; a blocked job's answer carries them
+  too. Where a pip conflict raised as a warning and its job's `job_failed`
+  both hold the queue, the conflict is the alert named, and only its card
+  lists what it holds: dismissing the `job_failed` alone would leave the
+  queue held. The hold itself is unchanged.
+- **The alert of that failure names the instance.** `/cloud/get_alert_history`
+  and the dashboard's alerts name an alert about an instance by the
+  instance («project / instance») in `target` and `host`, with its server
+  apart in `host_name`; the server's name led a person to look for the
+  wrong thing. An active alert that holds a queue lists in `holds_jobs`
+  the jobs it holds (`cloud.job._held_behind`), and says whether the
+  reader may retry its job (`job_may_retry`, asked only of an alert that
+  holds something; a conflict's card offers no Retry) and what type that job is
+  (`job_type_code`).
+- **The alert card says what it holds and offers the way out.** Under the
+  message, «Holds N jobs: …»; beside «View job», «Retry» (for whoever may
+  retry the job) and «Dismiss and continue», which first says in the
+  page's own dialog what continuing does — «The restore failed. If you
+  continue, the jobs waiting run on the instance with its database as the
+  restore left it: …», by the type that failed. An alert that holds
+  nothing keeps «Dismiss» without a question. The reason of «Action
+  required» says «dismiss its alert», the button's word, where it said
+  «resolve».
+- **A copy that could not be neutralized is no longer left to be served.**
+  A restore, refresh or clone into a staging loads production's copy with
+  `click-odoo-restoredb --neutralize`, which replaces the instance's
+  database first. When a module's `neutralize.sql` failed (one naming a
+  column only the update creates), the whole neutralization was undone and
+  the copy stayed under the instance's name with production's scheduled
+  actions, mail servers and payment providers on, and without the
+  neutralized mark: a «Start», or a rebuild, whose step that neutralizes
+  again reads that mark, served it. `restore.sh restore-db` now drops what
+  the load put in the database's place, the database and its filestore,
+  when the load or the neutralization fails or the step is stopped, and
+  the job fails with Odoo's or PostgreSQL's error: «Neutralization failed
+  (column … does not exist); the instance was left without a database.
+  Restore again.» A load that failed before replacing the database (its
+  oid, read before the load, is still the one there) leaves it as it was.
+  When the step never ended (its process killed, the server restarted),
+  the panel drops the copy itself (`restore.sh drop-copy`). A restore that
+  does not neutralize (a move, a plain restore) fails as before. An empty
+  database of the same name takes the copy's place, and takes no
+  connections: with none, the Odoo a «Start» brought up would create it
+  and install base with Odoo's default admin password on the staging's
+  address, and an Odoo before 13.0 would do the same with an empty one it
+  could connect to. No Odoo serves it until a restore succeeds; the next
+  restore drops it before its load, as Odoo's own drop skips a database
+  that takes no connections. A rebuild never starts Odoo on it: with
+  «Auto-update modules» on it stops earlier, at the boot test or the
+  update; with it off, at «Ensure incubacloud_connect»
+  (`restore.sh ensure-connect` exits 77, read from the server's
+  catalogue), whose `-i` would have had Odoo initialize it, and it says
+  to restore it again.
+- **A server that no longer exists is deleted with its instances.** The
+  delete of one of its instances connected to the server to tear it down,
+  and on a server that is gone (a layer's managed server its provider
+  released) it timed out and failed, every time. `cloud.host._server_gone`
+  (False in core) now says the server is gone. The delete of one of its
+  instances is refused before it is queued, saying to restore the server
+  or delete it (`DeleteInstanceExecutor._enqueue_refusal`); a move's
+  cleanup is not refused. Deleting the server (`/cloud/delete_host`)
+  queues no teardown: it removes its instances from the panel with it, as
+  a delete that succeeded would (`cloud.instance._remove_with_gone_server`),
+  since a deleted server can never be restored, and archives the host. An
+  instance whose delete would empty copies only its server could reach is
+  archived with them instead, without a host, so nothing connects to the
+  gone server for it again; its audit row says they are deleted with it
+  from the project's Archived tab, on a server picked there. The host's
+  page says so before it deletes, from `server_gone` in `/cloud/get_host`,
+  and so does the MCP's `delete_host` approval.
+- **An archived instance whose server is gone can be deleted.** Its delete
+  queued the purge of its copy on its host: on a gone server it timed out,
+  and with no host left it was refused with "Assign a host to the
+  instance", which nothing in the panel could do. The purge's container
+  needs nothing of the instance's, so `cloud.instance.delete_archived`
+  and `/cloud/delete_archived_instance` take a `host_id`, as `revive`
+  does: any host still in the panel whose server is there
+  (`_archived_purge_host`), the instance's own when it can. One whose
+  host cannot (`needs_host` in `/cloud/get_archived_instances`) has the
+  Delete dialog ask for a server, and the MCP's `delete_archived_instance`
+  takes one too. The purge runs on the host it was queued on
+  (`PurgeArchivedBackupsExecutor._pinned_to_host`).
+- **Deleting a server stops its preparation.** The teardown waited in the
+  host's queue for the whole Hardening and Full Setup of a server about to
+  be deleted. `/cloud/delete_host` now cancels them first, with the
+  caller's rights, as their Cancel button does
+  (`cloud.host._cancel_preparation`), and the teardown starts once the
+  stopped one has ended.
+- **A stopped playbook ends before its job does.** A job cancelled while
+  its playbook ran ended at once, and the playbook went on for a few
+  seconds more: the host's queue could start the next job beside it, and
+  the playbook's private directory, with its key, was removed under it.
+  The run now waits until ansible-runner has killed the playbook's process
+  group, and its log says that a command already started on the server may
+  still finish there.
+- Project settings, Archived: after deleting an archived instance the row
+  stayed in the list until the page was reloaded, although the job had
+  ended. The list is now read again when a job of the project ends, and
+  only that list, not the page (production, 10-dec-2026).
+- A connection to a server that timed out while a step ran there apart
+  (`TimeoutError` with errno 110) was taken for the step's own cap, since
+  from Python 3.11 `asyncio.TimeoutError` is the builtin one: the step was
+  stopped and the job failed. Only a timeout without an errno is the cap
+  now; the other parks the job, which connects again, and the step goes
+  on.
+- A relay between two servers whose job's own connection to its server
+  closed while the archive was sent failed at the check of what arrived,
+  and the restore was run again from the start; one that closed with a
+  cut failed the restore before the resume. That connection is now
+  opened again first, at the end and before each resume, with the same
+  trusted key: a server that presents another one has it revoked, as at
+  the first connection, and the restore fails saying so, not that the
+  connection was lost.
+- `requirements.txt` says that the lost-connection check depends on
+  asyncssh 2.24.0's «SSH connection closed», and a test raises it from
+  asyncssh's own code.
 - **Freezing after a rebuild that left the database ahead** is refused.
   A rebuild that began «Update changed modules» and ended before its
   restart left the database updated to the new image while the commits
