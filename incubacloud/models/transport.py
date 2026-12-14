@@ -143,14 +143,17 @@ class BaseTransport(ABC):
         """
         raise NotImplementedError
 
-    async def renew(self) -> bool:
+    async def renew(self, force=False) -> bool:
         """Open the connection again if it closed; say whether it did.
 
         What the transport runs afterwards goes through the new one. Not
         abstract: a transport that cannot do it keeps its connection as
         it is.
 
-        :return: whether a new connection took the closed one's place
+        :param bool force: open it again even if it does not say it
+            closed: after a cut, asyncssh refuses new channels a moment
+            before its connection says so (``is_closed``)
+        :return: whether a new connection took the old one's place
         :rtype: bool
         """
         return False
@@ -269,9 +272,9 @@ class SSHTransport(BaseTransport):
         self._conn = conn
         self._reopen = reopen
 
-    async def renew(self) -> bool:
+    async def renew(self, force=False) -> bool:
         """Open the connection again if it closed (``BaseTransport``)."""
-        if self._reopen is None or not self._conn.is_closed():
+        if self._reopen is None or not (force or self._conn.is_closed()):
             return False
         self._conn = await self._reopen()
         return True

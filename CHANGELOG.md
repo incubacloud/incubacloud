@@ -166,6 +166,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   trusted key: a server that presents another one has it revoked, as at
   the first connection, and the restore fails saying so, not that the
   connection was lost.
+- A relay between two servers whose job's own connection was cut during
+  one of its last steps there (the `stat`, the `sha256sum` or the rename
+  of what arrived) failed the restore, which was then run again from the
+  start: asyncssh refuses new channels a moment before the connection
+  says it closed, so it was not opened again. A cut of one of those
+  steps now opens it again (`transport.renew(force=True)`) and runs the
+  step once more; a second cut fails the restore as before.
 - `requirements.txt` says that the lost-connection check depends on
   asyncssh 2.24.0's «SSH connection closed», and a test raises it from
   asyncssh's own code.
