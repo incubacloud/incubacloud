@@ -42,7 +42,7 @@ from .abstract_executor import (
     handoff_archive_path,
     handoff_dir,
     handoff_sweep,
-    is_transient_connection_error,
+    is_connection_cut,
     same_chain,
     sql_escape_literal,
 )
@@ -161,15 +161,14 @@ def _relay_cut(exc):
 
     A connection lost, refused or timed out, an SFTP session asked for
     while its connection closed (``is_transient_connection_error``), or
-    an SFTP session that lost its connection; never a server's refusal of
+    an SFTP session that lost its connection (``is_connection_cut``);
+    never a server's refusal of
     a file, which a second try would meet again.
 
     :param Exception exc: what the relay raised
     :rtype: bool
     """
-    return is_transient_connection_error(exc) or isinstance(
-        exc, (asyncssh.SFTPConnectionLost, asyncssh.SFTPNoConnection),
-    )
+    return is_connection_cut(exc)
 
 
 def _relay_stopped(exc):
