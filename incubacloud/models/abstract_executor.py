@@ -189,6 +189,58 @@ def is_transient_connection_error(exc):
         return True
     return False
 
+
+def is_connection_cut(exc):
+    """Return True if *exc* is a cut of the connection, not a refusal.
+
+    What ``is_transient_connection_error`` matches, and an SFTP session
+    that lost its connection (``asyncssh.SFTPConnectionLost``,
+    ``asyncssh.SFTPNoConnection``): what a relay between two servers takes
+    for a cut it can go on from.
+
+    :param BaseException exc: the exception to classify, or None
+    :rtype: bool
+    """
+    return is_transient_connection_error(exc) or isinstance(
+        exc, (asyncssh.SFTPConnectionLost, asyncssh.SFTPNoConnection),
+    )
+
+
+#: The logger asyncio writes an event loop's unhandled exceptions to.
+_ASYNCIO_LOGGER = logging.getLogger("asyncio")
+
+
+def loop_exception_handler(loop, context):
+    """Log an exception of the event loop nobody handled, at its due level.
+
+    asyncio writes "Task exception was never retrieved" at ERROR, and the
+    health probe raises ``instance_error_logs`` on a single ERROR line: a
+    background task of asyncssh (an SFTP writer, ``_SFTPParallelIO``) left
+    with a write in flight when its connection was cut is not one. A cut
+    (``is_connection_cut``) and a cancellation are written at WARNING;
+    anything else goes to asyncio's own handler, at ERROR as before
+    (14-dec-2026).
+
+    :param asyncio.AbstractEventLoop loop: the loop that caught it
+    :param dict context: what asyncio passes to the handler: ``message``,
+        and ``exception``, ``task`` or ``future`` when it has them
+    :returns: None; writes one log record
+    """
+    exc = context.get("exception")
+    if not (isinstance(exc, asyncio.CancelledError) or is_connection_cut(exc)):
+        loop.default_exception_handler(context)
+        return
+    reason = (
+        "cancelled" if isinstance(exc, asyncio.CancelledError)
+        else "the connection was cut"
+    )
+    _ASYNCIO_LOGGER.warning(
+        "%s (%s): %s: %s; %s",
+        context.get("message") or "Unhandled exception in event loop",
+        reason, type(exc).__name__, exc,
+        context.get("task") or context.get("future"),
+    )
+
 #: The credential of an ``http(s)`` URL, whatever the server: the
 #: ``user:token@`` or ``token@`` between ``://`` and the host, which git-aggregator
 #: logs with the remote (``Adding remote origin https://oauth2:<token>@host/…``)
@@ -1289,10 +1341,12 @@ class AbstractExecutor(ABC):
         background tasks (asyncssh keepalives, SFTP readers) are
         cancelled and awaited before ``loop.close()`` so the queue_job
         worker log doesn't accumulate "Task was destroyed but it is
-        pending" warnings across runs.
+        pending" warnings across runs. Its unhandled exceptions go to
+        ``loop_exception_handler``: a connection cut is a WARNING.
         """
         logger = logging.getLogger("AbstractExecutor")
         self._loop = asyncio.new_event_loop()
+        self._loop.set_exception_handler(loop_exception_handler)
         try:
             asyncio.set_event_loop(self._loop)
             # Owning the task lets us inspect its status / pull its

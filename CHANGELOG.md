@@ -227,6 +227,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   panel's log**, with its id, the kind of failure and the provider's
   message as the person sees it, cleaned of secrets. A quick refusal of
   the provider ended a task with nothing in the log to tell why.
+- **A connection cut no longer raises «Errors in the log» on its own.**
+  After a relay between two servers was cut, asyncio wrote «Task
+  exception was never retrieved» at ERROR for asyncssh's SFTP writer
+  left with a write in flight, and the health probe raises
+  `instance_error_logs` on a single ERROR line. The executor's event loop
+  has its own exception handler (`loop_exception_handler`): a cut of the
+  connection (`is_connection_cut`: what `is_transient_connection_error`
+  matches, and an SFTP session that lost its connection, as the relay
+  takes them) and a cancellation are written at WARNING; any other
+  exception stays at ERROR, as asyncio writes it.
 
 ### Security
 
