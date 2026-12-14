@@ -43,6 +43,7 @@ from .abstract_executor import (
     handoff_dir,
     handoff_sweep,
     is_connection_cut,
+    is_transient_connection_error,
     same_chain,
     sql_escape_literal,
 )
