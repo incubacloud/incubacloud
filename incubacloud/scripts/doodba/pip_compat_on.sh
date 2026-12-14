@@ -18,7 +18,9 @@
 # with is held below the major after the one this was tried on (84): a
 # release that changes or drops the mode does not reach a build unseen.
 # The constraint, in the same pip.conf, reaches the environment pip
-# builds in, whose own pip reads that file too.
+# builds in, whose own pip reads that file too. Since pip 26.2 that
+# environment ignores ``constraint`` and only applies ``build-constraint``,
+# so the file is named under both keys; pip 25.0 accepts the second one.
 #
 # A pip.conf already there is not ours to rewrite: it is left, and Odoo
 # installs in the default mode.
@@ -41,5 +43,6 @@ $marker
 [install]
 config-settings = editable_mode=compat
 constraint = $constraints
+build-constraint = $constraints
 EOF
 echo "[incubacloud] Odoo installs in setuptools' compat editable mode"
