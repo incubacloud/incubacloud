@@ -522,3 +522,121 @@ class TestIsTransientConnectionError(BaseCase):
     def test_unrelated_oserror_is_not_transient(self):
         import errno
         self.assertFalse(self.f(OSError(errno.ENOENT, 'missing file')))
+
+
+# ── loop_exception_handler ────────────────────────────────────────────────────
+
+class TestLoopExceptionHandler(BaseCase):
+    """An exception nobody retrieved from the executor's loop is an ERROR
+    in the log only when it is not a connection cut: the health probe
+    raises ``instance_error_logs`` on a single ERROR line, and a relay
+    between two servers that was cut left one, from asyncssh's SFTP writer
+    (14-dec-2026)."""
+
+    def _levels(self, exc):
+        """Hand *exc* to the handler as asyncio would; return the levels.
+
+        :param BaseException exc: the exception nobody retrieved
+        :return: the level names of what the ``asyncio`` logger wrote
+        """
+        import asyncio
+        from odoo.addons.incubacloud.models.abstract_executor import (
+            loop_exception_handler,
+        )
+        loop = asyncio.new_event_loop()
+        try:
+            with self.assertLogs("asyncio", level="WARNING") as logs:
+                loop_exception_handler(loop, {
+                    "message": "Task exception was never retrieved",
+                    "exception": exc,
+                })
+        finally:
+            loop.close()
+        return [record.levelname for record in logs.records]
+
+    def test_a_lost_connection_is_a_warning(self):
+        import asyncssh
+        self.assertEqual(
+            self._levels(asyncssh.ConnectionLost("Connection lost")),
+            ["WARNING"],
+        )
+
+    def test_an_sftp_session_that_lost_its_connection_is_a_warning(self):
+        import asyncssh
+        self.assertEqual(
+            self._levels(asyncssh.SFTPConnectionLost("Connection lost")),
+            ["WARNING"],
+        )
+
+    def test_a_socket_that_timed_out_is_a_warning(self):
+        import errno
+        self.assertEqual(
+            self._levels(TimeoutError(errno.ETIMEDOUT, "Connection timed out")),
+            ["WARNING"],
+        )
+
+    def test_a_cancellation_is_a_warning(self):
+        import asyncio
+        self.assertEqual(self._levels(asyncio.CancelledError()), ["WARNING"])
+
+    def test_any_other_error_stays_an_error(self):
+        self.assertEqual(self._levels(RuntimeError("boom")), ["ERROR"])
+
+    def test_a_server_s_refusal_stays_an_error(self):
+        import asyncssh
+        self.assertEqual(
+            self._levels(asyncssh.SFTPPermissionDenied("Permission denied")),
+            ["ERROR"],
+        )
+
+    def test_the_executor_s_loop_writes_a_cut_task_as_a_warning(self):
+        """A task of the run that failed on a cut, its exception never
+        retrieved, is written by ``run()``'s loop at WARNING."""
+        import asyncio
+        import gc
+
+        import asyncssh
+
+        from odoo.addons.incubacloud.models.abstract_executor import (
+            AbstractExecutor,
+        )
+
+        class _Executor(AbstractExecutor):
+            """Concrete stand-in; ``_job_type`` empty, so not registered."""
+
+            def get_commands(self):
+                """No steps: the run is the entry below."""
+                return []
+
+        async def _cut():
+            """Fail as asyncssh's SFTP writer does when its connection goes."""
+            raise asyncssh.ConnectionLost("Connection lost")
+
+        async def _entry():
+            """Leave a task's exception unretrieved, then let it go."""
+            task = asyncio.ensure_future(_cut())
+            await asyncio.sleep(0)
+            await asyncio.sleep(0)
+            self.assertTrue(task.done())
+            del task
+            gc.collect()
+
+        ex = object.__new__(_Executor)
+        ex._log_buffer = []
+        ex.sleep_interval = 0
+        ex._loop = None
+        ex._async_entry = _entry
+        with patch.object(
+            _Executor, "_flush_logs", autospec=True, return_value=0,
+        ), patch.object(
+            _Executor, "_publish_bus", autospec=True,
+        ), patch.object(
+            _Executor, "_check_cancel", autospec=True,
+        ), patch.object(
+            _Executor, "_flush_log_tail", autospec=True, return_value=0,
+        ), self.assertLogs("asyncio", level="WARNING") as logs:
+            ex.run()
+        self.assertEqual(
+            [(r.levelname, r.getMessage().split(" (")[0]) for r in logs.records],
+            [("WARNING", "Task exception was never retrieved")],
+        )
