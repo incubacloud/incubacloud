@@ -10,6 +10,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **Continuous recovery on SFTP starts again within minutes when the
+  server held the VPS off as it started.** A server that limits failed
+  sign-ins (OpenSSH's `PerSourcePenalties`, fail2ban) drops every
+  connection from the address for a while: after a switch to the
+  destination's password the old agent keeps offering the key its gateway
+  read when it started, until the rebuild creates it again. The new agent,
+  started in that while, saw its gateway fail, and then made the bucket
+  through that absent gateway: rclone waited some 12 minutes on its port
+  before the agent paused and Docker started it again, and nothing was
+  archived meanwhile (QA, the SFTP backups walk, 14-dec-2026). On the
+  gateway's failure the agent now only looks at the server, and starts
+  again a minute later.
 - **A job log is cut at 50 MB, not at 20,000 lines.** 20,000 lines are
   2-3 MB, less than an update of some 320 modules writes: a rebuild's log
   stopped at «Log cap reached (20000 chunks)» while it loaded views, and
