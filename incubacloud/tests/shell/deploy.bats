@@ -525,6 +525,7 @@ STUB
     [ "$status" -eq 0 ]
     grep -qx 'config-settings = editable_mode=compat' "$IC_PIP_CONF"
     grep -qx "constraint = $IC_PIP_CONSTRAINTS" "$IC_PIP_CONF"
+    grep -qx "build-constraint = $IC_PIP_CONSTRAINTS" "$IC_PIP_CONF"
     grep -qx 'setuptools<85' "$IC_PIP_CONSTRAINTS"
     # Under [install], the section of pip install's own options.
     [ "$(grep -n '^\[install\]$' "$IC_PIP_CONF" | cut -d: -f1)" -lt \
