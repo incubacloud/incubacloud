@@ -164,7 +164,8 @@ run_export() {
 @test "a DEVELOPMENT.md explains how to start the copy" {
     run_export
     grep -q "invoke git-aggregate" "$OUT/DEVELOPMENT.md"
-    grep -q "Download Neutralized Backup" "$OUT/DEVELOPMENT.md"
+    grep -q "Neutralized database dump" "$OUT/DEVELOPMENT.md"
+    ! grep -q "Download Neutralized Backup" "$OUT/DEVELOPMENT.md"
     # resetdb stops Odoo: the steps start it after, not before.
     [ "$(grep -n '^invoke resetdb' "$OUT/DEVELOPMENT.md" | cut -d: -f1)" -lt \
       "$(grep -n '^invoke start' "$OUT/DEVELOPMENT.md" | cut -d: -f1)" ]
