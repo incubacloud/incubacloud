@@ -6,6 +6,56 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.252] — unreleased
+
+### Fixed
+
+- **A connection cut no longer raises «Errors in the log» on its own.**
+  After a relay between two servers was cut, asyncio wrote «Task
+  exception was never retrieved» at ERROR for asyncssh's SFTP writer
+  left with a write in flight, and the health probe raises
+  `instance_error_logs` on a single ERROR line. The executor's event loop
+  has its own exception handler (`loop_exception_handler`): a cut of the
+  connection (`is_connection_cut`: what `is_transient_connection_error`
+  matches, and an SFTP session that lost its connection, as the relay
+  takes them) and a cancellation are written at WARNING; any other
+  exception stays at ERROR, as asyncio writes it.
+- A relay between two servers whose job's own connection was cut during
+  one of its last steps there (the `stat`, the `sha256sum` or the rename
+  of what arrived) failed the restore, which was then run again from the
+  start: asyncssh refuses new channels a moment before the connection
+  says it closed, so it was not opened again. A cut of one of those
+  steps now opens it again (`transport.renew(force=True)`) and runs the
+  step once more; a second cut fails the restore as before.
+
+### Changed
+
+- **An instance's image installs Odoo in pip's compat editable mode,
+  about a minute faster on 19.0.** doodba's `700-odoo-install` runs
+  `pip install --editable` on Odoo's tree, and setuptools' default mode
+  took 38 s on 2 vCPU of Hetzner and 94 s on OVH's `d2-4`; compat mode,
+  which puts the tree's root on `sys.path` as `setup.py develop` did,
+  6.7 and 22 s (14-dec-2026). Every deploy and rebuild now writes two
+  steps into the image's build (`deploy.sh pip-compat`, step «Install
+  Odoo in compat editable mode»): `690-incubacloud-pip-compat-on` writes
+  an `/etc/pip.conf` with `editable_mode=compat` and a cap of
+  `setuptools<85`, which pip also applies in the environment it builds
+  in, and `710-incubacloud-pip-compat-off` removes both right after. A
+  `pip.conf` already in the image is left as it was. On ci-1 the install
+  of 19.0 went from 80 s to 9 s; 18.0, whose pip 23.0 still installs
+  through `setup.py develop`, took 3.5 s with and without it.
+
+### Security
+
+- The alert `host_panel_key_left`, after a teardown that went through,
+  names the accounts whose `authorized_keys` may still hold the panel's
+  key and says to remove it as root on the server, in the job's language
+  (Spanish translated). `remove_panel_access.sh` names them after its count, on a
+  line «Accounts to check by hand: …» that `host_teardown.yml` hands to
+  the panel (`ic_panel_key_left_accounts`); without one (the step failed,
+  or the accounts could not be listed) the alert sends the reader to the
+  job's log.
+
 ## [1.0.251] — unreleased
 
 ### Fixed
@@ -191,13 +241,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   trusted key: a server that presents another one has it revoked, as at
   the first connection, and the restore fails saying so, not that the
   connection was lost.
-- A relay between two servers whose job's own connection was cut during
-  one of its last steps there (the `stat`, the `sha256sum` or the rename
-  of what arrived) failed the restore, which was then run again from the
-  start: asyncssh refuses new channels a moment before the connection
-  says it closed, so it was not opened again. A cut of one of those
-  steps now opens it again (`transport.renew(force=True)`) and runs the
-  step once more; a second cut fails the restore as before.
 - `requirements.txt` says that the lost-connection check depends on
   asyncssh 2.24.0's «SSH connection closed», and a test raises it from
   asyncssh's own code.
@@ -247,33 +290,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   panel's log**, with its id, the kind of failure and the provider's
   message as the person sees it, cleaned of secrets. A quick refusal of
   the provider ended a task with nothing in the log to tell why.
-- **A connection cut no longer raises «Errors in the log» on its own.**
-  After a relay between two servers was cut, asyncio wrote «Task
-  exception was never retrieved» at ERROR for asyncssh's SFTP writer
-  left with a write in flight, and the health probe raises
-  `instance_error_logs` on a single ERROR line. The executor's event loop
-  has its own exception handler (`loop_exception_handler`): a cut of the
-  connection (`is_connection_cut`: what `is_transient_connection_error`
-  matches, and an SFTP session that lost its connection, as the relay
-  takes them) and a cancellation are written at WARNING; any other
-  exception stays at ERROR, as asyncio writes it.
-
-### Changed
-
-- **An instance's image installs Odoo in pip's compat editable mode,
-  about a minute faster on 19.0.** doodba's `700-odoo-install` runs
-  `pip install --editable` on Odoo's tree, and setuptools' default mode
-  took 38 s on 2 vCPU of Hetzner and 94 s on OVH's `d2-4`; compat mode,
-  which puts the tree's root on `sys.path` as `setup.py develop` did,
-  6.7 and 22 s (14-dec-2026). Every deploy and rebuild now writes two
-  steps into the image's build (`deploy.sh pip-compat`, step «Install
-  Odoo in compat editable mode»): `690-incubacloud-pip-compat-on` writes
-  an `/etc/pip.conf` with `editable_mode=compat` and a cap of
-  `setuptools<85`, which pip also applies in the environment it builds
-  in, and `710-incubacloud-pip-compat-off` removes both right after. A
-  `pip.conf` already in the image is left as it was. On ci-1 the install
-  of 19.0 went from 80 s to 9 s; 18.0, whose pip 23.0 still installs
-  through `setup.py develop`, took 3.5 s with and without it.
 
 ### Security
 
@@ -290,14 +306,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   only in its job's log: the archived host now gets a warning alert
   `host_panel_key_left`, linked to that job, as does one archived after a
   failed teardown without a proxy.
-- That alert, after a teardown that went through, names the accounts
-  whose `authorized_keys` may still hold the panel's key and says to
-  remove it as root on the server, in the job's language (Spanish
-  translated). `remove_panel_access.sh` names them after its count, on a
-  line «Accounts to check by hand: …» that `host_teardown.yml` hands to
-  the panel (`ic_panel_key_left_accounts`); without one (the step failed,
-  or the accounts could not be listed) the alert sends the reader to the
-  job's log.
 
 ## [1.0.250] — unreleased
 
