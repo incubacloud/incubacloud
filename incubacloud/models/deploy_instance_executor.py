@@ -237,6 +237,10 @@ _LABEL_FETCH = "Fetch the repositories"
 #: ``_compose_project_check_step``).
 LABEL_CHECK_COMPOSE_PROJECT = "Check the compose project"
 
+#: The step that has the image install Odoo in pip's compat editable mode
+#: (``_pip_compat_step``, 14-dec-2026).
+LABEL_PIP_COMPAT = "Install Odoo in compat editable mode"
+
 #: Seconds the whole of ``fetch-repos`` may take: each repository has
 #: 600 s or what is left of these, and is retried once only while some is
 #: left (10-nov-2026). A fixed budget, not one per
@@ -1741,6 +1745,24 @@ class DeployInstanceExecutor(
             "Read apt from the Debian archive",
             self.run_script("deploy.sh", ["debian-archive", d]),
         )]
+
+    def _pip_compat_step(self, d):
+        """Return the step that has the image install Odoo in compat mode.
+
+        Every series: ``deploy.sh pip-compat`` puts two steps in the
+        image's build, around doodba's 700-odoo-install, that make its
+        ``pip install --editable`` use setuptools' compat mode, some 30 s
+        faster on 2 vCPU and 70 s on OVH's d2-4 (14-dec-2026). A pip
+        that does not know the setting ignores it.
+
+        :param str d: remote instance directory
+        :return: a ``(label, command)`` tuple
+        :rtype: tuple
+        """
+        return (
+            LABEL_PIP_COMPAT,
+            self.run_script("deploy.sh", ["pip-compat", d]),
+        )
 
     def _prepare_logs_step(self, d):
         """Return the get_commands step that readies ``logs/`` on the host.
@@ -3403,6 +3425,7 @@ class DeployInstanceExecutor(
                 f" && rm -rf {self._modules_stage_dir()}",
             ),
             *self._debian_archive_steps(d),
+            self._pip_compat_step(d),
             # 6. Create conf.d (copier may not) and drop the conf file
             (
                 "Write Odoo conf",
