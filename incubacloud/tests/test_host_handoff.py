@@ -1006,6 +1006,104 @@ class TestTheRelayBetweenServers(_HandoffBase):
             " was sent: opened again.", self._log(ex),
         )
 
+    def _cut_once_written(self, relay, word, error, cuts=1):
+        """Have the job's own connection cut a last step of the relay.
+
+        Once the archive is written, the first *cuts* commands here whose
+        first word is *word* raise *error*. ``renew`` opens the connection
+        again only when forced, as for a connection that does not say yet
+        that it closed.
+
+        :param relay: the test's ``_Relay``
+        :param str word: ``stat``, ``sha256sum`` or ``mv``
+        :param Exception error: what those commands raise
+        :param int cuts: how many of them raise it
+        """
+        write = relay.own.write_chunks.side_effect
+        answer = relay.own.run.side_effect
+        state = {"written": False, "cuts": cuts}
+
+        async def written(path, chunks, offset=0):
+            """Write as the target does; the last steps come next."""
+            done = await write(path, chunks, offset=offset)
+            state["written"] = True
+            return done
+
+        def cut_or_answer(command, *args, **kwargs):
+            """Raise *error* for the next of the *cuts* runs of *word*."""
+            if state["written"] and state["cuts"] and command.split()[0] == word:
+                state["cuts"] -= 1
+                raise error
+            return answer(command, *args, **kwargs)
+
+        async def renew(force=False):
+            """Open it again only when forced."""
+            return force
+
+        relay.own.write_chunks.side_effect = written
+        relay.own.run.side_effect = cut_or_answer
+        relay.own.renew.side_effect = renew
+
+    def _renewals(self, relay):
+        """Return the keyword arguments of each ``renew`` of the job's own
+        connection, in order.
+
+        :rtype: list[dict]
+        """
+        return [c.kwargs for c in relay.own.renew.await_args_list]
+
+    def test_a_cut_of_a_last_step_here_opens_the_connection_again(self):
+        """The ``stat``, the ``sha256sum`` or the ``mv`` of what arrived,
+        cut while the connection does not say yet that it closed: it is
+        opened again and the step run once more, instead of failing a
+        restore whose archive already arrived."""
+        for word in ("stat", "sha256sum", "mv"):
+            for error in (
+                asyncssh.ConnectionLost("cut for the test"),
+                asyncssh.ChannelOpenError(
+                    asyncssh.OPEN_CONNECT_FAILED, "SSH connection closed",
+                ),
+            ):
+                with self.subTest(word=word, error=type(error).__name__):
+                    _, ex = self._restore_pair(self.host_b)
+                    relay = _Relay(self, self._ARCHIVE)
+                    self._cut_once_written(relay, word, error)
+                    self.assertIsNone(self._run(relay, ex))
+                    self.assertEqual(
+                        bytes(relay.disk[ex._job_path("restore.zip")]),
+                        self._ARCHIVE,
+                    )
+                    self.assertEqual(self._renewals(relay), [{}, {"force": True}])
+                    relay.own.write_chunks.assert_awaited_once()
+                    self.assertIn(
+                        f"The connection to {self.host_b.name} was cut"
+                        f" ({type(error).__name__}) while the backup that"
+                        " arrived was checked: opened again.", self._log(ex),
+                    )
+
+    def test_a_second_cut_of_a_last_step_fails_the_restore(self):
+        """One more try only: the second cut goes up as it is, the archive
+        not put in place and nothing sent again."""
+        _, ex = self._restore_pair(self.host_b)
+        relay = _Relay(self, self._ARCHIVE)
+        cut = asyncssh.ConnectionLost("cut for the test")
+        self._cut_once_written(relay, "sha256sum", cut, cuts=2)
+        self.assertIs(self._run(relay, ex), cut)
+        self.assertEqual(self._renewals(relay), [{}, {"force": True}])
+        self.assertNotIn(ex._job_path("restore.zip"), relay.disk)
+        relay.own.write_chunks.assert_awaited_once()
+
+    def test_a_refusal_of_a_last_step_is_not_tried_again(self):
+        """A channel the server refused is no cut: nothing is opened again."""
+        _, ex = self._restore_pair(self.host_b)
+        relay = _Relay(self, self._ARCHIVE)
+        refused = asyncssh.ChannelOpenError(
+            asyncssh.OPEN_ADMINISTRATIVELY_PROHIBITED, "refused for the test",
+        )
+        self._cut_once_written(relay, "stat", refused)
+        self.assertIs(self._run(relay, ex), refused)
+        self.assertEqual(self._renewals(relay), [{}])
+
     def _closed_by_a_cut(self, relay, renew):
         """Have the job's own connection close when the first write is cut.
 

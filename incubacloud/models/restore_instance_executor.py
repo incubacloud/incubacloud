@@ -946,7 +946,8 @@ class RestoreInstanceExecutor(
         connection here answers (``_relay_target_answers``), both
         connections opened again. The job's own connection, found closed
         before a resume or at the end, is opened again first
-        (``transport.renew``). The SHA-256 of what arrived, and its size,
+        (``transport.renew``), and once more when one of the last steps
+        there is cut (``_run_here``). The SHA-256 of what arrived, and its size,
         must be those read on the source's server before it was sent;
         only then is it renamed to the archive. Otherwise the part
         is removed and the restore fails. The source's copy is not
@@ -1012,12 +1013,14 @@ class RestoreInstanceExecutor(
                 " backup was sent: opened again."
             )
         quoted_part = shlex.quote(part)
-        arrived = await transport.run(f"stat -c %s -- {quoted_part}")
+        arrived = await self._run_here(
+            transport, f"stat -c %s -- {quoted_part}",
+        )
         arrived_size = (
             parse_free(arrived.stdout) if arrived.exit_status == 0 else None
         )
         arrived_digest = _sha256_of(
-            await transport.run(f"sha256sum -- {quoted_part}"),
+            await self._run_here(transport, f"sha256sum -- {quoted_part}"),
         )
         if arrived_size != size or arrived_digest != digest:
             with suppress(Exception):
@@ -1027,7 +1030,8 @@ class RestoreInstanceExecutor(
                 " over there (its SHA-256 or size differs): not restored."
                 f" The backup stays on {name}; run the restore again."
             )
-        moved = await transport.run(
+        moved = await self._run_here(
+            transport,
             f"mv -f -- {quoted_part} {shlex.quote(self._remote_path())}",
         )
         if moved.exit_status != 0:
@@ -1039,6 +1043,37 @@ class RestoreInstanceExecutor(
             f"✓ Backup transferred to this host ({in_gib(size)}; SHA-256"
             f" the same on both servers: {digest[:12]}…)."
         )
+
+    async def _run_here(self, transport, command):
+        """Run one of the relay's last steps on the job's own connection.
+
+        The ``stat``, the ``sha256sum`` and the ``mv`` of what arrived: a
+        cut (``is_transient_connection_error``) opens that connection
+        again (``transport.renew(force=True)``) and runs *command* once
+        more, instead of failing a restore whose archive already arrived.
+        A second cut goes up as it is. A stop that comes as a cut is
+        still a stop (``_relay_stopped``).
+
+        :param transport: the job's open transport (this job's server)
+        :param str command: the step to run there
+        :return: what it gave
+        :rtype: CommandResult
+        """
+        try:
+            return await transport.run(command)
+        except Exception as exc:
+            if _relay_stopped(exc):
+                raise asyncio.CancelledError() from exc
+            if not is_transient_connection_error(exc):
+                raise
+            cut = type(exc).__name__
+        renewed = await transport.renew(force=True)
+        self._sys(
+            f"The connection to {self.job.host_id.name} was cut ({cut})"
+            " while the backup that arrived was checked:"
+            f" {'opened again' if renewed else 'tried again'}."
+        )
+        return await transport.run(command)
 
     async def _relay_target_answers(self, transport, source_name):
         """Fail the relay unless the job's own connection here answers.
