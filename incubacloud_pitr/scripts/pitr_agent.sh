@@ -225,8 +225,13 @@ start_gateway() {
         # It connects to the server before it listens: one that cannot be
         # reached, or presents another key, keeps it from starting. Said
         # (the mark), and a minute before Docker starts the agent again,
-        # not a login attempt a second on the customer's server.
-        probe_server
+        # not a login attempt a second on the customer's server. The look
+        # alone, not ``probe_server``: the bucket it then makes goes
+        # through this gateway, which is not there, and rclone waits on
+        # its port for some 12 minutes before the agent can start again
+        # (a server that held the address off as the agent started,
+        # PerSourcePenalties, 14-dec-2026).
+        rclone_checked -t "$probe_timeout" lsf --max-depth 1 pitr: >/dev/null || true
         log "ERROR: the gateway did not answer within ${IC_GATEWAY_START_S:-30} s"
         sleep "${IC_GATEWAY_PAUSE_S:-60}"
         exit 1
