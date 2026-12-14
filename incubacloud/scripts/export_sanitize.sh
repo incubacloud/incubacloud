@@ -141,8 +141,10 @@ switch those remotes to SSH, or add a token of your own to the URL.
 The export carries no database. Instead of `invoke resetdb`, you can
 load the instance's data:
 
-1. Download a neutralized backup of the instance from the panel
-   ("Download Neutralized Backup") into this folder as `backup.zip`.
+1. Download a neutralized backup of the instance from the panel: open
+   the instance's **Backups** tab, click **Download** on a backup and
+   choose **Neutralized database dump**. Save the file in this folder as
+   `backup.zip`.
 2. Restore it over `devel`:
 
 ```sh

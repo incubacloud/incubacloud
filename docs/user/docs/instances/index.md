@@ -132,6 +132,7 @@ path and write into the copy being kept.
 - [Size its memory and CPU](resources.md) (Instance detail → More → Resources), and what the panel derives from them
 - [Restore from a backup](../backups/restore.md)
 - [Refresh a staging with production data](#refresh-from-production)
+- [Export the project to work on it locally](#export-for-development) (Instance detail → Export)
 - [Get a preview instance for every pull request](#pull-request-previews)
 - [Keep a staging that is about to expire](#stagings-expire-when-nobody-uses-them)
 - [Add a custom domain](#custom-domains-and-certificates) (Instance detail → Networking → Domains)
@@ -197,6 +198,59 @@ off; if that update fails, the staging stays stopped and the job says so.
 Cloning a production to a new staging (**Project → Clone to staging**) applies
 the same neutralization, and always takes a live dump: a production created
 today has no backup to copy until its first nightly run.
+
+## Export for development
+
+**Export** (the download icon in the instance's toolbar, for the `developer`
+role or above) packages the instance's project as a folder you can start on
+your own computer, to work on its code or to reproduce a problem with the same
+configuration. It does not touch the instance.
+
+The export runs as an **Export for Development** job. When it ends in green,
+**Download** appears on it under **Recent activity**, and you get
+`<instance>-export.tar.gz`.
+
+What it carries:
+
+- The project's configuration: the compose files, `.copier-answers.yml`,
+  `repos.yaml`, `addons.yaml`, the pip and apt dependencies, the Dockerfile and
+  the Odoo configuration.
+- `docker-compose.yml` pointing at `devel.yaml`, the development stack, with its
+  own development passwords.
+- A `DEVELOPMENT.md` with the steps below.
+
+What it leaves out:
+
+- **Secrets**: every env file, the SSH keys, the access tokens in the
+  repositories' URLs, the password-, token- and key-like options of the Odoo
+  configuration, the backup and mail-relay settings of the project's answers.
+- **Repositories and history**: no `.git`, and none of the repositories the
+  instance fetches into `odoo/custom/src`: `repos.yaml` lists them and you
+  clone them yourself.
+- **Data and logs**: the database, the filestore, the dumps and the instance's
+  logs. The resource limits the platform applies to the instance are not
+  included either.
+
+To start it, unpack it and follow `DEVELOPMENT.md`, which needs Docker with
+Compose, `invoke`, `copier` and `pre-commit`:
+
+```sh
+invoke develop          # git init, docker-compose.yml -> devel.yaml
+invoke git-aggregate    # clone the repositories listed in repos.yaml
+invoke img-build --pull
+invoke resetdb          # a fresh `devel` database
+invoke start
+```
+
+Odoo answers on `http://localhost:<Odoo major version>069`, for example 19069
+for Odoo 19. A repository that needs a token has none in the copy: put an SSH
+key with access in `odoo/custom/ssh/` and switch the remote to SSH, or add a
+token of your own to its URL.
+
+To work with the instance's data instead of an empty database, download a
+neutralized backup ([Backups](../backups/restore.md#download-a-backup) →
+**Download** → **Neutralized database dump**), save it in the folder as
+`backup.zip` and load it over `devel` with the command `DEVELOPMENT.md` gives.
 
 ## Auto-update
 

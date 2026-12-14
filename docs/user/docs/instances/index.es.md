@@ -1,5 +1,5 @@
 ---
-translates: 7183a58f91ab
+translates: 7c5a53af90a5
 ---
 # Instancias { #instances }
 
@@ -147,6 +147,7 @@ de copias y escribiría en la copia que se conserva.
 - [Dimensionar su memoria y su CPU](resources.md) (Detalle de la instancia → Más → Recursos), y lo que el panel deriva de ellas
 - [Restaurar desde una copia de seguridad](../backups/restore.md)
 - [Refrescar un staging con datos de producción](#refresh-from-production)
+- [Exportar el proyecto para trabajar en local](#export-for-development) (Detalle de la instancia → Exportar)
 - [Obtener una instancia de vista previa para cada pull request](#pull-request-previews)
 - [Conservar un staging a punto de caducar](#stagings-expire-when-nobody-uses-them)
 - [Añadir un dominio propio](#custom-domains-and-certificates) (Detalle de la instancia → Red → Dominios)
@@ -219,6 +220,61 @@ Clonar una producción a un staging nuevo (**Proyecto → Clonar a staging**)
 aplica la misma neutralización y hace siempre un volcado en vivo: una
 producción creada hoy no tiene copia que tomar hasta su primera ejecución
 nocturna.
+
+## Exportar para desarrollo { #export-for-development }
+
+**Exportar** (el icono de descarga de la barra de la instancia, para el rol de
+`desarrollador` o superior) empaqueta el proyecto de la instancia como una
+carpeta que puede arrancar en su propio ordenador, para trabajar en su código o
+reproducir un problema con la misma configuración. No toca la instancia.
+
+La exportación se ejecuta como un trabajo **Exportar para desarrollo**. Cuando
+termina en verde, le aparece **Descargar** en **Actividad reciente**, y obtiene
+`<instancia>-export.tar.gz`.
+
+Qué lleva:
+
+- La configuración del proyecto: los archivos de compose,
+  `.copier-answers.yml`, `repos.yaml`, `addons.yaml`, las dependencias de pip y
+  apt, el Dockerfile y la configuración de Odoo.
+- `docker-compose.yml` apuntando a `devel.yaml`, la pila de desarrollo, con sus
+  propias contraseñas de desarrollo.
+- Un `DEVELOPMENT.md` con los pasos de más abajo.
+
+Qué deja fuera:
+
+- **Secretos**: todos los archivos env, las claves SSH, los tokens de acceso de
+  las URL de los repositorios, las opciones de la configuración de Odoo cuyo
+  nombre habla de contraseña, token o clave, y los ajustes de copias y de
+  relé de correo de las respuestas del proyecto.
+- **Repositorios e historial**: ningún `.git`, ni ninguno de los repositorios
+  que la instancia descarga en `odoo/custom/src`: `repos.yaml` los lista y los
+  clona usted.
+- **Datos y registros**: la base de datos, el filestore, los volcados y los
+  registros de la instancia. Tampoco se incluyen los límites de recursos que la
+  plataforma aplica a la instancia.
+
+Para arrancarla, descomprímala y siga `DEVELOPMENT.md`, que necesita Docker con
+Compose, `invoke`, `copier` y `pre-commit`:
+
+```sh
+invoke develop          # git init, docker-compose.yml -> devel.yaml
+invoke git-aggregate    # clona los repositorios de repos.yaml
+invoke img-build --pull
+invoke resetdb          # una base `devel` nueva
+invoke start
+```
+
+Odoo responde en `http://localhost:<versión mayor de Odoo>069`, por ejemplo
+19069 para Odoo 19. Un repositorio que necesite token no lo lleva en la copia:
+ponga en `odoo/custom/ssh/` una clave SSH con acceso y cambie el remoto a SSH, o
+añada un token suyo a la URL.
+
+Para trabajar con los datos de la instancia en lugar de una base vacía, descargue
+una copia neutralizada ([Copias de seguridad](../backups/restore.md#download-a-backup)
+→ **Descargar** → **Dump neutralizado de la base de datos**), guárdela en la
+carpeta como `backup.zip` y cárguela sobre `devel` con el comando que da
+`DEVELOPMENT.md`.
 
 ## Actualización automática { #auto-update }
 
