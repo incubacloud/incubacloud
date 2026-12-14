@@ -107,19 +107,20 @@ class DeleteHostExecutor(AnsibleExecutor):
 
         Read before the rotation's state is forgotten: the keys a rotation
         left half way, by their SHA256 fingerprints, which may still be on
-        the server since the playbook failed.
+        the server since the playbook failed. In the job's language, as the
+        alert it ends.
 
         :param host: the ``cloud.host`` being archived
-        :return: a sentence to append, or ``""``
+        :return: a sentence, or ``""``
         :rtype: str
         """
         prints = [self._fingerprint(line) for line in host._key_rotation_public_lines()]
         if not prints:
             return ""
-        return (
-            " A rotation of its key was half done: the keys "
-            + ", ".join(prints)
-            + " may still be there too."
+        return _(
+            "A rotation of its key was half done: the keys %(keys)s may "
+            "still be there too.",
+            keys=", ".join(prints),
         )
 
     def _alert_key_left(self, host, message):
@@ -217,6 +218,50 @@ class DeleteHostExecutor(AnsibleExecutor):
             host=name,
         )
 
+    def _no_proxy_message(self, host, key, twins):
+        """Return the alert's text for a failed teardown of a host with no proxy.
+
+        In the job's language (``self.env``, which ``_`` reads): the
+        operator reads it in the panel.
+
+        :param host: the ``cloud.host`` archived all the same
+        :param key: the panel's public key line for *host*, or empty when
+            it signs in with no key it can read
+        :param twins: the other servers that sign in to the same machine
+            with that key (``_keys_to_remove`` leaves the key on it)
+        :return: what the panel may have left on the server, and what to do
+        :rtype: str
+        """
+        if twins:
+            return _(
+                "Host '%(host)s' had no proxy deployed: its record is "
+                "archived all the same. What the panel left on the server "
+                "may still be there: as root on it, remove "
+                "/etc/sudoers.d/incubacloud-system. The panel's key "
+                "(%(fingerprint)s) was kept on purpose: %(twins)s still "
+                "signs in to the same machine with it, so leave it.",
+                host=host.name, fingerprint=self._fingerprint(key),
+                twins=", ".join(f"'{twin.name}'" for twin in twins),
+            )
+        if key:
+            return _(
+                "Host '%(host)s' had no proxy deployed: its record is "
+                "archived all the same. What the panel left on the server "
+                "may still be there: as root on it, remove the panel's key "
+                "(%(fingerprint)s) from the authorized_keys of root and of "
+                "the user the panel connected as, and "
+                "/etc/sudoers.d/incubacloud-system.",
+                host=host.name, fingerprint=self._fingerprint(key),
+            )
+        return _(
+            "Host '%(host)s' had no proxy deployed: its record is archived "
+            "all the same. What the panel left on the server may still be "
+            "there: as root on it, remove the panel's key from the "
+            "authorized_keys of root and of the user the panel connected "
+            "as, and /etc/sudoers.d/incubacloud-system.",
+            host=host.name,
+        )
+
     async def on_failure(self, results, errors):
         """Say what failed; archive a host that never had a proxy all the same.
 
@@ -238,28 +283,10 @@ class DeleteHostExecutor(AnsibleExecutor):
             key = host._ssh_public_key()
             body = (key or "").split()[1:2]
             twins = host._key_rotation_twins(body[0]) if body else host.browse()
-            if twins:
-                # _keys_to_remove left it out: another server signs in with it.
-                access = (
-                    "/etc/sudoers.d/incubacloud-system. The panel's key "
-                    f"({self._fingerprint(key)}) was kept on purpose: "
-                    + ", ".join(f"'{twin.name}'" for twin in twins)
-                    + " still signs in to the same machine with it, so leave it."
-                )
-            else:
-                access = (
-                    "the panel's key"
-                    + (f" ({self._fingerprint(key)})" if key else "")
-                    + " from the authorized_keys of root and of the user the "
-                    "panel connected as, and /etc/sudoers.d/incubacloud-system."
-                )
-            message = (
-                f"Host '{host.name}' had no proxy deployed: its record is "
-                "archived all the same. What the panel left on the server may "
-                "still be there: as root on it, remove "
-                + access
-                + self._rotation_keys_note(host)
-            )
+            message = self._no_proxy_message(host, key, twins)
+            note = self._rotation_keys_note(host)
+            if note:
+                message = f"{message} {note}"
             self._sys(f"⚠ {message}")
             host._forget_key_rotation()
             host.write({'active': False})

@@ -522,6 +522,62 @@ class TestDeleteHostArchive(HostStateCase):
         self.assertFalse(host.active)
         self.assertEqual(len(self._key_left_alerts(host)), 1)
 
+    def _ssh_key_host(self, key, **kw):
+        """Return a host that signs in with *key*, a private key's OpenSSH export."""
+        return self._host(
+            login_type="ssh_key",
+            key_file=base64.b64encode(key.export_private_key("openssh")).decode(),
+            **kw,
+        )
+
+    def test_the_alert_of_a_failed_teardown_is_written_in_the_language_of_the_job(self):
+        """A Spanish user's failed deletion of a host with no proxy files
+        its alert in Spanish, whatever the server's login or its twins."""
+        self.env["res.lang"]._activate_lang("es_ES")
+        key = asyncssh.generate_private_key("ssh-ed25519")
+        stem = "El servidor «H» no tenía proxy desplegado: su registro se archiva de todos modos"
+        cases = {
+            "no key": (
+                self._host(),
+                "quite la clave del panel de los authorized_keys de root",
+            ),
+            "key": (
+                self._ssh_key_host(key, ip_address="10.0.0.2"),
+                "quite la clave del panel (SHA256:",
+            ),
+            "twin": (
+                self._ssh_key_host(key),
+                "usa esa clave, así que déjela",
+            ),
+        }
+        for label, (host, said) in cases.items():
+            with self.subTest(label):
+                if label == "twin":
+                    self._ssh_key_host(key, name="Twin")
+                ex = self._executor(DeleteHostExecutor, host=host)
+                ex.env = self.env(context=self.env.context | {"lang": "es_ES"})
+                _run(ex.on_failure({}, ["unreachable"]))
+                alert = self._key_left_alerts(host)
+                self.assertFalse(host.active)
+                self.assertEqual(len(alert), 1)
+                self.assertIn(stem, alert.message)
+                self.assertIn(said, alert.message)
+                self.assertNotIn("had no proxy deployed", alert.message)
+
+    def test_the_alert_of_a_failed_teardown_names_the_keys_a_rotation_left(self):
+        """A rotation half done: its keys are named, in the job's language."""
+        self.env["res.lang"]._activate_lang("es_ES")
+        host = self._host(previous_key_public=(
+            asyncssh.generate_private_key("ssh-ed25519")
+            .convert_to_public().export_public_key("openssh").decode().strip()
+        ))
+        ex = self._executor(DeleteHostExecutor, host=host)
+        ex.env = self.env(context=self.env.context | {"lang": "es_ES"})
+        _run(ex.on_failure({}, ["unreachable"]))
+        message = self._key_left_alerts(host).message
+        self.assertIn("Una rotación de su clave quedó a medias: las claves SHA256:", message)
+        self.assertIn("pueden seguir también allí.", message)
+
     def test_a_clean_access_step_warns_nothing(self):
         for facts in ({"ic_panel_key_left": "False"}, {}):
             host = self._host()
