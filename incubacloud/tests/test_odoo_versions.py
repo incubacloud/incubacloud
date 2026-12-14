@@ -292,6 +292,35 @@ class TestAnImageOnAnArchivedDebianBuilds(BaseCase):
                     self.assertNotIn(self.LABEL, self._steps(make, version))
 
 
+class TestEveryImageInstallsOdooInCompatMode(BaseCase):
+    """Every series' image installs Odoo in pip's compat editable mode."""
+
+    LABEL = "Install Odoo in compat editable mode"
+
+    def test_the_deploy_and_the_rebuild_put_it_before_the_build(self):
+        for make in (_make_deploy_executor, _make_rebuild_executor):
+            for version in ("8.0", "18.0", "19.0", "20.0"):
+                with self.subTest(executor=make.__name__, version=version):
+                    steps = {
+                        c[0]: c[1]
+                        for c in make(odoo_version=version).get_commands()
+                    }
+                    self.assertIn(
+                        "deploy.sh pip-compat", steps[self.LABEL],
+                    )
+                    labels = list(steps)
+                    build = next(
+                        i for i, label in enumerate(labels)
+                        if label in ("Build Odoo image", "Rebuild Odoo image")
+                    )
+                    self.assertLess(labels.index(self.LABEL), build)
+                    # In the build context copier has already rendered.
+                    self.assertGreater(
+                        labels.index(self.LABEL),
+                        labels.index("Install incubacloud_connect"),
+                    )
+
+
 class TestTheConnectModuleInstallsHeadless(BaseCase):
     """``restore.sh ensure-connect`` gets the series' headless option.
 
