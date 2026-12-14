@@ -47,7 +47,7 @@ describe("BackupBackendDetail — EMPTY_FORM defaults", () => {
     backup_image_version: "latest",
     email_from: "",
     email_to: "",
-    smtp_report_success: true,
+    smtp_report_success: false,
     backup_retention: "3M",
     retention_owner: "cron",
     backup_tz: "UTC",
@@ -65,8 +65,8 @@ describe("BackupBackendDetail — EMPTY_FORM defaults", () => {
     expect(defaults.backup_image_version).toBe("latest");
   });
 
-  test("smtp_report_success defaults to true", () => {
-    expect(defaults.smtp_report_success).toBe(true);
+  test("smtp_report_success defaults to false", () => {
+    expect(defaults.smtp_report_success).toBe(false);
   });
 
   test("backup_retention defaults to 3M", () => {

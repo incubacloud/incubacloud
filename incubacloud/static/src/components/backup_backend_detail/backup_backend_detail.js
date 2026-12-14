@@ -31,7 +31,7 @@ const EMPTY_FORM = () => ({
   backup_image_version: "latest",
   email_from: "",
   email_to: "",
-  smtp_report_success: true,
+  smtp_report_success: false,
   backup_retention: "3M",
   retention_owner: "cron",
   backup_tz: "UTC",

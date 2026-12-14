@@ -50,6 +50,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A new backup destination mails only the copies that fail.** «Report
+  on success» started on, so every destination a panel made, a managed one
+  and one made by hand sent a mail per successful copy, every day and per
+  instance, and buried the failed ones, which are mailed always (owner,
+  14-dec-2026). It now starts off, in the model and in the destination's
+  form. A destination that already exists keeps the value its user chose;
+  the operator who wants the successful copies mailed switches it on.
 - **An Odoo 8.0 to 14.0 that works is no longer reported as not
   answering, and can move to another server.** The health check and the
   wait of a move's cutover asked for `/web/health`, which exists from Odoo

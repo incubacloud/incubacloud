@@ -232,9 +232,12 @@ class CloudBackupBackend(models.Model):
 
     email_from = fields.Char(string="Notification From")
     email_to = fields.Char(string="Notification To")
+    # Off for a new destination: a mail per successful copy, every day
+    # and per instance, buried the failed ones, which are mailed always
+    # (owner, 14-dec-2026).
     smtp_report_success = fields.Boolean(
         string="Report on Success",
-        default=True,
+        default=False,
     )
 
     # ── Retention ─────────────────────────────────────────────────────────────
