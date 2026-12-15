@@ -24,7 +24,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from odoo import SUPERUSER_ID, api, fields
-from odoo.exceptions import AccessError, UserError
+from odoo.exceptions import AccessError, MissingError, UserError
 from odoo.modules.registry import Registry
 from odoo.tests import new_test_user, tagged
 from odoo.tests.common import BaseCase, HttpCase, TransactionCase, get_db_name
@@ -1213,8 +1213,9 @@ class TestAJobFileByItsAddress(HttpCase):
         self.assertEqual(
             self.env["ir.binary"]._find_record(res_id=self.file.id), self.file,
         )
-        # Odoo's own check refuses it first (``ir.attachment._check_access``).
-        with self.assertRaises(AccessError):
+        # Odoo 18's _find_record lets an internal user's attachment through
+        # (``validate_access``): the panel's check refuses it.
+        with self.assertRaises(MissingError):
             self.env["ir.binary"].with_user(self.dev)._find_record(res_id=self.file.id)
 
     def test_another_job_s_file_is_served_as_before(self):

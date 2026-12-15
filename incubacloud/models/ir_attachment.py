@@ -44,6 +44,7 @@ from pathlib import Path
 
 from odoo import api, models
 from odoo.exceptions import AccessError, UserError
+from odoo.osv import expression
 
 from odoo.addons.base.models.ir_attachment import IrAttachment as BaseIrAttachment
 
@@ -239,6 +240,30 @@ class IrAttachment(models.Model):
             return self.env["ir.rule"]._make_access_error("read", forbidden)
 
         return forbidden, error
+
+    @api.model
+    def _search(self, domain, offset=0, limit=None, order=None):
+        """Leave out the files of jobs not done for anyone but the superuser.
+
+        Odoo 18 reads an attachment's stored fields through ``_search``
+        (``BaseModel.fetch``) and filters it there by the linked record,
+        where Odoo 19 asks :meth:`_check_access` of each attachment: the
+        same files :meth:`_ic_unfinished_job_files` names are left out
+        here, so RPC, Mail's zip and a copy are refused their bytes as in
+        19, with the AccessError ``fetch`` raises for what it could not
+        read.
+
+        :return: as Odoo's: the query of the attachments found
+        """
+        if not self.env.su:
+            unfinished = self.env["cloud.job"].sudo()._search([
+                ("job_type_id.code", "in", list(JOB_FILE_JOBS)),
+                ("state", "!=", "done"),
+            ])
+            domain = expression.AND([domain, [
+                "|", ("res_model", "!=", "cloud.job"), ("res_id", "not in", unfinished),
+            ]])
+        return super()._search(domain, offset, limit, order)
 
     def _ic_unfinished_job_files(self):
         """Return those of these attachments whose job, of a file, is not done.

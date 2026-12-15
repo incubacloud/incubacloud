@@ -80,7 +80,8 @@ class TestTheBackupFileRoute(HttpCase):
         if login:
             self.authenticate(login, f"{login}-pw")
         path = backup_file_path((job or self.job).id, generation or self.generation)
-        return self.url_open(path, allow_redirects=False, method=method)
+        # Odoo 18's url_open has no method: a HEAD is asked with head=True.
+        return self.url_open(path, allow_redirects=False, head=method == "HEAD")
 
     def _audits(self):
         """The audit rows of the job."""
