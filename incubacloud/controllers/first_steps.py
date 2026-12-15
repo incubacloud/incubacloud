@@ -49,7 +49,7 @@ class FirstSteps(http.Controller):
         return Steps._state(user)
 
     @http.route(
-        "/cloud/first_steps/create_odoo", type="jsonrpc", auth="user",
+        "/cloud/first_steps/create_odoo", type="json", auth="user",
         methods=["POST"],
     )
     def cloud_first_steps_create_odoo(self, name=None, odoo_version=None,
