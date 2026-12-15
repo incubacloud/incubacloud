@@ -3472,9 +3472,10 @@ class CloudInstance(models.Model):
         passes it, and its success resolves the alert.
 
         :return: the id of the ``cloud.job`` that deploys
-        :raises UserError: no host, already deployed, a production whose
-            backup destination is being retired, or a deploy waits for an
-            alert that is still open
+        :raises UserError: no host, already deployed, a deploy already
+            queued or running, a production whose backup destination is
+            being retired, or a deploy waits for an alert that is still
+            open
         """
         self.ensure_one()
         if not self.host_id:
@@ -3491,11 +3492,7 @@ class CloudInstance(models.Model):
             ))
         self._check_backup_backend()
         self._check_backup_backend_takes_backups()
-        waiting = self.env["cloud.job"].search([
-            ("instance_id", "=", self.id),
-            ("job_type_id.code", "=", "deploy_instance"),
-            ("blocked_alert_id", "!=", False),
-        ], order="id desc", limit=1)
+        waiting = self._deploy_waiting_for_alert()
         if waiting:
             # One deploy per instance: the one already waiting is the
             # deploy. Another would wait beside it for the same alert,

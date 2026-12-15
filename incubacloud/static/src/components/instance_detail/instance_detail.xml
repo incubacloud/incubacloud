@@ -3753,6 +3753,25 @@
                     <t t-else=""><t t-out="env.icon('unlock', 13)" /></t>
                 </button>
             </div>
+            <div
+        class="ic-repo-groups"
+        role="group"
+        aria-label="Filter repositories by origin"
+        t-if="state.form.repos.length"
+      >
+                <t t-foreach="repoGroupPills" t-as="pill" t-key="pill.key">
+                    <button
+            type="button"
+            class="ic-repo-groups__pill"
+            t-att-data-group="pill.key"
+            t-att-aria-pressed="state.repoGroup === pill.key ? 'true' : 'false'"
+            t-on-click="() => { state.repoGroup = pill.key; }"
+          >
+                        <t t-esc="pill.label" />
+                        <span class="ic-repo-groups__n" t-esc="pill.count" />
+                    </button>
+                </t>
+            </div>
             <t t-foreach="filteredRepos" t-as="repo" t-key="repo._origIdx">
                 <RepoEditor
           repo="repo"

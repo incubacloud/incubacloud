@@ -8,9 +8,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [1.0.251] — unreleased
 
-Three cases of «Freeze» on the commit each repository runs (1.0.250),
-found in review.
-
 ### Fixed
 
 - **Continuous recovery on SFTP starts again within minutes when the
@@ -249,6 +246,16 @@ found in review.
 
 ## [1.0.250] — unreleased
 
+«Freeze» pinned the commit a repository's branch pointed to when it was
+pressed, which is not always the one the instance runs: after a push the
+branch is ahead of the last rebuild, and freezing then took code the
+instance had never run into its next rebuild.
+
+A long list of repositories gave no way to tell OCA's from the project's
+own, and the retention of the backups was folded under «Advanced» on the
+destination's page and shown nowhere on the instance's, so it could not
+be found (owner's review, 10-dec-2026).
+
 The SSH key the panel signs in to a server with could not be changed once
 the server used it: `generate_key` gave a key only to a server without
 one, and a key uploaded by hand replaced the panel's copy before the
@@ -412,9 +419,41 @@ server had it.
   and so does the old one until its removal, which dates the change
   (`security_key_changed_at`); a new key that signed in and was discarded
   stays the panel's for its sign-ins until then.
+- **A job slower than expected.** Each job type has a range,
+  `cloud.job.type.slow_after_s` (new; 15 minutes by default, the data
+  files set what production's jobs of the type took), and a type
+  `slow_by_history` (new: a backup, a restore, a move's cutover, a rebuild
+  with its boot test) also compares with the last ten of its type on the
+  same instance. A job still running past its range raises
+  `job_slower_than_expected` (warning, one per job, for whoever runs the
+  service), which never stops it and closes when that job ends. The range
+  counts from the attempt that runs (`cloud.job.started_at`, new): a job
+  put back in the queue to try again later did nothing meanwhile; a park
+  and a dead worker's requeue keep the start. No migration: the columns are
+  new, and a job running at the update counts from its queue job's start.
 
 ### Changed
 
+- **«Freeze» pins the commit the instance runs**, and its branch's current
+  commit only when that one is not known (a line added or changed since the
+  last rebuild, an instance not rebuilt since this version), saying so in
+  the lock's title and in a warning. `/cloud/freeze_repo` answers `source`
+  (`running` or `branch_head`) for an instance's line; a project's line
+  answers as before. Freezing is refused while a deploy, a rebuild or a
+  move's cutover of the instance is queued or running.
+- **«Freeze all» takes Odoo too** (`/cloud/freeze_all_repos` with
+  `instance_id` and `odoo`), and says how many were frozen at the commit
+  they run and how many at their branch's; «Unfreeze all» releases Odoo
+  too.
+- **MCP `freeze_repos`** freezes at the commit the instance runs, takes
+  `instance_id` and `odoo` for Odoo, and on a production asks only for what
+  would bring new code: a line or Odoo frozen at what it runs asks nothing.
+- **The destination's retention in sight.** On a backup destination's
+  page, «Who deletes old backups» leaves the «Advanced» fold, which keeps
+  only the timezone; the retention period shows only while the backup
+  service deletes, as a number and a unit (days, weeks, months, years)
+  stored as before (`3M`); with the bucket's lifecycle rule a note says
+  the rule sets it and the panel does not create it.
 - A key (cleared included), a login type, an address or a host key
   changed while a rotation is half done, or a key it gave up is still to
   remove, and its job has not ended is
@@ -451,9 +490,7 @@ server had it.
   (setpriv); one without setpriv, or in a directory a third account can
   change, is left and said.
 
-No migration: the five columns are new and empty.
-
----
+No migration for Rotate SSH Key: its five columns are new and empty.
 
 ## [1.0.249] — unreleased
 
@@ -906,6 +943,62 @@ production's data. Two layers close it.
   instead of the generic error; any other error keeps the generic one and
   its reference.
 
+## [1.0.246] — unreleased
+
+**Create my Odoo.** Until Odoo is deployed, the deploy step of the first
+steps card asks for what is missing and makes it, without leaving the home
+page.
+
+- **One button.** With a server ready and no project, the step asks for a
+  name and a series (the newest offered, preselected) and says which server
+  the panel chose; with a project, or a production in draft, it is the
+  button alone. «Create my Odoo» (`/cloud/first_steps/create_odoo`) makes
+  the project, its production `prod` on that server and its deploy, or
+  deploys the production that exists. The route's savepoint holds it all: a
+  refusal leaves neither project nor production nor job, and says why under
+  its field or under the button. Only the name and the series come from the
+  browser; the server, the destination and the rest the panel decides.
+  «More options» opens New project, as before.
+- **What the step says meanwhile.** «Your server is being set up» while a
+  server's setup runs, «Deploying your Odoo» with View the log while the
+  production deploys (a retry started from Jobs included), and The last
+  attempt failed with See what failed and Retry when its deploy failed. The
+  card asks for its state again every 10 seconds while a step is in
+  progress (`progress`), with the tab in view and for 30 minutes at most.
+- **Backups.** A production needs a destination that takes backups: the
+  production's or the project's, else the panel's default; one in retention
+  or without an address does not count. With none chosen and a single one
+  usable, it goes on the project; with none, or several, the button is off
+  and the step says what to do. With a destination set and Odoo not
+  deployed, Set up backups is no longer the next step.
+- **One deploy per instance.** A second call, Deploy on the instance's page
+  and a retry from Jobs never make another; two calls at once take turns
+  (an advisory lock of the panel), and one that meets a project or a
+  production another request committed meanwhile is repeated by Odoo.
+- **What the route says.** A production that exists deploys only with a
+  destination that takes backups, as a new one: the refusal is the
+  card's notice. The server is named as the user reads it («your server»
+  when hidden from them). A refusal says the panel's own words or a
+  field's; any other error a generic one, logged. The card's state is
+  read inside the savepoint: a denied read answers `{ok: False}` alone,
+  and a refusal whose state cannot be read is said without it. A name or
+  a series that is not a text is refused under its field. A `context`
+  sent with the call is not the request's: Odoo 19 hands it to the route
+  as one more argument, which it ignores.
+- **For a layer.** `cloud.first.steps` gains `_quick_host_domain`,
+  `_quick_host`, `_server_setup_job_types`, `_quick_blockers` and
+  `_create_my_odoo` to inherit, the `deploy` step's `quick` and any step's
+  `progress`, the actions `create_odoo` (`quick`), `retry_deploy` (`call`),
+  `more_options`, `view_log` and `project_settings`, and
+  `FirstSteps.quickNoticeActions` to leave out a notice's action.
+- **Deploy refuses a production whose backup destination is being
+  retired.** A destination in retention (`archived_until`) keeps the
+  copies already made and takes no new ones, and it stays the default
+  until it is purged: a production deployed with it ran without a backup
+  that works, while the panel said it had a destination. Deploy now says
+  so before anything is queued. Listing, downloading and restoring the
+  copies of such a destination go on as before.
+
 ## [1.0.245] — unreleased
 
 The first steps card says which step comes next, and a done step can show
@@ -927,6 +1020,130 @@ what it leads to.
   in a new tab; only an `http` or `https` one.
 - **A layer can leave out an action** the card draws
   (`FirstSteps.stepActions`), for one it knows cannot be used now.
+
+### Fixed
+
+- **A restore brings back the backup chosen when the backup destination's
+  Timezone has summer time.** The backups list read
+  `duplicity collection-status` in the backup container's zone (the
+  destination's Timezone, `backup_tz`) and kept that local time as UTC;
+  duplicity prints those times with summer time but reads a `--time`
+  without a zone without it, so in summer a restore took the first backup
+  of the following hour, which could be the copy the restore takes just
+  before. The same applied to downloads and neutralized downloads of a
+  point in time. The listing now runs with `TZ=UTC`, the rows keep UTC,
+  and restores and downloads hand duplicity the time with `Z`. With it,
+  the backups tab shows each time in the viewer's zone, as the rest of the
+  panel, the backup set sizes are matched to their rows, and the alert of
+  backups stopped (`backup_stale`) measures the age in UTC.
+- **Migration.** The chain rows already stored are converted to UTC from
+  the zone their instance's backup container runs with: the `backup_tz`
+  of the configuration last applied, or the destination's Timezone. Rows
+  listed in UTC and ZIP archive rows are not touched; a row of an unknown
+  zone is left for the next listing, which rewrites the list in any case.
+
+## [1.0.244] — unreleased
+
+The protection of the installed modules is on
+(`cloud.settings.protect_installed_modules`, on by default). Saving an
+instance's repositories, Sync, a repository line or Resolve is refused when it
+would leave out a module that is installed and that the current lines serve;
+the panel offers Fit to installed and, from Project Manager up, Save anyway
+(the owner's decision of 5-dec-2026: 1.0.243 measured, this release decides
+with the readings). The update sets it to True in the panel's settings,
+whatever they held; a panel that turns it off afterwards keeps it off. The
+storage page of the user documentation describes the refusal and Fit to
+installed again.
+
+A job type that a release retires while jobs still point at it is archived
+instead of deleted (`cloud.job.type.active`): the delete that ends a module
+update used to hit the foreign key of `cloud.job.job_type_id` and abort the
+update half way. Types without jobs are deleted as before.
+
+Every record of the job type files (`incubacloud`, `incubacloud_pitr` and
+those of a module that extends the panel) declares `active` as true, so a type
+that a later version declares again comes back from the archive: the data
+loader writes only the fields a record declares. A job of an archived type
+cannot be retried (a clear message says why), and one still queued or running
+when its type is retired fails for good after the wait for an executor
+(`NO_EXECUTOR_WAIT_SECONDS`), as any job whose code is missing.
+
+The archive protects only the rollbacks to a version that already carries it:
+rolling back to an older one, whose `unlink` is the plain one, meets the
+foreign key again when the older version retires a type that jobs still use.
+
+### Added
+
+- **A managed destination hears that its keys were refused.** A delete
+  whose purge the storage refused for its keys (exit 21) queues
+  `apply_backup_credentials` as before, and now also calls
+  `cloud.backup.backend._on_managed_keys_refused()` on a destination with
+  `managed_reservation_id`. Core does nothing there; the module that
+  manages the destination may hold keys issued again that the panel has
+  not collected yet, and collects them at once instead of at its next
+  scheduled run, but only if the master's notice with the keys issued
+  again has already reached the panel; if not, the wait is still the
+  cron's. A hook that fails is written to the server log and the keys job
+  still goes.
+
+### Fixed
+
+- **Removing the direct port from a server that was never hardened but
+  whose firewall has the direct set removes its `ic-direct` rules.** The
+  Full Setup skipped the firewall step on every server not marked as
+  hardened, so a server set up by hand with it kept the set and the
+  three rules after its direct port was removed. The step now runs
+  `direct_allowlist.sh clear-if-present` there: where the firewall has the
+  set it is cleared as `clear` does and a failure fails the setup; where
+  there is no set, no ruleset or no `nft` the firewall is left alone, the
+  log says so and the step passes. A hardened server still runs `clear`.
+- **A directory whose compose cannot be read and that has no container
+  left has its volumes removed with it.** The volumes of the project its
+  `.env` names (the database, the filestore) are removed after the same
+  check of the project, which reads that name too, so a new instance of
+  the same folder and name does not take them up with the old data. A
+  frozen copy on a server that was archived or retired is forgotten even
+  while the alert of its shared project is active, as on any other such
+  server. The alert's message says to dismiss it and try again once the
+  collision is sorted out, and the "rollback cleanup failed" alert of a
+  move closes when a later rollback cleanup of that same target ends
+  well (it is now one alert per target).
+- **The failed-job alert keeps the failure's sentence whole.** Its excerpt
+  of the error, also shown in the failed-job toast, was its first line cut
+  at 100 characters, in the middle of a word and without a sign of the
+  cut. It now takes up to 200 characters, cut at the last whole word and
+  ended with "…"; the job log keeps the full error.
+- **A server the metrics central has not admitted yet is not told to
+  correct its address.** With the central's single name and only the
+  panel's servers admitted, a server just created installed its agents
+  before the central's list took its address: its check got 403 and the
+  alert `metrics_central_writer_outside` said it left with the same
+  address the panel had and to correct it. That refusal, from a server
+  leaving with its own address, which the central's list should hold and
+  its host has not applied yet, raises nothing now (a server left out of
+  the list on purpose is still named at once); if the server stays silent
+  for 20 minutes while others write, the alert says the central does not
+  admit that address yet and that the panel updates the list. When the
+  panel could not learn the address a server leaves with, the alert says
+  so instead of naming "an address the panel could not learn" and asking
+  to correct the server's.
+- **Archiving a server closes all its open alerts.** The alerts resolved
+  at the archive were looked up by their code alone, so a failed job's
+  (`job_failed`, keyed by its job type) and any other alert with a key or
+  a project stayed open on the archived server. Each one is now resolved
+  by its whole identity, and the external channels hear of the closure as
+  before.
+- **A rate-limit hit that meets a parallel one no longer fails.** A
+  request counting on a bucket that another request had just created or
+  updated, after its own snapshot, failed at Odoo's REPEATABLE READ with
+  "could not serialize access due to concurrent update": the error was
+  logged at ERROR, which the instance's error-log check reported, and the
+  whole request ran again. `cloud.rate.limit.hit()` now runs its upsert in
+  a savepoint, without that line in the log, and on a lost race counts
+  the hit on a READ COMMITTED cursor of its own, committed at once, as
+  quotas already were (`count_hit`, which a module with its own counter
+  can use too). The caps are unchanged and parallel hits still never pass
+  them.
 
 ## [1.0.243] — unreleased
 
@@ -959,23 +1176,6 @@ instances that existed before keep their destination's, so the passphrase
 saved from it still reads their backups; only the ones created afterwards
 have one of their own. A backup configuration without a passphrase is no
 longer written to a server: `backup.env` refuses it with a message.
-
-A job type that a release retires while jobs still point at it is archived
-instead of deleted (`cloud.job.type.active`): the delete that ends a module
-update used to hit the foreign key of `cloud.job.job_type_id` and abort the
-update half way. Types without jobs are deleted as before.
-
-Every record of the job type files (`incubacloud`, `incubacloud_pitr` and
-those of a module that extends the panel) declares `active` as true, so a type
-that a later version declares again comes back from the archive: the data
-loader writes only the fields a record declares. A job of an archived type
-cannot be retried (a clear message says why), and one still queued or running
-when its type is retired fails for good after the wait for an executor
-(`NO_EXECUTOR_WAIT_SECONDS`), as any job whose code is missing.
-
-The archive protects only the rollbacks to a version that already carries it:
-rolling back to an older one, whose `unlink` is the plain one, meets the
-foreign key again when the older version retires a type that jobs still use.
 
 ### Security
 
@@ -1141,21 +1341,51 @@ foreign key again when the older version retires a type that jobs still use.
   that entered the list afterwards, such as a new server's, was admitted
   by Traefik and dropped by `nftables`, its metrics never arrived, and
   the sync said done. The sync now runs `direct_allowlist.sh
-  set-if-present` on every server: where the firewall has the set it
-  gets the list and the sync checks it, failing when it is not the one
-  sent; where there is no set, no ruleset or no `nft`, as on a minimal
-  Debian 13 image, the firewall is left alone, the job log says Traefik
-  alone admits the list, and the sync passes. On a hardened server a
-  missing set is still an error.
-- **Removing the direct port from a server that was never hardened but
-  whose firewall has the direct set removes its `ic-direct` rules.** The
-  Full Setup skipped the firewall step on every server not marked as
-  hardened, so a server set up by hand with it kept the set and the
-  three rules after its direct port was removed. The step now runs
-  `direct_allowlist.sh clear-if-present` there: where the firewall has the
-  set it is cleared as `clear` does and a failure fails the setup; where
-  there is no set, no ruleset or no `nft` the firewall is left alone, the
-  log says so and the step passes. A hardened server still runs `clear`.
+  set-if-present` on a server not marked as hardened: where the firewall
+  has the set it gets the list and the sync checks it, failing when it is
+  not the one sent; where there is no set, no ruleset or no `nft`, as on
+  a minimal Debian 13 image, the firewall is left alone, the job log says
+  Traefik alone admits the list, and the sync passes. A hardened server
+  still gets `set`, which adds the set and its rules when they are
+  missing: Prepare server hardens a server before its Full Setup
+  publishes the direct port, so the hardening writes no set there and
+  the first sync is what adds it.
+- **A new server gets copier, invoke and pre-commit again.** pipx 1.19.3,
+  out on 6-dec-2026, creates each tool's environment and then stops with
+  "Cannot write the shared pip path" while it exits 0, so the Full Setup of
+  every new server failed at "Verifying installed tools". The Full Setup
+  installs pipx 1.18.0, and puts it back on a server that got a 1.19.
+- **A restore to a moment works after the backup destination or prefix
+  changed on a later timeline.** A restore to a moment starts a new
+  timeline, and PostgreSQL archives that timeline's history file once,
+  when it promotes. An instance that then moved to another destination or
+  prefix took its base copies there on that timeline, and a restore from
+  one asked for the timeline by number, whose history file only the old
+  archive had: the recovery stopped with "recovery target timeline 2 does
+  not exist", the previous database came back and the job failed. A
+  restore from a base copy on the timeline it restores to now names it
+  `current` and needs no history file; a later timeline is still named by
+  number, and its history is in the same archive, where the panel
+  recorded the restore that started it. The platform's way back from a
+  failed release of its manager restores through the same `pitr.sh`.
+
+### Documentation
+
+- *Backups* says each instance has its own passphrase, generated by the
+  panel, and how to recover backups without the panel: the panel's
+  database with its encryption key, or the `backup.env` of the instance's
+  server. *From zero to Odoo in production*, *Restore a backup* and
+  *Service limits* follow.
+- `docs/architecture.md` and `docs/api-endpoints.md` name the instance's
+  passphrase where they named the destination's; RB-01 too.
+
+### Migration
+
+- `1.0.243/post-migrate.py` gives each instance, archived ones included,
+  the passphrase of the destination it resolves to (its own, its
+  project's, the global one), copied as stored; one that resolves to none,
+  or to one without a passphrase, gets a new one. A layer that resolves
+  otherwise corrects its own instances after it.
 
 ## [1.0.242] — unreleased
 

@@ -84,9 +84,9 @@ KEY_TYPES='^(ssh-ed25519|ssh-rsa|ssh-dss|rsa-sha2-256|rsa-sha2-512|ecdsa-sha2-ni
 # The awk functions the programs below share, as scripts/rotate_panel_key.sh
 # has them: parse(line) reads a line as sshd does (auth2-pubkeyfile.c), a
 # key at its start, or else options up to the first blank outside quotes
-# (a \" does not end them), then a key; it sets kkey, the key's type (ssh-rsa
-# for each name of an RSA key) and base64, and says whether the line holds
-# a key.
+# (a \" does not end them), then a key, a line's last carriage return
+# (CRLF) left out; it sets kkey, the key's type (ssh-rsa for each name of
+# an RSA key) and base64, and says whether the line holds a key.
 # shellcheck disable=SC2016,SC2089  # awk's own variables and quotes
 AWK_LIB='
 function keyat(s,    f, t) {
@@ -98,6 +98,7 @@ function keyat(s,    f, t) {
     return 1
 }
 function parse(line,    i, n, c, q, rest) {
+    sub(/\r$/, "", line)
     sub(/^[ \t]+/, "", line)
     if (line == "" || substr(line, 1, 1) == "#") return 0
     if (keyat(line)) return 1
@@ -134,9 +135,22 @@ elif [ -z "$body" ]; then
     echo "The panel's key does not read as a public key: no key was removed."
 fi
 
-# home_of ACCOUNT: print the account's home, nothing for no such account.
-home_of() {
-    getent passwd "$1" | cut -d: -f6
+# What an account's reader (look) exits with when it found none: a code of
+# its own, so that a setpriv, timeout or shell that fails before the reader
+# answers (1, 124, 125...) is never taken for none.
+NONE=73
+
+# present PATH: whether there is an entry at PATH, as lstat sees it (a link
+# is one, wherever it points): 0 when there is, 1 when there is none (no
+# such entry, or a component on the way that is not a directory, which
+# sshd cannot read through either), 2 when that could not be told.
+present() {
+    local err
+    err=$(LC_ALL=C stat -c %F -- "$1" 2>&1 > /dev/null) && return 0
+    case $err in
+        *": No such file or directory" | *": Not a directory") return 1 ;;
+    esac
+    return 2
 }
 
 # exists ACCOUNT: whether the account exists.
@@ -144,12 +158,20 @@ exists() {
     [ -n "$1" ] && id -u "$1" >/dev/null 2>&1
 }
 
-# holds_key FILE: whether a line of FILE holds one of the keys ($body).
+# holds_key FILE: whether a line of FILE holds one of the keys ($body): 0
+# when one does, 1 when none does, 2 when FILE could not be read.
 holds_key() {
+    local found
     # shellcheck disable=SC2016  # awk's own variables
-    awk -v types="$KEY_TYPES" -v b="$body" "$AWK_LIB"'
+    found=$(awk -v types="$KEY_TYPES" -v b="$body" "$AWK_LIB"'
         parse($0) && kkey in key {found = 1; exit}
-        END {exit !found}' "$1"
+        END {print found + 0}' < "$1") || return 2
+    [ "$found" = 1 ]
+}
+
+# unreadable FILE: say that FILE could not be read.
+unreadable() {
+    echo "$1 could not be read: whether it holds the panel's key is not known; remove the panel's key from it by hand if it does."
 }
 
 # keys_left FILE: whether FILE has a line other than a comment or a blank:
@@ -274,13 +296,35 @@ look() {
     return "$status"
 }
 
+# left FILE WHY UID GID: say that FILE, which WHY, was left as it is, when
+# its account (UID, GID) finds one of the keys in it, or when that could not be
+# checked (look); returns 1 then, 0 when FILE holds none.
+left() {
+    look "$3" "$4" holds_key "$1"
+    case $? in
+        1) return 0 ;;
+        0) echo "$2: it was left as it is; remove the panel's key from it by hand." ;;
+        *) echo "$2: it was left as it is, and whether it holds the panel's key could not be checked; remove the key from it by hand if it does." ;;
+    esac
+    return 1
+}
+
 # strip_file FILE BODY OWNER: remove from FILE the lines that hold one of
 # the keys in BODY (as $body), keeping every other line and FILE's mode,
 # and its owner when OWNER is "owner". Run as the account the file is
-# written as; says what it did.
+# written as; says what it did. Returns 0 when FILE no longer holds any, 3
+# when it may (it said why).
 strip_file() {
     local file=$1 body=$2 tmp=
-    holds_key "$file" || return 0
+    if [ ! -f "$file" ] || [ -L "$file" ]; then
+        echo "$file is not a regular file: it was left as it is; remove the panel's key from it by hand if it holds it."
+        return 3
+    fi
+    holds_key "$file"
+    case $? in
+        1) return 0 ;;
+        2) unreadable "$file"; return 3 ;;
+    esac
     # shellcheck disable=SC2016  # awk's own variables
     if tmp=$(mktemp "$file.XXXXXX") &&
         awk -v types="$KEY_TYPES" -v b="$body" "$AWK_LIB"'
@@ -297,13 +341,13 @@ strip_file() {
     return 3
 }
 
-# strip_key UID GID ACCOUNT HOME: remove the key's lines from
+# strip_key UID GID ACCOUNT HOME: remove the keys' lines from
 # HOME/.ssh/authorized_keys, keeping every other line, its owner and its
 # mode. As root, written by root only where root alone can change the way
 # to it from / (root_path), no link followed; elsewhere as ACCOUNT (UID,
 # GID), whose it is, when no other account can change the home, the .ssh
 # or a directory above the home (root_path), or left and said. Counts in
-# $unchecked a file that may still hold the key.
+# $unchecked a file that may still hold one of them.
 strip_key() {
     local home=$4 dir file status up target why
     dir=${home%/}/.ssh
@@ -342,11 +386,18 @@ strip_key() {
             why="$file is reached through $refused_link, a link that is not root's, or not in a directory only root can write to"
         left "$file" "$why" "$1" "$2" || unchecked=$((unchecked + 1))
     elif ! command -v setpriv >/dev/null; then
-        echo "$file belongs to $3, and without setpriv it is not changed as that account: remove the panel's key from it by hand."
-    elif ! (cd / && setpriv --reuid="$1" --regid="$2" --init-groups -- \
-        bash -c "$(declare -p KEY_TYPES AWK_LIB; declare -f holds_key strip_file); strip_file \"\$@\"" \
-        strip_file "$file" "$body" ""); then
-        echo "The panel's key could not be removed from $file as $3: remove its line by hand."
+        left "$file" "$file belongs to $3, and without setpriv it is not changed as that account" "$1" "$2" ||
+            unchecked=$((unchecked + 1))
+    else
+        # shellcheck disable=SC2090  # declare -p quotes them for that shell
+        as_account "$1" "$2" bash -c "$(declare -p KEY_TYPES AWK_LIB; declare -f holds_key unreadable strip_file); strip_file \"\$@\"" \
+            strip_file "$file" "$body" ""
+        status=$?
+        if [ "$status" != 0 ]; then
+            [ "$status" = 3 ] ||
+                echo "The panel's key could not be removed from $file as $3: remove its line by hand."
+            unchecked=$((unchecked + 1))
+        fi
     fi
 }
 

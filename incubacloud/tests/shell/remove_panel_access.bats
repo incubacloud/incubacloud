@@ -280,37 +280,50 @@ own_rule() {
 }
 
 # own_account NAME LINE...: an account whose home and .ssh are its own,
-# with LINE... as its authorized_keys. As root, uid 65534 (nobody) owns
-# them and the real setpriv runs; otherwise the test's own uid does, ``id
-# -u`` says 0, and ``setpriv`` records its call and runs the command after
-# its ``--`` as it is.
+# uid 65534 (nobody), with LINE... as its authorized_keys. As root only:
+# the real setpriv runs.
 own_account() {
-    local name=$1 uid gid
+    local name=$1 uid=65534 gid=65534
     shift
     mkdir -p "$TMP/home/$name/.ssh"
     chmod 755 "$TMP/home/$name" "$TMP/home/$name/.ssh"
     keys "$name" "$@"
-    if [ "$(command -p id -u)" = 0 ]; then
-        uid=65534 gid=65534
-        chmod 755 "$TMP"
-        chown -R "$uid:$gid" "$TMP/home/$name"
-    else
-        uid=$(command -p id -u) gid=$(command -p id -g)
-        export STUB_UID=0
-        cat > "$TMP/bin/setpriv" <<'STUB'
-#!/usr/bin/env bash
-echo "setpriv $*" >> "$TMP/calls"
-while [ "$1" != -- ]; do shift; done
-shift
-exec "$@"
-STUB
-        chmod +x "$TMP/bin/setpriv"
-    fi
+    chmod 755 "$TMP"
+    chown -R "$uid:$gid" "$TMP/home/$name"
     echo "$name:x:$uid:$gid::$TMP/home/$name:/bin/bash" >> "$TMP/passwd"
-    OWN_UID=$uid OWN_GID=$gid
+    OWN_UID=$uid
+}
+
+# as_root: skip the test unless it runs as root, the one user the script
+# writes for other accounts as.
+as_root() {
+    [ "$(command -p id -u)" = 0 ] || skip "only root writes for other accounts"
+}
+
+@test "an authorized_keys that cannot be read is said, one read without the key is not" {
+    local file
+    keys ubuntu "$OWNER owner"
+    if [ "$(command -p id -u)" = 0 ]; then
+        # Root's own file in the account's .ssh: the account cannot read it.
+        own_account mallory "$PANEL incubacloud"
+        file=$TMP/home/mallory/.ssh/authorized_keys
+        chown 0:0 "$file"
+    else
+        keys root "$PANEL incubacloud"
+        file=$TMP/home/root/.ssh/authorized_keys
+        chmod 000 "$file"
+    fi
+    IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
+    chmod 600 "$file"
+    [ "$status" -eq 3 ]
+    [ "$(cat "$file")" = "$PANEL incubacloud" ]
+    [[ "$output" == *"$file could not be read"* ]]
+    [[ "$output" != *"$TMP/home/ubuntu/.ssh/authorized_keys"* ]]
+    [[ "$output" == *"The panel's key may still be in 1 authorized_keys of this server"* ]]
 }
 
 @test "as root, an account's own file is written as that account" {
+    as_root
     own_account mallory "$OWNER owner" "$PANEL incubacloud"
     IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
     [ "$status" -eq 0 ]
@@ -318,13 +331,10 @@ STUB
     [ "$(stat -c %u "$TMP/home/mallory/.ssh/authorized_keys")" = "$OWN_UID" ]
     [ "$(stat -c %a "$TMP/home/mallory/.ssh/authorized_keys")" = 600 ]
     [[ "$output" == *"Removed the panel's key from $TMP/home/mallory/.ssh/authorized_keys."* ]]
-    if [ "$(command -p id -u)" != 0 ]; then
-        grep -q "^setpriv --reuid=$OWN_UID --regid=$OWN_GID --init-groups -- " "$TMP/calls"
-    fi
 }
 
 @test "as root, a link the account puts in place of the new file reaches nothing of root's" {
-    [ "$(command -p id -u)" = 0 ] || skip "only root can be led through a link"
+    as_root
     own_account mallory "$OWNER owner" "$PANEL incubacloud"
     echo "root's own" > "$TMP/victim"
     chmod 600 "$TMP/victim"
@@ -336,7 +346,7 @@ ln -s "$TMP/victim" "\${1%XXXXXX}race" && echo "\${1%XXXXXX}race"
 STUB
     chmod +x "$TMP/bin/mktemp"
     IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
-    [ "$status" -eq 0 ]
+    [ "$status" -eq 3 ]
     [ "$(cat "$TMP/victim")" = "root's own" ]
     [ "$(stat -c %u:%a "$TMP/victim")" = 0:600 ]
     [ "$(cat "$TMP/home/mallory/.ssh/authorized_keys")" = "$(printf '%s\n' "$OWNER owner" "$PANEL incubacloud")" ]
@@ -344,25 +354,63 @@ STUB
 }
 
 @test "as root, without setpriv an account's own file is left, and that is said" {
+    as_root
     own_account mallory "$PANEL incubacloud"
     mkdir "$TMP/only"
-    for tool in bash awk cat chmod chown cut grep mkdir mktemp mv realpath rm stat tr; do
+    for tool in bash awk cat chmod chown cut grep mkdir mktemp mv rm stat tr; do
         ln -s "$(command -v "$tool")" "$TMP/only/$tool"
     done
     for stub in getent id sudo userdel; do ln -s "$TMP/bin/$stub" "$TMP/only/$stub"; done
     PATH="$TMP/only" IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
-    [ "$status" -eq 0 ]
+    [ "$status" -eq 3 ]
     [ "$(cat "$TMP/home/mallory/.ssh/authorized_keys")" = "$PANEL incubacloud" ]
     [[ "$output" == *"$TMP/home/mallory/.ssh/authorized_keys belongs to mallory, and without setpriv"* ]]
 }
 
 @test "as root, a .ssh another account can write to is left as it is" {
+    as_root
     own_account mallory "$PANEL incubacloud"
     chmod 775 "$TMP/home/mallory/.ssh"
     IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
-    [ "$status" -eq 0 ]
+    [ "$status" -eq 3 ]
     [ "$(cat "$TMP/home/mallory/.ssh/authorized_keys")" = "$PANEL incubacloud" ]
-    [[ "$output" == *"$TMP/home/mallory/.ssh/authorized_keys is in a directory another account can change"* ]]
+    [[ "$output" == *"$TMP/home/mallory/.ssh/authorized_keys is in or under a directory another account can change"* ]]
+}
+
+@test "as root, a home under a directory another account can change is not written by root" {
+    as_root
+    # Root's home under a directory of nobody's, which could swap it for
+    # another between the check and the write.
+    mkdir -p "$TMP/mal/root/.ssh"
+    chmod 755 "$TMP" "$TMP/mal"
+    chown 65534:65534 "$TMP/mal"
+    sed -i '/^root:/d' "$TMP/passwd"
+    echo "root:x:0:0::$TMP/mal/root:/bin/bash" >> "$TMP/passwd"
+    printf '%s\n' "$PANEL incubacloud" > "$TMP/mal/root/.ssh/authorized_keys"
+    chmod 600 "$TMP/mal/root/.ssh/authorized_keys"
+    IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
+    [ "$status" -eq 3 ]
+    [ "$(cat "$TMP/mal/root/.ssh/authorized_keys")" = "$PANEL incubacloud" ]
+    [[ "$output" == *"$TMP/mal/root/.ssh/authorized_keys is in or under a directory another account can change"* ]]
+}
+
+@test "as root, an id that fails without a word does not make root write an account's file" {
+    as_root
+    own_account mallory "$PANEL incubacloud"
+    chmod 775 "$TMP/home/mallory/.ssh"
+    STUB_ID_FAILS=1 IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
+    [ "$status" -eq 3 ]
+    [ "$(cat "$TMP/home/mallory/.ssh/authorized_keys")" = "$PANEL incubacloud" ]
+    [[ "$output" == *"$TMP/home/mallory/.ssh/authorized_keys is in or under a directory another account can change"* ]]
+}
+
+@test "as root, a file left as it is without the panel's key is not named" {
+    as_root
+    own_account mallory "$OWNER owner"
+    chmod 775 "$TMP/home/mallory/.ssh"
+    IC_CONNECT_USER=root IC_OPERATOR_USER="" run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"$TMP/home/mallory/.ssh/authorized_keys"* ]]
 }
 
 @test "a line that names the panel's key in a comment or an option, or under another type, is another key's and stays" {
