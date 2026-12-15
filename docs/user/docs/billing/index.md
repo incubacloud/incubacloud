@@ -67,16 +67,21 @@ Free has no extras, and neither has Agency: its 150 production Odoo are fixed.
 
 ## VPS billing
 
-If you [order a VPS](../hosts/hire.md) through the platform, it is billed **by the
-hour with a monthly cap**: in a calendar month you never pay more than the
-monthly price the catalog showed you when you ordered it, and short-lived
-servers only cost the hours they ran. The price is Hetzner's list price
-excluding VAT, plus a management margin, the same on every plan: for the server
-and its IPv4 address, by the hour at Hetzner's hourly rate with the margin, and
-never more in a month than the monthly price. Your control plane shows the exact
-hourly and monthly price before you order. VAT is added on our invoice. The
-usage appears as a line on your subscription invoice. An ordered VPS does not count against your
-plan, so it never adds an extra line.
+If you [order a VPS](../hosts/hire.md) through the platform with hourly
+billing, it is **paid in advance, by the month**, at the monthly price shown in
+the order. The price is Hetzner's list price excluding VAT, plus a management
+margin, the same on every plan. Your control plane shows the exact hourly and
+monthly price before you order. VAT is added on our invoice.
+
+A month is a month of your subscription, from one renewal to the next. When you
+order the server, we charge the days until your next renewal; each renewal then
+charges the next month of every such server you have together with your plan,
+or its next year if your plan is annual. If you delete a server before the end
+of the period you paid for, its unused days are credited to you and deducted
+from your next invoice, or refunded to your card if none follows (see
+[Cancellation](../hosts/hire.md#cancellation)). A server we charged for and
+could not deliver is refunded in full. An ordered VPS does not count against
+your plan, so it never adds an extra line.
 
 If you [bring your own VPS](../hosts/connect.md), we bill nothing for it: it
 does not count against your plan.
@@ -197,13 +202,20 @@ extras — so that you can download what you need first.
   delete your control plane and its instances, every VPS you
   [ordered through the platform](../hosts/hire.md) (without a snapshot), your
   managed backup storage and every backup we hold of them, and we keep no copy.
-  The VPS hours and the storage over your tier up to that day, and any amount
-  carried to your next renewal, are invoiced then and charged to your saved
-  card; that invoice stays due if the charge fails.
+  The storage over your tier up to that day, the hours of any VPS not yet paid
+  in advance, and any amount carried to your next renewal, are invoiced then and
+  charged to your saved card; that invoice stays due if the charge fails. Any
+  balance from servers you deleted earlier is applied first to that invoice, and
+  we refund the rest to your card within 1–2 business days.
 - **Delete now** — the same page can delete everything straight away; you type
   your subdomain to confirm. You give up the rest of the period you paid for and
-  nothing is refunded; the VPS hours until then and any amount carried to your
-  next renewal are invoiced.
+  nothing is refunded for it, which includes the days already paid for your
+  servers, except on an annual plan: there, the unused days of your servers with
+  hourly billing are credited, applied to your final invoice if there is one, and
+  the rest is refunded to your card within 1–2 business days. The hours of any
+  VPS not yet paid in advance and any amount carried to your next renewal are
+  invoiced, and we refund any balance from servers you deleted earlier to your
+  card within 1–2 business days.
 - **Free, an unpaid period, or a control plane not running yet** — there is no
   paid period to keep, so your account is closed and deleted at once. Any unpaid
   invoice stays due.
