@@ -606,10 +606,9 @@ copy first, then failed saying only "'Create backup' exited with status 1".
   file of a job that failed after storing it, or is no longer finished,
   is not found there any more. `ir.attachment._check_access` is
   inherited (the superuser aside) so that `read`, `web_search_read`,
-  `copy` and Mail's `/mail/attachment/zip` refuse it too. A
-  `search_read` filtered on `res_model` still returns its `datas`, as
-  Odoo checks such a search through the job's rules: no more than a
-  Developer who reads the job could already ask for. The jobs list and a
+  `copy` and Mail's `/mail/attachment/zip` refuse it too. On
+  Odoo 18 a search leaves it out as well, a `search_read` filtered on
+  `res_model` included (`ir.attachment._search` inherited). The jobs list and a
   staging's backups list offer its download only once its job is done.
 
 ### Fixed

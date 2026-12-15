@@ -24,8 +24,8 @@ writer, as it is (10-dec-2026).
 
 The file of a backup or an export is refused to ``read``, a copy and
 Mail's zip while its job is not done (:meth:`IrAttachment._check_access`).
-A ``search_read`` filtered on ``res_model`` is checked by Odoo through the
-job's rules alone, and still returns it to whoever reads the job.
+On Odoo 18 a search leaves it out too (:meth:`IrAttachment._search`), a
+``search_read`` filtered on ``res_model`` included.
 
 An attachment of type ``url`` of a job is the address of a backup the
 instance's server serves: only the panel writes one, as the superuser
