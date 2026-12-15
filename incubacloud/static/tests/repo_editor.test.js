@@ -400,7 +400,7 @@ describe("RepoEditor — who changes a saved line's URL", () => {
 });
 
 describe("RepoEditor — module subfolders", () => {
-    beforeEach(() => allowTranslations());
+    beforeEach(() => patchTranslations());
 
     /**
      * A RepoEditor stand-in on a saved line with *paths*, whose branch holds
@@ -483,7 +483,7 @@ describe("RepoEditor — module subfolders", () => {
 });
 
 describe("RepoEditor — origin of a line", () => {
-    beforeEach(() => allowTranslations());
+    beforeEach(() => patchTranslations());
 
     /** Lines of the three origins, one naming modules in a subfolder. */
     const LINES = [
@@ -558,7 +558,7 @@ describe("RepoEditor — origin of a line", () => {
 });
 
 describe("RepoEditor — the commit a line runs", () => {
-    beforeEach(() => allowTranslations());
+    beforeEach(() => patchTranslations());
 
     const RUNNING = "abc1234" + "0".repeat(33);
     const OTHER = "def5678" + "0".repeat(33);

@@ -17,14 +17,16 @@ from unittest.mock import patch
 
 from odoo import fields
 from odoo.exceptions import (
-    AccessError, ConcurrencyError, MissingError, UserError, ValidationError,
+    AccessError, MissingError, UserError, ValidationError,
 )
 from odoo.tests import HttpCase, new_test_user, tagged
 from odoo.tests.common import JsonRpcException, TransactionCase
 from odoo.tools import mute_logger
 
 from odoo.addons.incubacloud.models import _odoo_versions
-from odoo.addons.incubacloud.models._concurrency import try_advisory_xact_lock
+from odoo.addons.incubacloud.models._concurrency import (
+    ConcurrencyError, try_advisory_xact_lock,
+)
 from odoo.addons.incubacloud.models.cloud_first_step import CloudFirstSteps
 from odoo.addons.incubacloud.models.cloud_instance import _GLOBAL_BACKUP_PARAM
 from odoo.addons.incubacloud.models.cloud_job import CloudJob
@@ -194,7 +196,8 @@ class TestQuickState(_QuickCase, TransactionCase):
 
     def setUp(self):
         super().setUp()
-        self.registry_enter_test_mode()
+        self.registry.enter_test_mode(self.cr)
+        self.addCleanup(self.registry.leave_test_mode)
         self._setup_quick()
 
     def test_no_server_ready_keeps_the_navigation(self):
@@ -615,7 +618,8 @@ class TestCreateMyOdoo(_QuickCase, TransactionCase):
 
     def setUp(self):
         super().setUp()
-        self.registry_enter_test_mode()
+        self.registry.enter_test_mode(self.cr)
+        self.addCleanup(self.registry.leave_test_mode)
         self._setup_quick()
 
     def _counts(self):

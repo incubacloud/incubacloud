@@ -1222,7 +1222,7 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
         """
         Notice = env["cloud.session.notice"].sudo()
         actor = env.user
-        managers = env.ref("incubacloud.group_cloud_manager").sudo().all_user_ids
+        managers = env.ref("incubacloud.group_cloud_manager").sudo().users
         recipients = (managers | Notice._session_notice_holders() | actor).filtered(
             lambda user: user.active and not user.share,
         )

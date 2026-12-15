@@ -254,7 +254,7 @@ describe("BackupBackendDetail — the save bar", () => {
 });
 
 describe("BackupBackendDetail — Advanced", () => {
-  beforeEach(() => allowTranslations());
+  beforeEach(() => patchTranslations());
 
   /**
    * A destination as loaded, its form saved as it is.

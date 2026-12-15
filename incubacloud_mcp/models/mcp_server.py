@@ -19,7 +19,7 @@ from odoo import api, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.http import request
 from odoo.modules.module import get_manifest
-from odoo.service.model import PG_CONCURRENCY_ERRORS_TO_RETRY
+from odoo.service.model import PG_CONCURRENCY_ERRORS_TO_RETRY, _as_validation_error
 
 from odoo.addons.incubacloud.controllers._safe_error import safe_error_response
 
@@ -696,18 +696,13 @@ class McpServer(models.AbstractModel):
             exc.pgcode,
             exc.diag.constraint_name or exc.diag.column_name,
         )
-        model = self.env["base"]
-        for model_class in self.env.registry.values():
-            if model_class._table == exc.diag.table_name:
-                model = self.env[model_class._name]
-                break
         try:
             self.env.cr.execute("SELECT 1", log_exceptions=False)
         except psycopg2.Error:
             return None
-        return self.env._(
-            "The operation cannot be completed: %s", model._sql_error_to_message(exc)
-        )
+        # Odoo 18 has no _sql_error_to_message: its retrying() builds the
+        # same message with _as_validation_error, which finds the model.
+        return _as_validation_error(self.env, exc).args[0]
 
     @api.model
     def _audit_call(self, spec, args, scrubber, outcome):

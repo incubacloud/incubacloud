@@ -1369,7 +1369,7 @@ describe("InstanceDetail — Odoo's row and «Freeze all»", () => {
      * @returns {InstanceDetail} a stand-in on the real prototype
      */
     function tab(inst = {}) {
-        allowTranslations();
+        patchTranslations();
         const comp = Object.create(InstanceDetail.prototype);
         comp.props = { instance_id: 9 };
         comp.toasts = [];

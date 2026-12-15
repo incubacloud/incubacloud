@@ -377,7 +377,7 @@ class TestDownloadServedByTheServer(
         self.authenticate("mcp-srv-other", "mcp-srv-other")
         self.assertEqual(self.url_open(path, allow_redirects=False).status_code, 404)
         self.authenticate(None, None)
-        self.dev.group_ids = [(3, self.env.ref("incubacloud.group_cloud_developer").id)]
+        self.dev.groups_id = [(3, self.env.ref("incubacloud.group_cloud_developer").id)]
         self.assertEqual(self._get(path).status_code, 404)
 
     def test_an_expired_backup_is_gone(self):

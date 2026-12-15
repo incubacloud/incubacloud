@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from "@odoo/hoot";
 import { click, edit, queryOne } from "@odoo/hoot-dom";
 import { advanceTime, animationFrame, Deferred } from "@odoo/hoot-mock";
-import { allowTranslations, mountWithCleanup, patchWithCleanup } from "@web/../tests/web_test_helpers";
+import { patchTranslations, mountWithCleanup, patchWithCleanup } from "@web/../tests/web_test_helpers";
 import { rpc } from "@web/core/network/rpc";
 import {
     FirstSteps,
@@ -97,7 +97,7 @@ async function mountCard(data, env = {}) {
 
 describe("FirstStepsQuick — Create my Odoo", () => {
     beforeEach(() => {
-        allowTranslations();
+        patchTranslations();
         registerFirstStepsHeader(null);
     });
 

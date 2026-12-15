@@ -395,7 +395,7 @@ describe("AlertHistory — dismissAlert", () => {
 });
 
 describe("AlertHistory — dismissing one alert leaves the others as they are", () => {
-    beforeEach(() => allowTranslations());
+    beforeEach(() => patchTranslations());
 
     test("the alert leaves the list and the count, and the list is not reloaded", async () => {
         patchWithCleanup(rpc, { _rpc: () => Promise.resolve({ ok: true }) });
@@ -511,7 +511,7 @@ describe("AlertHistory — the badge in another language", () => {
 });
 
 describe("AlertHistory — a dismissal and the reads of the list", () => {
-    beforeEach(() => allowTranslations());
+    beforeEach(() => patchTranslations());
 
     test("a list read while the dismissal travels shows it dismissed once confirmed", async () => {
         const { answer } = answeredByHand();
@@ -626,7 +626,7 @@ function holding(extra = {}) {
 }
 
 describe("AlertHistory — an alert that holds a queue", () => {
-    beforeEach(() => allowTranslations());
+    beforeEach(() => patchTranslations());
 
     test("it says what it holds, one job or several", () => {
         const comp = list();

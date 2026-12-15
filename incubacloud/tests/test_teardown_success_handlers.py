@@ -278,7 +278,8 @@ class TestAnInstanceOfAGoneServer(_TeardownBase):
         super().setUp()
         # The queue reads through cursors of its own: in test mode they
         # ride on this transaction.
-        self.registry_enter_test_mode()
+        self.registry.enter_test_mode(self.cr)
+        self.addCleanup(self.registry.leave_test_mode)
         gone = patch.object(
             type(self.source), '_server_gone', autospec=True, return_value=True,
         )

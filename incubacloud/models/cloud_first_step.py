@@ -27,11 +27,11 @@ server up (``_server_setup_job_types``) and what keeps the button off
 import logging
 
 from odoo import api, fields, models
-from odoo.exceptions import AccessError, ConcurrencyError, UserError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tools.misc import clean_context
 
 from . import _odoo_versions
-from ._concurrency import try_advisory_xact_lock
+from ._concurrency import ConcurrencyError, try_advisory_xact_lock
 from .cloud_instance import _GLOBAL_BACKUP_PARAM
 
 _logger = logging.getLogger(__name__)

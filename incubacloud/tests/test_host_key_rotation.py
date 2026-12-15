@@ -6,7 +6,7 @@ are lists of key bodies, ``rotate_panel_key.sh`` acts on them as the
 script does (``tests/shell/rotate_panel_key.bats`` tests the script
 itself), and a connection signed in with a key the server does not list
 is refused. The durable cursors ride on the test's transaction
-(``registry_enter_test_mode``), so what a step committed is read back as
+(``registry.enter_test_mode``), so what a step committed is read back as
 the next attempt reads it.
 """
 import asyncio
@@ -112,7 +112,8 @@ class RotationCase(TransactionCase):
         """The host, the job, and a server whose root, operator and ubuntu
         accounts list the panel's key (ubuntu also the owner's)."""
         super().setUp()
-        self.registry_enter_test_mode()
+        self.registry.enter_test_mode(self.cr)
+        self.addCleanup(self.registry.leave_test_mode)
         self.old = _new_key_file()
         self.host = self.env["cloud.host"].create({
             "name": "rotate-host",

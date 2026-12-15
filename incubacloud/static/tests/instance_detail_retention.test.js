@@ -1,5 +1,5 @@
 import {beforeEach, describe, expect, test} from "@odoo/hoot";
-import {allowTranslations} from "@web/../tests/web_test_helpers";
+import {patchTranslations} from "@web/../tests/web_test_helpers";
 import {getTemplate} from "@web/core/templates";
 import {FIELD_TABS, InstanceDetail} from "@incubacloud/components/instance_detail/instance_detail";
 import {
@@ -15,7 +15,7 @@ import {
  */
 
 describe("RetentionInput — number and unit", () => {
-    beforeEach(() => allowTranslations());
+    beforeEach(() => patchTranslations());
 
     test("reads a stored retention as its number and unit", () => {
         expect(parseRetention("3M")).toEqual({count: "3", unit: "M"});
@@ -52,7 +52,7 @@ describe("RetentionInput — number and unit", () => {
 });
 
 describe("InstanceDetail — the Backups tab's retention", () => {
-    beforeEach(() => allowTranslations());
+    beforeEach(() => patchTranslations());
 
     /**
      * A saved instance's page with one destination.

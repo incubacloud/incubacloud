@@ -199,7 +199,8 @@ class TestTheCopyMayTakeOverItsOwnChain(_ProductionCase):
         there once the runner drops what the job's transaction holds,
         read by SQL. In test mode that cursor rides on the test's own
         transaction (``test_executor_durable_writes``)."""
-        self.registry_enter_test_mode()
+        self.registry.enter_test_mode(self.cr)
+        self.addCleanup(self.registry.leave_test_mode)
         executor = self._executor()
         self.env.flush_all()
         self._said(
@@ -367,7 +368,8 @@ class TestAResumedAttemptKnowsWhatTheStepSaid(_ProductionCase):
         worker died before the job parked: the next attempt reads the
         step past that offset, and learns the takeover from the
         checkpoint the offset was written with."""
-        self.registry_enter_test_mode()
+        self.registry.enter_test_mode(self.cr)
+        self.addCleanup(self.registry.leave_test_mode)
         first = self._executor()
         ((label, cmd, opts),) = first.get_commands()
         first._checkpoint_data = {

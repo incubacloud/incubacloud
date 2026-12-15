@@ -478,7 +478,7 @@ describe("The details of the storage", () => {
 });
 
 describe("Modules with no code in a subfolder", () => {
-    beforeEach(() => allowTranslations());
+    beforeEach(() => patchTranslations());
 
     test("the warning says where they are and what brings them", () => {
         const hints = [{ name: "fil_x", alias: "filalagulla", path: "addons_external" }];

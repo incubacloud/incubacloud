@@ -1,5 +1,5 @@
 import { beforeEach, Deferred, describe, expect, test } from "@odoo/hoot";
-import { allowTranslations, patchWithCleanup } from "@web/../tests/web_test_helpers";
+import { patchTranslations, patchWithCleanup } from "@web/../tests/web_test_helpers";
 import { rpc } from "@web/core/network/rpc";
 import { ProjectDetail } from "@incubacloud/components/project_detail/project_detail";
 
@@ -669,7 +669,7 @@ describe("ProjectDetail — the save bar", () => {
 
 describe("ProjectDetail — deleting an archived instance", () => {
     // Its notices are translated strings.
-    beforeEach(() => allowTranslations());
+    beforeEach(() => patchTranslations());
 
     /**
      * A page with no archived row, whose toasts, list refresh and tab

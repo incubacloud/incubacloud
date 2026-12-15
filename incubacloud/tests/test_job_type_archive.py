@@ -211,7 +211,8 @@ class TestRetiredTypeJobs(TransactionCase):
     def setUp(self):
         """Create a host and a type, archived, that no executor runs."""
         super().setUp()
-        self.registry_enter_test_mode()
+        self.registry.enter_test_mode(self.cr)
+        self.addCleanup(self.registry.leave_test_mode)
         self.host = self.env["cloud.host"].create({
             "name": "retired-host",
             "ip_address": "192.0.2.92",

@@ -78,7 +78,8 @@ class _DeliveryCase(TransactionCase):
     def setUp(self):
         """The host, the staging, room on the disk, not on Odoo.sh."""
         super().setUp()
-        self.registry_enter_test_mode()
+        self.registry.enter_test_mode(self.cr)
+        self.addCleanup(self.registry.leave_test_mode)
         self.host = self.env["cloud.host"].create({
             "name": "delivery", "ip_address": "192.0.2.96",
             "user": "ubuntu", "wildcard_domain": "delivery.example.com",
@@ -933,7 +934,7 @@ class TestTheOneCheck(_JobFileCase):
         self.assertEqual(self._as(self.stakeholder, attachment_id=self.binary.id), 404)
 
     def test_a_user_who_lost_the_role_gets_404(self):
-        self.dev.group_ids = [(3, self.group_developer.id)]
+        self.dev.groups_id = [(3, self.group_developer.id)]
         self.assertEqual(self._as(self.dev, attachment_id=self.binary.id), 404)
 
     def test_a_job_unfinished_or_of_another_type_is_404(self):
@@ -1203,7 +1204,7 @@ class TestAJobFileByItsAddress(HttpCase):
         self.assertEqual(self._get(self.file).status_code, 404)
 
     def test_a_user_who_lost_the_role_gets_nothing(self):
-        self.dev.group_ids = [(3, self.env.ref("incubacloud.group_cloud_developer").id)]
+        self.dev.groups_id = [(3, self.env.ref("incubacloud.group_cloud_developer").id)]
         self.env.flush_all()
         self.assertEqual(self._get(self.file).status_code, 404)
 

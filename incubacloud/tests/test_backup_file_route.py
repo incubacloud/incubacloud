@@ -144,7 +144,7 @@ class TestTheBackupFileRoute(HttpCase):
         self.assertEqual(self._get().status_code, 404)
 
     def test_a_user_who_lost_the_role_gets_404(self):
-        self.dev.group_ids = [(3, self.env.ref("incubacloud.group_cloud_developer").id)]
+        self.dev.groups_id = [(3, self.env.ref("incubacloud.group_cloud_developer").id)]
         self.env.flush_all()
         self.assertEqual(self._get().status_code, 404)
 

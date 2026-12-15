@@ -25,7 +25,7 @@ then re-reads and applies. No abort, no ERROR line, no alert.
 import logging
 from contextlib import contextmanager
 
-from psycopg2 import OperationalError
+from psycopg2 import OperationalError, errorcodes, errors
 
 from odoo.service.model import PG_CONCURRENCY_ERRORS_TO_RETRY
 from odoo.sql_db import Cursor
@@ -134,3 +134,16 @@ def is_concurrency_error(exc):
         isinstance(exc, OperationalError)
         and exc.pgcode in PG_CONCURRENCY_ERRORS_TO_RETRY
     )
+
+
+class ConcurrencyError(errors.SerializationFailure):
+    """Odoo 19's ``odoo.exceptions.ConcurrencyError``, which Odoo 18 lacks.
+
+    Raised when another transaction committed what this one cannot see.
+    Odoo 18's ``odoo.service.model.retrying`` repeats a request only on a
+    serialization failure, a deadlock or a lock not available, read from
+    the class and its ``pgcode``: this one is a serialization failure
+    whose code is set, so the request is repeated as in 19.
+    """
+
+    pgcode = errorcodes.SERIALIZATION_FAILURE
