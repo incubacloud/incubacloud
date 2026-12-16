@@ -48,6 +48,11 @@ CUT_PARTS_EXPECTED = ("drain", "fingerprint", "dump", "restore", "health")
 #: The restore's step that starts Odoo, a part of its own (``start``).
 CUT_RESTORE_START_STEP = "Start Odoo service"
 
+#: The restore's step that brings the archive from the source's server,
+#: ``relay`` with its ``before_execute`` (``LABEL_RELAY`` of
+#: ``restore_instance_executor``, a step since 16-dec-2026).
+CUT_RESTORE_RELAY_STEP = "Bring the backup from the other server"
+
 
 def _number(value):
     """Whether *value* is a number noted in the parts (not a bool).
@@ -66,8 +71,8 @@ def reduce_cut_parts(parts, ended):
     connects and uploads before the stamp, and that is not the cut. Per
     job: its connection and script upload are ``overhead``; the rest is
     its part (``CUT_PART_BY_JOB_TYPE``), save the restore's, whose
-    ``before_execute`` is the ``relay`` of the archive and whose start of
-    Odoo is ``start``. ``queue`` is the time between one job's end and the
+    ``before_execute`` and relay step (``CUT_RESTORE_RELAY_STEP``) are the
+    ``relay`` of the archive and whose start of Odoo is ``start``. ``queue`` is the time between one job's end and the
     next one's start. ``other`` is what the parts leave of ``total``.
 
     Never raises on what it is given: whatever is missing or malformed is
@@ -117,15 +122,19 @@ def reduce_cut_parts(parts, ended):
             # Resumed with no marks of the attempt that began it: what its
             # steps took is all there is.
             incomplete = True
-            boot = 0.0
+            boot = relay = 0.0
             if kind == "restore_instance":
                 boot = steps.get(CUT_RESTORE_START_STEP)
                 boot = boot if _number(boot) and boot > 0 else 0.0
                 if boot:
                     out["start"] = out.get("start", 0.0) + boot
+                relay = steps.get(CUT_RESTORE_RELAY_STEP)
+                relay = relay if _number(relay) and relay > 0 else 0.0
+                if relay:
+                    out["relay"] = out.get("relay", 0.0) + relay
             out[part] = out.get(part, 0.0) + sum(
                 value for value in steps.values() if _number(value)
-            ) - boot
+            ) - boot - relay
             previous = max(previous, end)
             continue
         connected = entry.get("connected", start)
@@ -137,11 +146,15 @@ def reduce_cut_parts(parts, ended):
         if kind == "restore_instance":
             credit("relay", connected, prepared)
             credit("restore", uploaded, end)
-            boot = steps.get(CUT_RESTORE_START_STEP)
-            if _number(boot) and boot > 0:
-                boot = min(boot, out.get("restore", 0.0))
-                out["restore"] = out.get("restore", 0.0) - boot
-                out["start"] = out.get("start", 0.0) + boot
+            for step, key in (
+                (CUT_RESTORE_START_STEP, "start"),
+                (CUT_RESTORE_RELAY_STEP, "relay"),
+            ):
+                took = steps.get(step)
+                if _number(took) and took > 0:
+                    took = min(took, out.get("restore", 0.0))
+                    out["restore"] = out.get("restore", 0.0) - took
+                    out[key] = out.get(key, 0.0) + took
         else:
             credit(part, connected, prepared)
             credit(part, uploaded, end)

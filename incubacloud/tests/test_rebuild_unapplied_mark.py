@@ -259,9 +259,11 @@ class TestRestoresRefuseOverAMark(_MarkCase):
         patches = {
             "regular": patch.object(cls, "_check_regular_file", autospec=True),
             "room": patch.object(cls, "_check_room", autospec=True),
-            # The relay from another host has tests of its own
+            # The archive measured on another host has tests of its own
             # (``test_host_handoff``): here only what follows it counts.
-            "relay": patch.object(cls, "_relay_from_host", autospec=True),
+            # The relay itself is a step of the plan (16-dec-2026), after
+            # the refusal: nothing is sent over a rebuild left unapplied.
+            "relay": patch.object(cls, "_relay_measure", autospec=True),
             "disks": patch.object(cls, "_disks", autospec=True),
             "link": patch.object(cls, "_checked_link", autospec=True),
             "curl": patch.object(

@@ -30,17 +30,18 @@ _PANEL_DISK = frozenset({
 def relay_disk_uses(source):
     """Return what the ``from_host`` relay of *source* stages on the panel.
 
-    The branch of ``before_execute`` taken for ``mode == 'from_host'``, and
-    every method of the class it calls on ``self``, followed through the
-    methods those call: each name of ``_PANEL_DISK`` met there, with the
-    method it is in.
+    The branch of ``before_execute`` taken for ``mode == 'from_host'``,
+    which measures the archive, and ``_run_in_panel``, the step that sends
+    it (16-dec-2026); every method of the class they call on ``self``,
+    followed through the methods those call: each name of ``_PANEL_DISK``
+    met there, with the method it is in.
 
     :param str source: the code of ``restore_instance_executor.py``
     :return: ``["<method>: <name>"]``, empty when the relay keeps off the
         panel's disk
     :rtype: list
-    :raise AssertionError: when the branch is not found, so the check
-        cannot pass by missing it
+    :raise AssertionError: when the branch or ``_run_in_panel`` is not
+        found, so the check cannot pass by missing them
     """
     tree = ast.parse(source)
     methods = {
@@ -59,8 +60,12 @@ def relay_disk_uses(source):
         )
     ), None)
     assert branch is not None, "no from_host branch in before_execute"
-    found, seen = [], set()
-    todo = [("before_execute[from_host]", branch.body)]
+    assert "_run_in_panel" in methods, "no _run_in_panel: where is the relay?"
+    found, seen = [], {"_run_in_panel"}
+    todo = [
+        ("before_execute[from_host]", branch.body),
+        ("_run_in_panel", methods["_run_in_panel"].body),
+    ]
     while todo:
         where, body = todo.pop()
         for node in (n for stmt in body for n in ast.walk(stmt)):
@@ -223,9 +228,38 @@ class TestTheRelayKeepsOffThePanelsDisk(BaseCase):
                 async def _fetch(self, transport):
                     fd, local = tempfile.mkstemp()
                     await transport.upload_file(local, '/x')
+
+                async def _run_in_panel(self, transport, index, label, opts):
+                    return None
         """))
         self.assertEqual(sorted(found), [
             "_fetch: mkstemp", "_fetch: tempfile", "_fetch: upload_file",
+        ])
+
+    def test_the_check_sees_a_temporary_file_in_the_relay_step(self):
+        """The relay as a step of the plan (``_run_in_panel``), fed a
+        temporary file two calls away: the check fires there too."""
+        found = relay_disk_uses(textwrap.dedent("""
+            class RestoreInstanceExecutor:
+                async def before_execute(self, transport):
+                    mode = 'from_host'
+                    if mode == 'from_host':
+                        await self._measure(transport)
+
+                async def _measure(self, transport):
+                    return None
+
+                async def _run_in_panel(self, transport, index, label, opts):
+                    return await self._relay_step(transport, index)
+
+                async def _relay_step(self, transport, index):
+                    return self._stage()
+
+                def _stage(self):
+                    return tempfile.NamedTemporaryFile()
+        """))
+        self.assertEqual(sorted(found), [
+            "_stage: NamedTemporaryFile", "_stage: tempfile",
         ])
 
 
