@@ -44,8 +44,9 @@ STUB
         "" \
         "Aborting because you may have accidentally tried to backup two different data sets")"
     # The override's guard in front of the copy, as the job runner echoes
-    # it with its environment substituted, and the line it writes when it
-    # refuses the copy.
+    # it with its environment substituted (in its «Running job», «Job 300»
+    # and traceback lines, as the image 4.1.0 wrote them on ci-1), and the
+    # line the guard writes when it refuses the copy.
     GUARDED="find /mnt/backup/src/prod.sql -mmin -60 2>/dev/null | grep -q . && tail -c 300 /mnt/backup/src/prod.sql | grep -q 'dump complete' || { echo '[incubacloud] ERROR: no fresh complete dump of the database: nothing was copied' >&2; exit 1; }; backup"
     NO_DUMP="[incubacloud] ERROR: no fresh complete dump of the database: nothing was copied"
 }
@@ -86,9 +87,12 @@ teardown() {
 
 @test "a copy the dump guard refused exits 30" {
     FIRST_OUTPUT="$(printf '%s\n' \
-        "INFO:jobrunner:Running job 300: $GUARDED" \
-        "$NO_DUMP" \
-        "ERROR:jobrunner:Job 300 failed: $GUARDED")" FIRST_STATUS=1 \
+        "INFO:jobrunner:Running job 300: \`$GUARDED\`" \
+        "subprocess.CalledProcessError: Command '$GUARDED' returned non-zero exit status 1." \
+        "Job 300: \`$GUARDED\`" \
+        "Success: False" \
+        "Command '$GUARDED' returned non-zero exit status 1." \
+        "$NO_DUMP")" FIRST_STATUS=1 \
         run bash "$SCRIPT" run "$DIR" 1 backup.inst
     [ "$status" -eq 30 ]
     [ "$(wc -l < "$CALLS")" -eq 1 ]
@@ -98,7 +102,10 @@ teardown() {
 
 @test "the guard's text inside the job runner's echo of the command is no refusal" {
     FIRST_OUTPUT="$(printf '%s\n' \
-        "INFO:jobrunner:Running job 300: $GUARDED" \
+        "INFO:jobrunner:Running job 300: \`$GUARDED\`" \
+        "subprocess.CalledProcessError: Command '$GUARDED' returned non-zero exit status 1." \
+        "Job 300: \`$GUARDED\`" \
+        "Command '$GUARDED' returned non-zero exit status 1." \
         "Fatal Error: something else")" FIRST_STATUS=1 \
         run bash "$SCRIPT" run "$DIR" 1
     [ "$status" -eq 1 ]
@@ -106,7 +113,9 @@ teardown() {
 }
 
 @test "a guarded copy that succeeds exits 0" {
-    FIRST_OUTPUT="INFO:jobrunner:Running job 300: $GUARDED" \
+    FIRST_OUTPUT="$(printf '%s\n' \
+        "INFO:jobrunner:Running job 300: \`$GUARDED\`" \
+        "Job 300: \`$GUARDED\`" "Success: True")" \
         run bash "$SCRIPT" run "$DIR" 1
     [ "$status" -eq 0 ]
 }
