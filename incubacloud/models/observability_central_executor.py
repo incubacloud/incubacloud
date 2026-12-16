@@ -65,7 +65,10 @@ _LOKI_URL = "http://loki:3100/"
 #:    (``ic_central_routers.yml``) instead of vmauth's labels, so they stay
 #:    while compose recreates vmauth.
 #: 7. 4-dec-2026: Loki 2.9.17, the last release of 2.9.
-CENTRAL_REVISION = 7
+#: 8. 16-dec-2026: the read route forces ``extra_label``, not
+#:    ``extra_filters[]``, which a reader could widen with its own
+#:    (GHSA-4rq4-m962-f6vc).
+CENTRAL_REVISION = 8
 
 #: Its existence keeps what Grafana left on the central through the
 #: deployments, for an operator who wants it before the update removes it
@@ -336,13 +339,20 @@ class ObservabilityCentralExecutor(AnsibleExecutor):
         ``url_prefix`` where nginx replaced it, so a fixed-path prefix
         either duplicates the path or leaves a trailing slash Loki 404s.
 
-        The forced ``extra_label`` (write) and ``extra_filters`` (read)
-        are what pin every series to this account: a client that sends
-        its own copy has it dropped for colliding, not merged. Forcing is
-        only half the boundary, though: each route also names the exact
-        endpoints it serves (see ``_ACCOUNT_READ_PATHS``), because a
-        forced read filter does nothing to a write sent down the read
-        route.
+        The forced ``extra_label=ic_account=<user>``, on the write route
+        and on the read route alike, is what pins every series to this
+        account. VictoriaMetrics joins every ``extra_label`` it is given
+        with *and*, so whatever a client adds can only narrow the result.
+        The read route forced ``extra_filters[]`` until 16-dec-2026, which
+        VictoriaMetrics joined with *or* to any ``extra_filters`` or
+        ``extra_filters[]`` the client added: vmauth only replaces an
+        argument of the same name in the query string, so the other
+        spelling, or either one in a POST body, read another account's
+        series (GHSA-4rq4-m962-f6vc; measured on v1.102.0 in the lab).
+        Forcing is only half the boundary, though: each route also names
+        the exact endpoints it serves (see ``_ACCOUNT_READ_PATHS``),
+        because a forced read filter does nothing to a write sent down
+        the read route.
 
         :param user: the account name, the ``ic_account`` label value and
             Loki's ``X-Scope-OrgID``; the user half of the credential too, but for
@@ -352,9 +362,6 @@ class ObservabilityCentralExecutor(AnsibleExecutor):
         :param bool write: whether they include ``/w/`` and ``/lw/``.
         :return: a list of vmauth url_map entries, writes first.
         """
-        # {ic_account="<user>"} url-encoded: raw braces/quotes would break
-        # the url_prefix as a URL. Verified in the lab.
-        acct_filter = f'%7Bic_account%3D%22{user}%22%7D'
         routes = []
         if write:
             routes.append({
@@ -365,7 +372,7 @@ class ObservabilityCentralExecutor(AnsibleExecutor):
         if read:
             routes.append({
                 "src_paths": [_ACCOUNT_READ_PATHS],
-                "url_prefix": f"{_VM_URL}?extra_filters[]={acct_filter}",
+                "url_prefix": f"{_VM_URL}?extra_label=ic_account={user}",
                 "drop_src_path_prefix_parts": 1,
             })
         if write:
