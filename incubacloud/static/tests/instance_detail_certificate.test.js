@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from "@odoo/hoot";
 import { advanceTime } from "@odoo/hoot-mock";
-import { allowTranslations } from "@web/../tests/web_test_helpers";
+import { patchTranslations } from "@web/../tests/web_test_helpers";
 import {
     CERTIFICATE_POLL_MS,
     CERTIFICATE_POLL_TICKS,
@@ -87,7 +87,7 @@ describe("Instance page: a certificate being issued", () => {
 });
 
 describe("Instance page: what a pending certificate asks of the user", () => {
-    beforeEach(() => allowTranslations());
+    beforeEach(() => patchTranslations());
 
     /** A page showing *inst*, as the server sent it. */
     function showing(inst) {
