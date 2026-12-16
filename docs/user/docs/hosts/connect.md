@@ -346,6 +346,6 @@ change.
 
 ## See also
 
-- [Hire a Hetzner VPS](hire.md) if you don't want to bring your own.
+- [Hire a Hetzner or OVHcloud VPS](hire.md) if you don't want to bring your own.
 - [Security logs](security.md) of your servers.
 - [Hosts overview](index.md).

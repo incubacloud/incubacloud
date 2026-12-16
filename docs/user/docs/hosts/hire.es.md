@@ -1,5 +1,5 @@
 ---
-translates: 2ca49807b9c2
+translates: edd4d4064119
 ---
 # Contratar un VPS a través de la plataforma { #order-a-vps-through-the-platform }
 
@@ -9,14 +9,15 @@ translates: 2ca49807b9c2
     autoalojados y las cuentas del plan Free
     [conectan su propio VPS](connect.md) en su lugar.
 
-Contrate un VPS de Hetzner Cloud sin salir de IncubaCloud. La plataforma crea
-el servidor, bloquea SSH solo para la plataforma, instala Docker y el proxy, y
-lo registra como un host listo para recibir instancias.
+Contrate un VPS de Hetzner Cloud o de OVHcloud Public Cloud sin salir de
+IncubaCloud. La plataforma crea el servidor, bloquea SSH solo para la
+plataforma, instala Docker y el proxy, y lo registra como un host listo para
+recibir instancias.
 
 ## Precios { #pricing }
 
 El pedido muestra el proveedor, la región, el tamaño, el precio y la facturación
-del servidor antes de pagar. El precio es el de lista de Hetzner sin IVA, más un
+del servidor antes de pagar. El precio es el de lista del proveedor sin IVA, más un
 margen de gestión, el mismo en todos los planes; el IVA se añade en nuestra
 factura.
 
@@ -48,11 +49,11 @@ En su panel, vaya a `/cloud/hosts` y pulse **Contratar VPS**.
 
 ### 2. Elija proveedor, ubicación y tamaño { #2-pick-provider-location-and-size }
 
-El formulario sigue ese orden. Primero el proveedor, con Hetzner elegido por
-defecto; cámbielo si aparece otro. Las ubicaciones y los tamaños son entonces
-los que el proveedor tiene en existencias ahora mismo, leídos de él al abrir el
-formulario y cada vez que cambia de proveedor, de modo que nada de lo que
-elija está ya agotado. Elija una ubicación en la región que quiera, cerca de
+El formulario sigue ese orden. Primero el proveedor, Hetzner u OVHcloud: uno
+viene elegido; cámbielo si prefiere el otro. Las ubicaciones y los tamaños
+son entonces los que el proveedor tiene en existencias ahora mismo, leídos de
+él al abrir el formulario y cada vez que cambia de proveedor, de modo que nada
+de lo que elija está ya agotado. Elija una ubicación en la región que quiera, cerca de
 sus usuarios. Cada tamaño muestra el precio exacto por hora y por mes para esa
 ubicación, antes de IVA, y eso es lo que pagará.
 
@@ -86,7 +87,7 @@ contrata nada.
 
 El aprovisionamiento tarda un par de minutos de principio a fin:
 
-1. Crear el servidor en Hetzner.
+1. Crear el servidor en el proveedor.
 2. Generar un par de claves SSH y dejar SSH solo con clave, con
    un cortafuegos que solo deja entrar a la plataforma.
 3. Endurecer el host y después instalar Docker y Traefik: la Configuración completa (Full Setup).

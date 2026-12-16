@@ -1,5 +1,5 @@
 ---
-translates: a39d80b74dc2
+translates: 5c1536c25c08
 ---
 # Facturación { #billing }
 
@@ -42,8 +42,15 @@ Los precios no incluyen IVA.
 
 La facturación anual se paga una vez al año y cuesta diez pagos mensuales: dos
 meses gratis. Usted elige facturación mensual o anual al pagar. Cambiar de plan
-mantiene ese período de facturación: una suscripción existente no se puede
-pasar de mensual a anual ni al revés.
+mantiene ese período de facturación.
+
+Puede cambiar entre facturación mensual y anual desde su panel o su portal de
+cliente. El cambio a facturación anual surte efecto de inmediato: se le muestra
+el importe y el año se cobra ese día, y el año empieza cuando termina el mes que
+ya ha pagado, así que su día de renovación no cambia. El cambio a facturación
+mensual surte efecto en su siguiente renovación, al final del año que ha
+pagado, y hasta entonces puede cancelarlo. Cuando el cambio a facturación anual
+no está disponible, su panel le dice por qué.
 
 ## Extras { #extras }
 
@@ -76,7 +83,7 @@ Free no tiene extras, ni tampoco Agency: sus 150 Odoo de producción son fijos.
 
 Si [contrata un VPS](../hosts/hire.md) a través de la plataforma con
 facturación por horas, se **paga por adelantado, por meses**, al precio mensual
-que indica el pedido. El precio es el de lista de Hetzner sin IVA, más un margen
+que indica el pedido. El precio es el de lista del proveedor sin IVA, más un margen
 de gestión, el mismo en todos los planes. Su panel muestra el precio exacto por
 hora y por mes antes de contratar. El IVA se añade en nuestra factura.
 
