@@ -7,7 +7,8 @@ the job runner once more with ``--allow-source-mismatch`` when the panel
 says the copies under the path can only be the instance's own; otherwise
 the copy is refused and says why. duplicity's own cause is the job's error
 rather than the runner's status, and a restore left behind by a failed copy
-says why nothing was restored.
+says why nothing was restored. A copy refused because another one was
+running in the backup container says so.
 """
 import asyncio
 import json
@@ -299,6 +300,35 @@ class TestTheCopyNamesItsCause(_ProductionCase):
         }), ["'Create backup' exited with status 1"])
 
 
+_BUSY = (
+    "Another backup of this instance is running now. Nothing was copied:"
+    " try again when it ends."
+)
+
+
+class TestACopyWithAnotherRunning(_ProductionCase):
+    """``backup_create.sh`` exits 28, before dumping, when another copy
+    (the container's own nightly one) runs in the backup container: two
+    dumps to the same file leave the first copy with a truncated one."""
+
+    def test_the_refusal_says_so(self):
+        executor = self._executor()
+        self._said(
+            executor,
+            "[incubacloud] ERROR: another backup of this instance is running:"
+            " nothing was copied",
+        )
+        self.assertEqual(executor.parse_results({
+            "Create backup": {"exit_status": 28, "stdout": ""},
+        }), [_BUSY])
+
+    def test_the_refusal_is_said_without_the_script_s_line(self):
+        """A resumed attempt may not have read the line: the status is enough."""
+        self.assertEqual(self._executor().parse_results({
+            "Create backup": {"exit_status": 28, "stdout": ""},
+        }), [_BUSY])
+
+
 class TestAResumedAttemptKnowsWhatTheStepSaid(_ProductionCase):
     """The copy runs apart on the server and the job may park while it
     runs: the attempt that resumes reads the step's log from where the
@@ -452,6 +482,28 @@ class TestARestoreLeftBehindSaysWhy(_QueueCase):
         self._fail(backup, "'Create backup' exited with status 1")
         self.assertIn(f"(job {backup.id})", self._log(restore))
         self.assertIn("Your data is as it was.", self._log(restore))
+
+    def test_a_backup_refused_for_another_running(self):
+        """The restore does not run without the backup taken first, and
+        says the backup found another one running."""
+        prod = self._instance("queue-prod", environment="production")
+        backup, restore = self.Job.browse(self.Job.enqueue_chain([
+            {"host_id": self.host.id, "instance_id": prod.id,
+             "job_type_code": code}
+            for code in ["backup_create", "backup_restore"]
+        ]))
+        _run_after_commit(self.env)
+        errors = BackupCreateExecutor(backup, self.host).parse_results({
+            "Create backup": {"exit_status": 28, "stdout": ""},
+        })
+        self._fail(backup, "; ".join(errors))
+        self.assertEqual(restore.state, "cancelled")
+        self.assertIn(
+            f"Nothing was restored: the backup taken first failed (job {backup.id}):"
+            " Another backup of this instance is running now. Nothing was"
+            " copied: try again when it ends. Your data is as it was.",
+            self._log(restore),
+        )
 
     def test_another_step_failing_says_only_that(self):
         backup, restore = self._chain(["backup_list", "backup_restore"])

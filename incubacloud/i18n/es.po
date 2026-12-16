@@ -32125,6 +32125,16 @@ msgstr ""
 
 #. module: incubacloud
 #. odoo-python
+#: code:addons/incubacloud/models/backup_create_executor.py:0
+msgid ""
+"Another backup of this instance is running now. Nothing was copied: try "
+"again when it ends."
+msgstr ""
+"Hay otra copia de esta instancia en marcha ahora. No se ha copiado nada: "
+"inténtelo de nuevo cuando termine."
+
+#. module: incubacloud
+#. odoo-python
 #: code:addons/incubacloud/models/cloud_instance.py:0
 msgid ""
 "The backup container's host name of %(name)s is kept once set: its copies "
