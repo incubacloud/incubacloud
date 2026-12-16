@@ -1678,7 +1678,7 @@ export class InstanceDetail extends JobsMixin(
    * What the page says of a pending certificate, or "" when none is.
    *
    * Nothing to do while the panel asks again by itself; a look at the
-   * DNS when the panel could not reach a domain of the tenant's
+   * DNS when the panel could not reach a domain of the user's own
    * (``certificate_check_dns``), which most often does not point
    * straight at the host.
    *
