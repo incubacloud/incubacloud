@@ -1392,6 +1392,8 @@ class TestTheRelayParks(_HandoffBase):
             data["carried"]["_relay_expected"],
             [len(self._ARCHIVE), _digest(self._ARCHIVE)],
         )
+        # The count of parks without progress travels in the checkpoint.
+        self.assertEqual(data["carried"]["_relay_stalls"], 1)
         self.assertEqual(data["job_dir"], ex._job_dir())
         part = f"{ex._job_path('restore.zip')}.part"
         self.assertEqual(bytes(self.relay.disk[part]), self._ARCHIVE[:2 * _PIECE])
