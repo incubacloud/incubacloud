@@ -341,10 +341,11 @@ class TestCentralExecutor(ObservabilityExecutorCase):
         """The label pinning is what the whole boundary rests on.
 
         Measured against real VM + Loki (lab, 2026-08-10): a client that
-        sends its own extra_label / extra_filters / X-Scope-OrgID has it
-        dropped for colliding with the one the route forces, so it cannot
-        write or read as anyone else. Pinned here so a config change that
-        drops the forcing fails loudly.
+        sends its own extra_label / X-Scope-OrgID has it dropped for
+        colliding with the one the route forces, so it cannot write or
+        read as anyone else (the read route's own case is the test
+        below). Pinned here so a config change that drops the forcing
+        fails loudly.
         """
         extra = self._make(ObservabilityCentralExecutor).get_extra_vars()
         cfg = yaml.safe_load(extra["ic_vmauth_config"])
@@ -362,6 +363,25 @@ class TestCentralExecutor(ObservabilityExecutorCase):
                 "X-Scope-OrgID: acct_test01",
                 self._route(account, logs)["headers"],
             )
+
+    def test_the_read_route_forces_the_account_as_a_label(self):
+        """A reader cannot widen the read route with filters of its own.
+
+        VictoriaMetrics joins ``extra_filters`` and ``extra_filters[]`` with
+        OR, and vmauth only replaces an argument of the same name in the
+        query string: with ``extra_filters[]`` forced, a client sending
+        ``extra_filters`` (or either one in a POST body) read another
+        account's series (GHSA-4rq4-m962-f6vc, measured on v1.102.0,
+        16-dec-2026). ``extra_label`` arguments are joined with AND, so
+        one the client adds can only narrow the result.
+        """
+        extra = self._make(ObservabilityCentralExecutor).get_extra_vars()
+        cfg = yaml.safe_load(extra["ic_vmauth_config"])
+        prefix = self._route(
+            self._user(cfg, "acct_test01"), _ACCOUNT_READ_PATHS,
+        )["url_prefix"]
+        self.assertIn("extra_label=ic_account=acct_test01", prefix)
+        self.assertNotIn("extra_filters", prefix)
 
     def test_no_unauthorized_user_so_missing_credentials_are_401(self):
         """That section's ABSENCE is what makes a credential-less request
