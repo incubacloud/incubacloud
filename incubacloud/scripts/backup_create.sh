@@ -30,6 +30,14 @@
 # Never a new chain: one would leave the copies before it out of every
 # restore. Any other failure exits with the runner's status, its output as
 # it was.
+#
+# Not while another copy runs in the container: the job runner dumps the
+# database to the same file every time, and duplicity's lock comes only
+# after the dump, so a second dump truncates the file the first copy is
+# reading and that copy ends well with half a dump. The container's own
+# cron (the nightly copy) runs apart from the panel's queue. When a
+# duplicity or a pg_dump runs there, nothing is run and the script exits
+# EXIT_BUSY. A container that cannot answer goes on, and fails as before.
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=lib/common.sh
 source "$(dirname "$0")/lib/common.sh"
@@ -44,6 +52,10 @@ shift 2
 #: another source that the panel cannot tell are this instance's
 #: (``BackupCreateExecutor._EXIT_FOREIGN_SOURCE``).
 EXIT_FOREIGN_SOURCE=27
+
+#: The exit of a copy refused because another one runs in the backup
+#: container (``BackupCreateExecutor._EXIT_BUSY``).
+EXIT_BUSY=28
 
 #: What duplicity writes when the chain was written under another name.
 SOURCE_CHANGED="Backup source host has changed"
@@ -70,6 +82,13 @@ case "$op" in
     run)
         rebind="$1"
         shift
+        if docker compose exec -T backup sh -c \
+            'pgrep -x duplicity >/dev/null || pgrep -x pg_dump >/dev/null' \
+            </dev/null; then
+            printf '[incubacloud] ERROR: %s\n' \
+                "another backup of this instance is running: nothing was copied" >&2
+            exit "$EXIT_BUSY"
+        fi
         out="$(mktemp)"
         trap 'rm -f "$out"' EXIT
         status=0

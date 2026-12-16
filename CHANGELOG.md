@@ -10,6 +10,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A production's backup does not start while another one runs in its
+  backup container.** The container's own nightly backup runs from its
+  cron, apart from the panel's queue, and a manual backup or the one
+  taken before a restore could run at the same time. The job runner
+  dumps the database to the same file every time and duplicity's lock
+  comes only after the dump: the second dump truncated the file the
+  first backup was reading, and that backup ended well with half a dump
+  (64 MB of 108 MB when reproduced). `backup_create.sh run` now asks the
+  container first whether a `duplicity` or a `pg_dump` runs there and,
+  when one does, exits 28 without dumping; the job fails saying another
+  backup of the instance is running and to try again when it ends, and a
+  restore chained after it does not run and says why. A container that
+  cannot answer goes on, and fails as before. The other way round, the
+  nightly backup starting while the panel's still runs, is not covered:
+  that cron belongs to the image.
 - **Continuous recovery on SFTP starts again within minutes when the
   server held the VPS off as it started.** A server that limits failed
   sign-ins (OpenSSH's `PerSourcePenalties`, fail2ban) drops every
