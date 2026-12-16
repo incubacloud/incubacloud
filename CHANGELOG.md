@@ -60,6 +60,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **Restoring a copy works again on an instance built since
+  14-dec-2026.** The backup service ran the docker-duplicity image
+  `latest`, which moved that day to 5.0.0; its duplicity 3.2.2 refuses to
+  restore over a directory that is not empty, `--force` or not, and the
+  restore of a copy, the revive of an archived instance's included,
+  restores over the container's `/mnt/backup/src`: it failed at once with
+  «is not empty or is current_dir. Will not overwrite.» and left Odoo
+  stopped (QA, 16-dec-2026). The panel pins the release instead
+  (`BACKUP_IMAGE_VERSION`, 4.1.0, duplicity 3.0.5.1): a destination saved
+  with `latest`, as every one was, or with no version renders 4.1.0, and a
+  new one is saved with it; a version of its own is kept. An instance
+  takes it at its next rebuild or deploy, which recreates its `backup`
+  container; until then its panel shows the change as not deployed.
 - **Continuous recovery on SFTP starts again within minutes when the
   server held the VPS off as it started.** A server that limits failed
   sign-ins (OpenSSH's `PerSourcePenalties`, fail2ban) drops every

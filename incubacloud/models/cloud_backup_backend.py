@@ -23,6 +23,7 @@ from ..net.hostname import is_host_address
 from ..net.outbound import OutboundError, _resolve_public
 from . import sftp_dst, ssh_host_keys
 from ._backup_dst import (
+    BACKUP_IMAGE_VERSION,
     access_key_is_valid,
     breaks_line,
     compose_env_breaks,
@@ -223,7 +224,7 @@ class CloudBackupBackend(models.Model):
 
     backup_image_version = fields.Char(
         string="Image Version",
-        default="latest",
+        default=BACKUP_IMAGE_VERSION,
         help="Tag of the docker-duplicity image (e.g. latest, 4.0.0).",
     )
 
