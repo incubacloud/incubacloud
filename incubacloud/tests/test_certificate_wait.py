@@ -247,17 +247,47 @@ class TestTheDeployQueuesTheCheckApart(_CertCase):
         self.assertFalse(enqueue.call_args.kwargs["payload"]["retry"])
         self.assertEqual(self.inst.certificate_state, "checking")
 
+    def test_a_second_rebuild_while_the_first_is_checked_does_not_ask_at_the_minute(self):
+        """The first check, still to answer, keeps the minute's retry; the second does not."""
+        with patch.object(type(self.env["cloud.job"]), "enqueue", return_value=7) as enqueue:
+            self.inst._certificate_watch()
+            self.inst._certificate_watch()
+        first, second = enqueue.call_args_list
+        self.assertTrue(first.kwargs["payload"]["retry"])
+        self.assertFalse(second.kwargs["payload"]["retry"])
+
+    def test_a_server_left_with_nothing_waiting_starts_its_count_over(self):
+        """The instance that kept the count went without a check to reset it."""
+        self.host.certificate_retries = 3
+        with patch.object(type(self.env["cloud.job"]), "enqueue", return_value=7):
+            self.inst._certificate_watch()
+        self.assertEqual(self.host.certificate_retries, 0)
+
+    def test_a_server_still_waiting_keeps_its_count(self):
+        other = self._instance("cert-stg", ["stg.cert.example.com"])
+        other._certificate_record({"state": "pending", "problem": "invalid"})
+        self.host.certificate_retries = 3
+        with patch.object(type(self.env["cloud.job"]), "enqueue", return_value=7):
+            self.inst._certificate_watch()
+        self.assertEqual(self.host.certificate_retries, 3)
+
     def test_a_check_that_cannot_be_queued_does_not_fail_the_deploy(self):
-        """The deploy ends done, says it in its log, and nothing half-written stays."""
+        """The deploy ends done, says it in its log, and nothing half-written stays.
+
+        The server's log keeps where it failed, not only its message.
+        """
         executor = object.__new__(DeployInstanceExecutor)
         executor.env = self.env
         with patch.object(
             type(self.env["cloud.job"]), "enqueue", side_effect=RuntimeError("queue refused"),
-        ), patch.object(DeployInstanceExecutor, "_sys") as said:
+        ), patch.object(DeployInstanceExecutor, "_sys") as said, self.assertLogs(
+            "odoo.addons.incubacloud.models.abstract_executor", "WARNING",
+        ) as logged:
             executor._watch_certificate(self.inst)
         self.inst.invalidate_recordset()
         self.assertFalse(self.inst.certificate_state)
         self.assertIn("queue refused", said.call_args.args[0])
+        self.assertTrue(logged.records[0].exc_info)
 
     def test_nothing_to_wait_for_closes_what_was_pending(self):
         self.inst._certificate_record({"state": "pending", "problem": "invalid"})
