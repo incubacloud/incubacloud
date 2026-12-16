@@ -172,7 +172,8 @@ class MoveCutoverExecutor(RunningHeadsMixin, AbstractSSHExecutor):
     move chain so the source is never frozen and the instance stays
     recoverable. On success it flips ``host_id`` to the destination,
     clears the in-flight marker and fires ``_on_move_cutover`` (a layer
-    may re-point a DNS record it manages).
+    may re-point a DNS record it manages), then queues the check of the
+    certificates the destination orders (``_watch_certificate``).
     """
 
     _job_type = "move_cutover"
@@ -357,6 +358,11 @@ class MoveCutoverExecutor(RunningHeadsMixin, AbstractSSHExecutor):
         # learn about it, and the source's must forget it (done by the
         # freeze of the old copy that closes the chain).
         target.refresh_observability_labels(reason="move cutover")
+        # The destination orders the instance's certificates anew: wait
+        # for them as after a deploy, in a check of the server apart from
+        # the chain, which neither waits for it nor fails with it. Until
+        # now the state stayed what the source's last check had seen.
+        self._watch_certificate(inst)
 
     async def on_failure(self, results, errors):
         for err in errors:

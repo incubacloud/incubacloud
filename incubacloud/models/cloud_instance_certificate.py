@@ -5,8 +5,9 @@ asks the authority once the router appears, and if that first order
 fails it does not ask again by itself. The deploy then reported success
 over an Odoo every browser refused, and nobody heard of it (16-dec-2026).
 
-So the end of a deploy queues ``check_certificates`` for the names that
-go through the authority (``_certificate_names``), apart from the deploy:
+So the end of a deploy, and of a move's cutover (the destination orders
+the certificates anew), queues ``check_certificates`` for the names that
+go through the authority (``_certificate_names``), apart from the job:
 a hidden job of the server, which neither holds the instance's queue nor
 the build lock of the server while it waits. It waits up to
 ``WAIT_S``, judges each name from the panel as a browser would
@@ -200,12 +201,14 @@ class CloudInstance(models.Model):
         """Start the wait for the certificate of a deploy that just ended.
 
         For the end of a deploy that left the instance running on its
-        server (not a move's destination, which serves nothing yet).
-        Queues the check, hidden and of the server, with ``wait``; an
-        instance with no name to wait for has nothing pending and its
-        alerts close. The check asks again at the minute (``retry``) only
-        in the first wait: an instance already pending is on the server's
-        pauses, and its rebuild has made Traefik ask anyway.
+        server (not a move's destination, which serves nothing yet), and
+        for the end of a move's cutover, which hands it to a server that
+        orders its certificates anew. Queues the check, hidden and of the
+        server, with ``wait``; an instance with no name to wait for has
+        nothing pending and its alerts close. The check asks again at the
+        minute (``retry``) only in the first wait: an instance already
+        pending is on the server's pauses, and its rebuild has made
+        Traefik ask anyway.
 
         Written with ``sudo``: the deploy's hook runs as whoever asked for
         it, and the queue's job of the platform is the panel's.
