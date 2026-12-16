@@ -182,7 +182,10 @@ class CloudInstance(models.Model):
         check judged it and did not find it missing: the name without a
         certificate is another one (a domain of the user's own whose DNS
         does not point at the server yet). A check that judged no name,
-        or kept no missing one, readies none.
+        or kept no missing one, readies none. A name of the instance that
+        asks the authority for nothing (``_certificate_names``: one a CDN
+        answers for with the host's own certificate) is ready: no check
+        waits for it.
 
         :param str name: the hostname the screen opens, or None for the
             instance as a whole
@@ -190,6 +193,11 @@ class CloudInstance(models.Model):
         """
         self.ensure_one()
         if self.certificate_state == "pending" and name:
+            if (
+                name in self.sudo().domain_ids.mapped("hostname")
+                and name not in self._certificate_names()
+            ):
+                return True
             judged = set(filter(None, (self.certificate_names or "").split(",")))
             missing = set(filter(None, (self.certificate_missing or "").split(",")))
             return bool(missing) and name in judged and name not in missing
