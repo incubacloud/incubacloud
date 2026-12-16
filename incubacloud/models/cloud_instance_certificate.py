@@ -29,9 +29,9 @@ from odoo import api, fields, models
 
 #: The alert of an instance whose certificate does not come, on its panel.
 ALERT_PENDING = "certificate_pending"
-#: Its twin for the platform, on a panel that hands provider alerts over
-#: (a tenant's): the platform runs the certificate authority's account
-#: and the names, so it hears of it too.
+#: Its twin for the provider, on a panel that hands provider alerts over
+#: (a managed panel): the provider runs the certificate authority's
+#: account and the names, so it hears of it too.
 ALERT_PENDING_PROVIDER = "certificate_pending_provider"
 
 #: How long the check after a deploy waits for the certificate.
@@ -238,10 +238,10 @@ class CloudInstance(models.Model):
         """Return the alert's text for this pending instance.
 
         :param bool quote: whether a refusal by rate limit is told with
-            the authority's own line. Not to a tenant: the limit is the
-            platform's account's, and its line names the platform's
-            domain and quota. The platform's alert and the check's log
-            keep it.
+            the authority's own line. Not to a managed panel's user: the
+            limit is the provider's account's, and its line names the
+            provider's domain and quota. The provider's alert and the
+            check's log keep it.
         :rtype: str
         """
         self.ensure_one()
@@ -270,13 +270,14 @@ class CloudInstance(models.Model):
         ).strip()[:1900]
 
     def _certificate_check_dns(self):
-        """Whether the page sends the tenant to the DNS of a domain of theirs.
+        """Whether the page sends the user to the DNS of a domain of theirs.
 
         When the panel could not reach a name (``unchecked``) and one of
         the names last judged is not under the server's wildcard domain:
-        a domain of the tenant's, which most often does not point straight
-        at the server. A name of the platform the panel cannot reach is
-        the panel's to look at, and the tenant has nothing to do.
+        a domain of the user's own, which most often does not point
+        straight at the server. A name under the wildcard domain the panel
+        cannot reach is the panel's to look at, and the user has nothing
+        to do.
 
         :rtype: bool
         """
@@ -291,10 +292,11 @@ class CloudInstance(models.Model):
         return False
 
     def _certificate_raise_alerts(self):
-        """Raise the pending alert, and its twin for the platform.
+        """Raise the pending alert, and its twin for the provider.
 
-        The twin only where provider alerts leave the panel (a tenant's):
-        elsewhere its operator is the provider and the first one is theirs.
+        The twin only where provider alerts leave the panel (a managed
+        panel): elsewhere its operator is the provider and the first one
+        is theirs.
         """
         self.ensure_one()
         Alert = self.env["cloud.alert"].sudo()
