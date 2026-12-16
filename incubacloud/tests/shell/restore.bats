@@ -510,6 +510,7 @@ _wait_for() {
     PROBE_FAILS=1 run bash "$SCRIPT" ensure-connect "$DIR" odoo prod --no-http
     [ "$status" -ne 0 ]
     [ "$status" -ne 77 ]
+    [[ "$output" == *"could not ask the database server whether prod takes connections: nothing was installed"* ]]
     [[ "$(cat "$CALLS")" != *"-i incubacloud_connect"* ]]
 }
 
@@ -543,6 +544,8 @@ _wait_for() {
     PROBE_FAILS=1 run bash "$SCRIPT" refuse-empty "$DIR" odoo prod
     [ "$status" -eq 1 ]
     [[ "$output" == *"could not ask the database server whether prod takes connections"* ]]
+    # It installs nothing, so it does not say that nothing was installed.
+    [[ "$output" != *"nothing was installed"* ]]
 }
 
 @test "refuse-empty refuses a database name that is not an identifier, and missing arguments" {

@@ -186,13 +186,16 @@ database_oid() {
 #   $2  database
 #   $3  the rebuild's job id (optional)
 refuse_empty() {
-    local allows
+    local allows cannot_ask
     [[ "$2" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] \
         || ic_die "not a database name: $2"
+    # Only ``ensure-connect`` would have installed something.
+    cannot_ask="could not ask the database server whether $2 takes connections"
+    [ "$op" != ensure-connect ] || cannot_ask+=": nothing was installed"
     allows="$(docker compose exec -T db psql -U "$1" -d postgres \
         -v ON_ERROR_STOP=1 -tA -c \
         "SELECT datallowconn FROM pg_database WHERE datname = '$2'")" \
-        || ic_die "could not ask the database server whether $2 takes connections: nothing was installed"
+        || ic_die "$cannot_ask"
     if [ "$(printf '%s' "$allows" | tr -d '[:space:]')" = "f" ]; then
         printf '[incubacloud] ERROR: %s\n' \
             "$2 is empty: the last restore of a copy into it failed. Restore it again; nothing was installed, so Odoo does not initialize it." >&2
