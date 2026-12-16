@@ -4528,7 +4528,7 @@ class CloudInstance(models.Model):
         source recoverable (see ``rollback_move`` /
         ``cron_recover_stuck_moves``)::
 
-            deploy(target, no database) → stop(target, odoo only) →
+            deploy(target, no database) → stop(target, odoo and backup) →
             [prepare steps] → move_quiet_check(source) → [pre-steps] →
             stop(source, odoo only, the cut starts) → [cut steps] →
             move_fingerprint(source) → backup_download(source, live) →
@@ -4556,6 +4556,14 @@ class CloudInstance(models.Model):
         leave it out to save memory) failed there: on 2026-10-15 a move
         stopped at "service backup is not running". ``host_id`` flips to
         ``target_host`` only inside ``move_cutover`` on success.
+
+        The destination's ``backup`` container, when it has one
+        (:meth:`_renders_backup_service`), stops with its ``odoo``: its
+        cron would otherwise copy the empty database the deploy made, to
+        the same chain the source's still copies to, if the move crossed
+        the hour of the nightly backup (16-dec-2026). ``move_cutover``
+        starts it again once the destination answers. The source's keeps
+        running until the freeze.
 
         The old copy is frozen rather than removed: stopped, its data
         kept, for ``move_frozen_source_hours``. A copy a previous move
@@ -4619,6 +4627,13 @@ class CloudInstance(models.Model):
                 entry["payload"] = payload
             return entry
 
+        # Only a stack that renders ``backup``: ``compose stop`` of a
+        # service the compose does not declare fails whole, and an
+        # instance that is not production may have a backup destination
+        # and no such service.
+        target_stop = ["odoo"]
+        if self._renders_backup_service():
+            target_stop.append("backup")
         steps = [
             # Code, images and every container, but no database: the
             # restore replaces it minutes later (``_move_skipped_labels``).
@@ -4626,8 +4641,10 @@ class CloudInstance(models.Model):
             # The destination's odoo, which nothing uses yet, stops before
             # the source does: the restore would stop it otherwise, inside
             # the window the customer waits through (5 s in QA, 20-oct).
+            # Its backup too, until the cutover starts it: its cron would
+            # copy the empty database.
             step(target_host, "stop_instance", {
-                "services": ["odoo"], "move_target": True,
+                "services": target_stop, "move_target": True,
             }),
         ]
         steps += self._move_prepare_steps(source)
