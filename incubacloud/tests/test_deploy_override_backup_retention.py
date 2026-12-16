@@ -39,12 +39,14 @@ _V10 = "v10.0.8"
 #: The cleanup with its guard, as the container's job runner gets it:
 #: ``{days}`` the retention's days, ``{retention}`` duplicity's period.
 #: The newest backup's date is the one in a manifest's name, made the
-#: modification time of ``/tmp/newest-backup`` for ``find`` to compare.
+#: modification time of ``/tmp/newest-backup`` for ``find`` to compare,
+#: read in UTC as the name writes it.
 _GUARDED = (
     "rm -f /tmp/newest-backup; "
     "find /root/.cache/duplicity -name '*.manifest' | sed -n "
     r"'s/.*\.\([0-9]\{{8\}}\)T\([0-9]\{{4\}}\)[0-9]\{{2\}}Z\.manifest/\1\2/p'"
-    " | sort | tail -n 1 | xargs -r -I {{}} touch -t {{}} /tmp/newest-backup; "
+    " | sort | tail -n 1 | TZ=UTC0 xargs -r -I {{}} touch -t {{}}"
+    " /tmp/newest-backup; "
     "if find /tmp -maxdepth 1 -name newest-backup -mtime -{days} | grep -q .;"
     " then dup --force remove-older-than {retention} $DST;"
     " else echo prune skipped: no backup newer than the retention; fi"
@@ -149,14 +151,19 @@ class TestOverrideBackupRetention(_OverrideCase):
                 self.assertNotIn(text, job)
 
     def test_the_3m_cleanup_as_it_ran_in_the_image(self):
-        """Word for word what ran in the backup image (4.1.0, busybox)."""
+        """Word for word what ran in the backup image (4.1.0, busybox).
+
+        ``TZ=UTC0``: the name's time is UTC and ``touch -t`` reads it in
+        the container's zone, the destination's ``backup_tz``; in
+        America/Bogota the newest backup looked 5 h more recent.
+        """
         self._with_backend("3M")
         self.assertEqual(
             self.instance._backup_deletion_job(),
             r"rm -f /tmp/newest-backup; find /root/.cache/duplicity -name"
             r" '*.manifest' | sed -n 's/.*\.\([0-9]\{8\}\)T\([0-9]\{4\}\)"
-            r"[0-9]\{2\}Z\.manifest/\1\2/p' | sort | tail -n 1 | xargs -r -I"
-            r" {} touch -t {} /tmp/newest-backup; if find /tmp -maxdepth 1"
+            r"[0-9]\{2\}Z\.manifest/\1\2/p' | sort | tail -n 1 | TZ=UTC0 xargs"
+            r" -r -I {} touch -t {} /tmp/newest-backup; if find /tmp -maxdepth 1"
             r" -name newest-backup -mtime -90 | grep -q .; then dup --force"
             r" remove-older-than 3M $DST; else echo prune skipped: no backup"
             r" newer than the retention; fi",
@@ -205,20 +212,36 @@ class TestOverrideBackupRetention(_OverrideCase):
         )
         self.instance.backup_backend_id.invalidate_recordset(["backup_retention"])
 
-    def test_a_retention_the_shell_must_not_run_writes_no_entry(self):
-        """``1m`` is one minute to duplicity; ``;`` starts a command."""
+    def test_a_retention_the_shell_must_not_run_gets_the_guarded_3m(self):
+        """``1m`` is one minute to duplicity; ``;`` starts a command.
+
+        Neither reaches the shell. The cleanup keeps ``3M`` with its guard
+        instead of leaving the template's, which has none.
+        """
         self._with_backend("7D")
-        for stored in ("1m", "7D; touch /tmp/x", "0D", "7 D", "D"):
+        for stored in ("1m", "7D; touch /tmp/x", "0D", "7 D", "D", "90d"):
             with self.subTest(retention=stored):
                 self._store_retention(stored)
+                self.assertEqual(
+                    self.instance._backup_deletion_job(), _guarded("3M", 90),
+                )
                 executor = self._executor(DeployInstanceExecutor, "deploy_instance")
                 _raw, data = self._override(executor)
                 env = data["services"]["backup"].get("environment", {})
-                self.assertNotIn("JOB_800_WHAT", env)
-                self.assertNotIn("JOB_800_WHAT", executor._backup_env_content())
-                warning = [m for m, _k in executor._log_buffer if "not applied" in m]
+                self.assertEqual(
+                    env["JOB_800_WHAT"], _guarded("3M", 90, compose=True),
+                )
+                self.assertEqual(
+                    _compose_env(executor._backup_env_content())["JOB_800_WHAT"],
+                    _guarded("3M", 90),
+                )
+                messages = [m for m, _k in executor._log_buffer]
+                warning = [m for m in messages if "not applied" in m]
                 self.assertEqual(len(warning), 1, executor._log_buffer)
                 self.assertIn(repr(stored), warning[0])
+                self.assertFalse(
+                    [m for m in messages if "applied by the weekly cleanup" in m],
+                )
 
     def test_the_log_says_which_retention_applies(self):
         self._with_backend("7D")
