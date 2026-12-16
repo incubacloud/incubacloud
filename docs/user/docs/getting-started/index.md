@@ -16,6 +16,9 @@ Three short guides that take you from zero to a running Odoo instance:
 
 Each step is independent — if you already have an account, jump straight to step 2.
 
+Starter can be tried free for a month, with a server and managed backups:
+[Try Starter free for a month](free-month.md).
+
 ## The first steps list
 
 While your panel still lacks something to run Odoo, **Projects**, its home

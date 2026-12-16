@@ -1,5 +1,5 @@
 ---
-translates: e65159256ced
+translates: 6dc50fbc73d7
 ---
 # Crear su cuenta { #create-your-account }
 
@@ -28,7 +28,8 @@ copias de sus instancias van al destino de copias que configure y conservan su
 retención: vea [Copias de seguridad](../backups/index.md#how-long-backups-are-kept).
 
 Puede [cambiar de plan](../billing/index.md#changing-plans) más adelante. Free
-no exige tarjeta.
+no exige tarjeta. Starter se puede probar gratis su primer mes, con un
+servidor: vea [Probar Starter gratis un mes](free-month.md).
 
 !!! note "En Free, el panel se duerme"
     En el plan Free su panel se suspende tras unos 30 minutos sin
