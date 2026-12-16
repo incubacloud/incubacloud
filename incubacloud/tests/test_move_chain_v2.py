@@ -1302,7 +1302,8 @@ class TestTheDestinationsBackupWaitsForTheCut(_MoveCase):
         )
 
     def test_a_destination_that_never_answers_starts_no_backup(self):
-        self.registry_enter_test_mode()
+        self.registry.enter_test_mode(self.cr)
+        self.addCleanup(self.registry.leave_test_mode)
         executor, commands = self._cutover(True)
         results, skipped, error = self._run(executor, commands, {"health_wait": 1})
         self.assertNotIn(LABEL_START_BACKUP, results)
@@ -1313,7 +1314,8 @@ class TestTheDestinationsBackupWaitsForTheCut(_MoveCase):
         self.assertEqual(self.inst.move_target_host_id, self.target)
 
     def test_a_backup_that_starts_says_nothing(self):
-        self.registry_enter_test_mode()
+        self.registry.enter_test_mode(self.cr)
+        self.addCleanup(self.registry.leave_test_mode)
         executor, commands = self._cutover(True)
         results, _skipped, error = self._run(executor, commands, {})
         self.assertIsNone(error)
@@ -1322,7 +1324,8 @@ class TestTheDestinationsBackupWaitsForTheCut(_MoveCase):
         self.assertNotIn("backup container did not start", self._log(executor))
 
     def test_a_backup_that_will_not_start_fails_no_move(self):
-        self.registry_enter_test_mode()
+        self.registry.enter_test_mode(self.cr)
+        self.addCleanup(self.registry.leave_test_mode)
         executor, commands = self._cutover(True)
         _results, skipped, error = self._run(
             executor, commands, {LABEL_START_BACKUP: 1},
