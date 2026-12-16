@@ -2220,6 +2220,12 @@ class DeployInstanceExecutor(
                 "JOB_800_WHAT"
             ] = deletion_job.replace("$", "$$")
         if "backup" in allowed:
+            # The copies only with a fresh, complete dump; see
+            # ``_backup_copy_jobs``. ``$$`` as above.
+            for name, command in inst._backup_copy_jobs().items():
+                services.setdefault("backup", {}).setdefault("environment", {})[
+                    name
+                ] = command.replace("$", "$$")
             self._log_backup_retention(deletion_job)
             # Over the template's ``backup.<first domain>``: duplicity
             # records the name in every copy, and a new main domain

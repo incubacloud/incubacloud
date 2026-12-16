@@ -69,6 +69,12 @@ class BackupCreateExecutor(
     #: backup container (its own nightly one): nothing was dumped.
     _EXIT_BUSY = 28
 
+    #: The exit of ``backup_create.sh`` when the override's guard refused
+    #: the copy (``cloud.instance._backup_copy_jobs``): the database could
+    #: not be dumped in this run, and nothing was copied. 29 is kept for
+    #: the backup key's renewal, which this executor will run too.
+    _EXIT_NO_DUMP = 30
+
     #: What ``backup_create.sh`` writes before what it read of a changed
     #: source: ``REBIND <current> <previous>`` when it took the copy again
     #: accepting it, ``FOREIGN <previous>`` when it refused.
@@ -230,7 +236,9 @@ class BackupCreateExecutor(
         how much it needs and how much the server has. A copy refused for
         copies of another source under the path says so, and what to do;
         one refused because another copy was running says to try again
-        when it ends; one that duplicity stopped gives duplicity's cause.
+        when it ends; one refused because the database could not be dumped
+        says nothing was copied; one that duplicity stopped gives
+        duplicity's cause.
 
         :param dict results: the steps that ran, by label
         :rtype: list
@@ -247,6 +255,14 @@ class BackupCreateExecutor(
                 errors.append(_(
                     "Another backup of this instance is running now. "
                     "Nothing was copied: try again when it ends."
+                ))
+                continue
+            if status == self._EXIT_NO_DUMP and self._is_production():
+                errors.append(_(
+                    "The backup was not taken: the instance's database could "
+                    "not be dumped. Nothing was copied and the earlier backups "
+                    "are as they were. Check that the instance is running and "
+                    "try again; if it happens again, contact support."
                 ))
                 continue
             errors.append(self._room_error(label, status))

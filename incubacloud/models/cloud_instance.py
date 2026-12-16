@@ -90,6 +90,20 @@ RELAY_TEST_MAILS_PER_HOUR = 5
 #: directory: what a build and ``apply_backup_credentials`` write.
 BACKUP_ENV_FILE = ".docker/backup.env"
 
+#: What the backup container runs before each copy (``_backup_copy_jobs``):
+#: the dump the job runner wrote just before must be younger than 60
+#: minutes and end with ``pg_dump``'s «dump complete», or nothing is copied
+#: and the job fails with a line ``backup_create.sh`` recognises at the
+#: start of a line. One ``$`` each for ``$SRC`` and ``$PGDATABASE``, as the
+#: container expands them; no ``$( )`` nor double quote: the job runner
+#: substitutes its environment in the command before the shell reads it.
+BACKUP_DUMP_GUARD = (
+    "find $SRC/$PGDATABASE.sql -mmin -60 2>/dev/null | grep -q . && "
+    "tail -c 300 $SRC/$PGDATABASE.sql | grep -q 'dump complete' || "
+    "{ echo '[incubacloud] ERROR: no fresh complete dump of the database: "
+    "nothing was copied' >&2; exit 1; }; "
+)
+
 # Staging autopurge: how much notice an expiring staging gets, in days
 # before its deadline. Constants rather than settings because the two
 # steps only make sense relative to each other and to the window's
@@ -2802,6 +2816,34 @@ class CloudInstance(models.Model):
             f" | grep -q .; then dup --force remove-older-than {retention} $DST;"
             " else echo prune skipped: no backup newer than the retention; fi"
         )
+
+    def _backup_copy_jobs(self):
+        """Return the backup container's copy commands, behind the dump guard.
+
+        The image's job runner goes on with the next job when one fails:
+        with the database down at the nightly run, the dump (``JOB_200``)
+        failed and the copy went out with the previous dump, or with none
+        once the container had been made again (16-dec-2026). The daily
+        copy (``JOB_300_WHAT``, the image's ``backup``) and the weekly full
+        one (``JOB_500_WHAT``) run behind :data:`BACKUP_DUMP_GUARD`. The
+        dump itself (``JOB_200_WHAT``) stays the image's:
+        ``backup_archive.sh`` runs it. Whoever deletes the old copies, and
+        on either image: one that declares no ``JOB_500_WHEN`` never runs
+        its ``JOB_500_WHAT``. Only through the override
+        (``DeployInstanceExecutor._resource_override_content``), not
+        ``.docker/backup.env``.
+
+        :return: ``{variable: command}`` with ``$`` as the container
+            expands it, empty while the instance runs no backups
+        :rtype: dict
+        """
+        self.ensure_one()
+        if not self._backup_enabled():
+            return {}
+        return {
+            "JOB_300_WHAT": BACKUP_DUMP_GUARD + "backup",
+            "JOB_500_WHAT": BACKUP_DUMP_GUARD + "dup full $SRC $DST",
+        }
 
     def _backup_credential_files(self):
         """Return the files that hold this instance's backup credentials.
