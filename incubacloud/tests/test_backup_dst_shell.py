@@ -1216,7 +1216,7 @@ class TestComposeReadsTheEnvironmentFilesAsWritten(_BackupDstCase):
             "AWS_SECRET_ACCESS_KEY": secret.s3_secret_access_key,
             "AWS_ENDPOINT_URL": secret.s3_endpoint_url,
             "PASSPHRASE": self.instance.sudo().backup_passphrase,
-            "JOB_800_WHAT": "dup --force remove-older-than 7D $DST",
+            "JOB_800_WHAT": self.instance._backup_deletion_job(),
         })
 
     def test_the_update_names_a_passphrase_compose_would_read_otherwise(self):

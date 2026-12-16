@@ -30,10 +30,37 @@ from odoo.addons.incubacloud.models.rebuild_instance_executor import (
 )
 
 from ._template import pin_template
+from .test_backup_dst_shell import _compose_env
 from .test_deploy_override_logging import _OverrideCase
 
 #: The template that rendered ``JOB_800_WHAT`` over ``backup.env``.
 _V10 = "v10.0.8"
+
+#: The cleanup with its guard, as the container's job runner gets it:
+#: ``{days}`` the retention's days, ``{retention}`` duplicity's period.
+#: The newest backup's date is the one in a manifest's name, made the
+#: modification time of ``/tmp/newest-backup`` for ``find`` to compare.
+_GUARDED = (
+    "rm -f /tmp/newest-backup; "
+    "find /root/.cache/duplicity -name '*.manifest' | sed -n "
+    r"'s/.*\.\([0-9]\{{8\}}\)T\([0-9]\{{4\}}\)[0-9]\{{2\}}Z\.manifest/\1\2/p'"
+    " | sort | tail -n 1 | xargs -r -I {{}} touch -t {{}} /tmp/newest-backup; "
+    "if find /tmp -maxdepth 1 -name newest-backup -mtime -{days} | grep -q .;"
+    " then dup --force remove-older-than {retention} $DST;"
+    " else echo prune skipped: no backup newer than the retention; fi"
+)
+
+
+def _guarded(retention, days, compose=False):
+    """The cleanup the container runs for *retention*, of *days* days.
+
+    :param str retention: duplicity's period (``7D``, ``3M``)
+    :param int days: its days, as the panel counts them
+    :param bool compose: written for compose, ``$`` as ``$$``
+    :rtype: str
+    """
+    job = _GUARDED.format(days=days, retention=retention)
+    return job.replace("$", "$$") if compose else job
 
 
 class TestOverrideBackupRetention(_OverrideCase):
@@ -68,7 +95,7 @@ class TestOverrideBackupRetention(_OverrideCase):
         self._with_backend("7D")
         self.assertEqual(
             self._backup_env()["JOB_800_WHAT"],
-            "dup --force remove-older-than 7D $$DST",
+            _guarded("7D", 7, compose=True),
         )
 
     def test_rebuild_carries_it_too(self):
@@ -76,7 +103,7 @@ class TestOverrideBackupRetention(_OverrideCase):
         self._with_backend("1Y")
         env = self._backup_env(RebuildInstanceExecutor, "rebuild_instance")
         self.assertEqual(
-            env["JOB_800_WHAT"], "dup --force remove-older-than 1Y $$DST",
+            env["JOB_800_WHAT"], _guarded("1Y", 365, compose=True),
         )
 
     def test_default_3m_is_stated_as_well(self):
@@ -84,8 +111,70 @@ class TestOverrideBackupRetention(_OverrideCase):
         self._with_backend("3M")
         self.assertEqual(
             self._backup_env()["JOB_800_WHAT"],
-            "dup --force remove-older-than 3M $$DST",
+            _guarded("3M", 90, compose=True),
         )
+
+    def test_the_cleanup_waits_for_a_backup_newer_than_the_retention(self):
+        """Each unit the panel accepts, counted in days as the panel does.
+
+        With the backups stopped for longer than the retention, duplicity's
+        ``remove-older-than`` took the last chain's signatures on one
+        Sunday and the chain itself on the next, leaving no backup
+        (16-dec-2026). The cleanup now runs only while a manifest in the
+        cache is newer than the retention.
+        """
+        for retention, days in (
+            ("7D", 7), ("2W", 14), ("3M", 90), ("1Y", 365), ("100Y", 36500),
+        ):
+            with self.subTest(retention=retention):
+                self._with_backend(retention)
+                self.assertEqual(
+                    self.instance._backup_deletion_job(), _guarded(retention, days),
+                )
+                self.assertEqual(
+                    self._backup_env()["JOB_800_WHAT"],
+                    _guarded(retention, days, compose=True),
+                )
+
+    def test_the_only_dollar_is_dst_s(self):
+        """Nothing but ``$DST`` for compose or the shell to expand."""
+        self._with_backend("30D")
+        job = self.instance._backup_deletion_job()
+        self.assertEqual(job.count("$"), 1)
+        self.assertIn("$DST", job)
+        # Neither a double quote, which the template's own quoting would
+        # close, nor what compose reads as a comment or another line.
+        for text in ('"', " #", "\n"):
+            with self.subTest(text=text):
+                self.assertNotIn(text, job)
+
+    def test_the_3m_cleanup_as_it_ran_in_the_image(self):
+        """Word for word what ran in the backup image (4.1.0, busybox)."""
+        self._with_backend("3M")
+        self.assertEqual(
+            self.instance._backup_deletion_job(),
+            r"rm -f /tmp/newest-backup; find /root/.cache/duplicity -name"
+            r" '*.manifest' | sed -n 's/.*\.\([0-9]\{8\}\)T\([0-9]\{4\}\)"
+            r"[0-9]\{2\}Z\.manifest/\1\2/p' | sort | tail -n 1 | xargs -r -I"
+            r" {} touch -t {} /tmp/newest-backup; if find /tmp -maxdepth 1"
+            r" -name newest-backup -mtime -90 | grep -q .; then dup --force"
+            r" remove-older-than 3M $DST; else echo prune skipped: no backup"
+            r" newer than the retention; fi",
+        )
+
+    def test_the_override_and_backup_env_give_the_same_command(self):
+        """Read as compose reads each, both reach the container alike."""
+        self._with_backend("7D")
+        executor = self._executor(DeployInstanceExecutor, "deploy_instance")
+        _raw, data = self._override(executor)
+        # Compose reads ``$$`` as ``$`` in ``environment:`` too.
+        from_override = _compose_env(
+            "X=" + data["services"]["backup"]["environment"]["JOB_800_WHAT"],
+        )["X"]
+        from_env_file = _compose_env(executor._backup_env_content())["JOB_800_WHAT"]
+        expected = self.instance._backup_deletion_job()
+        self.assertEqual(from_override, expected)
+        self.assertEqual(from_env_file, expected)
 
     def test_no_deletion_job_when_the_cron_does_not_delete(self):
         for owner in ("none", "lifecycle"):
