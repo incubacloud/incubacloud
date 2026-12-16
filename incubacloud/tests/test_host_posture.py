@@ -544,7 +544,7 @@ class TestHardeningCurrent(PostureCase):
         )
 
         self.assertEqual(
-            self.recipe, "f9058ced106e",
+            self.recipe, "65645d21a37f",
             "the recipe changed: decide whether _EQUIVALENT_RECIPES keeps an "
             "entry for it, and update this test",
         )

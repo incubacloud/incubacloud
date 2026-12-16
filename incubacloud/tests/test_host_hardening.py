@@ -1793,9 +1793,13 @@ class TestDockerStartRestartsTheSocketProxies(TransactionCase):
         ]
         self.assertEqual(lines[0], "[Service]")
         self.assertEqual(len(lines), 2)
-        self.assertTrue(lines[1].startswith("ExecStartPost=-/bin/sh -c '"))
-        self.assertIn(
-            "docker restart inverseproxy-dockersocket-1 sablierdocker", lines[1],
+        # No redirection: a proxy that fails to restart leaves its error in
+        # the journal of docker.service.
+        self.assertEqual(
+            lines[1],
+            "ExecStartPost=-/bin/sh -c "
+            "'docker restart inverseproxy-dockersocket-1 sablierdocker "
+            "|| true'",
         )
         self.assertEqual(task["notify"], "Reload systemd")
 
@@ -1814,6 +1818,22 @@ class TestDockerStartRestartsTheSocketProxies(TransactionCase):
         self.assertNotIn("container_name", service)
         self.assertIn("/var/run/docker.sock:/var/run/docker.sock:ro",
                       service["volumes"])
+
+    def test_the_proxy_starts_in_the_project_the_name_comes_from(self):
+        """The drop-in names ``inverseproxy-dockersocket-1``: Compose's
+        ``<project>-<service>-1``. The project is the ``-p`` of the script
+        that starts the proxy, so a start under another project would make
+        the drop-in restart a container that does not exist, and leave
+        Traefik's proxy on the old socket file."""
+        scripts = os.path.join(get_module_path("incubacloud"), "scripts")
+        with open(os.path.join(scripts, "proxy_start.sh"),
+                  encoding="utf-8") as fh:
+            projects = set(re.findall(
+                r"docker compose -p (\S+) -f inverseproxy\.yaml", fh.read(),
+            ))
+        self.assertEqual(projects, {"inverseproxy"})
+        content = self._drop_in()["ansible.builtin.copy"]["content"]
+        self.assertIn(f"docker restart {projects.pop()}-dockersocket-1 ", content)
 
     def test_systemd_reads_the_drop_in_before_docker_restarts(self):
         """Handlers run in the order they are listed, not notified."""
