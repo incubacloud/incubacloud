@@ -166,8 +166,29 @@ def _htpasswd_hash(password):
     )
 
 
+#: The labels of the dashboard's public router and of its basic-auth
+#: middleware, as the template writes them, one per line.
+_DASHBOARD_LABEL_LINES = re.compile(
+    r'^[ \t]*-[ \t]+"traefik\.http\.(?:routers\.api\.[^"\n]*'
+    r'|middlewares\.auth\.basicauth\.users=[^"\n]*)"[ \t]*\n',
+    re.MULTILINE,
+)
+
+
 def _build_inverseproxy(content, wildcard_domain, panel_password):
     """Substitute domain and password hash in inverseproxy.yaml content.
+
+    Without a password the dashboard's public router and its middleware
+    are left out (``_DASHBOARD_LABEL_LINES``): no host has a password
+    until somebody sets one on the host page, and the router asked Let's
+    Encrypt for ``traefik.<domain>`` at the proxy's first start, one of
+    the registered domain's 50 a week, for a page that answered 401 to
+    everyone (16-dec-2026). The setup after a password is set ships the
+    router again, and with it the certificate. ``traefik.enable`` stays:
+    a layer routes the dashboard on a loopback entrypoint next to it. On
+    a container without routers Traefik makes one of its own,
+    ``Host(`proxy-inverseproxy`)``, which no resolver gets a certificate
+    for (measured on v2.11.64).
 
     Both substitutions pass a *function* to ``re.sub`` rather than a
     replacement string. In a replacement string Python interprets
@@ -178,6 +199,8 @@ def _build_inverseproxy(content, wildcard_domain, panel_password):
     such a domain outright; this is the layer that makes it harmless
     regardless of what reaches it.
     """
+    if not panel_password:
+        return _DASHBOARD_LABEL_LINES.sub("", content)
     traefik_domain = (
         f"traefik.{wildcard_domain.removeprefix('*.')}"
         if wildcard_domain else "traefik.localhost"
@@ -189,16 +212,15 @@ def _build_inverseproxy(content, wildcard_domain, panel_password):
         content,
     )
     # Replace the basicauth.users label value
-    if panel_password:
-        label_value = _htpasswd_hash(panel_password)
-        content = re.sub(
-            r'traefik\.http\.middlewares\.auth\.basicauth\.users=[^\n"]+',
-            lambda _match: (
-                "traefik.http.middlewares.auth.basicauth.users="
-                f"{label_value}"
-            ),
-            content,
-        )
+    label_value = _htpasswd_hash(panel_password)
+    content = re.sub(
+        r'traefik\.http\.middlewares\.auth\.basicauth\.users=[^\n"]+',
+        lambda _match: (
+            "traefik.http.middlewares.auth.basicauth.users="
+            f"{label_value}"
+        ),
+        content,
+    )
     return content
 
 

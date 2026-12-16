@@ -39,7 +39,7 @@ the leading `*.`: `*.odoo.example.com` and `odoo.example.com` mean the same.
 | Name | For |
 |---|---|
 | `<project folder>-<instance name>.odoo.example.com` | An instance created without a domain: the panel adds this row to its **Networking → Domains**. Without a project folder, `<instance name>.odoo.example.com`. |
-| `traefik.odoo.example.com` | The proxy's dashboard, behind the host's **Panel password**. |
+| `traefik.odoo.example.com` | The proxy's dashboard, behind the host's **Panel password**. Only once you set one: a host starts without it, and without it the dashboard has no address and asks for no certificate. **Full Setup** applies the change. |
 
 The panel creates no DNS records. On your network's DNS server, point the whole
 domain at the host — one wildcard record, `*.odoo.example.com → 192.0.2.20`, or
