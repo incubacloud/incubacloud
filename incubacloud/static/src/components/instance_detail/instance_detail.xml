@@ -171,7 +171,7 @@
                                 <t t-if="state.inst.certificate_state === 'pending'">
                                     <span
                       class="rl-pill pending ic-cert-pill"
-                      title="The HTTPS certificate of your Odoo has not been issued yet. We retry automatically; you do not have to do anything."
+                      t-att-title="certificateNote"
                     >
                                         HTTPS certificate pending
                                     </span>
@@ -223,7 +223,7 @@
                 class="rl-psub ic-cert-note"
                 role="status"
               >
-                                The HTTPS certificate of your Odoo has not been issued yet. We retry automatically; you do not have to do anything.
+                                <t t-esc="certificateNote" />
                             </p>
                         </div>
                     </div>

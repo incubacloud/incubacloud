@@ -1,5 +1,6 @@
-import { describe, expect, test } from "@odoo/hoot";
+import { beforeEach, describe, expect, test } from "@odoo/hoot";
 import { advanceTime } from "@odoo/hoot-mock";
+import { allowTranslations } from "@web/../tests/web_test_helpers";
 import {
     CERTIFICATE_POLL_MS,
     CERTIFICATE_POLL_TICKS,
@@ -82,5 +83,34 @@ describe("Instance page: a certificate being issued", () => {
         valid._watchCertificate();
         await advanceTime(CERTIFICATE_POLL_MS * 3);
         expect(valid.refreshes).toBe(0);
+    });
+});
+
+describe("Instance page: what a pending certificate asks of the tenant", () => {
+    beforeEach(() => allowTranslations());
+
+    /** A page showing *inst*, as the server sent it. */
+    function showing(inst) {
+        const ctx = Object.create(InstanceDetail.prototype);
+        ctx.state = { inst };
+        return ctx;
+    }
+
+    test("nothing to do while the panel retries", () => {
+        const note = showing({ certificate_state: "pending" }).certificateNote;
+        expect(note).toInclude("you do not have to do anything");
+    });
+
+    test("the DNS of a domain of the tenant's that could not be checked", () => {
+        const note = showing({
+            certificate_state: "pending", certificate_check_dns: true,
+        }).certificateNote;
+        expect(note).toInclude("DNS");
+        expect(note).not.toInclude("you do not have to do anything");
+    });
+
+    test("no note when nothing is pending", () => {
+        expect(showing({ certificate_state: "checking" }).certificateNote).toBe("");
+        expect(showing({ certificate_state: "valid" }).certificateNote).toBe("");
     });
 });

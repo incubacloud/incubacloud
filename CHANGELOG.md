@@ -26,13 +26,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   ACME line for it, and raises `certificate_pending`; on a panel that hands
   provider alerts over, `certificate_pending_provider` goes to the
   platform too. A refusal by rate limit is kept apart from a failed
-  validation (`certificate_problem`) and its «retry after» is respected.
+  validation (`certificate_problem`; the limit on failed validations is a
+  failed validation), and the authority's «retry after» is respected. On
+  a rate limit the tenant's alert says the authority asked to wait; the
+  authority's own line stays in the check's log and the platform's alert.
   `cron_check_certificates` looks again every 30 minutes, one check per
-  server, asking again at most once per server in that time, and closes
-  the alerts when the certificate comes. The time from the end of the
-  deploy to a valid certificate is kept (`certificate_seconds`). While the
-  certificate is being issued or pending, the instance's page says so and
-  does not offer its address as a link. A server whose Traefik asks
+  server the panel can reach, and closes the alerts when the certificate
+  comes. Asking again is spaced out per server, as Let's Encrypt's
+  integration guide asks: the deploy's retry at the minute, in an
+  instance's first wait only, then ten minutes, a hundred and once a day
+  (`certificate_retries`, back to the start when the server has nothing
+  pending). A check that cannot be queued does not fail the deploy. The
+  time from the end of the deploy to a valid certificate is kept
+  (`certificate_seconds`). While the certificate is being issued or
+  pending, the instance's page says so, does not offer its address as a
+  link and reads the instance again every 5 s until the check ends; a
+  domain of the tenant's the panel could not reach sends the tenant to
+  its DNS. A server whose Traefik asks
   Let's Encrypt's staging authority (QA's) has the staging roots trusted
   for the check; no other does. Names a CDN answers for, the host's own
   certificate and no TLS are not waited for.

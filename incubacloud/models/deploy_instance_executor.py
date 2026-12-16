@@ -3731,9 +3731,21 @@ class DeployInstanceExecutor(
         deploy ends now, and the check says in its own log, and on the
         instance, when the certificate came or that it did not.
 
+        A check that cannot be queued does not fail the deploy, which is
+        done: it says so in the log, and the savepoint takes back what the
+        wait had written.
+
         :param inst: the instance this job deployed
         """
-        job_id = inst._certificate_watch()
+        try:
+            with self.env.cr.savepoint():
+                job_id = inst._certificate_watch()
+        except Exception as exc:  # noqa: BLE001 — never fail the deploy
+            _logger.warning(
+                "Could not queue the certificate check of %s: %s", inst.name, exc,
+            )
+            self._sys(f"⚠ Could not queue the check of the HTTPS certificate: {exc}")
+            return
         if job_id:
             self._sys(
                 f"Waiting for the HTTPS certificate in a check of its own "
