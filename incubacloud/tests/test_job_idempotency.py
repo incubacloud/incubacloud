@@ -142,9 +142,10 @@ def _on_a_host(ledger, host, method, detail):
 async def _fetch_the_handoff(executor, _transport):
     """What the real preparation needs first: the archive on the source.
 
-    Stands in for ``before_execute``, which relays the archive from the
-    source host to this one through the panel's memory: it fails as it
-    does when the archive is gone (7-nov-2026, "No such file").
+    Stands in for ``before_execute``, which reads the archive on the
+    source host (its size and SHA-256, ``_relay_measure``) and leaves
+    the relay itself to the plan's first step: it fails as it does when
+    the archive is gone (7-nov-2026, "No such file").
     """
     source = executor._source_job()
     async with source.host_id.get_transport() as src:

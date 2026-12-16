@@ -448,7 +448,11 @@ class TestRestoreVerifies(_MoveCase):
             "mode": "from_host", "source_job_id": self.download.id,
         } | payload)
         job.queue_chain_key = "v2-chain"
-        return self._executor(job)
+        executor = self._executor(job)
+        # What ``before_execute`` measures on the source server and the
+        # plan then checks on arrival; these tests skip that hook.
+        executor._relay_expected = [1, "a" * 64]
+        return executor
 
     def _commands(self, executor):
         Restore = RestoreInstanceExecutor
@@ -473,12 +477,15 @@ class TestRestoreVerifies(_MoveCase):
     def test_a_difference_fails_before_odoo_starts(self):
         executor = self._restore(verify_job=self.fingerprint.id)
         # Attached, every one: what is checked is the integrity step,
-        # which is not marked ``detached``, and what it stops.
+        # which is not marked ``detached``, and what it stops. Without the
+        # relay, the panel's own step that needs a real second server and
+        # has its own tests (``TestTheRelayParks``).
         commands = [
             (step[0], step[1], {
                 key: value for key, value in step[2].items() if key != "detached"
             }) if len(step) == 3 else step
             for step in self._commands(executor)
+            if not (len(step) == 3 and step[2].get("in_panel"))
         ]
         mismatch = "Integrity check failed: res_users source 3, target 2\n"
 
