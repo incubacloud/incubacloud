@@ -567,10 +567,13 @@ class HostHardeningExecutor(AnsibleExecutor):
         if not await self._finalize_disable_root():
             self._alert(
                 "hardening_failed",
-                f"Hardening aborted: could not log in as "
-                f"{self._hardened_user} on port {self._new_port} after "
-                f"applying the recipe. Root SSH was preserved. Check "
-                f"allowed_ssh_ips and any edge firewall, then retry.",
+                self.env._(
+                    "Hardening aborted: could not log in as %(user)s on "
+                    "port %(port)s after applying the recipe. Root SSH was "
+                    "preserved. Check allowed_ssh_ips and any edge "
+                    "firewall, then retry.",
+                    user=self._hardened_user, port=self._new_port,
+                ),
                 level="critical",
             )
             raise RuntimeError(
@@ -632,11 +635,14 @@ class HostHardeningExecutor(AnsibleExecutor):
             await self._adopt_moved_ssh_port(moved)
         for err in errors:
             self._sys(f"✗ {err}")
-        detail = " ".join(errors) or "Check the job log for details."
+        detail = " ".join(errors) or self.env._("Check the job log for details.")
         self._alert(
             self._failure_alert_code,
-            f"Hardening {self._host().name} failed: {detail} "
-            f"Root SSH was preserved so you can recover; re-run to retry.",
+            self.env._(
+                "Hardening %(host)s failed: %(detail)s Root SSH was "
+                "preserved so you can recover; re-run to retry.",
+                host=self._host().name, detail=detail,
+            ),
             level="critical",
         )
 

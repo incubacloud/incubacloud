@@ -309,10 +309,11 @@ class HostProbeExecutor(AnsibleExecutor):
             self._resolve_alert(SHARED_GUARD_ALERT)
             self._sys("✓ Guard on the proxy network: on.")
         elif state in ("OPEN", "UNSUPPORTED"):
-            message = (
-                f"The guard on the proxy network is open ({reason}): the "
+            message = self.env._(
+                "The guard on the proxy network is open (%(reason)s): the "
                 "instances on this host can reach each other directly. "
-                "RB-39 says what to check."
+                "RB-39 says what to check.",
+                reason=reason,
             )
             self._sys(f"⚠ {message}")
             self._alert(SHARED_GUARD_ALERT, message, level="warning")

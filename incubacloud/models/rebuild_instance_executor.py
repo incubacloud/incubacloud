@@ -701,11 +701,12 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
         if _LABEL_BOOT_TEST in results:
             alerts.resolve_alert(BOOT_TEST_SKIPPED_ALERT, instance=inst)
         elif _LABEL_UPDATE in results:
-            message = (
-                f"'{inst.name}' was rebuilt without the boot test: its new"
-                " image went into service, and its database's modules were"
-                " updated, without being tried on a copy first. «Test the"
-                " new image before applying it» is off on the instance."
+            message = self.env._(
+                "'%s' was rebuilt without the boot test: its new image went"
+                " into service, and its database's modules were updated,"
+                " without being tried on a copy first. «Test the new image"
+                " before applying it» is off on the instance.",
+                inst.name,
             )
             self._sys(f"⚠ {message}")
             alerts.raise_alert(

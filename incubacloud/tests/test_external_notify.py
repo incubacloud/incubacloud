@@ -588,6 +588,23 @@ class TestTelegramSend(TransactionCase):
         self.assertIn("Host: tg\\_host", text)
 
     @patch("odoo.addons.incubacloud.models.cloud_alert.safe_urlopen")
+    def test_an_alerts_labels_are_in_the_recipients_language(self, mock_open):
+        """A Spanish user reads the labels in Spanish, the message as written."""
+        self.env["res.lang"]._activate_lang("es_ES")
+        self.user.lang = "es_ES"
+        alert = self.env["cloud.alert"].sudo().create({
+            "code": "job_failed",
+            "level": "warning",
+            "message": "failed",
+            "host_id": self.host.id,
+            "resolved_by_job_id": self.job.id,
+        })
+        alert._send_alert_telegram(self.user, resolved=True)
+        text = json.loads(mock_open.call_args[0][0].data)["text"]
+        self.assertIn("*Resuelta:* failed", text)
+        self.assertIn("Ejecución que la resolvió: ", text)
+
+    @patch("odoo.addons.incubacloud.models.cloud_alert.safe_urlopen")
     def test_a_resolution_without_its_failed_job_still_links_the_run(
         self, mock_open,
     ):

@@ -3879,13 +3879,16 @@ class CloudInstance(models.Model):
         self.ensure_one()
         names = ", ".join(c["addon"] for c in conflicts[:3])
         if len(conflicts) > 3:
-            names += f" (+{len(conflicts) - 3} more)"
+            names += " " + _("(+%s more)", len(conflicts) - 3)
         Alert = self.env["cloud.alert"]
         alert = Alert.raise_alert(
             "addon_conflict",
-            f"Addon conflict: {names} defined in multiple repos — "
-            "resolve them in Alerts; a deploy waiting on them then starts "
-            "by itself",
+            _(
+                "Addon conflict: %s defined in multiple repos — resolve "
+                "them in Alerts; a deploy waiting on them then starts by "
+                "itself",
+                names,
+            ),
             level="critical",
             instance=self,
             job=job,

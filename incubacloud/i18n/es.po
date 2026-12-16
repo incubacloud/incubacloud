@@ -10158,6 +10158,7 @@ msgid "Hook Key"
 msgstr "Clave del webhook"
 
 #. module: incubacloud
+#. odoo-python
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
 #: code:addons/incubacloud/static/src/components/job_history/job_history.xml:0
@@ -10173,6 +10174,7 @@ msgstr "Clave del webhook"
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_security_event__host_id
 #: model:ir.model.fields.selection,name:incubacloud.selection__cloud_metric_rule__scope__host
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_host_reboot__host_id
+#: code:addons/incubacloud/models/cloud_alert.py:0
 msgid "Host"
 msgstr "Host"
 
@@ -11010,6 +11012,7 @@ msgstr ""
 "entrada."
 
 #. module: incubacloud
+#. odoo-python
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/job_history/job_history.xml:0
 #: code:addons/incubacloud/static/src/components/monitoring/monitoring.xml:0
@@ -11026,6 +11029,7 @@ msgstr ""
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_restore_upload_grant__instance_id
 #: model:ir.model.fields.selection,name:incubacloud.selection__cloud_metric_rule__scope__instance
 #: code:addons/incubacloud/static/src/components/metrics/host_security_board.xml:0
+#: code:addons/incubacloud/models/cloud_alert.py:0
 msgid "Instance"
 msgstr "Instancia"
 
@@ -11512,6 +11516,7 @@ msgid "Its copy in"
 msgstr "Su copia en"
 
 #. module: incubacloud
+#. odoo-python
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/job_history/job_history.xml:0
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_audit_log__job_id
@@ -11519,6 +11524,7 @@ msgstr "Su copia en"
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_job_no_return__job_id
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_job_outcome__job_id
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_host_reboot__job_id
+#: code:addons/incubacloud/models/cloud_alert.py:0
 msgid "Job"
 msgstr "Tarea"
 
@@ -31670,8 +31676,10 @@ msgstr ""
 "Entrada rechazada: %(n)s bytes escritos no llegaron al shell (%(err)s)."
 
 #. module: incubacloud
+#. odoo-python
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/alert_history/alert_history.js:0
+#: code:addons/incubacloud/models/cloud_alert.py:0
 msgid "Resolved"
 msgstr "Resuelta"
 
@@ -33167,3 +33175,179 @@ msgstr ""
 "Los nombres que la última comprobación encontró sin un certificado válido, "
 "separados por comas: mientras la instancia está pendiente, los demás se "
 "pueden seguir abriendo."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_alert.py:0
+msgid "Alert"
+msgstr "Alerta"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_alert.py:0
+msgid "Resolved by: %s"
+msgstr "Resuelta por: %s"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_alert.py:0
+msgid "Instance: %s"
+msgstr "Instancia: %s"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_alert.py:0
+msgid "Host: %s"
+msgstr "Host: %s"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_alert.py:0
+msgid "Logs: %s"
+msgstr "Registros: %s"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_alert.py:0
+msgid "Resolving run: %s"
+msgstr "Ejecución que la resolvió: %s"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_alert.py:0
+msgid "Panel"
+msgstr "Panel"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_alert.py:0
+msgid "Resolved by"
+msgstr "Resuelta por"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_alert.py:0
+msgid "View logs"
+msgstr "Ver los registros"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_alert.py:0
+msgid "Critical alert"
+msgstr "Alerta crítica"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_alert.py:0
+msgid "Warning alert"
+msgstr "Aviso"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/full_setup_executor.py:0
+msgid ""
+"The guard on the proxy network did not finish (%(reason)s): whether the "
+"instances on this host reach each other is not known. The step's log says "
+"why; see RB-39."
+msgstr ""
+"La protección de la red del proxy no terminó (%(reason)s): no se sabe si las"
+" instancias de este servidor se alcanzan entre sí. El log del paso explica "
+"por qué; consulte RB-39."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/full_setup_executor.py:0
+msgid ""
+"The guard on the proxy network was left open (%(reason)s): the instances on "
+"this host can reach each other directly. Full Setup applies it again; RB-39 "
+"says what to check."
+msgstr ""
+"La protección de la red del proxy quedó abierta (%(reason)s): las instancias"
+" de este servidor pueden alcanzarse entre sí directamente. La configuración "
+"completa vuelve a aplicarla; RB-39 indica qué revisar."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/full_setup_executor.py:0
+msgid ""
+"Host setup failed. Check the job log for details. Re-run Setup to retry."
+msgstr ""
+"La configuración del servidor falló. Consulte los detalles en el log de la "
+"tarea y vuelva a ejecutar la configuración para reintentarlo."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/host_probe_executor.py:0
+msgid ""
+"The guard on the proxy network is open (%(reason)s): the instances on this "
+"host can reach each other directly. RB-39 says what to check."
+msgstr ""
+"La protección de la red del proxy está abierta (%(reason)s): las instancias "
+"de este servidor pueden alcanzarse entre sí directamente. RB-39 indica qué "
+"revisar."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/setup_whitelist_executor.py:0
+msgid "Whitelist setup failed. Check the job log for details."
+msgstr ""
+"La configuración de la lista blanca falló. Consulte los detalles en el log "
+"de la tarea."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/host_hardening_executor.py:0
+msgid ""
+"Hardening aborted: could not log in as %(user)s on port %(port)s after "
+"applying the recipe. Root SSH was preserved. Check allowed_ssh_ips and any "
+"edge firewall, then retry."
+msgstr ""
+"Se interrumpió el endurecimiento: no se pudo iniciar sesión como %(user)s en"
+" el puerto %(port)s tras aplicar la receta. Se conservó el acceso SSH de "
+"root. Revise allowed_ssh_ips y el cortafuegos perimetral, si lo hay, y "
+"vuelva a intentarlo."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/host_hardening_executor.py:0
+msgid "Check the job log for details."
+msgstr "Consulte los detalles en el log de la tarea."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/host_hardening_executor.py:0
+msgid ""
+"Hardening %(host)s failed: %(detail)s Root SSH was preserved so you can "
+"recover; re-run to retry."
+msgstr ""
+"Falló el endurecimiento de %(host)s: %(detail)s Se conservó el acceso SSH de"
+" root para que pueda recuperarlo; vuelva a ejecutarlo para reintentarlo."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_instance.py:0
+msgid "(+%s more)"
+msgstr "(+%s más)"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_instance.py:0
+msgid ""
+"Addon conflict: %s defined in multiple repos — resolve them in Alerts; a "
+"deploy waiting on them then starts by itself"
+msgstr ""
+"Conflicto de módulos: %s, definidos en varios repositorios. Resuélvalos en "
+"Alertas; un despliegue que los espere empezará entonces por sí solo"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/rebuild_instance_executor.py:0
+msgid ""
+"'%s' was rebuilt without the boot test: its new image went into service, and"
+" its database's modules were updated, without being tried on a copy first. "
+"«Test the new image before applying it» is off on the instance."
+msgstr ""
+"«%s» se reconstruyó sin la prueba de arranque: su imagen nueva entró en "
+"servicio y los módulos de su base de datos se actualizaron sin probarse "
+"antes en una copia. «Probar la imagen nueva antes de aplicarla» está "
+"desactivado en la instancia."
