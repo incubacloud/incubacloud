@@ -171,6 +171,11 @@ def reduce_cut_parts(parts, ended):
     return result
 
 
+#: The cutover's step that starts the destination's ``backup`` container,
+#: stopped with its ``odoo`` at the start of the move (16-dec-2026).
+LABEL_START_BACKUP = "Start backup"
+
+
 class MoveCutoverExecutor(RunningHeadsMixin, AbstractSSHExecutor):
     """Verify the destination instance is healthy, then cut over.
 
@@ -228,7 +233,7 @@ class MoveCutoverExecutor(RunningHeadsMixin, AbstractSSHExecutor):
         # 120 s so a freshly restored stack has time to come up before
         # cutover (``move_health_wait.sh`` gives the values' reasons).
         d = self._inst_dir(inst)
-        return [
+        cmds = [
             # What the destination runs, kept by ``on_success`` when the
             # instance is handed to it. Never an error of the job: only
             # the health check is (``parse_results``). Read before it,
@@ -236,11 +241,23 @@ class MoveCutoverExecutor(RunningHeadsMixin, AbstractSSHExecutor):
             # the image it keeps, and every second after the health check
             # is a second more of the cut.
             self._running_heads_step(d),
+            # Nothing runs after a destination that never answered: its
+            # backup would copy whatever it holds.
             (
                 "health_wait",
                 self.run_script("move_health_wait.sh", [d]),
+                {"stop_on_failure": True},
             ),
         ]
+        if inst._renders_backup_service():
+            # The move stopped it with the destination's odoo: it copies
+            # from here on, once the destination is the instance. Never an
+            # error of the job (``on_success`` says so in the log).
+            cmds.append((
+                LABEL_START_BACKUP,
+                self.run_script("move_steps.sh", ["start-backup", d]),
+            ))
+        return cmds
 
     def _running_heads_restart_label(self):
         """Return the health check: the cutover hands over what it found running.
@@ -305,6 +322,13 @@ class MoveCutoverExecutor(RunningHeadsMixin, AbstractSSHExecutor):
             **self._record_running_heads(results),
         })
         self._sys(f"✓ Cut over to host '{target.name}'.")
+        started_backup = results.get(LABEL_START_BACKUP)
+        if started_backup and started_backup.get("exit_status", 1) != 0:
+            self._sys(
+                f"⚠ The backup container did not start on '{target.name}': "
+                "this instance takes no nightly backup until it is started. "
+                "Restart the instance."
+            )
         if cut_seconds is not None:
             self._sys(f"The instance was unavailable for {cut_seconds:.0f} s.")
             # Over ``move_cut_alert_seconds`` the instance's

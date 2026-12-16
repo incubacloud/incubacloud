@@ -6,6 +6,7 @@
 #   move_steps.sh fingerprint <dir> <pg_user> <dbname> <table>...
 #   move_steps.sh verify      <dir> <pg_user> <dbname> <files> <table>=<rows>...
 #   move_steps.sh freeze      <dir>
+#   move_steps.sh start-backup <dir>
 #
 # ``quiet`` runs <sql>, one statement answering one integer, in the
 # instance's database and prints that integer: what is busy inside it
@@ -39,6 +40,14 @@
 # none. Its containers still point at them, so the copy cannot be
 # started as it is; ``docker compose down`` (never ``-v``) and a ``run``
 # or an ``up`` make it again from the same images, volumes and directory.
+#
+# ``start-backup`` starts the destination's ``backup`` container at the
+# cutover (MoveCutoverExecutor), once the destination answers: the move
+# stopped it with ``odoo`` so its cron would not copy the empty database
+# the deploy made. ``start`` and not ``up``: the container exists since
+# the destination's deploy. Not through ``compose_op.sh start``, which
+# asks Odoo for its routes after it: two compose calls more inside the
+# cut. It exits with compose's status.
 #
 # Every table name is checked against [a-z_][a-z0-9_]* before it
 # reaches SQL.
@@ -211,6 +220,10 @@ case "$op" in
         # Word splitting again: the ids, then the first one's project.
         # shellcheck disable=SC2086
         release_networks $ids
+        ;;
+    start-backup)
+        ic_log "starting the backup container in $dir"
+        docker compose start backup >/dev/null
         ;;
     *)
         ic_die "unknown operation: $op"

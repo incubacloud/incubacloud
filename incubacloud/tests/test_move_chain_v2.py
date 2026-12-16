@@ -11,6 +11,7 @@ priority weighs a stack against its neighbours.
 """
 import asyncio
 import os
+import shlex
 import subprocess
 import tempfile
 import time
@@ -25,6 +26,7 @@ from odoo import fields
 from odoo.tests.common import BaseCase, TransactionCase
 from odoo.tools.misc import file_path
 
+from ..models._running_heads import LABEL_RUNNING_HEADS
 from ..models.abstract_executor import (
     CANCELLED_WHILE_RUNNING,
     COMPOSE_OP_EXIT_SHARED_PROJECT,
@@ -43,6 +45,10 @@ from ..models.move_cutover_executor import reduce_cut_parts
 from ..models.transport import CommandResult, SSHTransport
 from ._template import pin_template
 from .test_executor_features import _make_deploy_executor
+
+#: The cutover's step that starts the destination's ``backup`` container
+#: (``move_cutover_executor.LABEL_START_BACKUP``).
+LABEL_START_BACKUP = "Start backup"
 
 _SKIPPED = (
     "Start database", "Initialize database",
@@ -1178,9 +1184,11 @@ class TestTheOldCopyIsFrozen(_MoveCase):
 #: answers the reads of ``move_steps.sh freeze``: the stack's containers
 #: (``STUB_IDS``), their compose project (``STUB_PROJECT``) and that
 #: project's networks (``STUB_NETS``). Removing ``STUB_RM_FAILS`` fails.
+#: Starting ``backup`` exits ``STUB_START_EXIT`` (0 unless set).
 _FAKE_DOCKER = """#!/bin/sh
 echo "$*" >> "$STUB_LOG"
 case "$*" in
+    "compose start backup") exit "${STUB_START_EXIT:-0}" ;;
     "compose ps -aq") printf '%s' "$STUB_IDS" ;;
     "inspect -f "*) echo "$STUB_PROJECT" ;;
     "network ls -q --filter label=com.docker.compose.project=$STUB_PROJECT")
@@ -1249,6 +1257,165 @@ class TestTheFreezeReleasesTheNetworks(BaseCase):
         status, _err, calls = self._freeze(ids="")
         self.assertEqual(status, 0)
         self.assertFalse([call for call in calls if call.startswith("network")])
+
+
+class TestTheDestinationsBackupStarts(BaseCase):
+    """``move_steps.sh start-backup`` starts the destination's ``backup``
+    container at the cutover, and fails with compose's status."""
+
+    def _start(self, exit_status=0):
+        """Run ``move_steps.sh start-backup`` on an empty directory, docker faked.
+
+        :param int exit_status: what ``docker compose start backup`` exits
+        :return: the exit status and the ``docker`` calls
+        :rtype: tuple[int, list[str]]
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = Path(tmp, "docker")
+            fake.write_text(_FAKE_DOCKER, encoding="utf-8")
+            fake.chmod(0o755)
+            stack = Path(tmp, "stack")
+            stack.mkdir()
+            log = Path(tmp, "calls")
+            env = os.environ | {
+                "PATH": f"{tmp}:{os.environ.get('PATH', '')}",
+                "STUB_LOG": str(log), "STUB_START_EXIT": str(exit_status),
+            }
+            done = subprocess.run(
+                ["bash", file_path("incubacloud/scripts/move_steps.sh"),
+                 "start-backup", str(stack)],
+                capture_output=True, text=True, env=env, timeout=30, check=False,
+            )
+            calls = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+        return done.returncode, calls
+
+    def test_it_starts_the_backup_container_alone(self):
+        self.assertEqual(self._start(), (0, ["compose start backup"]))
+
+    def test_it_exits_with_composes_status(self):
+        self.assertEqual(self._start(3), (3, ["compose start backup"]))
+
+
+class TestTheDestinationsBackupWaitsForTheCut(_MoveCase):
+    """The move stops the destination's ``backup`` with its ``odoo``
+    (``test_cloud_instance_move``); the cutover starts it once the
+    destination answers, and only then. A destination that never answers
+    starts nothing; a backup that will not start fails no move.
+    """
+
+    def _cutover(self, renders_backup):
+        """A cutover of the instance's move to the target.
+
+        :param bool renders_backup: whether the stack has a ``backup``
+        :return: the executor and the steps it runs
+        """
+        self.inst.write({
+            "move_origin_host_id": self.source.id,
+            "move_target_host_id": self.target.id,
+        })
+        job = self._job("move_cutover", self.target)
+        self.env.flush_all()
+        with patch.object(
+            type(self.inst), "_renders_backup_service", autospec=True,
+            return_value=renders_backup,
+        ):
+            executor = self._executor(job)
+            commands = list(executor.get_commands())
+        return executor, commands
+
+    def _run(self, executor, commands, exits):
+        """Run *executor*'s *commands* and dispatch their outcome.
+
+        The host is an ``SSHTransport`` mock answering each step with the
+        exit *exits* gives its label (0 when absent); the health check
+        says ``health:ok`` when it answers 0. A failed outcome is caught
+        by hand: ``assertRaises`` would roll back what ``on_failure``
+        wrote.
+
+        :param executor: from :meth:`_cutover`
+        :param list commands: the steps :meth:`_cutover` returned
+        :param dict exits: ``{label: exit_status}`` for the non-zero steps
+        :return: the steps that ran, those cut off, and the error raised
+        """
+        answers = {}
+        for step in commands:
+            status = exits.get(step[0], 0)
+            out = "health:ok" if step[0] == "health_wait" and not status else ""
+            answers[step[1]] = CommandResult(out, status)
+        transport = MagicMock(spec=SSHTransport)
+        transport.execute.side_effect = (
+            lambda command, *_handlers, **_kw: answers[command]
+        )
+        results, skipped = asyncio.run(executor._run_steps(transport, commands))
+        error = None
+        with patch.object(type(self.inst), "_on_move_cutover", autospec=True):
+            try:
+                asyncio.run(executor._dispatch_outcome(results, skipped=skipped))
+            except RuntimeError as exc:
+                error = exc
+        self.inst.invalidate_recordset()
+        return results, skipped, error
+
+    def _log(self, executor):
+        """The system lines *executor* wrote, joined."""
+        return "\n".join(
+            msg for msg, source in executor._log_buffer if source == "system"
+        )
+
+    def test_the_backup_starts_after_the_health_check(self):
+        executor, commands = self._cutover(True)
+        self.assertEqual(
+            [step[0] for step in commands],
+            [LABEL_RUNNING_HEADS, "health_wait", LABEL_START_BACKUP],
+        )
+        self.assertIs(commands[1][2].get("stop_on_failure"), True)
+        argv = shlex.split(commands[2][1])
+        self.assertTrue(argv[1].endswith("/move_steps.sh"), argv)
+        self.assertEqual(argv[2:], ["start-backup", executor._inst_dir(self.inst)])
+
+    def test_a_stack_without_backup_starts_nothing(self):
+        _executor, commands = self._cutover(False)
+        self.assertEqual(
+            [step[0] for step in commands],
+            [LABEL_RUNNING_HEADS, "health_wait"],
+        )
+
+    def test_a_destination_that_never_answers_starts_no_backup(self):
+        self.registry_enter_test_mode()
+        executor, commands = self._cutover(True)
+        results, skipped, error = self._run(executor, commands, {"health_wait": 1})
+        self.assertNotIn(LABEL_START_BACKUP, results)
+        self.assertEqual(skipped, [LABEL_START_BACKUP])
+        self.assertIn("did not become healthy", str(error))
+        # The move failed: the instance stays on its source.
+        self.assertEqual(self.inst.host_id, self.source)
+        self.assertEqual(self.inst.move_target_host_id, self.target)
+
+    def test_a_backup_that_starts_says_nothing(self):
+        self.registry_enter_test_mode()
+        executor, commands = self._cutover(True)
+        results, _skipped, error = self._run(executor, commands, {})
+        self.assertIsNone(error)
+        self.assertEqual(results[LABEL_START_BACKUP]["exit_status"], 0)
+        self.assertEqual(self.inst.host_id, self.target)
+        self.assertNotIn("backup container did not start", self._log(executor))
+
+    def test_a_backup_that_will_not_start_fails_no_move(self):
+        self.registry_enter_test_mode()
+        executor, commands = self._cutover(True)
+        _results, skipped, error = self._run(
+            executor, commands, {LABEL_START_BACKUP: 1},
+        )
+        self.assertIsNone(error)
+        self.assertEqual(skipped, [])
+        self.assertEqual(self.inst.host_id, self.target)
+        self.assertFalse(self.inst.move_origin_host_id)
+        self.assertIn(
+            "⚠ The backup container did not start on 'v2-tgt': this instance "
+            "takes no nightly backup until it is started. Restart the "
+            "instance.",
+            self._log(executor),
+        )
 
 
 class TestCapacityDuringAMove(_MoveCase):
