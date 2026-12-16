@@ -773,6 +773,92 @@ class TestRebuildRenewsNeutralization(BaseCase):
         self.assertNotIn(self.LABEL, self._labels(cmds))
 
 
+class TestRebuildStopsANeutralizedCopyForItsUpdate(BaseCase):
+    """A staging or a preview has its Odoo stopped while its modules update.
+
+    Left running, a neutralized copy's Odoo ran the scheduled actions the
+    update switched on again before «Neutralize again after the update»,
+    and they collided with the update. Outside production the update step
+    asks ``cron_guard.sh update-copy``, which stops Odoo when the database
+    carries the mark; the restart starts it again (16-dec-2026). A rebuild
+    that ends before that restart leaves it stopped, and its job says so.
+    """
+
+    LABEL = "Update changed modules"
+    STOPPED = (
+        "Odoo was stopped to update this neutralized copy and the rebuild"
+        " ended before starting it again: the instance is stopped. Rebuild"
+        " it again."
+    )
+    STOP_LINE = (
+        "[incubacloud] neutralized copy: stopping odoo until the restart\n"
+    )
+
+    def _operation(self, environment):
+        """The operation the update step asks ``cron_guard.sh`` for."""
+        cmds = _make_rebuild_executor(environment=environment).get_commands()
+        argv = shlex.split(_find_cmd(cmds, self.LABEL)[1])
+        self.assertTrue(argv[1].endswith("/cron_guard.sh"))
+        self.assertEqual(argv[3:], ["~/projects/test-inst", "prod", "odoo"])
+        return argv[2]
+
+    def test_a_staging_asks_for_the_copy_s_update(self):
+        self.assertEqual(self._operation("staging"), "update-copy")
+
+    def test_a_production_asks_for_the_update_as_before(self):
+        self.assertEqual(self._operation("production"), "update")
+
+    def test_a_rebuild_ended_before_the_restart_says_odoo_is_stopped(self):
+        for failed in (
+            {self.LABEL: {"exit_status": 1, "stdout": self.STOP_LINE}},
+            {
+                self.LABEL: {"exit_status": 0, "stdout": self.STOP_LINE},
+                "Neutralize again after the update": {
+                    "exit_status": 1, "stdout": "",
+                },
+            },
+            {
+                self.LABEL: {"exit_status": 0, "stdout": self.STOP_LINE},
+                "Ensure incubacloud_connect": {"exit_status": 77, "stdout": ""},
+            },
+            {
+                self.LABEL: {"exit_status": 0, "stdout": self.STOP_LINE},
+                "Restart instance": {"exit_status": 1, "stdout": ""},
+            },
+        ):
+            with self.subTest(failed=list(failed)):
+                errors = _make_rebuild_executor(
+                    environment="staging",
+                ).parse_results(failed)
+                self.assertEqual(errors[-1], self.STOPPED)
+                self.assertGreater(len(errors), 1)
+
+    def test_no_word_of_it_when_odoo_was_not_stopped_or_started_again(self):
+        for results in (
+            {self.LABEL: {"exit_status": 1, "stdout": "update ran\n"}},
+            {
+                self.LABEL: {"exit_status": 0, "stdout": self.STOP_LINE},
+                "Restart instance": {"exit_status": 0, "stdout": ""},
+            },
+        ):
+            with self.subTest(results=results):
+                errors = _make_rebuild_executor(
+                    environment="staging",
+                ).parse_results(results)
+                self.assertNotIn(self.STOPPED, errors)
+
+    def test_crons_still_running_reschedule_the_rebuild_as_before(self):
+        from odoo import fields
+        from odoo.addons.queue_job.exception import RetryableJobError
+
+        ex = _make_rebuild_executor(environment="staging")
+        ex._first_attempt_started_at = fields.Datetime.now
+        with self.assertRaises(RetryableJobError):
+            ex.parse_results({
+                self.LABEL: {"exit_status": 75, "stdout": "crons busy\n"},
+            })
+
+
 class TestRebuildStopsOnAnEmptyDatabase(BaseCase):
     """A rebuild stops at an empty database instead of starting Odoo on it.
 
