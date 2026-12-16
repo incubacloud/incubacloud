@@ -130,6 +130,11 @@ describe("Instance page: when its address is a link", () => {
         expect(showing({ certificate_state: "" }).certificatePending).toBe(false);
     });
 
+    test("pending for another name, the address that has one is a link", () => {
+        const inst = { certificate_state: "pending", certificate_domain_ready: true };
+        expect(showing(inst).certificatePending).toBe(false);
+    });
+
     test("the address is the one web.base.url names, once it has a certificate", () => {
         const own = { domain: "acme-prod.panel.example", open_domain: "erp.acme.example" };
         expect(showing(own).openDomain).toBe("erp.acme.example");

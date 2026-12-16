@@ -1667,11 +1667,15 @@ export class InstanceDetail extends JobsMixin(
   /**
    * Whether the instance's certificate is being issued or pending: its
    * address is then shown, not offered as a link a browser would refuse.
+   * Not when the address has its own (``certificate_domain_ready``) and
+   * the name without one is another.
    *
    * @returns {boolean}
    */
   get certificatePending() {
-    return ["checking", "pending"].includes(this.state.inst?.certificate_state);
+    const inst = this.state.inst;
+    return ["checking", "pending"].includes(inst?.certificate_state)
+      && !inst.certificate_domain_ready;
   }
 
   /**

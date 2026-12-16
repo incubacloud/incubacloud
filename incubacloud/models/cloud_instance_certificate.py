@@ -120,6 +120,14 @@ class CloudInstance(models.Model):
         help="The names the last check judged, comma-separated: a rebuild "
              "that brings no new one waits for nothing.",
     )
+    certificate_missing = fields.Char(
+        string="Names Without a Certificate",
+        readonly=True,
+        copy=False,
+        help="The names the last check found without a valid certificate, "
+             "comma-separated: while the instance is pending, the others "
+             "can still be opened.",
+    )
 
     def _certificate_names(self):
         """Return the names of this instance that ask the authority.
@@ -158,15 +166,26 @@ class CloudInstance(models.Model):
         seen = set(filter(None, (self.certificate_names or "").split(",")))
         return self.certificate_state != "valid" or not names <= seen
 
-    def _certificate_ready(self):
+    def _certificate_ready(self, name=None):
         """Whether the instance can be offered as reachable over HTTPS.
 
         For the screens that offer to open the Odoo: not while its
-        certificate is being issued or pending.
+        certificate is being issued or pending. Given the name a screen
+        opens, a pending instance is ready by that name when the last
+        check judged it and did not find it missing: the name without a
+        certificate is another one (a domain of the user's own whose DNS
+        does not point at the server yet). A check that judged no name,
+        or kept no missing one, readies none.
 
+        :param str name: the hostname the screen opens, or None for the
+            instance as a whole
         :rtype: bool
         """
         self.ensure_one()
+        if self.certificate_state == "pending" and name:
+            judged = set(filter(None, (self.certificate_names or "").split(",")))
+            missing = set(filter(None, (self.certificate_missing or "").split(",")))
+            return bool(missing) and name in judged and name not in missing
         return self.certificate_state not in ("checking", "pending")
 
     def _open_domain(self):
@@ -247,8 +266,10 @@ class CloudInstance(models.Model):
 
         :param dict outcome: ``state`` (``valid``, ``pending``, or False
             when no name asks the authority any more),
-            ``problem``, ``detail``, ``valid_at`` (naive UTC datetime
-            when the last name turned valid, or None)
+            ``problem``, ``detail``, ``names`` (those judged),
+            ``missing`` (those found without a valid certificate),
+            ``valid_at`` (naive UTC datetime when the last name turned
+            valid, or None)
         """
         self.ensure_one()
         inst = self.sudo()
@@ -259,6 +280,7 @@ class CloudInstance(models.Model):
             "certificate_detail": outcome.get("detail") or False,
             "certificate_checked_at": now,
             "certificate_names": ",".join(outcome.get("names") or ()) or False,
+            "certificate_missing": ",".join(outcome.get("missing") or ()) or False,
         }
         valid_at = outcome.get("valid_at")
         if outcome["state"] == "valid" and inst.certificate_since and valid_at:
@@ -324,6 +346,19 @@ class CloudInstance(models.Model):
         return bool(self._own_domain_names(
             (self.certificate_names or "").split(","),
         ))
+
+    def _certificate_own_domain(self, name):
+        """Whether *name* is a domain of the user's own.
+
+        One not under a server's wildcard domain
+        (``_own_domain_names``): its DNS is the user's to point at the
+        server.
+
+        :param str name: a hostname
+        :rtype: bool
+        """
+        self.ensure_one()
+        return bool(self._own_domain_names([name]))
 
     def _certificate_raise_alerts(self):
         """Raise the pending alert, and its twin for the provider.

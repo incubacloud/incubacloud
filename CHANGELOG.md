@@ -255,6 +255,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- **A pending certificate hides only the address that lacks it.** The
+  check keeps the names it found without a valid certificate
+  (`certificate_missing`), and `_certificate_ready(name)` answers for one
+  name: while the instance is pending, a name the check judged and did
+  not find missing is ready. The instance's page keeps its address as a
+  link when the name without a certificate is another one
+  (`certificate_domain_ready` in `get_instance`): a domain of the user's
+  own added before its DNS points at the server no longer hides the
+  address that works. While a certificate is being issued nothing
+  changes. `_certificate_own_domain(name)` says whether a name is a
+  domain of the user's own, as the DNS note of the page already judged
+  it.
 - **Switching continuous recovery on waits for a destination's new key
   right before it uses it.** Its «Switch archiving on» gives a segment
   90 s to reach the archive, and a key the storage provider has just

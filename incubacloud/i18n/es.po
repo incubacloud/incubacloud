@@ -33152,3 +33152,18 @@ msgid ""
 msgstr ""
 "El certificado HTTPS de su Odoo aún no está emitido: el panel no pudo llegar "
 "a su dominio. Compruebe que su DNS apunta directamente al host."
+
+#. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_instance__certificate_missing
+msgid "Names Without a Certificate"
+msgstr "Nombres sin certificado"
+
+#. module: incubacloud
+#: model:ir.model.fields,help:incubacloud.field_cloud_instance__certificate_missing
+msgid ""
+"The names the last check found without a valid certificate, comma-"
+"separated: while the instance is pending, the others can still be opened."
+msgstr ""
+"Los nombres que la última comprobación encontró sin un certificado válido, "
+"separados por comas: mientras la instancia está pendiente, los demás se "
+"pueden seguir abriendo."

@@ -2999,6 +2999,10 @@ class CrudMixin:
             'certificate_state': inst.certificate_state or '',
             'certificate_problem': inst.certificate_problem or '',
             'certificate_detail': inst.certificate_detail or '',
+            # Whether ``open_domain`` itself has its certificate: pending
+            # for another name (a domain of the user's own whose DNS does
+            # not point here yet), the address stays a link.
+            'certificate_domain_ready': inst._certificate_ready(open_domain),
             'certificate_seconds': inst.certificate_seconds or 0,
             # The page sends the user to the DNS of a domain of theirs
             # the panel could not reach.
