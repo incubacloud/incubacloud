@@ -51,9 +51,14 @@ _CRONS_BUSY_RETRY_S = 300
 #: ``restore.sh ensure-connect`` exits with this on an empty database, the
 #: one a failed restore of a copy leaves: the rebuild stops there rather
 #: than have Odoo initialize it with its default admin password.
+#: ``restore.sh refuse-empty`` too, before the boot test.
 _EXIT_DATABASE_EMPTY = 77
 #: The step that installs incubacloud_connect when the database lacks it.
 _LABEL_ENSURE_CONNECT = "Ensure incubacloud_connect"
+#: The first step of a rebuild that updates (``restore.sh refuse-empty``):
+#: it stops on that empty database before the boot test and the update,
+#: which would fail on it with errors of their own (16-dec-2026).
+_LABEL_REFUSE_EMPTY = "Ensure the database is not empty"
 #: The step that rewrites the stack's files on the host, and the one that
 #: puts what they describe in service (``on_cancelled_running``).
 _LABEL_COPIER = "Update with copier"
@@ -374,6 +379,28 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
         # boot validation. ``inst.auto_update`` defaults to True for
         # all pre-existing instances, preserving current behavior.
         if inst.auto_update:
+            # 10b. The empty database a failed restore of a copy leaves
+            #      takes no connections: the boot test and the update
+            #      would fail on it with errors of their own («could not
+            #      ask the database where its data lives»), and «Ensure
+            #      incubacloud_connect», which says to restore it again,
+            #      would never run. Asked first, with that message
+            #      (``parse_results``). Any other failure is left to the
+            #      steps after it, which ask again: a ``db`` that does not
+            #      run yet (a stopped instance, a layer's parked one) is
+            #      theirs to say.
+            cmds.append((
+                _LABEL_REFUSE_EMPTY,
+                self.run_script(
+                    "restore.sh",
+                    [
+                        "refuse-empty", d,
+                        inst.postgres_username or "odoo",
+                        inst.postgres_dbname or "prod",
+                    ],
+                ),
+                {"stop_on": (_EXIT_DATABASE_EMPTY,)},
+            ))
             # 11. Safe boot test: copy the production DB, boot Odoo
             #     with the new image against the copy, and clean up.
             #     If the boot fails, stop_on_failure prevents up -d
@@ -578,8 +605,11 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
         stopped = self._boot_test_stop_reason(results)
         if stopped:
             return [stopped]
-        ensure = results.get(_LABEL_ENSURE_CONNECT, {})
-        if ensure.get("exit_status") == _EXIT_DATABASE_EMPTY:
+        if any(
+            (results.get(label) or {}).get("exit_status")
+            == _EXIT_DATABASE_EMPTY
+            for label in (_LABEL_REFUSE_EMPTY, _LABEL_ENSURE_CONNECT)
+        ):
             return [
                 "The instance's database is empty: the last restore of a"
                 " copy into it failed. Restore it again; the rebuild stopped"
@@ -587,7 +617,12 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
             ]
         # "List services" exit_status != 0 only means compose isn't configured;
         # don't treat it as a fatal error — the rebuild itself may have worked.
-        ignored = {"List services", LABEL_ADMIN_PASSWORD, LABEL_RUNNING_HEADS}
+        # Nor «Ensure the database is not empty» but for its 77: the steps
+        # after it ask again (10b).
+        ignored = {
+            "List services", LABEL_ADMIN_PASSWORD, LABEL_RUNNING_HEADS,
+            _LABEL_REFUSE_EMPTY,
+        }
         return [
             f"'{label}' exited with status {data.get('exit_status')}"
             for label, data in results.items()

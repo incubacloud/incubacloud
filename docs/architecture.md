@@ -721,7 +721,7 @@ Bus notifications go out from durable cursors too (`_publish_bus`), and only **d
 
 Rebuilds verify the new Docker image before applying it to the running instance. The flow:
 
-1. «Rebuild Odoo image» builds the new image (`stop_on_failure`).
+1. «Rebuild Odoo image» builds the new image (`stop_on_failure`). «Ensure the database is not empty» (`restore.sh refuse-empty`) then stops the rebuild, before anything uses the database, on the empty one a failed restore of a copy leaves (it takes no connections, exit 77), with the error that says to restore it again.
 2. «Test new image (safe boot check)», `rebuild.sh boot-test` (`stop_on_failure`, run apart): a physical copy of the instance's PostgreSQL cluster (an instant clone where Docker's disk can, the full copy otherwise), a throwaway PostgreSQL on it, and `click-odoo-update` of the new image against that PostgreSQL. Whatever happens, its trap removes the copy and its containers and starts again the services it found running (`start`, never `up`).
 3. If the test passed, «Update changed modules» updates the real database (the point of no return) and «Restart instance» brings the new image up with `docker compose up -d`.
 4. If the test failed, `stop_on_failure` aborts: the instance keeps the old image and its database as they were.

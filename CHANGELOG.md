@@ -8,6 +8,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [1.0.253] — unreleased
 
+### Fixed
+
+- **A rebuild after a failed restore says to restore again, with the
+  automatic update on too.** The empty database a failed restore of a
+  copy leaves takes no connections: the boot test, or the update without
+  it, failed on it with an error of its own (`'Test new image (safe boot
+  check)' exited with status 1`), and «Ensure incubacloud_connect», whose
+  error says to restore it again, never ran (16-dec-2026). A rebuild that
+  updates now asks first, in a new step before the boot test, «Ensure the
+  database is not empty» (`restore.sh refuse-empty`), and stops there with
+  that error. Any other failure of that step is left to the steps after
+  it, which ask again.
+
 ### Added
 
 - **A deploy no longer leaves an Odoo without a valid certificate unsaid.**

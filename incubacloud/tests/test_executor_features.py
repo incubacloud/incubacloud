@@ -776,10 +776,19 @@ class TestRebuildStopsOnAnEmptyDatabase(BaseCase):
     in its place (``restore.sh drop-copy``). «Ensure incubacloud_connect»
     would have Odoo initialize it with base and its default admin password
     (``-i``), and the restart serve it: ``restore.sh ensure-connect``
-    refuses with 77, and the rebuild stops there (12-dec-2026).
+    refuses with 77, and the rebuild stops there (12-dec-2026). The boot
+    test and the update would fail on it first, with errors of their own:
+    a rebuild that runs them asks first (``restore.sh refuse-empty``), and
+    stops with the same message (16-dec-2026).
     """
 
     LABEL = "Ensure incubacloud_connect"
+    FIRST = "Ensure the database is not empty"
+    EMPTY = (
+        "The instance's database is empty: the last restore of a copy"
+        " into it failed. Restore it again; the rebuild stopped before"
+        " Odoo could start on it."
+    )
 
     def test_the_step_stops_the_rebuild_on_an_empty_database(self):
         for auto_update in (True, False):
@@ -799,11 +808,56 @@ class TestRebuildStopsOnAnEmptyDatabase(BaseCase):
         errors = _make_rebuild_executor().parse_results({
             self.LABEL: {"exit_status": 77, "stdout": ""},
         })
-        self.assertEqual(errors, [
-            "The instance's database is empty: the last restore of a copy"
-            " into it failed. Restore it again; the rebuild stopped before"
-            " Odoo could start on it.",
-        ])
+        self.assertEqual(errors, [self.EMPTY])
+
+    def test_an_update_asks_first_before_the_boot_test(self):
+        for boot_test in (True, False):
+            with self.subTest(boot_test=boot_test):
+                cmds = _make_rebuild_executor(
+                    environment="staging", boot_test=boot_test,
+                ).get_commands()
+                labels = [c[0] for c in cmds]
+                step = _find_cmd(cmds, self.FIRST)
+                self.assertEqual(step[2].get("stop_on"), (77,))
+                self.assertFalse(step[2].get("stop_on_failure"))
+                argv = shlex.split(step[1])
+                self.assertTrue(argv[1].endswith("/restore.sh"))
+                self.assertEqual(
+                    argv[2:],
+                    ["refuse-empty", "~/projects/test-inst", "odoo", "prod"],
+                )
+                first = labels.index(self.FIRST)
+                self.assertLess(labels.index("Rebuild Odoo image"), first)
+                self.assertLess(first, labels.index("Update changed modules"))
+                if boot_test:
+                    self.assertLess(
+                        first,
+                        labels.index("Test new image (safe boot check)"),
+                    )
+
+    def test_a_rebuild_without_the_update_does_not_ask_first(self):
+        cmds = _make_rebuild_executor(auto_update=False).get_commands()
+        labels = [c[0] for c in cmds]
+        self.assertNotIn(self.FIRST, labels)
+        self.assertIn(self.LABEL, labels)
+
+    def test_the_first_refusal_says_to_restore_again(self):
+        errors = _make_rebuild_executor(environment="staging").parse_results({
+            "Rebuild Odoo image": {"exit_status": 0, "stdout": ""},
+            self.FIRST: {"exit_status": 77, "stdout": ""},
+        })
+        self.assertEqual(errors, [self.EMPTY])
+
+    def test_a_database_that_cannot_be_asked_is_left_to_the_next_steps(self):
+        """One whose ``db`` does not run yet (a stopped instance, a warm
+        one) fails the question: the boot test and «Ensure
+        incubacloud_connect» ask again, and say what they find."""
+        errors = _make_rebuild_executor().parse_results({
+            self.FIRST: {"exit_status": 1, "stdout": ""},
+            "Update changed modules": {"exit_status": 0, "stdout": ""},
+            self.LABEL: {"exit_status": 0, "stdout": ""},
+        })
+        self.assertEqual(errors, [])
 
 
 class TestAutoUpdateFlag(BaseCase):
