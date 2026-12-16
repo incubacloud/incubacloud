@@ -9,6 +9,7 @@
 #   restore.sh use-mail-catcher <dir> <pg_user> <dbname>
 #   restore.sh renew-neutralization <dir> <pg_user> <dbname>
 #   restore.sh ensure-connect <dir> <pg_user> <dbname> <headless>
+#   restore.sh refuse-empty   <dir> <pg_user> <dbname>
 #   restore.sh drop-copy      <dir> <dbname>
 #
 # ``restore-db`` takes an optional 4th argument (0/1, default 0): with 1
@@ -89,6 +90,9 @@
 # does that on the instance's series (``--no-http`` from 11.0,
 # ``--no-xmlrpc`` before), from the series' card in the panel: the
 # help of Odoo 19 and later no longer lists the server's options.
+# ``refuse-empty`` exits 77 on that database the same way, and installs
+# nothing: a rebuild that updates asks it before its boot test and its
+# update, which would fail on it with errors of their own.
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=lib/common.sh
 source "$(dirname "$0")/lib/common.sh"
@@ -132,9 +136,10 @@ AND smtp_host='invalid'; \
 END IF; END \$\$;"
 }
 
-#: The exit of ``ensure-connect`` on an empty database, the one a failed
-#: load to neutralize leaves (``_EXIT_DATABASE_EMPTY`` in
-#: models/rebuild_instance_executor.py, which stops the rebuild on it).
+#: The exit of ``ensure-connect`` and ``refuse-empty`` on an empty
+#: database, the one a failed load to neutralize leaves
+#: (``_EXIT_DATABASE_EMPTY`` in models/rebuild_instance_executor.py, which
+#: stops the rebuild on it).
 EXIT_DATABASE_EMPTY=77
 
 #: The exit of a load to neutralize that failed, once its last line said
@@ -164,6 +169,28 @@ database_oid() {
     local row
     row="$(database_row "$1")" || return 1
     printf '%s' "${row%%|*}"
+}
+
+# Exit 77, saying to restore it again, when <db> is the empty database a
+# failed restore of a copy leaves in its place (``drop_copy``): it takes
+# no connections, so it is read from the server's catalogue. Returns when
+# it takes connections or there is none; dies when the server cannot say,
+# which is not taken for a database that is not empty.
+#   $1  database user
+#   $2  database
+refuse_empty() {
+    local allows
+    [[ "$2" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] \
+        || ic_die "not a database name: $2"
+    allows="$(docker compose exec -T db psql -U "$1" -d postgres \
+        -v ON_ERROR_STOP=1 -tA -c \
+        "SELECT datallowconn FROM pg_database WHERE datname = '$2'")" \
+        || ic_die "could not ask the database server whether $2 takes connections: nothing was installed"
+    if [ "$(printf '%s' "$allows" | tr -d '[:space:]')" = "f" ]; then
+        printf '[incubacloud] ERROR: %s\n' \
+            "$2 is empty: the last restore of a copy into it failed. Restore it again; nothing was installed, so Odoo does not initialize it." >&2
+        exit "$EXIT_DATABASE_EMPTY"
+    fi
 }
 
 # Drop database <db> and remove its filestore: the copy a load to
@@ -408,22 +435,11 @@ END IF; END \$\$;"
             *) ic_die "unknown headless option: $headless" ;;
         esac
         # The empty database a failed restore of a copy leaves in its
-        # place (``drop_copy``) takes no connections, so it is read from
-        # the server's catalogue: ``-i`` would have Odoo initialize it,
-        # base and its default admin password, and the restart serve it on
-        # the instance's address. Refused, so the rebuild stops here. A
-        # server that cannot say installs nothing either.
-        [[ "$dbname" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] \
-            || ic_die "not a database name: $dbname"
-        allows="$(docker compose exec -T db psql -U "$pg_user" -d postgres \
-            -v ON_ERROR_STOP=1 -tA -c \
-            "SELECT datallowconn FROM pg_database WHERE datname = '$dbname'")" \
-            || ic_die "could not ask the database server whether $dbname takes connections: nothing was installed"
-        if [ "$(printf '%s' "$allows" | tr -d '[:space:]')" = "f" ]; then
-            printf '[incubacloud] ERROR: %s\n' \
-                "$dbname is empty: the last restore of a copy into it failed. Restore it again; nothing was installed, so Odoo does not initialize it." >&2
-            exit "$EXIT_DATABASE_EMPTY"
-        fi
+        # place: ``-i`` would have Odoo initialize it, base and its default
+        # admin password, and the restart serve it on the instance's
+        # address. Refused, so the rebuild stops here. A server that
+        # cannot say installs nothing either.
+        refuse_empty "$pg_user" "$dbname"
         # Installed already (a panel restored by a move, most instances):
         # booting an Odoo only to learn that took 7 s of the window a
         # moving customer waits through (QA, 2026-10-20). Any other answer,
@@ -440,6 +456,10 @@ END IF; END \$\$;"
         # network.
         ic_compose_run --rm odoo \
             odoo -d "$dbname" -i incubacloud_connect --stop-after-init "$headless"
+        ;;
+    refuse-empty)
+        ic_require_args 2 "$#" "restore.sh refuse-empty <dir> <pg_user> <dbname>"
+        refuse_empty "$1" "$2"
         ;;
     drop-copy)
         ic_require_args 1 "$#" "restore.sh drop-copy <dir> <dbname>"

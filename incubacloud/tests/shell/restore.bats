@@ -519,6 +519,41 @@ _wait_for() {
     [[ "$(cat "$CALLS")" == *"-i incubacloud_connect --stop-after-init --no-http"* ]]
 }
 
+@test "refuse-empty fails on the locked empty database, saying to restore it again" {
+    # What a failed restore of a copy leaves: the rebuild stops before its
+    # boot test, which would fail on it with an error of its own.
+    ALLOWCONN=f run bash "$SCRIPT" refuse-empty "$DIR" odoo prod
+    [ "$status" -eq 77 ]
+    [[ "$output" == *"ERROR: prod is empty: the last restore of a copy into it failed. Restore it again"* ]]
+    [[ "$(cat "$CALLS")" == *"psql -U odoo -d postgres"*"SELECT datallowconn FROM pg_database WHERE datname = 'prod'"* ]]
+    [[ "$(cat "$CALLS")" != *"docker compose run"* ]]
+}
+
+@test "refuse-empty passes a database that takes connections, or none" {
+    ALLOWCONN=t run bash "$SCRIPT" refuse-empty "$DIR" odoo prod
+    [ "$status" -eq 0 ]
+    : > "$CALLS"
+    run bash "$SCRIPT" refuse-empty "$DIR" odoo prod
+    [ "$status" -eq 0 ]
+    [[ "$(cat "$CALLS")" == *"SELECT datallowconn FROM pg_database"* ]]
+    [[ "$(cat "$CALLS")" != *"docker compose run"* ]]
+}
+
+@test "refuse-empty fails, not as empty, when the server cannot say whether the database takes connections" {
+    PROBE_FAILS=1 run bash "$SCRIPT" refuse-empty "$DIR" odoo prod
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"could not ask the database server whether prod takes connections"* ]]
+}
+
+@test "refuse-empty refuses a database name that is not an identifier, and missing arguments" {
+    run bash "$SCRIPT" refuse-empty "$DIR" odoo "prod; drop"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"not a database name"* ]]
+    run bash "$SCRIPT" refuse-empty "$DIR" odoo
+    [ "$status" -eq 1 ]
+    [[ "$(cat "$CALLS")" != *"docker"* ]]
+}
+
 @test "ensure-connect goes headless with the option the panel hands it" {
     # 8.0 to 10.0 have no --no-http; the series' card says --no-xmlrpc.
     run bash "$SCRIPT" ensure-connect "$DIR" odoo prod --no-xmlrpc
