@@ -18,6 +18,7 @@ from odoo.addons.incubacloud.models.rebuild_instance_executor import (
 )
 
 from ._template import pin_template
+from .test_backup_backend_sftp_password import _known_hosts
 from .test_backup_dst_shell import _compose_env
 from .test_deploy_override_logging import _OverrideCase
 
@@ -56,13 +57,15 @@ class TestBackupDumpGuard(_OverrideCase):
         if backend_type == "sftp":
             values.update({
                 "sftp_host": "backup.example.com", "sftp_user": "u1",
-                "sftp_path": "backups",
+                "sftp_path": "backups", "sftp_auth_method": "password",
+                "sftp_password": "guard-pw",
             })
         else:
             values["s3_bucket"] = "guard-bucket"
-        self.instance.backup_backend_id = self.env["cloud.backup.backend"].create(
-            values,
-        )
+        backend = self.env["cloud.backup.backend"].create(values)
+        if backend_type == "sftp":
+            backend.sudo().write({"sftp_known_hosts": _known_hosts()})
+        self.instance.backup_backend_id = backend
 
     def _backup_env(self, executor_cls=DeployInstanceExecutor,
                     job_type="deploy_instance", inst=None):
