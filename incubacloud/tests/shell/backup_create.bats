@@ -43,6 +43,11 @@ STUB
         "Previous hostname: backup.old.example.com" \
         "" \
         "Aborting because you may have accidentally tried to backup two different data sets")"
+    # The override's guard in front of the copy, as the job runner echoes
+    # it with its environment substituted, and the line it writes when it
+    # refuses the copy.
+    GUARDED="find /mnt/backup/src/prod.sql -mmin -60 2>/dev/null | grep -q . && tail -c 300 /mnt/backup/src/prod.sql | grep -q 'dump complete' || { echo '[incubacloud] ERROR: no fresh complete dump of the database: nothing was copied' >&2; exit 1; }; backup"
+    NO_DUMP="[incubacloud] ERROR: no fresh complete dump of the database: nothing was copied"
 }
 
 teardown() {
@@ -77,6 +82,33 @@ teardown() {
     [ "$status" -eq 1 ]
     [ "$(wc -l < "$CALLS")" -eq 1 ]
     [[ "$output" != *"another backup of this instance is running"* ]]
+}
+
+@test "a copy the dump guard refused exits 30" {
+    FIRST_OUTPUT="$(printf '%s\n' \
+        "INFO:jobrunner:Running job 300: $GUARDED" \
+        "$NO_DUMP" \
+        "ERROR:jobrunner:Job 300 failed: $GUARDED")" FIRST_STATUS=1 \
+        run bash "$SCRIPT" run "$DIR" 1 backup.inst
+    [ "$status" -eq 30 ]
+    [ "$(wc -l < "$CALLS")" -eq 1 ]
+    [[ "$output" == *"$NO_DUMP"* ]]
+    [[ "$output" != *"REBIND"* ]]
+}
+
+@test "the guard's text inside the job runner's echo of the command is no refusal" {
+    FIRST_OUTPUT="$(printf '%s\n' \
+        "INFO:jobrunner:Running job 300: $GUARDED" \
+        "Fatal Error: something else")" FIRST_STATUS=1 \
+        run bash "$SCRIPT" run "$DIR" 1
+    [ "$status" -eq 1 ]
+    [ "$(wc -l < "$CALLS")" -eq 1 ]
+}
+
+@test "a guarded copy that succeeds exits 0" {
+    FIRST_OUTPUT="INFO:jobrunner:Running job 300: $GUARDED" \
+        run bash "$SCRIPT" run "$DIR" 1
+    [ "$status" -eq 0 ]
 }
 
 @test "another failure is not run again and keeps its status" {

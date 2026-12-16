@@ -8,7 +8,8 @@ says the copies under the path can only be the instance's own; otherwise
 the copy is refused and says why. duplicity's own cause is the job's error
 rather than the runner's status, and a restore left behind by a failed copy
 says why nothing was restored. A copy refused because another one was
-running in the backup container says so.
+running in the backup container says so, and so does one refused because
+the database could not be dumped.
 """
 import asyncio
 import json
@@ -329,6 +330,37 @@ class TestACopyWithAnotherRunning(_ProductionCase):
         }), [_BUSY])
 
 
+_NO_DUMP = (
+    "The backup was not taken: the instance's database could not be dumped."
+    " Nothing was copied and the earlier backups are as they were. Check"
+    " that the instance is running and try again; if it happens again,"
+    " contact support."
+)
+
+
+class TestACopyWithoutAFreshDump(_ProductionCase):
+    """``backup_create.sh`` exits 30 when the override's guard refused the
+    copy: the database could not be dumped in this run, and the previous
+    dump, or none, would have gone out as a good copy."""
+
+    def test_the_refusal_says_so(self):
+        executor = self._executor()
+        self._said(
+            executor,
+            "[incubacloud] ERROR: no fresh complete dump of the database:"
+            " nothing was copied",
+        )
+        self.assertEqual(executor.parse_results({
+            "Create backup": {"exit_status": 30, "stdout": ""},
+        }), [_NO_DUMP])
+
+    def test_the_refusal_is_said_without_the_script_s_line(self):
+        """A resumed attempt may not have read the line: the status is enough."""
+        self.assertEqual(self._executor().parse_results({
+            "Create backup": {"exit_status": 30, "stdout": ""},
+        }), [_NO_DUMP])
+
+
 class TestAResumedAttemptKnowsWhatTheStepSaid(_ProductionCase):
     """The copy runs apart on the server and the job may park while it
     runs: the attempt that resumes reads the step's log from where the
@@ -502,6 +534,30 @@ class TestARestoreLeftBehindSaysWhy(_QueueCase):
             f"Nothing was restored: the backup taken first failed (job {backup.id}):"
             " Another backup of this instance is running now. Nothing was"
             " copied: try again when it ends. Your data is as it was.",
+            self._log(restore),
+        )
+
+    def test_a_backup_refused_without_a_fresh_dump(self):
+        """The restore does not run without the backup taken first, and
+        says the database could not be dumped."""
+        prod = self._instance("queue-prod", environment="production")
+        backup, restore = self.Job.browse(self.Job.enqueue_chain([
+            {"host_id": self.host.id, "instance_id": prod.id,
+             "job_type_code": code}
+            for code in ["backup_create", "backup_restore"]
+        ]))
+        _run_after_commit(self.env)
+        errors = BackupCreateExecutor(backup, self.host).parse_results({
+            "Create backup": {"exit_status": 30, "stdout": ""},
+        })
+        self._fail(backup, "; ".join(errors))
+        self.assertEqual(restore.state, "cancelled")
+        self.assertIn(
+            f"Nothing was restored: the backup taken first failed (job {backup.id}):"
+            " The backup was not taken: the instance's database could not be"
+            " dumped. Nothing was copied and the earlier backups are as they"
+            " were. Check that the instance is running and try again; if it"
+            " happens again, contact support. Your data is as it was.",
             self._log(restore),
         )
 
