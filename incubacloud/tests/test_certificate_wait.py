@@ -757,6 +757,21 @@ class TestWhichNameCanBeOpened(_CheckCase):
         self._pending_on_own()
         self.assertFalse(self.inst._certificate_ready("shop.cert.example.com"))
 
+    def test_a_name_that_asks_the_authority_for_nothing_is_ready(self):
+        """Behind a CDN that answers with the host's own certificate, the
+        address is never judged; a pending domain of the user's own does
+        not hide it."""
+        self.inst.domain_ids.filtered(
+            lambda d: d.hostname == self.PLATFORM
+        ).cert_resolver = "custom"
+        self.inst._certificate_record({
+            "state": "pending", "problem": "invalid",
+            "names": [self.OWN], "missing": [self.OWN],
+        })
+        self.assertTrue(self.inst._certificate_ready(self.PLATFORM))
+        self.assertFalse(self.inst._certificate_ready(self.OWN))
+        self.assertFalse(self.inst._certificate_ready())
+
 
 class TestTheOpenLinkNamesTheAddress(_CertCase):
     """The panel opens the Odoo by the address ``web.base.url`` names.
