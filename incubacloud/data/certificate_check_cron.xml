@@ -2,8 +2,8 @@
 <odoo>
     <!-- Every 30 minutes: one check per server with an instance whose
          certificate is pending (cloud.instance.cron_check_certificates),
-         which asks the authority again at most once per server in that
-         time (cloud.host._certificate_retry_allowed). -->
+         which asks the authority again only after the server's growing
+         pause, up to a day (cloud.host._certificate_retry_allowed). -->
     <record id="cron_check_certificates" model="ir.cron">
         <field name="name">Check Pending Certificates</field>
         <field name="model_id" ref="model_cloud_instance"/>

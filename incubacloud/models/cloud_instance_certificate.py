@@ -15,11 +15,13 @@ the build lock of the server while it waits. It waits up to
 instance ``pending`` with what the authority answered, and alerts.
 
 Then ``cron_check_certificates``, every 30 minutes, queues one check per
-server with pending names, which asks again only when the last retry of
-that server is ``RETRY_EVERY_S`` behind and the authority's own
-«retry after» has passed: a retry makes Traefik ask for every name of
-the server still without a certificate, and Let's Encrypt allows five
-failed validations per name and hour.
+server with pending names. Looking is a handshake from the panel, not an
+order; asking again is, so a check asks again only after the pause the
+server's retries so far call for (``RETRY_BACKOFF_S``: ten minutes, a
+hundred, then a day, as Let's Encrypt's integration guide asks) and once
+the authority's own «retry after» has passed. A retry makes Traefik ask
+for every name of the server still without a certificate, so the count
+is the server's, and starts over when the server has none pending.
 """
 from datetime import timedelta
 
@@ -36,8 +38,12 @@ ALERT_PENDING_PROVIDER = "certificate_pending_provider"
 WAIT_S = 180
 #: When, in that wait, Traefik is made to ask once more.
 RETRY_AT_S = 60
-#: Seconds between two retries made on one server, after the deploy's.
-RETRY_EVERY_S = 30 * 60
+#: Seconds from one retry made on a server to the next, by the number of
+#: retries made there since it last had nothing pending
+#: (``cloud.host.certificate_retries``): at once for the first, then ten
+#: minutes, a hundred, and a day for every one after. The deploy's comes
+#: at ``RETRY_AT_S`` of its wait, which makes the guide's first minute.
+RETRY_BACKOFF_S = (0, 10 * 60, 100 * 60, 24 * 60 * 60)
 #: A check queued by a deploy that has not answered in this time is taken
 #: over by the cron (the job could not run, or its panel restarted).
 CHECKING_STALE_S = 10 * 60
@@ -165,7 +171,9 @@ class CloudInstance(models.Model):
         server (not a move's destination, which serves nothing yet).
         Queues the check, hidden and of the server, with ``wait``; an
         instance with no name to wait for has nothing pending and its
-        alerts close.
+        alerts close. The check asks again at the minute (``retry``) only
+        in the first wait: an instance already pending is on the server's
+        pauses, and its rebuild has made Traefik ask anyway.
 
         Written with ``sudo``: the deploy's hook runs as whoever asked for
         it, and the queue's job of the platform is the panel's.
@@ -180,6 +188,7 @@ class CloudInstance(models.Model):
             })
             inst._certificate_close_alerts()
             return False
+        first_wait = inst.certificate_state != "pending"
         inst.write({
             "certificate_state": "checking",
             "certificate_problem": False,
@@ -189,7 +198,7 @@ class CloudInstance(models.Model):
         })
         return self.env["cloud.job"].sudo().enqueue(
             inst.host_id.id, False, "check_certificates",
-            payload={"instance_ids": [inst.id], "wait": True},
+            payload={"instance_ids": [inst.id], "wait": True, "retry": first_wait},
         )
 
     def _certificate_record(self, outcome):
@@ -236,8 +245,8 @@ class CloudInstance(models.Model):
         }.get(self.certificate_problem, "the certificate authority has not issued it")
         return (
             f"The HTTPS certificate of '{self.name}' is pending: {why}. The "
-            "panel asks again every 30 minutes. "
-            f"{self.certificate_detail or ''}"
+            "panel checks it every 30 minutes and asks for it again with "
+            f"growing pauses, up to once a day. {self.certificate_detail or ''}"
         ).strip()[:1900]
 
     def _certificate_raise_alerts(self):
@@ -299,9 +308,9 @@ class CloudInstance(models.Model):
         """Queue one check per server with names still pending.
 
         Every 30 minutes. A server with a check queued or running is left
-        for the next pass. The check asks again only when its server's
-        last retry is old enough (``RETRY_EVERY_S``) and the authority's
-        «retry after» has passed; otherwise it only looks.
+        for the next pass. The check asks again only after its server's
+        pause (``RETRY_BACKOFF_S``) and the authority's «retry after»;
+        otherwise it only looks.
         """
         Job = self.env["cloud.job"].sudo()
         for host, instances in self._certificate_due().items():
@@ -328,6 +337,15 @@ class CloudHost(models.Model):
              "certificate authority again for its names without a "
              "certificate.",
     )
+    certificate_retries = fields.Integer(
+        string="Certificate Retries",
+        readonly=True,
+        copy=False,
+        help="How many times the panel has made this server's proxy ask the "
+             "certificate authority again since the server last had no "
+             "certificate pending: each one waits longer for the next, up "
+             "to a day.",
+    )
     certificate_retry_after = fields.Datetime(
         string="Certificate Retry After",
         readonly=True,
@@ -339,10 +357,11 @@ class CloudHost(models.Model):
     def _certificate_retry_allowed(self, deploy):
         """Whether a check may make this server's proxy ask again now.
 
-        Never before the authority's «retry after». The check of a deploy
-        asks once whatever the last retry (the deploy changed the
+        Never before the authority's «retry after». The first wait of a
+        deploy asks once whatever the last retry (the deploy changed the
         server's configuration anyway, which already made Traefik ask);
-        the cron's, only ``RETRY_EVERY_S`` after the last one.
+        any other check, only after the pause ``RETRY_BACKOFF_S`` gives
+        for the retries made so far.
 
         :param bool deploy: the check follows a deploy
         :rtype: bool
@@ -353,4 +372,20 @@ class CloudHost(models.Model):
             return False
         if deploy or not self.certificate_retry_at:
             return True
-        return now - self.certificate_retry_at >= timedelta(seconds=RETRY_EVERY_S)
+        pause = RETRY_BACKOFF_S[min(self.certificate_retries, len(RETRY_BACKOFF_S) - 1)]
+        return now - self.certificate_retry_at >= timedelta(seconds=pause)
+
+    def _certificate_waiting(self):
+        """Whether an instance of this server waits for its certificate.
+
+        Pending or being issued: while one does, the server's retries keep
+        their count.
+
+        :rtype: bool
+        """
+        self.ensure_one()
+        return bool(self.env["cloud.instance"].sudo().search_count([
+            ("host_id", "=", self.id),
+            ("deployed", "=", True),
+            ("certificate_state", "in", ("pending", "checking")),
+        ], limit=1))
