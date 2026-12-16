@@ -130,6 +130,7 @@ plugins:
             Get started: Primeros pasos
             From zero to Odoo in production: De cero a Odoo en producción
             Create your account: Crear su cuenta
+            Try Starter free for a month: Probar Starter gratis un mes
             Create your first project: Crear su primer proyecto
             Deploy your first instance: Desplegar su primera instancia
             Projects: Proyectos
@@ -180,6 +181,7 @@ nav:
     - getting-started/index.md
     - From zero to Odoo in production: getting-started/zero-to-odoo.md
     - Create your account: getting-started/signup.md
+    - Try Starter free for a month: getting-started/free-month.md
     - Create your first project: getting-started/first-project.md
     - Deploy your first instance: getting-started/first-deploy.md
   - Projects:

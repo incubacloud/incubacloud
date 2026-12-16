@@ -1,5 +1,5 @@
 ---
-translates: 6f6ad3c7d934
+translates: 501153022904
 ---
 # Primeros pasos { #get-started }
 
@@ -18,6 +18,9 @@ Tres guías breves que le llevan de cero a una instancia de Odoo en marcha:
    versión de Odoo y los módulos, y vea cómo arranca.
 
 Cada paso es independiente: si ya tiene cuenta, pase directamente al paso 2.
+
+Starter se puede probar gratis un mes, con un servidor y copias gestionadas:
+[Probar Starter gratis un mes](free-month.md).
 
 ## La lista de primeros pasos { #the-first-steps-list }
 

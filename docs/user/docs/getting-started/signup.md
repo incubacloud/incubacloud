@@ -25,7 +25,8 @@ instances' backups go to the backup destination you set up, and keep its retenti
 see [Backups](../backups/index.md#how-long-backups-are-kept).
 
 You can [change plan](../billing/index.md#changing-plans) later. Free has no card
-requirement.
+requirement. Starter can be tried free for its first month, with a server:
+see [Try Starter free for a month](free-month.md).
 
 !!! note "On Free, the control plane sleeps"
     On the Free plan your control plane is suspended after ~30 minutes without
