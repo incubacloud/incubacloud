@@ -30,6 +30,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- **A host's Traefik dashboard has no router, and asks for no
+  certificate, until somebody sets its panel password.** A new host used
+  to get a generated password nobody knew, so its dashboard answered 401
+  to everyone while its router asked Let's Encrypt for
+  `traefik.<wildcard domain>` at the proxy's first start: one of the 50
+  certificates a week of the registered domain on every server bought,
+  the free trial's included. A host is now created without one, and
+  `_build_inverseproxy` leaves the dashboard's router and basic-auth
+  middleware out of the proxy's compose file while it has none; the
+  password set in the Traefik tab brings them back at the next Full
+  Setup, which the host then shows as pending. A host that already has
+  a password keeps its dashboard and certificate. The field's hint says
+  so, and the user guide's names table too.
 - **An instance's image installs Odoo in pip's compat editable mode,
   about a minute faster on 19.0.** doodba's `700-odoo-install` runs
   `pip install --editable` on Odoo's tree, and setuptools' default mode

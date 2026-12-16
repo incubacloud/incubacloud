@@ -1,5 +1,5 @@
 ---
-translates: 2866d3fc02d7
+translates: 96426deeb77e
 ---
 # Panel en una red interna { #panel-on-an-internal-network }
 
@@ -46,7 +46,7 @@ instancias del host cuando no les da un nombre propio. Escríbalo con o sin el
 | Nombre | Para |
 |---|---|
 | `<carpeta del proyecto>-<nombre de la instancia>.odoo.example.com` | Una instancia creada sin dominio: el panel añade esta fila a su **Red → Dominios**. Sin carpeta de proyecto, `<nombre de la instancia>.odoo.example.com`. |
-| `traefik.odoo.example.com` | El panel de control del proxy, tras la **Contraseña del panel** del host. |
+| `traefik.odoo.example.com` | El panel de control del proxy, tras la **Contraseña del panel** del host. Solo cuando la ponga: un host empieza sin ella, y sin ella el panel de control no tiene dirección ni pide certificado. **Configuración completa** aplica el cambio. |
 
 El panel no crea registros DNS. En el servidor DNS de su red, apunte todo el
 dominio al host: un solo registro comodín, `*.odoo.example.com → 192.0.2.20`, o
