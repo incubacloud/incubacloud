@@ -1324,11 +1324,16 @@ class CloudSettings(models.Model):
         if problems is None:
             return
         budget = attempt_budget_seconds(options)
+        # The CPU limit and the workers too: the relay between servers
+        # spends the panel's CPU, which only a server with workers limits
+        # (16-dec-2026).
         _logger.info(
             "A job's attempt runs for %s before it leaves a long step to its"
-            " server (limit_time_real %s s).",
+            " server (limit_time_real %s s, limit_time_cpu %s s, workers %s).",
             f"{budget} s" if budget else "as long as it needs",
             options.get("limit_time_real") or 0,
+            options.get("limit_time_cpu") or 0,
+            options.get("workers") or 0,
         )
         try:
             channels = channel_problems(

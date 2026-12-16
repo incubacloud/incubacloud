@@ -915,6 +915,32 @@ class TestReduceCutParts(BaseCase):
         self.assertFalse(result["incomplete"])
         self.assertNotIn("resumed", result)
 
+    def test_the_restore_s_relay_step_is_the_relay(self):
+        """A step of the restore since 16-dec-2026: its seconds go from
+        «restore» to «relay», with its ``before_execute``; with no marks,
+        from what its steps took."""
+        relay_step = "Bring the backup from the other server"
+        parts = {"started": 0, "jobs": {
+            "1": self._job(
+                "restore_instance", 0, 30,
+                {relay_step: 6, "Start Odoo service": 4},
+                connected=1, prepared=3, uploaded=4,
+            ),
+        }}
+        result = reduce_cut_parts(parts, 30)
+        self.assertEqual(result["relay"], 2 + 6)
+        self.assertEqual(result["restore"], 26 - 6 - 4)
+        self.assertEqual(result["start"], 4)
+        parts = {"started": 0, "jobs": {
+            "1": {"type": "restore_instance", "end": 30, "resumed": True,
+                  "steps": {relay_step: 6, "Restore database": 9,
+                            "Start Odoo service": 4}},
+        }}
+        result = reduce_cut_parts(parts, 30)
+        self.assertEqual(result["relay"], 6)
+        self.assertEqual(result["restore"], 9)
+        self.assertEqual(result["start"], 4)
+
     def test_a_layers_job_is_a_part_of_its_own_name(self):
         parts = {"started": 0, "jobs": {
             "1": self._job("move_dns_repoint", 0, 4),

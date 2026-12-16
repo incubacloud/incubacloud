@@ -263,6 +263,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- **The relay of an archive between two servers parks and resumes like
+  a step apart.** It ran in the restore's `before_execute`, where nothing
+  parks: on Odoo.sh a relay past the request's 900 s reloaded the panel's
+  process with every job in it, and the next attempt started from
+  nothing, its part lost. It is now the first step of the restore's plan,
+  «Bring the backup from the other server», one the panel runs itself
+  (`{"in_panel": True}`, `AbstractExecutor._run_in_panel`). Once the
+  attempt's budget (0.6 × `limit_time_real`) is spent, asked before each
+  piece of 4 MiB, it parks; the next attempt, and one after a worker that
+  died, goes on from what the part holds. Three attempts in a row that
+  park without the part growing fail the restore as three cuts do. The
+  source's `stat` and `sha256sum` stay in `before_execute`, once per job,
+  and the log says how long the SHA-256 took; each attempt of the relay
+  says what it sent, its MiB/s and the panel's CPU it took. What arrived
+  is checked in «Verify backup file», apart on the server: size and
+  SHA-256 against the source's, then renamed; a copy that differs exits
+  72 with the message of before, and the instance is then left in error
+  as for any failure of that step. The probe before a resume
+  (`RELAY_PROBE_S`) and the retry of a last step cut (`_run_here`, in
+  «Fixed» above) are gone with what they protected. A relay that fails or
+  is stopped keeps the instance's status. The startup line of the job
+  limits says `limit_time_cpu` and `workers` too.
 - **A pending certificate hides only the address that lacks it.** The
   check keeps the names it found without a valid certificate
   (`certificate_missing`), and `_certificate_ready(name)` answers for one

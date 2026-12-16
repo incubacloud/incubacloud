@@ -1651,6 +1651,10 @@ class AbstractExecutor(ABC):
         With ``attached_command``, a server that runs it attached instead
         (``DETACHED_EXIT_ATTACHED``) runs that command: one that fits in
         the request, which then cuts it.
+        The option ``in_panel`` marks a step the panel runs itself, its
+        command empty (``_run_in_panel``): the relay of an archive between
+        two servers, which parks on its own once the budget is spent
+        (16-dec-2026).
         A plan with such a step keeps its place in ``cloud.job.checkpoint``
         from before its first step to its end. Its attempt parks
         (``JobParked``) once its budget is spent: before a step, or while
@@ -1711,6 +1715,8 @@ class AbstractExecutor(ABC):
                 result = await self._run_detached(
                     transport, index, label, command, opts, resume=resumed,
                 )
+            elif opts.get("in_panel"):
+                result = await self._run_in_panel(transport, index, label, opts)
             else:
                 result = await transport.execute(
                     command, self.on_stdout, self.on_stderr, **extra,
@@ -1759,6 +1765,26 @@ class AbstractExecutor(ABC):
                 return results, skipped
             self._sys(f"✗ '{label}' exited with status {status}{because}.")
         return results, []
+
+    async def _run_in_panel(self, transport, index, label, opts):
+        """Run step *index*, marked ``in_panel``, in the panel itself.
+
+        For an executor whose plan has such a step: it answers as
+        ``transport.execute`` would, and may park (``_park``) at its own
+        index when the attempt's budget is spent; the next attempt comes
+        back to it. None in the base.
+
+        :param transport: the job's open transport
+        :param int index: position of the step in the plan
+        :param str label: the step's label
+        :param dict opts: the step's options
+        :return: the step's ``CommandResult``
+        :raise NotImplementedError: always, here
+        """
+        raise NotImplementedError(
+            f"{type(self).__name__} has no step that runs in the panel"
+            f" ('{label}')"
+        )
 
     async def _failed_step_cause(self, transport, opts):
         """Return why the server's disk failed the step that just did, or ''.
