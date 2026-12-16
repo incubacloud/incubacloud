@@ -19,9 +19,13 @@
 #     client that sends its own copy has it DROPPED for colliding, not
 #     merged. An agent runs on a machine its owner has root on, so its
 #     claim about who it is can never be trusted.
-#   * on READ, the route forces ``extra_filters[]={ic_account="<user>"}``
-#     the same way, so a client cannot widen the result by sending its
-#     own filter.
+#   * on READ, the route forces the same ``extra_label``. VictoriaMetrics
+#     joins every ``extra_label`` with AND, so a filter the client adds
+#     only narrows the result. Not ``extra_filters[]``: VictoriaMetrics
+#     joined those with OR to the client's own (``extra_filters`` in the
+#     query string, either spelling in a POST body, which vmauth does
+#     not touch), and a reader could read another account's series
+#     (GHSA-4rq4-m962-f6vc, measured on v1.102.0, 16-dec-2026).
 #   * on LOGS, the account is the ``X-Scope-OrgID`` header, SET (not
 #     appended) from the authenticated user.
 #
