@@ -372,6 +372,9 @@ class TestParkAndResume(_ParkingCase):
         cls._boot_test_stop_reason = staticmethod(
             RebuildInstanceExecutor._boot_test_stop_reason,
         )
+        cls._copy_left_without_crons = staticmethod(
+            RebuildInstanceExecutor._copy_left_without_crons,
+        )
         cls._first_attempt_started_at = RebuildInstanceExecutor._first_attempt_started_at
         self.assertIsInstance(self._execute(cls), abstract_executor.JobParked)
         exc = self._execute(cls)

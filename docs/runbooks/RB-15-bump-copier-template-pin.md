@@ -14,7 +14,10 @@ currently `v10.0.8`). Pinning means upstream improvements arrive when
 > `--workers=3 --max-cron-threads=1` in `test.yaml`. If the candidate
 > tag changes either, update `ODOO_COMMAND_PROD` / `ODOO_COMMAND_TEST`
 > in `deploy_instance_executor.py` — otherwise staging silently keeps
-> the old worker settings.
+> the old worker settings. Staging's cron thread is the exception: it
+> goes in the Odoo conf (`_conf_content`), never on the command, so that
+> a neutralized copy's Odoo can run without scheduled actions while its
+> modules update.
 
 > **And the `db` service's `CONF_EXTRA`.** The override replaces the
 > template's whole `CONF_EXTRA` with the memory settings sized to the

@@ -132,10 +132,15 @@ HOST_PROXY_CONTAINER = "inverseproxy-proxy-1."
 #: put there has to be repeated here or it is silently lost. Verified
 #: against the pinned template (v9.6.1, and v10.0.8 on 20-oct-2026):
 #: ``prod.yaml`` sets none, so
-#: the image's CMD applies; ``test.yaml`` pins the two worker options
-#: below. Re-check both when bumping the template pin (RB-15).
+#: the image's CMD applies; ``test.yaml`` pins ``--workers=3
+#: --max-cron-threads=1``. The workers are repeated here; the cron thread
+#: is left to the configuration, which says 1 outside production
+#: (``_conf_content``, 16-dec-2026): on the command it would win over the
+#: file that keeps a neutralized copy's Odoo without scheduled actions
+#: while its modules update (``cron_guard.sh update-copy``). Re-check both
+#: when bumping the template pin (RB-15).
 ODOO_COMMAND_PROD = ("/usr/local/bin/odoo",)
-ODOO_COMMAND_TEST = ("odoo", "--workers=3", "--max-cron-threads=1")
+ODOO_COMMAND_TEST = ("odoo", "--workers=3")
 #: The staging egress gatekeeper of doodba template v10, by digest: the
 #: image publishes ``latest`` and pull-request tags, no versions, and a
 #: tag that moves would change every staging's egress at its next start.
@@ -2478,6 +2483,13 @@ class DeployInstanceExecutor(
         if not cp.has_section("options"):
             cp.add_section("options")
         cp.set("options", "proxy_mode", "True")
+        # Outside production one cron thread, whatever ``odoo_conf`` says,
+        # as the command's ``--max-cron-threads=1`` imposed it until
+        # 16-dec-2026: in the configuration, a file in the container's
+        # ``conf.d`` can set it to 0 while the modules of a neutralized
+        # copy update (``ODOO_COMMAND_TEST``).
+        if self._inst().environment != "production":
+            cp.set("options", "max_cron_threads", "1")
         # Both or neither: a hard limit of ours under a soft one of the
         # user's would fail allocations before any worker recycled. And
         # only with workers: in threaded mode the soft limit is checked

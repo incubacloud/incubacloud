@@ -859,6 +859,136 @@ class TestRebuildStopsANeutralizedCopyForItsUpdate(BaseCase):
             })
 
 
+class TestRebuildKeepsANeutralizedCopyAnswering(BaseCase):
+    """A staging or a preview keeps answering while its modules update.
+
+    ``cron_guard.sh update-copy`` restarts the Odoo of a neutralized copy
+    without scheduled actions when its command leaves them to its
+    configuration, and stops it otherwise (16-dec-2026). The step
+    «Scheduled actions back» gives them back once the rebuild restarted
+    the instance; a rebuild that ends before says so.
+    """
+
+    LABEL = "Update changed modules"
+    BACK = "Scheduled actions back"
+    WITHOUT = (
+        "Odoo was restarted without scheduled actions to update this"
+        " neutralized copy and the rebuild ended before giving them back:"
+        " the instance answers, but runs no scheduled action until it is"
+        " rebuilt."
+    )
+    STOPPED = TestRebuildStopsANeutralizedCopyForItsUpdate.STOPPED
+    FAST_LINE = (
+        "[incubacloud] neutralized copy: odoo answers without scheduled"
+        " actions during the update\n"
+    )
+
+    def test_a_staging_gives_them_back_after_its_restart(self):
+        for auto_update in (True, False):
+            with self.subTest(auto_update=auto_update):
+                cmds = _make_rebuild_executor(
+                    environment="staging", auto_update=auto_update,
+                ).get_commands()
+                labels = [c[0] for c in cmds]
+                self.assertLess(
+                    labels.index("Restart instance"), labels.index(self.BACK),
+                )
+                step = _find_cmd(cmds, self.BACK)
+                self.assertEqual(len(step), 2, "never stops the run")
+                argv = shlex.split(step[1])
+                self.assertTrue(argv[1].endswith("/cron_guard.sh"))
+                self.assertEqual(argv[2:], ["threads-back", "~/projects/test-inst"])
+
+    def test_a_production_has_no_such_step(self):
+        labels = [c[0] for c in _make_rebuild_executor().get_commands()]
+        self.assertNotIn(self.BACK, labels)
+
+    def test_a_rebuild_ended_before_giving_them_back_says_so(self):
+        fast = {"exit_status": 0, "stdout": self.FAST_LINE}
+        for failed in (
+            {self.LABEL: {"exit_status": 1, "stdout": self.FAST_LINE}},
+            {
+                self.LABEL: fast,
+                "Neutralize again after the update": {
+                    "exit_status": 1, "stdout": "",
+                },
+            },
+            {
+                self.LABEL: fast,
+                "Ensure incubacloud_connect": {"exit_status": 77, "stdout": ""},
+            },
+            {
+                self.LABEL: fast,
+                "Restart instance": {"exit_status": 1, "stdout": ""},
+                self.BACK: {"exit_status": 1, "stdout": ""},
+            },
+        ):
+            with self.subTest(failed=list(failed)):
+                errors = _make_rebuild_executor(
+                    environment="staging",
+                ).parse_results(failed)
+                self.assertEqual(errors[-1], self.WITHOUT)
+                self.assertGreater(len(errors), 1)
+                self.assertNotIn(self.STOPPED, errors)
+
+    def test_no_word_of_it_once_they_are_back_or_were_never_taken(self):
+        for results in (
+            {
+                self.LABEL: {"exit_status": 0, "stdout": self.FAST_LINE},
+                "Restart instance": {"exit_status": 0, "stdout": ""},
+                self.BACK: {"exit_status": 0, "stdout": ""},
+            },
+            {
+                self.LABEL: {"exit_status": 1, "stdout": "update ran\n"},
+                self.BACK: {"exit_status": 0, "stdout": ""},
+            },
+        ):
+            with self.subTest(results=list(results)):
+                said = []
+                ex = _make_rebuild_executor(environment="staging")
+                ex._sys = said.append
+                errors = ex.parse_results(results)
+                self.assertNotIn(self.WITHOUT, errors)
+                self.assertEqual(said, [])
+
+    def test_a_failed_give_back_does_not_fail_a_rebuild_that_worked(self):
+        said = []
+        ex = _make_rebuild_executor(environment="staging")
+        ex._sys = said.append
+        errors = ex.parse_results({
+            self.LABEL: {"exit_status": 0, "stdout": self.FAST_LINE},
+            "Restart instance": {"exit_status": 0, "stdout": ""},
+            self.BACK: {"exit_status": 1, "stdout": ""},
+        })
+        self.assertEqual(errors, [])
+        self.assertEqual(len(said), 1)
+        self.assertIn("runs no scheduled action until it is rebuilt", said[0])
+        self.assertIn(f"'{self.BACK}' exited with status 1", said[0])
+
+    def test_a_copy_stopped_instead_says_it_is_stopped(self):
+        errors = _make_rebuild_executor(environment="staging").parse_results({
+            self.LABEL: {
+                "exit_status": 1,
+                "stdout": TestRebuildStopsANeutralizedCopyForItsUpdate.STOP_LINE,
+            },
+        })
+        self.assertEqual(errors[-1], self.STOPPED)
+        self.assertNotIn(self.WITHOUT, errors)
+
+    def test_the_executor_reads_the_lines_the_script_writes(self):
+        from odoo.addons.incubacloud.models import rebuild_instance_executor
+
+        script = (
+            Path(__file__).resolve().parent.parent / "scripts" / "cron_guard.sh"
+        ).read_text()
+        for line in (
+            rebuild_instance_executor._COPY_STOPPED_LINE,
+            rebuild_instance_executor._COPY_NO_CRONS_LINE,
+        ):
+            with self.subTest(line=line):
+                self.assertIn(f'"{line}"', script)
+
+
 class TestRebuildStopsOnAnEmptyDatabase(BaseCase):
     """A rebuild stops at an empty database instead of starting Odoo on it.
 
