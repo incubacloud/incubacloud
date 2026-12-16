@@ -926,17 +926,16 @@ class CloudAlert(models.Model):
             email = user.partner_id.email
             if not email:
                 continue
-            level_label = self.level.capitalize()
+            # The frame of the mail is in the recipient's language; the
+            # message is the one the alert was written with.
+            alert = self._for_recipient(user)
             # Every panel of a fleet mails the same operator mailbox,
             # so the subject says which one is talking.
-            panel = self._panel_host()
+            panel = alert._panel_host()
             tag = f"[IncubaCloud] {panel} ·" if panel else "[IncubaCloud]"
-            subject = (
-                f"{tag} Resolved: {self.message}" if resolved
-                else f"{tag} {level_label} alert: {self.message}"
-            )
+            subject = f"{tag} {alert._alert_label(resolved)}: {alert.message}"
             body = wrap_in_mail_layout(
-                self.env, self._build_alert_email_body(resolved=resolved),
+                alert.env, alert._build_alert_email_body(resolved=resolved),
             )
             self.env["mail.mail"].sudo().create(
                 {
@@ -1023,24 +1022,32 @@ class CloudAlert(models.Model):
 
         What is interpolated is text, never Markdown
         (``telegram_markdown``): an alert's message quotes what came
-        from outside, and whoever may write a job writes its name.
+        from outside, and whoever may write a job writes its name. The
+        labels are in *user*'s language.
         """
+        self = self._for_recipient(user)
+        env = self.env
         if resolved:
-            emoji, label = "✅", "Resolved"
+            emoji, label = "✅", env._("Resolved")
         else:
             emoji = "\U0001f534" if self.level == "critical" else "\U0001f7e1"
-            label = "Alert"
+            label = env._("Alert")
         lines = [
             f"{emoji} *{label}:* {telegram_markdown(self.message)}",
         ]
         if resolved and self.resolved_by_job_id:
-            lines.append(
-                f"Resolved by: {telegram_markdown(self.resolved_by_job_id.name)}"
-            )
+            lines.append(env._(
+                "Resolved by: %s",
+                telegram_markdown(self.resolved_by_job_id.name),
+            ))
         if self.instance_id:
-            lines.append(f"Instance: {telegram_markdown(self.instance_id.name)}")
+            lines.append(env._(
+                "Instance: %s", telegram_markdown(self.instance_id.name),
+            ))
         if self.host_id:
-            lines.append(f"Host: {telegram_markdown(self.host_id.name)}")
+            lines.append(env._(
+                "Host: %s", telegram_markdown(self.host_id.name),
+            ))
         # Read for either link: an alert whose failed job was purged still
         # names the run that resolved it.
         base_url = (
@@ -1052,14 +1059,16 @@ class CloudAlert(models.Model):
             )
         )
         if self.job_id:
-            lines.append(
-                f"Logs: {telegram_markdown(base_url)}/cloud/log/{self.job_id.id}"
-            )
+            lines.append(env._(
+                "Logs: %s",
+                f"{telegram_markdown(base_url)}/cloud/log/{self.job_id.id}",
+            ))
         if resolved and self.resolved_by_job_id:
-            lines.append(
-                f"Resolving run: {telegram_markdown(base_url)}"
-                f"/cloud/log/{self.resolved_by_job_id.id}"
-            )
+            lines.append(env._(
+                "Resolving run: %s",
+                f"{telegram_markdown(base_url)}"
+                f"/cloud/log/{self.resolved_by_job_id.id}",
+            ))
         text = "\n".join(lines)
         token = user._get_cloud_telegram_bot_token()
         url = f"https://api.telegram.org/bot{token}/sendMessage"
@@ -1139,40 +1148,45 @@ class CloudAlert(models.Model):
         # provider relay, from a customer's panel — and a link forged
         # into an instance name must not be live in an operator's mail.
         message = escape(self.message)
+        # The labels are in the language of this recordset's environment,
+        # the recipient's (``_for_recipient``).
+        env = self.env
         instance_line = (
-            f"<tr><td><b>Instance</b></td><td>{escape(self.instance_id.name)}</td></tr>"
+            f"<tr><td><b>{escape(env._('Instance'))}</b></td>"
+            f"<td>{escape(self.instance_id.name)}</td></tr>"
             if self.instance_id
             else ""
         )
         host_line = (
-            f"<tr><td><b>Host</b></td><td>{escape(self.host_id.name)}</td></tr>"
+            f"<tr><td><b>{escape(env._('Host'))}</b></td>"
+            f"<td>{escape(self.host_id.name)}</td></tr>"
             if self.host_id
             else ""
         )
         job_line = (
-            f"<tr><td><b>Job</b></td><td>{escape(self.job_id.name)}</td></tr>"
+            f"<tr><td><b>{escape(env._('Job'))}</b></td>"
+            f"<td>{escape(self.job_id.name)}</td></tr>"
             if self.job_id
             else ""
         )
         panel = escape(self._panel_host())
         panel_line = (
-            f"<tr><td><b>Panel</b></td><td>{panel}</td></tr>" if panel else ""
+            f"<tr><td><b>{escape(env._('Panel'))}</b></td><td>{panel}</td></tr>"
+            if panel else ""
         )
         # Absolute, like the Telegram and webhook links: a relative
         # path opens nothing from a mail client.
         base_url = self._base_url()
         log_url = f"{base_url}/cloud/log/{self.job_id.id}" if self.job_id else ""
-        level_label = self.level.capitalize()
         resolving = self.resolved_by_job_id if resolved else self.resolved_by_job_id.browse()
         resolving_line = (
-            f"<tr><td><b>Resolved by</b></td><td>"
+            f"<tr><td><b>{escape(env._('Resolved by'))}</b></td><td>"
             f"<a href='{base_url}/cloud/log/{resolving.id}'>{escape(resolving.name)}</a></td></tr>"
             if resolving
             else ""
         )
         headline = (
-            f"<p><b>Resolved:</b> {message}</p>" if resolved
-            else f"<p><b>{level_label} alert:</b> {message}</p>"
+            f"<p><b>{escape(self._alert_label(resolved))}:</b> {message}</p>"
         )
         return (
             headline
@@ -1183,8 +1197,45 @@ class CloudAlert(models.Model):
             f"{job_line}"
             f"{resolving_line}"
             f"</table>"
-            + (f"<p><a href='{log_url}'>View logs</a></p>" if log_url else "")
+            + (
+                f"<p><a href='{log_url}'>{escape(env._('View logs'))}</a></p>"
+                if log_url else ""
+            )
         )
+
+    def _alert_label(self, resolved=False):
+        """Return what a notification of this alert calls it.
+
+        ``Resolved``, ``Critical alert`` or ``Warning alert``, in the
+        language of this recordset's environment: the subject and the
+        headline of the mail put it before the message.
+
+        :param bool resolved: label the alert's resolution instead
+        :rtype: str
+        """
+        self.ensure_one()
+        if resolved:
+            return self.env._("Resolved")
+        if self.level == "critical":
+            return self.env._("Critical alert")
+        return self.env._("Warning alert")
+
+    def _for_recipient(self, user):
+        """Return this alert in *user*'s language, for a notification.
+
+        The frame of a mail or a Telegram message (its labels, its
+        subject) is written for the person who receives it; the alert's
+        own message stays as it was written. A language that is no
+        longer active leaves the environment's own, as a job does
+        (``cloud.job``): reading it would fail the whole notification.
+
+        :param user: the ``res.users`` the notification goes to
+        :return: this recordset, bound to the recipient's language
+        """
+        lang = user.lang
+        if lang and self.env["res.lang"]._get_data(code=lang).id:
+            return self.with_context(lang=lang)
+        return self
 
     @api.model
     def _base_url(self):

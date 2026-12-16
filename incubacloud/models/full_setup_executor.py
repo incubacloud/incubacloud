@@ -875,16 +875,18 @@ class FullSetupExecutor(
             )
             return
         if state == "FAILED":
-            message = (
-                f"The guard on the proxy network did not finish ({reason}): "
+            message = self.env._(
+                "The guard on the proxy network did not finish (%(reason)s): "
                 "whether the instances on this host reach each other is not "
-                "known. The step's log says why; see RB-39."
+                "known. The step's log says why; see RB-39.",
+                reason=reason,
             )
         else:
-            message = (
-                f"The guard on the proxy network was left open ({reason}): "
+            message = self.env._(
+                "The guard on the proxy network was left open (%(reason)s): "
                 "the instances on this host can reach each other directly. "
-                "Full Setup applies it again; RB-39 says what to check."
+                "Full Setup applies it again; RB-39 says what to check.",
+                reason=reason,
             )
         self._sys(f"⚠ {message}")
         self._alert(SHARED_GUARD_ALERT, message, level="warning")
@@ -988,8 +990,10 @@ class FullSetupExecutor(
             self._sys(f"  ✗ {err}")
         self._alert(
             'setup_failed',
-            "Host setup failed. Check the job log for details."
-            " Re-run Setup to retry.",
+            self.env._(
+                "Host setup failed. Check the job log for details."
+                " Re-run Setup to retry."
+            ),
             level='critical',
         )
         if self._low_disk_gb is not None:

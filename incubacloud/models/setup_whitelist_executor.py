@@ -154,6 +154,6 @@ class SetupWhitelistExecutor(AnsibleExecutor):
             self._sys(f"✗ {err}")
         self._alert(
             "whitelist_setup_failed",
-            "Whitelist setup failed. Check the job log for details.",
+            self.env._("Whitelist setup failed. Check the job log for details."),
             level="critical",
         )

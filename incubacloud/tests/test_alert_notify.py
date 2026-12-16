@@ -136,6 +136,33 @@ class TestAlertNotifyEmail(TransactionCase):
         self.assertEqual(len(mails), 1)
         self.assertIn("[IncubaCloud] arn-corp.example.com ·", mails.subject)
 
+    def test_each_recipient_reads_the_mail_in_their_language(self):
+        """The subject and the labels are the recipient's; the message is the alert's."""
+        self.env["res.lang"]._activate_lang("es_ES")
+        english = self._user("lang-en-user")
+        spanish = self._user("lang-es-user", lang="es_ES")
+        job_type = self.env["cloud.job.type"].search(
+            [("code", "=", "host_metrics")], limit=1,
+        )
+        job = self.env["cloud.job"].sudo().create({
+            "name": "Probe", "host_id": self.host.id,
+            "job_type_id": job_type.id,
+        })
+        self._alert(level="critical", job_id=job.id)
+        mails = self.env["mail.mail"].sudo().search([
+            ("email_to", "in", [english.email, spanish.email]),
+        ])
+        by_user = {mail.email_to: mail for mail in mails}
+        self.assertIn(
+            "Critical alert: Test alert job_failed",
+            by_user[english.email].subject,
+        )
+        self.assertIn("View logs", by_user[english.email].body_html)
+        es = by_user[spanish.email]
+        self.assertIn("Alerta crítica: Test alert job_failed", es.subject)
+        self.assertIn("<b>Tarea</b>", es.body_html)
+        self.assertIn("Ver los registros", es.body_html)
+
     def test_the_body_escapes_what_the_message_carries(self):
         """Messages now cross from a customer's panel to the master and
         carry names the customer chose: markup in them is text, never

@@ -19,6 +19,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **An alert's mail and Telegram message are in the recipient's
+  language.** Their subject and labels (`Critical alert`, `Resolved`,
+  `Instance`, `View logs`...) were English literals for every user; the
+  alert's own message is still the one it was written with. The alerts
+  of a failed host setup, whitelist setup or hardening, of the proxy
+  network's guard, of an addon conflict and of a rebuild without its
+  boot test are written in the language of the person whose job raised
+  them, as the Check's already were.
 - **A move's cutover checks the certificates of the destination.** The
   destination orders the instance's certificates anew, and nothing
   looked at them: a first order that failed there went unsaid, with the
