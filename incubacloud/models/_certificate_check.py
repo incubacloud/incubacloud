@@ -63,9 +63,12 @@ Probe = namedtuple("Probe", "state detail")
 #: Said by Let's Encrypt when a limit refuses the order, not the
 #: validation (``urn:ietf:params:acme:error:rateLimited``, HTTP 429).
 _RATE_LIMITED_RE = re.compile(
-    r"rateLimited|too many (?:certificates|new orders|failed)|\b429\b",
+    r"rateLimited|too many (?:certificates|new orders)|\b429\b",
     re.IGNORECASE,
 )
+#: Its limit on failed validations comes the same way, but what failed is
+#: the validation (DNS, a firewall): not told as a rate limit.
+_FAILED_VALIDATIONS_RE = re.compile(r"failed authorizations", re.IGNORECASE)
 #: The moment Let's Encrypt says to come back, in the text of a refusal:
 #: «retry after 2026-12-16 10:23:45 UTC».
 _RETRY_AFTER_RE = re.compile(
@@ -192,7 +195,9 @@ def read_answer(lines):
     if not lines:
         return False, None, ""
     last = lines[-1]
-    rate_limited = bool(_RATE_LIMITED_RE.search(last))
+    rate_limited = bool(
+        _RATE_LIMITED_RE.search(last) and not _FAILED_VALIDATIONS_RE.search(last)
+    )
     retry_after = None
     match = _RETRY_AFTER_RE.search(last)
     if match:

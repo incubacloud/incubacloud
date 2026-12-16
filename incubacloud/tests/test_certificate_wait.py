@@ -13,7 +13,10 @@ Odoo every browser refused, with nobody told. The rules held here:
   with growing pauses per server (ten minutes, a hundred, then a day,
   as Let's Encrypt's integration guide asks) and never before the
   authority's «retry after»;
-* a refusal by rate limit is kept apart from a failed validation;
+* a refusal by rate limit is kept apart from a failed validation, and
+  the limit on failed validations is a failed validation;
+* the tenant's alert does not quote the authority on a rate limit: the
+  platform's does;
 * a check that cannot run leaves the instance pending, with an alert;
 * names a CDN answers for, the host's own certificate and no TLS are not
   waited for.
@@ -34,6 +37,9 @@ from odoo.addons.incubacloud.models import cloud_instance_certificate as certifi
 from odoo.addons.incubacloud.models.cloud_instance_certificate import (
     ALERT_PENDING,
     ALERT_PENDING_PROVIDER,
+)
+from odoo.addons.incubacloud.models.deploy_instance_executor import (
+    DeployInstanceExecutor,
 )
 from odoo.addons.incubacloud.models.transport import CommandResult, SSHTransport
 
@@ -61,6 +67,13 @@ _FAILED_LINE = (
     'urn:ietf:params:acme:error:connection :: Timeout during connect" '
     "providerName=letsencrypt.acme"
 )
+_FAILED_AUTHORIZATIONS_LINE = (
+    'time="2026-12-16T05:00:00Z" level=error msg="Unable to obtain ACME '
+    'certificate for domains \\"{name}\\": acme: error: 429 :: POST :: '
+    "urn:ietf:params:acme:error:rateLimited :: too many failed "
+    "authorizations (5) for \\\"{name}\\\" in the last 1h0m0s, retry "
+    'after 2026-12-16 05:12:00 UTC" providerName=letsencrypt.acme'
+)
 
 
 class TestWhatTheAuthorityAnswered(BaseCase):
@@ -82,6 +95,20 @@ class TestWhatTheAuthorityAnswered(BaseCase):
 
     def test_no_line(self):
         self.assertEqual(check.read_answer(["", "  "]), (False, None, ""))
+
+    def test_the_limit_on_failed_validations_is_a_failed_validation(self):
+        """Its line says rateLimited, but what failed is the validation.
+
+        Read as a rate limit, the operator would look for the quota where
+        the DNS or a firewall is at fault; its «retry after» still counts.
+        """
+        limited, after, line = check.read_answer(
+            [_FAILED_AUTHORIZATIONS_LINE.format(name="a")],
+        )
+        self.assertFalse(limited)
+        self.assertEqual(after, datetime(2026, 12, 16, 5, 12))
+        self.assertIn("failed authorizations", line)
+
 
 class TestWhoseStagingCertificatesCount(BaseCase):
     """The staging roots, for a server that asks staging only."""
@@ -219,6 +246,18 @@ class TestTheDeployQueuesTheCheckApart(_CertCase):
             self.inst._certificate_watch()
         self.assertFalse(enqueue.call_args.kwargs["payload"]["retry"])
         self.assertEqual(self.inst.certificate_state, "checking")
+
+    def test_a_check_that_cannot_be_queued_does_not_fail_the_deploy(self):
+        """The deploy ends done, says it in its log, and nothing half-written stays."""
+        executor = object.__new__(DeployInstanceExecutor)
+        executor.env = self.env
+        with patch.object(
+            type(self.env["cloud.job"]), "enqueue", side_effect=RuntimeError("queue refused"),
+        ), patch.object(DeployInstanceExecutor, "_sys") as said:
+            executor._watch_certificate(self.inst)
+        self.inst.invalidate_recordset()
+        self.assertFalse(self.inst.certificate_state)
+        self.assertIn("queue refused", said.call_args.args[0])
 
     def test_nothing_to_wait_for_closes_what_was_pending(self):
         self.inst._certificate_record({"state": "pending", "problem": "invalid"})
@@ -373,6 +412,33 @@ class TestTheWaitOfADeploy(_CheckCase):
         ):
             self.assertFalse(self.host._certificate_retry_allowed(deploy=True))
 
+    def test_the_tenant_is_not_quoted_the_authority_on_a_rate_limit(self):
+        """Where alerts are handed over, the platform's twin keeps the line."""
+        with patch.object(
+            type(self.env["cloud.alert"]), "_provider_alerts_routed", return_value=True,
+        ):
+            self._run(
+                self._executor(self.inst, wait=True),
+                lambda name, now: check.Probe("invalid", "self-signed certificate"),
+                _RATE_LIMITED_LINE.format(name="erp.cert.example.com"),
+            )
+        tenant = self._alerts(ALERT_PENDING).message
+        self.assertNotIn("rateLimited", tenant)
+        self.assertNotIn("168h", tenant)
+        self.assertIn("asked to wait", tenant)
+        self.assertIn("rateLimited", self._alerts(ALERT_PENDING_PROVIDER).message)
+
+    def test_the_limit_on_failed_validations_waits_without_a_rate_limit(self):
+        self._run(
+            self._executor(self.inst, wait=True),
+            lambda name, now: check.Probe("invalid", "self-signed certificate"),
+            _FAILED_AUTHORIZATIONS_LINE.format(name="erp.cert.example.com"),
+        )
+        self.assertEqual(self.inst.certificate_problem, "invalid")
+        self.assertEqual(
+            self.host.certificate_retry_after, datetime(2026, 12, 16, 5, 12),
+        )
+
     def test_a_first_wait_without_its_retry(self):
         """A rebuild of a pending instance waits, and does not ask again."""
         commands = self._run(
@@ -524,12 +590,24 @@ class TestTheCronsCheck(_CheckCase):
         stopped._certificate_record({"state": "pending", "problem": "invalid"})
         stopped.running = False
         Job = type(self.env["cloud.job"])
-        with patch.object(Job, "enqueue") as enqueue:
+        with patch.object(Job, "enqueue") as enqueue, patch.object(
+            type(self.host), "_ssh_ready_hosts", autospec=True, return_value=self.host,
+        ):
             self.env["cloud.instance"].cron_check_certificates()
         enqueue.assert_called_once()
         payload = enqueue.call_args.kwargs["payload"]
         self.assertEqual(sorted(payload["instance_ids"]), sorted((self.inst | other).ids))
         self.assertFalse(payload["wait"])
+
+    def test_a_server_the_panel_cannot_reach_is_left_out(self):
+        """As the restart check: no job that can only fail to connect."""
+        self.inst._certificate_record({"state": "pending", "problem": "invalid"})
+        with patch.object(type(self.env["cloud.job"]), "enqueue") as enqueue, patch.object(
+            type(self.host), "_ssh_ready_hosts", autospec=True,
+            return_value=self.env["cloud.host"],
+        ):
+            self.env["cloud.instance"].cron_check_certificates()
+        enqueue.assert_not_called()
 
     def test_a_deploys_check_left_unanswered_is_taken_over(self):
         self.inst.write({
@@ -541,3 +619,26 @@ class TestTheCronsCheck(_CheckCase):
         self.inst.certificate_since = fields.Datetime.now()
         self.assertFalse(self.env["cloud.instance"]._certificate_due())
 
+
+class TestWhatThePageSaysToDo(_CertCase):
+    """The tenant is sent to its DNS only when that can be the cause."""
+
+    def _pending(self, inst, problem):
+        inst._certificate_record({
+            "state": "pending", "problem": problem,
+            "names": inst.domain_ids.mapped("hostname"),
+        })
+
+    def test_a_domain_of_the_tenants_that_could_not_be_checked(self):
+        own = self._instance("cert-own", ["erp.acme.example"])
+        self._pending(own, "unchecked")
+        self.assertTrue(own._certificate_check_dns())
+
+    def test_a_name_of_the_platform_is_the_panels_to_look_at(self):
+        self._pending(self.inst, "unchecked")
+        self.assertFalse(self.inst._certificate_check_dns())
+
+    def test_a_certificate_not_issued_yet_needs_nothing(self):
+        own = self._instance("cert-own", ["erp.acme.example"])
+        self._pending(own, "invalid")
+        self.assertFalse(own._certificate_check_dns())

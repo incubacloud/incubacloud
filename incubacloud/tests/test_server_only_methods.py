@@ -55,6 +55,7 @@ CRONS = {
         "cron_capture_secret_keys",
         "cron_measure_storage",
         "cron_recover_stuck_moves",
+        "cron_check_certificates",
     ),
 }
 

@@ -48,6 +48,10 @@ RETRY_BACKOFF_S = (0, 10 * 60, 100 * 60, 24 * 60 * 60)
 #: over by the cron (the job could not run, or its panel restarted).
 CHECKING_STALE_S = 10 * 60
 
+#: How the check's outcome quotes the authority's line for a name
+#: (``check_certificates_executor._judge``).
+AUTHORITY_LINE = "Certificate authority: "
+
 #: Durations of «deploy finished → certificate valid» past this are said
 #: in the log of the check: the order took longer than it does.
 SLOW_S = 60
@@ -230,24 +234,61 @@ class CloudInstance(models.Model):
         else:
             inst._certificate_raise_alerts()
 
-    def _certificate_message(self):
+    def _certificate_message(self, quote=True):
         """Return the alert's text for this pending instance.
 
+        :param bool quote: whether a refusal by rate limit is told with
+            the authority's own line. Not to a tenant: the limit is the
+            platform's account's, and its line names the platform's
+            domain and quota. The platform's alert and the check's log
+            keep it.
         :rtype: str
         """
         self.ensure_one()
-        why = {
-            "rate_limited": (
-                "the certificate authority's rate limit refused the order "
-                "(not a failed validation)"
-            ),
-            "unchecked": "the panel could not check the name",
-        }.get(self.certificate_problem, "the certificate authority has not issued it")
+        detail = self.certificate_detail or ""
+        if self.certificate_problem == "rate_limited" and not quote:
+            why = (
+                "the certificate authority asked to wait before it is "
+                "ordered again"
+            )
+            detail = "\n".join(
+                line for line in detail.splitlines()
+                if not line.startswith(AUTHORITY_LINE)
+            )
+        else:
+            why = {
+                "rate_limited": (
+                    "the certificate authority's rate limit refused the order "
+                    "(not a failed validation)"
+                ),
+                "unchecked": "the panel could not check the name",
+            }.get(self.certificate_problem, "the certificate authority has not issued it")
         return (
             f"The HTTPS certificate of '{self.name}' is pending: {why}. The "
             "panel checks it every 30 minutes and asks for it again with "
-            f"growing pauses, up to once a day. {self.certificate_detail or ''}"
+            f"growing pauses, up to once a day. {detail}"
         ).strip()[:1900]
+
+    def _certificate_check_dns(self):
+        """Whether the page sends the tenant to the DNS of a domain of theirs.
+
+        When the panel could not reach a name (``unchecked``) and one of
+        the names last judged is not under the server's wildcard domain:
+        a domain of the tenant's, which most often does not point straight
+        at the server. A name of the platform the panel cannot reach is
+        the panel's to look at, and the tenant has nothing to do.
+
+        :rtype: bool
+        """
+        self.ensure_one()
+        if self.certificate_state != "pending" or self.certificate_problem != "unchecked":
+            return False
+        wildcard = (self.sudo().host_id.wildcard_domain or "").strip(".").lower()
+        for name in filter(None, (self.certificate_names or "").split(",")):
+            name = name.lower()
+            if not wildcard or (name != wildcard and not name.endswith(f".{wildcard}")):
+                return True
+        return False
 
     def _certificate_raise_alerts(self):
         """Raise the pending alert, and its twin for the platform.
@@ -257,15 +298,16 @@ class CloudInstance(models.Model):
         """
         self.ensure_one()
         Alert = self.env["cloud.alert"].sudo()
-        message = self._certificate_message()
+        routed = Alert._provider_alerts_routed()
         Alert.raise_alert(
-            ALERT_PENDING, message, level="warning",
-            instance=self, host=self.host_id,
+            ALERT_PENDING, self._certificate_message(quote=not routed),
+            level="warning", instance=self, host=self.host_id,
         )
-        if Alert._provider_alerts_routed():
+        if routed:
             Alert.raise_alert(
-                ALERT_PENDING_PROVIDER, message, level="warning",
-                instance=self, host=self.host_id, audience="provider",
+                ALERT_PENDING_PROVIDER, self._certificate_message(),
+                level="warning", instance=self, host=self.host_id,
+                audience="provider",
             )
 
     def _certificate_close_alerts(self):
@@ -303,17 +345,25 @@ class CloudInstance(models.Model):
                 by_host[inst.host_id] |= inst
         return by_host
 
+    # Private: ``ir.cron`` runs it as the platform; nothing calls it
+    # through ``call_kw``.
+    @api.private
     @api.model
     def cron_check_certificates(self):
         """Queue one check per server with names still pending.
 
-        Every 30 minutes. A server with a check queued or running is left
-        for the next pass. The check asks again only after its server's
-        pause (``RETRY_BACKOFF_S``) and the authority's «retry after»;
-        otherwise it only looks.
+        Every 30 minutes, for the servers the panel can reach
+        (``cloud.host._ssh_ready_hosts``): one it cannot would only fail
+        to connect ten times and say so again. A server with a check
+        queued or running is left for the next pass. The check asks
+        again only after its server's pause (``RETRY_BACKOFF_S``) and the
+        authority's «retry after»; otherwise it only looks.
         """
         Job = self.env["cloud.job"].sudo()
+        reachable = set(self.env["cloud.host"]._ssh_ready_hosts().ids)
         for host, instances in self._certificate_due().items():
+            if host.id not in reachable:
+                continue
             if Job.search_count([
                 ("host_id", "=", host.id),
                 ("job_type_id.code", "=", "check_certificates"),

@@ -1656,6 +1656,14 @@ export class InstanceDetail extends JobsMixin(
    *
    * @returns {string} the pill text, empty when nothing is pending
    */
+  get expiryLabel() {
+    const days = this.state.inst?.autopurge_days_left;
+    if (days === false || days === undefined || days === null) return "";
+    if (days === 0) return _t("Expires today");
+    if (days === 1) return _t("Expires tomorrow");
+    return _t("Expires in %(days)s days", {days});
+  }
+
   /**
    * Whether the instance's certificate is being issued or pending: its
    * address is then shown, not offered as a link a browser would refuse.
@@ -1666,12 +1674,27 @@ export class InstanceDetail extends JobsMixin(
     return ["checking", "pending"].includes(this.state.inst?.certificate_state);
   }
 
-  get expiryLabel() {
-    const days = this.state.inst?.autopurge_days_left;
-    if (days === false || days === undefined || days === null) return "";
-    if (days === 0) return _t("Expires today");
-    if (days === 1) return _t("Expires tomorrow");
-    return _t("Expires in %(days)s days", {days});
+  /**
+   * What the page says of a pending certificate, or "" when none is.
+   *
+   * Nothing to do while the panel asks again by itself; a look at the
+   * DNS when the panel could not reach a domain of the tenant's
+   * (``certificate_check_dns``), which most often does not point
+   * straight at the host.
+   *
+   * @returns {string}
+   */
+  get certificateNote() {
+    const inst = this.state.inst;
+    if (inst?.certificate_state !== "pending") return "";
+    if (inst.certificate_check_dns) {
+      return _t(
+        "The HTTPS certificate of your Odoo has not been issued yet: the panel could not reach your domain. Check that its DNS points straight at the host."
+      );
+    }
+    return _t(
+      "The HTTPS certificate of your Odoo has not been issued yet. We retry automatically; you do not have to do anything."
+    );
   }
 
   /**

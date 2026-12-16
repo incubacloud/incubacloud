@@ -21,7 +21,7 @@ from odoo import fields
 
 from . import _certificate_check as check
 from .abstract_executor import AbstractSSHExecutor, _redact_tokens
-from .cloud_instance_certificate import RETRY_AT_S, SLOW_S, WAIT_S
+from .cloud_instance_certificate import AUTHORITY_LINE, RETRY_AT_S, SLOW_S, WAIT_S
 
 #: Seconds between two rounds of handshakes while the check waits.
 POLL_S = 10
@@ -225,17 +225,19 @@ class CheckCertificatesExecutor(AbstractSSHExecutor):
         for name in missing:
             probe = probes.get(name)
             rate_limited, retry_after, line = answers.get(name, (False, None, ""))
+            # Kept whatever refused: the limit on failed validations says
+            # when to come back too.
+            if retry_after and (
+                not self._retry_after or retry_after > self._retry_after
+            ):
+                self._retry_after = retry_after
             if rate_limited:
                 problem = "rate_limited"
-                if retry_after and (
-                    not self._retry_after or retry_after > self._retry_after
-                ):
-                    self._retry_after = retry_after
             elif probe and probe.state == "unreachable" and problem != "rate_limited":
                 problem = "unchecked"
             lines.append(f"{name}: {probe.detail if probe else 'not checked'}")
             if line:
-                lines.append(f"Certificate authority: {line}")
+                lines.append(f"{AUTHORITY_LINE}{line}")
         return {
             "state": "pending", "names": names, "problem": problem,
             "detail": "\n".join(lines),
