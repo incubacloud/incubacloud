@@ -45,6 +45,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   certificate, which a pending instance that was deleted or moved left
   high. A check that cannot be queued writes its traceback to the
   server's log, not only its message.
+- **The weekly cleanup of old backups no longer deletes an instance's
+  last backups.** With the backups stopped for longer than the retention
+  and the backup container still running, duplicity's
+  `remove-older-than` deleted the older chain and the signatures of the
+  last one on one Sunday, and the last chain itself on the next: the
+  instance was left with no backup. The cleanup (`JOB_800_WHAT`) now runs
+  only while the newest backup is younger than the retention, read from
+  the date in the names of the manifests in duplicity's cache, not from
+  their modification time, which a cache made again by a restore or a
+  listing sets to the day it was made, and in UTC, as the name writes
+  it, whatever the destination's time zone. With no backup that recent,
+  the job writes «prune skipped: no backup newer than the retention» and
+  ends well. A retention the panel refuses, left by an older version,
+  gets the same guarded cleanup with three months, the template's, instead
+  of the template's own unguarded one. An instance takes it with its next
+  rebuild.
 
 ### Changed
 
