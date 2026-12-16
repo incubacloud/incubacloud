@@ -837,7 +837,7 @@
                                     <PasswordInput
                                         id="'hd-traefik_panel_password'"
                                         value="state.form.traefik_panel_password"
-                                        autoGenerate="true"
+                                        emptyHint.translate="Leave blank to keep the dashboard off. With a password, the next Full Setup opens it at its own address, with its own certificate."
                                         hasValue="state.has_traefik_panel_password"
                                         onChange="(val) => this.onPasswordChange('traefik_panel_password', val)"/>
                                 </div>

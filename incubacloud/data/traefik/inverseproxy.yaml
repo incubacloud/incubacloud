@@ -50,12 +50,13 @@ services:
       - "traefik.enable=true"
       - "traefik.docker.network=shared"
       - "traefik.http.routers.api.rule=Host(`traefik.mycustomdomain.com`)"
-      # Deny-by-default placeholder. `full_setup_executor._build_inverseproxy`
-      # rewrites this line at provision time using bcrypt cost=12 against
-      # the host's `traefik_panel_password`. If the substitution is ever
-      # skipped (empty `panel_password`), this malformed bcrypt string
-      # matches no password → 401 guaranteed instead of leaving a
-      # crackable real hash committed in the repo.
+      # The dashboard's router and middleware: `full_setup_executor.
+      # _build_inverseproxy` leaves them out while the host has no
+      # `traefik_panel_password`, so the router asks no certificate, and
+      # otherwise rewrites this line using bcrypt cost=12 against it.
+      # Deny-by-default placeholder: if the file is ever shipped as it
+      # stands, this malformed bcrypt string matches no password → 401
+      # guaranteed instead of leaving a crackable real hash in the repo.
       - "traefik.http.middlewares.auth.basicauth.users=traefik-admin:$$2y$$12$$panel-disabled-set-traefik-panel-password-on-host"
       - "traefik.http.routers.api.tls.certResolver=letsencrypt"
       - "traefik.http.routers.api.entrypoints=https"

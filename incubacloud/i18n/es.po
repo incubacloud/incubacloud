@@ -11989,6 +11989,17 @@ msgid "Leave blank to auto-generate a strong password"
 msgstr "Deje en blanco para auto-generar una contraseña fuerte"
 
 #. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/host_detail/host_detail.xml:0
+msgid ""
+"Leave blank to keep the dashboard off. With a password, the next Full Setup "
+"opens it at its own address, with its own certificate."
+msgstr ""
+"Déjela en blanco para mantener apagado el panel de Traefik. Con una "
+"contraseña, la próxima configuración completa lo abre en su propia "
+"dirección, con su propio certificado."
+
+#. module: incubacloud
 #: model:ir.model.fields,help:incubacloud.field_cloud_backup_backend__s3_endpoint_url
 msgid "Leave empty for AWS S3. Set for MinIO, Wasabi, Backblaze, etc."
 msgstr ""
