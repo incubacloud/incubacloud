@@ -40,15 +40,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
-- **A tenant no longer reads the certificate authority's line on a rate
-  limit in the instance's answer.** `get_instance` (the instance's page
-  and the assistant's tool) gave `certificate_detail` as the check wrote
-  it, with the authority's own line, which names the platform's domain
-  and its weekly quota. On a panel that hands provider alerts over, a
-  refusal by rate limit now comes without it, with a line of ours that
-  says the authority asked to wait (`_certificate_detail_shown`), as the
-  tenant's alert already did; the platform's alert and the check's log
-  keep the authority's line, and so does the answer on any other panel.
+- **A managed panel's user no longer reads the certificate authority's
+  line on a rate limit in the instance's answer.** `get_instance` (the
+  instance's page and the assistant's tool) gave `certificate_detail` as
+  the check wrote it, with the authority's own line, which names the
+  provider's domain and its weekly quota. On a panel that hands provider
+  alerts over, a refusal by rate limit now comes without it, with a line
+  of ours that says the authority asked to wait
+  (`_certificate_detail_shown`), as the panel's own alert already did;
+  the provider's alert and the check's log keep the authority's line,
+  and so does the answer on any other panel.
+- **A pending certificate hides only the address that lacks it.** The
+  check keeps the names it found without a valid certificate
+  (`certificate_missing`), and `_certificate_ready(name)` answers for one
+  name: while the instance is pending, a name the check judged and did
+  not find missing is ready. The instance's page keeps its address as a
+  link when the name without a certificate is another one
+  (`certificate_domain_ready` in `get_instance`): a domain of the user's
+  own added before its DNS points at the server no longer hides the
+  address that works. While a certificate is being issued nothing
+  changes. `_certificate_own_domain(name)` says whether a name is a
+  domain of the user's own, as the DNS note of the page already judged
+  it.
 
 ## [1.0.253] — unreleased
 

@@ -238,6 +238,7 @@ class TestReadTools(PanelFixtureMixin, McpUsersMixin, McpHttpMixin, HttpCase):
         # What the panel shows of its certificate, the agent reads too.
         self.assertIn("certificate_state", one)
         self.assertIn("certificate_problem", one)
+        self.assertIn("certificate_domain_ready", one)
         both = self._call_tool(
             self.key,
             "list_instances",

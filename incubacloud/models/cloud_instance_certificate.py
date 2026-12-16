@@ -53,7 +53,8 @@ CHECKING_STALE_S = 10 * 60
 #: (``check_certificates_executor._judge``).
 AUTHORITY_LINE = "Certificate authority: "
 
-#: What a tenant reads in place of the authority's line on a rate limit
+#: What a managed panel's user reads in place of the authority's line on
+#: a rate limit
 #: (``cloud.instance._certificate_detail_shown``).
 RATE_LIMIT_UNQUOTED = (
     f"{AUTHORITY_LINE}asked to wait before the certificate is ordered again."
@@ -126,6 +127,14 @@ class CloudInstance(models.Model):
         help="The names the last check judged, comma-separated: a rebuild "
              "that brings no new one waits for nothing.",
     )
+    certificate_missing = fields.Char(
+        string="Names Without a Certificate",
+        readonly=True,
+        copy=False,
+        help="The names the last check found without a valid certificate, "
+             "comma-separated: while the instance is pending, the others "
+             "can still be opened.",
+    )
 
     def _certificate_names(self):
         """Return the names of this instance that ask the authority.
@@ -164,15 +173,26 @@ class CloudInstance(models.Model):
         seen = set(filter(None, (self.certificate_names or "").split(",")))
         return self.certificate_state != "valid" or not names <= seen
 
-    def _certificate_ready(self):
+    def _certificate_ready(self, name=None):
         """Whether the instance can be offered as reachable over HTTPS.
 
         For the screens that offer to open the Odoo: not while its
-        certificate is being issued or pending.
+        certificate is being issued or pending. Given the name a screen
+        opens, a pending instance is ready by that name when the last
+        check judged it and did not find it missing: the name without a
+        certificate is another one (a domain of the user's own whose DNS
+        does not point at the server yet). A check that judged no name,
+        or kept no missing one, readies none.
 
+        :param str name: the hostname the screen opens, or None for the
+            instance as a whole
         :rtype: bool
         """
         self.ensure_one()
+        if self.certificate_state == "pending" and name:
+            judged = set(filter(None, (self.certificate_names or "").split(",")))
+            missing = set(filter(None, (self.certificate_missing or "").split(",")))
+            return bool(missing) and name in judged and name not in missing
         return self.certificate_state not in ("checking", "pending")
 
     def _certificate_watch(self):
@@ -225,8 +245,10 @@ class CloudInstance(models.Model):
 
         :param dict outcome: ``state`` (``valid``, ``pending``, or False
             when no name asks the authority any more),
-            ``problem``, ``detail``, ``valid_at`` (naive UTC datetime
-            when the last name turned valid, or None)
+            ``problem``, ``detail``, ``names`` (those judged),
+            ``missing`` (those found without a valid certificate),
+            ``valid_at`` (naive UTC datetime when the last name turned
+            valid, or None)
         """
         self.ensure_one()
         inst = self.sudo()
@@ -237,6 +259,7 @@ class CloudInstance(models.Model):
             "certificate_detail": outcome.get("detail") or False,
             "certificate_checked_at": now,
             "certificate_names": ",".join(outcome.get("names") or ()) or False,
+            "certificate_missing": ",".join(outcome.get("missing") or ()) or False,
         }
         valid_at = outcome.get("valid_at")
         if outcome["state"] == "valid" and inst.certificate_since and valid_at:
@@ -297,11 +320,11 @@ class CloudInstance(models.Model):
 
         For the instance's answer (``get_instance``, the page and the
         assistant's tool). On a panel that hands provider alerts over (a
-        tenant's), a refusal by rate limit is not told with the
-        authority's own line, as the alert does not tell it
-        (``_certificate_message``): the limit is the platform's account's
-        and its line names the platform's domain and quota. A line of
-        our own says what it means; the platform's alert keeps the
+        managed panel), a refusal by rate limit is not told with the
+        authority's own line, as the panel's own alert does not tell it
+        (``_certificate_message``): the limit is the provider's account's
+        and its line names the provider's domain and quota. A line of
+        our own says what it means; the provider's alert keeps the
         authority's.
 
         :rtype: str
@@ -330,12 +353,27 @@ class CloudInstance(models.Model):
         self.ensure_one()
         if self.certificate_state != "pending" or self.certificate_problem != "unchecked":
             return False
+        return any(
+            self._certificate_own_domain(name)
+            for name in filter(None, (self.certificate_names or "").split(","))
+        )
+
+    def _certificate_own_domain(self, name):
+        """Whether *name* is a domain of the user's own.
+
+        One not under the server's wildcard domain: its DNS is the
+        user's to point at the server. Every name is, on a server
+        without a wildcard domain.
+
+        :param str name: a hostname
+        :rtype: bool
+        """
+        self.ensure_one()
+        name = (name or "").lower()
+        if not name:
+            return False
         wildcard = (self.sudo().host_id.wildcard_domain or "").strip(".").lower()
-        for name in filter(None, (self.certificate_names or "").split(",")):
-            name = name.lower()
-            if not wildcard or (name != wildcard and not name.endswith(f".{wildcard}")):
-                return True
-        return False
+        return not wildcard or (name != wildcard and not name.endswith(f".{wildcard}"))
 
     def _certificate_raise_alerts(self):
         """Raise the pending alert, and its twin for the provider.

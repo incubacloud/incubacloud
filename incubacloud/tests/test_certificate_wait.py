@@ -671,8 +671,8 @@ class TestWhatTheInstanceAnswers(_CertCase):
         ):
             return self.inst._certificate_detail_shown()
 
-    def test_a_tenant_is_not_quoted_the_authority(self):
-        """Where alerts are handed over, as the tenant's alert does."""
+    def test_a_managed_panels_user_is_not_quoted_the_authority(self):
+        """Where alerts are handed over, as the panel's own alert does."""
         detail = self._detail(routed=True)
         self.assertNotIn("168h", detail)
         self.assertNotIn("example.com\"", detail)
@@ -710,3 +710,81 @@ class TestWhatThePageSaysToDo(_CertCase):
         own = self._instance("cert-own", ["erp.acme.example"])
         self._pending(own, "invalid")
         self.assertFalse(own._certificate_check_dns())
+
+    def test_which_names_are_the_users_own(self):
+        """Not under the server's wildcard domain, nor the domain itself."""
+        self.assertTrue(self.inst._certificate_own_domain("erp.acme.example"))
+        self.assertFalse(self.inst._certificate_own_domain("erp.cert.example.com"))
+        self.assertFalse(self.inst._certificate_own_domain("ERP.Cert.Example.com"))
+        self.assertFalse(self.inst._certificate_own_domain("cert.example.com"))
+        self.assertFalse(self.inst._certificate_own_domain(""))
+
+
+class TestWhichNameCanBeOpened(_CheckCase):
+    """A pending instance is opened by a name that has its certificate.
+
+    The check keeps the names it found without one
+    (``certificate_missing``). The screens that offer to open the Odoo ask
+    for the name they open: while the instance is pending, only a name the
+    check judged and did not find missing is ready. A domain of the user's
+    own that does not point at the server yet no longer hides the address
+    of the platform that works.
+    """
+
+    PLATFORM = "erp.cert.example.com"
+    OWN = "erp.acme.example"
+
+    def setUp(self):
+        super().setUp()
+        self.inst.write({"domain_ids": [
+            (0, 0, {"hostname": self.OWN, "cert_resolver": "letsencrypt"}),
+        ]})
+
+    def _pending_on_own(self):
+        """Record a check that found only the user's own domain without one."""
+        self.inst._certificate_record({
+            "state": "pending", "problem": "invalid",
+            "names": [self.PLATFORM, self.OWN], "missing": [self.OWN],
+        })
+
+    def test_the_check_keeps_the_names_without_a_certificate(self):
+        self._run(
+            self._executor(self.inst, wait=False, retry=False),
+            lambda name, now: (
+                check.Probe("valid", "issued by Let's Encrypt")
+                if name == self.PLATFORM
+                else check.Probe("invalid", "self-signed certificate")
+            ),
+        )
+        self.assertEqual(self.inst.certificate_state, "pending")
+        self.assertEqual(self.inst.certificate_missing, self.OWN)
+        self.assertTrue(self.inst._certificate_ready(self.PLATFORM))
+        self.assertFalse(self.inst._certificate_ready(self.OWN))
+        self.assertFalse(self.inst._certificate_ready())
+
+    def test_a_valid_check_leaves_nothing_missing(self):
+        self._pending_on_own()
+        self._run(
+            self._executor(self.inst, wait=False),
+            lambda name, now: check.Probe("valid", "issued by Let's Encrypt"),
+        )
+        self.assertEqual(self.inst.certificate_state, "valid")
+        self.assertFalse(self.inst.certificate_missing)
+        self.assertTrue(self.inst._certificate_ready(self.OWN))
+
+    def test_nothing_is_ready_while_it_is_issued(self):
+        self._pending_on_own()
+        self.inst.certificate_state = "checking"
+        self.assertFalse(self.inst._certificate_ready(self.PLATFORM))
+
+    def test_a_name_the_check_did_not_judge_is_not_ready(self):
+        """A check that could not run, one from before, another name."""
+        self.inst._certificate_record({
+            "state": "pending", "problem": "unchecked",
+            "detail": "The check could not run: timeout",
+        })
+        self.assertFalse(self.inst._certificate_ready(self.PLATFORM))
+        self.inst.certificate_names = f"{self.PLATFORM},{self.OWN}"
+        self.assertFalse(self.inst._certificate_ready(self.PLATFORM))
+        self._pending_on_own()
+        self.assertFalse(self.inst._certificate_ready("shop.cert.example.com"))

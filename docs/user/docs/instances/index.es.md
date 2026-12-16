@@ -186,11 +186,12 @@ TLS for app.example.com: automatic → Let's Encrypt
     obtiene su certificado de Let's Encrypt. Mientras se emite, la instancia
     muestra **Emitiendo el certificado HTTPS**; suele tardar menos de un
     minuto. Si a los tres minutos no ha llegado, la instancia muestra
-    **Certificado HTTPS pendiente** y su dirección no se ofrece como enlace. El
-    panel lo comprueba cada 30 minutos y lo vuelve a pedir por su cuenta, con
-    pausas cada vez más largas, hasta una vez al día: no tiene que hacer nada.
-    Si el nombre es un dominio suyo y el panel no pudo llegar a él, compruebe
-    que su DNS apunta directamente al host.
+    **Certificado HTTPS pendiente** y, si su dirección es el nombre que no lo
+    tiene, la dirección no se ofrece como enlace. El panel lo comprueba cada 30
+    minutos y lo vuelve a pedir por su cuenta, con pausas cada vez más largas,
+    hasta una vez al día: no tiene que hacer nada. Si el nombre es un dominio
+    suyo y el panel no pudo llegar a él, compruebe que su DNS apunta
+    directamente al host.
 
 ## Refrescar desde producción { #refresh-from-production }
 

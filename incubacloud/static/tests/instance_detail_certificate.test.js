@@ -114,3 +114,24 @@ describe("Instance page: what a pending certificate asks of the user", () => {
         expect(showing({ certificate_state: "valid" }).certificateNote).toBe("");
     });
 });
+
+describe("Instance page: when its address is a link", () => {
+    /** A page showing *inst*, as the server sent it. */
+    function showing(inst) {
+        const ctx = Object.create(InstanceDetail.prototype);
+        ctx.state = { inst };
+        return ctx;
+    }
+
+    test("not while its certificate is being issued or pending", () => {
+        expect(showing({ certificate_state: "checking" }).certificatePending).toBe(true);
+        expect(showing({ certificate_state: "pending" }).certificatePending).toBe(true);
+        expect(showing({ certificate_state: "valid" }).certificatePending).toBe(false);
+        expect(showing({ certificate_state: "" }).certificatePending).toBe(false);
+    });
+
+    test("pending for another name, the address that has one is a link", () => {
+        const inst = { certificate_state: "pending", certificate_domain_ready: true };
+        expect(showing(inst).certificatePending).toBe(false);
+    });
+});
