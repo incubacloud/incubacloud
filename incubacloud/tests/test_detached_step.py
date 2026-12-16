@@ -186,6 +186,17 @@ class _Apart(AbstractExecutor):
         self.closed = ("failure", results)
 
 
+class _InPanel(_Apart):
+    """Runs the test's plan, its steps marked ``in_panel`` in the panel."""
+
+    ran = ()
+
+    async def _run_in_panel(self, transport, index, label, opts):
+        """Answer the step from the panel, recording it."""
+        self.ran = [*self.ran, (index, label, opts)]
+        return CommandResult(stdout="from the panel", exit_status=0)
+
+
 class TestStepsApart(TransactionCase):
     """A job of a host whose steps run on this machine."""
 
@@ -606,6 +617,38 @@ class TestStepsApart(TransactionCase):
         self.assertLess(log.index(failure[0]), len(log) - 6)
         self.assertNotIn("line-25", log)
 
+    def test_a_step_in_the_panel_runs_there_and_moves_the_checkpoint_on(self):
+        """``in_panel``: ``_run_in_panel`` answers it, its result is kept
+        and the checkpoint goes past it, as for any step."""
+        executor = _InPanel(self.job, self.host, sleep_interval=0.05)
+        executor.plan = (
+            ("In the panel", "", {"in_panel": True}),
+            ("Apart", "true", {"detached": True}),
+        )
+        transport = _local_transport()
+        results, skipped = self._steps(executor, transport)
+        self.assertEqual(skipped, [])
+        self.assertEqual(executor.ran, [(0, "In the panel", {"in_panel": True})])
+        self.assertEqual(
+            _answer(results["In the panel"]),
+            {"stdout": "from the panel", "exit_status": 0},
+        )
+        transport.execute.assert_not_called()
+        row = self._row()
+        self.assertEqual(row.next_index, 2)
+        self.assertEqual(
+            row._data()["plan"][0], ["In the panel", "", {"in_panel": True}],
+        )
+        self.assertEqual(
+            _answer(row._data()["results"]["In the panel"]),
+            {"stdout": "from the panel", "exit_status": 0},
+        )
+
+    def test_the_base_runs_no_step_in_the_panel(self):
+        """An executor without such a step of its own says so."""
+        executor = self._executor(("In the panel", "", {"in_panel": True}))
+        self._raised(NotImplementedError, self._steps, executor)
+
     def test_a_park_during_the_steps_leaves_the_kept_lines_in_its_checkpoint(self):
         """Past the cap, an attempt that parks during its steps keeps the
         lines it held back in the checkpoint, their tokens out; whoever
@@ -738,6 +781,27 @@ class TestAPlanWithoutStepsApart(BaseCase):
             "deploy_instance_executor", "full_setup_executor",
             "rebuild_instance_executor", "restore_instance_executor",
         ])
+
+    def test_only_the_reviewed_executors_run_a_step_in_the_panel(self):
+        """A step the panel runs itself (``in_panel``) is marked one by one
+        too: the relay of the restore between two servers (16-dec-2026),
+        which parks on its own (``_run_in_panel``)."""
+        marked = re.compile(r"""["']in_panel["']\s*:""")
+        core = "odoo.addons.incubacloud."
+        modules = {
+            next(
+                (inspect.getmodule(base) for base in cls.__mro__
+                 if base.__module__.startswith(core) and vars(base).get("_job_type")),
+                None,
+            )
+            for cls in executor_registry.all().values()
+        }
+        found = sorted(
+            module.__name__.rsplit(".", 1)[-1]
+            for module in modules - {None}
+            if marked.search(inspect.getsource(module))
+        )
+        self.assertEqual(found, ["restore_instance_executor"])
 
     def test_every_class_adds_what_it_carries(self):
         """A mixin's ``_carried`` adds to its bases' instead of hiding them."""

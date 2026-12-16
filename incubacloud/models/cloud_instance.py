@@ -4165,8 +4165,8 @@ class CloudInstance(models.Model):
 
         # Hosts are per step: production and staging may live on
         # different machines. On another one the restore relays the
-        # archive from production's host through the panel's memory
-        # (``_relay_from_host``).
+        # archive from production's host through the panel's memory, as
+        # the first step of its plan (``_relay_step``).
         job_ids = self.env["cloud.job"].enqueue_chain(
             [
                 {

@@ -5,11 +5,10 @@ import posixpath
 import re
 import shlex
 import tempfile
+import time
 from contextlib import aclosing, suppress
 from pathlib import Path
 from urllib.parse import urlsplit
-
-import asyncssh
 
 from ..net.outbound import OutboundError
 from ..net.restore_source import (
@@ -43,7 +42,6 @@ from .abstract_executor import (
     handoff_dir,
     handoff_sweep,
     is_connection_cut,
-    is_transient_connection_error,
     same_chain,
     sql_escape_literal,
 )
@@ -52,7 +50,7 @@ from .move_steps_executor import parse_fingerprint
 from .password_utils import merge_secret_key_lines
 from ._admin_password import LABEL_ADMIN_PASSWORD, AdminPasswordMixin
 from .secret_key_escrow import SecretKeyEscrowMixin
-from .transport import RELAY_CHUNK
+from .transport import RELAY_CHUNK, CommandResult
 
 _logger = logging.getLogger(__name__)
 
@@ -150,11 +148,67 @@ RELAY_RESUMES = 2
 #: within milliseconds).
 RELAY_RESUME_WAIT_S = 5
 
-#: How long the job's own connection to its server has to run ``true``
-#: before a resume of the relay, in seconds (9-dec-2026). That connection
-#: checks and renames what arrives: lost, the restore fails there, before
-#: the archive is sent again for nothing.
-RELAY_PROBE_S = 10
+#: The step that checks the archive on this host before anything is done
+#: with it: between two servers, what arrived first (``_arrived_check``).
+_LABEL_VERIFY_FILE = "Verify backup file"
+
+#: The first step of a restore that brings its archive from another
+#: server: the relay, which the panel runs itself (``in_panel``,
+#: ``_relay_step``) and which parks like any step (16-dec-2026). Read by
+#: the breakdown of a move's cut (``move_cutover_executor``).
+LABEL_RELAY = "Bring the backup from the other server"
+
+#: Bytes in a MiB, for the relay's measure line.
+_MIB = 1024 * 1024
+
+#: The exit of «Verify backup file» when what arrived from another server
+#: is not, in size or SHA-256, what was read there (16-dec-2026). Free
+#: among ``restore.sh``'s (76, 77) and ``detached_step.sh``'s (73 to 79).
+#: Only a difference found says it: a ``stat`` or a ``sha256sum`` that
+#: could not read the file exits 1.
+_EXIT_RELAYED_DIFFERS = 72
+
+
+def _relay_gave_up(name):
+    """Return why a relay from *name* failed: its cuts used up the resumes.
+
+    :param str name: the server the archive is relayed from
+    :rtype: str
+    """
+    return (
+        f"The transfer from {name} was cut {RELAY_RESUMES + 1} times: not"
+        f" restored. The backup stays on {name}; run the restore again."
+    )
+
+
+def _arrived_check(part, archive, size, digest, said):
+    """Return the shell that checks what a relay brought, then puts it in place.
+
+    Run ahead of ``restore.sh verify-file`` in «Verify backup file», apart
+    on the server like it, not in the panel's request (16-dec-2026): the
+    ``sha256sum`` of a large archive took that request's time. Its size
+    and SHA-256 must be those read on the source's server before it was
+    sent; only then is it renamed to *archive*, and *said* printed. A
+    difference exits ``_EXIT_RELAYED_DIFFERS``; a file that could not be
+    read, or renamed, exits 1. A failure leaves the part where it is, for
+    the job's directory to take with it.
+
+    :param str part: where the relay wrote it
+    :param str archive: where the restore reads it
+    :param int size: its size on the source's server, in bytes
+    :param str digest: its SHA-256 there, 64 hexadecimal digits
+    :param str said: the line printed once it is in place
+    :rtype: str
+    """
+    quoted_part, quoted_archive = shlex.quote(part), shlex.quote(archive)
+    return (
+        f"s=$(stat -c %s -- {quoted_part})"
+        f" && d=$(sha256sum -- {quoted_part}) || exit 1"
+        f'; [ "$s" = {int(size)} ] && [ "${{d%% *}}" = {shlex.quote(digest)} ]'
+        f" || exit {_EXIT_RELAYED_DIFFERS}"
+        f"; mv -f -- {quoted_part} {quoted_archive} || exit 1"
+        f"; echo {shlex.quote(said)}"
+    )
 
 
 def _relay_cut(exc):
@@ -304,9 +358,10 @@ class RestoreInstanceExecutor(
             its host, in a directory of its own (``handoff_dir``): same
             host → the archive is restored in place and the directory
             removed, nothing crosses the wire; different host → it is
-            streamed source host → core disk → this host, never through
-            RAM or an ``ir.attachment``, and the directory removed on the
-            source once the restore succeeded. A failed restore leaves it
+            relayed source host → this host piece by piece through the
+            panel's memory, never its disk nor an ``ir.attachment``, by
+            the plan's first step, which parks (``_relay_step``), and the
+            directory removed on the source once the restore succeeded. A failed restore leaves it
             for the next attempt; a restore that will not run any more —
             cancelled while it waited, or left behind by its chain — has
             a hidden job of the download's host remove it
@@ -389,11 +444,36 @@ class RestoreInstanceExecutor(
     #: per job, or None before that.
     _moved = None
 
+    #: ``[size, sha256]`` of the archive a relay brings from another
+    #: server, as read there by ``before_execute`` (``_relay_measure``);
+    #: None before, and for every other restore. «Verify backup file»
+    #: checks what arrived against it (``_arrived_check``).
+    _relay_expected = None
+
+    #: The furthest a try of the relay went on from, in bytes, over the
+    #: job's attempts (``_relay_once``).
+    _relay_reached = 0
+
+    #: Attempts in a row whose relay parked without going on from further
+    #: than ``_relay_reached`` (``_relay_step``): past ``RELAY_RESUMES`` the
+    #: restore fails, as when the cuts use up the resumes within one
+    #: attempt. Cleared as a try goes on from further (Codex's review,
+    #: 16-dec-2026: cuts that spent the time every attempt would otherwise
+    #: park the job for ever).
+    _relay_stalls = 0
+
+    #: Bytes this attempt's relay handed on (``_relay_in_budget``), for its
+    #: measure line.
+    _relay_sent = 0
+
     #: Set before the steps and read by the end hooks: a job that resumes
     #: from its checkpoint takes them from the attempt that set them.
     #: ``_moved`` too, for whoever closes the job later: a move's rollback
     #: clears the target ``_loads_as_move`` reads.
-    _carried = ("_download_limit", "_writes_secret_key", "_moved")
+    _carried = (
+        "_download_limit", "_writes_secret_key", "_moved", "_relay_expected",
+        "_relay_reached", "_relay_stalls",
+    )
 
     @property
     def _no_return_from(self):
@@ -929,37 +1009,24 @@ class RestoreInstanceExecutor(
         if refusal:
             raise RuntimeError(refusal)
 
-    async def _relay_from_host(self, transport, source, src_path):
-        """Bring the archive handed over on another server into this job's.
+    async def _relay_measure(self, transport, source, src_path):
+        """Read the archive handed over on another server; check room here.
 
-        The panel reads it there and writes it here piece by piece
-        (``transport.read_chunks`` and ``write_chunks``), so nothing of it
-        touches the panel's disk and its memory holds one piece
-        (8-dec-2026: through a temporary file of the panel, an archive of
-        3 GB filled Odoo.sh's disk and the refresh of a staging on another
-        server failed with ``[Errno 28]``). Before anything is sent, the
-        archive's size, read on its server, is checked against the free
-        disk here (``_check_room``).
-
-        It lands as ``<archive>.part``. A cut goes on from where it
-        stopped, up to ``RELAY_RESUMES`` times, each after a wait longer
-        than the last (``RELAY_RESUME_WAIT_S``) and once the job's own
-        connection here answers (``_relay_target_answers``), both
-        connections opened again. The job's own connection, found closed
-        before a resume or at the end, is opened again first
-        (``transport.renew``), and once more when one of the last steps
-        there is cut (``_run_here``). The SHA-256 of what arrived, and its size,
-        must be those read on the source's server before it was sent;
-        only then is it renamed to the archive. Otherwise the part
-        is removed and the restore fails. The source's copy is not
-        touched here: it goes in ``on_success`` alone, so a restore that
-        fails can be run again. No message names a path of the handoff.
+        Nothing is sent: the relay is the first step of the plan
+        (``LABEL_RELAY``, ``_relay_step``), which may park. Its size and
+        SHA-256 are read on its server, once per job, at the start of the
+        first attempt with all of its time (a resumed attempt does not run
+        ``before_execute``), and kept for the relay and for «Verify backup
+        file» (``_relay_expected``, carried); the log says how long the
+        SHA-256 took. Then the job's directory is made here and the size
+        checked against the free disk (``_check_room``). No message names a
+        path of the handoff.
 
         :param transport: the job's open transport (this job's server)
         :param source: the ``backup_download`` job that handed it over
         :param str src_path: the archive on the source's server
-        :raise RuntimeError: without room here, when the archive cannot be
-            read there, or when what arrived is not what was sent
+        :raise RuntimeError: without room here, or when the archive cannot
+            be read there
         """
         quoted_src = shlex.quote(src_path)
         name = source.host_id.name
@@ -969,34 +1036,167 @@ class RestoreInstanceExecutor(
             size = (
                 parse_free(sized.stdout) if sized.exit_status == 0 else None
             )
+            started = time.monotonic()
             digest = _sha256_of(
                 await src_transport.run(f"sha256sum -- {quoted_src}"),
             )
+            took = time.monotonic() - started
         if size is None or digest is None:
             raise RuntimeError(
                 f"The backup handed over on {name} could not be read there:"
                 " not restored."
             )
+        self._sys(f"Read on {name}: {in_gib(size)}, SHA-256 in {took:.0f} s.")
+        self._relay_expected = [size, digest]
         await self._ensure_job_dir(transport)
         # Not sent without room for it and its unpacking
         # (``restore_space``).
         await self._check_room(
             transport, self._remote_path(), copies=1, size=size,
         )
+
+    async def _run_in_panel(self, transport, index, label, opts):
+        """Run the one step of the plan the panel runs itself: the relay.
+
+        :param transport: the job's open transport (this job's server)
+        :param int index: position of the step in the plan
+        :param str label: the step's label, ``LABEL_RELAY``
+        :param dict opts: the step's options
+        :return: its result, exit status 0: a relay that fails raises
+        :rtype: CommandResult
+        :raise JobParked: when the attempt's time is up first
+        """
+        return await self._relay_step(transport, index)
+
+    def _relay_size_and_digest(self):
+        """Return the size and SHA-256 ``before_execute`` read on the source.
+
+        :rtype: tuple[int, str]
+        :raise RuntimeError: when it read none (``_relay_expected``)
+        """
+        if not self._relay_expected:
+            raise RuntimeError(
+                "The backup on the other server was not measured: not"
+                " restored."
+            )
+        size, digest = self._relay_expected
+        return int(size), digest
+
+    def _relay_out_of_time(self):
+        """Whether this attempt's time is up and the relay may park.
+
+        :rtype: bool
+        """
+        return self._may_park() and self._budget_spent()
+
+    async def _relay_step(self, transport, index):
+        """Bring the archive handed over on another server into this job's.
+
+        The panel reads it there and writes it here piece by piece
+        (``transport.read_chunks`` and ``write_chunks``), so nothing of it
+        touches the panel's disk and its memory holds one piece
+        (8-dec-2026: through a temporary file of the panel, an archive of
+        3 GB filled Odoo.sh's disk and the refresh of a staging on another
+        server failed with ``[Errno 28]``). It lands as ``<archive>.part``,
+        which «Verify backup file» checks and renames (``_arrived_check``).
+
+        A step of the plan since 16-dec-2026: once the attempt's budget is
+        spent (``_relay_out_of_time``, asked before each piece) it parks as
+        any step does (``_park``), and the next attempt comes back to it
+        and goes on from what the part holds (``_relay_once``). A cut goes
+        on within the attempt as before (``_relay_with_resumes``); one with
+        the time up parks instead. ``RELAY_RESUMES`` + 1 attempts in a row
+        that park without the part growing (``_relay_stalls``, carried) fail
+        the restore as the cuts that use up the resumes do. Each attempt
+        writes to the log what it sent, in how long, and the panel's CPU
+        it took (``time.thread_time``: the relay runs whole in the job's
+        thread). At the end the job's own connection, found closed, is
+        opened again (``transport.renew``) for the next step. The source's
+        copy is not touched here: it goes in ``on_success`` alone, so a
+        restore that fails can be run again.
+
+        :param transport: the job's open transport (this job's server)
+        :param int index: position of the step in the plan
+        :return: exit status 0
+        :rtype: CommandResult
+        :raise JobParked: when the attempt's time is up before the end
+        :raise RuntimeError: when the cuts used up the resumes
+        """
+        size, _digest = self._relay_size_and_digest()
+        source = self._source_job()
+        name = source.host_id.name
         part = f"{self._remote_path()}.part"
-        self._sys(f"Sending the backup ({in_gib(size)}) from {name} to this host…")
+        started, cpu = time.monotonic(), time.thread_time()
+        self._relay_sent = 0
+        try:
+            held = await self._relay_with_resumes(
+                source, handoff_archive_path(self.env, source.id), part, size,
+            )
+        finally:
+            took = time.monotonic() - started
+            self._sys(
+                f"This attempt sent {in_gib(self._relay_sent)} from {name} in"
+                f" {took:.1f} s ({self._relay_sent / _MIB / max(took, 0.001):.1f}"
+                f" MiB/s), {time.thread_time() - cpu:.1f} s of the panel's CPU."
+            )
+        if held is None or (held < size and self._relay_out_of_time()):
+            self._relay_stalls += 1
+            if self._relay_stalls > RELAY_RESUMES:
+                raise RuntimeError(_relay_gave_up(name))
+            raise self._park(index, (
+                "This attempt's time is up: the transfer goes on from where"
+                " it stopped in a few seconds." if held is None else
+                f"This attempt's time is up with {in_gib(held)} of"
+                f" {in_gib(size)} sent: the transfer goes on in a few seconds."
+            ))
+        # Idle while the archive was sent, the job's own connection may
+        # have closed: «Verify backup file» goes through a new one.
+        if await transport.renew():
+            self._sys(
+                f"The connection to {self.job.host_id.name} closed while the"
+                " backup was sent: opened again."
+            )
+        return CommandResult(stdout="", exit_status=0)
+
+    async def _relay_with_resumes(self, source, src_path, part, size):
+        """Relay the archive into *part*, going on after a cut.
+
+        A cut goes on from where it stopped, up to ``RELAY_RESUMES`` times,
+        each after a wait longer than the last (``RELAY_RESUME_WAIT_S``),
+        both connections opened again: a server that does not answer cuts
+        the next try as well. With the attempt's time up, at the cut or
+        after the wait, it stops there for the attempt to park. A stop that
+        comes as a cut is still a stop (``_relay_stopped``).
+
+        :param source: the ``backup_download`` job that handed it over
+        :param str src_path: the archive on the source's server
+        :param str part: where it lands on this job's server
+        :param int size: the archive's size on the source's server
+        :return: the bytes *part* holds, or None when a cut came with the
+            time up
+        :rtype: int | None
+        :raise RuntimeError: when the cuts used up the resumes
+        """
+        name = source.host_id.name
         for resumed in range(RELAY_RESUMES + 1):
             try:
-                await self._relay_once(source, src_path, part, size)
-                break
+                return await self._relay_once(source, src_path, part, size)
             except Exception as exc:
                 # A stop whose cut connection's clean-up raised the cut in
                 # place of ``CancelledError`` is still a stop, never a cut
                 # to go on from.
                 if _relay_stopped(exc):
                     raise asyncio.CancelledError() from exc
-                if resumed == RELAY_RESUMES or not _relay_cut(exc):
+                if not _relay_cut(exc):
                     raise
+                if self._relay_out_of_time():
+                    self._sys(
+                        f"The transfer was cut ({type(exc).__name__}) as this"
+                        " attempt's time ran out."
+                    )
+                    return None
+                if resumed == RELAY_RESUMES:
+                    raise RuntimeError(_relay_gave_up(name)) from exc
                 wait = RELAY_RESUME_WAIT_S * (resumed + 1)
                 self._sys(
                     f"The transfer was cut ({type(exc).__name__}); it goes on"
@@ -1004,134 +1204,47 @@ class RestoreInstanceExecutor(
                     f" {RELAY_RESUMES})…"
                 )
             await asyncio.sleep(wait)
-            await self._relay_target_answers(transport, name)
-        # Idle while the archive was sent, the job's own connection may
-        # have closed: what arrived is checked and renamed through a new
-        # one, not sent again by a job that fails here.
-        if await transport.renew():
-            self._sys(
-                f"The connection to {self.job.host_id.name} closed while the"
-                " backup was sent: opened again."
-            )
-        quoted_part = shlex.quote(part)
-        arrived = await self._run_here(
-            transport, f"stat -c %s -- {quoted_part}",
-        )
-        arrived_size = (
-            parse_free(arrived.stdout) if arrived.exit_status == 0 else None
-        )
-        arrived_digest = _sha256_of(
-            await self._run_here(transport, f"sha256sum -- {quoted_part}"),
-        )
-        if arrived_size != size or arrived_digest != digest:
-            with suppress(Exception):
-                await transport.run(f"rm -f -- {quoted_part}")
-            raise RuntimeError(
-                f"The backup that arrived from {name} is not the one handed"
-                " over there (its SHA-256 or size differs): not restored."
-                f" The backup stays on {name}; run the restore again."
-            )
-        moved = await self._run_here(
-            transport,
-            f"mv -f -- {quoted_part} {shlex.quote(self._remote_path())}",
-        )
-        if moved.exit_status != 0:
-            raise RuntimeError(
-                "The backup that arrived could not be put in place"
-                f" (exit {moved.exit_status}): not restored."
-            )
-        self._sys(
-            f"✓ Backup transferred to this host ({in_gib(size)}; SHA-256"
-            f" the same on both servers: {digest[:12]}…)."
-        )
+            if self._relay_out_of_time():
+                return None
 
-    async def _run_here(self, transport, command):
-        """Run one of the relay's last steps on the job's own connection.
+    async def _relay_in_budget(self, chunks):
+        """Yield *chunks* while the attempt has time, counting what goes.
 
-        The ``stat``, the ``sha256sum`` and the ``mv`` of what arrived: a
-        cut (``is_transient_connection_error``) opens that connection
-        again (``transport.renew(force=True)``) and runs *command* once
-        more, instead of failing a restore whose archive already arrived.
-        A second cut goes up as it is. A stop that comes as a cut is
-        still a stop (``_relay_stopped``).
+        Asked before each piece (``_relay_out_of_time``): once the time is
+        up no piece more is asked for, and the write ends by its normal
+        way, both connections closed by theirs. What is handed on adds to
+        ``_relay_sent``.
 
-        :param transport: the job's open transport (this job's server)
-        :param str command: the step to run there
-        :return: what it gave
-        :rtype: CommandResult
+        :param chunks: the pieces read on the source's server
         """
-        try:
-            return await transport.run(command)
-        except Exception as exc:
-            if _relay_stopped(exc):
-                raise asyncio.CancelledError() from exc
-            if not is_transient_connection_error(exc):
-                raise
-            cut = type(exc).__name__
-        renewed = await transport.renew(force=True)
-        self._sys(
-            f"The connection to {self.job.host_id.name} was cut ({cut})"
-            " while the backup that arrived was checked:"
-            f" {'opened again' if renewed else 'tried again'}."
-        )
-        return await transport.run(command)
-
-    async def _relay_target_answers(self, transport, source_name):
-        """Fail the relay unless the job's own connection here answers.
-
-        Asked before each resume, ``RELAY_PROBE_S`` at most: that
-        connection checks and renames what arrives, so a relay that went
-        on without it would send the archive again for nothing. Found
-        closed, it is opened again first (``transport.renew``); a server
-        that presents another host key is refused as such, not reported
-        as lost. A stop that comes as a lost connection is still a stop
-        (``_relay_stopped``).
-
-        :param transport: the job's open transport (this job's server)
-        :param str source_name: the server the archive is relayed from
-        :raise RuntimeError: when ``true`` does not run there in time
-        :raise asyncssh.HostKeyNotVerifiable: when the server presents
-            another host key as the connection is opened again
-        """
-        lost = (
-            f"The connection to {self.job.host_id.name} was lost while the"
-            f" backup from {source_name} was being sent to it: not restored."
-            f" The backup stays on {source_name}; run the restore again."
-        )
-        try:
-            if await transport.renew():
-                self._sys(
-                    f"The connection to {self.job.host_id.name} had closed:"
-                    " opened again."
-                )
-            probe = await asyncio.wait_for(
-                transport.run("true"), RELAY_PROBE_S,
-            )
-        except asyncssh.HostKeyNotVerifiable:
-            raise
-        except Exception as exc:
-            if _relay_stopped(exc):
-                raise asyncio.CancelledError() from exc
-            raise RuntimeError(lost) from exc
-        if probe.exit_status != 0:
-            raise RuntimeError(lost)
+        while not self._relay_out_of_time():
+            try:
+                data = await chunks.__anext__()
+            except StopAsyncIteration:
+                return
+            self._relay_sent += len(data)
+            yield data
 
     async def _relay_once(self, source, src_path, part, size):
         """Relay the archive into *part* once, from what *part* holds.
 
         Both servers through connections of their own, closed when it
-        ends, is cut or is cancelled. A part larger than the archive is
+        ends, is cut, is cancelled or the attempt's time is up
+        (``_relay_in_budget``). A part larger than the archive is
         not this archive's: it is written over from the start, as is one
         that holds less than a piece, each removed first so a late write
         of the try that was cut cannot leave it longer. Otherwise the
         piece being written when an earlier try was cut is written again:
         its requests run in parallel, so what follows its start may have
-        holes. A line reaches the job's log every tenth.
+        holes. A line reaches the job's log every tenth. Going on from
+        further than any try of the job before, it clears ``_relay_stalls``.
 
         :param source: the ``backup_download`` job that handed it over
         :param str src_path: the archive on the source's server
         :param str part: where it lands on this job's server
         :param int size: the archive's size on the source's server
+        :return: the bytes *part* holds once the write ends
+        :rtype: int
         """
         async with source.host_id.get_transport() as src_transport, \
                 self.job.host_id.get_transport() as dst_transport:
@@ -1142,6 +1255,8 @@ class RestoreInstanceExecutor(
             offset = 0
             if have and have <= size:
                 offset = (have - 1) // RELAY_CHUNK * RELAY_CHUNK
+            if offset > self._relay_reached:
+                self._relay_reached, self._relay_stalls = offset, 0
             if offset:
                 self._sys(f"Going on from {in_gib(offset)}…")
             else:
@@ -1154,8 +1269,13 @@ class RestoreInstanceExecutor(
                 src_transport.read_chunks(src_path, offset=offset),
             ) as chunks, aclosing(
                 self._relay_progress(chunks, offset, size),
-            ) as relayed:
-                await dst_transport.write_chunks(part, relayed, offset=offset)
+            ) as relayed, aclosing(
+                self._relay_in_budget(relayed),
+            ) as allowed:
+                written = await dst_transport.write_chunks(
+                    part, allowed, offset=offset,
+                )
+            return offset + written
 
     # ── AbstractSSHExecutor hooks ──────────────────────────────────────────
 
@@ -1271,7 +1391,7 @@ class RestoreInstanceExecutor(
                 )
                 self._sys("Using the backup handed over on this host.")
             else:
-                await self._relay_from_host(transport, source, src_path)
+                await self._relay_measure(transport, source, src_path)
 
         elif mode == 'rsync':
             agreed = self._rsync_path()
@@ -1489,16 +1609,20 @@ class RestoreInstanceExecutor(
         cmds = []
         if payload.get('mode') == 'from_url':
             cmds.append(self._download_command(remote))
+        # The panel's own step (16-dec-2026): the relay from the other
+        # server parks and resumes as the steps apart do.
+        relays = self._relays()
+        if relays:
+            cmds.append((LABEL_RELAY, "", {"in_panel": True}))
         # Apart on the server (12-nov-2026): the check of the archive, its
         # load, the update and the connector's install, each of which may
         # outlast a request with a large archive or a database from
         # elsewhere. The other steps take seconds.
+        verify = self.run_script("restore.sh", ["verify-file", d, remote])
+        if relays:
+            verify = f"{self._arrived_check_of(remote)}; {verify}"
         cmds += [
-            (
-                "Verify backup file",
-                self.run_script("restore.sh", ["verify-file", d, remote]),
-                _APART.copy(),
-            ),
+            (_LABEL_VERIFY_FILE, verify, _APART.copy()),
             (
                 "Stop Odoo service",
                 self.run_script("compose_op.sh", [d, "stop", "odoo"]),
@@ -1620,6 +1744,36 @@ class RestoreInstanceExecutor(
         ]
         return cmds
 
+    def _relays(self):
+        """Return whether this restore brings its archive from another server.
+
+        A ``from_host`` restore whose handoff is on a server other than
+        this job's.
+
+        :rtype: bool
+        """
+        if (self.job.payload or {}).get('mode') != 'from_host':
+            return False
+        source = self._source_job()
+        return bool(
+            source and source.host_id and source.host_id != self.job.host_id
+        )
+
+    def _arrived_check_of(self, archive):
+        """Return the check of what the relay brought, for «Verify backup file».
+
+        :param str archive: where the restore reads the archive
+        :rtype: str
+        :raise RuntimeError: when ``before_execute`` did not read the
+            archive on its server (``_relay_expected``)
+        """
+        size, digest = self._relay_size_and_digest()
+        return _arrived_check(
+            f"{archive}.part", archive, size, digest,
+            f"✓ Backup transferred to this host ({in_gib(size)}; SHA-256"
+            f" the same on both servers: {digest[:12]}…).",
+        )
+
     def _checks_admin_password(self, inst):
         """Return whether this restore checks the admin's default password.
 
@@ -1688,6 +1842,17 @@ class RestoreInstanceExecutor(
                 if said:
                     errors.append(said[-1])
                     continue
+            if label == _LABEL_VERIFY_FILE \
+                    and data.get('exit_status') == _EXIT_RELAYED_DIFFERS \
+                    and self._relays():
+                name = self._source_job().host_id.name
+                errors.append(
+                    f"The backup that arrived from {name} is not the one"
+                    " handed over there (its SHA-256 or size differs): not"
+                    f" restored. The backup stays on {name}; run the restore"
+                    " again."
+                )
+                continue
             if label == "Download the archive" \
                     and data.get('exit_status') in _DOWNLOAD_TOO_LARGE:
                 errors.append(
@@ -1895,9 +2060,47 @@ class RestoreInstanceExecutor(
         counted as failed. Before its steps nothing changed on the host
         and the instance keeps its status.
 
+        Nor when only the relay from another server ran, or was cut
+        (``_only_the_relay_ran``): it wrote into the job's directory alone,
+        and the restore closes as one that failed before its steps.
+
         :param Exception exc: what stopped the run
         """
+        if self._only_the_relay_ran(self._step_results):
+            self._sys(f"✗ {type(exc).__name__}: {exc}")
+            return
         await self._fail_cut_off_run(exc)
+
+    async def on_cancelled_running(self, results, exc):
+        """A restore stopped while only its relay ran keeps the instance's status.
+
+        Closed as one stopped before its steps (``on_abort``): the relay
+        touched nothing of the instance. Otherwise as any job's stop.
+
+        :param results: what the steps answered, or None before them
+        :param JobCancelled exc: the stop
+        """
+        if results is not None and self._only_the_relay_ran(results):
+            results = None
+        await super().on_cancelled_running(results, exc)
+
+    def _only_the_relay_ran(self, results):
+        """Whether the relay is all of the plan that ran or was cut.
+
+        The plan as it was materialised (the checkpoint's), whose first
+        step is the relay (``LABEL_RELAY``); the steps that answered and
+        the one that ran last (``_running_step``), the relay alone.
+
+        :param dict results: what the steps answered, or None
+        :rtype: bool
+        """
+        plan = (self._checkpoint_data or {}).get("plan") or []
+        if not plan or plan[0][0] != LABEL_RELAY:
+            return False
+        ran = set(results or ())
+        if self._running_step:
+            ran.add(self._running_step)
+        return ran <= {LABEL_RELAY}
 
 
 class DiscardHandoffExecutor(AbstractSSHExecutor):

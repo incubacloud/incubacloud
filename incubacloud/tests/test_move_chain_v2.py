@@ -448,7 +448,11 @@ class TestRestoreVerifies(_MoveCase):
             "mode": "from_host", "source_job_id": self.download.id,
         } | payload)
         job.queue_chain_key = "v2-chain"
-        return self._executor(job)
+        executor = self._executor(job)
+        # What ``before_execute`` measures on the source server and the
+        # plan then checks on arrival; these tests skip that hook.
+        executor._relay_expected = [1, "a" * 64]
+        return executor
 
     def _commands(self, executor):
         Restore = RestoreInstanceExecutor
@@ -473,12 +477,15 @@ class TestRestoreVerifies(_MoveCase):
     def test_a_difference_fails_before_odoo_starts(self):
         executor = self._restore(verify_job=self.fingerprint.id)
         # Attached, every one: what is checked is the integrity step,
-        # which is not marked ``detached``, and what it stops.
+        # which is not marked ``detached``, and what it stops. Without the
+        # relay, the panel's own step that needs a real second server and
+        # has its own tests (``TestTheRelayParks``).
         commands = [
             (step[0], step[1], {
                 key: value for key, value in step[2].items() if key != "detached"
             }) if len(step) == 3 else step
             for step in self._commands(executor)
+            if not (len(step) == 3 and step[2].get("in_panel"))
         ]
         mismatch = "Integrity check failed: res_users source 3, target 2\n"
 
@@ -847,6 +854,32 @@ class TestReduceCutParts(BaseCase):
         self.assertEqual(result["other"], 51 - 50)
         self.assertFalse(result["incomplete"])
         self.assertNotIn("resumed", result)
+
+    def test_the_restore_s_relay_step_is_the_relay(self):
+        """A step of the restore since 16-dec-2026: its seconds go from
+        «restore» to «relay», with its ``before_execute``; with no marks,
+        from what its steps took."""
+        relay_step = "Bring the backup from the other server"
+        parts = {"started": 0, "jobs": {
+            "1": self._job(
+                "restore_instance", 0, 30,
+                {relay_step: 6, "Start Odoo service": 4},
+                connected=1, prepared=3, uploaded=4,
+            ),
+        }}
+        result = reduce_cut_parts(parts, 30)
+        self.assertEqual(result["relay"], 2 + 6)
+        self.assertEqual(result["restore"], 26 - 6 - 4)
+        self.assertEqual(result["start"], 4)
+        parts = {"started": 0, "jobs": {
+            "1": {"type": "restore_instance", "end": 30, "resumed": True,
+                  "steps": {relay_step: 6, "Restore database": 9,
+                            "Start Odoo service": 4}},
+        }}
+        result = reduce_cut_parts(parts, 30)
+        self.assertEqual(result["relay"], 6)
+        self.assertEqual(result["restore"], 9)
+        self.assertEqual(result["start"], 4)
 
     def test_a_layers_job_is_a_part_of_its_own_name(self):
         parts = {"started": 0, "jobs": {
