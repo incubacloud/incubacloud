@@ -86,7 +86,7 @@ describe("Instance page: a certificate being issued", () => {
     });
 });
 
-describe("Instance page: what a pending certificate asks of the tenant", () => {
+describe("Instance page: what a pending certificate asks of the user", () => {
     beforeEach(() => allowTranslations());
 
     /** A page showing *inst*, as the server sent it. */
@@ -101,7 +101,7 @@ describe("Instance page: what a pending certificate asks of the tenant", () => {
         expect(note).toInclude("you do not have to do anything");
     });
 
-    test("the DNS of a domain of the tenant's that could not be checked", () => {
+    test("the DNS of a domain of the user's own that could not be checked", () => {
         const note = showing({
             certificate_state: "pending", certificate_check_dns: true,
         }).certificateNote;

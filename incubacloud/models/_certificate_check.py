@@ -43,11 +43,13 @@ STAGING_ROOTS_FILE = "incubacloud/data/acme_staging_roots.crt"
 PROBE_TIMEOUT_S = 10
 
 #: The dynamic document whose change makes Traefik ask again. Its own
-#: file, so nothing else the panel writes there is touched.
-RETRY_FILE = "~/traefik/dynamic/ic-acme-retry.yml"
+#: file, so nothing else the panel writes there is touched. Its name has
+#: an underscore, as ``ic_guard.yml``: a module that names files of its
+#: own there after something a user chooses cannot take it.
+RETRY_FILE = "~/traefik/dynamic/ic_acme_retry.yml"
 #: Where it is written first: Traefik reads only ``.yml``, ``.yaml`` and
 #: ``.toml`` in the directory, and the rename is atomic.
-_RETRY_STAGE = "~/traefik/dynamic/.ic-acme-retry.tmp"
+_RETRY_STAGE = "~/traefik/dynamic/.ic_acme_retry.tmp"
 
 #: How far back the proxy's log is read for what the authority answered.
 LOG_SINCE = "40m"

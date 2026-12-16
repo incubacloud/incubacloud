@@ -9,7 +9,8 @@ or exempted on purpose.
 Specified here: ``delete_instance`` and ``restore_instance``,
 ``relay_test_mail``, which came with the relay's test mail, and
 ``check_admin_password``, which came with the check of the admin's default
-password. The rest wait.
+password, and ``check_certificates``, which came with the wait for a
+deploy's certificate. The rest wait.
 """
 import contextlib
 import dataclasses
@@ -21,7 +22,9 @@ from unittest.mock import patch
 
 from odoo.tests.common import TransactionCase
 
+from ..models import _certificate_check as certificate_check
 from ..models.abstract_executor import HANDOFF_PREFIX, handoff_archive_path
+from ..models.check_certificates_executor import CheckCertificatesExecutor
 from ..models.transport import CommandResult
 from .idempotency_harness import (
     Call,
@@ -301,6 +304,93 @@ ADMIN_CHECK_SPEC = JobSpec(
 )
 
 
+def _certificates_setup(case):
+    """A running production whose name has no valid certificate yet.
+
+    On a server whose proxy the panel set up, so the name asks the
+    certificate authority; checked by the cron's job, without ``wait``.
+    """
+    host = _host(case, "idem-certs", "192.0.2.86")
+    host.write({"traefik_deployed": True})
+    inst = _deployed_instance(case, host, "idem-certs-inst")
+    inst.sudo().write({
+        "running": True,
+        "domain_ids": [(0, 0, {
+            "hostname": "erp.idem-certs.example.com", "cert_resolver": "auto",
+        })],
+    })
+    return case.dispatched_job("check_certificates", host, payload={
+        "instance_ids": [inst.id], "wait": False,
+    })
+
+
+def _certificates_tracked(case, job):
+    """The job, its server and the instance it checks."""
+    return {
+        "job": ("cloud.job", job.id),
+        "host": ("cloud.host", job.host_id.id),
+        "instance": ("cloud.instance", job.payload["instance_ids"][0]),
+    }
+
+
+#: What the proxy logged of the authority's answer to the order.
+_CERTIFICATE_REFUSED = (
+    'level=error msg="Unable to obtain ACME certificate for domains'
+    ' \\"erp.idem-certs.example.com\\": acme: error: 400 ::'
+    ' urn:ietf:params:acme:error:connection :: Timeout during connect"'
+)
+
+
+def _the_proxy_answers(_ledger, _host, method, detail):
+    """The proxy's log holds a failed order; the retry is written."""
+    if method == "run" and "docker compose" in detail:
+        return CommandResult(stdout=f"{_CERTIFICATE_REFUSED}\n", exit_status=0)
+    return None
+
+
+def _no_certificate_comes(_case, _ledger):
+    """The name keeps a certificate no browser accepts, on a clock of its own.
+
+    The handshake from the panel is replaced, and the check's pauses move
+    a clock instead of waiting: a new clock for every attempt, as a new
+    worker has.
+    """
+    now = [0.0]
+
+    def clock():
+        """Seconds since the attempt began, as the pauses moved them."""
+        return now[0]
+
+    async def sleep(seconds):
+        """Move the clock instead of waiting."""
+        now[0] += seconds
+
+    return (
+        patch.object(
+            certificate_check, "probe", autospec=True,
+            return_value=certificate_check.Probe("invalid", "self-signed certificate"),
+        ),
+        patch.object(CheckCertificatesExecutor, "_clock", staticmethod(clock)),
+        patch.object(CheckCertificatesExecutor, "_sleep", staticmethod(sleep)),
+    )
+
+
+#: The cron's check of a name still without a certificate. It makes the
+#: proxy ask again (a dynamic document rewritten, harmless twice) and reads
+#: the proxy's log; only ``on_success`` writes: the instance pending, its
+#: alert, and the server's retry and its count. An attempt cut before that
+#: leaves nothing, and the next one asks again as the first did; one that
+#: finds the retry written waits for the server's pause instead, and
+#: leaves the same count.
+CERTIFICATES_SPEC = JobSpec(
+    code="check_certificates",
+    setup=_certificates_setup,
+    tracked=_certificates_tracked,
+    answer=_the_proxy_answers,
+    patches=_no_certificate_comes,
+)
+
+
 class TestCoreJobTypesRunTwice(IdempotencyCase):
     """The specified core types leave one attempt's world, whatever happens."""
 
@@ -319,6 +409,10 @@ class TestCoreJobTypesRunTwice(IdempotencyCase):
     def test_check_admin_password(self):
         """A change whose answer is lost is told by the next attempt."""
         self.check_spec(ADMIN_CHECK_SPEC)
+
+    def test_check_certificates(self):
+        """A check run twice leaves one pending instance, alert and retry."""
+        self.check_spec(CERTIFICATES_SPEC)
 
 
 def _the_relay_takes_it_and_the_host_changes(ledger, host, method, detail):
@@ -385,7 +479,7 @@ class TestEveryCoreJobTypeIsSpecified(TransactionCase):
         """The registry's core types are all accounted for."""
         specs = {
             DELETE_SPEC.code, RESTORE_SPEC.code, RELAY_TEST_SPEC.code,
-            ADMIN_CHECK_SPEC.code,
+            ADMIN_CHECK_SPEC.code, CERTIFICATES_SPEC.code,
         }
         missing, unreasoned = uncovered_job_types(
             self.env, CORE_ROOT, specs, EXEMPT,
