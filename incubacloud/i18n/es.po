@@ -32880,3 +32880,230 @@ msgid ""
 msgstr ""
 "Una tarea anterior falló. Si continúa, las tareas en espera se ejecutan "
 "con todo tal como ella lo dejó: %s."
+
+#. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_instance__certificate_state
+msgid "HTTPS Certificate"
+msgstr "Certificado HTTPS"
+
+#. module: incubacloud
+#: model:ir.model.fields,help:incubacloud.field_cloud_instance__certificate_state
+msgid ""
+"Whether the names of this instance that get their certificate from the "
+"certificate authority present a valid one, as a browser checks it. Empty "
+"when no name goes through the authority (a CDN answers for it, or the host's"
+" own certificate is served)."
+msgstr ""
+"Si los nombres de esta instancia que obtienen su certificado de la autoridad"
+" de certificación presentan uno válido, tal como lo comprueba un navegador. "
+"Vacío cuando ningún nombre pasa por la autoridad (una CDN responde por él, o"
+" se sirve el certificado propio del servidor)."
+
+#. module: incubacloud
+#: model:ir.model.fields.selection,name:incubacloud.selection__cloud_instance__certificate_state__checking
+msgid "Being issued"
+msgstr "En emisión"
+
+#. module: incubacloud
+#: model:ir.model.fields.selection,name:incubacloud.selection__cloud_instance__certificate_state__valid
+msgid "Valid"
+msgstr "Válido"
+
+#. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_instance__certificate_problem
+msgid "Certificate Problem"
+msgstr "Problema del certificado"
+
+#. module: incubacloud
+#: model:ir.model.fields,help:incubacloud.field_cloud_instance__certificate_problem
+msgid ""
+"Why the certificate is pending: the authority did not issue it, its rate "
+"limit refused the order (which is not a failed validation), or the panel "
+"could not check the name."
+msgstr ""
+"Por qué está pendiente el certificado: la autoridad no lo emitió, su límite "
+"de peticiones rechazó el pedido (lo que no es una validación fallida) o el "
+"panel no pudo comprobar el nombre."
+
+#. module: incubacloud
+#: model:ir.model.fields.selection,name:incubacloud.selection__cloud_instance__certificate_problem__invalid
+msgid "Not issued yet"
+msgstr "Aún no emitido"
+
+#. module: incubacloud
+#: model:ir.model.fields.selection,name:incubacloud.selection__cloud_instance__certificate_problem__rate_limited
+msgid "Authority's rate limit"
+msgstr "Límite de peticiones de la autoridad"
+
+#. module: incubacloud
+#: model:ir.model.fields.selection,name:incubacloud.selection__cloud_instance__certificate_problem__unchecked
+msgid "Could not be checked"
+msgstr "No se pudo comprobar"
+
+#. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_instance__certificate_detail
+msgid "Certificate Check Detail"
+msgstr "Detalle de la comprobación del certificado"
+
+#. module: incubacloud
+#: model:ir.model.fields,help:incubacloud.field_cloud_instance__certificate_detail
+msgid ""
+"What the last check saw for each name, and the last line of the server's "
+"proxy about the certificate authority."
+msgstr ""
+"Lo que vio la última comprobación de cada nombre, y la última línea del "
+"proxy del servidor sobre la autoridad de certificación."
+
+#. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_instance__certificate_since
+msgid "Certificate Wait Started"
+msgstr "Inicio de la espera del certificado"
+
+#. module: incubacloud
+#: model:ir.model.fields,help:incubacloud.field_cloud_instance__certificate_since
+msgid "When the deploy that started the wait for the certificate finished."
+msgstr "Cuándo terminó el despliegue que inició la espera del certificado."
+
+#. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_instance__certificate_seconds
+msgid "Certificate Wait (s)"
+msgstr "Espera del certificado (s)"
+
+#. module: incubacloud
+#: model:ir.model.fields,help:incubacloud.field_cloud_instance__certificate_seconds
+msgid ""
+"Seconds from the end of the last deploy until every name presented a valid "
+"certificate."
+msgstr ""
+"Segundos desde el final del último despliegue hasta que todos los nombres "
+"presentaron un certificado válido."
+
+#. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_instance__certificate_checked_at
+msgid "Certificate Checked At"
+msgstr "Certificado comprobado el"
+
+#. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_instance__certificate_names
+msgid "Certificate Names"
+msgstr "Nombres del certificado"
+
+#. module: incubacloud
+#: model:ir.model.fields,help:incubacloud.field_cloud_instance__certificate_names
+msgid ""
+"The names the last check judged, comma-separated: a rebuild that brings no "
+"new one waits for nothing."
+msgstr ""
+"Los nombres que juzgó la última comprobación, separados por comas: una "
+"reconstrucción que no trae ninguno nuevo no espera nada."
+
+#. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_host__certificate_retry_at
+msgid "Last Certificate Retry"
+msgstr "Último reintento del certificado"
+
+#. module: incubacloud
+#: model:ir.model.fields,help:incubacloud.field_cloud_host__certificate_retry_at
+msgid ""
+"When the panel last made this server's proxy ask the certificate authority "
+"again for its names without a certificate."
+msgstr ""
+"Cuándo hizo el panel por última vez que el proxy de este servidor volviera a"
+" pedir a la autoridad de certificación los nombres sin certificado."
+
+#. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_host__certificate_retries
+msgid "Certificate Retries"
+msgstr "Reintentos del certificado"
+
+#. module: incubacloud
+#: model:ir.model.fields,help:incubacloud.field_cloud_host__certificate_retries
+msgid ""
+"How many times the panel has made this server's proxy ask the certificate "
+"authority again since the server last had no certificate pending: each one "
+"waits longer for the next, up to a day."
+msgstr ""
+"Cuántas veces ha hecho el panel que el proxy de este servidor vuelva a pedir "
+"a la autoridad de certificación desde la última vez que el servidor no tuvo "
+"ningún certificado pendiente: cada una espera más para la siguiente, hasta "
+"un día."
+
+#. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_host__certificate_retry_after
+msgid "Certificate Retry After"
+msgstr "Reintentar el certificado después de"
+
+#. module: incubacloud
+#: model:ir.model.fields,help:incubacloud.field_cloud_host__certificate_retry_after
+msgid ""
+"The time the certificate authority said to come back at, when its rate limit"
+" refused an order of this server."
+msgstr ""
+"La hora a la que la autoridad de certificación dijo que se volviera, cuando "
+"su límite de peticiones rechazó un pedido de este servidor."
+
+#. module: incubacloud
+#: model:cloud.job.type,name:incubacloud.check_certificates
+msgid "Check Certificates"
+msgstr "Comprobar certificados"
+
+#. module: incubacloud
+#: model:cloud.job.type,description:incubacloud.check_certificates
+msgid ""
+"Checks from the panel, as a browser does, that the names of instances "
+"deployed on the server present a valid certificate; makes the server's proxy"
+" ask the certificate authority again when one is missing, and says what it "
+"answered. Changes nothing else on the server."
+msgstr ""
+"Comprueba desde el panel, como lo hace un navegador, que los nombres de las "
+"instancias desplegadas en el servidor presentan un certificado válido; hace "
+"que el proxy del servidor vuelva a pedirlo a la autoridad de certificación "
+"cuando falta alguno, y dice lo que respondió. No cambia nada más en el "
+"servidor."
+
+#. module: incubacloud
+#: model:ir.actions.server,name:incubacloud.cron_check_certificates_ir_actions_server
+msgid "Check Pending Certificates"
+msgstr "Comprobar los certificados pendientes"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
+msgid "Issuing HTTPS certificate"
+msgstr "Emitiendo el certificado HTTPS"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
+msgid "HTTPS certificate pending"
+msgstr "Certificado HTTPS pendiente"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
+msgid ""
+"The HTTPS certificate of your Odoo is being issued. It usually takes less "
+"than a minute."
+msgstr ""
+"Se está emitiendo el certificado HTTPS de su Odoo. Suele tardar menos de un "
+"minuto."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.js:0
+msgid ""
+"The HTTPS certificate of your Odoo has not been issued yet. We retry "
+"automatically; you do not have to do anything."
+msgstr ""
+"El certificado HTTPS de su Odoo aún no está emitido. Lo reintentamos "
+"automáticamente; no tiene que hacer nada."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.js:0
+msgid ""
+"The HTTPS certificate of your Odoo has not been issued yet: the panel could "
+"not reach your domain. Check that its DNS points straight at the host."
+msgstr ""
+"El certificado HTTPS de su Odoo aún no está emitido: el panel no pudo llegar "
+"a su dominio. Compruebe que su DNS apunta directamente al host."

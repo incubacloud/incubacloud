@@ -1592,6 +1592,10 @@ class CloudJob(models.Model):
         # Reads whether a server waits for a restart, every 30 minutes;
         # the restart itself (``host_reboot``) shows.
         "host_reboot_check",
+        # Waits for the certificates of a deploy, beside the server's
+        # queue: the deploy shows, and so does what the check found, on
+        # its instance (``cloud_instance_certificate``).
+        "check_certificates",
     ]
 
     # Job types whose failure should raise a critical alert — these
@@ -1697,6 +1701,10 @@ class CloudJob(models.Model):
         # only the platform's cron queues them, with ``sudo``.
         "host_reboot": "group_cloud_manager",
         "host_reboot_check": "group_cloud_manager",
+        # Rewrites a document of the server's proxy to make it ask the
+        # certificate authority again; only the end of a deploy and the
+        # cron queue it, with ``sudo``.
+        "check_certificates": "group_cloud_manager",
         # Replaces the key the panel signs in to the server with.
         "host_key_rotation": "group_cloud_manager",
         # Removes a handoff on a host; only a restore that will not run

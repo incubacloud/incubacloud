@@ -221,6 +221,14 @@ function applyPipResolutions(text, choices) {
 export const NEW_FOLDED_SECTIONS = ["database", "email", "deps", "resources"];
 
 /**
+ * How often the page reads the instance again while its certificate is
+ * being issued, and how many times at most: 48 × 5 s, four minutes, past
+ * the three the check waits (``cloud_instance_certificate.WAIT_S``).
+ */
+export const CERTIFICATE_POLL_MS = 5000;
+export const CERTIFICATE_POLL_TICKS = 48;
+
+/**
  * The tab of the form that holds each field, for the marks on the tab bar,
  * with the tags and dependencies the page keeps beside the form: the keys
  * of ``_editedValues()``, which the save bar counts. Fields no tab edits
@@ -727,6 +735,7 @@ export class InstanceDetail extends JobsMixin(
       if (!this.isCreate) {
         this._busService.subscribe("cloud_jobs", this._onJobUpdate);
         this._openAskedTab();
+        this._watchCertificate();
       }
     });
     onWillUnmount(() => {
@@ -753,6 +762,7 @@ export class InstanceDetail extends JobsMixin(
       });
       const firstDeploy = !this.state.inst?.deployed && inst.deployed;
       this.state.inst = inst;
+      this._watchCertificate();
       this.state.activeJobs = inst.activeJobs || [];
       this.state.recentJobs = inst.recentJobs || [];
       this.state.jobsTotal = inst.jobsTotal || 0;
@@ -1652,6 +1662,71 @@ export class InstanceDetail extends JobsMixin(
     if (days === 0) return _t("Expires today");
     if (days === 1) return _t("Expires tomorrow");
     return _t("Expires in %(days)s days", {days});
+  }
+
+  /**
+   * Whether the instance's certificate is being issued or pending: its
+   * address is then shown, not offered as a link a browser would refuse.
+   *
+   * @returns {boolean}
+   */
+  get certificatePending() {
+    return ["checking", "pending"].includes(this.state.inst?.certificate_state);
+  }
+
+  /**
+   * What the page says of a pending certificate, or "" when none is.
+   *
+   * Nothing to do while the panel asks again by itself; a look at the
+   * DNS when the panel could not reach a domain of the tenant's
+   * (``certificate_check_dns``), which most often does not point
+   * straight at the host.
+   *
+   * @returns {string}
+   */
+  get certificateNote() {
+    const inst = this.state.inst;
+    if (inst?.certificate_state !== "pending") return "";
+    if (inst.certificate_check_dns) {
+      return _t(
+        "The HTTPS certificate of your Odoo has not been issued yet: the panel could not reach your domain. Check that its DNS points straight at the host."
+      );
+    }
+    return _t(
+      "The HTTPS certificate of your Odoo has not been issued yet. We retry automatically; you do not have to do anything."
+    );
+  }
+
+  /**
+   * Refresh the page every few seconds while its certificate is issued.
+   *
+   * The check that settles it is a hidden job of the server: its end
+   * sends this page no event, and the pill and the address without a
+   * link stayed until a reload. One chain at a time, which stops as
+   * soon as the state is no longer ``checking``, after
+   * ``CERTIFICATE_POLL_TICKS`` refreshes (past the check's three
+   * minutes), or when the page goes (``_safePoll``).
+   */
+  _watchCertificate() {
+    if (this._certificateWatched || this.state.inst?.certificate_state !== "checking") {
+      return;
+    }
+    this._certificateWatched = true;
+    let left = CERTIFICATE_POLL_TICKS;
+    const tick = async () => {
+      left -= 1;
+      await this._silentRefresh();
+      if (
+        this._safePoll.alive
+        && left > 0
+        && this.state.inst?.certificate_state === "checking"
+      ) {
+        this._safePoll.schedule(tick, CERTIFICATE_POLL_MS);
+      } else {
+        this._certificateWatched = false;
+      }
+    };
+    this._safePoll.schedule(tick, CERTIFICATE_POLL_MS);
   }
 
   /**

@@ -748,6 +748,10 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
             "_after_stack_rendered",
         )
         inst._preview_rebuilt(self.job)
+        # A rebuild is how a new domain reaches the proxy: its
+        # certificate is waited for as a deploy's is, and only then.
+        if not inst._stop_is_expected() and inst._certificate_names_changed():
+            self._watch_certificate(inst)
 
     #: The payload keys that describe one push, of GitHub or GitLab.
     _PUSH_KEYS = (

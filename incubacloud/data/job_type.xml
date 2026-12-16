@@ -544,5 +544,15 @@
             <field name="active" eval="True"/>
         </record>
 
+        <record id="check_certificates" model="cloud.job.type">
+            <field name="name">Check Certificates</field>
+            <field name="code">check_certificates</field>
+            <field name="slow_after_s">360</field>
+            <field name="apply_to">host</field>
+            <field name="description">Checks from the panel, as a browser does, that the names of instances deployed on the server present a valid certificate; makes the server's proxy ask the certificate authority again when one is missing, and says what it answered. Changes nothing else on the server.</field>
+            <field name="priority_tier">low</field>
+            <field name="active" eval="True"/>
+        </record>
+
     </data>
 </odoo>
