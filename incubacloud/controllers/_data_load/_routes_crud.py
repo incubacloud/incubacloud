@@ -2987,6 +2987,14 @@ class CrudMixin:
             'has_postgres_password':
                 _has_encrypted(inst, 'postgres_password'),
             'domain': inst.domain or '',
+            # Whether the names that ask the certificate authority present
+            # a valid certificate (``cloud_instance_certificate``): the
+            # address is not offered as a link while it is being issued
+            # or pending.
+            'certificate_state': inst.certificate_state or '',
+            'certificate_problem': inst.certificate_problem or '',
+            'certificate_detail': inst.certificate_detail or '',
+            'certificate_seconds': inst.certificate_seconds or 0,
             'smtp_relay_host': inst.smtp_relay_host or '',
             'smtp_relay_port': inst.smtp_relay_port or 587,
             'smtp_relay_security': inst.smtp_relay_security or 'starttls',

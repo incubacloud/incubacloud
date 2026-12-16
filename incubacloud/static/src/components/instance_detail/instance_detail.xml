@@ -160,6 +160,22 @@
                                         Changes not deployed
                                     </span>
                                 </t>
+                                <t t-if="state.inst.certificate_state === 'checking'">
+                                    <span
+                      class="rl-pill pending ic-cert-pill"
+                      title="The HTTPS certificate of your Odoo is being issued. It usually takes less than a minute."
+                    >
+                                        Issuing HTTPS certificate
+                                    </span>
+                                </t>
+                                <t t-if="state.inst.certificate_state === 'pending'">
+                                    <span
+                      class="rl-pill pending ic-cert-pill"
+                      title="The HTTPS certificate of your Odoo has not been issued yet. We retry automatically; you do not have to do anything."
+                    >
+                                        HTTPS certificate pending
+                                    </span>
+                                </t>
                                 <t t-if="expiryLabel">
                                     <span
                       t-att-class="'rl-pill ' + (state.inst.autopurge_days_left &lt;= 3 ? 'crashed' : 'pending')"
@@ -178,10 +194,18 @@
                             <t t-if="state.inst.domain or state.inst.host">
                                 <p class="rl-psub">
                                     <t t-if="state.inst.domain">
+                                        <!-- Not offered as a link while its certificate is being
+                                             issued or pending: the browser would refuse it. -->
                                         <a
+                      t-if="!certificatePending"
                       t-att-href="'https://' + state.inst.domain"
                       target="_blank"
                       rel="noopener"
+                      t-esc="state.inst.domain"
+                    />
+                                        <span
+                      t-else=""
+                      class="ic-cert-domain"
                       t-esc="state.inst.domain"
                     />
                                     </t>
@@ -194,6 +218,13 @@
                     /></t>
                                 </p>
                             </t>
+                            <p
+                t-if="state.inst.certificate_state === 'pending'"
+                class="rl-psub ic-cert-note"
+                role="status"
+              >
+                                The HTTPS certificate of your Odoo has not been issued yet. We retry automatically; you do not have to do anything.
+                            </p>
                         </div>
                     </div>
 
@@ -559,9 +590,15 @@
                                         <span class="rl-l">Domain</span>
                                         <t t-if="state.inst.domain">
                                             <a
+                        t-if="!certificatePending"
                         t-att-href="'https://' + state.inst.domain"
                         target="_blank"
                         class="rl-v link"
+                        t-esc="state.inst.domain"
+                      />
+                                            <span
+                        t-else=""
+                        class="rl-v"
                         t-esc="state.inst.domain"
                       />
                                         </t>

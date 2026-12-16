@@ -235,6 +235,9 @@ class TestReadTools(PanelFixtureMixin, McpUsersMixin, McpHttpMixin, HttpCase):
             )
         )
         self.assertEqual(one["name"], "mcp-acme-prod")
+        # What the panel shows of its certificate, the agent reads too.
+        self.assertIn("certificate_state", one)
+        self.assertIn("certificate_problem", one)
         both = self._call_tool(
             self.key,
             "list_instances",
