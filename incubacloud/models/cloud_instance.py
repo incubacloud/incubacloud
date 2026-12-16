@@ -42,7 +42,11 @@ from ._backup_hostname import (
     initial_backup_hostname,
     template_backup_hostname,
 )
-from ._backup_retention import TEMPLATE_BACKUP_RETENTION, valid_backup_retention
+from ._backup_retention import (
+    BACKUP_RETENTION_UNIT_DAYS,
+    TEMPLATE_BACKUP_RETENTION,
+    valid_backup_retention,
+)
 from ._running_heads import commit_web_url, running_heads_now
 from ._repo_requirements import (
     GitReadBudget,
@@ -85,6 +89,20 @@ RELAY_TEST_MAILS_PER_HOUR = 5
 #: The backup service's environment file, relative to the instance's
 #: directory: what a build and ``apply_backup_credentials`` write.
 BACKUP_ENV_FILE = ".docker/backup.env"
+
+#: What the backup container runs before each copy (``_backup_copy_jobs``):
+#: the dump the job runner wrote just before must be younger than 60
+#: minutes and end with ``pg_dump``'s «dump complete», or nothing is copied
+#: and the job fails with a line ``backup_create.sh`` recognises at the
+#: start of a line. One ``$`` each for ``$SRC`` and ``$PGDATABASE``, as the
+#: container expands them; no ``$( )`` nor double quote: the job runner
+#: substitutes its environment in the command before the shell reads it.
+BACKUP_DUMP_GUARD = (
+    "find $SRC/$PGDATABASE.sql -mmin -60 2>/dev/null | grep -q . && "
+    "tail -c 300 $SRC/$PGDATABASE.sql | grep -q 'dump complete' || "
+    "{ echo '[incubacloud] ERROR: no fresh complete dump of the database: "
+    "nothing was copied' >&2; exit 1; }; "
+)
 
 # Staging autopurge: how much notice an expiring staging gets, in days
 # before its deadline. Constants rather than settings because the two
@@ -2753,12 +2771,28 @@ class CloudInstance(models.Model):
 
         The container's job runner starts the command through a shell, so
         a retention that is not ``valid_backup_retention`` (``1m``, which
-        duplicity reads as one minute, or ``7D; …``) gives no command
-        either: the template's ``3M`` stays, which keeps more rather than
-        less, and the deploy says so in the log. Never an exception: a
+        duplicity reads as one minute, or ``7D; …``) never reaches it: the
+        cleanup keeps the template's ``3M``, which keeps more rather than
+        less, with the guard below, which the template's own command
+        lacks, and the deploy says so in the log. Never an exception: a
         rebuild that fails here would hold the rollout of the whole fleet.
 
-        :return: the duplicity command, with ``$DST`` as the container
+        The cleanup runs only while the newest backup is younger than the
+        retention. With the backups stopped for longer, duplicity's
+        ``remove-older-than`` takes the last chain's signatures on one
+        run and the chain itself on the next, and the instance is left
+        with no backup (16-dec-2026). The date read is the one in the
+        names of the manifests in duplicity's cache (``…full.<time>``,
+        ``…inc.<from>.to.<time>``), not their modification time: a cache
+        made again downloads every manifest with today's. The name's time
+        is UTC and ``touch -t`` reads it in the container's zone (the
+        destination's ``backup_tz``), hence ``TZ=UTC0``: in America/Bogota
+        the newest backup looked 5 h more recent. No manifest, or none
+        newer, and the job says ``prune skipped`` and ends well. No ``$``
+        but ``$DST``'s: the job runner substitutes its environment in the
+        command before the shell reads it.
+
+        :return: the shell command, with ``$DST`` as the container
             expands it, or None
         :rtype: str
         """
@@ -2769,8 +2803,47 @@ class CloudInstance(models.Model):
             return None
         retention = self._backup_retention()
         if not valid_backup_retention(retention):
-            return None
-        return f"dup --force remove-older-than {retention} $DST"
+            retention = TEMPLATE_BACKUP_RETENTION
+        retention = retention.strip()
+        days = int(retention[:-1]) * BACKUP_RETENTION_UNIT_DAYS[retention[-1]]
+        return (
+            "rm -f /tmp/newest-backup; "
+            "find /root/.cache/duplicity -name '*.manifest' | sed -n "
+            r"'s/.*\.\([0-9]\{8\}\)T\([0-9]\{4\}\)[0-9]\{2\}Z\.manifest/\1\2/p'"
+            " | sort | tail -n 1 | TZ=UTC0 xargs -r -I {} touch -t {}"
+            " /tmp/newest-backup; "
+            f"if find /tmp -maxdepth 1 -name newest-backup -mtime -{days}"
+            f" | grep -q .; then dup --force remove-older-than {retention} $DST;"
+            " else echo prune skipped: no backup newer than the retention; fi"
+        )
+
+    def _backup_copy_jobs(self):
+        """Return the backup container's copy commands, behind the dump guard.
+
+        The image's job runner goes on with the next job when one fails:
+        with the database down at the nightly run, the dump (``JOB_200``)
+        failed and the copy went out with the previous dump, or with none
+        once the container had been made again (16-dec-2026). The daily
+        copy (``JOB_300_WHAT``, the image's ``backup``) and the weekly full
+        one (``JOB_500_WHAT``) run behind :data:`BACKUP_DUMP_GUARD`. The
+        dump itself (``JOB_200_WHAT``) stays the image's:
+        ``backup_archive.sh`` runs it. Whoever deletes the old copies, and
+        on either image: one that declares no ``JOB_500_WHEN`` never runs
+        its ``JOB_500_WHAT``. Only through the override
+        (``DeployInstanceExecutor._resource_override_content``), not
+        ``.docker/backup.env``.
+
+        :return: ``{variable: command}`` with ``$`` as the container
+            expands it, empty while the instance runs no backups
+        :rtype: dict
+        """
+        self.ensure_one()
+        if not self._backup_enabled():
+            return {}
+        return {
+            "JOB_300_WHAT": BACKUP_DUMP_GUARD + "backup",
+            "JOB_500_WHAT": BACKUP_DUMP_GUARD + "dup full $SRC $DST",
+        }
 
     def _backup_credential_files(self):
         """Return the files that hold this instance's backup credentials.

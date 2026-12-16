@@ -48,6 +48,56 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   for the check; no other does. Names a CDN answers for, the host's own
   certificate and no TLS are not waited for.
 
+### Fixed
+
+- **The weekly cleanup of old backups no longer deletes an instance's
+  last backups.** With the backups stopped for longer than the retention
+  and the backup container still running, duplicity's
+  `remove-older-than` deleted the older chain and the signatures of the
+  last one on one Sunday, and the last chain itself on the next: the
+  instance was left with no backup. The cleanup (`JOB_800_WHAT`) now runs
+  only while the newest backup is younger than the retention, read from
+  the date in the names of the manifests in duplicity's cache, not from
+  their modification time, which a cache made again by a restore or a
+  listing sets to the day it was made, and in UTC, as the name writes
+  it, whatever the destination's time zone. With no backup that recent,
+  the job writes «prune skipped: no backup newer than the retention» and
+  ends well. A retention the panel refuses, left by an older version,
+  gets the same guarded cleanup with three months, the template's, instead
+  of the template's own unguarded one. An instance takes it with its next
+  rebuild.
+- **A production's backup does not start while another one runs in its
+  backup container.** The container's own nightly backup runs from its
+  cron, apart from the panel's queue, and a manual backup or the one
+  taken before a restore could run at the same time. The job runner
+  dumps the database to the same file every time and duplicity's lock
+  comes only after the dump: the second dump truncated the file the
+  first backup was reading, and that backup ended well with half a dump
+  (64 MB of 108 MB when reproduced). `backup_create.sh run` now asks the
+  container first whether a `duplicity` or a `pg_dump` runs there and,
+  when one does, exits 28 without dumping; the job fails saying another
+  backup of the instance is running and to try again when it ends, and a
+  restore chained after it does not run and says why. A container that
+  cannot answer goes on, and fails as before. The other way round, the
+  nightly backup starting while the panel's still runs, is not covered:
+  that cron belongs to the image.
+- **A backup no longer goes out without the database's dump.** The backup
+  image's job runner goes on with the copy when the dump fails: with the
+  database down at the nightly run, the copy went out with the previous
+  day's dump, or with none once the backup container had been made again,
+  and the panel listed it as that night's backup. The daily copy
+  (`JOB_300_WHAT`) and the weekly full one (`JOB_500_WHAT`) now run in the
+  override behind a guard (`cloud.instance._backup_copy_jobs`): the dump
+  must be younger than 60 minutes and end with `pg_dump`'s «dump
+  complete», or nothing is copied and the job fails. A nightly backup
+  refused this way leaves no new backup, and `backup_stale` says so as for
+  any other night without one. A backup from the panel, and the
+  one taken before a restore, exits 30 from `backup_create.sh run` and
+  fails saying the database could not be dumped and nothing was copied; a
+  restore chained after it does not run and says why. The dump itself
+  (`JOB_200_WHAT`) stays the image's. An instance takes it with its next
+  rebuild.
+
 ## [1.0.252] — unreleased
 
 ### Fixed

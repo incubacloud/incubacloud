@@ -19,7 +19,7 @@ from odoo.addons.incubacloud.models.rebuild_instance_executor import (
 
 from ._template import pin_template
 from .test_cloud_security import CloudSecurityBase
-from .test_deploy_override_backup_retention import _V10
+from .test_deploy_override_backup_retention import _V10, _guarded
 from .test_deploy_override_logging import _OverrideCase
 
 
@@ -53,11 +53,11 @@ class TestInstanceOwnRetention(_OverrideCase):
         self.instance.backup_retention = "2W"
         self.assertEqual(self.instance._backup_retention(), "2W")
         self.assertEqual(
-            self._deletion(), "dup --force remove-older-than 2W $$DST",
+            self._deletion(), _guarded("2W", 14, compose=True),
         )
         self.assertEqual(
             self._deletion(RebuildInstanceExecutor, "rebuild_instance"),
-            "dup --force remove-older-than 2W $$DST",
+            _guarded("2W", 14, compose=True),
         )
 
     def test_the_destination_decides_when_duplicity_does_not_delete(self):

@@ -3,7 +3,9 @@
 # a chain duplicity refuses for a renamed container when the panel allows
 # it. ``docker`` is stubbed: it records its argv, and the job runner's
 # first run prints $FIRST_OUTPUT and exits $FIRST_STATUS, a run with
-# --allow-source-mismatch exits $RETRY_STATUS.
+# --allow-source-mismatch exits $RETRY_STATUS. The question whether
+# another copy is running is recorded apart, in $PROBES, and exits
+# $BUSY_STATUS (1, none running, unless a test says otherwise).
 
 setup() {
     SCRIPT="${BATS_TEST_DIRNAME}/../../scripts/backup_create.sh"
@@ -15,6 +17,11 @@ setup() {
     mkdir -p "$TMP/bin"
     cat > "$TMP/bin/docker" <<'STUB'
 #!/usr/bin/env bash
+if [[ "$*" == *"pgrep"* ]]; then
+    echo "docker $*" >> "$PROBES"
+    printf '%s\n' "${BUSY_OUTPUT:-}"
+    exit "${BUSY_STATUS:-1}"
+fi
 echo "docker $*" >> "$CALLS"
 if [[ "$*" == *"--allow-source-mismatch"* ]]; then
     echo "Executing: duplicity --allow-source-mismatch"
@@ -26,6 +33,8 @@ STUB
     chmod +x "$TMP/bin/docker"
     export CALLS="$TMP/calls"
     : > "$CALLS"
+    export PROBES="$TMP/probes"
+    : > "$PROBES"
     export PATH="$TMP/bin:$PATH"
     MISMATCH="$(printf '%s\n' \
         "ERROR:jobrunner:" \
@@ -34,6 +43,12 @@ STUB
         "Previous hostname: backup.old.example.com" \
         "" \
         "Aborting because you may have accidentally tried to backup two different data sets")"
+    # The override's guard in front of the copy, as the job runner echoes
+    # it with its environment substituted (in its «Running job», «Job 300»
+    # and traceback lines, as the image 4.1.0 wrote them on ci-1), and the
+    # line the guard writes when it refuses the copy.
+    GUARDED="find /mnt/backup/src/prod.sql -mmin -60 2>/dev/null | grep -q . && tail -c 300 /mnt/backup/src/prod.sql | grep -q 'dump complete' || { echo '[incubacloud] ERROR: no fresh complete dump of the database: nothing was copied' >&2; exit 1; }; backup"
+    NO_DUMP="[incubacloud] ERROR: no fresh complete dump of the database: nothing was copied"
 }
 
 teardown() {
@@ -45,6 +60,64 @@ teardown() {
     [ "$status" -eq 0 ]
     [ "$(wc -l < "$CALLS")" -eq 1 ]
     [ "$(cat "$CALLS")" = "docker compose exec -T backup /etc/periodic/daily/jobrunner" ]
+}
+
+@test "a copy asks first whether another one is running in the container" {
+    run bash "$SCRIPT" run "$DIR" 1
+    [ "$status" -eq 0 ]
+    [ "$(wc -l < "$PROBES")" -eq 1 ]
+    [[ "$(cat "$PROBES")" == "docker compose exec -T backup sh -c "*"pgrep -x duplicity"*"pgrep -x pg_dump"* ]]
+}
+
+@test "another copy running refuses with 28 without running the job runner" {
+    BUSY_STATUS=0 run bash "$SCRIPT" run "$DIR" 1 backup.inst
+    [ "$status" -eq 28 ]
+    [ ! -s "$CALLS" ]
+    [[ "$output" == *"[incubacloud] ERROR: another backup of this instance is running: nothing was copied"* ]]
+}
+
+@test "a container that cannot answer goes on as before" {
+    BUSY_STATUS=1 BUSY_OUTPUT="service \"backup\" is not running" \
+        FIRST_OUTPUT="service \"backup\" is not running" FIRST_STATUS=1 \
+        run bash "$SCRIPT" run "$DIR" 1
+    [ "$status" -eq 1 ]
+    [ "$(wc -l < "$CALLS")" -eq 1 ]
+    [[ "$output" != *"another backup of this instance is running"* ]]
+}
+
+@test "a copy the dump guard refused exits 30" {
+    FIRST_OUTPUT="$(printf '%s\n' \
+        "INFO:jobrunner:Running job 300: \`$GUARDED\`" \
+        "subprocess.CalledProcessError: Command '$GUARDED' returned non-zero exit status 1." \
+        "Job 300: \`$GUARDED\`" \
+        "Success: False" \
+        "Command '$GUARDED' returned non-zero exit status 1." \
+        "$NO_DUMP")" FIRST_STATUS=1 \
+        run bash "$SCRIPT" run "$DIR" 1 backup.inst
+    [ "$status" -eq 30 ]
+    [ "$(wc -l < "$CALLS")" -eq 1 ]
+    [[ "$output" == *"$NO_DUMP"* ]]
+    [[ "$output" != *"REBIND"* ]]
+}
+
+@test "the guard's text inside the job runner's echo of the command is no refusal" {
+    FIRST_OUTPUT="$(printf '%s\n' \
+        "INFO:jobrunner:Running job 300: \`$GUARDED\`" \
+        "subprocess.CalledProcessError: Command '$GUARDED' returned non-zero exit status 1." \
+        "Job 300: \`$GUARDED\`" \
+        "Command '$GUARDED' returned non-zero exit status 1." \
+        "Fatal Error: something else")" FIRST_STATUS=1 \
+        run bash "$SCRIPT" run "$DIR" 1
+    [ "$status" -eq 1 ]
+    [ "$(wc -l < "$CALLS")" -eq 1 ]
+}
+
+@test "a guarded copy that succeeds exits 0" {
+    FIRST_OUTPUT="$(printf '%s\n' \
+        "INFO:jobrunner:Running job 300: \`$GUARDED\`" \
+        "Job 300: \`$GUARDED\`" "Success: True")" \
+        run bash "$SCRIPT" run "$DIR" 1
+    [ "$status" -eq 0 ]
 }
 
 @test "another failure is not run again and keeps its status" {
