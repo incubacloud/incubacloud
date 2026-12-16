@@ -141,8 +141,9 @@ class CheckCertificatesExecutor(AbstractSSHExecutor):
         """Wait, ask again once, and keep what each instance's names show.
 
         With ``wait`` (a deploy's), up to ``WAIT_S``, asking again after
-        ``RETRY_AT_S``. Without (the cron's), one look, and when a retry
-        is allowed one more after ``SETTLE_S``.
+        ``RETRY_AT_S`` unless the payload says ``retry`` false (the
+        instance was pending already). Without (the cron's), one look,
+        and when a retry is allowed one more after ``SETTLE_S``.
 
         :param transport: an open transport to the server
         """
@@ -168,7 +169,9 @@ class CheckCertificatesExecutor(AbstractSSHExecutor):
         started = self._clock()
         deadline = started + (WAIT_S if wait else SETTLE_S)
         valid_at, probes, retried = {}, {}, False
-        retry_allowed = host._certificate_retry_allowed(deploy=wait)
+        retry_allowed = self._payload().get("retry", True) and (
+            host._certificate_retry_allowed(deploy=wait)
+        )
         while True:
             pending = [n for n in names if n not in valid_at]
             found = await self._probe_all(pending, cadata)
@@ -245,16 +248,20 @@ class CheckCertificatesExecutor(AbstractSSHExecutor):
     async def on_success(self, results):
         """Write each instance's outcome and raise or close its alerts.
 
-        And on the server, when it was asked again and until when the
-        authority said not to: the next checks read both.
+        And on the server, when it was asked again, how many times so far,
+        and until when the authority said not to: the next checks read
+        them. The count starts over once no instance of the server waits
+        for its certificate.
         """
+        host = self.job.host_id.sudo()
         host_vals = {}
         if self._retried_at:
             host_vals["certificate_retry_at"] = self._retried_at
+            host_vals["certificate_retries"] = host.certificate_retries + 1
         if self._retry_after:
             host_vals["certificate_retry_after"] = self._retry_after
         if host_vals:
-            self.job.host_id.sudo().write(host_vals)
+            host.write(host_vals)
         instances = self.env["cloud.instance"].sudo().browse(
             list(self._found or {}),
         ).exists()
@@ -274,10 +281,13 @@ class CheckCertificatesExecutor(AbstractSSHExecutor):
                 self._sys(
                     f"⚠ '{inst.name}': certificate pending "
                     f"({inst.certificate_problem}). Checked again every 30 "
-                    "minutes."
+                    "minutes and asked for again with growing pauses, up to "
+                    "once a day."
                 )
                 for line in (outcome.get("detail") or "").splitlines():
                     self._sys(f"  {line}")
+        if host.certificate_retries and not host._certificate_waiting():
+            host.write({"certificate_retries": 0})
 
     async def on_failure(self, results, errors):
         """A check that failed leaves its instances pending, said."""

@@ -9,8 +9,10 @@ Odoo every browser refused, with nobody told. The rules held here:
   on a production server are not;
 * the staging authority's roots are trusted only for a server that asks
   it (QA's);
-* a deploy's check asks again once; the cron's, once per server every
-  30 minutes and never before the authority's «retry after»;
+* a deploy's check asks again once, the first time only; the cron's,
+  with growing pauses per server (ten minutes, a hundred, then a day,
+  as Let's Encrypt's integration guide asks) and never before the
+  authority's «retry after»;
 * a refusal by rate limit is kept apart from a failed validation;
 * a check that cannot run leaves the instance pending, with an alert;
 * names a CDN answers for, the host's own certificate and no TLS are not
@@ -28,10 +30,10 @@ from odoo.addons.incubacloud.models import _certificate_check as check
 from odoo.addons.incubacloud.models.check_certificates_executor import (
     CheckCertificatesExecutor,
 )
+from odoo.addons.incubacloud.models import cloud_instance_certificate as certificate
 from odoo.addons.incubacloud.models.cloud_instance_certificate import (
     ALERT_PENDING,
     ALERT_PENDING_PROVIDER,
-    RETRY_EVERY_S,
 )
 from odoo.addons.incubacloud.models.transport import CommandResult, SSHTransport
 
@@ -80,7 +82,6 @@ class TestWhatTheAuthorityAnswered(BaseCase):
 
     def test_no_line(self):
         self.assertEqual(check.read_answer(["", "  "]), (False, None, ""))
-
 
 class TestWhoseStagingCertificatesCount(BaseCase):
     """The staging roots, for a server that asks staging only."""
@@ -205,11 +206,19 @@ class TestTheDeployQueuesTheCheckApart(_CertCase):
         self.assertEqual(job_id, 7)
         enqueue.assert_called_once_with(
             self.host.id, False, "check_certificates",
-            payload={"instance_ids": [self.inst.id], "wait": True},
+            payload={"instance_ids": [self.inst.id], "wait": True, "retry": True},
         )
         self.assertEqual(self.inst.certificate_state, "checking")
         self.assertTrue(self.inst.certificate_since)
         self.assertFalse(self.inst._certificate_ready())
+
+    def test_a_rebuild_of_a_pending_instance_does_not_ask_at_the_minute(self):
+        """Only the first wait asks again: the rebuild already made Traefik ask."""
+        self.inst._certificate_record({"state": "pending", "problem": "invalid"})
+        with patch.object(type(self.env["cloud.job"]), "enqueue", return_value=7) as enqueue:
+            self.inst._certificate_watch()
+        self.assertFalse(enqueue.call_args.kwargs["payload"]["retry"])
+        self.assertEqual(self.inst.certificate_state, "checking")
 
     def test_nothing_to_wait_for_closes_what_was_pending(self):
         self.inst._certificate_record({"state": "pending", "problem": "invalid"})
@@ -240,11 +249,13 @@ class TestTheDeployQueuesTheCheckApart(_CertCase):
 class _CheckCase(_CertCase):
     """Drive the check over fabricated handshakes and a fake clock."""
 
-    def _executor(self, instances, wait):
+    def _executor(self, instances, wait, retry=None):
         executor = object.__new__(CheckCertificatesExecutor)
         executor.job = MagicMock(spec=type(self.env["cloud.job"]))
         executor.job.host_id = self.host
         executor.job.payload = {"instance_ids": instances.ids, "wait": wait}
+        if retry is not None:
+            executor.job.payload["retry"] = retry
         executor.job.id = 0
         executor.env = self.env
         executor._log_buffer = []
@@ -329,7 +340,7 @@ class TestTheWaitOfADeploy(_CheckCase):
         self.assertTrue(self.host.certificate_retry_at)
         alert = self._alerts(ALERT_PENDING)
         self.assertEqual(len(alert), 1)
-        self.assertIn("asks again every 30 minutes", alert.message)
+        self.assertIn("growing pauses, up to once a day", alert.message)
         self.assertFalse(self.inst._certificate_ready())
 
     def test_the_retry_comes_after_a_minute_and_the_certificate_after_it(self):
@@ -356,10 +367,21 @@ class TestTheWaitOfADeploy(_CheckCase):
             self.host.certificate_retry_after, datetime(2026, 12, 16, 10, 23, 45),
         )
         self.assertIn("rate limit", self._alerts(ALERT_PENDING).message)
+        self.assertIn("rateLimited", self._alerts(ALERT_PENDING).message)
         with patch.object(
             fields.Datetime, "now", return_value=datetime(2026, 12, 16, 9, 0),
         ):
             self.assertFalse(self.host._certificate_retry_allowed(deploy=True))
+
+    def test_a_first_wait_without_its_retry(self):
+        """A rebuild of a pending instance waits, and does not ask again."""
+        commands = self._run(
+            self._executor(self.inst, wait=True, retry=False),
+            lambda name, now: check.Probe("invalid", "self-signed certificate"),
+        )
+        self.assertEqual(self._retries(commands), [])
+        self.assertGreaterEqual(self.now, 180)
+        self.assertEqual(self.host.certificate_retries, 0)
 
     def test_an_expired_certificate_is_not_valid(self):
         self._run(
@@ -417,18 +439,61 @@ class TestTheCronsCheck(_CheckCase):
         self.assertEqual(len(self._retries(commands)), 1)
         self.assertLess(self.now, 60)
 
-    def test_not_twice_in_half_an_hour_on_one_server(self):
-        self.host.certificate_retry_at = fields.Datetime.now() - timedelta(minutes=5)
+    def test_the_retries_of_one_server_space_out_up_to_a_day(self):
+        """Ten minutes after the first, a hundred after the second, then a day."""
+        self.assertEqual(certificate.RETRY_BACKOFF_S, (0, 600, 6000, 86400))
+        self.host.write({
+            "certificate_retries": 1,
+            "certificate_retry_at": fields.Datetime.now() - timedelta(minutes=5),
+        })
         commands = self._run(
             self._executor(self.inst, wait=False),
             lambda name, now: check.Probe("invalid", "self-signed certificate"),
         )
         self.assertEqual(self._retries(commands), [])
         self.assertEqual(self.now, 0)
-        self.host.certificate_retry_at = fields.Datetime.now() - timedelta(
-            seconds=RETRY_EVERY_S,
+        for retries, too_soon, due in (
+            (0, timedelta(0), timedelta(0)),
+            (1, timedelta(minutes=9), timedelta(minutes=10)),
+            (2, timedelta(minutes=99), timedelta(minutes=100)),
+            (3, timedelta(hours=23), timedelta(days=1)),
+            (7, timedelta(hours=23), timedelta(days=1)),
+        ):
+            self.host.certificate_retries = retries
+            with self.subTest(retries=retries):
+                if too_soon:
+                    self.host.certificate_retry_at = fields.Datetime.now() - too_soon
+                    self.assertFalse(self.host._certificate_retry_allowed(deploy=False))
+                self.host.certificate_retry_at = fields.Datetime.now() - due
+                self.assertTrue(self.host._certificate_retry_allowed(deploy=False))
+
+    def test_each_retry_counts_until_the_server_has_nothing_pending(self):
+        self.inst._certificate_record({"state": "pending", "problem": "invalid"})
+        other = self._instance("cert-stg", ["stg.cert.example.com"])
+        other._certificate_record({"state": "pending", "problem": "invalid"})
+        commands = self._run(
+            self._executor(self.inst, wait=False),
+            lambda name, now: check.Probe("invalid", "self-signed certificate"),
         )
-        self.assertTrue(self.host._certificate_retry_allowed(deploy=False))
+        self.assertEqual(len(self._retries(commands)), 1)
+        self.assertEqual(self.host.certificate_retries, 1)
+        # Valid, but another instance of the server is still pending.
+        self.host.certificate_retry_at = fields.Datetime.now() - timedelta(minutes=10)
+        self._run(
+            self._executor(self.inst, wait=False),
+            lambda name, now: check.Probe(
+                "valid" if now else "invalid",
+                "issued by Let's Encrypt" if now else "self-signed certificate",
+            ),
+        )
+        self.assertEqual(self.inst.certificate_state, "valid")
+        self.assertEqual(self.host.certificate_retries, 2)
+        # Nothing pending any more: the next name starts at the beginning.
+        self._run(
+            self._executor(other, wait=False),
+            lambda name, now: check.Probe("valid", "issued by Let's Encrypt"),
+        )
+        self.assertEqual(self.host.certificate_retries, 0)
 
     def test_a_certificate_that_came_closes_the_alert(self):
         self.inst._certificate_record({"state": "pending", "problem": "invalid"})
@@ -475,3 +540,4 @@ class TestTheCronsCheck(_CheckCase):
         self.assertEqual(due[self.host], self.inst)
         self.inst.certificate_since = fields.Datetime.now()
         self.assertFalse(self.env["cloud.instance"]._certificate_due())
+

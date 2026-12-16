@@ -169,10 +169,11 @@ TLS for app.example.com: automatic → Let's Encrypt
     that gets its certificate from Let's Encrypt the way a browser does. While
     it is being issued the instance shows **Issuing HTTPS certificate**; it
     usually takes less than a minute. If it has not arrived after three
-    minutes, the instance shows **HTTPS certificate pending**, its address is
-    not offered as a link, and the panel asks again on its own every 30
-    minutes: you do not have to do anything. If the name is your own domain,
-    check that its DNS points straight at the host.
+    minutes, the instance shows **HTTPS certificate pending** and its address
+    is not offered as a link. The panel checks it every 30 minutes and asks
+    for it again on its own, with growing pauses, up to once a day: you do
+    not have to do anything. If the name is your own domain and the panel
+    could not reach it, check that its DNS points straight at the host.
 
 ## Refresh from production
 

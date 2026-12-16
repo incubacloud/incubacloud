@@ -33012,6 +33012,23 @@ msgstr ""
 " pedir a la autoridad de certificación los nombres sin certificado."
 
 #. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_host__certificate_retries
+msgid "Certificate Retries"
+msgstr "Reintentos del certificado"
+
+#. module: incubacloud
+#: model:ir.model.fields,help:incubacloud.field_cloud_host__certificate_retries
+msgid ""
+"How many times the panel has made this server's proxy ask the certificate "
+"authority again since the server last had no certificate pending: each one "
+"waits longer for the next, up to a day."
+msgstr ""
+"Cuántas veces ha hecho el panel que el proxy de este servidor vuelva a pedir "
+"a la autoridad de certificación desde la última vez que el servidor no tuvo "
+"ningún certificado pendiente: cada una espera más para la siguiente, hasta "
+"un día."
+
+#. module: incubacloud
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_host__certificate_retry_after
 msgid "Certificate Retry After"
 msgstr "Reintentar el certificado después de"
