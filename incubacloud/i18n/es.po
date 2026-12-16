@@ -33321,7 +33321,7 @@ msgid ""
 "recover; re-run to retry."
 msgstr ""
 "Falló el endurecimiento de %(host)s: %(detail)s Se conservó el acceso SSH de"
-" root para que pueda recuperarlo; vuelva a ejecutarlo para reintentarlo."
+" root para que pueda recuperar el servidor; vuelva a ejecutarlo."
 
 #. module: incubacloud
 #. odoo-python
