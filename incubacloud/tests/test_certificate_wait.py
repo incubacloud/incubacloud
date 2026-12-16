@@ -15,8 +15,8 @@ Odoo every browser refused, with nobody told. The rules held here:
   authority's «retry after»;
 * a refusal by rate limit is kept apart from a failed validation, and
   the limit on failed validations is a failed validation;
-* the tenant's alert does not quote the authority on a rate limit: the
-  platform's does;
+* the panel's own alert does not quote the authority on a rate limit
+  where provider alerts leave the panel: the provider's does;
 * a check that cannot run leaves the instance pending, with an alert;
 * names a CDN answers for, the host's own certificate and no TLS are not
   waited for.
@@ -141,7 +141,7 @@ class TestTheCommandsOnTheServer(BaseCase):
     def test_the_retry_writes_its_own_document_in_one_rename(self):
         command = check.retry_command("20261216T050000")
         self.assertIn("X-Ic-Acme-Retry: \"20261216T050000\"", command)
-        self.assertTrue(command.endswith(f"mv -f ~/traefik/dynamic/.ic-acme-retry.tmp {check.RETRY_FILE}"))
+        self.assertTrue(command.endswith(f"mv -f ~/traefik/dynamic/.ic_acme_retry.tmp {check.RETRY_FILE}"))
         self.assertTrue(check.RETRY_FILE.endswith(".yml"))
 
     def test_the_log_reading_quotes_the_names_and_never_fails(self):
@@ -412,7 +412,7 @@ class TestTheWaitOfADeploy(_CheckCase):
         ):
             self.assertFalse(self.host._certificate_retry_allowed(deploy=True))
 
-    def test_the_tenant_is_not_quoted_the_authority_on_a_rate_limit(self):
+    def test_the_panel_is_not_quoted_the_authority_on_a_rate_limit(self):
         """Where alerts are handed over, the platform's twin keeps the line."""
         with patch.object(
             type(self.env["cloud.alert"]), "_provider_alerts_routed", return_value=True,
@@ -422,10 +422,10 @@ class TestTheWaitOfADeploy(_CheckCase):
                 lambda name, now: check.Probe("invalid", "self-signed certificate"),
                 _RATE_LIMITED_LINE.format(name="erp.cert.example.com"),
             )
-        tenant = self._alerts(ALERT_PENDING).message
-        self.assertNotIn("rateLimited", tenant)
-        self.assertNotIn("168h", tenant)
-        self.assertIn("asked to wait", tenant)
+        own = self._alerts(ALERT_PENDING).message
+        self.assertNotIn("rateLimited", own)
+        self.assertNotIn("168h", own)
+        self.assertIn("asked to wait", own)
         self.assertIn("rateLimited", self._alerts(ALERT_PENDING_PROVIDER).message)
 
     def test_the_limit_on_failed_validations_waits_without_a_rate_limit(self):
@@ -621,7 +621,7 @@ class TestTheCronsCheck(_CheckCase):
 
 
 class TestWhatThePageSaysToDo(_CertCase):
-    """The tenant is sent to its DNS only when that can be the cause."""
+    """The user is sent to their DNS only when that can be the cause."""
 
     def _pending(self, inst, problem):
         inst._certificate_record({
@@ -629,7 +629,7 @@ class TestWhatThePageSaysToDo(_CertCase):
             "names": inst.domain_ids.mapped("hostname"),
         })
 
-    def test_a_domain_of_the_tenants_that_could_not_be_checked(self):
+    def test_a_domain_of_the_users_own_that_could_not_be_checked(self):
         own = self._instance("cert-own", ["erp.acme.example"])
         self._pending(own, "unchecked")
         self.assertTrue(own._certificate_check_dns())

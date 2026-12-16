@@ -20,16 +20,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   certificate from Let's Encrypt from the panel, as a browser does (SNI,
   name, dates, chain; `_certificate_check.probe`), for up to three
   minutes; after one minute it makes the proxy ask again once, by
-  rewriting a dynamic document of its own (`~/traefik/dynamic/ic-acme-retry.yml`).
+  rewriting a dynamic document of its own (`~/traefik/dynamic/ic_acme_retry.yml`).
   A name still without one leaves the instance `pending`
   (`certificate_state`), with what the check saw and the proxy's last
   ACME line for it, and raises `certificate_pending`; on a panel that hands
   provider alerts over, `certificate_pending_provider` goes to the
-  platform too. A refusal by rate limit is kept apart from a failed
+  provider too. A refusal by rate limit is kept apart from a failed
   validation (`certificate_problem`; the limit on failed validations is a
   failed validation), and the authority's «retry after» is respected. On
-  a rate limit the tenant's alert says the authority asked to wait; the
-  authority's own line stays in the check's log and the platform's alert.
+  a rate limit that panel's own alert says the authority asked to wait;
+  the authority's own line stays in the check's log and the provider's
+  alert.
   `cron_check_certificates` looks again every 30 minutes, one check per
   server the panel can reach, and closes the alerts when the certificate
   comes. Asking again is spaced out per server, as Let's Encrypt's
@@ -41,8 +42,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   (`certificate_seconds`). While the certificate is being issued or
   pending, the instance's page says so, does not offer its address as a
   link and reads the instance again every 5 s until the check ends; a
-  domain of the tenant's the panel could not reach sends the tenant to
-  its DNS. A server whose Traefik asks
+  domain of the user's own the panel could not reach sends the user to
+  their DNS. A server whose Traefik asks
   Let's Encrypt's staging authority (QA's) has the staging roots trusted
   for the check; no other does. Names a CDN answers for, the host's own
   certificate and no TLS are not waited for.

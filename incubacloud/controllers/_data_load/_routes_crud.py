@@ -2995,7 +2995,7 @@ class CrudMixin:
             'certificate_problem': inst.certificate_problem or '',
             'certificate_detail': inst.certificate_detail or '',
             'certificate_seconds': inst.certificate_seconds or 0,
-            # The page sends the tenant to the DNS of a domain of theirs
+            # The page sends the user to the DNS of a domain of theirs
             # the panel could not reach.
             'certificate_check_dns': inst._certificate_check_dns(),
             'smtp_relay_host': inst.smtp_relay_host or '',
