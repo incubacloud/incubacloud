@@ -41,14 +41,10 @@ from ..models.deploy_instance_executor import DeployInstanceExecutor, _half_memo
 from ..models.move_steps_executor import parse_fingerprint
 from ..models.registry import executor_registry
 from ..models.restore_instance_executor import RestoreInstanceExecutor
-from ..models.move_cutover_executor import reduce_cut_parts
+from ..models.move_cutover_executor import LABEL_START_BACKUP, reduce_cut_parts
 from ..models.transport import CommandResult, SSHTransport
 from ._template import pin_template
 from .test_executor_features import _make_deploy_executor
-
-#: The cutover's step that starts the destination's ``backup`` container
-#: (``move_cutover_executor.LABEL_START_BACKUP``).
-LABEL_START_BACKUP = "Start backup"
 
 _SKIPPED = (
     "Start database", "Initialize database",
