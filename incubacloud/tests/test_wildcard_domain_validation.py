@@ -13,6 +13,7 @@ the internal blocklist and the reserved list are the callers' to apply.
 from odoo.exceptions import ValidationError
 from odoo.tests.common import BaseCase, TransactionCase
 
+from odoo.addons.incubacloud.models.cloud_host import _read_traefik_template
 from odoo.addons.incubacloud.models.full_setup_executor import (
     _build_inverseproxy,
 )
@@ -177,15 +178,15 @@ class TestBuildInverseproxy(BaseCase):
         the layer that has to be harmless on its own — it is a plain
         function that anything can call.
         """
-        out = _build_inverseproxy(self.TEMPLATE, r"a\1b\d.example.com", "")
+        out = _build_inverseproxy(self.TEMPLATE, r"a\1b\d.example.com", "pw")
         self.assertIn(r"Host(`traefik.a\1b\d.example.com`)", out)
 
     def test_wildcard_prefix_is_stripped(self):
-        out = _build_inverseproxy(self.TEMPLATE, "*.example.org", "")
+        out = _build_inverseproxy(self.TEMPLATE, "*.example.org", "pw")
         self.assertIn("Host(`traefik.example.org`)", out)
 
     def test_empty_domain_falls_back_to_localhost(self):
-        out = _build_inverseproxy(self.TEMPLATE, "", "")
+        out = _build_inverseproxy(self.TEMPLATE, "", "pw")
         self.assertIn("Host(`traefik.localhost`)", out)
 
     def test_password_hash_replaces_the_placeholder_label(self):
@@ -195,4 +196,37 @@ class TestBuildInverseproxy(BaseCase):
         )
         out = _build_inverseproxy(template, "h.example.com", "s3cret")
         self.assertIn("basicauth.users=traefik-admin:$$2y$$", out)
+        self.assertNotIn("panel-disabled", out)
+
+    def test_without_a_password_the_dashboard_has_no_router(self):
+        """No password, no public dashboard: nothing asks for its certificate.
+
+        Its router would ask Let's Encrypt for ``traefik.<domain>`` at the
+        proxy's first start, one of the 50 a week the registered domain
+        has, for a page that answers 401 to everyone (16-dec-2026).
+        """
+        out = _build_inverseproxy(
+            _read_traefik_template("inverseproxy.yaml"), "h.example.com", "",
+        )
+        self.assertNotIn("traefik.http.routers.api.", out)
+        self.assertNotIn("basicauth.users=", out)
+        self.assertNotIn("Host(`traefik.h.example.com`)", out)
+        # The proxy stays discoverable: a layer routes its dashboard on a
+        # loopback entrypoint next to this label.
+        self.assertIn('"traefik.enable=true"', out)
+
+    def test_with_a_password_the_dashboard_keeps_its_router(self):
+        """A password set: the dashboard's router, certificate and hash."""
+        out = _build_inverseproxy(
+            _read_traefik_template("inverseproxy.yaml"), "h.example.com", "pw",
+        )
+        self.assertIn(
+            '"traefik.http.routers.api.rule=Host(`traefik.h.example.com`)"',
+            out,
+        )
+        self.assertIn(
+            '"traefik.http.routers.api.tls.certResolver=letsencrypt"', out,
+        )
+        self.assertIn('"traefik.http.routers.api.middlewares=auth"', out)
+        self.assertIn("basicauth.users=traefik-admin:$$2y$$12$$", out)
         self.assertNotIn("panel-disabled", out)
