@@ -90,11 +90,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   override behind a guard (`cloud.instance._backup_copy_jobs`): the dump
   must be younger than 60 minutes and end with `pg_dump`'s «dump
   complete», or nothing is copied and the job fails. A nightly backup
-  refused this way leaves no new backup, and `backup_stale` says so as for
-  any other night without one. A backup from the panel, and the
-  one taken before a restore, exits 30 from `backup_create.sh run` and
-  fails saying the database could not be dumped and nothing was copied; a
-  restore chained after it does not run and says why. The dump itself
+  refused this way leaves no new backup; after 48 hours without one,
+  `backup_stale` is raised, as for any other cause. A backup from the
+  panel, and the one taken before a restore, exits 30 from
+  `backup_create.sh run` and fails saying the database could not be dumped
+  and nothing was copied; a restore chained after it does not run and says why. The dump itself
   (`JOB_200_WHAT`) stays the image's. An instance takes it with its next
   rebuild.
 - **A move no longer leaves a backup of an empty database in the list.**
