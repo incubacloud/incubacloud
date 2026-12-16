@@ -2392,6 +2392,7 @@ class AbstractExecutor(ABC):
         except Exception as exc:  # noqa: BLE001 — never fail the job
             logging.getLogger(__name__).warning(
                 "Could not queue the certificate check of %s: %s", inst.name, exc,
+                exc_info=True,
             )
             self._sys(f"⚠ Could not queue the check of the HTTPS certificate: {exc}")
             return

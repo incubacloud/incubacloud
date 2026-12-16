@@ -179,8 +179,11 @@ class CloudInstance(models.Model):
         server, with ``wait``; an instance with no name to wait for has
         nothing pending and its alerts close. The check asks again at the
         minute (``retry``) only in the first wait: an instance already
-        pending is on the server's pauses, and its rebuild has made
-        Traefik ask anyway.
+        pending, or still being checked after an earlier deploy, is on
+        the server's pauses, and its rebuild has made Traefik ask anyway.
+        A server with nothing else waiting for a certificate starts its
+        count of retries over (``certificate_retries``): the instance
+        that kept it may have left without a check to reset it.
 
         Written with ``sudo``: the deploy's hook runs as whoever asked for
         it, and the queue's job of the platform is the panel's.
@@ -195,7 +198,10 @@ class CloudInstance(models.Model):
             })
             inst._certificate_close_alerts()
             return False
-        first_wait = inst.certificate_state != "pending"
+        first_wait = inst.certificate_state not in ("pending", "checking")
+        host = inst.host_id
+        if host.certificate_retries and not host._certificate_waiting():
+            host.write({"certificate_retries": 0})
         inst.write({
             "certificate_state": "checking",
             "certificate_problem": False,

@@ -29,6 +29,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   cannot be queued does not fail the cutover. The helper both use
   (`_watch_certificate`) moved from the deploy's executor to
   `AbstractExecutor`.
+- Three loose ends of the certificate check. A second rebuild of an
+  instance whose first check has not answered yet no longer brings back
+  the retry at the minute: only an instance's first wait asks again
+  then. A server's count of retries (`certificate_retries`) starts over
+  when a deploy finds nothing else of the server waiting for a
+  certificate, which a pending instance that was deleted or moved left
+  high. A check that cannot be queued writes its traceback to the
+  server's log, not only its message.
 
 ## [1.0.253] — unreleased
 
