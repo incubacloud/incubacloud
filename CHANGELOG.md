@@ -6,6 +6,37 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.253] — unreleased
+
+### Added
+
+- **A deploy no longer leaves an Odoo without a valid certificate unsaid.**
+  When a name's first certificate order failed, Traefik did not ask again
+  until something on the server changed, and the deploy had already
+  reported success (16-dec-2026). The end of a deploy, and of a rebuild
+  that brings a new name, now queues `check_certificates`: a hidden job of
+  the server, apart from the deploy so it holds neither the instance's
+  queue nor the server's build lock. It judges every name that gets its
+  certificate from Let's Encrypt from the panel, as a browser does (SNI,
+  name, dates, chain; `_certificate_check.probe`), for up to three
+  minutes; after one minute it makes the proxy ask again once, by
+  rewriting a dynamic document of its own (`~/traefik/dynamic/ic-acme-retry.yml`).
+  A name still without one leaves the instance `pending`
+  (`certificate_state`), with what the check saw and the proxy's last
+  ACME line for it, and raises `certificate_pending`; on a panel that hands
+  provider alerts over, `certificate_pending_provider` goes to the
+  platform too. A refusal by rate limit is kept apart from a failed
+  validation (`certificate_problem`) and its «retry after» is respected.
+  `cron_check_certificates` looks again every 30 minutes, one check per
+  server, asking again at most once per server in that time, and closes
+  the alerts when the certificate comes. The time from the end of the
+  deploy to a valid certificate is kept (`certificate_seconds`). While the
+  certificate is being issued or pending, the instance's page says so and
+  does not offer its address as a link. A server whose Traefik asks
+  Let's Encrypt's staging authority (QA's) has the staging roots trusted
+  for the check; no other does. Names a CDN answers for, the host's own
+  certificate and no TLS are not waited for.
+
 ## [1.0.252] — unreleased
 
 ### Fixed

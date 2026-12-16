@@ -45,6 +45,10 @@ PROVIDER_ALERT_CODES = frozenset({
     # A job running past the range of its type (``cloud.job``): the
     # platform's to look at, as the panel's code is.
     "job_slower_than_expected",
+    # A certificate that does not come, on a panel that hands provider
+    # alerts over: the platform holds the names and the authority's
+    # account (``cloud_instance_certificate``). The panel keeps its own.
+    "certificate_pending_provider",
 })
 
 

@@ -1646,6 +1646,16 @@ export class InstanceDetail extends JobsMixin(
    *
    * @returns {string} the pill text, empty when nothing is pending
    */
+  /**
+   * Whether the instance's certificate is being issued or pending: its
+   * address is then shown, not offered as a link a browser would refuse.
+   *
+   * @returns {boolean}
+   */
+  get certificatePending() {
+    return ["checking", "pending"].includes(this.state.inst?.certificate_state);
+  }
+
   get expiryLabel() {
     const days = this.state.inst?.autopurge_days_left;
     if (days === false || days === undefined || days === null) return "";

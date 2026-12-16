@@ -164,6 +164,16 @@ TLS for app.example.com: automatic → Let's Encrypt
     before touching the host and names the domain. Load the certificate first;
     the steps are in [RB-12](https://github.com/incubacloud/incubacloud/blob/19.0/docs/runbooks/RB-12-custom-domain-certificate.md).
 
+!!! note "HTTPS certificate pending"
+    After a deploy, or a rebuild that adds a name, the panel checks each name
+    that gets its certificate from Let's Encrypt the way a browser does. While
+    it is being issued the instance shows **Issuing HTTPS certificate**; it
+    usually takes less than a minute. If it has not arrived after three
+    minutes, the instance shows **HTTPS certificate pending**, its address is
+    not offered as a link, and the panel asks again on its own every 30
+    minutes: you do not have to do anything. If the name is your own domain,
+    check that its DNS points straight at the host.
+
 ## Refresh from production
 
 **Instance detail → Refresh from production** replaces a staging instance's

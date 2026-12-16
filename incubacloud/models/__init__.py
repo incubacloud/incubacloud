@@ -66,6 +66,7 @@ from . import cloud_instance_backup
 from . import cloud_restore_upload_grant
 from . import restore_upload_key_executors
 from . import cloud_instance_domain
+from . import cloud_instance_certificate
 from . import cloud_instance_whitelist
 from . import cloud_instance_move
 from . import cloud_instance_frozen_copy
@@ -109,6 +110,7 @@ from . import cloud_instance_coverage
 from . import measure_storage_executor
 from . import relay_test_mail_executor
 from . import capture_secret_key_executor
+from . import check_certificates_executor
 from . import admin_password_executor
 from . import restart_instance_executor
 from . import apply_backup_credentials_executor

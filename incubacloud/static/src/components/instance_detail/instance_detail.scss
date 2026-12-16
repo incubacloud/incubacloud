@@ -1969,3 +1969,8 @@
         cursor: pointer;
     }
 }
+
+// The certificate of the instance is pending (cloud_instance_certificate).
+.ic-cert-note {
+    color: var(--rl-amber-text);
+}

@@ -1,0 +1,356 @@
+"""Whether the names of a deployed instance have a valid certificate.
+
+A deploy ends before its proxy has the certificate of a new name: Traefik
+asks the authority once the router appears, and if that first order
+fails it does not ask again by itself. The deploy then reported success
+over an Odoo every browser refused, and nobody heard of it (16-dec-2026).
+
+So the end of a deploy queues ``check_certificates`` for the names that
+go through the authority (``_certificate_names``), apart from the deploy:
+a hidden job of the server, which neither holds the instance's queue nor
+the build lock of the server while it waits. It waits up to
+``WAIT_S``, judges each name from the panel as a browser would
+(``_certificate_check.probe``), makes Traefik ask once more after
+``RETRY_AT_S`` and, if the certificate still does not come, leaves the
+instance ``pending`` with what the authority answered, and alerts.
+
+Then ``cron_check_certificates``, every 30 minutes, queues one check per
+server with pending names, which asks again only when the last retry of
+that server is ``RETRY_EVERY_S`` behind and the authority's own
+«retry after» has passed: a retry makes Traefik ask for every name of
+the server still without a certificate, and Let's Encrypt allows five
+failed validations per name and hour.
+"""
+from datetime import timedelta
+
+from odoo import api, fields, models
+
+#: The alert of an instance whose certificate does not come, on its panel.
+ALERT_PENDING = "certificate_pending"
+#: Its twin for the platform, on a panel that hands provider alerts over
+#: (a tenant's): the platform runs the certificate authority's account
+#: and the names, so it hears of it too.
+ALERT_PENDING_PROVIDER = "certificate_pending_provider"
+
+#: How long the check after a deploy waits for the certificate.
+WAIT_S = 180
+#: When, in that wait, Traefik is made to ask once more.
+RETRY_AT_S = 60
+#: Seconds between two retries made on one server, after the deploy's.
+RETRY_EVERY_S = 30 * 60
+#: A check queued by a deploy that has not answered in this time is taken
+#: over by the cron (the job could not run, or its panel restarted).
+CHECKING_STALE_S = 10 * 60
+
+#: Durations of «deploy finished → certificate valid» past this are said
+#: in the log of the check: the order took longer than it does.
+SLOW_S = 60
+
+
+class CloudInstance(models.Model):
+    _inherit = "cloud.instance"
+
+    certificate_state = fields.Selection(
+        string="HTTPS Certificate",
+        selection=[
+            ("checking", "Being issued"),
+            ("valid", "Valid"),
+            ("pending", "Pending"),
+        ],
+        readonly=True,
+        copy=False,
+        help="Whether the names of this instance that get their certificate "
+             "from the certificate authority present a valid one, as a "
+             "browser checks it. Empty when no name goes through the "
+             "authority (a CDN answers for it, or the host's own "
+             "certificate is served).",
+    )
+    certificate_problem = fields.Selection(
+        string="Certificate Problem",
+        selection=[
+            ("invalid", "Not issued yet"),
+            ("rate_limited", "Authority's rate limit"),
+            ("unchecked", "Could not be checked"),
+        ],
+        readonly=True,
+        copy=False,
+        help="Why the certificate is pending: the authority did not issue "
+             "it, its rate limit refused the order (which is not a failed "
+             "validation), or the panel could not check the name.",
+    )
+    certificate_detail = fields.Text(
+        string="Certificate Check Detail",
+        readonly=True,
+        copy=False,
+        help="What the last check saw for each name, and the last line of "
+             "the server's proxy about the certificate authority.",
+    )
+    certificate_since = fields.Datetime(
+        string="Certificate Wait Started",
+        readonly=True,
+        copy=False,
+        help="When the deploy that started the wait for the certificate "
+             "finished.",
+    )
+    certificate_seconds = fields.Integer(
+        string="Certificate Wait (s)",
+        readonly=True,
+        copy=False,
+        help="Seconds from the end of the last deploy until every name "
+             "presented a valid certificate.",
+    )
+    certificate_checked_at = fields.Datetime(
+        string="Certificate Checked At", readonly=True, copy=False,
+    )
+    certificate_names = fields.Char(
+        string="Certificate Names",
+        readonly=True,
+        copy=False,
+        help="The names the last check judged, comma-separated: a rebuild "
+             "that brings no new one waits for nothing.",
+    )
+
+    def _certificate_names(self):
+        """Return the names of this instance that ask the authority.
+
+        Those whose domain resolves to Let's Encrypt
+        (``cloud.instance.domain._cert_resolver_answer``), on a server
+        whose proxy the panel set up, for an instance served through it.
+        A name a CDN answers for with the host's certificate, the host's
+        own certificate and no TLS are left out: nothing is ordered for
+        them, so there is nothing to wait for.
+
+        :rtype: list
+        """
+        self.ensure_one()
+        inst = self.sudo()
+        host = inst.host_id
+        if not (host and host.traefik_deployed) or inst.odoo_proxy == "none":
+            return []
+        return [
+            domain.hostname for domain in inst.domain_ids
+            if domain.hostname and domain._cert_resolver_answer() == "letsencrypt"
+        ]
+
+    def _certificate_names_changed(self):
+        """Whether a rebuild brings a name the last check did not see valid.
+
+        Also when the last check did not end valid: the rebuild changed
+        the server's configuration, which made Traefik ask again.
+
+        :rtype: bool
+        """
+        self.ensure_one()
+        names = set(self._certificate_names())
+        if not names:
+            return bool(self.certificate_state)
+        seen = set(filter(None, (self.certificate_names or "").split(",")))
+        return self.certificate_state != "valid" or not names <= seen
+
+    def _certificate_ready(self):
+        """Whether the instance can be offered as reachable over HTTPS.
+
+        For the screens that offer to open the Odoo: not while its
+        certificate is being issued or pending.
+
+        :rtype: bool
+        """
+        self.ensure_one()
+        return self.certificate_state not in ("checking", "pending")
+
+    def _certificate_watch(self):
+        """Start the wait for the certificate of a deploy that just ended.
+
+        For the end of a deploy that left the instance running on its
+        server (not a move's destination, which serves nothing yet).
+        Queues the check, hidden and of the server, with ``wait``; an
+        instance with no name to wait for has nothing pending and its
+        alerts close.
+
+        Written with ``sudo``: the deploy's hook runs as whoever asked for
+        it, and the queue's job of the platform is the panel's.
+        """
+        self.ensure_one()
+        inst = self.sudo()
+        names = inst._certificate_names()
+        if not names:
+            inst.write({
+                "certificate_state": False, "certificate_problem": False,
+                "certificate_detail": False, "certificate_since": False,
+            })
+            inst._certificate_close_alerts()
+            return False
+        inst.write({
+            "certificate_state": "checking",
+            "certificate_problem": False,
+            "certificate_detail": False,
+            "certificate_since": fields.Datetime.now(),
+            "certificate_seconds": 0,
+        })
+        return self.env["cloud.job"].sudo().enqueue(
+            inst.host_id.id, False, "check_certificates",
+            payload={"instance_ids": [inst.id], "wait": True},
+        )
+
+    def _certificate_record(self, outcome):
+        """Write what a check found, and raise or close the alerts.
+
+        :param dict outcome: ``state`` (``valid``, ``pending``, or False
+            when no name asks the authority any more),
+            ``problem``, ``detail``, ``valid_at`` (naive UTC datetime
+            when the last name turned valid, or None)
+        """
+        self.ensure_one()
+        inst = self.sudo()
+        now = fields.Datetime.now()
+        vals = {
+            "certificate_state": outcome["state"],
+            "certificate_problem": outcome.get("problem") or False,
+            "certificate_detail": outcome.get("detail") or False,
+            "certificate_checked_at": now,
+            "certificate_names": ",".join(outcome.get("names") or ()) or False,
+        }
+        valid_at = outcome.get("valid_at")
+        if outcome["state"] == "valid" and inst.certificate_since and valid_at:
+            vals["certificate_seconds"] = max(
+                0, int((valid_at - inst.certificate_since).total_seconds()),
+            )
+        inst.write(vals)
+        if outcome["state"] != "pending":
+            inst._certificate_close_alerts()
+        else:
+            inst._certificate_raise_alerts()
+
+    def _certificate_message(self):
+        """Return the alert's text for this pending instance.
+
+        :rtype: str
+        """
+        self.ensure_one()
+        why = {
+            "rate_limited": (
+                "the certificate authority's rate limit refused the order "
+                "(not a failed validation)"
+            ),
+            "unchecked": "the panel could not check the name",
+        }.get(self.certificate_problem, "the certificate authority has not issued it")
+        return (
+            f"The HTTPS certificate of '{self.name}' is pending: {why}. The "
+            "panel asks again every 30 minutes. "
+            f"{self.certificate_detail or ''}"
+        ).strip()[:1900]
+
+    def _certificate_raise_alerts(self):
+        """Raise the pending alert, and its twin for the platform.
+
+        The twin only where provider alerts leave the panel (a tenant's):
+        elsewhere its operator is the provider and the first one is theirs.
+        """
+        self.ensure_one()
+        Alert = self.env["cloud.alert"].sudo()
+        message = self._certificate_message()
+        Alert.raise_alert(
+            ALERT_PENDING, message, level="warning",
+            instance=self, host=self.host_id,
+        )
+        if Alert._provider_alerts_routed():
+            Alert.raise_alert(
+                ALERT_PENDING_PROVIDER, message, level="warning",
+                instance=self, host=self.host_id, audience="provider",
+            )
+
+    def _certificate_close_alerts(self):
+        """Close both alerts: nothing is pending any more."""
+        self.ensure_one()
+        Alert = self.env["cloud.alert"].sudo()
+        for code in (ALERT_PENDING, ALERT_PENDING_PROVIDER):
+            Alert.resolve_alert(code, instance=self)
+
+    @api.model
+    def _certificate_due(self):
+        """Return the instances the cron checks again, by server.
+
+        Pending ones, and those a deploy left being checked longer than
+        ``CHECKING_STALE_S`` ago, deployed, running and active.
+
+        :return: ``{cloud.host: cloud.instance}``
+        :rtype: dict
+        """
+        stale = fields.Datetime.now() - timedelta(seconds=CHECKING_STALE_S)
+        due = self.sudo().search([
+            ("deployed", "=", True),
+            # A stopped instance has no router, so nothing to judge: its
+            # start changes the server's configuration and Traefik asks.
+            ("running", "=", True),
+            "|",
+            ("certificate_state", "=", "pending"),
+            "&", ("certificate_state", "=", "checking"),
+            ("certificate_since", "<", stale),
+        ])
+        by_host = {}
+        for inst in due:
+            if inst.host_id:
+                by_host.setdefault(inst.host_id, self.sudo().browse())
+                by_host[inst.host_id] |= inst
+        return by_host
+
+    @api.model
+    def cron_check_certificates(self):
+        """Queue one check per server with names still pending.
+
+        Every 30 minutes. A server with a check queued or running is left
+        for the next pass. The check asks again only when its server's
+        last retry is old enough (``RETRY_EVERY_S``) and the authority's
+        «retry after» has passed; otherwise it only looks.
+        """
+        Job = self.env["cloud.job"].sudo()
+        for host, instances in self._certificate_due().items():
+            if Job.search_count([
+                ("host_id", "=", host.id),
+                ("job_type_id.code", "=", "check_certificates"),
+                ("state", "in", Job._active_states),
+            ], limit=1):
+                continue
+            Job.enqueue(
+                host.id, False, "check_certificates",
+                payload={"instance_ids": instances.ids, "wait": False},
+            )
+
+
+class CloudHost(models.Model):
+    _inherit = "cloud.host"
+
+    certificate_retry_at = fields.Datetime(
+        string="Last Certificate Retry",
+        readonly=True,
+        copy=False,
+        help="When the panel last made this server's proxy ask the "
+             "certificate authority again for its names without a "
+             "certificate.",
+    )
+    certificate_retry_after = fields.Datetime(
+        string="Certificate Retry After",
+        readonly=True,
+        copy=False,
+        help="The time the certificate authority said to come back at, "
+             "when its rate limit refused an order of this server.",
+    )
+
+    def _certificate_retry_allowed(self, deploy):
+        """Whether a check may make this server's proxy ask again now.
+
+        Never before the authority's «retry after». The check of a deploy
+        asks once whatever the last retry (the deploy changed the
+        server's configuration anyway, which already made Traefik ask);
+        the cron's, only ``RETRY_EVERY_S`` after the last one.
+
+        :param bool deploy: the check follows a deploy
+        :rtype: bool
+        """
+        self.ensure_one()
+        now = fields.Datetime.now()
+        if self.certificate_retry_after and self.certificate_retry_after > now:
+            return False
+        if deploy or not self.certificate_retry_at:
+            return True
+        return now - self.certificate_retry_at >= timedelta(seconds=RETRY_EVERY_S)
