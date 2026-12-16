@@ -365,14 +365,17 @@ class TestTheConnectModuleInstallsHeadless(BaseCase):
             with self.subTest(version=version):
                 self.assertEqual(
                     self._rebuild_argv(version),
-                    ["ensure-connect", "~/projects/test-inst", "odoo", "prod", flag],
+                    [
+                        "ensure-connect", "~/projects/test-inst", "odoo",
+                        "prod", flag, "42",
+                    ],
                 )
 
     def test_a_series_the_table_does_not_know_gets_the_newest_option(self):
         for version in (None, False, "", "6.1"):
             with self.subTest(version=version):
                 self.assertEqual(versions.headless_flag(version), "--no-http")
-        self.assertEqual(self._rebuild_argv(None)[-1], "--no-http")
+        self.assertEqual(self._rebuild_argv(None)[4], "--no-http")
 
 
 class TestTheTemplateFloor(BaseCase):

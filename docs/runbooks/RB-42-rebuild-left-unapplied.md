@@ -44,13 +44,22 @@ code (a branch that does not build, a module that does not update), fix
 the code and rebuild again: until then the instance runs its previous
 build, and restoring or moving it waits.
 
+A rebuild that stops on an empty database, saying «Restore it again» (the
+one a failed restore of a copy leaves), removes its own mark as it stops:
+restore the copy again, as it says. That restore loads, updates and
+neutralizes the database with the files and the image the rebuild left,
+and recreates odoo from them at the end.
+
 ## By hand, when a rebuild cannot pass
 
 Removing the mark gives back the behaviour from before it existed: the
 next `docker compose up` (a Start, a restore, a move) recreates the
 containers from the rewritten files and the image the server tags now,
-untried. Do it only when that is what you want, for instance to restore a
-backup over an instance whose code you are going to rebuild anyway.
+untried. A restore of a copy (a refresh from production, another
+instance, an upload) recreates odoo at the end too, with what odoo depends
+on that changed. Do it only when that is what you want, for instance to
+restore a backup over an instance whose code you are going to rebuild
+anyway.
 
 1. Find the instance's directory on its server: the project's folder and
    the instance's name, under the SSH user's home (`~/<project>/<instance>`).

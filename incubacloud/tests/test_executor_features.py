@@ -824,7 +824,10 @@ class TestRebuildStopsOnAnEmptyDatabase(BaseCase):
                 self.assertTrue(argv[1].endswith("/restore.sh"))
                 self.assertEqual(
                     argv[2:],
-                    ["refuse-empty", "~/projects/test-inst", "odoo", "prod"],
+                    [
+                        "refuse-empty", "~/projects/test-inst", "odoo", "prod",
+                        "42",
+                    ],
                 )
                 first = labels.index(self.FIRST)
                 self.assertLess(labels.index("Rebuild Odoo image"), first)
@@ -834,6 +837,23 @@ class TestRebuildStopsOnAnEmptyDatabase(BaseCase):
                         first,
                         labels.index("Test new image (safe boot check)"),
                     )
+
+    def test_both_steps_hand_the_job_to_lift_its_mark(self):
+        """The rebuild that stops on the empty database says to restore it
+        again, and a restore refuses while this rebuild's mark of files
+        left unapplied stays: both steps hand the script the job's id, so
+        that their 77 lifts that mark, and only it (16-dec-2026)."""
+        for auto_update in (True, False):
+            with self.subTest(auto_update=auto_update):
+                cmds = _make_rebuild_executor(
+                    environment="staging", auto_update=auto_update,
+                ).get_commands()
+                labels = (
+                    (self.FIRST, self.LABEL) if auto_update else (self.LABEL,)
+                )
+                for label in labels:
+                    argv = shlex.split(_find_cmd(cmds, label)[1])
+                    self.assertEqual(argv[-1], "42", label)
 
     def test_a_rebuild_without_the_update_does_not_ask_first(self):
         cmds = _make_rebuild_executor(auto_update=False).get_commands()
