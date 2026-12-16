@@ -864,18 +864,18 @@ class TestRebuildKeepsANeutralizedCopyAnswering(BaseCase):
 
     ``cron_guard.sh update-copy`` restarts the Odoo of a neutralized copy
     without scheduled actions when its command leaves them to its
-    configuration, and stops it otherwise (16-dec-2026). The step
-    «Scheduled actions back» gives them back once the rebuild restarted
+    configuration, and stops it otherwise (16-dec-2026). The step «Give
+    the scheduled actions back» gives them back once the rebuild restarted
     the instance; a rebuild that ends before says so.
     """
 
     LABEL = "Update changed modules"
-    BACK = "Scheduled actions back"
+    BACK = "Give the scheduled actions back"
     WITHOUT = (
         "Odoo was restarted without scheduled actions to update this"
         " neutralized copy and the rebuild ended before giving them back:"
-        " the instance answers, but runs no scheduled action until it is"
-        " rebuilt."
+        " the instance answers, but runs no scheduled action until a"
+        " rebuild passes."
     )
     STOPPED = TestRebuildStopsANeutralizedCopyForItsUpdate.STOPPED
     FAST_LINE = (
@@ -962,8 +962,12 @@ class TestRebuildKeepsANeutralizedCopyAnswering(BaseCase):
         })
         self.assertEqual(errors, [])
         self.assertEqual(len(said), 1)
-        self.assertIn("runs no scheduled action until it is rebuilt", said[0])
-        self.assertIn(f"'{self.BACK}' exited with status 1", said[0])
+        self.assertEqual(
+            said[0],
+            f"⚠ '{self.BACK}' exited with status 1: this instance's Odoo may"
+            " be running without scheduled actions. A rebuild that passes"
+            " gives them back.",
+        )
 
     def test_a_copy_stopped_instead_says_it_is_stopped(self):
         errors = _make_rebuild_executor(environment="staging").parse_results({

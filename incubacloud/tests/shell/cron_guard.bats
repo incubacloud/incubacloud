@@ -414,6 +414,10 @@ NOCRON=/opt/odoo/custom/conf.d/zzz-incubacloud-nocron.conf
     NEW_COMMAND=1 NEUTRALIZED=1 ODOO_RUNS=1 run bash "$SCRIPT" update-copy "${TMP}/inst" prod odoo 3 1
     [ "$status" -eq 0 ]
     [[ "$output" == *"neutralized copy: odoo answers without scheduled actions during the update"* ]]
+    # How long odoo did not answer, right after that line.
+    grep -A1 -F "neutralized copy: odoo answers without scheduled actions during the update" <<<"$output" \
+        | grep -Eq "neutralized copy: odoo was back [0-9]+s after its restart began$"
+    [[ "$output" == *"neutralized copy: odoo answered through the update; «Give the scheduled actions back» gives it its scheduled actions back after the restart"* ]]
     ! grep -q "compose stop" "${TMP}/calls"
     # The file, written inside the running container, sets them to 0.
     grep -Fq "exec -u root c-odoo sh -c printf '[options]\nmax_cron_threads = 0\n' > $NOCRON" "${TMP}/calls"
@@ -433,7 +437,9 @@ NOCRON=/opt/odoo/custom/conf.d/zzz-incubacloud-nocron.conf
     # recreates its odoo: the command would win over the file.
     NEUTRALIZED=1 ODOO_RUNS=1 run bash "$SCRIPT" update-copy "${TMP}/inst" prod odoo 3 1
     [ "$status" -eq 0 ]
+    [[ "$output" == *"neutralized copy: odoo was started with --max-cron-threads on its command, so it is stopped this time; this rebuild's restart starts it without"* ]]
     [[ "$output" == *"neutralized copy: stopping odoo until the restart"* ]]
+    [[ "$output" != *"odoo was back"* ]]
     ! grep -Eq '^exec -u root|^restart ' "${TMP}/calls"
     [ "$(_call_line '^compose stop odoo$')" -lt "$(_call_line 'click-odoo-update')" ]
 }
@@ -456,6 +462,7 @@ NOCRON=/opt/odoo/custom/conf.d/zzz-incubacloud-nocron.conf
     # It shares odoo's network: a restart would take it from it.
     NET_SETUP=1 NEW_COMMAND=1 NEUTRALIZED=1 ODOO_RUNS=1 run bash "$SCRIPT" update-copy "${TMP}/inst" prod odoo 3 1
     [ "$status" -eq 0 ]
+    [[ "$output" == *"neutralized copy: odoo_net_setup shares odoo's network: restarting odoo alone would leave it without its filtered route"* ]]
     ! grep -Eq '^exec -u root|^restart ' "${TMP}/calls"
     grep -q '^compose stop odoo$' "${TMP}/calls"
 }

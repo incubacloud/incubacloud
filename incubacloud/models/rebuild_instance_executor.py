@@ -78,18 +78,18 @@ _COPY_LEFT_STOPPED = (
 )
 #: The line ``cron_guard.sh update-copy`` writes once it restarted the Odoo
 #: of a neutralized copy without scheduled actions, so that it answers
-#: during the update; «Scheduled actions back» gives them back.
+#: during the update; «Give the scheduled actions back» gives them back.
 _COPY_NO_CRONS_LINE = (
     "neutralized copy: odoo answers without scheduled actions during the update"
 )
 #: The step after the restart that gives them back (``cron_guard.sh
 #: threads-back``), outside production.
-_LABEL_CRONS_BACK = "Scheduled actions back"
+_LABEL_CRONS_BACK = "Give the scheduled actions back"
 #: The error of a rebuild that restarted it so and ended before that step.
 _COPY_LEFT_WITHOUT_CRONS = (
     "Odoo was restarted without scheduled actions to update this neutralized"
     " copy and the rebuild ended before giving them back: the instance"
-    " answers, but runs no scheduled action until it is rebuilt."
+    " answers, but runs no scheduled action until a rebuild passes."
 )
 #: The step after the restart of a rebuild that builds: the previous image,
 #: and the build cache on a disk short of room (``after_build_prune``).
@@ -479,8 +479,8 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
             #     neutralized copy has its running Odoo restarted
             #     without scheduled actions before the update, so that
             #     it answers and nothing runs what the update switched
-            #     on before 12a; «Scheduled actions back» gives them
-            #     back after the restart (13). Where that cannot be
+            #     on before 12a; «Give the scheduled actions back»
+            #     gives them back after the restart (13). Where that cannot be
             #     done (an Odoo whose command still sets its cron
             #     threads, deployed before 16-dec-2026), it is stopped
             #     and the restart starts it again. A rebuild that ends
@@ -682,8 +682,8 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
             # configured; don't treat it as a fatal error — the rebuild
             # itself may have worked. Nor «Ensure the database is not
             # empty» but for its 77: the steps after it ask again (10b).
-            # «Scheduled actions back» neither: the rebuild applied
-            # everything, and the log says what it left (below).
+            # «Give the scheduled actions back» neither: the rebuild
+            # applied everything, and the log says what it left (below).
             ignored = {
                 "List services", LABEL_ADMIN_PASSWORD, LABEL_RUNNING_HEADS,
                 _LABEL_REFUSE_EMPTY, _LABEL_CRONS_BACK,
@@ -702,10 +702,9 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
                 back = results.get(_LABEL_CRONS_BACK) or {}
                 status = back.get("exit_status")
                 self._sys(
-                    "⚠ The scheduled actions of this neutralized copy could"
-                    f" not be given back: '{_LABEL_CRONS_BACK}' exited with"
-                    f" status {status}. Its Odoo answers, but runs no"
-                    " scheduled action until it is rebuilt."
+                    f"⚠ '{_LABEL_CRONS_BACK}' exited with status {status}:"
+                    " this instance's Odoo may be running without scheduled"
+                    " actions. A rebuild that passes gives them back."
                 )
         return errors
 
@@ -714,8 +713,8 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
         """Whether the rebuild left a neutralized copy's Odoo without crons.
 
         ``cron_guard.sh update-copy`` restarts it without scheduled actions
-        before the update, and «Scheduled actions back» gives them back
-        after the restart: a rebuild that ended before that step (the
+        before the update, and «Give the scheduled actions back» gives them
+        back after the restart: a rebuild that ended before that step (the
         update, the neutralization after it, «Ensure incubacloud_connect»)
         leaves it answering without them, and one whose step failed too,
         whatever this rebuild did before it.
