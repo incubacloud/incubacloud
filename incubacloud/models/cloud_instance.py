@@ -2752,9 +2752,10 @@ class CloudInstance(models.Model):
 
         The container's job runner starts the command through a shell, so
         a retention that is not ``valid_backup_retention`` (``1m``, which
-        duplicity reads as one minute, or ``7D; …``) gives no command
-        either: the template's ``3M`` stays, which keeps more rather than
-        less, and the deploy says so in the log. Never an exception: a
+        duplicity reads as one minute, or ``7D; …``) never reaches it: the
+        cleanup keeps the template's ``3M``, which keeps more rather than
+        less, with the guard below, which the template's own command
+        lacks, and the deploy says so in the log. Never an exception: a
         rebuild that fails here would hold the rollout of the whole fleet.
 
         The cleanup runs only while the newest backup is younger than the
@@ -2764,10 +2765,13 @@ class CloudInstance(models.Model):
         with no backup (16-dec-2026). The date read is the one in the
         names of the manifests in duplicity's cache (``…full.<time>``,
         ``…inc.<from>.to.<time>``), not their modification time: a cache
-        made again downloads every manifest with today's. No manifest, or
-        none newer, and the job says ``prune skipped`` and ends well. No
-        ``$`` but ``$DST``'s: the job runner substitutes its environment
-        in the command before the shell reads it.
+        made again downloads every manifest with today's. The name's time
+        is UTC and ``touch -t`` reads it in the container's zone (the
+        destination's ``backup_tz``), hence ``TZ=UTC0``: in America/Bogota
+        the newest backup looked 5 h more recent. No manifest, or none
+        newer, and the job says ``prune skipped`` and ends well. No ``$``
+        but ``$DST``'s: the job runner substitutes its environment in the
+        command before the shell reads it.
 
         :return: the shell command, with ``$DST`` as the container
             expands it, or None
@@ -2780,14 +2784,15 @@ class CloudInstance(models.Model):
             return None
         retention = self._backup_retention()
         if not valid_backup_retention(retention):
-            return None
+            retention = TEMPLATE_BACKUP_RETENTION
         retention = retention.strip()
         days = int(retention[:-1]) * BACKUP_RETENTION_UNIT_DAYS[retention[-1]]
         return (
             "rm -f /tmp/newest-backup; "
             "find /root/.cache/duplicity -name '*.manifest' | sed -n "
             r"'s/.*\.\([0-9]\{8\}\)T\([0-9]\{4\}\)[0-9]\{2\}Z\.manifest/\1\2/p'"
-            " | sort | tail -n 1 | xargs -r -I {} touch -t {} /tmp/newest-backup; "
+            " | sort | tail -n 1 | TZ=UTC0 xargs -r -I {} touch -t {}"
+            " /tmp/newest-backup; "
             f"if find /tmp -maxdepth 1 -name newest-backup -mtime -{days}"
             f" | grep -q .; then dup --force remove-older-than {retention} $DST;"
             " else echo prune skipped: no backup newer than the retention; fi"

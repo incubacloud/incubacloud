@@ -19,9 +19,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   only while the newest backup is younger than the retention, read from
   the date in the names of the manifests in duplicity's cache, not from
   their modification time, which a cache made again by a restore or a
-  listing sets to the day it was made. With no backup that recent, the
-  job writes «prune skipped: no backup newer than the retention» and ends
-  well. An instance takes it with its next rebuild.
+  listing sets to the day it was made, and in UTC, as the name writes
+  it, whatever the destination's time zone. With no backup that recent,
+  the job writes «prune skipped: no backup newer than the retention» and
+  ends well. A retention the panel refuses, left by an older version,
+  gets the same guarded cleanup with three months, the template's, instead
+  of the template's own unguarded one. An instance takes it with its next
+  rebuild.
 - **Continuous recovery on SFTP starts again within minutes when the
   server held the VPS off as it started.** A server that limits failed
   sign-ins (OpenSSH's `PerSourcePenalties`, fail2ban) drops every

@@ -31,7 +31,7 @@ from ._backup_dst import (
     compose_safe,
     image_tag_is_valid,
 )
-from ._backup_retention import TEMPLATE_BACKUP_RETENTION
+from ._backup_retention import TEMPLATE_BACKUP_RETENTION, valid_backup_retention
 from ._git_urls import clone_url_with_credential, parse_provider_repo_url
 from ._odoo_versions import (
     VERSIONS,
@@ -1041,8 +1041,9 @@ class DeployInstanceExecutor(
         """Say in the job's log which retention the backup cleanup applies.
 
         The operator reads it here instead of in the override. A retention
-        the cleanup refused (:meth:`_backup_deletion_job`) is a warning,
-        with what applies instead. Silent when the cron does not delete.
+        the cleanup refused (:meth:`_backup_deletion_job`, which then
+        applies the template's) is a warning, with what applies instead.
+        Silent when the cron does not delete.
 
         :param str deletion_job: what :meth:`_backup_deletion_job` returned
         """
@@ -1051,7 +1052,7 @@ class DeployInstanceExecutor(
         if self._inst().effective_backup_backend.retention_owner != "cron":
             return
         retention = self._backup_retention()
-        if deletion_job:
+        if deletion_job and valid_backup_retention(retention):
             self._sys(f"Backup retention: {retention}, applied by the weekly cleanup.")
         else:
             self._sys(
