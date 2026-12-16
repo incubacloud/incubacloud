@@ -163,6 +163,26 @@ class TestAlertNotifyEmail(TransactionCase):
         self.assertIn("<b>Tarea</b>", es.body_html)
         self.assertIn("Ver los registros", es.body_html)
 
+    def test_a_recipient_whose_language_is_not_active_gets_the_default(self):
+        """A user left on a language that is no longer active is mailed in
+        the environment's own language: ``_for_recipient`` must not set it
+        (Odoo would raise on an inactive ``lang``) and the mail still goes."""
+        user = self._user("lang-gone-user")
+        # The selection field refuses a language that is not active, so
+        # the user is left on one the way a deactivation would leave them.
+        self.assertFalse(self.env["res.lang"]._get_data(code="fr_FR").id)
+        self.env.cr.execute(
+            "UPDATE res_partner SET lang = %s WHERE id = %s",
+            ("fr_FR", user.partner_id.id),
+        )
+        self.env.invalidate_all()
+        self.assertEqual(user.lang, "fr_FR")
+        alert = self._alert(level="critical")
+        self.assertEqual(alert._for_recipient(user).env.lang, alert.env.lang)
+        mail = self._alert_mails(user.email)
+        self.assertEqual(len(mail), 1)
+        self.assertIn("Critical alert: Test alert job_failed", mail.subject)
+
     def test_the_body_escapes_what_the_message_carries(self):
         """Messages now cross from a customer's panel to the master and
         carry names the customer chose: markup in them is text, never
