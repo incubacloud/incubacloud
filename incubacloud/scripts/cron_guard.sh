@@ -198,7 +198,7 @@ _hold_odoo() {
         || ic_die "could not read the services running in $dir: nothing was updated"
     grep -qx odoo <<<"$running" || return 0
     if grep -qx odoo_net_setup <<<"$running"; then
-        ic_log "neutralized copy: odoo_net_setup shares odoo's network, which a restart would take from it"
+        ic_log "neutralized copy: odoo_net_setup shares odoo's network: restarting odoo alone would leave it without its filtered route"
     else
         id="$(_odoo_container)" || id=""
         if [ -z "$id" ]; then
@@ -213,18 +213,18 @@ _hold_odoo() {
 # Restart the copy's ``odoo`` container $1 without scheduled actions:
 # NOCRON_CONF, written inside it, sets ``max_cron_threads`` to 0, which
 # holds only when the container's command does not set it. Confirmed once
-# the configuration Odoo generated says 0 and Odoo answers again. The
-# confirmation's line is fixed: the executor reads it. Returns 1, with a
-# line that says why, when that cannot be done or confirmed: the caller
-# stops odoo instead. Sets ``without_crons``.
+# the configuration Odoo generated says 0 and Odoo answers again, with how
+# long it took. The confirmation's line is fixed: the executor reads it.
+# Returns 1, with a line that says why, when that cannot be done or
+# confirmed: the caller stops odoo instead. Sets ``without_crons``.
 _restart_without_crons() {
-    local id="$1" command deadline
+    local id="$1" command deadline began
     command="$(docker inspect -f '{{json .Config.Cmd}}' "$id")" || {
         ic_log "neutralized copy: could not read odoo's command"
         return 1
     }
     if [[ "$command" == *--max-cron-threads* ]]; then
-        ic_log "neutralized copy: odoo's command sets its scheduled actions until a rebuild recreates it"
+        ic_log "neutralized copy: odoo was started with --max-cron-threads on its command, so it is stopped this time; this rebuild's restart starts it without"
         return 1
     fi
     ic_log "neutralized copy: restarting odoo without scheduled actions"
@@ -232,6 +232,7 @@ _restart_without_crons() {
         ic_log "neutralized copy: could not write $NOCRON_CONF"
         return 1
     }
+    began=$SECONDS
     docker restart "$id" >/dev/null || {
         ic_log "neutralized copy: could not restart odoo"
         return 1
@@ -241,6 +242,7 @@ _restart_without_crons() {
         if docker exec "$id" sh -c "grep -Eq '^max_cron_threads *= *0 *\$' /opt/odoo/auto/odoo.conf && curl -fsS --max-time 2 -o /dev/null http://localhost:8069/web/health" >/dev/null 2>&1; then
             without_crons=1
             ic_log "neutralized copy: odoo answers without scheduled actions during the update"
+            ic_log "neutralized copy: odoo was back $(( SECONDS - began ))s after its restart began"
             return 0
         fi
         [ "$SECONDS" -lt "$deadline" ] || break
@@ -275,7 +277,7 @@ _update_and_exit() {
         fi
     elif [ -n "$without_crons" ]; then
         if [ "$rc" -eq 0 ]; then
-            ic_log "neutralized copy: odoo answered through the update; «Scheduled actions back» gives them back after the restart"
+            ic_log "neutralized copy: odoo answered through the update; «Give the scheduled actions back» gives it its scheduled actions back after the restart"
         else
             ic_log "neutralized copy: odoo answers, but it runs without scheduled actions until a rebuild gives them back"
         fi

@@ -331,9 +331,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   restarted without scheduled actions, a file in the container's
   `conf.d` that sets `max_cron_threads` to 0, so that it keeps answering
   through the update and the neutralization after it, with a cut of about
-  two seconds. A new step after «Restart instance», «Scheduled actions
-  back», removes the file and restarts Odoo when the restart did not
-  recreate it. For that, a staging's command no longer carries
+  two seconds that its job's log records. A new step after «Restart
+  instance», «Give the scheduled actions back», removes the file and
+  restarts Odoo when the restart did not recreate it. For that, a staging's command no longer carries
   `--max-cron-threads=1`: its Odoo conf sets one cron thread, whatever the
   instance's own says, as the command did. An Odoo still started with the
   old command (every staging and preview deployed before, until its next

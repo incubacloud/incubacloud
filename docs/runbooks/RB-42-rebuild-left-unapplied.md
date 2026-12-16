@@ -46,7 +46,10 @@ fails from then on leaves it answering without scheduled actions. Where
 that cannot be done (an Odoo still started with the command of a deploy
 before 16-dec-2026, until a rebuild recreates it), its Odoo is stopped
 instead, and a rebuild that fails from then on leaves it stopped. In both
-cases another rebuild, not a Start, brings it back. When the rebuild
+cases a rebuild that passes, not a Start, brings it back. A rebuild that
+passes but whose «Give the scheduled actions back» fails ends with a
+warning: its Odoo may be running without scheduled actions until a
+rebuild passes. When the rebuild
 fails for a reason of the code (a branch that does not build, a module
 that does not update), fix the code and rebuild again: until then the
 instance runs its previous build, and restoring or moving it waits.
