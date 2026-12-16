@@ -53,6 +53,12 @@ CHECKING_STALE_S = 10 * 60
 #: (``check_certificates_executor._judge``).
 AUTHORITY_LINE = "Certificate authority: "
 
+#: What a tenant reads in place of the authority's line on a rate limit
+#: (``cloud.instance._certificate_detail_shown``).
+RATE_LIMIT_UNQUOTED = (
+    f"{AUTHORITY_LINE}asked to wait before the certificate is ordered again."
+)
+
 #: Durations of «deploy finished → certificate valid» past this are said
 #: in the log of the check: the order took longer than it does.
 SLOW_S = 60
@@ -260,10 +266,7 @@ class CloudInstance(models.Model):
                 "the certificate authority asked to wait before it is "
                 "ordered again"
             )
-            detail = "\n".join(
-                line for line in detail.splitlines()
-                if not line.startswith(AUTHORITY_LINE)
-            )
+            detail = self._certificate_detail_unquoted()
         else:
             why = {
                 "rate_limited": (
@@ -277,6 +280,40 @@ class CloudInstance(models.Model):
             "panel checks it every 30 minutes and asks for it again with "
             f"growing pauses, up to once a day. {detail}"
         ).strip()[:1900]
+
+    def _certificate_detail_unquoted(self):
+        """Return ``certificate_detail`` without the authority's own lines.
+
+        :rtype: str
+        """
+        self.ensure_one()
+        return "\n".join(
+            line for line in (self.certificate_detail or "").splitlines()
+            if not line.startswith(AUTHORITY_LINE)
+        )
+
+    def _certificate_detail_shown(self):
+        """Return ``certificate_detail`` as this panel's users read it.
+
+        For the instance's answer (``get_instance``, the page and the
+        assistant's tool). On a panel that hands provider alerts over (a
+        tenant's), a refusal by rate limit is not told with the
+        authority's own line, as the alert does not tell it
+        (``_certificate_message``): the limit is the platform's account's
+        and its line names the platform's domain and quota. A line of
+        our own says what it means; the platform's alert keeps the
+        authority's.
+
+        :rtype: str
+        """
+        self.ensure_one()
+        detail = self.certificate_detail or ""
+        if (self.certificate_problem != "rate_limited"
+                or not self.env["cloud.alert"].sudo()._provider_alerts_routed()):
+            return detail
+        return "\n".join(filter(None, (
+            self._certificate_detail_unquoted(), RATE_LIMIT_UNQUOTED,
+        )))
 
     def _certificate_check_dns(self):
         """Whether the page sends the tenant to the DNS of a domain of theirs.

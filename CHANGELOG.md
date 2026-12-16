@@ -38,6 +38,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   high. A check that cannot be queued writes its traceback to the
   server's log, not only its message.
 
+### Changed
+
+- **A tenant no longer reads the certificate authority's line on a rate
+  limit in the instance's answer.** `get_instance` (the instance's page
+  and the assistant's tool) gave `certificate_detail` as the check wrote
+  it, with the authority's own line, which names the platform's domain
+  and its weekly quota. On a panel that hands provider alerts over, a
+  refusal by rate limit now comes without it, with a line of ours that
+  says the authority asked to wait (`_certificate_detail_shown`), as the
+  tenant's alert already did; the platform's alert and the check's log
+  keep the authority's line, and so does the answer on any other panel.
+
 ## [1.0.253] — unreleased
 
 ### Added

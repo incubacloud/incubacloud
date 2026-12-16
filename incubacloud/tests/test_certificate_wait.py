@@ -650,6 +650,44 @@ class TestTheCronsCheck(_CheckCase):
         self.assertFalse(self.env["cloud.instance"]._certificate_due())
 
 
+class TestWhatTheInstanceAnswers(_CertCase):
+    """``get_instance`` (the page, the assistant's tool) on a rate limit."""
+
+    def setUp(self):
+        super().setUp()
+        self.inst._certificate_record({
+            "state": "pending", "problem": "rate_limited",
+            "names": ["erp.cert.example.com"],
+            "detail": (
+                "erp.cert.example.com: self-signed certificate\n"
+                f"{certificate.AUTHORITY_LINE}too many certificates (50) already "
+                "issued for \"example.com\" in the last 168h0m0s"
+            ),
+        })
+
+    def _detail(self, routed):
+        with patch.object(
+            type(self.env["cloud.alert"]), "_provider_alerts_routed", return_value=routed,
+        ):
+            return self.inst._certificate_detail_shown()
+
+    def test_a_tenant_is_not_quoted_the_authority(self):
+        """Where alerts are handed over, as the tenant's alert does."""
+        detail = self._detail(routed=True)
+        self.assertNotIn("168h", detail)
+        self.assertNotIn("example.com\"", detail)
+        self.assertIn("erp.cert.example.com: self-signed certificate", detail)
+        self.assertIn(certificate.RATE_LIMIT_UNQUOTED, detail)
+
+    def test_the_provider_reads_the_authoritys_line(self):
+        """A panel whose operator runs the authority's account: as it was."""
+        self.assertEqual(self._detail(routed=False), self.inst.certificate_detail)
+
+    def test_another_problem_is_told_as_it_is(self):
+        self.inst.certificate_problem = "invalid"
+        self.assertEqual(self._detail(routed=True), self.inst.certificate_detail)
+
+
 class TestWhatThePageSaysToDo(_CertCase):
     """The tenant is sent to its DNS only when that can be the cause."""
 
