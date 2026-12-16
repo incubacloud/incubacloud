@@ -48,6 +48,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   for the check; no other does. Names a CDN answers for, the host's own
   certificate and no TLS are not waited for.
 
+### Fixed
+
+- **A move no longer leaves a backup of an empty database in the list.**
+  The destination's deploy starts every container, `backup` included,
+  with an empty database, while the source's `backup` still runs: if the
+  move crossed the hour of the nightly backup, both copied to the same
+  chain, and the destination's backup restored an empty instance; at
+  the same minute, the source's good one could fall out of the chain
+  (reproduced on ci-1, 16-dec-2026). The destination's stop at the start
+  of a move now takes `backup` with `odoo` when the stack renders it
+  (`_renders_backup_service`: a staging may have a backup destination
+  and no such service), and the cutover starts it once the destination
+  answers, in a step of its own (`Start backup`,
+  `move_steps.sh start-backup`). A backup that will not start fails no
+  move: the cutover's log says the instance takes no nightly backup
+  until it is started. The health check now stops the cutover's steps
+  when it fails, so a destination that never answers starts no backup.
+  The source's stop does not change: its `backup` runs until the freeze.
+
 ## [1.0.252] — unreleased
 
 ### Fixed
