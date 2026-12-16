@@ -85,9 +85,10 @@ class TestInstanceMove(TransactionCase):
         )
         # The destination's odoo stops before the source's, outside the
         # window the customer waits through; the instance is not marked
-        # stopped by it.
+        # stopped by it. Its backup too: the instance takes backups.
         self.assertEqual(
-            steps[1]['payload'], {'services': ['odoo'], 'move_target': True},
+            steps[1]['payload'],
+            {'services': ['odoo', 'backup'], 'move_target': True},
         )
         # Nothing said what started it: an operator's move.
         self.assertEqual(
@@ -173,6 +174,49 @@ class TestInstanceMove(TransactionCase):
             restore['verify_job'],
             f"__chain_job_{labels.index('move_fingerprint')}__",
         )
+
+    def test_the_destination_stops_its_backup_only_where_it_runs(self):
+        """The destination's backup container stops with its odoo, so its
+        cron copies no empty database while the source still runs
+        (16-dec-2026); a stack without that container stops odoo alone,
+        as ``compose stop`` of a service it lacks fails whole. The
+        source's stop never takes its backup."""
+        # No destination but the instance's own.
+        self.env['ir.config_parameter'].sudo().set_param(
+            'incubacloud.backup_backend_id', '',
+        )
+        for case, (environment, backend, services) in enumerate((
+            ('production', self.bb, ['odoo', 'backup']),
+            # A backup destination and no backup service.
+            ('staging', self.bb, ['odoo']),
+            ('production', False, ['odoo']),
+        )):
+            with self.subTest(environment=environment, backend=bool(backend)):
+                # One production per project.
+                project = self.env['cloud.project'].create({
+                    'name': f'move-proj-{case}',
+                })
+                inst = self.env['cloud.instance'].create({
+                    'name': f'movable-{case}',
+                    'project_id': project.id,
+                    'environment': environment, 'host_id': self.source.id,
+                    'state': 'deployed',
+                    'backup_backend_id': backend and backend.id,
+                })
+                if environment == 'staging':
+                    self.assertTrue(inst._backup_enabled())
+                with self._patch_chain() as m:
+                    inst.move_to_host(self.target)
+                steps = m.call_args[0][0]
+                stops = [
+                    (s['host_id'], s['payload'])
+                    for s in steps if s['job_type_code'] == 'stop_instance'
+                ]
+                self.assertEqual(stops, [
+                    (self.target.id,
+                     {'services': services, 'move_target': True}),
+                    (self.source.id, {'services': ['odoo'], 'move_cut': True}),
+                ])
 
     def test_stopping_the_destination_leaves_the_instance_running(self):
         """The source still serves until its own stop: only that one marks
