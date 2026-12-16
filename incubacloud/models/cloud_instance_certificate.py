@@ -5,8 +5,9 @@ asks the authority once the router appears, and if that first order
 fails it does not ask again by itself. The deploy then reported success
 over an Odoo every browser refused, and nobody heard of it (16-dec-2026).
 
-So the end of a deploy queues ``check_certificates`` for the names that
-go through the authority (``_certificate_names``), apart from the deploy:
+So the end of a deploy, and of a move's cutover (the destination orders
+the certificates anew), queues ``check_certificates`` for the names that
+go through the authority (``_certificate_names``), apart from the job:
 a hidden job of the server, which neither holds the instance's queue nor
 the build lock of the server while it waits. It waits up to
 ``WAIT_S``, judges each name from the panel as a browser would
@@ -51,6 +52,13 @@ CHECKING_STALE_S = 10 * 60
 #: How the check's outcome quotes the authority's line for a name
 #: (``check_certificates_executor._judge``).
 AUTHORITY_LINE = "Certificate authority: "
+
+#: What a managed panel's user reads in place of the authority's line on
+#: a rate limit
+#: (``cloud.instance._certificate_detail_shown``).
+RATE_LIMIT_UNQUOTED = (
+    f"{AUTHORITY_LINE}asked to wait before the certificate is ordered again."
+)
 
 #: Durations of «deploy finished → certificate valid» past this are said
 #: in the log of the check: the order took longer than it does.
@@ -119,6 +127,14 @@ class CloudInstance(models.Model):
         help="The names the last check judged, comma-separated: a rebuild "
              "that brings no new one waits for nothing.",
     )
+    certificate_missing = fields.Char(
+        string="Names Without a Certificate",
+        readonly=True,
+        copy=False,
+        help="The names the last check found without a valid certificate, "
+             "comma-separated: while the instance is pending, the others "
+             "can still be opened.",
+    )
 
     def _certificate_names(self):
         """Return the names of this instance that ask the authority.
@@ -157,27 +173,43 @@ class CloudInstance(models.Model):
         seen = set(filter(None, (self.certificate_names or "").split(",")))
         return self.certificate_state != "valid" or not names <= seen
 
-    def _certificate_ready(self):
+    def _certificate_ready(self, name=None):
         """Whether the instance can be offered as reachable over HTTPS.
 
         For the screens that offer to open the Odoo: not while its
-        certificate is being issued or pending.
+        certificate is being issued or pending. Given the name a screen
+        opens, a pending instance is ready by that name when the last
+        check judged it and did not find it missing: the name without a
+        certificate is another one (a domain of the user's own whose DNS
+        does not point at the server yet). A check that judged no name,
+        or kept no missing one, readies none.
 
+        :param str name: the hostname the screen opens, or None for the
+            instance as a whole
         :rtype: bool
         """
         self.ensure_one()
+        if self.certificate_state == "pending" and name:
+            judged = set(filter(None, (self.certificate_names or "").split(",")))
+            missing = set(filter(None, (self.certificate_missing or "").split(",")))
+            return bool(missing) and name in judged and name not in missing
         return self.certificate_state not in ("checking", "pending")
 
     def _certificate_watch(self):
         """Start the wait for the certificate of a deploy that just ended.
 
         For the end of a deploy that left the instance running on its
-        server (not a move's destination, which serves nothing yet).
-        Queues the check, hidden and of the server, with ``wait``; an
-        instance with no name to wait for has nothing pending and its
-        alerts close. The check asks again at the minute (``retry``) only
-        in the first wait: an instance already pending is on the server's
-        pauses, and its rebuild has made Traefik ask anyway.
+        server (not a move's destination, which serves nothing yet), and
+        for the end of a move's cutover, which hands it to a server that
+        orders its certificates anew. Queues the check, hidden and of the
+        server, with ``wait``; an instance with no name to wait for has
+        nothing pending and its alerts close. The check asks again at the
+        minute (``retry``) only in the first wait: an instance already
+        pending, or still being checked after an earlier deploy, is on
+        the server's pauses, and its rebuild has made Traefik ask anyway.
+        A server with nothing else waiting for a certificate starts its
+        count of retries over (``certificate_retries``): the instance
+        that kept it may have left without a check to reset it.
 
         Written with ``sudo``: the deploy's hook runs as whoever asked for
         it, and the queue's job of the platform is the panel's.
@@ -192,7 +224,10 @@ class CloudInstance(models.Model):
             })
             inst._certificate_close_alerts()
             return False
-        first_wait = inst.certificate_state != "pending"
+        first_wait = inst.certificate_state not in ("pending", "checking")
+        host = inst.host_id
+        if host.certificate_retries and not host._certificate_waiting():
+            host.write({"certificate_retries": 0})
         inst.write({
             "certificate_state": "checking",
             "certificate_problem": False,
@@ -210,8 +245,10 @@ class CloudInstance(models.Model):
 
         :param dict outcome: ``state`` (``valid``, ``pending``, or False
             when no name asks the authority any more),
-            ``problem``, ``detail``, ``valid_at`` (naive UTC datetime
-            when the last name turned valid, or None)
+            ``problem``, ``detail``, ``names`` (those judged),
+            ``missing`` (those found without a valid certificate),
+            ``valid_at`` (naive UTC datetime when the last name turned
+            valid, or None)
         """
         self.ensure_one()
         inst = self.sudo()
@@ -222,6 +259,7 @@ class CloudInstance(models.Model):
             "certificate_detail": outcome.get("detail") or False,
             "certificate_checked_at": now,
             "certificate_names": ",".join(outcome.get("names") or ()) or False,
+            "certificate_missing": ",".join(outcome.get("missing") or ()) or False,
         }
         valid_at = outcome.get("valid_at")
         if outcome["state"] == "valid" and inst.certificate_since and valid_at:
@@ -251,10 +289,7 @@ class CloudInstance(models.Model):
                 "the certificate authority asked to wait before it is "
                 "ordered again"
             )
-            detail = "\n".join(
-                line for line in detail.splitlines()
-                if not line.startswith(AUTHORITY_LINE)
-            )
+            detail = self._certificate_detail_unquoted()
         else:
             why = {
                 "rate_limited": (
@@ -268,6 +303,40 @@ class CloudInstance(models.Model):
             "panel checks it every 30 minutes and asks for it again with "
             f"growing pauses, up to once a day. {detail}"
         ).strip()[:1900]
+
+    def _certificate_detail_unquoted(self):
+        """Return ``certificate_detail`` without the authority's own lines.
+
+        :rtype: str
+        """
+        self.ensure_one()
+        return "\n".join(
+            line for line in (self.certificate_detail or "").splitlines()
+            if not line.startswith(AUTHORITY_LINE)
+        )
+
+    def _certificate_detail_shown(self):
+        """Return ``certificate_detail`` as this panel's users read it.
+
+        For the instance's answer (``get_instance``, the page and the
+        assistant's tool). On a panel that hands provider alerts over (a
+        managed panel), a refusal by rate limit is not told with the
+        authority's own line, as the panel's own alert does not tell it
+        (``_certificate_message``): the limit is the provider's account's
+        and its line names the provider's domain and quota. A line of
+        our own says what it means; the provider's alert keeps the
+        authority's.
+
+        :rtype: str
+        """
+        self.ensure_one()
+        detail = self.certificate_detail or ""
+        if (self.certificate_problem != "rate_limited"
+                or not self.env["cloud.alert"].sudo()._provider_alerts_routed()):
+            return detail
+        return "\n".join(filter(None, (
+            self._certificate_detail_unquoted(), RATE_LIMIT_UNQUOTED,
+        )))
 
     def _certificate_check_dns(self):
         """Whether the page sends the user to the DNS of a domain of theirs.
@@ -284,12 +353,27 @@ class CloudInstance(models.Model):
         self.ensure_one()
         if self.certificate_state != "pending" or self.certificate_problem != "unchecked":
             return False
+        return any(
+            self._certificate_own_domain(name)
+            for name in filter(None, (self.certificate_names or "").split(","))
+        )
+
+    def _certificate_own_domain(self, name):
+        """Whether *name* is a domain of the user's own.
+
+        One not under the server's wildcard domain: its DNS is the
+        user's to point at the server. Every name is, on a server
+        without a wildcard domain.
+
+        :param str name: a hostname
+        :rtype: bool
+        """
+        self.ensure_one()
+        name = (name or "").lower()
+        if not name:
+            return False
         wildcard = (self.sudo().host_id.wildcard_domain or "").strip(".").lower()
-        for name in filter(None, (self.certificate_names or "").split(",")):
-            name = name.lower()
-            if not wildcard or (name != wildcard and not name.endswith(f".{wildcard}")):
-                return True
-        return False
+        return not wildcard or (name != wildcard and not name.endswith(f".{wildcard}"))
 
     def _certificate_raise_alerts(self):
         """Raise the pending alert, and its twin for the provider.

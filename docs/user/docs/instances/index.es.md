@@ -1,5 +1,5 @@
 ---
-translates: e7ac4bc639fa
+translates: f02cee2546b2
 ---
 # Instancias { #instances }
 
@@ -181,15 +181,16 @@ TLS for app.example.com: automatic → Let's Encrypt
     [RB-12](https://github.com/incubacloud/incubacloud/blob/19.0/docs/runbooks/RB-12-custom-domain-certificate.md).
 
 !!! note "Certificado HTTPS pendiente"
-    Tras un despliegue, o una reconstrucción que añade un nombre, el panel
-    comprueba como lo haría un navegador cada nombre que obtiene su
-    certificado de Let's Encrypt. Mientras se emite, la instancia muestra
-    **Emitiendo el certificado HTTPS**; suele tardar menos de un minuto. Si a
-    los tres minutos no ha llegado, la instancia muestra **Certificado HTTPS
-    pendiente** y su dirección no se ofrece como enlace. El panel lo comprueba
-    cada 30 minutos y lo vuelve a pedir por su cuenta, con pausas cada vez más
-    largas, hasta una vez al día: no tiene que hacer nada. Si el nombre es un
-    dominio suyo y el panel no pudo llegar a él, compruebe que su DNS apunta
+    Tras un despliegue, una reconstrucción que añade un nombre o el traslado a
+    otro host, el panel comprueba como lo haría un navegador cada nombre que
+    obtiene su certificado de Let's Encrypt. Mientras se emite, la instancia
+    muestra **Emitiendo el certificado HTTPS**; suele tardar menos de un
+    minuto. Si a los tres minutos no ha llegado, la instancia muestra
+    **Certificado HTTPS pendiente** y, si su dirección es el nombre que no lo
+    tiene, la dirección no se ofrece como enlace. El panel lo comprueba cada 30
+    minutos y lo vuelve a pedir por su cuenta, con pausas cada vez más largas,
+    hasta una vez al día: no tiene que hacer nada. Si el nombre es un dominio
+    suyo y el panel no pudo llegar a él, compruebe que su DNS apunta
     directamente al host.
 
 ## Refrescar desde producción { #refresh-from-production }

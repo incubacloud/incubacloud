@@ -239,8 +239,8 @@ class CheckCertificatesExecutor(AbstractSSHExecutor):
             if line:
                 lines.append(f"{AUTHORITY_LINE}{line}")
         return {
-            "state": "pending", "names": names, "problem": problem,
-            "detail": "\n".join(lines),
+            "state": "pending", "names": names, "missing": missing,
+            "problem": problem, "detail": "\n".join(lines),
         }
 
     def get_commands(self):

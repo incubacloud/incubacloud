@@ -247,17 +247,47 @@ class TestTheDeployQueuesTheCheckApart(_CertCase):
         self.assertFalse(enqueue.call_args.kwargs["payload"]["retry"])
         self.assertEqual(self.inst.certificate_state, "checking")
 
+    def test_a_second_rebuild_while_the_first_is_checked_does_not_ask_at_the_minute(self):
+        """The first check, still to answer, keeps the minute's retry; the second does not."""
+        with patch.object(type(self.env["cloud.job"]), "enqueue", return_value=7) as enqueue:
+            self.inst._certificate_watch()
+            self.inst._certificate_watch()
+        first, second = enqueue.call_args_list
+        self.assertTrue(first.kwargs["payload"]["retry"])
+        self.assertFalse(second.kwargs["payload"]["retry"])
+
+    def test_a_server_left_with_nothing_waiting_starts_its_count_over(self):
+        """The instance that kept the count went without a check to reset it."""
+        self.host.certificate_retries = 3
+        with patch.object(type(self.env["cloud.job"]), "enqueue", return_value=7):
+            self.inst._certificate_watch()
+        self.assertEqual(self.host.certificate_retries, 0)
+
+    def test_a_server_still_waiting_keeps_its_count(self):
+        other = self._instance("cert-stg", ["stg.cert.example.com"])
+        other._certificate_record({"state": "pending", "problem": "invalid"})
+        self.host.certificate_retries = 3
+        with patch.object(type(self.env["cloud.job"]), "enqueue", return_value=7):
+            self.inst._certificate_watch()
+        self.assertEqual(self.host.certificate_retries, 3)
+
     def test_a_check_that_cannot_be_queued_does_not_fail_the_deploy(self):
-        """The deploy ends done, says it in its log, and nothing half-written stays."""
+        """The deploy ends done, says it in its log, and nothing half-written stays.
+
+        The server's log keeps where it failed, not only its message.
+        """
         executor = object.__new__(DeployInstanceExecutor)
         executor.env = self.env
         with patch.object(
             type(self.env["cloud.job"]), "enqueue", side_effect=RuntimeError("queue refused"),
-        ), patch.object(DeployInstanceExecutor, "_sys") as said:
+        ), patch.object(DeployInstanceExecutor, "_sys") as said, self.assertLogs(
+            "odoo.addons.incubacloud.models.abstract_executor", "WARNING",
+        ) as logged:
             executor._watch_certificate(self.inst)
         self.inst.invalidate_recordset()
         self.assertFalse(self.inst.certificate_state)
         self.assertIn("queue refused", said.call_args.args[0])
+        self.assertTrue(logged.records[0].exc_info)
 
     def test_nothing_to_wait_for_closes_what_was_pending(self):
         self.inst._certificate_record({"state": "pending", "problem": "invalid"})
@@ -620,6 +650,44 @@ class TestTheCronsCheck(_CheckCase):
         self.assertFalse(self.env["cloud.instance"]._certificate_due())
 
 
+class TestWhatTheInstanceAnswers(_CertCase):
+    """``get_instance`` (the page, the assistant's tool) on a rate limit."""
+
+    def setUp(self):
+        super().setUp()
+        self.inst._certificate_record({
+            "state": "pending", "problem": "rate_limited",
+            "names": ["erp.cert.example.com"],
+            "detail": (
+                "erp.cert.example.com: self-signed certificate\n"
+                f"{certificate.AUTHORITY_LINE}too many certificates (50) already "
+                "issued for \"example.com\" in the last 168h0m0s"
+            ),
+        })
+
+    def _detail(self, routed):
+        with patch.object(
+            type(self.env["cloud.alert"]), "_provider_alerts_routed", return_value=routed,
+        ):
+            return self.inst._certificate_detail_shown()
+
+    def test_a_managed_panels_user_is_not_quoted_the_authority(self):
+        """Where alerts are handed over, as the panel's own alert does."""
+        detail = self._detail(routed=True)
+        self.assertNotIn("168h", detail)
+        self.assertNotIn("example.com\"", detail)
+        self.assertIn("erp.cert.example.com: self-signed certificate", detail)
+        self.assertIn(certificate.RATE_LIMIT_UNQUOTED, detail)
+
+    def test_the_provider_reads_the_authoritys_line(self):
+        """A panel whose operator runs the authority's account: as it was."""
+        self.assertEqual(self._detail(routed=False), self.inst.certificate_detail)
+
+    def test_another_problem_is_told_as_it_is(self):
+        self.inst.certificate_problem = "invalid"
+        self.assertEqual(self._detail(routed=True), self.inst.certificate_detail)
+
+
 class TestWhatThePageSaysToDo(_CertCase):
     """The user is sent to their DNS only when that can be the cause."""
 
@@ -642,3 +710,81 @@ class TestWhatThePageSaysToDo(_CertCase):
         own = self._instance("cert-own", ["erp.acme.example"])
         self._pending(own, "invalid")
         self.assertFalse(own._certificate_check_dns())
+
+    def test_which_names_are_the_users_own(self):
+        """Not under the server's wildcard domain, nor the domain itself."""
+        self.assertTrue(self.inst._certificate_own_domain("erp.acme.example"))
+        self.assertFalse(self.inst._certificate_own_domain("erp.cert.example.com"))
+        self.assertFalse(self.inst._certificate_own_domain("ERP.Cert.Example.com"))
+        self.assertFalse(self.inst._certificate_own_domain("cert.example.com"))
+        self.assertFalse(self.inst._certificate_own_domain(""))
+
+
+class TestWhichNameCanBeOpened(_CheckCase):
+    """A pending instance is opened by a name that has its certificate.
+
+    The check keeps the names it found without one
+    (``certificate_missing``). The screens that offer to open the Odoo ask
+    for the name they open: while the instance is pending, only a name the
+    check judged and did not find missing is ready. A domain of the user's
+    own that does not point at the server yet no longer hides the address
+    of the platform that works.
+    """
+
+    PLATFORM = "erp.cert.example.com"
+    OWN = "erp.acme.example"
+
+    def setUp(self):
+        super().setUp()
+        self.inst.write({"domain_ids": [
+            (0, 0, {"hostname": self.OWN, "cert_resolver": "letsencrypt"}),
+        ]})
+
+    def _pending_on_own(self):
+        """Record a check that found only the user's own domain without one."""
+        self.inst._certificate_record({
+            "state": "pending", "problem": "invalid",
+            "names": [self.PLATFORM, self.OWN], "missing": [self.OWN],
+        })
+
+    def test_the_check_keeps_the_names_without_a_certificate(self):
+        self._run(
+            self._executor(self.inst, wait=False, retry=False),
+            lambda name, now: (
+                check.Probe("valid", "issued by Let's Encrypt")
+                if name == self.PLATFORM
+                else check.Probe("invalid", "self-signed certificate")
+            ),
+        )
+        self.assertEqual(self.inst.certificate_state, "pending")
+        self.assertEqual(self.inst.certificate_missing, self.OWN)
+        self.assertTrue(self.inst._certificate_ready(self.PLATFORM))
+        self.assertFalse(self.inst._certificate_ready(self.OWN))
+        self.assertFalse(self.inst._certificate_ready())
+
+    def test_a_valid_check_leaves_nothing_missing(self):
+        self._pending_on_own()
+        self._run(
+            self._executor(self.inst, wait=False),
+            lambda name, now: check.Probe("valid", "issued by Let's Encrypt"),
+        )
+        self.assertEqual(self.inst.certificate_state, "valid")
+        self.assertFalse(self.inst.certificate_missing)
+        self.assertTrue(self.inst._certificate_ready(self.OWN))
+
+    def test_nothing_is_ready_while_it_is_issued(self):
+        self._pending_on_own()
+        self.inst.certificate_state = "checking"
+        self.assertFalse(self.inst._certificate_ready(self.PLATFORM))
+
+    def test_a_name_the_check_did_not_judge_is_not_ready(self):
+        """A check that could not run, one from before, another name."""
+        self.inst._certificate_record({
+            "state": "pending", "problem": "unchecked",
+            "detail": "The check could not run: timeout",
+        })
+        self.assertFalse(self.inst._certificate_ready(self.PLATFORM))
+        self.inst.certificate_names = f"{self.PLATFORM},{self.OWN}"
+        self.assertFalse(self.inst._certificate_ready(self.PLATFORM))
+        self._pending_on_own()
+        self.assertFalse(self.inst._certificate_ready("shop.cert.example.com"))

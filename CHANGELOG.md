@@ -6,6 +6,63 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.254] — unreleased
+
+### Added
+
+- **A layer's first steps card can keep asking while a done step waits
+  for something.** A done step given `done_progress` is in `progress`:
+  the card asks for its state again every 10 s, as it does while a step
+  is under way, and the folded line keeps it in view with its help even
+  without an action. A layer uses it to say a deployed Odoo's
+  certificate is being issued, and to offer the Odoo once it comes.
+
+### Fixed
+
+- **A move's cutover checks the certificates of the destination.** The
+  destination orders the instance's certificates anew, and nothing
+  looked at them: a first order that failed there went unsaid, with the
+  instance still `valid` from its source's last check. The cutover now
+  queues `check_certificates` as a deploy does, with its wait and its
+  retry at the minute: a hidden job of the destination, apart from the
+  move's chain, which neither waits for it nor fails with it. One that
+  cannot be queued does not fail the cutover. The helper both use
+  (`_watch_certificate`) moved from the deploy's executor to
+  `AbstractExecutor`.
+- Three loose ends of the certificate check. A second rebuild of an
+  instance whose first check has not answered yet no longer brings back
+  the retry at the minute: only an instance's first wait asks again
+  then. A server's count of retries (`certificate_retries`) starts over
+  when a deploy finds nothing else of the server waiting for a
+  certificate, which a pending instance that was deleted or moved left
+  high. A check that cannot be queued writes its traceback to the
+  server's log, not only its message.
+
+### Changed
+
+- **A managed panel's user no longer reads the certificate authority's
+  line on a rate limit in the instance's answer.** `get_instance` (the
+  instance's page and the assistant's tool) gave `certificate_detail` as
+  the check wrote it, with the authority's own line, which names the
+  provider's domain and its weekly quota. On a panel that hands provider
+  alerts over, a refusal by rate limit now comes without it, with a line
+  of ours that says the authority asked to wait
+  (`_certificate_detail_shown`), as the panel's own alert already did;
+  the provider's alert and the check's log keep the authority's line,
+  and so does the answer on any other panel.
+- **A pending certificate hides only the address that lacks it.** The
+  check keeps the names it found without a valid certificate
+  (`certificate_missing`), and `_certificate_ready(name)` answers for one
+  name: while the instance is pending, a name the check judged and did
+  not find missing is ready. The instance's page keeps its address as a
+  link when the name without a certificate is another one
+  (`certificate_domain_ready` in `get_instance`): a domain of the user's
+  own added before its DNS points at the server no longer hides the
+  address that works. While a certificate is being issued nothing
+  changes. `_certificate_own_domain(name)` says whether a name is a
+  domain of the user's own, as the DNS note of the page already judged
+  it.
+
 ## [1.0.253] — unreleased
 
 ### Added

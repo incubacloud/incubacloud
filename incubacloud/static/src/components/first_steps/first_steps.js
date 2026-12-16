@@ -203,13 +203,16 @@ export class FirstSteps extends Component {
 
     /**
      * The done steps that offer something, which the folded line keeps in
-     * view: what a layer gave a step to show once done (``done_actions``).
+     * view: what a layer gave a step to show once done (``done_actions``),
+     * and a done step still in progress, whose help says what it waits for
+     * until its actions come (a certificate being issued).
      *
      * @returns {object[]}
      */
     get results() {
         return (this.data.steps || []).filter(
-            (step) => step.state === "done" && this.stepActions(step).length,
+            (step) => step.state === "done"
+                && (this.stepActions(step).length || step.progress),
         );
     }
 

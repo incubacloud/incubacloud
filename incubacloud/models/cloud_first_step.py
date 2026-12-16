@@ -1399,8 +1399,9 @@ class CloudFirstSteps(models.AbstractModel):
         already provides; the marks keep their own dates),
         ``done_label`` replaces «Done», ``done_help`` its help and
         ``done_actions`` the actions, which a done step otherwise has
-        none of (``_compute``). A failure of its marks with none achieved
-        outweighs ``done``. For the assistant (context
+        none of (``_compute``), and ``done_progress`` keeps the card
+        asking again while what the step shows is about to change. A
+        failure of its marks with none achieved outweighs ``done``. For the assistant (context
         ``first_steps_for_assistant``) a layer leaves the name or the
         address of a record out of its texts.
 
@@ -1411,8 +1412,8 @@ class CloudFirstSteps(models.AbstractModel):
         ``progress``: the card asks again while one does.
 
         :return: ``[{code, title, help, optional, marks, actions, guide_url,
-            failure_route}]``, with ``done``, ``done_label``, ``done_help``
-            and ``done_actions`` when a layer sets them, ``quick`` and
+            failure_route}]``, with ``done``, ``done_label``, ``done_help``,
+            ``done_actions`` and ``done_progress`` when a layer sets them, ``quick`` and
             ``progress``; ``marks`` are those that close the step, the
             first of them the one tried first
         :rtype: list
@@ -1553,14 +1554,16 @@ class CloudFirstSteps(models.AbstractModel):
         """Reconcile the marks, then each step's state, which comes next and the counts.
 
         A done step takes its ``done_help`` when it has one, and its
-        ``done_actions`` or no action at all. A layer's ``done`` does not
+        ``done_actions`` or no action at all; it is in ``progress`` only
+        when a layer says so with ``done_progress``. A layer's ``done`` does not
         count while a mark of the step failed and none was achieved: the
         last attempt's failure shows, with what failed, instead of what
         the panel provides.
 
         The short form's phase weighs on the ``deploy`` step: ``deploying``
         is not failed whatever the mark keeps (the retry is under way),
-        ``failed`` is. A done step keeps no ``quick`` nor ``progress``.
+        ``failed`` is. A done step keeps no ``quick``, nor a ``progress``
+        but its ``done_progress``.
         The ``backups`` step started while Odoo is not deployed, with a
         destination «Create my Odoo» can use, is ``waiting``: nothing to do
         there, no action, and it is not the next one. With destinations but
@@ -1615,6 +1618,10 @@ class CloudFirstSteps(models.AbstractModel):
                 step["actions"] = list(step.get("done_actions") or [])
                 step.pop("quick", None)
                 step.pop("progress", None)
+                if step.get("done_progress"):
+                    # What it shows waits for something (a certificate
+                    # being issued): the card asks again until it comes.
+                    step["progress"] = True
             if step["code"] == "deploy":
                 deploy_done = state == "done"
         backups = next((s for s in steps if s["code"] == "backups"), None)

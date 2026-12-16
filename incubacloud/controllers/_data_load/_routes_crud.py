@@ -2993,7 +2993,14 @@ class CrudMixin:
             # or pending.
             'certificate_state': inst.certificate_state or '',
             'certificate_problem': inst.certificate_problem or '',
-            'certificate_detail': inst.certificate_detail or '',
+            # Whether ``domain`` itself has its certificate: pending for
+            # another name (a domain of the user's own whose DNS does not
+            # point here yet), the address stays a link.
+            'certificate_domain_ready': inst._certificate_ready(inst.domain),
+            # Without the authority's own line on a rate limit, on a
+            # panel that hands provider alerts over: the limit is the
+            # platform's account's, as the alert says.
+            'certificate_detail': inst._certificate_detail_shown(),
             'certificate_seconds': inst.certificate_seconds or 0,
             # The page sends the user to the DNS of a domain of theirs
             # the panel could not reach.

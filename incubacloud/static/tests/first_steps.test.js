@@ -160,6 +160,20 @@ describe("FirstSteps — the card", () => {
         expect(".ic-fs-result .ic-fs-action").toHaveClass("rl-btn-primary");
     });
 
+    test("folded, a done step still in progress says what it waits for", async () => {
+        const state = stateOf({ collapsed: true, done: 3, next: "domain" });
+        state.steps[2] = {
+            ...state.steps[2], progress: true, actions: [],
+            help: "The HTTPS certificate of your Odoo is being issued.",
+        };
+        await mountCard(state);
+        expect(".ic-fs-result").toHaveCount(1);
+        expect(".ic-fs-result-text").toHaveText(
+            "The HTTPS certificate of your Odoo is being issued.",
+        );
+        expect(".ic-fs-result .ic-fs-action").toHaveCount(0);
+    });
+
     test("folded with no done step offering anything, it is the line alone", async () => {
         await mountCard(stateOf({ collapsed: true, done: 3, next: "domain" }));
         expect(".ic-fs-result").toHaveCount(0);
