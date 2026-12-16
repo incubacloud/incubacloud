@@ -164,6 +164,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   included; calls that fail together leave once, and a session that
   expires again within a minute of a trip to the sign-in keeps the page
   and its error instead of going round in a loop.
+- **Docker stopped and started on a server no longer leaves Traefik
+  blind.** With `live-restore` (hardening) the proxies of Docker's socket,
+  Traefik's (`dockersocket`) and Sablier's (`sablierdocker`), outlived a
+  stop of Docker and its socket (`systemctl stop docker.socket docker`,
+  an upgrade of the `docker-ce` package) and kept the old socket file:
+  Traefik dropped every route of the server, saw no new or recreated
+  instance (no route, no certificate, its default one served), and
+  Sablier could wake nothing, until the server rebooted (QA, 16-dec-2026).
+  The hardening writes a drop-in for `docker.service` that restarts both
+  proxies each time Docker starts. The recipe changes, so hardened
+  servers read as behind (`host_hardening_outdated`) until hardened
+  again.
 
 ### Changed
 

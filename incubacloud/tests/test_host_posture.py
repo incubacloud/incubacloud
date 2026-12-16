@@ -533,34 +533,32 @@ class TestHardeningCurrent(PostureCase):
             with self.subTest(part=part):
                 self.assertIn(part, alert.message)
 
-    def test_an_equivalent_older_recipe_raises_nothing(self):
-        """Adding root's keys to the operator user instead of copying them
-        over it (16-nov-2026), admitting Ubuntu 26.04 (18-nov-2026),
-        waiting longer for dpkg's lock (28-nov-2026), reading the facts as
-        ``ansible_facts['...']`` (30-nov-2026), and stopping the ssh socket
-        before sshd (30-nov-2026), and connecting up to four times from the
-        playbook (4-dic-2026) leave every host hardened before as the
-        new recipe would: the fleet is not asked to harden again."""
+    def test_a_recipe_before_the_socket_proxies_drop_in_raises_the_alert(self):
+        """Docker's drop-in that restarts the socket proxies at its start
+        (16-dic-2026) changes every host: one hardened before, with any
+        of the recipes ``_EQUIVALENT_RECIPES`` held as current until then,
+        is asked to harden again."""
         from odoo.addons.incubacloud.models.host_hardening_executor import (
             _EQUIVALENT_RECIPES,
             _recipe_is_current,
         )
 
         self.assertEqual(
-            self.recipe, "e9de212eb581",
+            self.recipe, "f9058ced106e",
             "the recipe changed: decide whether _EQUIVALENT_RECIPES keeps an "
             "entry for it, and update this test",
         )
+        self.assertNotIn(self.recipe, _EQUIVALENT_RECIPES)
         for earlier in (
-            "261515794a0b", "0b5a14aa18f2", "3ab1139825de", "8adacaf2c002",
-            "3cd478950f3c", "40c2a81e770d", "69b9d96e10cf",
+            "e9de212eb581", "261515794a0b", "0b5a14aa18f2", "3ab1139825de",
+            "8adacaf2c002", "3cd478950f3c", "40c2a81e770d", "69b9d96e10cf",
         ):
             with self.subTest(earlier=earlier):
-                self.assertIn(earlier, _EQUIVALENT_RECIPES[self.recipe])
                 self.host.hardening_recipe = earlier
-                self.assertFalse(self._run())
-        # Only towards the recipe it names: a later one asks again.
-        self.assertFalse(_recipe_is_current("3ab1139825de", "fedcba987654"))
+                self.assertTrue(self._run())
+        # An entry only stands for the recipe it names.
+        self.assertTrue(_recipe_is_current("3ab1139825de", "e9de212eb581"))
+        self.assertFalse(_recipe_is_current("3ab1139825de", self.recipe))
         self.assertFalse(_recipe_is_current(False, self.recipe))
         self.assertTrue(_recipe_is_current(self.recipe, self.recipe))
 
