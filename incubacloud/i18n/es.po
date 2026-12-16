@@ -32143,6 +32143,19 @@ msgstr ""
 
 #. module: incubacloud
 #. odoo-python
+#: code:addons/incubacloud/models/backup_create_executor.py:0
+msgid ""
+"The backup was not taken: the instance's database could not be dumped. "
+"Nothing was copied and the earlier backups are as they were. Check that the "
+"instance is running and try again; if it happens again, contact support."
+msgstr ""
+"No se hizo la copia: no se pudo volcar la base de datos de la instancia. No "
+"se copió nada y las copias anteriores siguen como estaban. Compruebe que la "
+"instancia está en marcha y vuelva a intentarlo; si se repite, contacte con "
+"soporte."
+
+#. module: incubacloud
+#. odoo-python
 #: code:addons/incubacloud/models/cloud_instance.py:0
 msgid ""
 "The backup container's host name of %(name)s is kept once set: its copies "

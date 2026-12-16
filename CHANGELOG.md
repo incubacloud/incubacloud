@@ -76,6 +76,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   cannot answer goes on, and fails as before. The other way round, the
   nightly backup starting while the panel's still runs, is not covered:
   that cron belongs to the image.
+- **A backup no longer goes out without the database's dump.** The backup
+  image's job runner goes on with the copy when the dump fails: with the
+  database down at the nightly run, the copy went out with the previous
+  day's dump, or with none once the backup container had been made again,
+  and the panel listed it as that night's backup. The daily copy
+  (`JOB_300_WHAT`) and the weekly full one (`JOB_500_WHAT`) now run in the
+  override behind a guard (`cloud.instance._backup_copy_jobs`): the dump
+  must be younger than 60 minutes and end with `pg_dump`'s «dump
+  complete», or nothing is copied and the job fails. A nightly backup
+  refused this way leaves no new backup, and `backup_stale` says so as for
+  any other night without one. A backup from the panel, and the
+  one taken before a restore, exits 30 from `backup_create.sh run` and
+  fails saying the database could not be dumped and nothing was copied; a
+  restore chained after it does not run and says why. The dump itself
+  (`JOB_200_WHAT`) stays the image's. An instance takes it with its next
+  rebuild.
 
 ### Changed
 
