@@ -36,8 +36,15 @@ Prices exclude VAT.
 
 Annual billing is paid once a year and costs ten monthly payments: two months
 free. You choose monthly or annual billing at checkout. Changing plans keeps
-that billing period: an existing subscription cannot be moved between monthly
-and annual billing.
+that billing period.
+
+You can change between monthly and annual billing from your panel or your
+customer portal. A change to annual billing takes effect at once: you are shown
+the amount and the year is charged that day, and the year starts when the
+month you have already paid ends, so your renewal day does not change. A change
+to monthly billing takes effect at your next renewal, at the end of the year
+you have paid, and until then you can cancel it. When the change to annual
+billing is not available, your panel tells you why.
 
 ## Extras
 
@@ -69,7 +76,7 @@ Free has no extras, and neither has Agency: its 150 production Odoo are fixed.
 
 If you [order a VPS](../hosts/hire.md) through the platform with hourly
 billing, it is **paid in advance, by the month**, at the monthly price shown in
-the order. The price is Hetzner's list price excluding VAT, plus a management
+the order. The price is the provider's list price excluding VAT, plus a management
 margin, the same on every plan. Your control plane shows the exact hourly and
 monthly price before you order. VAT is added on our invoice.
 

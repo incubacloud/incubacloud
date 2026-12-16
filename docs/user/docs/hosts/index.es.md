@@ -1,5 +1,5 @@
 ---
-translates: 22a9cc6d4071
+translates: 9e125a5eab7a
 ---
 # Hosts { #hosts }
 
@@ -12,9 +12,9 @@ Puede conectar su propio VPS o contratar uno a través de la plataforma.
   DigitalOcean, AWS EC2, local propio: cualquier cosa que ofrezca SSH.
   [:octicons-arrow-right-24: Paso a paso](connect.md)
 - **Contratarlo a través de la plataforma** *(SaaS, planes de pago)*:
-  aprovisionamos un VPS de Hetzner, cerramos SSH, configuramos el proxy y lo
-  registramos listo para usar. Con facturación por horas, se paga por meses por
-  adelantado.
+  aprovisionamos un VPS de Hetzner u OVHcloud, cerramos SSH, configuramos el
+  proxy y lo registramos listo para usar. Con facturación por horas, se paga
+  por meses por adelantado.
   [:octicons-arrow-right-24: Paso a paso](hire.md)
 
 ## Qué instalamos { #what-we-install }
