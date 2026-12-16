@@ -50,7 +50,6 @@ from odoo.addons.incubacloud.models.abstract_executor import (
     handoff_dir,
 )
 from odoo.addons.incubacloud.models import restore_instance_executor
-from odoo.addons.incubacloud.models.cloud_host import HostKeyChanged
 from odoo.addons.incubacloud.models.registry import executor_registry
 from odoo.addons.incubacloud.models.restore_instance_executor import (
     RELAY_RESUME_WAIT_S,
@@ -728,15 +727,23 @@ class TestTheRelayBetweenServers(_HandoffBase):
         """Return what *ex* wrote to its log, one string."""
         return "\n".join(msg for msg, _src in ex._log_buffer)
 
+    def _part(self, ex):
+        """Return where *ex*'s relay writes the archive on this server."""
+        return f"{ex._job_path('restore.zip')}.part"
+
     def test_the_archive_goes_from_one_server_to_the_other(self):
         """Measured on the source, room checked here before anything is
-        sent, written as a part, checked and renamed."""
+        sent, written as a part, left to «Verify backup file» to check
+        and rename (``_arrived_check``) against what the source said."""
         source, ex = self._restore_pair(self.host_b)
         relay = _Relay(self, self._ARCHIVE)
         self.assertIsNone(self._run(relay, ex))
         archive = ex._job_path("restore.zip")
-        self.assertEqual(bytes(relay.disk[archive]), self._ARCHIVE)
-        self.assertNotIn(f"{archive}.part", relay.disk)
+        self.assertEqual(bytes(relay.disk[f"{archive}.part"]), self._ARCHIVE)
+        self.assertNotIn(archive, relay.disk)
+        self.assertEqual(
+            ex._relay_expected, [len(self._ARCHIVE), _digest(self._ARCHIVE)],
+        )
         self.assertEqual(
             relay.src.read_chunks.call_args.args,
             (handoff_archive_path(self.env, source.id),),
@@ -757,10 +764,11 @@ class TestTheRelayBetweenServers(_HandoffBase):
         for link in (relay.src, relay.own):
             link.download_file.assert_not_called()
             link.upload_file.assert_not_called()
-        self.assertIn(
-            "SHA-256 the same on both servers:"
-            f" {_digest(self._ARCHIVE)[:12]}", self._log(ex),
-        )
+        # Nothing of what arrived is read here: «Verify backup file» does.
+        self.assertFalse([
+            e for e in relay.events
+            if e[0] == "run" and not e[1] and e[2].startswith("sha256sum")
+        ])
         self.assertNotIn(handoff_dir(self.env, source.id), self._log(ex))
         # The source keeps its copy until on_success.
         self.assertEqual(relay.source_commands(), ["stat", "sha256sum"])
@@ -787,15 +795,18 @@ class TestTheRelayBetweenServers(_HandoffBase):
         self.assertIn("could not be read there", str(exc))
         relay.own.write_chunks.assert_not_called()
 
-    def test_an_archive_that_arrives_different_is_not_restored(self):
-        """The part goes, the job fails, the source keeps its copy."""
+    def test_an_archive_that_arrives_different_is_left_to_its_check(self):
+        """The relay reads nothing of what arrived: the part waits for
+        «Verify backup file», which refuses it (``TestWhatArrivedIsChecked``),
+        and the source keeps its copy."""
         _, ex = self._restore_pair(self.host_b)
         relay = _Relay(self, self._ARCHIVE)
         relay.corrupt = True
-        exc = self._run(relay, ex)
-        self.assertIsInstance(exc, RuntimeError)
-        self.assertIn("is not the one handed over there", str(exc))
-        self.assertEqual(relay.disk, {})
+        self.assertIsNone(self._run(relay, ex))
+        self.assertNotEqual(bytes(relay.disk[self._part(ex)]), self._ARCHIVE)
+        self.assertEqual(
+            ex._relay_expected, [len(self._ARCHIVE), _digest(self._ARCHIVE)],
+        )
         self.assertEqual(relay.source_commands(), ["stat", "sha256sum"])
 
     def test_a_cut_goes_on_from_the_piece_it_was_writing(self):
@@ -808,7 +819,7 @@ class TestTheRelayBetweenServers(_HandoffBase):
         with patch.object(restore_instance_executor, "RELAY_CHUNK", _PIECE):
             self.assertIsNone(self._run(relay, ex))
         self.assertEqual(
-            bytes(relay.disk[ex._job_path("restore.zip")]), self._ARCHIVE,
+            bytes(relay.disk[self._part(ex)]), self._ARCHIVE,
         )
         self.assertEqual(
             [e[1] for e in relay.events if e[0] in ("read", "write")],
@@ -827,18 +838,15 @@ class TestTheRelayBetweenServers(_HandoffBase):
             self._log(ex),
         )
         self.assertEqual(self.waits, [RELAY_RESUME_WAIT_S])
-        # The job's own connection to this server is asked before the
-        # resume.
-        self.assertEqual(
-            [e for e in relay.events if e[0] == "write" or e[2:] == ("true",)],
-            [("write", 0), ("run", False, "true"), ("write", 2 * _PIECE)],
-        )
+        # No probe of the job's own connection before the resume
+        # (16-dec-2026): the new connection to this server is the probe.
+        self.assertNotIn(("run", False, "true"), relay.events)
 
     def test_a_part_larger_than_the_archive_is_written_over(self):
         """Not this archive's: the next try starts from the beginning."""
         _, ex = self._restore_pair(self.host_b)
         relay = _Relay(self, self._ARCHIVE)
-        part = f"{ex._job_path('restore.zip')}.part"
+        part = self._part(ex)
         write = relay.own.write_chunks.side_effect
         offsets = []
 
@@ -858,7 +866,7 @@ class TestTheRelayBetweenServers(_HandoffBase):
             self.assertIsNone(self._run(relay, ex))
         self.assertEqual(offsets, [0, 0])
         self.assertEqual(
-            bytes(relay.disk[ex._job_path("restore.zip")]), self._ARCHIVE,
+            bytes(relay.disk[self._part(ex)]), self._ARCHIVE,
         )
 
     def test_a_start_from_the_beginning_removes_the_part_first(self):
@@ -867,7 +875,7 @@ class TestTheRelayBetweenServers(_HandoffBase):
         leave it longer than the archive."""
         _, ex = self._restore_pair(self.host_b)
         relay = _Relay(self, self._ARCHIVE)
-        part = f"{ex._job_path('restore.zip')}.part"
+        part = self._part(ex)
         relay.disk[part] = bytearray(b"PK")
         write = relay.own.write_chunks.side_effect
         present = []
@@ -883,7 +891,7 @@ class TestTheRelayBetweenServers(_HandoffBase):
         self.assertEqual(present, [(0, False)])
         self.assertIn(("run", False, f"rm -f -- {part}"), relay.events)
         self.assertEqual(
-            bytes(relay.disk[ex._job_path("restore.zip")]), self._ARCHIVE,
+            bytes(relay.disk[self._part(ex)]), self._ARCHIVE,
         )
 
     def test_a_relay_cut_every_time_fails_after_its_resumes(self):
@@ -916,52 +924,6 @@ class TestTheRelayBetweenServers(_HandoffBase):
         )
         self.assertEqual(self.waits, [RELAY_RESUME_WAIT_S])
         self.assertNotIn(("run", False, "true"), relay.events)
-
-    def test_a_server_lost_before_a_resume_fails_there(self):
-        """Before each resume the job's own connection to this server,
-        which checks and renames what arrives, is asked, in a few seconds
-        at most: lost, failing or silent, the restore fails there saying
-        so, and nothing is sent again."""
-        for case in ("raises", "fails", "hangs"):
-            with self.subTest(case=case):
-                _, ex = self._restore_pair(self.host_b)
-                relay = _Relay(self, self._ARCHIVE)
-                relay.faults = [("cut", 3)]
-                answer = relay.own.run.side_effect
-
-                async def lost(command, *args, **kwargs):
-                    """Answer ``true`` as a lost connection would, as the
-                    case says; the rest from the target's files."""
-                    if command != "true":
-                        return answer(command, *args, **kwargs)
-                    if case == "raises":
-                        raise asyncssh.ConnectionLost("lost for the test")
-                    if case == "hangs":
-                        await asyncio.Event().wait()
-                    return CommandResult("", 255)
-
-                relay.own.run.side_effect = lost
-                with patch.object(
-                    restore_instance_executor, "RELAY_PROBE_S", 0.05,
-                ):
-                    exc = self._run(relay, ex)
-                self.assertIsInstance(exc, RuntimeError)
-                self.assertIn(
-                    f"The connection to {self.host_b.name} was lost",
-                    str(exc),
-                )
-                self.assertIn(
-                    f"The backup stays on {self.host_a.name}", str(exc),
-                )
-                relay.own.write_chunks.assert_awaited_once()
-                self.assertEqual(
-                    [e[1] for e in relay.events if e[0] == "open"],
-                    [self.host_a.id, self.host_a.id, self.host_b.id],
-                )
-                self.assertEqual(self.waits, [RELAY_RESUME_WAIT_S])
-                self.assertEqual(
-                    relay.source_commands(), ["stat", "sha256sum"],
-                )
 
     def test_a_connection_here_closed_by_the_end_of_the_relay_is_opened_again(self):
         """The job's own connection to this server closed while the
@@ -999,193 +961,12 @@ class TestTheRelayBetweenServers(_HandoffBase):
         self.assertIsNone(self._run(relay, ex))
         relay.own.renew.assert_awaited_once_with()
         self.assertEqual(
-            bytes(relay.disk[ex._job_path("restore.zip")]), self._ARCHIVE,
+            bytes(relay.disk[self._part(ex)]), self._ARCHIVE,
         )
         self.assertIn(
             f"The connection to {self.host_b.name} closed while the backup"
             " was sent: opened again.", self._log(ex),
         )
-
-    def _cut_once_written(self, relay, word, error, cuts=1):
-        """Have the job's own connection cut a last step of the relay.
-
-        Once the archive is written, the first *cuts* commands here whose
-        first word is *word* raise *error*. ``renew`` opens the connection
-        again only when forced, as for a connection that does not say yet
-        that it closed.
-
-        :param relay: the test's ``_Relay``
-        :param str word: ``stat``, ``sha256sum`` or ``mv``
-        :param Exception error: what those commands raise
-        :param int cuts: how many of them raise it
-        """
-        write = relay.own.write_chunks.side_effect
-        answer = relay.own.run.side_effect
-        state = {"written": False, "cuts": cuts}
-
-        async def written(path, chunks, offset=0):
-            """Write as the target does; the last steps come next."""
-            done = await write(path, chunks, offset=offset)
-            state["written"] = True
-            return done
-
-        def cut_or_answer(command, *args, **kwargs):
-            """Raise *error* for the next of the *cuts* runs of *word*."""
-            if state["written"] and state["cuts"] and command.split()[0] == word:
-                state["cuts"] -= 1
-                raise error
-            return answer(command, *args, **kwargs)
-
-        async def renew(force=False):
-            """Open it again only when forced."""
-            return force
-
-        relay.own.write_chunks.side_effect = written
-        relay.own.run.side_effect = cut_or_answer
-        relay.own.renew.side_effect = renew
-
-    def _renewals(self, relay):
-        """Return the keyword arguments of each ``renew`` of the job's own
-        connection, in order.
-
-        :rtype: list[dict]
-        """
-        return [c.kwargs for c in relay.own.renew.await_args_list]
-
-    def test_a_cut_of_a_last_step_here_opens_the_connection_again(self):
-        """The ``stat``, the ``sha256sum`` or the ``mv`` of what arrived,
-        cut while the connection does not say yet that it closed: it is
-        opened again and the step run once more, instead of failing a
-        restore whose archive already arrived."""
-        for word in ("stat", "sha256sum", "mv"):
-            for error in (
-                asyncssh.ConnectionLost("cut for the test"),
-                asyncssh.ChannelOpenError(
-                    asyncssh.OPEN_CONNECT_FAILED, "SSH connection closed",
-                ),
-            ):
-                with self.subTest(word=word, error=type(error).__name__):
-                    _, ex = self._restore_pair(self.host_b)
-                    relay = _Relay(self, self._ARCHIVE)
-                    self._cut_once_written(relay, word, error)
-                    self.assertIsNone(self._run(relay, ex))
-                    self.assertEqual(
-                        bytes(relay.disk[ex._job_path("restore.zip")]),
-                        self._ARCHIVE,
-                    )
-                    self.assertEqual(self._renewals(relay), [{}, {"force": True}])
-                    relay.own.write_chunks.assert_awaited_once()
-                    self.assertIn(
-                        f"The connection to {self.host_b.name} was cut"
-                        f" ({type(error).__name__}) while the backup that"
-                        " arrived was checked: opened again.", self._log(ex),
-                    )
-
-    def test_a_second_cut_of_a_last_step_fails_the_restore(self):
-        """One more try only: the second cut goes up as it is, the archive
-        not put in place and nothing sent again."""
-        _, ex = self._restore_pair(self.host_b)
-        relay = _Relay(self, self._ARCHIVE)
-        cut = asyncssh.ConnectionLost("cut for the test")
-        self._cut_once_written(relay, "sha256sum", cut, cuts=2)
-        self.assertIs(self._run(relay, ex), cut)
-        self.assertEqual(self._renewals(relay), [{}, {"force": True}])
-        self.assertNotIn(ex._job_path("restore.zip"), relay.disk)
-        relay.own.write_chunks.assert_awaited_once()
-
-    def test_a_refusal_of_a_last_step_is_not_tried_again(self):
-        """A channel the server refused is no cut: nothing is opened again."""
-        _, ex = self._restore_pair(self.host_b)
-        relay = _Relay(self, self._ARCHIVE)
-        refused = asyncssh.ChannelOpenError(
-            asyncssh.OPEN_ADMINISTRATIVELY_PROHIBITED, "refused for the test",
-        )
-        self._cut_once_written(relay, "stat", refused)
-        self.assertIs(self._run(relay, ex), refused)
-        self.assertEqual(self._renewals(relay), [{}])
-
-    def _closed_by_a_cut(self, relay, renew):
-        """Have the job's own connection close when the first write is cut.
-
-        Every command then fails as on a closed connection until *renew*
-        opens it again.
-
-        :param relay: the test's ``_Relay``, its first write to be cut
-        :param renew: what ``renew`` does, given the state
-            ``{"closed": bool}``; it returns whether it opened it again
-        :return: the state
-        """
-        write = relay.own.write_chunks.side_effect
-        answer = relay.own.run.side_effect
-        state = {"closed": False}
-
-        async def cut_then_closed(path, chunks, offset=0):
-            """Write as the target does; a cut closes the connection."""
-            try:
-                return await write(path, chunks, offset=offset)
-            except asyncssh.ConnectionLost:
-                state["closed"] = True
-                raise
-
-        def closed_or_answer(command, *args, **kwargs):
-            """Refuse every command while the connection is closed."""
-            if state["closed"]:
-                raise asyncssh.ChannelOpenError(
-                    asyncssh.OPEN_CONNECT_FAILED, "SSH connection closed",
-                )
-            return answer(command, *args, **kwargs)
-
-        async def renewing():
-            """Renew as the test says."""
-            return renew(state)
-
-        relay.own.write_chunks.side_effect = cut_then_closed
-        relay.own.run.side_effect = closed_or_answer
-        relay.own.renew.side_effect = renewing
-        return state
-
-    def test_a_connection_here_closed_before_a_resume_is_opened_again(self):
-        """The cut closed the job's own connection too: it is opened again
-        before the resume is asked for, and the relay goes on."""
-        _, ex = self._restore_pair(self.host_b)
-        relay = _Relay(self, self._ARCHIVE)
-        relay.faults = [("cut", 2 * _PIECE + 2)]
-
-        def reopened(state):
-            """Open it again when it closed."""
-            closed, state["closed"] = state["closed"], False
-            return closed
-
-        self._closed_by_a_cut(relay, reopened)
-        with patch.object(restore_instance_executor, "RELAY_CHUNK", _PIECE):
-            self.assertIsNone(self._run(relay, ex))
-        self.assertEqual(relay.own.write_chunks.await_count, 2)
-        self.assertEqual(relay.own.renew.await_count, 2)
-        self.assertEqual(
-            bytes(relay.disk[ex._job_path("restore.zip")]), self._ARCHIVE,
-        )
-        self.assertIn(
-            f"The connection to {self.host_b.name} had closed: opened again.",
-            self._log(ex),
-        )
-        self.assertNotIn("was lost", self._log(ex))
-
-    def test_a_key_refused_as_it_is_opened_again_is_not_a_lost_connection(self):
-        """The server presents another host key: the refusal goes up as
-        it is, not as a connection lost, and nothing is sent again."""
-        _, ex = self._restore_pair(self.host_b)
-        relay = _Relay(self, self._ARCHIVE)
-        relay.faults = [("cut", 3)]
-        refused = HostKeyChanged("ho-host-b presented another host key")
-
-        def refusing(state):
-            """The new connection's key exchange refuses the server."""
-            raise refused
-
-        self._closed_by_a_cut(relay, refusing)
-        self.assertIs(self._run(relay, ex), refused)
-        relay.own.write_chunks.assert_awaited_once()
-        self.assertNotIn(("run", False, "true"), relay.events)
 
     def test_a_lost_sftp_session_or_channel_is_a_cut(self):
         """The SFTP session that lost its connection, and the one asked
@@ -1208,7 +989,7 @@ class TestTheRelayBetweenServers(_HandoffBase):
                     self.assertIsNone(self._run(relay, ex))
                 self.assertEqual(relay.own.write_chunks.await_count, 2)
                 self.assertEqual(
-                    bytes(relay.disk[ex._job_path("restore.zip")]),
+                    bytes(relay.disk[self._part(ex)]),
                     self._ARCHIVE,
                 )
                 self.assertIn(
@@ -1232,7 +1013,7 @@ class TestTheRelayBetweenServers(_HandoffBase):
         relay.grown = b"y" * (3 * _PIECE)
         self.assertIsNone(self._run(relay, ex))
         self.assertEqual(
-            bytes(relay.disk[ex._job_path("restore.zip")]), self._ARCHIVE,
+            bytes(relay.disk[self._part(ex)]), self._ARCHIVE,
         )
         self.assertEqual(relay.reads_closed, 1)
 
@@ -1293,7 +1074,7 @@ class TestTheRelayBetweenServers(_HandoffBase):
             self.assertIsNone(self._run(relay, ex))
         self.assertEqual(relay.own.write_chunks.await_count, 2)
         self.assertEqual(
-            bytes(relay.disk[ex._job_path("restore.zip")]), self._ARCHIVE,
+            bytes(relay.disk[self._part(ex)]), self._ARCHIVE,
         )
         self.assertIn("The transfer was cut (ConnectionLost)", self._log(ex))
 
@@ -1315,7 +1096,7 @@ class TestTheRelayBetweenServers(_HandoffBase):
                     self.assertIsNone(self._run(relay, ex))
                 self.assertEqual(relay.own.write_chunks.await_count, 2)
                 self.assertEqual(
-                    bytes(relay.disk[ex._job_path("restore.zip")]),
+                    bytes(relay.disk[self._part(ex)]),
                     self._ARCHIVE,
                 )
                 self.assertIn(
@@ -1430,6 +1211,138 @@ class TestTheRelayBetweenServers(_HandoffBase):
         self.assertNotIn(ex._job_path("restore.zip"), relay.disk)
         self.assertNotIn("The transfer was cut", self._log(ex))
         self.assertEqual(relay.source_commands(), ["stat", "sha256sum"])
+
+
+class TestWhatArrivedIsChecked(_HandoffBase):
+    """What a relay brought is checked on this server by «Verify backup
+    file», apart from the panel's request, before anything is restored
+    (16-dec-2026: its ``sha256sum`` ran in that request, at the end of a
+    transfer of unknown length)."""
+
+    _ARCHIVE = b"PK" + bytes(range(1, 31))
+
+    def _check(self, held, size=None, digest=None):
+        """Run ``_arrived_check`` with ``bash`` over a part holding *held*.
+
+        :param bytes held: the part's content, or None for no part
+        :param int size: the size the source said; the archive's by default
+        :param str digest: the SHA-256 it said; the archive's by default
+        :return: the exit status, the stdout, and what the directory holds
+            afterwards, by name
+        :rtype: tuple
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            part, archive = Path(tmp, "restore.zip.part"), Path(tmp, "restore.zip")
+            if held is not None:
+                part.write_bytes(held)
+            check = restore_instance_executor._arrived_check(
+                str(part), str(archive),
+                len(self._ARCHIVE) if size is None else size,
+                digest or _digest(self._ARCHIVE), "✓ arrived whole",
+            )
+            done = subprocess.run(
+                ["bash", "-c", check], capture_output=True, text=True,
+                check=False,
+            )
+            left = {p.name: p.read_bytes() for p in Path(tmp).iterdir()}
+        return done.returncode, done.stdout, left
+
+    def test_the_same_archive_is_put_in_place_and_said(self):
+        status, out, left = self._check(self._ARCHIVE)
+        self.assertEqual(status, 0)
+        self.assertEqual(out.strip(), "✓ arrived whole")
+        self.assertEqual(left, {"restore.zip": self._ARCHIVE})
+
+    def test_another_size_or_digest_exits_with_its_own_status(self):
+        """Only a difference found says «different»; the part stays for
+        the job's directory to take, and nothing is put in place."""
+        for case, held, size, digest in (
+            ("content", b"PK" + bytes(30), None, None),
+            ("size", self._ARCHIVE, len(self._ARCHIVE) + 1, None),
+            ("digest", self._ARCHIVE, None, "0" * 64),
+        ):
+            with self.subTest(case=case):
+                status, out, left = self._check(held, size, digest)
+                self.assertEqual(
+                    status, restore_instance_executor._EXIT_RELAYED_DIFFERS,
+                )
+                self.assertEqual(out, "")
+                self.assertEqual(list(left), ["restore.zip.part"])
+
+    def test_a_part_that_cannot_be_read_is_not_called_different(self):
+        """No part, or one ``sha256sum`` cannot read: a plain failure, not
+        the exit that says the copy differs."""
+        status, _out, left = self._check(None)
+        self.assertEqual(status, 1)
+        self.assertEqual(left, {})
+
+    def _restore(self, host, expected=None):
+        """A ``from_host`` restore on *host* whose relay read *expected*.
+
+        :return: the executor and its «Verify backup file» step
+        """
+        _, ex = self._restore_pair(host)
+        ex._inst_dir = lambda _inst: "~/projects/ho-staging"
+        ex._relay_expected = expected
+        verify = next(
+            step for step in ex.get_commands() if step[0] == "Verify backup file"
+        )
+        return ex, verify
+
+    def test_between_servers_the_check_goes_before_verify_file(self):
+        size, digest = len(self._ARCHIVE), _digest(self._ARCHIVE)
+        ex, verify = self._restore(self.host_b, [size, digest])
+        archive = ex._job_path("restore.zip")
+        plain = ex.run_script(
+            "restore.sh", ["verify-file", "~/projects/ho-staging", archive],
+        )
+        self.assertEqual(verify[1], "; ".join((
+            restore_instance_executor._arrived_check(
+                f"{archive}.part", archive, size, digest,
+                f"✓ Backup transferred to this host (0.0 GiB; SHA-256 the same"
+                f" on both servers: {digest[:12]}…).",
+            ),
+            plain,
+        )))
+        self.assertEqual(verify[2], {"stop_on_failure": True, "detached": True})
+        # The line two walks of the QA read, whatever writes it.
+        self.assertIn("SHA-256 the same on both servers", verify[1])
+
+    def test_on_the_same_server_verify_file_is_as_it_was(self):
+        source, ex = self._restore_pair(self.host_a)
+        ex._inst_dir = lambda _inst: "~/projects/ho-staging"
+        verify = next(
+            step for step in ex.get_commands() if step[0] == "Verify backup file"
+        )
+        self.assertEqual(verify[1], ex.run_script("restore.sh", [
+            "verify-file", "~/projects/ho-staging",
+            handoff_archive_path(self.env, source.id),
+        ]))
+
+    def test_a_relay_that_measured_nothing_plans_nothing(self):
+        with self.assertRaisesRegex(RuntimeError, "was not measured"):
+            self._restore(self.host_b)
+
+    def test_a_copy_that_arrived_different_says_so(self):
+        """Its own exit is the message of a copy that differs; any other
+        failure of the step, or that exit on the same server, says its
+        status."""
+        ex, _verify = self._restore(self.host_b, [1, "a" * 64])
+        differs = restore_instance_executor._EXIT_RELAYED_DIFFERS
+        self.assertEqual(ex.parse_results({
+            "Verify backup file": {"stdout": "", "exit_status": differs},
+        }), [
+            f"The backup that arrived from {self.host_a.name} is not the one"
+            " handed over there (its SHA-256 or size differs): not restored."
+            f" The backup stays on {self.host_a.name}; run the restore again."
+        ])
+        self.assertEqual(ex.parse_results({
+            "Verify backup file": {"stdout": "", "exit_status": 1},
+        }), ["'Verify backup file' exited with status 1"])
+        _, same = self._restore_pair(self.host_a)
+        self.assertEqual(same.parse_results({
+            "Verify backup file": {"stdout": "", "exit_status": differs},
+        }), [f"'Verify backup file' exited with status {differs}"])
 
 
 # ── The attachment relay still works (and reads bytes, not base64) ──────────
