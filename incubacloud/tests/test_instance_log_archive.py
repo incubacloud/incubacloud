@@ -15,6 +15,7 @@ reaching the job log. Those runs replace the command, so they are
 untouched by construction — whereas a ``logfile`` in the conf would
 have silently swallowed them.
 """
+import configparser
 from unittest.mock import MagicMock, patch
 
 import yaml
@@ -107,20 +108,51 @@ class TestOdooLogFileOverride(_LogCase):
             data["services"]["odoo"]["command"][0], "/usr/local/bin/odoo",
         )
 
-    def test_staging_command_keeps_the_template_arguments(self):
+    def test_staging_command_keeps_the_template_workers(self):
         """test.yaml pins ``--workers=3 --max-cron-threads=1``.
 
-        The override replaces the command outright, so dropping them
-        here would quietly move every staging instance to threaded mode
-        on its next rebuild.
+        The override replaces the command outright, so dropping the
+        workers here would quietly move every staging instance to
+        threaded mode on its next rebuild. The cron thread is left to the
+        configuration (16-dec-2026): on the command it would win over the
+        file that keeps a neutralized copy without scheduled actions
+        while its modules update (``cron_guard.sh update-copy``).
         """
         data = self._override(
             DeployInstanceExecutor, "deploy_instance", inst=self._staging(),
         )
         command = data["services"]["odoo"]["command"]
         self.assertIn("--workers=3", command)
-        self.assertIn("--max-cron-threads=1", command)
+        self.assertFalse(
+            [arg for arg in command if arg.startswith("--max-cron-threads")],
+        )
         self.assertEqual(command[-1], f"--logfile={ODOO_LOGFILE}")
+
+    def test_staging_conf_runs_one_cron_thread_as_its_command_did(self):
+        """Whatever the instance's own configuration says, as the
+        command's ``--max-cron-threads=1`` imposed it until 16-dec-2026; a
+        production keeps its own."""
+        staging = self._staging()
+        for inst, said, expected in (
+            (staging, "0", "1"),
+            (staging, "4", "1"),
+            (self.instance, "2", "2"),
+        ):
+            with self.subTest(environment=inst.environment, said=said):
+                inst.odoo_conf = f"[options]\nmax_cron_threads = {said}\n"
+                conf = configparser.ConfigParser()
+                conf.read_string(DeployInstanceExecutor(
+                    self._job("deploy_instance", inst), self.host,
+                )._conf_content())
+                self.assertEqual(
+                    conf.get("options", "max_cron_threads"), expected,
+                )
+        staging.odoo_conf = False
+        conf = configparser.ConfigParser()
+        conf.read_string(DeployInstanceExecutor(
+            self._job("deploy_instance", staging), self.host,
+        )._conf_content())
+        self.assertEqual(conf.get("options", "max_cron_threads"), "1")
 
     def test_rebuild_carries_the_same_command_and_mount(self):
         """The retrofit rides on the rebuild, so it has to render it too."""

@@ -29,13 +29,35 @@ teardown() {
 # by default). The neutralization mark is there with $NEUTRALIZED and
 # cannot be read with $FLAG_FAILS; its queries come before the others, as
 # one of them is a ``SELECT 1`` too. ``db`` runs, and ``odoo`` with
-# $ODOO_RUNS; their list fails with $PS_FAILS, ``compose stop`` with
-# $STOP_FAILS.
+# $ODOO_RUNS (``odoo_net_setup`` too with $NET_SETUP); their list fails
+# with $PS_FAILS, ``compose stop`` with $STOP_FAILS. The ``odoo``
+# container (``c-odoo``) has the command of a staging deployed before
+# 16-dec-2026, with ``--max-cron-threads``, unless $NEW_COMMAND; its
+# reading fails with $CMD_FAILS. In it, writing the file of no scheduled
+# actions fails with $WRITE_FAILS, removing it with $RM_FAILS, ``docker
+# restart`` with $RESTART_FAILS, the reading of its configuration and
+# health with $CONFIRM_FAILS; the file is there with $NOCRON_LEFT.
 _stub_docker() {
     cat > "${STUB_DIR}/docker" <<'EOF'
 #!/usr/bin/env bash
 echo "$*" >> "${TMP}/calls"
 case "$*" in
+    "compose ps -q odoo") [ -z "${ODOO_RUNS:-}" ] || echo c-odoo ;;
+    *"{{.Id}}"*)
+        shift 3
+        for id in "$@"; do echo "$id"; done ;;
+    *".Config.Cmd"*)
+        [ -z "${CMD_FAILS:-}" ] || exit 1
+        if [ -n "${NEW_COMMAND:-}" ]; then
+            echo '["odoo","--workers=3","--logfile=/var/log/odoo/odoo.log"]'
+        else
+            echo '["odoo","--workers=3","--max-cron-threads=1","--logfile=/var/log/odoo/odoo.log"]'
+        fi ;;
+    "exec -u root c-odoo sh -c "*) [ -z "${WRITE_FAILS:-}" ] || exit 1 ;;
+    "exec -u root c-odoo rm "*) [ -z "${RM_FAILS:-}" ] || exit 1 ;;
+    "restart c-odoo") [ -z "${RESTART_FAILS:-}" ] || exit 1 ;;
+    "exec c-odoo sh -c "*"/web/health"*) [ -z "${CONFIRM_FAILS:-}" ] || exit 1 ;;
+    "exec c-odoo sh -c "*"present"*) [ -z "${NOCRON_LEFT:-}" ] || echo present ;;
     *"to_regclass('public.ir_config_parameter')"*)
         [ -z "${FLAG_FAILS:-}" ] || exit 2; echo t ;;
     *"key = 'database.is_neutralized'"*)
@@ -54,7 +76,8 @@ case "$*" in
     "compose ps -q --status running")
         [ -z "${PS_FAILS:-}" ] || exit 1
         echo c-db
-        [ -z "${ODOO_RUNS:-}" ] || echo c-odoo ;;
+        [ -z "${ODOO_RUNS:-}" ] || echo c-odoo
+        [ -z "${NET_SETUP:-}" ] || echo c-odoo_net_setup ;;
     "inspect "*)
         shift 3
         for id in "$@"; do echo "${id#c-}"; done ;;
@@ -379,4 +402,114 @@ _stop_twice() {
     NEUTRALIZED=1 ODOO_RUNS=1 run bash "$SCRIPT" update-copy "${TMP}/inst" prod odoo 3 1
     [ "$status" -eq 75 ]
     ! grep -Eq 'click-odoo-update|compose stop' "${TMP}/calls"
+}
+
+# ── update-copy: a copy whose odoo can run without scheduled actions keeps
+#    answering through its update ──
+
+NOCRON=/opt/odoo/custom/conf.d/zzz-incubacloud-nocron.conf
+
+@test "a neutralized copy's odoo is restarted without scheduled actions and keeps answering through its update" {
+    printf '1\n0\n' > "${TMP}/counts"
+    NEW_COMMAND=1 NEUTRALIZED=1 ODOO_RUNS=1 run bash "$SCRIPT" update-copy "${TMP}/inst" prod odoo 3 1
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"neutralized copy: odoo answers without scheduled actions during the update"* ]]
+    ! grep -q "compose stop" "${TMP}/calls"
+    # The file, written inside the running container, sets them to 0.
+    grep -Fq "exec -u root c-odoo sh -c printf '[options]\nmax_cron_threads = 0\n' > $NOCRON" "${TMP}/calls"
+    # The configuration Odoo generated says 0, and Odoo answers again.
+    confirm="$(_call_line '^exec c-odoo sh -c .*/web/health')"
+    grep -Eq "^exec c-odoo sh -c grep .*max_cron_threads.*0.* /opt/odoo/auto/odoo.conf && curl .*http://localhost:8069/web/health" "${TMP}/calls"
+    pause="$(_call_line 'SET active = false' last)"
+    write="$(_call_line '^exec -u root c-odoo sh -c')"
+    restart="$(_call_line '^restart c-odoo$')"
+    update="$(_call_line 'click-odoo-update')"
+    [ -n "$write" ] && [ "$pause" -lt "$write" ] && [ "$write" -lt "$restart" ] \
+        && [ "$restart" -lt "$confirm" ] && [ "$confirm" -lt "$update" ]
+}
+
+@test "an odoo whose command sets its cron threads is stopped instead" {
+    # A staging deployed before 16-dec-2026, until its next rebuild
+    # recreates its odoo: the command would win over the file.
+    NEUTRALIZED=1 ODOO_RUNS=1 run bash "$SCRIPT" update-copy "${TMP}/inst" prod odoo 3 1
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"neutralized copy: stopping odoo until the restart"* ]]
+    ! grep -Eq '^exec -u root|^restart ' "${TMP}/calls"
+    [ "$(_call_line '^compose stop odoo$')" -lt "$(_call_line 'click-odoo-update')" ]
+}
+
+@test "when a step of the restart without scheduled actions fails odoo is stopped instead" {
+    for fails in CMD_FAILS WRITE_FAILS RESTART_FAILS CONFIRM_FAILS; do
+        : > "${TMP}/calls"
+        echo 0 > "${TMP}/counts"
+        env "$fails=1" IC_NOCRON_WAIT_S=2 NEW_COMMAND=1 NEUTRALIZED=1 ODOO_RUNS=1 \
+            bash "$SCRIPT" update-copy "${TMP}/inst" prod odoo 3 1 > "${TMP}/out" 2>&1 \
+            || { cat "${TMP}/out"; false; }
+        ! grep -q "answers without scheduled actions during the update" "${TMP}/out"
+        grep -q "neutralized copy: stopping odoo until the restart" "${TMP}/out"
+        stop="$(_call_line '^compose stop odoo$')"
+        [ -n "$stop" ] && [ "$stop" -lt "$(_call_line 'click-odoo-update')" ]
+    done
+}
+
+@test "with odoo_net_setup odoo is stopped instead" {
+    # It shares odoo's network: a restart would take it from it.
+    NET_SETUP=1 NEW_COMMAND=1 NEUTRALIZED=1 ODOO_RUNS=1 run bash "$SCRIPT" update-copy "${TMP}/inst" prod odoo 3 1
+    [ "$status" -eq 0 ]
+    ! grep -Eq '^exec -u root|^restart ' "${TMP}/calls"
+    grep -q '^compose stop odoo$' "${TMP}/calls"
+}
+
+@test "a production and a copy without the mark keep their odoo as it is" {
+    NEW_COMMAND=1 NEUTRALIZED=1 ODOO_RUNS=1 run bash "$SCRIPT" update "${TMP}/inst" prod odoo 3 1
+    [ "$status" -eq 0 ]
+    ! grep -Eq '^exec |^restart |compose stop' "${TMP}/calls"
+    : > "${TMP}/calls"
+    echo 0 > "${TMP}/counts"
+    NEW_COMMAND=1 ODOO_RUNS=1 run bash "$SCRIPT" update-copy "${TMP}/inst" prod odoo 3 1
+    [ "$status" -eq 0 ]
+    ! grep -Eq '^exec |^restart |compose stop' "${TMP}/calls"
+    grep -q "click-odoo-update" "${TMP}/calls"
+}
+
+@test "a failed update leaves the copy answering without scheduled actions" {
+    UPDATE_EXIT=1 NEW_COMMAND=1 NEUTRALIZED=1 ODOO_RUNS=1 run bash "$SCRIPT" update-copy "${TMP}/inst" prod odoo 3 1
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"it runs without scheduled actions until a rebuild gives them back"* ]]
+    ! grep -Eq '^compose (stop|start|up|restart)' "${TMP}/calls"
+    [ "$(grep -c '^restart c-odoo$' "${TMP}/calls")" -eq 1 ]
+    grep -q "UPDATE ir_cron SET active = true" "${TMP}/calls"
+}
+
+# ── threads-back: after the restart, the scheduled actions come back ──
+
+@test "threads-back removes the file left in the running odoo and restarts it" {
+    NOCRON_LEFT=1 ODOO_RUNS=1 run bash "$SCRIPT" threads-back "${TMP}/inst"
+    [ "$status" -eq 0 ]
+    grep -qx "exec -u root c-odoo rm $NOCRON" "${TMP}/calls"
+    [ "$(_call_line '^exec -u root c-odoo rm ')" -lt "$(_call_line '^restart c-odoo$')" ]
+    ! grep -Eq 'psql|compose stop' "${TMP}/calls"
+}
+
+@test "threads-back leaves an odoo without the file as it is" {
+    # The restart recreated it (a new image), or it never had one.
+    ODOO_RUNS=1 run bash "$SCRIPT" threads-back "${TMP}/inst"
+    [ "$status" -eq 0 ]
+    ! grep -Eq '^exec -u root|^restart ' "${TMP}/calls"
+    # And an odoo that does not run is left alone.
+    : > "${TMP}/calls"
+    run bash "$SCRIPT" threads-back "${TMP}/inst"
+    [ "$status" -eq 0 ]
+    ! grep -Eq '^exec |^restart ' "${TMP}/calls"
+}
+
+@test "threads-back fails when it cannot remove the file or restart odoo" {
+    RM_FAILS=1 NOCRON_LEFT=1 ODOO_RUNS=1 run bash "$SCRIPT" threads-back "${TMP}/inst"
+    [ "$status" -eq 1 ]
+    grep -q '^exec -u root c-odoo rm ' "${TMP}/calls"
+    ! grep -q '^restart ' "${TMP}/calls"
+    : > "${TMP}/calls"
+    RESTART_FAILS=1 NOCRON_LEFT=1 ODOO_RUNS=1 run bash "$SCRIPT" threads-back "${TMP}/inst"
+    [ "$status" -eq 1 ]
+    grep -q '^restart c-odoo$' "${TMP}/calls"
 }
