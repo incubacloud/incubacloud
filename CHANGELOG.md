@@ -48,6 +48,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   for the check; no other does. Names a CDN answers for, the host's own
   certificate and no TLS are not waited for.
 
+### Fixed
+
+- **The weekly cleanup of old backups no longer deletes an instance's
+  last backups.** With the backups stopped for longer than the retention
+  and the backup container still running, duplicity's
+  `remove-older-than` deleted the older chain and the signatures of the
+  last one on one Sunday, and the last chain itself on the next: the
+  instance was left with no backup. The cleanup (`JOB_800_WHAT`) now runs
+  only while the newest backup is younger than the retention, read from
+  the date in the names of the manifests in duplicity's cache, not from
+  their modification time, which a cache made again by a restore or a
+  listing sets to the day it was made. With no backup that recent, the
+  job writes «prune skipped: no backup newer than the retention» and ends
+  well. An instance takes it with its next rebuild.
+
 ## [1.0.252] — unreleased
 
 ### Fixed

@@ -42,7 +42,11 @@ from ._backup_hostname import (
     initial_backup_hostname,
     template_backup_hostname,
 )
-from ._backup_retention import TEMPLATE_BACKUP_RETENTION, valid_backup_retention
+from ._backup_retention import (
+    BACKUP_RETENTION_UNIT_DAYS,
+    TEMPLATE_BACKUP_RETENTION,
+    valid_backup_retention,
+)
 from ._running_heads import commit_web_url, running_heads_now
 from ._repo_requirements import (
     GitReadBudget,
@@ -2780,7 +2784,19 @@ class CloudInstance(models.Model):
         less, and the deploy says so in the log. Never an exception: a
         rebuild that fails here would hold the rollout of the whole fleet.
 
-        :return: the duplicity command, with ``$DST`` as the container
+        The cleanup runs only while the newest backup is younger than the
+        retention. With the backups stopped for longer, duplicity's
+        ``remove-older-than`` takes the last chain's signatures on one
+        run and the chain itself on the next, and the instance is left
+        with no backup (16-dec-2026). The date read is the one in the
+        names of the manifests in duplicity's cache (``…full.<time>``,
+        ``…inc.<from>.to.<time>``), not their modification time: a cache
+        made again downloads every manifest with today's. No manifest, or
+        none newer, and the job says ``prune skipped`` and ends well. No
+        ``$`` but ``$DST``'s: the job runner substitutes its environment
+        in the command before the shell reads it.
+
+        :return: the shell command, with ``$DST`` as the container
             expands it, or None
         :rtype: str
         """
@@ -2792,7 +2808,17 @@ class CloudInstance(models.Model):
         retention = self._backup_retention()
         if not valid_backup_retention(retention):
             return None
-        return f"dup --force remove-older-than {retention} $DST"
+        retention = retention.strip()
+        days = int(retention[:-1]) * BACKUP_RETENTION_UNIT_DAYS[retention[-1]]
+        return (
+            "rm -f /tmp/newest-backup; "
+            "find /root/.cache/duplicity -name '*.manifest' | sed -n "
+            r"'s/.*\.\([0-9]\{8\}\)T\([0-9]\{4\}\)[0-9]\{2\}Z\.manifest/\1\2/p'"
+            " | sort | tail -n 1 | xargs -r -I {} touch -t {} /tmp/newest-backup; "
+            f"if find /tmp -maxdepth 1 -name newest-backup -mtime -{days}"
+            f" | grep -q .; then dup --force remove-older-than {retention} $DST;"
+            " else echo prune skipped: no backup newer than the retention; fi"
+        )
 
     def _backup_credential_files(self):
         """Return the files that hold this instance's backup credentials.
