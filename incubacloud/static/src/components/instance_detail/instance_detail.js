@@ -221,6 +221,14 @@ function applyPipResolutions(text, choices) {
 export const NEW_FOLDED_SECTIONS = ["database", "email", "deps", "resources"];
 
 /**
+ * How often the page reads the instance again while its certificate is
+ * being issued, and how many times at most: 48 × 5 s, four minutes, past
+ * the three the check waits (``cloud_instance_certificate.WAIT_S``).
+ */
+export const CERTIFICATE_POLL_MS = 5000;
+export const CERTIFICATE_POLL_TICKS = 48;
+
+/**
  * The tab of the form that holds each field, for the marks on the tab bar,
  * with the tags and dependencies the page keeps beside the form: the keys
  * of ``_editedValues()``, which the save bar counts. Fields no tab edits
@@ -727,6 +735,7 @@ export class InstanceDetail extends JobsMixin(
       if (!this.isCreate) {
         this._busService.subscribe("cloud_jobs", this._onJobUpdate);
         this._openAskedTab();
+        this._watchCertificate();
       }
     });
     onWillUnmount(() => {
@@ -753,6 +762,7 @@ export class InstanceDetail extends JobsMixin(
       });
       const firstDeploy = !this.state.inst?.deployed && inst.deployed;
       this.state.inst = inst;
+      this._watchCertificate();
       this.state.activeJobs = inst.activeJobs || [];
       this.state.recentJobs = inst.recentJobs || [];
       this.state.jobsTotal = inst.jobsTotal || 0;
@@ -1662,6 +1672,38 @@ export class InstanceDetail extends JobsMixin(
     if (days === 0) return _t("Expires today");
     if (days === 1) return _t("Expires tomorrow");
     return _t("Expires in %(days)s days", {days});
+  }
+
+  /**
+   * Refresh the page every few seconds while its certificate is issued.
+   *
+   * The check that settles it is a hidden job of the server: its end
+   * sends this page no event, and the pill and the address without a
+   * link stayed until a reload. One chain at a time, which stops as
+   * soon as the state is no longer ``checking``, after
+   * ``CERTIFICATE_POLL_TICKS`` refreshes (past the check's three
+   * minutes), or when the page goes (``_safePoll``).
+   */
+  _watchCertificate() {
+    if (this._certificateWatched || this.state.inst?.certificate_state !== "checking") {
+      return;
+    }
+    this._certificateWatched = true;
+    let left = CERTIFICATE_POLL_TICKS;
+    const tick = async () => {
+      left -= 1;
+      await this._silentRefresh();
+      if (
+        this._safePoll.alive
+        && left > 0
+        && this.state.inst?.certificate_state === "checking"
+      ) {
+        this._safePoll.schedule(tick, CERTIFICATE_POLL_MS);
+      } else {
+        this._certificateWatched = false;
+      }
+    };
+    this._safePoll.schedule(tick, CERTIFICATE_POLL_MS);
   }
 
   /**
