@@ -440,7 +440,12 @@ class TestTheHooksKeepWhatRuns(_RunningCase):
             "move_origin_host_id": self.host.id, "move_target_host_id": self.target.id,
         })
         ex = self._executor("move_cutover", host=self.target)
-        labels = [c[0] for c in ex.get_commands()]
+        # Without a backup container to start after it.
+        with patch.object(
+            type(self.inst), "_renders_backup_service", autospec=True,
+            return_value=False,
+        ):
+            labels = [c[0] for c in ex.get_commands()]
         self.assertEqual(labels, [LABEL_RUNNING_HEADS, "health_wait"])
         self.assertEqual(ex._running_heads_restart_label(), "health_wait")
 
