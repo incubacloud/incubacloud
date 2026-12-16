@@ -39,7 +39,10 @@ layer's plan change): it holds nothing back. A `build` mark:
 ## The way out: rebuild
 
 Rebuild the instance. A rebuild that passes applies what the previous one
-left and removes the mark. When the rebuild fails for a reason of the
+left and removes the mark. A staging or a preview whose database is a
+neutralized copy has its Odoo stopped while its modules update: a rebuild
+that fails from then on leaves it stopped, and another rebuild, not a
+Start, brings it back. When the rebuild fails for a reason of the
 code (a branch that does not build, a module that does not update), fix
 the code and rebuild again: until then the instance runs its previous
 build, and restoring or moving it waits.

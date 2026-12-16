@@ -391,22 +391,14 @@ case "$op" in
         # A query that fails is no answer: taken for "not neutralized", it
         # would start a neutralized copy with what its update switched on
         # again. The step stops the job instead (11-nov-2026). A database
-        # without the table (none loaded) is no neutralized one.
-        unread="could not read whether $dbname is neutralized: the rebuild stops here"
-        params="$(docker compose exec -T db psql -U "$pg_user" -d "$dbname" \
-            -v ON_ERROR_STOP=1 -tA -c \
-            "SELECT to_regclass('public.ir_config_parameter') IS NOT NULL")" \
-            || ic_die "$unread"
-        flag=""
-        if [ "$(printf '%s' "$params" | tr -d '[:space:]')" = "t" ]; then
-            # Odoo writes ``True`` or ``true``, the panel's SQL ``true``.
-            flag="$(docker compose exec -T db psql -U "$pg_user" -d "$dbname" \
-                -v ON_ERROR_STOP=1 -tA -c \
-"SELECT 1 FROM ir_config_parameter WHERE key = 'database.is_neutralized' \
-AND lower(coalesce(value, '')) NOT IN ('', 'false', '0')")" \
-                || ic_die "$unread"
+        # without the table (none loaded) is no neutralized one. The rule
+        # is the rebuild's update's too (``ic_db_neutralized``).
+        mark=0
+        ic_db_neutralized "$pg_user" "$dbname" || mark=$?
+        if [ "$mark" -eq 2 ]; then
+            ic_die "could not read whether $dbname is neutralized: the rebuild stops here"
         fi
-        if [ "$(printf '%s' "$flag" | tr -d '[:space:]')" != "1" ]; then
+        if [ "$mark" -ne 0 ]; then
             ic_log "$dbname is not neutralized: left as it is"
             exit 0
         fi

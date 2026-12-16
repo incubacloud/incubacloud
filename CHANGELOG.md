@@ -50,6 +50,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **The rebuild of a staging or a preview no longer updates its modules
+  under a running Odoo.** Its Odoo went on serving the previous build
+  while `click-odoo-update` ran: its scheduled actions collided with the
+  update, or ran those the update switched on again before the rebuild
+  neutralized the copy once more (16-dec-2026). Outside production,
+  «Update changed modules» now runs `cron_guard.sh update-copy`: once no
+  scheduled action runs, a database that says it is a neutralized copy
+  (`database.is_neutralized`) has its running `odoo` stopped, the update
+  and the neutralization after it run with it stopped, and «Restart
+  instance» starts it again. The copy does not answer while its modules
+  update. A rebuild that fails in between leaves it stopped, and its job
+  says so: rebuild it again (RB-42). A count of the running scheduled
+  actions that fails is no longer taken for none, on any instance, and a
+  copy whose database does not answer while its Odoo runs is not updated.
+  Productions, and stagings without the mark, keep their Odoo running as
+  before.
 - **A new backup destination mails only the copies that fail.** «Report
   on success» started on, so every destination a panel made, a managed one
   and one made by hand sent a mail per successful copy, every day and per

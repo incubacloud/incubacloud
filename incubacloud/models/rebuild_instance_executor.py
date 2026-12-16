@@ -68,6 +68,14 @@ _LABEL_BUILD = "Rebuild Odoo image"
 #: return (``_no_return_from``).
 _LABEL_UPDATE = "Update changed modules"
 _LABEL_RESTART = "Restart instance"
+#: The line ``cron_guard.sh update-copy`` writes before it stops the Odoo
+#: of a neutralized copy, which only «Restart instance» starts again.
+_COPY_STOPPED_LINE = "neutralized copy: stopping odoo until the restart"
+#: The error of a rebuild that stopped it and ended before that restart.
+_COPY_LEFT_STOPPED = (
+    "Odoo was stopped to update this neutralized copy and the rebuild ended"
+    " before starting it again: the instance is stopped. Rebuild it again."
+)
 #: The step after the restart of a rebuild that builds: the previous image,
 #: and the build cache on a disk short of room (``after_build_prune``).
 _LABEL_AFTER_BUILD_PRUNE = "Remove the previous image"
@@ -449,7 +457,15 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
             #     row whose job is running, so an update that ships a
             #     cron record used to die on a ParseError whenever a
             #     tick was in flight. The guard pauses the crons, waits
-            #     for the in-flight ones, and always restores them.
+            #     for the in-flight ones, and restores them when it
+            #     ends; the update may switch some on again.
+            #     Outside production, under the same condition as 12a,
+            #     it is ``update-copy``: a database that says it is a
+            #     neutralized copy has its running Odoo stopped before
+            #     the update, so that nothing runs what the update
+            #     switched on before 12a, and the restart (13) starts
+            #     it again (16-dec-2026). A rebuild that ends before
+            #     the restart leaves it stopped (``parse_results``).
             #     Run apart (phase 3, 12-nov-2026): with real modules and
             #     data it takes tens of minutes. The job is marked before
             #     it starts (``_no_return_from``) and an attempt that
@@ -462,7 +478,9 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
                 self.run_script(
                     "cron_guard.sh",
                     [
-                        "update", d,
+                        "update" if inst.environment == "production"
+                        else "update-copy",
+                        d,
                         inst.postgres_dbname or "prod",
                         inst.postgres_username or "odoo",
                     ],
@@ -477,7 +495,10 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
             #      them. Its mail goes to the stack's catcher again, which
             #      on a production would be the real relay: never there.
             #      The host leaves a database that is not neutralized as
-            #      it is (``restore.sh renew-neutralization``).
+            #      it is (``restore.sh renew-neutralization``). A
+            #      neutralized copy's Odoo is stopped meanwhile (12): the
+            #      neutralization runs in a container of its own and in
+            #      ``db``.
             if inst.environment != "production":
                 cmds.append((
                     LABEL_NEUTRALIZE_AGAIN,
@@ -616,24 +637,47 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
             == _EXIT_DATABASE_EMPTY
             for label in (_LABEL_REFUSE_EMPTY, _LABEL_ENSURE_CONNECT)
         ):
-            return [
+            errors = [
                 "The instance's database is empty: the last restore of a"
                 " copy into it failed. Restore it again; the rebuild stopped"
                 " before Odoo could start on it."
             ]
-        # "List services" exit_status != 0 only means compose isn't configured;
-        # don't treat it as a fatal error — the rebuild itself may have worked.
-        # Nor «Ensure the database is not empty» but for its 77: the steps
-        # after it ask again (10b).
-        ignored = {
-            "List services", LABEL_ADMIN_PASSWORD, LABEL_RUNNING_HEADS,
-            _LABEL_REFUSE_EMPTY,
-        }
-        return [
-            f"'{label}' exited with status {data.get('exit_status')}"
-            for label, data in results.items()
-            if data.get("exit_status", 1) != 0 and label not in ignored
-        ]
+        else:
+            # "List services" exit_status != 0 only means compose isn't
+            # configured; don't treat it as a fatal error — the rebuild
+            # itself may have worked. Nor «Ensure the database is not
+            # empty» but for its 77: the steps after it ask again (10b).
+            ignored = {
+                "List services", LABEL_ADMIN_PASSWORD, LABEL_RUNNING_HEADS,
+                _LABEL_REFUSE_EMPTY,
+            }
+            errors = [
+                f"'{label}' exited with status {data.get('exit_status')}"
+                for label, data in results.items()
+                if data.get("exit_status", 1) != 0 and label not in ignored
+            ]
+        if errors and self._copy_left_stopped(results):
+            errors.append(_COPY_LEFT_STOPPED)
+        return errors
+
+    @staticmethod
+    def _copy_left_stopped(results):
+        """Whether the update stopped a neutralized copy's Odoo for good.
+
+        ``cron_guard.sh update-copy`` stops it before the update and only
+        «Restart instance» starts it again: a rebuild that failed in
+        between (the update, the neutralization after it, «Ensure
+        incubacloud_connect» or the restart itself) leaves the instance
+        stopped, and another rebuild is the way back.
+
+        :param dict results: what the steps answered, by label
+        :rtype: bool
+        """
+        update = results.get(_LABEL_UPDATE) or {}
+        if _COPY_STOPPED_LINE not in (update.get("stdout") or ""):
+            return False
+        restart = results.get(_LABEL_RESTART) or {}
+        return restart.get("exit_status") != 0
 
     def _boot_test_copy(self):
         """Return how the boot test copies the database, ``auto`` or ``full``.

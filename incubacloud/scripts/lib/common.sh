@@ -434,6 +434,32 @@ ic_running_services() {
         | awk 'NF' | sort -u
 }
 
+# Whether database <db> of the compose in the current directory says it
+# is a neutralized copy (``database.is_neutralized``), asked in its ``db``
+# service. The one rule of the rebuild's update (``cron_guard.sh
+# update-copy``) and of the neutralization after it (``restore.sh
+# renew-neutralization``).
+#
+# Usage: ic_db_neutralized <pg_user> <db>
+# Returns 0 when it is; 1 when it is not, a database without
+# ``ir_config_parameter`` (none loaded) included; 2 when it could not be
+# asked: a query that fails is no answer.
+ic_db_neutralized() {
+    local pg_user="$1" database="$2" params flag
+    params="$(docker compose exec -T db psql -U "$pg_user" -d "$database" \
+        -v ON_ERROR_STOP=1 -tA -c \
+        "SELECT to_regclass('public.ir_config_parameter') IS NOT NULL")" \
+        || return 2
+    [ "$(printf '%s' "$params" | tr -d '[:space:]')" = "t" ] || return 1
+    # Odoo writes ``True`` or ``true``, the panel's SQL ``true``.
+    flag="$(docker compose exec -T db psql -U "$pg_user" -d "$database" \
+        -v ON_ERROR_STOP=1 -tA -c \
+"SELECT 1 FROM ir_config_parameter WHERE key = 'database.is_neutralized' \
+AND lower(coalesce(value, '')) NOT IN ('', 'false', '0')")" \
+        || return 2
+    [ "$(printf '%s' "$flag" | tr -d '[:space:]')" = "1" ] || return 1
+}
+
 # ── A base backup taken by other means than pg_basebackup ───────────────
 #
 # The boot test's instant copy (``rebuild.sh boot-test``, #91 phase 1)

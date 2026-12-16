@@ -1,7 +1,18 @@
 #!/usr/bin/env bash
 # Run click-odoo-update with the instance's crons paused.
 #
-# Usage: cron_guard.sh update <instance_dir> <db> <pg_user> [tries] [interval]
+# Usage: cron_guard.sh <update|update-copy> <instance_dir> <db> <pg_user> [tries] [interval]
+#
+# ``update`` is the guard of a production and of a restore. ``update-copy``
+# is a rebuild's outside production: once no cron runs, a database that
+# says it is a neutralized copy (``database.is_neutralized``) has its
+# running ``odoo`` stopped before the update, and the rebuild's restart
+# starts it again (16-dec-2026). Left running, its Odoo collided with the
+# update and ran the scheduled actions the update switched on again before
+# the rebuild neutralized the copy once more. Nothing here starts it: any
+# exit after the stop leaves it stopped, and only another rebuild puts the
+# copy back in service. A copy whose database does not answer while its
+# ``odoo`` runs is not updated at all.
 #
 # Odoo refuses to modify an ``ir_cron`` row while its job is executing
 # (``lock_for_update`` uses SKIP LOCKED and raises), so a module update
@@ -20,7 +31,14 @@
 #   0   update ran (its own status is propagated)
 #   75  crons were still running after the budget — nothing was updated,
 #       the caller reschedules the job instead of failing it
+#   1   nothing was updated: the running crons, the mark or the running
+#       services could not be read, ``odoo`` could not be stopped, or a
+#       copy's database did not answer while its ``odoo`` ran
 #   *   whatever click-odoo-update returned
+#
+# A count of the running crons that fails is not taken for none: stopping
+# Odoo or updating while a cron runs is the lock timeout the guard is
+# there for. That pass waits like a busy one.
 #
 # The paused ids live in a marker table inside the instance DB so a
 # crashed run can be recovered by the next one; an EXIT trap restores
@@ -32,7 +50,7 @@ set -euo pipefail
 source "$(dirname "$0")/lib/common.sh"
 
 ic_require_args 4 "$#" \
-    "cron_guard.sh update <instance_dir> <db> <pg_user> [tries] [interval]"
+    "cron_guard.sh <update|update-copy> <instance_dir> <db> <pg_user> [tries] [interval]"
 
 op="$1"
 dir="$(ic_expand_home "$2")"
@@ -41,7 +59,8 @@ pg_user="$4"
 tries="${5:-12}"
 interval="${6:-15}"
 
-[ "$op" = "update" ] || ic_die "unknown operation: $op"
+[ "$op" = "update" ] || [ "$op" = "update-copy" ] \
+    || ic_die "unknown operation: $op"
 [ -d "$dir" ] || ic_die "instance directory not found: $dir"
 cd "$dir"
 
@@ -81,6 +100,42 @@ _run_update() {
         click-odoo-update --database "$db"
 }
 
+# When this run stopped the copy's ``odoo`` (seconds since the epoch);
+# empty while it runs as it was.
+stopped_at=""
+
+# Stop the copy's ``odoo`` when it runs, before its update: one that does
+# not run (a restore's, a stack stopped) is left as it is. The first line
+# is fixed: the executor and the QA read it. Dies, with nothing updated,
+# when the services cannot be read or the stop fails; the trap puts the
+# crons back. Sets ``stopped_at``.
+_stop_odoo() {
+    local running
+    running="$(ic_running_services)" \
+        || ic_die "could not read the services running in $dir: nothing was updated"
+    grep -qx odoo <<<"$running" || return 0
+    ic_log "neutralized copy: stopping odoo until the restart"
+    docker compose stop odoo \
+        || ic_die "could not stop odoo: nothing was updated"
+    stopped_at="$(date +%s)"
+}
+
+# Run the update, say how long this run has kept odoo stopped when it
+# stopped it, and exit with the update's status.
+_update_and_exit() {
+    local rc=0
+    _run_update || rc=$?
+    if [ -n "$stopped_at" ]; then
+        local held=$(( $(date +%s) - stopped_at ))
+        if [ "$rc" -eq 0 ]; then
+            ic_log "neutralized copy: odoo stopped for ${held}s so far; «Restart instance» starts it"
+        else
+            ic_log "neutralized copy: odoo stopped for ${held}s so far; it stays stopped until a rebuild restarts it"
+        fi
+    fi
+    exit "$rc"
+}
+
 # Remove the update's container, if one was started. On a stop, ``docker
 # compose run`` passes the TERM on to the container and leaves at once,
 # and click-odoo-update, its PID 1 with no handler, ignores it: left
@@ -103,10 +158,39 @@ _remove_update() {
 trap 'trap "" TERM INT HUP; _remove_update; [ -z "$paused" ] || _resume' EXIT
 trap 'trap "" TERM INT HUP; exit 143' TERM INT HUP
 
-if ! _psql "SELECT 1" >/dev/null; then
+# One query says whether the database answers and has crons to pause.
+if ! has_crons="$(_psql "SELECT to_regclass('public.ir_cron') IS NOT NULL")"; then
+    if [ "$op" = "update-copy" ]; then
+        # Updated with its odoo running, a copy would run what the update
+        # switches on again.
+        running="$(ic_running_services)" \
+            || ic_die "$db does not answer while odoo runs: nothing was updated"
+        if grep -qx odoo <<<"$running"; then
+            ic_die "$db does not answer while odoo runs: nothing was updated"
+        fi
+    fi
     ic_log "instance database unreachable — running the update unguarded"
     _run_update
     exit $?
+fi
+if [ "$has_crons" != "t" ]; then
+    # The empty database a failed restore leaves: «Ensure
+    # incubacloud_connect» stops the rebuild with its message.
+    ic_log "$db has no scheduled actions — updating it as it is"
+    _run_update
+    exit $?
+fi
+
+# Only a copy that says it is neutralized has its odoo stopped. Read
+# before anything is paused.
+neutralized=""
+if [ "$op" = "update-copy" ]; then
+    mark=0
+    ic_db_neutralized "$pg_user" "$db" || mark=$?
+    case "$mark" in
+        0) neutralized=1 ;;
+        2) ic_die "could not read whether $db is neutralized: nothing was updated" ;;
+    esac
 fi
 
 # A previous run may have died between pause and resume.
@@ -115,6 +199,7 @@ paused=1
 _psql "CREATE TABLE IF NOT EXISTS $MARKER (id integer PRIMARY KEY)" >/dev/null
 
 ic_log "pausing crons (up to $tries × ${interval}s for in-flight ticks)"
+left=""
 for _ in $(seq 1 "$tries"); do
     # One transaction: pick every cron nobody is running, remember it,
     # switch it off.
@@ -127,15 +212,24 @@ for _ in $(seq 1 "$tries"); do
            UPDATE ir_cron SET active = false
            WHERE id IN (SELECT id FROM picked)" >/dev/null || true
 
-    left="$(_psql "SELECT count(*) FROM ir_cron WHERE active" || echo 0)"
-    if [ "${left:-0}" -eq 0 ]; then
+    left="$(_psql "SELECT count(*) FROM ir_cron WHERE active")" || left=""
+    if ! [[ "$left" =~ ^[0-9]+$ ]]; then
+        ic_log "could not count the running crons — waiting ${interval}s"
+        sleep "$interval"
+        continue
+    fi
+    if [ "$left" -eq 0 ]; then
         ic_log "no cron is running — updating"
-        _run_update
-        exit $?
+        [ -z "$neutralized" ] || _stop_odoo
+        _update_and_exit
     fi
     ic_log "$left cron(s) still executing — waiting ${interval}s"
     sleep "$interval"
 done
+
+# Unread on the last pass: whether crons still run is not known.
+[[ "$left" =~ ^[0-9]+$ ]] \
+    || ic_die "could not read the running crons of $db: nothing was updated"
 
 busy="$(_psql "SELECT string_agg(cron_name, ', ')
                FROM ir_cron WHERE active" || echo '?')"
