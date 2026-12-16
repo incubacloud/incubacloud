@@ -6,6 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.254] — unreleased
+
+### Added
+
+- **A layer's first steps card can keep asking while a done step waits
+  for something.** A done step given `done_progress` is in `progress`:
+  the card asks for its state again every 10 s, as it does while a step
+  is under way, and the folded line keeps it in view with its help even
+  without an action. A layer uses it to say a deployed Odoo's
+  certificate is being issued, and to offer the Odoo once it comes.
+
 ## [1.0.253] — unreleased
 
 ### Added

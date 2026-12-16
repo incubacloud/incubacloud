@@ -561,6 +561,22 @@ class TestFirstStepsState(_FirstStepsBase):
         self.assertEqual(deploy["actions"], [{"button": "Open Odoo", "screen": "A new tab"}])
         self.assertEqual(deploy["help"], "Running.")
 
+    def test_a_done_step_a_layer_says_is_waiting_keeps_the_card_asking(self):
+        """``done_progress``: what it shows changes soon (a certificate being issued)."""
+        self._with_done_extras({
+            "deploy": {"done_help": "Issuing.", "done_progress": True},
+        })
+        host = self._host()
+        instance = self._instance(host, state="deployed")
+        self._job("deploy_instance", host, instance)
+        deploy = self._step(self._state(), "deploy")
+        self.assertEqual(deploy["state"], "done")
+        self.assertEqual(deploy["help"], "Issuing.")
+        self.assertEqual(deploy["actions"], [])
+        self.assertTrue(deploy["progress"])
+        self._with_done_extras({"deploy": {"done_help": "Running.", "done_progress": False}})
+        self.assertFalse(self._step(self._state(), "deploy")["progress"])
+
     def test_a_failure_outweighs_what_a_layer_counts_done(self):
         """A first backup that failed shows, Included or not, until one ends well."""
         self._with_done_extras({
