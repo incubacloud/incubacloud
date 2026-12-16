@@ -8,8 +8,8 @@
 #   restore.sh set-base-url   <dir> <pg_user> <dbname> <base_url_sql> <report_url>
 #   restore.sh use-mail-catcher <dir> <pg_user> <dbname>
 #   restore.sh renew-neutralization <dir> <pg_user> <dbname>
-#   restore.sh ensure-connect <dir> <pg_user> <dbname> <headless>
-#   restore.sh refuse-empty   <dir> <pg_user> <dbname>
+#   restore.sh ensure-connect <dir> <pg_user> <dbname> <headless> [job]
+#   restore.sh refuse-empty   <dir> <pg_user> <dbname> [job]
 #   restore.sh drop-copy      <dir> <dbname>
 #
 # ``restore-db`` takes an optional 4th argument (0/1, default 0): with 1
@@ -92,7 +92,10 @@
 # help of Odoo 19 and later no longer lists the server's options.
 # ``refuse-empty`` exits 77 on that database the same way, and installs
 # nothing: a rebuild that updates asks it before its boot test and its
-# update, which would fail on it with errors of their own.
+# update, which would fail on it with errors of their own. Both take the
+# rebuild's job id last: with it, their 77 lifts that rebuild's mark of
+# files left unapplied (``ic_unapplied_clear``, only that job's), which
+# would otherwise refuse the restore their error asks for.
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=lib/common.sh
 source "$(dirname "$0")/lib/common.sh"
@@ -176,8 +179,12 @@ database_oid() {
 # no connections, so it is read from the server's catalogue. Returns when
 # it takes connections or there is none; dies when the server cannot say,
 # which is not taken for a database that is not empty.
+# With <job>, the mark that rebuild laid before copier is lifted before
+# the exit: its error says to restore again, and a restore refuses over
+# it.
 #   $1  database user
 #   $2  database
+#   $3  the rebuild's job id (optional)
 refuse_empty() {
     local allows
     [[ "$2" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] \
@@ -189,6 +196,7 @@ refuse_empty() {
     if [ "$(printf '%s' "$allows" | tr -d '[:space:]')" = "f" ]; then
         printf '[incubacloud] ERROR: %s\n' \
             "$2 is empty: the last restore of a copy into it failed. Restore it again; nothing was installed, so Odoo does not initialize it." >&2
+        [ -z "${3:-}" ] || ic_unapplied_clear "$dir" "$3"
         exit "$EXIT_DATABASE_EMPTY"
     fi
 }
@@ -428,8 +436,8 @@ END IF; END \$\$;"
         ;;
     ensure-connect)
         ic_require_args 3 "$#" \
-            "restore.sh ensure-connect <dir> <pg_user> <dbname> <headless>"
-        pg_user="$1"; dbname="$2"; headless="$3"
+            "restore.sh ensure-connect <dir> <pg_user> <dbname> <headless> [job]"
+        pg_user="$1"; dbname="$2"; headless="$3"; job="${4:-}"
         case "$headless" in
             --no-http|--no-xmlrpc) ;;
             *) ic_die "unknown headless option: $headless" ;;
@@ -439,7 +447,7 @@ END IF; END \$\$;"
         # admin password, and the restart serve it on the instance's
         # address. Refused, so the rebuild stops here. A server that
         # cannot say installs nothing either.
-        refuse_empty "$pg_user" "$dbname"
+        refuse_empty "$pg_user" "$dbname" "$job"
         # Installed already (a panel restored by a move, most instances):
         # booting an Odoo only to learn that took 7 s of the window a
         # moving customer waits through (QA, 2026-10-20). Any other answer,
@@ -458,8 +466,8 @@ END IF; END \$\$;"
             odoo -d "$dbname" -i incubacloud_connect --stop-after-init "$headless"
         ;;
     refuse-empty)
-        ic_require_args 2 "$#" "restore.sh refuse-empty <dir> <pg_user> <dbname>"
-        refuse_empty "$1" "$2"
+        ic_require_args 2 "$#" "restore.sh refuse-empty <dir> <pg_user> <dbname> [job]"
+        refuse_empty "$1" "$2" "${3:-}"
         ;;
     drop-copy)
         ic_require_args 1 "$#" "restore.sh drop-copy <dir> <dbname>"

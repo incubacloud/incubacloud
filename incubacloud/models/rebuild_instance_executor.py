@@ -388,7 +388,9 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
             #      (``parse_results``). Any other failure is left to the
             #      steps after it, which ask again: a ``db`` that does not
             #      run yet (a stopped instance, a layer's parked one) is
-            #      theirs to say.
+            #      theirs to say. With the job's id, its 77 lifts this
+            #      rebuild's mark (copier ran): the restore its error asks
+            #      for would be refused over it (16-dec-2026).
             cmds.append((
                 _LABEL_REFUSE_EMPTY,
                 self.run_script(
@@ -397,6 +399,7 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
                         "refuse-empty", d,
                         inst.postgres_username or "odoo",
                         inst.postgres_dbname or "prod",
+                        self.job.id,
                     ],
                 ),
                 {"stop_on": (_EXIT_DATABASE_EMPTY,)},
@@ -499,7 +502,9 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
             #      An empty database (what a failed restore of a copy
             #      leaves) stops the rebuild here (``_EXIT_DATABASE_EMPTY``):
             #      ``-i`` would have Odoo initialize it with its default
-            #      admin password, and the restart serve it.
+            #      admin password, and the restart serve it. Its 77 lifts
+            #      this rebuild's mark, as «Ensure the database is not
+            #      empty»'s does (10b).
             (
                 _LABEL_ENSURE_CONNECT,
                 self.run_script(
@@ -509,6 +514,7 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
                         inst.postgres_username or "odoo",
                         inst.postgres_dbname or "prod",
                         headless_flag(inst.odoo_version),
+                        self.job.id,
                     ],
                 ),
                 {"stop_on": (_EXIT_DATABASE_EMPTY,)},
