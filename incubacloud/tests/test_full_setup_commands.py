@@ -431,8 +431,34 @@ class TestTheHostRendersItsProxyCompose(TransactionCase):
         })
 
     def test_the_dashboard_is_named_after_the_host(self):
+        self.host.traefik_panel_password = 'fs-compose-pass'
         rendered = self.host._shipped_inverseproxy_yaml()
         self.assertIn('Host(`traefik.fs-compose.example.com`)', rendered)
+
+    def test_a_new_host_ships_no_dashboard_until_it_has_a_password(self):
+        """Created without one, it gets none, and its setup no router.
+
+        Nobody knew the password a new host used to get, so its dashboard
+        answered 401 to everyone, and its router still spent one of the
+        registered domain's 50 certificates a week on every free server
+        (16-dec-2026). Without a password ``_build_inverseproxy`` leaves
+        the router out (``TestBuildInverseproxy``); the password set on
+        the host page reaches it at the next setup. Watched where the
+        password goes in: a layer above may take the public router out
+        of the file whatever it holds.
+        """
+        from odoo.addons.incubacloud.models import full_setup_executor
+
+        self.assertFalse(self.host.sudo().traefik_panel_password)
+        with patch.object(
+            full_setup_executor, '_build_inverseproxy',
+            wraps=full_setup_executor._build_inverseproxy,
+        ) as build:
+            self.host._shipped_inverseproxy_yaml()
+            self.assertFalse(build.call_args.args[2])
+            self.host.traefik_panel_password = 'chosen-later'
+            self.host._shipped_inverseproxy_yaml()
+            self.assertEqual(build.call_args.args[2], 'chosen-later')
 
     def test_full_setup_uploads_what_the_host_renders(self):
         job_type = self.env['cloud.job.type'].search(
