@@ -890,9 +890,11 @@ class CloudHost(models.Model):
     # to a Manager. The panel's code reads it elevated
     # (``_shipped_inverseproxy_yaml``, the host page's flag) and writes it
     # elevated once the manager check passed (``create``, ``write``).
+    # Empty until somebody sets one: without it the host's proxy has no
+    # public router for its dashboard, and asks no certificate for it
+    # (``full_setup_executor._build_inverseproxy``).
     traefik_panel_password = EncryptedChar(
         string="Traefik Panel Password",
-        required=True,
         groups="base.group_system",
         help="Password for the Traefik dashboard.",
     )
@@ -3041,8 +3043,12 @@ class CloudHost(models.Model):
         }
     )
 
-    # Password fields that are auto-generated when left empty
+    # Password fields an empty value on a save leaves as they are
     _PASSWORD_FIELDS = ("password", "traefik_panel_password")
+    # Generated at creation when left empty. Not the Traefik dashboard's:
+    # a password nobody knew kept its public router asking a certificate
+    # for a page that answered 401 to everyone (16-dec-2026).
+    _GENERATED_PASSWORD_FIELDS = ("password",)
     # The SSH credentials, the default certificate's key and the Traefik
     # dashboard password: readable and writable by system administrators
     # only, so ``create`` and ``write`` store them elevated once the
@@ -3101,7 +3107,7 @@ class CloudHost(models.Model):
         creating = self._check_new_record_x2many(vals_list)
         for vals in vals_list:
             self.browse()._check_password_login(vals)
-            for field in self._PASSWORD_FIELDS:
+            for field in self._GENERATED_PASSWORD_FIELDS:
                 if not vals.get(field):
                     vals[field] = generate_password()
             # Replace empty traefik fields with template defaults
