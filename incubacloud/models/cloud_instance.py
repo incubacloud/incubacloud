@@ -28,6 +28,7 @@ from ..restore_staging import purge_stale
 from . import _odoo_versions, _relay_oauth, sftp_dst
 from ._odoo_versions import ODOO_VERSION_SELECTION
 from ._backup_dst import (
+    backup_image_tag,
     compose_env_breaks,
     compose_env_line,
     dst_covers,
@@ -1886,7 +1887,11 @@ class CloudInstance(models.Model):
             answers.update(
                 {
                     "backup_dst": inst.instance_backup_dst or "",
-                    "backup_image_version": bb.backup_image_version or "latest",
+                    # ``latest`` is the pinned release, not Tecnativa's
+                    # newest (``_backup_dst.BACKUP_IMAGE_VERSION``).
+                    "backup_image_version": backup_image_tag(
+                        bb.backup_image_version
+                    ),
                     # Inside the template's double quotes, as the SMTP
                     # answers above: escaped for them, so a value saved
                     # before the destination checked it renders as its

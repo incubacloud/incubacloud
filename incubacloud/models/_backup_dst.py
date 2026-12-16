@@ -78,6 +78,16 @@ _ENDPOINT_RE = re.compile(
 #: A docker image tag, as the registry accepts one.
 _IMAGE_TAG_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}")
 
+#: The docker-duplicity release an instance's ``backup`` service runs when
+#: its destination asks for ``latest`` or for nothing. ``latest`` moved to
+#: 5.0.0 on 14-dec-2026, with duplicity 3.2.2, which refuses to restore
+#: over a directory that is not empty, ``--force`` or not: the restore of a
+#: copy restores over the container's ``$SRC`` and failed on every
+#: instance whose container had been created since (QA, 16-dec-2026).
+#: 4.1.0 runs duplicity 3.0.5.1. A new release is taken by changing this
+#: tag, after the restore has been tried on it.
+BACKUP_IMAGE_VERSION = "4.1.0"
+
 #: An S3 access key ID or secret: base64's letters and the separators
 #: providers use. Nothing an environment file or compose reads as more.
 _ACCESS_KEY_RE = re.compile(r"[A-Za-z0-9/+=._-]+")
@@ -244,6 +254,23 @@ def image_tag_is_valid(value):
     :rtype: bool
     """
     return bool(_IMAGE_TAG_RE.fullmatch(value or ""))
+
+
+def backup_image_tag(value):
+    """Return the docker-duplicity tag the template renders for *value*.
+
+    ``latest``, the value every destination was saved with until
+    16-dec-2026, and an empty one stand for :data:`BACKUP_IMAGE_VERSION`:
+    a release Tecnativa publishes reaches no instance until the panel
+    takes it. Any other tag is the destination's own choice and is kept.
+
+    :param str value: a destination's ``backup_image_version``
+    :return: the tag for the ``backup`` service's image
+    :rtype: str
+    """
+    if not value or value == "latest":
+        return BACKUP_IMAGE_VERSION
+    return value
 
 
 def breaks_line(value):
