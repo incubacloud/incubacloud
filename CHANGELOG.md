@@ -84,6 +84,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   there, takes it, as the panel already did for a run that failed after
   the move; when sshd greets on neither, the edge goes back to the host's
   port. A run that ends well empties the note.
+- **A move's cutover checks the certificates of the destination.** The
+  destination orders the instance's certificates anew, and nothing
+  looked at them: a first order that failed there went unsaid, with the
+  instance still `valid` from its source's last check. The cutover now
+  queues `check_certificates` as a deploy does, with its wait and its
+  retry at the minute: a hidden job of the destination, apart from the
+  move's chain, which neither waits for it nor fails with it. One that
+  cannot be queued does not fail the cutover. The helper both use
+  (`_watch_certificate`) moved from the deploy's executor to
+  `AbstractExecutor`.
 
 ## [1.0.252] — unreleased
 

@@ -757,6 +757,57 @@ class TestTheCutIsBrokenDown(_MoveCase):
         self.assertFalse(self.inst.move_last_cut_breakdown)
 
 
+class TestTheCutoverWaitsForTheCertificate(_MoveCase):
+    """The destination orders the certificates anew: the cutover queues their check.
+
+    Apart from the chain, as after a deploy: a hidden job of the
+    destination, which no step of the chain waits for and whose failure
+    fails none of them.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.inst.write({
+            "domain_ids": [(0, 0, {"hostname": "erp.v2-tgt.example.com"})],
+        })
+        self.inst._certificate_record({
+            "state": "valid", "names": ["erp.v2-tgt.example.com"],
+        })
+
+    def _cut_over(self):
+        """Cut over a whole move; return its chain."""
+        chain = self._chain()
+        with patch.object(type(self.inst), "_on_move_cutover", autospec=True):
+            asyncio.run(
+                self._executor(self._step(chain, "move_cutover")).on_success({}),
+            )
+        return chain
+
+    def test_the_check_is_queued_on_the_destination_apart_from_the_chain(self):
+        chain = self._cut_over()
+        check = self.Job.search([("job_type_id.code", "=", "check_certificates")])
+        self.assertEqual(len(check), 1)
+        self.assertEqual(check.host_id, self.target)
+        self.assertFalse(check.instance_id)
+        self.assertNotIn(check, chain)
+        self.assertEqual(check.payload["instance_ids"], [self.inst.id])
+        self.assertTrue(check.payload["wait"])
+        # Not the source's «valid» any more, and the minute's retry is its.
+        self.assertTrue(check.payload["retry"])
+        self.assertEqual(self.inst.certificate_state, "checking")
+        self.assertFalse(self.inst._certificate_ready())
+
+    def test_a_check_that_cannot_be_queued_does_not_fail_the_cutover(self):
+        with patch.object(
+            type(self.inst), "_certificate_watch", autospec=True,
+            side_effect=RuntimeError("queue refused"),
+        ):
+            self._cut_over()
+        self.assertEqual(self.inst.host_id, self.target)
+        self.assertFalse(self.inst.move_target_host_id)
+        self.assertEqual(self.inst.certificate_state, "valid")
+
+
 class TestReduceCutParts(BaseCase):
     """``reduce_cut_parts``: seconds by part, from what the jobs noted."""
 
