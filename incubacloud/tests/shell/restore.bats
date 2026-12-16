@@ -519,6 +519,98 @@ _wait_for() {
     [[ "$(cat "$CALLS")" == *"-i incubacloud_connect --stop-after-init --no-http"* ]]
 }
 
+@test "refuse-empty fails on the locked empty database, saying to restore it again" {
+    # What a failed restore of a copy leaves: the rebuild stops before its
+    # boot test, which would fail on it with an error of its own.
+    ALLOWCONN=f run bash "$SCRIPT" refuse-empty "$DIR" odoo prod
+    [ "$status" -eq 77 ]
+    [[ "$output" == *"ERROR: prod is empty: the last restore of a copy into it failed. Restore it again"* ]]
+    [[ "$(cat "$CALLS")" == *"psql -U odoo -d postgres"*"SELECT datallowconn FROM pg_database WHERE datname = 'prod'"* ]]
+    [[ "$(cat "$CALLS")" != *"docker compose run"* ]]
+}
+
+@test "refuse-empty passes a database that takes connections, or none" {
+    ALLOWCONN=t run bash "$SCRIPT" refuse-empty "$DIR" odoo prod
+    [ "$status" -eq 0 ]
+    : > "$CALLS"
+    run bash "$SCRIPT" refuse-empty "$DIR" odoo prod
+    [ "$status" -eq 0 ]
+    [[ "$(cat "$CALLS")" == *"SELECT datallowconn FROM pg_database"* ]]
+    [[ "$(cat "$CALLS")" != *"docker compose run"* ]]
+}
+
+@test "refuse-empty fails, not as empty, when the server cannot say whether the database takes connections" {
+    PROBE_FAILS=1 run bash "$SCRIPT" refuse-empty "$DIR" odoo prod
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"could not ask the database server whether prod takes connections"* ]]
+}
+
+@test "refuse-empty refuses a database name that is not an identifier, and missing arguments" {
+    run bash "$SCRIPT" refuse-empty "$DIR" odoo "prod; drop"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"not a database name"* ]]
+    run bash "$SCRIPT" refuse-empty "$DIR" odoo
+    [ "$status" -eq 1 ]
+    [[ "$(cat "$CALLS")" != *"docker"* ]]
+}
+
+# Lay the mark of a rebuild left unapplied, as copier-update does, for
+# job <job> (400 by default), in the instance's directory.
+_mark() {
+    printf 'job=%s\nkind=build\nat=2026-12-16T12:00:00Z\n' "${1:-400}" \
+        > "$DIR/.incubacloud-unapplied"
+}
+
+@test "refuse-empty lifts its own rebuild's mark when it stops on the empty database" {
+    # The error says to restore it again: with the mark left, every
+    # restore would be refused with «rebuild the instance first».
+    _mark 400
+    ALLOWCONN=f run bash "$SCRIPT" refuse-empty "$DIR" odoo prod 400
+    [ "$status" -eq 77 ]
+    [ ! -e "$DIR/.incubacloud-unapplied" ]
+    [[ "$output" == *"Restore it again"* ]]
+}
+
+@test "refuse-empty leaves the mark of another rebuild, one without a job, and one over a database that is not empty" {
+    _mark 399
+    ALLOWCONN=f run bash "$SCRIPT" refuse-empty "$DIR" odoo prod 400
+    [ "$status" -eq 77 ]
+    [ "$(head -1 "$DIR/.incubacloud-unapplied")" = "job=399" ]
+    _mark 400
+    ALLOWCONN=f run bash "$SCRIPT" refuse-empty "$DIR" odoo prod
+    [ "$status" -eq 77 ]
+    [ -e "$DIR/.incubacloud-unapplied" ]
+    ALLOWCONN=t run bash "$SCRIPT" refuse-empty "$DIR" odoo prod 400
+    [ "$status" -eq 0 ]
+    [ -e "$DIR/.incubacloud-unapplied" ]
+    PROBE_FAILS=1 run bash "$SCRIPT" refuse-empty "$DIR" odoo prod 400
+    [ "$status" -eq 1 ]
+    [ -e "$DIR/.incubacloud-unapplied" ]
+}
+
+@test "ensure-connect lifts its own rebuild's mark when it stops on the empty database" {
+    _mark 400
+    ALLOWCONN=f run bash "$SCRIPT" ensure-connect "$DIR" odoo prod --no-http 400
+    [ "$status" -eq 77 ]
+    [ ! -e "$DIR/.incubacloud-unapplied" ]
+    [[ "$(cat "$CALLS")" != *"-i incubacloud_connect"* ]]
+}
+
+@test "ensure-connect leaves the mark of another rebuild, one without a job, and one over a database it installs on" {
+    _mark 399
+    ALLOWCONN=f run bash "$SCRIPT" ensure-connect "$DIR" odoo prod --no-http 400
+    [ "$status" -eq 77 ]
+    [ "$(head -1 "$DIR/.incubacloud-unapplied")" = "job=399" ]
+    _mark 400
+    ALLOWCONN=f run bash "$SCRIPT" ensure-connect "$DIR" odoo prod --no-http
+    [ "$status" -eq 77 ]
+    [ -e "$DIR/.incubacloud-unapplied" ]
+    ALLOWCONN=t run bash "$SCRIPT" ensure-connect "$DIR" odoo prod --no-http 400
+    [ "$status" -eq 0 ]
+    [ -e "$DIR/.incubacloud-unapplied" ]
+    [[ "$(cat "$CALLS")" == *"-i incubacloud_connect --stop-after-init --no-http"* ]]
+}
+
 @test "ensure-connect goes headless with the option the panel hands it" {
     # 8.0 to 10.0 have no --no-http; the series' card says --no-xmlrpc.
     run bash "$SCRIPT" ensure-connect "$DIR" odoo prod --no-xmlrpc

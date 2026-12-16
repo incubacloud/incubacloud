@@ -350,8 +350,9 @@ class RestoreInstanceExecutor(
             move's cutover never runs.
         share_secret_key: give this instance the encryption keys of the
             instance the data comes from (a refresh from production): the
-            restored database was encrypted with them. Odoo is then
-            recreated rather than started, so it reads the new file.
+            restored database was encrypted with them. Odoo is
+            recreated at the end, as in every restore, so it reads the
+            new file.
         as_move: the archive is this same database changing hosts (a
             move), not a copy of it: it is loaded with ``--move``, so the
             database keeps its ``database.secret`` (the links it signed
@@ -1538,12 +1539,8 @@ class RestoreInstanceExecutor(
                 ),
             ))
 
-        # A container keeps the environment it was created with: Odoo is
-        # recreated (``up``) when it has a new key to read.
-        start_op = "start"
         if self._writes_secret_key:
             cmds.append(self._write_secret_key_step(d))
-            start_op = "up"
         # After the key (the update's container reads the instance's
         # environment, the key in it) and before anything boots an Odoo
         # on the database: the archive was made by other code, and this
@@ -1602,9 +1599,17 @@ class RestoreInstanceExecutor(
                 [self._admin_password_step(d, inst, "stopped", loads=True)]
                 if self._checks_admin_password(inst) else []
             ),
+            # ``up``, never ``start``: the load, the update and the
+            # neutralization ran with ``docker compose run``, on the
+            # compose and the image the server has now, and ``start``
+            # would put the container that was there back on that
+            # database, with the environment it was created with (a new
+            # key unread) and, after a rebuild that stopped on the empty
+            # database, the previous build (16-dec-2026). ``odoo`` alone,
+            # and what it depends on: a move's cut runs this step too.
             (
                 "Start Odoo service",
-                self.run_script("compose_op.sh", [d, start_op, "odoo"]),
+                self.run_script("compose_op.sh", [d, "up", "odoo"]),
                 {"continue_on": (COMPOSE_OP_EXIT_UNCHECKED,)},
             ),
             # Left inline: a lone ``rm`` is not worth a versioned

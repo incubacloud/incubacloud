@@ -167,6 +167,14 @@ teardown() {
     [ "$(cat "$DOCKER_CALLS")" = "docker compose up -d" ]
 }
 
+@test "up of odoo alone recreates odoo, not the whole stack" {
+    # The last step of a restore of a copy, and the restore part of a
+    # move's cut.
+    run bash "$SCRIPT" "$HOME/project/inst" up odoo
+    [ "$status" -eq 0 ]
+    [ "$(cat "$DOCKER_CALLS")" = "docker compose up -d odoo" ]
+}
+
 @test "stop without services stops the whole stack" {
     run bash "$SCRIPT" "$HOME/project/inst" stop
     [ "$status" -eq 0 ]
