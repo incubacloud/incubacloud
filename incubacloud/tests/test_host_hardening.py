@@ -1754,6 +1754,95 @@ class TestAuditRetention(TransactionCase):
         self.assertIn("\nAudit=yes\n", content)
 
 
+class TestDockerStartRestartsTheSocketProxies(TransactionCase):
+    """With live-restore, a stop of Docker and its socket left Traefik's
+    and Sablier's socket proxies on the old socket file: Traefik dropped
+    every route of the host and saw no new instance (QA, 16-dec-2026)."""
+
+    def _play(self):
+        """Return the hardening playbook's play."""
+        import yaml
+
+        path = os.path.join(
+            get_module_path("incubacloud"), "ansible", "playbooks",
+            "host_hardening.yml",
+        )
+        with open(path, encoding="utf-8") as fh:
+            return yaml.safe_load(fh)[0]
+
+    def _drop_in(self):
+        """Return the task that writes Docker's drop-in."""
+        return next(
+            t for t in self._play()["tasks"]
+            if t.get("name")
+            == "Restart the Docker socket proxies whenever Docker starts"
+        )
+
+    def test_docker_restarts_both_proxies_once_it_is_up(self):
+        """The two proxies, by the names their compose files give them,
+        and a failure never fails Docker's start."""
+        task = self._drop_in()
+        copy = task["ansible.builtin.copy"]
+        self.assertEqual(
+            copy["dest"],
+            "/etc/systemd/system/docker.service.d/incubacloud-socket-proxies.conf",
+        )
+        lines = [
+            l for l in copy["content"].splitlines()
+            if l.strip() and not l.startswith("#")
+        ]
+        self.assertEqual(lines[0], "[Service]")
+        self.assertEqual(len(lines), 2)
+        # No redirection: a proxy that fails to restart leaves its error in
+        # the journal of docker.service.
+        self.assertEqual(
+            lines[1],
+            "ExecStartPost=-/bin/sh -c "
+            "'docker restart inverseproxy-dockersocket-1 sablierdocker "
+            "|| true'",
+        )
+        self.assertEqual(task["notify"], "Reload systemd")
+
+    def test_traefiks_proxy_is_the_one_named(self):
+        """``inverseproxy-dockersocket-1`` is Compose's name for the
+        ``dockersocket`` service of the ``inverseproxy`` project, which
+        mounts the socket file."""
+        import yaml
+
+        path = os.path.join(
+            get_module_path("incubacloud"), "data", "traefik",
+            "inverseproxy.yaml",
+        )
+        with open(path, encoding="utf-8") as fh:
+            service = yaml.safe_load(fh)["services"]["dockersocket"]
+        self.assertNotIn("container_name", service)
+        self.assertIn("/var/run/docker.sock:/var/run/docker.sock:ro",
+                      service["volumes"])
+
+    def test_the_proxy_starts_in_the_project_the_name_comes_from(self):
+        """The drop-in names ``inverseproxy-dockersocket-1``: Compose's
+        ``<project>-<service>-1``. The project is the ``-p`` of the script
+        that starts the proxy, so a start under another project would make
+        the drop-in restart a container that does not exist, and leave
+        Traefik's proxy on the old socket file."""
+        scripts = os.path.join(get_module_path("incubacloud"), "scripts")
+        with open(os.path.join(scripts, "proxy_start.sh"),
+                  encoding="utf-8") as fh:
+            projects = set(re.findall(
+                r"docker compose -p (\S+) -f inverseproxy\.yaml", fh.read(),
+            ))
+        self.assertEqual(projects, {"inverseproxy"})
+        content = self._drop_in()["ansible.builtin.copy"]["content"]
+        self.assertIn(f"docker restart {projects.pop()}-dockersocket-1 ", content)
+
+    def test_systemd_reads_the_drop_in_before_docker_restarts(self):
+        """Handlers run in the order they are listed, not notified."""
+        names = [h["name"] for h in self._play()["handlers"]]
+        self.assertLess(
+            names.index("Reload systemd"), names.index("Restart Docker"),
+        )
+
+
 class TestHardeningScreensSpacing(BaseCase):
     """A value and the words a branch adds after it read as one sentence.
 
