@@ -14,7 +14,7 @@ import requests
 
 from odoo.http import Request
 from odoo.modules.module import get_manifest
-from odoo.tests.common import BaseCase, TransactionCase
+from odoo.tests.common import BaseCase, TransactionCase, tagged
 
 from odoo.addons.incubacloud.controllers._data_load import _routes_crud
 from odoo.addons.incubacloud.models import panel_version
@@ -127,6 +127,10 @@ class TestVersionNumbers(BaseCase):
         self.assertTrue(UPDATE_URL.endswith(f"/blob/{series}/INSTALL.md#update-the-panel"))
 
 
+# After the install: Odoo 18 runs at_install tests before it marks the
+# module installed and records its version, so running_version() would
+# read "" on a fresh install (the CI's); Odoo 19 records it first.
+@tagged("post_install", "-at_install")
 class TestUpdateCheck(TransactionCase):
     """The daily pass: one request with nothing of the panel's, and the alert."""
 
