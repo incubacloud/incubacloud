@@ -333,11 +333,10 @@ class CloudHost(models.Model):
         groups="incubacloud.group_cloud_developer",
         help="The port to connect to the cloud host.",
     )
-    #: The other port sshd may be on while a hardening moves it: the one a
-    #: run is moving it to, noted before the playbook, or the one the panel
-    #: left when it took a moved port. A run cut off half way (the panel
-    #: restarted under it: QA, 17-dec-2026) records nothing else, and the
-    #: next run knocks on ``port`` while sshd answers here
+    #: The port a hardening run is moving sshd to, noted before its
+    #: playbook. A run cut off half way (the panel restarted under it: QA,
+    #: 17-dec-2026) records nothing else, and the next run would knock on
+    #: ``port`` while sshd answers here
     #: (``HostHardeningExecutor._reach_sshd``). Emptied by a run that ends
     #: well.
     ssh_port_moving_to = fields.Integer(
