@@ -208,6 +208,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   proxies each time Docker starts. The recipe changes, so hardened
   servers read as behind (`host_hardening_outdated`) until hardened
   again.
+- **A hardening cut off half way no longer leaves the panel knocking on
+  port 22.** A run that the panel's restart killed (a plan change, a
+  move, an update) after it had moved sshd, or after the edge firewall
+  had followed, recorded neither: the retry knocked on port 22, where
+  nothing answered any more (`rc=4`), and every job of the server timed
+  out there (QA, 17-dec-2026). The port a run moves sshd to is noted on
+  the host before the playbook (`ssh_port_moving_to`); a run that finds
+  one asks the server first and, when sshd does not greet on the host's
+  port, opens the edge firewall on the noted port and takes it, as the
+  panel already did for a run that failed after the move. A run that ends
+  well empties the note.
 
 ### Changed
 

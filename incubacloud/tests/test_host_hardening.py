@@ -56,6 +56,13 @@ class TestHardeningHelpers(TransactionCase):
         """An already-rotated port is kept as-is."""
         self.assertEqual(_pick_new_ssh_port(22345), 22345)
 
+    def test_pick_new_ssh_port_takes_the_one_a_run_was_moving_to(self):
+        """From 22, the port an earlier run was moving sshd to is drawn again."""
+        self.assertEqual(_pick_new_ssh_port(22, 23497), 23497)
+        self.assertEqual(_pick_new_ssh_port(22345, 23497), 22345)
+        port = _pick_new_ssh_port(22, 22)
+        self.assertTrue(_SSH_PORT_MIN <= port <= _SSH_PORT_MAX)
+
     def test_build_allowlist_primary_plus_extras_dedup(self):
         """Primary IP + extras, de-duplicated, comma-joined."""
         out = _build_ssh_allowlist("1.2.3.4", "5.6.7.8, 1.2.3.4 , 9.9.9.9")
@@ -1338,6 +1345,7 @@ class TestHardeningExecutorWiring(TransactionCase):
         host.name = "host-x"
         host.ip_address = "10.0.0.5"
         host.port = host_attrs.get("port", 22)
+        host.ssh_port_moving_to = host_attrs.get("ssh_port_moving_to", 0)
         host.user = host_attrs.get("user", "root")
         host.hardened = host_attrs.get("hardened", False)
         host.allowed_ssh_ips = host_attrs.get("allowed_ssh_ips", "203.0.113.7")
@@ -2205,6 +2213,26 @@ class TestTheNextRunFindsWhereSshdMoved(JobEndAssertions, TransactionCase):
         self.assertEqual(second_target, moved_to)
         retry._open_edge_firewall_port.assert_not_awaited()
         self.assertEqual(self.stored(self.host, "port"), 22)
+
+    def test_a_run_that_ends_well_forgets_the_other_port(self):
+        """``on_success`` records the moved port and empties the note."""
+        self._attempt()
+        [(_port, moved_to)] = self.attempts
+        ex = HostHardeningExecutor(self.job, self.host)
+        ex._sys = lambda *a, **k: None
+        ex._facts = {}
+        with patch.object(HostHardeningExecutor, "_resolve_alert", autospec=True), \
+                patch.object(
+                    HostHardeningExecutor, "_open_edge_firewall_port",
+                    autospec=True, return_value=None,
+                ), \
+                patch.object(
+                    HostHardeningExecutor, "_finalize_disable_root",
+                    autospec=True, return_value=True,
+                ):
+            asyncio.run(ex.on_success({}))
+        self.assertEqual(self.host.port, moved_to)
+        self.assertFalse(self.host.ssh_port_moving_to)
 
 
 class TestAptLeavesTheServicesAlone(TransactionCase):

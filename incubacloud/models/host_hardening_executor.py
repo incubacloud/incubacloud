@@ -80,10 +80,23 @@ _FINALIZE_CONNECT_ATTEMPTS = len(_FINALIZE_CONNECT_DELAYS) + 1
 _FINALIZE_CONNECT_TIMEOUT = 20
 
 
-def _pick_new_ssh_port(current_port):
-    """Return the current port if already non-default, else a random one."""
+#: Seconds the check of where sshd listens waits for a port to greet,
+#: before a run that follows one cut off half way (``_reach_sshd``). A
+#: dropped SYN is resent at 1, 3 and 7 s within it.
+_SSHD_GREETING_TIMEOUT = 15
+
+
+def _pick_new_ssh_port(current_port, moving_to=0):
+    """Return the port this run moves sshd to.
+
+    The current port if already non-default; else the one an earlier run
+    was moving it to (``cloud.host.ssh_port_moving_to``), where a run cut
+    off half way may have left it; else a random one.
+    """
     if current_port and current_port != 22:
         return current_port
+    if moving_to and moving_to != 22:
+        return moving_to
     return secrets.choice(range(_SSH_PORT_MIN, _SSH_PORT_MAX + 1))
 
 
@@ -291,7 +304,7 @@ class HostHardeningExecutor(AnsibleExecutor):
             return
         host = self._host()
         self._is_first_run = not host.hardened
-        self._new_port = _pick_new_ssh_port(host.port)
+        self._new_port = _pick_new_ssh_port(host.port, host.ssh_port_moving_to)
 
         # Keep the existing non-root user when the host is BYOH (cloud
         # images ship ubuntu / ec2-user / azureuser…); only migrate
@@ -324,6 +337,76 @@ class HostHardeningExecutor(AnsibleExecutor):
         the panel connects from answer on the host.
         """
         return self._host()._hardening_panel_ip()
+
+    async def _async_entry(self):
+        """Find where sshd listens and note where this run moves it, then run."""
+        await self._reach_sshd()
+        await super()._async_entry()
+
+    async def _reach_sshd(self):
+        """Make sure the playbook knocks where sshd listens, and note the move.
+
+        A run cut off half way (the panel restarted under it: a plan
+        change, a move, an update) records nothing: neither the port sshd
+        was moved to nor, past ``on_success``'s first step, the edge
+        firewall opened there. Its retry knocked on the old port, where
+        nothing answered any more (QA, 17-dec-2026). So the port a run
+        moves sshd to is noted on the host before the playbook
+        (``ssh_port_moving_to``), and a run that finds one asks the server
+        first: when sshd does not greet on the host's port, the panel takes
+        the noted one, as ``_adopt_moved_ssh_port`` does for a run that
+        failed after the move, and notes the port it left instead.
+
+        Written durably and seen by this run (``_persist``): the job's own
+        transaction would go with its failure.
+        """
+        # Elevated, as ``build_inventory`` reads the connection fields: the
+        # job may run as a user those fields are gated from.
+        host = self._host().sudo()
+        other = host.ssh_port_moving_to
+        if other and other != host.port and not await self._sshd_answers(host.port):
+            self._sys(
+                f"⚠ sshd does not answer on port {host.port}: a run that "
+                f"stopped half way had moved it to {other}. The panel uses "
+                f"port {other}."
+            )
+            # First: a layer's edge rules read the port the run draws,
+            # which is this one (``_pick_new_ssh_port``).
+            self._prepare()
+            await self._open_edge_firewall_port(other)
+            vals = {"port": other, "ssh_port_moving_to": host.port}
+            entry = host._known_hosts_entry_at(other)
+            if entry:
+                vals["known_hosts_key"] = entry
+            self._persist(
+                host.with_context(skip_endpoint_change_guard=True), vals,
+            )
+        self._prepare()
+        if self._new_port not in (host.port, host.ssh_port_moving_to):
+            self._persist(host, {"ssh_port_moving_to": self._new_port})
+
+    async def _sshd_answers(self, port):
+        """Return whether sshd greets on *port* of the host, seen from the panel.
+
+        :param int port: the port to ask
+        :rtype: bool
+        """
+        try:
+            reader, writer = await asyncio.wait_for(
+                asyncio.open_connection(self._host().ip_address, port),
+                _SSHD_GREETING_TIMEOUT,
+            )
+        except (OSError, asyncio.TimeoutError):
+            return False
+        try:
+            greeting = await asyncio.wait_for(
+                reader.read(64), _SSHD_GREETING_TIMEOUT,
+            )
+        except (OSError, asyncio.TimeoutError):
+            return False
+        finally:
+            writer.close()
+        return greeting.startswith(b"SSH-")
 
     def get_extra_vars(self):
         """Hand the per-host hardening values to the playbook."""
@@ -479,6 +562,8 @@ class HostHardeningExecutor(AnsibleExecutor):
             # The run built the host's SSH list from allowed_ssh_ips: an
             # edit made by hand before it is on the host now.
             "ssh_allowlist_unconfirmed": False,
+            # Where sshd is is recorded: no other port to look for it on.
+            "ssh_port_moving_to": 0,
         }
         if self._is_first_run:
             vals["port"] = self._new_port
