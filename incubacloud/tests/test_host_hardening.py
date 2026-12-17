@@ -10,6 +10,7 @@ SSH-dependent finalize (``_finalize_disable_root``) is proven live on a
 real VPS, not here — it opens a real asyncssh connection.
 """
 import asyncio
+import contextlib
 import importlib.util
 import os
 import re
@@ -17,6 +18,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import asyncssh
+import yaml
 
 from lxml import etree
 
@@ -35,6 +37,7 @@ from odoo.addons.incubacloud.models.host_hardening_executor import (
     _SSH_PORT_MAX,
     _SSH_PORT_MIN,
 )
+from odoo.addons.incubacloud.models import ansible_executor as ansible_executor_module
 from odoo.addons.incubacloud.models.registry import executor_registry
 
 from .test_executor_durable_writes import JobEndAssertions, make_probe_job
@@ -2103,6 +2106,104 @@ class TestTheMovedPortOutlivesTheFailedJob(JobEndAssertions, TransactionCase):
             self.stored(self.host, "known_hosts_key"),
             "[192.0.2.77]:22345 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMovedPortKey",
         )
+
+
+class _WorkerKilled(BaseException):
+    """The panel's worker dying in the middle of a run (a restart)."""
+
+
+class TestTheNextRunFindsWhereSshdMoved(JobEndAssertions, TransactionCase):
+    """QA 17-dec-2026: a run cut off after moving sshd left the panel on 22.
+
+    A Free panel that entered the trial took Starter while its free server
+    was being hardened, and the plan's restart killed the run after sshd
+    had moved (14:58), and on another day after the edge firewall had moved
+    with it (17:24). Nothing of the move was recorded: queue_job ran the
+    job again, which knocked on port 22 where nothing answered any more
+    (rc=4), and every job of the server timed out on 22.
+    """
+
+    def setUp(self):
+        """A real host on port 22 with a trusted key, its job, and sshd on 22."""
+        super().setUp()
+        self.registry_enter_test_mode()
+        self.host, self.job = make_probe_job(self.env, name="cutoff")
+        self.host.sudo().known_hosts_key = (
+            "192.0.2.77 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICutOffRunKey"
+        )
+        self.env.flush_all()
+        #: The ports sshd greets on now.
+        self.listening = {22}
+        #: Per attempt: the port the playbook connects to and the one it
+        #: is asked to move sshd to.
+        self.attempts = []
+
+    async def _open_connection(self, host, port, *args, **kwargs):
+        """``asyncio.open_connection`` to the server: sshd greets where it listens."""
+        if port not in self.listening:
+            raise ConnectionRefusedError(f"nothing on {host}:{port}")
+        reader = MagicMock(spec=asyncio.StreamReader)
+        reader.read.return_value = b"SSH-2.0-OpenSSH_9.6\r\n"
+        return reader, MagicMock(spec=asyncio.StreamWriter)
+
+    def _attempt(self, moves_sshd=True):
+        """Run one attempt of the job; the worker dies in its playbook.
+
+        :param bool moves_sshd: whether sshd has moved by the time it dies
+        :return: the attempt's executor
+        """
+        ex = HostHardeningExecutor(self.job, self.host)
+        ex._sys = lambda *a, **k: None
+        ex._open_edge_firewall_port = AsyncMock(spec=ex._open_edge_firewall_port)
+
+        def playbook(root, _semaphore_error):
+            """Read what the playbook would be handed, move sshd, die."""
+            inventory = yaml.safe_load(
+                Path(root, "inventory", "hosts.yml").read_text(),
+            )
+            [hostvars] = inventory["all"]["hosts"].values()
+            new_port = ex.get_extra_vars()["ic_ssh_port"]
+            self.attempts.append((hostvars["ansible_port"], new_port))
+            if moves_sshd:
+                self.listening = {new_port}
+            raise _WorkerKilled
+
+        with patch.object(ansible_executor_module, "ansible_runner", object()), \
+                patch.object(ex, "_run_playbook", side_effect=playbook), \
+                patch("asyncio.open_connection", new=self._open_connection), \
+                contextlib.suppress(_WorkerKilled):
+            asyncio.run(ex._async_entry())
+        self.end_job()
+        return ex
+
+    def test_the_next_run_knocks_where_the_cut_off_run_moved_sshd(self):
+        """The retry finds sshd on the moved port and takes it, edge first."""
+        self._attempt()
+        [(first_port, moved_to)] = self.attempts
+        self.assertEqual(first_port, 22)
+        self.assertNotEqual(moved_to, 22)
+
+        retry = self._attempt()
+        second_port, second_target = self.attempts[1]
+        self.assertEqual(second_port, moved_to)
+        self.assertEqual(second_target, moved_to)
+        retry._open_edge_firewall_port.assert_awaited_once_with(moved_to)
+        self.assertEqual(self.stored(self.host, "port"), moved_to)
+        self.assertEqual(
+            self.stored(self.host, "known_hosts_key"),
+            f"[192.0.2.77]:{moved_to} ssh-ed25519 "
+            "AAAAC3NzaC1lZDI1NTE5AAAAICutOffRunKey",
+        )
+
+    def test_sshd_still_on_its_port_keeps_the_panel_there(self):
+        """Cut off before sshd moved: the retry stays on 22 and aims at the same port."""
+        self._attempt(moves_sshd=False)
+        retry = self._attempt(moves_sshd=False)
+        [(first_port, moved_to), (second_port, second_target)] = self.attempts
+        self.assertEqual((first_port, second_port), (22, 22))
+        self.assertEqual(second_target, moved_to)
+        retry._open_edge_firewall_port.assert_not_awaited()
+        self.assertEqual(self.stored(self.host, "port"), 22)
 
 
 class TestAptLeavesTheServicesAlone(TransactionCase):
