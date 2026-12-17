@@ -9,7 +9,7 @@
  * Retry that could only fail again.
  *
  * ``/web/login`` is the sign-in in every mode: the form on a panel of
- * its own and at the manager, and on a tenant's panel the redirect to
+ * its own and at the manager, and on a managed panel the redirect to
  * the manager's sign-in, which keeps ``redirect`` in its state. Either
  * way the browser comes back to the page it left.
  *
@@ -17,7 +17,7 @@
  * first one leaves, the rest find the browser already leaving. A
  * session that dies again as soon as it is made would send the browser
  * round in a loop, most of all where the sign-in needs no click (a
- * tenant's panel): back from the sign-in less than ``LOOP_WINDOW_MS``
+ * managed panel): back from the sign-in less than ``LOOP_WINDOW_MS``
  * ago, the page stays with the error it shows today.
  */
 import { browser } from "@web/core/browser/browser";
