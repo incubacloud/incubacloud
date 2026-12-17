@@ -159,7 +159,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   only fail again. Now the first call that finds the session gone sends
   the browser to `/web/login` with the page as `redirect`, so signing in
   brings it back there: the form on a panel of its own and at the
-  manager, and on a tenant's panel the manager's sign-in. One listener
+  manager, and on a managed panel the manager's sign-in. One listener
   on Odoo's `rpcBus` covers every call, the polls and the layers' pages
   included; calls that fail together leave once, and a session that
   expires again within a minute of a trip to the sign-in keeps the page
