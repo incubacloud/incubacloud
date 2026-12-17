@@ -79,10 +79,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   nothing answered any more (`rc=4`), and every job of the server timed
   out there (QA, 17-dec-2026). The port a run moves sshd to is noted on
   the host before the playbook (`ssh_port_moving_to`); a run that finds
-  one asks the server first and, when sshd does not greet on the host's
-  port, opens the edge firewall on the noted port and takes it, as the
-  panel already did for a run that failed after the move. A run that ends
-  well empties the note.
+  one asks the server first: when sshd does not greet on the host's port,
+  it opens the edge firewall on the noted port and, once sshd greets
+  there, takes it, as the panel already did for a run that failed after
+  the move; when sshd greets on neither, the edge goes back to the host's
+  port. A run that ends well empties the note.
 
 ## [1.0.252] — unreleased
 

@@ -353,9 +353,12 @@ class HostHardeningExecutor(AnsibleExecutor):
         nothing answered any more (QA, 17-dec-2026). So the port a run
         moves sshd to is noted on the host before the playbook
         (``ssh_port_moving_to``), and a run that finds one asks the server
-        first: when sshd does not greet on the host's port, the panel takes
-        the noted one, as ``_adopt_moved_ssh_port`` does for a run that
-        failed after the move, and notes the port it left instead.
+        first. When sshd does not greet on the host's port, the edge
+        firewall is opened on the noted one, and once sshd greets there the
+        panel takes it, as ``_adopt_moved_ssh_port`` does for a run that
+        failed after the move. When it greets on neither, the edge goes
+        back to the host's port and the run goes on there, to fail as
+        before; the note stays for the next one.
 
         Written durably and seen by this run (``_persist``): the job's own
         transaction would go with its failure.
@@ -365,25 +368,49 @@ class HostHardeningExecutor(AnsibleExecutor):
         host = self._host().sudo()
         other = host.ssh_port_moving_to
         if other and other != host.port and not await self._sshd_answers(host.port):
-            self._sys(
-                f"⚠ sshd does not answer on port {host.port}: a run that "
-                f"stopped half way had moved it to {other}. The panel uses "
-                f"port {other}."
-            )
-            # First: a layer's edge rules read the port the run draws,
-            # which is this one (``_pick_new_ssh_port``).
+            # The noted port is the one the run draws (``_pick_new_ssh_port``).
             self._prepare()
             await self._open_edge_firewall_port(other)
-            vals = {"port": other, "ssh_port_moving_to": host.port}
-            entry = host._known_hosts_entry_at(other)
-            if entry:
-                vals["known_hosts_key"] = entry
-            self._persist(
-                host.with_context(skip_endpoint_change_guard=True), vals,
-            )
+            if await self._sshd_greets_soon(other):
+                self._sys(
+                    f"⚠ sshd answers on port {other}, not on {host.port}: a "
+                    f"run that stopped half way had moved it. The panel uses "
+                    f"port {other}."
+                )
+                vals = {"port": other}
+                entry = host._known_hosts_entry_at(other)
+                if entry:
+                    vals["known_hosts_key"] = entry
+                self._persist(
+                    host.with_context(skip_endpoint_change_guard=True), vals,
+                )
+            else:
+                self._sys(
+                    f"⚠ sshd answers neither on port {host.port} nor on "
+                    f"{other}: the edge firewall goes back to port "
+                    f"{host.port}."
+                )
+                await self._open_edge_firewall_port(host.port)
         self._prepare()
         if self._new_port not in (host.port, host.ssh_port_moving_to):
             self._persist(host, {"ssh_port_moving_to": self._new_port})
+
+    async def _sshd_greets_soon(self, port):
+        """Return whether sshd greets on *port* within the edge firewall's delay.
+
+        An edge firewall can take minutes to let a port in after it was
+        asked to (``_FINALIZE_CONNECT_DELAYS``): asked again after each of
+        those waits.
+
+        :param int port: the port to ask
+        :rtype: bool
+        """
+        for delay in (*_FINALIZE_CONNECT_DELAYS, None):
+            if await self._sshd_answers(port):
+                return True
+            if delay is not None:
+                await asyncio.sleep(delay)
+        return False
 
     async def _sshd_answers(self, port):
         """Return whether sshd greets on *port* of the host, seen from the panel.
@@ -391,22 +418,22 @@ class HostHardeningExecutor(AnsibleExecutor):
         :param int port: the port to ask
         :rtype: bool
         """
-        try:
-            reader, writer = await asyncio.wait_for(
-                asyncio.open_connection(self._host().ip_address, port),
-                _SSHD_GREETING_TIMEOUT,
+        async def greeting():
+            """Connect and read the first four bytes the server sends."""
+            reader, writer = await asyncio.open_connection(
+                self._host().ip_address, port,
             )
-        except (OSError, asyncio.TimeoutError):
-            return False
+            try:
+                return await reader.readexactly(4)
+            finally:
+                writer.close()
+
         try:
-            greeting = await asyncio.wait_for(
-                reader.read(64), _SSHD_GREETING_TIMEOUT,
-            )
-        except (OSError, asyncio.TimeoutError):
+            return await asyncio.wait_for(
+                greeting(), _SSHD_GREETING_TIMEOUT,
+            ) == b"SSH-"
+        except (OSError, asyncio.TimeoutError, asyncio.IncompleteReadError):
             return False
-        finally:
-            writer.close()
-        return greeting.startswith(b"SSH-")
 
     def get_extra_vars(self):
         """Hand the per-host hardening values to the playbook."""

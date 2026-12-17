@@ -2151,15 +2151,19 @@ class TestTheNextRunFindsWhereSshdMoved(JobEndAssertions, TransactionCase):
         if port not in self.listening:
             raise ConnectionRefusedError(f"nothing on {host}:{port}")
         reader = MagicMock(spec=asyncio.StreamReader)
-        reader.read.return_value = b"SSH-2.0-OpenSSH_9.6\r\n"
+        reader.readexactly.return_value = b"SSH-"
         return reader, MagicMock(spec=asyncio.StreamWriter)
 
-    def _attempt(self, moves_sshd=True):
+    def _attempt(self, moves_sshd=True, listening=None):
         """Run one attempt of the job; the worker dies in its playbook.
 
         :param bool moves_sshd: whether sshd has moved by the time it dies
+        :param set listening: the ports sshd greets on as the attempt
+            starts; as left by the attempt before when None
         :return: the attempt's executor
         """
+        if listening is not None:
+            self.listening = listening
         ex = HostHardeningExecutor(self.job, self.host)
         ex._sys = lambda *a, **k: None
         ex._open_edge_firewall_port = AsyncMock(spec=ex._open_edge_firewall_port)
@@ -2179,6 +2183,7 @@ class TestTheNextRunFindsWhereSshdMoved(JobEndAssertions, TransactionCase):
         with patch.object(ansible_executor_module, "ansible_runner", object()), \
                 patch.object(ex, "_run_playbook", side_effect=playbook), \
                 patch("asyncio.open_connection", new=self._open_connection), \
+                patch.object(asyncio, "sleep", new_callable=AsyncMock) as self.sleep, \
                 contextlib.suppress(_WorkerKilled):
             asyncio.run(ex._async_entry())
         self.end_job()
@@ -2212,6 +2217,25 @@ class TestTheNextRunFindsWhereSshdMoved(JobEndAssertions, TransactionCase):
         self.assertEqual(second_target, moved_to)
         retry._open_edge_firewall_port.assert_not_awaited()
         self.assertEqual(self.stored(self.host, "port"), 22)
+
+    def test_sshd_on_neither_port_puts_the_edge_back(self):
+        """Nothing greets on the noted port either: asked again after each
+        wait of the edge, then the edge goes back to 22 and the panel stays
+        there, with the note kept for the next run."""
+        self._attempt()
+        [(_port, moved_to)] = self.attempts
+        retry = self._attempt(listening=set())
+        self.assertEqual(self.attempts[1], (22, moved_to))
+        self.assertEqual(
+            [c.args[0] for c in retry._open_edge_firewall_port.await_args_list],
+            [moved_to, 22],
+        )
+        self.assertEqual(
+            [c.args[0] for c in self.sleep.await_args_list],
+            list(_FINALIZE_CONNECT_DELAYS),
+        )
+        self.assertEqual(self.stored(self.host, "port"), 22)
+        self.assertEqual(self.stored(self.host, "ssh_port_moving_to"), moved_to)
 
     def test_a_run_that_ends_well_forgets_the_other_port(self):
         """``on_success`` records the moved port and empties the note."""
