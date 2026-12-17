@@ -5,6 +5,10 @@ import { _t } from "@web/core/l10n/translation";
 import { session } from "@web/session";
 import { mountComponent } from "@web/env";
 import { Chrome } from "@incubacloud/app/app";
+import { watchSessionExpiry } from "@incubacloud/utils/session_expiry";
+
+// Before the first call: a session that expires sends the panel to the sign-in.
+watchSessionExpiry();
 
 const loader = reactive({ isShown: true });
 whenReady(() => {
