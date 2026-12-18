@@ -32647,6 +32647,11 @@ msgid "Key last changed"
 msgstr "Clave cambiada por última vez"
 
 #. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_host__ssh_port_moving_to
+msgid "SSH Port Being Moved To"
+msgstr "Puerto SSH al que se está moviendo"
+
+#. module: incubacloud
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_host__key_file_pending
 msgid "SSH Key Being Installed"
 msgstr "Clave SSH en instalación"

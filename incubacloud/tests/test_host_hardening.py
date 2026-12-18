@@ -10,6 +10,7 @@ SSH-dependent finalize (``_finalize_disable_root``) is proven live on a
 real VPS, not here — it opens a real asyncssh connection.
 """
 import asyncio
+import contextlib
 import importlib.util
 import os
 import re
@@ -17,6 +18,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import asyncssh
+import yaml
 
 from lxml import etree
 
@@ -35,6 +37,7 @@ from odoo.addons.incubacloud.models.host_hardening_executor import (
     _SSH_PORT_MAX,
     _SSH_PORT_MIN,
 )
+from odoo.addons.incubacloud.models import ansible_executor as ansible_executor_module
 from odoo.addons.incubacloud.models.registry import executor_registry
 
 from .test_executor_durable_writes import JobEndAssertions, make_probe_job
@@ -52,6 +55,13 @@ class TestHardeningHelpers(TransactionCase):
     def test_pick_new_ssh_port_keeps_non_default(self):
         """An already-rotated port is kept as-is."""
         self.assertEqual(_pick_new_ssh_port(22345), 22345)
+
+    def test_pick_new_ssh_port_takes_the_one_a_run_was_moving_to(self):
+        """From 22, the port an earlier run was moving sshd to is drawn again."""
+        self.assertEqual(_pick_new_ssh_port(22, 23497), 23497)
+        self.assertEqual(_pick_new_ssh_port(22345, 23497), 22345)
+        port = _pick_new_ssh_port(22, 22)
+        self.assertTrue(_SSH_PORT_MIN <= port <= _SSH_PORT_MAX)
 
     def test_build_allowlist_primary_plus_extras_dedup(self):
         """Primary IP + extras, de-duplicated, comma-joined."""
@@ -1335,6 +1345,7 @@ class TestHardeningExecutorWiring(TransactionCase):
         host.name = "host-x"
         host.ip_address = "10.0.0.5"
         host.port = host_attrs.get("port", 22)
+        host.ssh_port_moving_to = host_attrs.get("ssh_port_moving_to", 0)
         host.user = host_attrs.get("user", "root")
         host.hardened = host_attrs.get("hardened", False)
         host.allowed_ssh_ips = host_attrs.get("allowed_ssh_ips", "203.0.113.7")
@@ -1754,6 +1765,95 @@ class TestAuditRetention(TransactionCase):
         self.assertIn("\nAudit=yes\n", content)
 
 
+class TestDockerStartRestartsTheSocketProxies(TransactionCase):
+    """With live-restore, a stop of Docker and its socket left Traefik's
+    and Sablier's socket proxies on the old socket file: Traefik dropped
+    every route of the host and saw no new instance (QA, 16-dec-2026)."""
+
+    def _play(self):
+        """Return the hardening playbook's play."""
+        import yaml
+
+        path = os.path.join(
+            get_module_path("incubacloud"), "ansible", "playbooks",
+            "host_hardening.yml",
+        )
+        with open(path, encoding="utf-8") as fh:
+            return yaml.safe_load(fh)[0]
+
+    def _drop_in(self):
+        """Return the task that writes Docker's drop-in."""
+        return next(
+            t for t in self._play()["tasks"]
+            if t.get("name")
+            == "Restart the Docker socket proxies whenever Docker starts"
+        )
+
+    def test_docker_restarts_both_proxies_once_it_is_up(self):
+        """The two proxies, by the names their compose files give them,
+        and a failure never fails Docker's start."""
+        task = self._drop_in()
+        copy = task["ansible.builtin.copy"]
+        self.assertEqual(
+            copy["dest"],
+            "/etc/systemd/system/docker.service.d/incubacloud-socket-proxies.conf",
+        )
+        lines = [
+            l for l in copy["content"].splitlines()
+            if l.strip() and not l.startswith("#")
+        ]
+        self.assertEqual(lines[0], "[Service]")
+        self.assertEqual(len(lines), 2)
+        # No redirection: a proxy that fails to restart leaves its error in
+        # the journal of docker.service.
+        self.assertEqual(
+            lines[1],
+            "ExecStartPost=-/bin/sh -c "
+            "'docker restart inverseproxy-dockersocket-1 sablierdocker "
+            "|| true'",
+        )
+        self.assertEqual(task["notify"], "Reload systemd")
+
+    def test_traefiks_proxy_is_the_one_named(self):
+        """``inverseproxy-dockersocket-1`` is Compose's name for the
+        ``dockersocket`` service of the ``inverseproxy`` project, which
+        mounts the socket file."""
+        import yaml
+
+        path = os.path.join(
+            get_module_path("incubacloud"), "data", "traefik",
+            "inverseproxy.yaml",
+        )
+        with open(path, encoding="utf-8") as fh:
+            service = yaml.safe_load(fh)["services"]["dockersocket"]
+        self.assertNotIn("container_name", service)
+        self.assertIn("/var/run/docker.sock:/var/run/docker.sock:ro",
+                      service["volumes"])
+
+    def test_the_proxy_starts_in_the_project_the_name_comes_from(self):
+        """The drop-in names ``inverseproxy-dockersocket-1``: Compose's
+        ``<project>-<service>-1``. The project is the ``-p`` of the script
+        that starts the proxy, so a start under another project would make
+        the drop-in restart a container that does not exist, and leave
+        Traefik's proxy on the old socket file."""
+        scripts = os.path.join(get_module_path("incubacloud"), "scripts")
+        with open(os.path.join(scripts, "proxy_start.sh"),
+                  encoding="utf-8") as fh:
+            projects = set(re.findall(
+                r"docker compose -p (\S+) -f inverseproxy\.yaml", fh.read(),
+            ))
+        self.assertEqual(projects, {"inverseproxy"})
+        content = self._drop_in()["ansible.builtin.copy"]["content"]
+        self.assertIn(f"docker restart {projects.pop()}-dockersocket-1 ", content)
+
+    def test_systemd_reads_the_drop_in_before_docker_restarts(self):
+        """Handlers run in the order they are listed, not notified."""
+        names = [h["name"] for h in self._play()["handlers"]]
+        self.assertLess(
+            names.index("Reload systemd"), names.index("Restart Docker"),
+        )
+
+
 class TestHardeningScreensSpacing(BaseCase):
     """A value and the words a branch adds after it read as one sentence.
 
@@ -2014,6 +2114,148 @@ class TestTheMovedPortOutlivesTheFailedJob(JobEndAssertions, TransactionCase):
             self.stored(self.host, "known_hosts_key"),
             "[192.0.2.77]:22345 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMovedPortKey",
         )
+
+
+class _WorkerKilled(BaseException):
+    """The panel's worker dying in the middle of a run (a restart)."""
+
+
+class TestTheNextRunFindsWhereSshdMoved(JobEndAssertions, TransactionCase):
+    """QA 17-dec-2026: a run cut off after moving sshd left the panel on 22.
+
+    A Free panel that entered the trial took Starter while its free server
+    was being hardened, and the plan's restart killed the run after sshd
+    had moved (14:58), and on another day after the edge firewall had moved
+    with it (17:24). Nothing of the move was recorded: queue_job ran the
+    job again, which knocked on port 22 where nothing answered any more
+    (rc=4), and every job of the server timed out on 22.
+    """
+
+    def setUp(self):
+        """A real host on port 22 with a trusted key, its job, and sshd on 22."""
+        super().setUp()
+        self.registry_enter_test_mode()
+        self.host, self.job = make_probe_job(self.env, name="cutoff")
+        self.host.sudo().known_hosts_key = (
+            "192.0.2.77 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICutOffRunKey"
+        )
+        self.env.flush_all()
+        #: The ports sshd greets on now.
+        self.listening = {22}
+        #: Per attempt: the port the playbook connects to and the one it
+        #: is asked to move sshd to.
+        self.attempts = []
+
+    async def _open_connection(self, host, port, *args, **kwargs):
+        """``asyncio.open_connection`` to the server: sshd greets where it listens."""
+        if port not in self.listening:
+            raise ConnectionRefusedError(f"nothing on {host}:{port}")
+        reader = MagicMock(spec=asyncio.StreamReader)
+        reader.readexactly.return_value = b"SSH-"
+        return reader, MagicMock(spec=asyncio.StreamWriter)
+
+    def _attempt(self, moves_sshd=True, listening=None):
+        """Run one attempt of the job; the worker dies in its playbook.
+
+        :param bool moves_sshd: whether sshd has moved by the time it dies
+        :param set listening: the ports sshd greets on as the attempt
+            starts; as left by the attempt before when None
+        :return: the attempt's executor
+        """
+        if listening is not None:
+            self.listening = listening
+        ex = HostHardeningExecutor(self.job, self.host)
+        ex._sys = lambda *a, **k: None
+        ex._open_edge_firewall_port = AsyncMock(spec=ex._open_edge_firewall_port)
+
+        def playbook(root, _semaphore_error):
+            """Read what the playbook would be handed, move sshd, die."""
+            inventory = yaml.safe_load(
+                Path(root, "inventory", "hosts.yml").read_text(),
+            )
+            [hostvars] = inventory["all"]["hosts"].values()
+            new_port = ex.get_extra_vars()["ic_ssh_port"]
+            self.attempts.append((hostvars["ansible_port"], new_port))
+            if moves_sshd:
+                self.listening = {new_port}
+            raise _WorkerKilled
+
+        with patch.object(ansible_executor_module, "ansible_runner", object()), \
+                patch.object(ex, "_run_playbook", side_effect=playbook), \
+                patch("asyncio.open_connection", new=self._open_connection), \
+                patch.object(asyncio, "sleep", new_callable=AsyncMock) as self.sleep, \
+                contextlib.suppress(_WorkerKilled):
+            asyncio.run(ex._async_entry())
+        self.end_job()
+        return ex
+
+    def test_the_next_run_knocks_where_the_cut_off_run_moved_sshd(self):
+        """The retry finds sshd on the moved port and takes it, edge first."""
+        self._attempt()
+        [(first_port, moved_to)] = self.attempts
+        self.assertEqual(first_port, 22)
+        self.assertNotEqual(moved_to, 22)
+
+        retry = self._attempt()
+        second_port, second_target = self.attempts[1]
+        self.assertEqual(second_port, moved_to)
+        self.assertEqual(second_target, moved_to)
+        retry._open_edge_firewall_port.assert_awaited_once_with(moved_to)
+        self.assertEqual(self.stored(self.host, "port"), moved_to)
+        self.assertEqual(
+            self.stored(self.host, "known_hosts_key"),
+            f"[192.0.2.77]:{moved_to} ssh-ed25519 "
+            "AAAAC3NzaC1lZDI1NTE5AAAAICutOffRunKey",
+        )
+
+    def test_sshd_still_on_its_port_keeps_the_panel_there(self):
+        """Cut off before sshd moved: the retry stays on 22 and aims at the same port."""
+        self._attempt(moves_sshd=False)
+        retry = self._attempt(moves_sshd=False)
+        [(first_port, moved_to), (second_port, second_target)] = self.attempts
+        self.assertEqual((first_port, second_port), (22, 22))
+        self.assertEqual(second_target, moved_to)
+        retry._open_edge_firewall_port.assert_not_awaited()
+        self.assertEqual(self.stored(self.host, "port"), 22)
+
+    def test_sshd_on_neither_port_puts_the_edge_back(self):
+        """Nothing greets on the noted port either: asked again after each
+        wait of the edge, then the edge goes back to 22 and the panel stays
+        there, with the note kept for the next run."""
+        self._attempt()
+        [(_port, moved_to)] = self.attempts
+        retry = self._attempt(listening=set())
+        self.assertEqual(self.attempts[1], (22, moved_to))
+        self.assertEqual(
+            [c.args[0] for c in retry._open_edge_firewall_port.await_args_list],
+            [moved_to, 22],
+        )
+        self.assertEqual(
+            [c.args[0] for c in self.sleep.await_args_list],
+            list(_FINALIZE_CONNECT_DELAYS),
+        )
+        self.assertEqual(self.stored(self.host, "port"), 22)
+        self.assertEqual(self.stored(self.host, "ssh_port_moving_to"), moved_to)
+
+    def test_a_run_that_ends_well_forgets_the_other_port(self):
+        """``on_success`` records the moved port and empties the note."""
+        self._attempt()
+        [(_port, moved_to)] = self.attempts
+        ex = HostHardeningExecutor(self.job, self.host)
+        ex._sys = lambda *a, **k: None
+        ex._facts = {}
+        with patch.object(HostHardeningExecutor, "_resolve_alert", autospec=True), \
+                patch.object(
+                    HostHardeningExecutor, "_open_edge_firewall_port",
+                    autospec=True, return_value=None,
+                ), \
+                patch.object(
+                    HostHardeningExecutor, "_finalize_disable_root",
+                    autospec=True, return_value=True,
+                ):
+            asyncio.run(ex.on_success({}))
+        self.assertEqual(self.host.port, moved_to)
+        self.assertFalse(self.host.ssh_port_moving_to)
 
 
 class TestAptLeavesTheServicesAlone(TransactionCase):

@@ -200,6 +200,40 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   until it is started. The health check now stops the cutover's steps
   when it fails, so a destination that never answers starts no backup.
   The source's stop does not change: its `backup` runs until the freeze.
+- **Docker stopped and started on a server no longer leaves Traefik
+  blind.** With `live-restore` (hardening) the proxies of Docker's socket,
+  Traefik's (`dockersocket`) and Sablier's (`sablierdocker`), outlived a
+  stop of Docker and its socket (`systemctl stop docker.socket docker`,
+  an upgrade of the `docker-ce` package) and kept the old socket file:
+  Traefik dropped every route of the server, saw no new or recreated
+  instance (no route, no certificate, its default one served), and
+  Sablier could wake nothing, until the server rebooted (QA, 16-dec-2026).
+  The hardening writes a drop-in for `docker.service` that restarts both
+  proxies each time Docker starts. The recipe changes, so hardened
+  servers read as behind (`host_hardening_outdated`) until hardened
+  again.
+- **An expired session takes the panel to the sign-in.** Each page
+  caught the error and said "Session expired" with a Retry that could
+  only fail again. Now the first call that finds the session gone sends
+  the browser to `/web/login` with the page as `redirect`, so signing in
+  brings it back there: the form on a panel of its own and at the
+  manager, and on a managed panel the manager's sign-in. One listener
+  on Odoo's `rpcBus` covers every call, the polls and the layers' pages
+  included; calls that fail together leave once, and a session that
+  expires again within a minute of a trip to the sign-in keeps the page
+  and its error instead of going round in a loop.
+- **A hardening cut off half way no longer leaves the panel knocking on
+  port 22.** A run that the panel's restart killed (a plan change, a
+  move, an update) after it had moved sshd, or after the edge firewall
+  had followed, recorded neither: the retry knocked on port 22, where
+  nothing answered any more (`rc=4`), and every job of the server timed
+  out there (QA, 17-dec-2026). The port a run moves sshd to is noted on
+  the host before the playbook (`ssh_port_moving_to`); a run that finds
+  one asks the server first: when sshd does not greet on the host's port,
+  it opens the edge firewall on the noted port and, once sshd greets
+  there, takes it, as the panel already did for a run that failed after
+  the move; when sshd greets on neither, the edge goes back to the host's
+  port. A run that ends well empties the note.
 
 ## [1.0.252] — unreleased
 
