@@ -333,6 +333,18 @@ class CloudHost(models.Model):
         groups="incubacloud.group_cloud_developer",
         help="The port to connect to the cloud host.",
     )
+    #: The port a hardening run is moving sshd to, noted before its
+    #: playbook. A run cut off half way (the panel restarted under it: QA,
+    #: 17-dec-2026) records nothing else, and the next run would knock on
+    #: ``port`` while sshd answers here
+    #: (``HostHardeningExecutor._reach_sshd``). Emptied by a run that ends
+    #: well.
+    ssh_port_moving_to = fields.Integer(
+        string="SSH Port Being Moved To",
+        copy=False,
+        readonly=True,
+        groups="incubacloud.group_cloud_developer",
+    )
     password = EncryptedChar(
         string="Password",
         required=True,
@@ -2234,19 +2246,34 @@ class CloudHost(models.Model):
         fails the key check instead of being silently accepted.
         """
         for host in self:
-            prefix = self._known_hosts_prefix(host.ip_address, host.port)
-            lines = []
-            for line in (host.known_hosts_key or "").splitlines():
-                line = line.strip()
-                if not line or line.startswith("#"):
-                    continue
-                parts = line.split(None, 1)
-                if len(parts) != 2:
-                    continue
-                lines.append(f"{prefix} {parts[1]}")
-            entry = "\n".join(lines)
+            entry = host._known_hosts_entry_at(host.port)
             if entry and entry != (host.known_hosts_key or "").strip():
                 host.sudo().write({"known_hosts_key": entry})
+
+    def _known_hosts_entry_at(self, port):
+        """Return the stored host key filed under this host's address and *port*.
+
+        The key material is kept; only the endpoint it is filed under
+        changes (see :meth:`_relabel_known_hosts_entry`). Writes nothing,
+        so a caller can store it where it must last.
+
+        :param int port: the SSH port to file the key under
+        :return: the relabelled ``known_hosts`` lines; ``""`` when the
+            host has no key
+        :rtype: str
+        """
+        self.ensure_one()
+        prefix = self._known_hosts_prefix(self.ip_address, port)
+        lines = []
+        for line in (self.known_hosts_key or "").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split(None, 1)
+            if len(parts) != 2:
+                continue
+            lines.append(f"{prefix} {parts[1]}")
+        return "\n".join(lines)
 
     def _alert_host_key_revoked(self):
         """Alert that these hosts just lost their trusted SSH host key.
