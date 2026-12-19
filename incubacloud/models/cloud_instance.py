@@ -966,6 +966,20 @@ class CloudInstance(models.Model):
             "cpu_over_threshold_streak."
         ),
     )
+    concurrency_conflicts = fields.Json(
+        copy=False,
+        readonly=True,
+        help=(
+            "Concurrency conflicts Odoo got past by trying again, as the "
+            "health probe read them in the log and left them out of "
+            "instance_error_logs: by the hour of the record for the last "
+            "day, and by source, with the newest record counted, e.g. "
+            "{'last': '2026-12-19 09:41:07,311', 'hours': {'2026-12-19 "
+            "09': {'bad query on cloud_first_step': 3}}}. More than the "
+            "probe's threshold in a day raises "
+            "instance_concurrency_conflicts. Empty while there are none."
+        ),
+    )
     http_fail_streak = fields.Integer(
         default=0,
         readonly=True,
