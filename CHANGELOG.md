@@ -23,7 +23,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   the cut, after the source stopped, as it already did: its first `compose
   run` starts the gatekeeper (about 2 s to healthy on ci-1) and «Start Odoo
   service» `odoo`. The chain keeps its steps; a move put off asks for
-  nothing.
+  nothing. This covers the routers carried as container labels: a tenant
+  panel's Sablier file-provider routers still load at deploy, but in
+  production they carry no `certResolver`, because the pool servers sit
+  behind Cloudflare.
 
 - **A rebuild after a failed restore says to restore again, with the
   automatic update on too.** The empty database a failed restore of a
