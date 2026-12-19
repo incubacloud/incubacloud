@@ -63,7 +63,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   the cut, after the source stopped, as it already did: its first `compose
   run` starts the gatekeeper (about 2 s to healthy on ci-1) and «Start Odoo
   service» `odoo`. The chain keeps its steps; a move put off asks for
-  nothing.
+  nothing. This covers the routers carried as container labels: a managed
+  panel's Sablier file-provider routers still load at deploy, but in
+  production they carry no `certResolver`, because the pool servers sit
+  behind Cloudflare.
 
 - **The weekly cleanup of old backups no longer deletes an instance's
   last backups.** With the backups stopped for longer than the retention
