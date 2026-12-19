@@ -1,7 +1,8 @@
 """The move between hosts that freezes, verifies, measures and may wait.
 
 ``test_cloud_instance_move`` pins the chain's order; here each new step
-does what it promises: the deploy builds no database, the quiet check
+does what it promises: the deploy builds no database and leaves
+unstarted what carries the routers, the quiet check
 postpones a busy instance without stopping it, the fingerprint and the
 restore compare what crossed, the stop and the cutover measure the cut,
 the old copy is frozen, gives its networks back and is removed later,
@@ -135,6 +136,62 @@ class TestDeployForAMove(TransactionCase):
         labels = [c[0] for c in _make_deploy_executor().get_commands()]
         for label in (*_SKIPPED, "Pull images", "Start instance"):
             self.assertIn(label, labels)
+
+    def _start(self, services=None, **inst):
+        """The command of «Start instance» in a deploy.
+
+        :param tuple services: what the stack renders, when given
+        :param inst: the instance's fields (``move_origin_host_id``)
+        :return: the command
+        :rtype: str
+        """
+        executor = _make_deploy_executor(**inst)
+        if services is not None:
+            executor._prod_services = lambda: services
+        return dict(c[:2] for c in executor.get_commands())["Start instance"]
+
+    def _held(self, services):
+        """What «Start instance» of a move's destination leaves unstarted.
+
+        :param tuple services: what the stack renders
+        :return: the services after the directory, or None when the
+            step is not ``move_steps.sh start-destination``
+        :rtype: list | None
+        """
+        argv = shlex.split(self._start(services, move_origin_host_id=7))
+        if not (len(argv) > 3 and argv[1].endswith("/move_steps.sh")
+                and argv[2] == "start-destination"):
+            return None
+        self.assertEqual(argv[3], "~/projects/test-inst")
+        return argv[4:]
+
+    def test_a_moves_destination_starts_all_but_odoo(self):
+        """Traefik sees no router of a container that never ran: the
+        destination asks for no certificate while its name still points
+        at the source. The restore starts ``odoo`` within the cut."""
+        self.assertEqual(self._held(("odoo", "db", "smtp", "backup")), ["odoo"])
+
+    def test_with_a_gatekeeper_it_holds_the_gatekeeper_too(self):
+        """Template v10's gatekeeper carries a staging's routers."""
+        self.assertEqual(
+            self._held(("odoo", "db", "smtp", "gatekeeper")),
+            ["odoo", "gatekeeper"],
+        )
+
+    def test_with_the_old_sidecar_it_holds_the_sidecar_too(self):
+        """``odoo_net_setup`` depends on ``odoo``: started, it would
+        start ``odoo`` with it."""
+        self.assertEqual(
+            self._held(("odoo", "db", "smtp", "proxy_general", "odoo_net_setup")),
+            ["odoo", "odoo_net_setup"],
+        )
+
+    def test_a_deploy_outside_a_move_starts_the_whole_stack(self):
+        """Its own names point at it: nothing to hold back."""
+        self.assertEqual(
+            self._start(("odoo", "db", "smtp", "gatekeeper")),
+            "cd ~/projects/test-inst && docker compose up -d",
+        )
 
 
 class TestQuietCheck(_MoveCase):
@@ -1110,6 +1167,10 @@ _FAKE_DOCKER = """#!/bin/sh
 echo "$*" >> "$STUB_LOG"
 case "$*" in
     "compose start backup") exit "${STUB_START_EXIT:-0}" ;;
+    "compose config --services")
+        printf '%s' "$STUB_SERVICES"; exit "${STUB_CONFIG_EXIT:-0}" ;;
+    "compose up --no-start") exit "${STUB_CREATE_EXIT:-0}" ;;
+    "compose up -d "*) exit "${STUB_UP_EXIT:-0}" ;;
     "compose ps -aq") printf '%s' "$STUB_IDS" ;;
     "inspect -f "*) echo "$STUB_PROJECT" ;;
     "network ls -q --filter label=com.docker.compose.project=$STUB_PROJECT")
@@ -1215,6 +1276,88 @@ class TestTheDestinationsBackupStarts(BaseCase):
 
     def test_it_exits_with_composes_status(self):
         self.assertEqual(self._start(3), (3, ["compose start backup"]))
+
+
+class TestTheDestinationStartsAllButTheHeld(BaseCase):
+    """``move_steps.sh start-destination`` creates every container of a
+    move's destination and starts all but those it is given: Traefik
+    sees no router of a container that never ran, so the destination
+    asks for no certificate before the cut. It fails with compose's
+    status."""
+
+    _STACK = "odoo\ndb\nsmtp\ngatekeeper\nbackup\n"
+
+    def _start(self, held, services=_STACK, create_exit=0, up_exit=0,
+               config_exit=0):
+        """Run ``move_steps.sh start-destination`` on an empty directory, docker faked.
+
+        :param list held: the services to leave unstarted
+        :param str services: what ``compose config --services`` lists
+        :param int config_exit: what ``docker compose config`` exits
+        :param int create_exit: what ``docker compose up --no-start`` exits
+        :param int up_exit: what ``docker compose up -d …`` exits
+        :return: the exit status and the ``docker`` calls
+        :rtype: tuple[int, list[str]]
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = Path(tmp, "docker")
+            fake.write_text(_FAKE_DOCKER, encoding="utf-8")
+            fake.chmod(0o755)
+            stack = Path(tmp, "stack")
+            stack.mkdir()
+            log = Path(tmp, "calls")
+            env = os.environ | {
+                "PATH": f"{tmp}:{os.environ.get('PATH', '')}",
+                "STUB_LOG": str(log), "STUB_SERVICES": services,
+                "STUB_CREATE_EXIT": str(create_exit),
+                "STUB_UP_EXIT": str(up_exit),
+                "STUB_CONFIG_EXIT": str(config_exit),
+            }
+            done = subprocess.run(
+                ["bash", file_path("incubacloud/scripts/move_steps.sh"),
+                 "start-destination", str(stack), *held],
+                capture_output=True, text=True, env=env, timeout=30, check=False,
+            )
+            calls = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+        return done.returncode, calls
+
+    def test_it_creates_everything_and_starts_all_but_the_held(self):
+        """The rest is named to compose, in the compose's order."""
+        self.assertEqual(
+            self._start(["odoo", "gatekeeper"]),
+            (0, [
+                "compose config --services",
+                "compose up --no-start",
+                "compose up -d db smtp backup",
+            ]),
+        )
+
+    def test_it_exits_with_composes_status(self):
+        """A start that fails fails the deploy."""
+        rc, calls = self._start(["odoo"], up_exit=3)
+        self.assertEqual(rc, 3)
+        self.assertEqual(calls[-1], "compose up -d db smtp gatekeeper backup")
+
+    def test_a_creation_that_fails_starts_nothing(self):
+        """A stack not created whole is left as compose left it."""
+        self.assertEqual(
+            self._start(["odoo"], create_exit=4),
+            (4, ["compose config --services", "compose up --no-start"]),
+        )
+
+    def test_a_stack_of_only_the_held_is_created_and_left(self):
+        """Nothing else to start: no ``up -d`` without services, which
+        would start them all."""
+        self.assertEqual(
+            self._start(["odoo"], services="odoo\n"),
+            (0, ["compose config --services", "compose up --no-start"]),
+        )
+
+    def test_a_compose_it_cannot_read_creates_nothing(self):
+        """Without the list it cannot tell the rest from the held."""
+        rc, calls = self._start(["odoo"], config_exit=1)
+        self.assertNotEqual(rc, 0)
+        self.assertNotIn("compose up --no-start", calls)
 
 
 class TestTheDestinationsBackupWaitsForTheCut(_MoveCase):

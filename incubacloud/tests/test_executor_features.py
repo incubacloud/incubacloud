@@ -58,6 +58,10 @@ def _make_deploy_executor(smtp_relay_host='', environment='production',
     ex._copier_template = lambda: ("gh:Tecnativa/doodba-copier-template", "")
     # Same reason: the log archive retention lives in cloud.settings.
     ex._log_archive_days = lambda: 60
+    # And what the stack renders, read from cloud.instance: a production
+    # without backup or relay. A move's destination leaves unstarted the
+    # services that carry the routers (``_move_held_services``).
+    ex._prod_services = lambda: ("odoo", "db")
     ex.job = SimpleNamespace(id=42)
     ex._scripts_requested = False
     ex._scripts_uploaded = False
