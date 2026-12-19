@@ -7,6 +7,7 @@
 #   move_steps.sh verify      <dir> <pg_user> <dbname> <files> <table>=<rows>...
 #   move_steps.sh freeze      <dir>
 #   move_steps.sh start-backup <dir>
+#   move_steps.sh start-destination <dir> <held>...
 #
 # ``quiet`` runs <sql>, one statement answering one integer, in the
 # instance's database and prints that integer: what is busy inside it
@@ -48,6 +49,17 @@
 # the destination's deploy. Not through ``compose_op.sh start``, which
 # asks Odoo for its routes after it: two compose calls more inside the
 # cut. It exits with compose's status.
+#
+# ``start-destination`` is the «Start instance» of a move's deploy of its
+# destination (DeployInstanceExecutor): it creates every container of the
+# stack (``up --no-start``) and starts all but the <held> services, those
+# that carry the instance's Traefik routers and what depends on them
+# (``odoo``, ``gatekeeper``, ``odoo_net_setup``). Traefik reads only
+# running containers, so the destination asks for no certificate while the
+# name still points at the source; the restore starts them within the cut.
+# The rest is named to compose, which starts their dependencies, none of
+# them held. A compose it cannot read creates nothing. It exits with
+# compose's status.
 #
 # Every table name is checked against [a-z_][a-z0-9_]* before it
 # reaches SQL.
@@ -224,6 +236,23 @@ case "$op" in
     start-backup)
         ic_log "starting the backup container in $dir"
         docker compose start backup >/dev/null
+        ;;
+    start-destination)
+        ic_require_args 1 "$#" "move_steps.sh start-destination <dir> <held>..."
+        services="$(ic_compose_services)" \
+            || ic_die "could not read the services of $dir: nothing was created"
+        rest=()
+        while read -r svc; do
+            [ -n "$svc" ] || continue
+            for held in "$@"; do
+                [ "$svc" = "$held" ] && continue 2
+            done
+            rest+=("$svc")
+        done <<<"$services"
+        ic_log "creating every container in $dir; not starting: $*"
+        docker compose up --no-start
+        [ "${#rest[@]}" -gt 0 ] || exit 0
+        docker compose up -d "${rest[@]}"
         ;;
     *)
         ic_die "unknown operation: $op"

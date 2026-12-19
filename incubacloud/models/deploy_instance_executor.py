@@ -1700,6 +1700,44 @@ class DeployInstanceExecutor(
             template_ref=self._copier_template()[1],
         )
 
+    @staticmethod
+    def _router_service(services):
+        """Return the service that carries the stack's Traefik labels.
+
+        ``odoo``, except in a staging closed by template v10's
+        gatekeeper, whose network ``odoo`` uses and which carries them.
+
+        :param services: the services the stack renders
+        :return: ``"gatekeeper"`` or ``"odoo"``
+        :rtype: str
+        """
+        return "gatekeeper" if "gatekeeper" in services else "odoo"
+
+    def _move_held_services(self):
+        """Return what a move's destination creates and does not start.
+
+        Traefik reads only running containers: until the cut, the
+        destination runs nothing that carries its routers, so it asks
+        for no certificate while the instance's name still points at
+        the source. ``odoo``; the service with the routers when it is
+        another (:meth:`_router_service`); and ``odoo_net_setup`` where
+        the stack has it, which depends on ``odoo`` and would start it.
+        The restore starts them within the cut: its first ``compose
+        run`` of ``odoo`` the gatekeeper, a dependency, and «Start Odoo
+        service» ``odoo`` itself.
+
+        :return: service names, ``odoo`` first
+        :rtype: list
+        """
+        services = self._prod_services()
+        held = ["odoo"]
+        router = self._router_service(services)
+        if router not in held:
+            held.append(router)
+        if "odoo_net_setup" in services:
+            held.append("odoo_net_setup")
+        return held
+
     def _odoo_command(self):
         """Return the ``command`` the override gives the odoo service.
 
@@ -2248,10 +2286,8 @@ class DeployInstanceExecutor(
                     "max-file": str(settings.container_log_max_file),
                 },
             }
-        # Where the Traefik labels live: on ``odoo``, except in a staging
-        # closed by template v10's gatekeeper, whose network ``odoo`` uses
-        # and which carries them.
-        router = "gatekeeper" if "gatekeeper" in allowed else "odoo"
+        # Where the Traefik labels live.
+        router = self._router_service(allowed)
         if "smtp" in allowed and inst.environment == "production":
             # Production's ``smtp`` is the real relay (docker-mailserver).
             #
@@ -3552,7 +3588,8 @@ class DeployInstanceExecutor(
             # 14. Ready ``logs/`` before anything starts: Docker would
             #     otherwise create the missing bind-mount source as root.
             self._prepare_logs_step(d),
-            # 15. Bring the full stack up (odoo, proxy, …).
+            # 15. Bring the full stack up (odoo, proxy, …); a move's
+            #     destination all but odoo (below).
             (
                 "Start instance",
                 f"cd {d} && docker compose up -d",
@@ -3564,6 +3601,19 @@ class DeployInstanceExecutor(
         if inst.move_origin_host_id:
             skipped = self._move_skipped_labels()
             cmds = [cmd for cmd in cmds if cmd[0] not in skipped]
+            # Every container, but neither odoo nor what carries its
+            # routers: started, they made Traefik ask for the
+            # certificate while the name still pointed at the source,
+            # and spend the issuer's quota for the name (D-280).
+            cmds = [
+                (
+                    "Start instance",
+                    self.run_script("move_steps.sh", [
+                        "start-destination", d, *self._move_held_services(),
+                    ]),
+                ) if cmd[0] == "Start instance" else cmd
+                for cmd in cmds
+            ]
         return cmds
 
     def _move_skipped_labels(self):
@@ -3572,9 +3622,10 @@ class DeployInstanceExecutor(
         A move deploys the destination only to receive the source's
         database: whatever these steps would put in a database of its
         own, the restore replaces minutes later. Code, images and every
-        container still come — Odoo starts with no database and serves
-        nothing, and the next step of the move stops it; the restore
-        starts Odoo with ``compose start``, which creates no container.
+        container still come, but «Start instance» leaves ``odoo`` and
+        what carries its routers created and not started
+        (:meth:`_move_held_services`); the restore starts them with
+        ``compose run`` and ``compose_op.sh up odoo``, within the cut.
         Layers above add their own steps.
 
         :return: step labels

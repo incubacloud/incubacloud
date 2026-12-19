@@ -4506,7 +4506,8 @@ class CloudInstance(models.Model):
         source recoverable (see ``rollback_move`` /
         ``cron_recover_stuck_moves``)::
 
-            deploy(target, no database) → stop(target, odoo and backup) →
+            deploy(target, no database, odoo not started) →
+            stop(target, odoo and backup) →
             [prepare steps] → move_quiet_check(source) → [pre-steps] →
             stop(source, odoo only, the cut starts) → [cut steps] →
             move_fingerprint(source) → backup_download(source, live) →
@@ -4534,6 +4535,13 @@ class CloudInstance(models.Model):
         leave it out to save memory) failed there: on 2026-10-15 a move
         stopped at "service backup is not running". ``host_id`` flips to
         ``target_host`` only inside ``move_cutover`` on success.
+
+        The destination's deploy creates every container and leaves
+        ``odoo`` and what carries its Traefik routers unstarted
+        (``DeployInstanceExecutor._move_held_services``): Traefik reads
+        only running containers, so the destination asks for no
+        certificate while the name still points at the source. The
+        restore starts them within the cut, after the source stopped.
 
         The destination's ``backup`` container, when it has one
         (:meth:`_renders_backup_service`), stops with its ``odoo``: its
@@ -4615,12 +4623,15 @@ class CloudInstance(models.Model):
         steps = [
             # Code, images and every container, but no database: the
             # restore replaces it minutes later (``_move_skipped_labels``).
+            # Odoo and what carries its routers are created, not started,
+            # until the restore within the cut (``_move_held_services``).
             step(target_host, self._move_deploy_job_type()),
-            # The destination's odoo, which nothing uses yet, stops before
-            # the source does: the restore would stop it otherwise, inside
-            # the window the customer waits through (5 s in QA, 20-oct).
-            # Its backup too, until the cutover starts it: its cron would
-            # copy the empty database.
+            # The destination's backup, until the cutover starts it: its
+            # cron would copy the empty database. Its odoo, which the
+            # deploy no longer starts, stopped with it all the same: a
+            # stop of a container that never ran does nothing, and the
+            # restore would stop one otherwise, inside the window the
+            # customer waits through (5 s in QA, 20-oct).
             step(target_host, "stop_instance", {
                 "services": target_stop, "move_target": True,
             }),
