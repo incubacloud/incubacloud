@@ -50,6 +50,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A move's destination no longer asks for the certificate before the
+  cut.** Its deploy started the whole stack, and Traefik asked Let's
+  Encrypt for the name while it still pointed at the source: each order
+  failed, about four of them before the cut, and a staging whose
+  gatekeeper carries the routers asked from the deploy on, so the issuer's
+  quota for the name could be spent by the time the cut came (18-dec-2026,
+  D-280). «Start instance» of a move's destination now creates every
+  container and starts all but `odoo`, the `gatekeeper` where the stack has
+  one and the old `odoo_net_setup` (`move_steps.sh start-destination`):
+  Traefik reads only running containers. The restore starts them within
+  the cut, after the source stopped, as it already did: its first `compose
+  run` starts the gatekeeper (about 2 s to healthy on ci-1) and «Start Odoo
+  service» `odoo`. The chain keeps its steps; a move put off asks for
+  nothing.
+
 - **The weekly cleanup of old backups no longer deletes an instance's
   last backups.** With the backups stopped for longer than the retention
   and the backup container still running, duplicity's
