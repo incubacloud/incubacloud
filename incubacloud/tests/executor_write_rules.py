@@ -106,6 +106,9 @@ HOOK_HELPERS = {
     "_grade_relay": "the health probe's verdict on the mail relay, on the "
                     "instance row its hook already wrote",
     "_record_state": "the state-only health probe's reading of the instance",
+    "_grade_concurrency_conflicts": "the health probe's count of the "
+                                    "conflicts Odoo tried again, on the "
+                                    "instance row its hook already wrote",
     "_report_cpu_clamps": "tells the operator what the render limited to the host",
     "_report_boot_test": "warns that a rebuild's image went into service untested",
     "_adopt_moved_ssh_port": "the port a failed hardening left sshd on, "
