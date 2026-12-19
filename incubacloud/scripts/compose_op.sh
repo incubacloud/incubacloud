@@ -5,7 +5,8 @@
 #
 # With no service names the operation applies to the whole stack; the
 # move flow passes an explicit list to quiesce ``odoo`` while ``db`` and
-# ``backup`` keep running.
+# ``backup`` keep running at the source; the destination's stop at the
+# start of a move takes ``backup`` with ``odoo``.
 #
 # A ``down`` of the whole stack also removes the volumes of its compose
 # project that the compose no longer declares (``remove_leftover_volumes``).

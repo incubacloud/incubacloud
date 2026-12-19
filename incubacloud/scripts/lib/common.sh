@@ -657,7 +657,12 @@ ic_db_load_args() {
 # recreates its containers would start them. So ``rebuild.sh
 # copier-update`` lays a mark in the instance's directory right before
 # copier, and the rebuild's restart lifts it (``rebuild.sh
-# clear-unapplied``). The mark holds three lines, ``job=<id>``,
+# clear-unapplied``). So does the rebuild's 77 on the empty database a
+# failed restore of a copy leaves (``restore.sh refuse-empty`` and
+# ``ensure-connect`` with the job's id): its error says to restore
+# again, which the mark would refuse, and a restore of a copy recreates
+# odoo from the files and the image there now (16-dec-2026). The mark
+# holds three lines, ``job=<id>``,
 # ``kind=build|files`` and ``at=<UTC>``: ``build`` from a job that builds
 # the image, ``files`` from one that only rewrites files (a plan change).
 # Only a ``build`` mark holds anything back: what recreates containers

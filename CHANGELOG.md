@@ -19,6 +19,29 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A rebuild after a failed restore says to restore again, with the
+  automatic update on too.** The empty database a failed restore of a
+  copy leaves takes no connections: the boot test, or the update without
+  it, failed on it with an error of its own (`'Test new image (safe boot
+  check)' exited with status 1`), and «Ensure incubacloud_connect», whose
+  error says to restore it again, never ran (16-dec-2026). A rebuild that
+  updates now asks first, in a new step before the boot test, «Ensure the
+  database is not empty» (`restore.sh refuse-empty`), and stops there with
+  that error. Any other failure of that step is left to the steps after
+  it, which ask again.
+- **The restore that error asks for is no longer refused.** The rebuild
+  had already run copier, which leaves the mark of a rebuild left
+  unapplied, and only its restart removed it: every restore was refused
+  with «rebuild the instance first», and the way out was removing the mark
+  by hand (RB-42) (16-dec-2026). `restore.sh refuse-empty` and
+  `ensure-connect` now take the rebuild's job id and, when they stop on
+  the empty database, remove that rebuild's mark, and no other. A restore
+  of a copy now ends with `compose_op.sh up odoo` instead of `start odoo`:
+  it loaded, updated and neutralized the database with the files and the
+  image on the server, and `start` put the container that was there back
+  on it, the previous build after such a rebuild. Where nothing changed,
+  `up` starts the same container, as `start` did.
+
 - **An alert's mail and Telegram message are in the recipient's
   language.** Their subject and labels (`Critical alert`, `Resolved`,
   `Instance`, `View logs`...) were English literals for every user; the
@@ -85,11 +108,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   override behind a guard (`cloud.instance._backup_copy_jobs`): the dump
   must be younger than 60 minutes and end with `pg_dump`'s «dump
   complete», or nothing is copied and the job fails. A nightly backup
-  refused this way leaves no new backup, and `backup_stale` says so as for
-  any other night without one. A backup from the panel, and the
-  one taken before a restore, exits 30 from `backup_create.sh run` and
-  fails saying the database could not be dumped and nothing was copied; a
-  restore chained after it does not run and says why. The dump itself
+  refused this way leaves no new backup; after 48 hours without one,
+  `backup_stale` is raised, as for any other cause. A backup from the
+  panel, and the one taken before a restore, exits 30 from
+  `backup_create.sh run` and fails saying the database could not be dumped
+  and nothing was copied; a restore chained after it does not run and says why. The dump itself
   (`JOB_200_WHAT`) stays the image's. An instance takes it with its next
   rebuild.
 

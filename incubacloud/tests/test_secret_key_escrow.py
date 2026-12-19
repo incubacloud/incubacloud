@@ -330,7 +330,12 @@ class TestACopyLeftLiveTakesItsProductionsKey(_EscrowCase):
         self.assertIn("Write incubacloud.env", commands)
         self.assertIn(" up odoo", commands["Start Odoo service"])
 
-    def test_a_restore_that_takes_no_keys_starts_odoo_as_before(self):
+    def test_a_restore_that_takes_no_keys_recreates_odoo_too(self):
+        """The restore loads, updates and neutralizes with ``docker
+        compose run``, the compose and the image the server has now: a
+        ``start`` would put the container that was there back on that
+        database, the previous build after a rebuild that stopped on an
+        empty one (16-dec-2026)."""
         download = self._job("backup_download", self.inst, self.host)
         executor = self._executor(
             RestoreInstanceExecutor, "restore_instance",
@@ -338,7 +343,8 @@ class TestACopyLeftLiveTakesItsProductionsKey(_EscrowCase):
         )
         commands = dict(c[:2] for c in executor.get_commands())
         self.assertNotIn("Write incubacloud.env", commands)
-        self.assertIn(" start odoo", commands["Start Odoo service"])
+        self.assertIn(" up odoo", commands["Start Odoo service"])
+        self.assertNotIn(" start odoo", commands["Start Odoo service"])
 
 
 class TestTheKeysOfOlderInstancesAreCaptured(_EscrowCase):
