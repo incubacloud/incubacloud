@@ -2636,6 +2636,22 @@ class CloudInstance(models.Model):
         self.ensure_one()
         return True
 
+    def _backup_key_wait_seconds(self):
+        """Return how long the key of this instance's destination may still be refused.
+
+        Seconds from now during which the storage provider may refuse the
+        key the destination was just given. Read by the first job that
+        uses it, ``incubacloud_pitr``'s switch on, which waits for them
+        right before (``_backup_dst.backup_key_wait_steps``); the backup
+        service reaches its destination at its nightly copy only. Core
+        issues no key: 0. A module that mints a destination's key returns
+        what is left of the time its provider takes to accept it.
+
+        :rtype: int
+        """
+        self.ensure_one()
+        return 0
+
     def _backup_retention(self):
         """Return the retention this instance's backups keep (``7D``, ``3M``).
 

@@ -165,6 +165,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   expires again within a minute of a trip to the sign-in keeps the page
   and its error instead of going round in a loop.
 
+### Changed
+
+- **Switching continuous recovery on waits for a destination's new key
+  right before it uses it.** Its «Switch archiving on» gives a segment
+  90 s to reach the archive, and a key the storage provider has just
+  issued and still refuses fails it, the watch trying again a day later.
+  `cloud.instance._backup_key_wait_seconds()` says how long the key of
+  the instance's destination may still be refused; core issues no key
+  and answers 0, so nothing changes here. A layer that mints a
+  destination's key answers what is left of the time its provider takes,
+  and `pitr_enable` then waits for it in «Wait for the backup key to be
+  accepted», between «Install wal-g» and the switch. The wait is worked
+  out when the step runs, by the server's clock and never longer than
+  asked (`_backup_dst.backup_key_wait_steps`): what the job did before
+  it, or an attempt that resumes the job on its checkpoint, is not waited
+  for again.
+
 ## [1.0.252] — unreleased
 
 ### Fixed
