@@ -5230,6 +5230,29 @@ msgid "Computed duplicity DST URL (e.g. boto3+s3://bucket/path)."
 msgstr "URL DST de duplicity calculada (ej. boto3+s3://bucket/ruta)."
 
 #. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_instance__concurrency_conflicts
+msgid "Concurrency Conflicts"
+msgstr "Conflictos de concurrencia"
+
+#. module: incubacloud
+#: model:ir.model.fields,help:incubacloud.field_cloud_instance__concurrency_conflicts
+msgid ""
+"Concurrency conflicts Odoo got past by trying again, as the health probe "
+"read them in the log and left them out of instance_error_logs: by the hour "
+"of the record for the last day, and by source, with the newest record "
+"counted, e.g. {'last': '2026-12-19 09:41:07,311', 'hours': {'2026-12-19 09':"
+" {'bad query on cloud_first_step': 3}}}. More than the probe's threshold in "
+"a day raises instance_concurrency_conflicts. Empty while there are none."
+msgstr ""
+"Conflictos de concurrencia que Odoo superó al reintentar, tal como el "
+"sondeo de salud los leyó en el registro y los dejó fuera de "
+"instance_error_logs: por la hora del registro durante el último día y por "
+"origen, con el registro más reciente contado, p. ej. {'last': '2026-12-19 "
+"09:41:07,311', 'hours': {'2026-12-19 09': {'bad query on cloud_first_step': "
+"3}}}. Más que el umbral del sondeo en un día da "
+"instance_concurrency_conflicts. Vacío mientras no haya ninguno."
+
+#. module: incubacloud
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_host__config_dirty
 #: model:ir.model.fields,field_description:incubacloud.field_cloud_instance__config_dirty
 msgid "Config Dirty"
