@@ -150,6 +150,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- **First steps says a set-up server is ready while its disk is
+  measured.** Once a server's setup ended, the deploy step kept saying
+  «Your server is being set up» until the panel first measured its free
+  disk, up to 5 minutes later, while the server step already said Done.
+  The step now says the server is ready, that the panel is measuring its
+  free disk and that Create my Odoo appears within 5 minutes; while a
+  server is being set up it says what it said (`_deploy_quick` adds
+  `measuring` to the `waiting_server` phase).
+
 - **The relay of an archive between two servers parks and resumes like
   a step apart.** It ran in the restore's `before_execute`, where nothing
   parks: on Odoo.sh a relay past the request's 900 s reloaded the panel's
