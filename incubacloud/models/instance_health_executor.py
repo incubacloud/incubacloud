@@ -191,17 +191,65 @@ _LOG_LINE_RE = re.compile(
     r'^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}[.,]\d+\s+\d+\s+'
     r'(DEBUG|INFO|WARNING|ERROR|CRITICAL)\s'
 )
-# Odoo's website writes a new visitor's ``website_visitor`` row with an
-# upsert on its first request. Two requests of one new visitor at once
-# (bots, mostly) race on it, and ``odoo.sql_db`` logs the loser's query
-# as a ``bad query`` that could not serialize: Odoo's own race, which
-# nobody running the instance can act on (alert 3195, four nights out
-# of thirty on the platform's production, October 2026). The query is
-# on the header line, as a bytes repr, and the failure on the line under
-# it; both must match, so a serialization failure on any other table
-# stays an incident.
-_VISITOR_RACE_HEADER = ('odoo.sql_db: bad query:', 'INSERT INTO website_visitor')
-_SERIALIZATION_FAILURE = 'could not serialize access due to concurrent update'
+# Conflicts Odoo gets past by itself (20-dec-2026). Two transactions
+# meeting on a row or a lock lose one of them to one of PostgreSQL's
+# three concurrency errors, the ones Odoo runs a request or a job again
+# for, up to five times (``PG_CONCURRENCY_EXCEPTIONS_TO_RETRY`` in
+# ``odoo/service/model.py``). ``odoo.sql_db`` logs the losing query at
+# ERROR, as ``bad query:`` with the query on the header line and
+# ``ERROR: <PostgreSQL's message>`` under it, before anyone knows the
+# next try goes through; and the bus's worker logs the traceback of a
+# failed fetch, then fetches again. Each raised an alert nobody could act
+# on: a panel's first steps (``cloud_first_step``), the registry's lock
+# while modules install, the website visitor's upsert (alert 3195,
+# October 2026), the request counters of the platform's production
+# (alerts 3278, 3282, 3295, 3297). Those two records, ending on one of
+# the three, are left out whatever the table. A request that runs out of
+# tries fails under a header of its own (``odoo.http``, queue_job, a
+# ``_logger.exception``), and code that swallows the conflict fails on
+# its next query with another error; both stay incidents. So that two
+# writers meeting all day long are not hidden either, the ones left out
+# are counted (``_grade_concurrency_conflicts``).
+_BAD_QUERY_HEADER = 'odoo.sql_db: bad query:'
+_BUS_FETCH_HEADER = (
+    'odoo.addons.bus.bus_dispatcher:', 'failed to fetch notifications',
+)
+#: PostgreSQL's messages for the three errors, as ``sql_db`` writes them
+#: after ``ERROR:``: SerializationFailure (40001: "… concurrent update",
+#: "… concurrent delete"), DeadlockDetected (40P01) and LockNotAvailable
+#: (55P03: a lock timeout, or ``NOWAIT`` finding the lock taken).
+_CONCURRENCY_MESSAGES = (
+    'could not serialize access due to',
+    'deadlock detected',
+    'canceling statement due to lock timeout',
+    'could not obtain lock',
+)
+#: The same three as a traceback names them.
+_CONCURRENCY_RAISED_RE = re.compile(
+    r'^psycopg2\.errors\.(?:SerializationFailure|DeadlockDetected'
+    r'|LockNotAvailable)$'
+)
+#: An exception's line in a traceback: a dotted class name at the start
+#: of the line, then its message. Frames are indented, and the lines a
+#: PostgreSQL message carries after it (``DETAIL:``, ``HINT:``) have no
+#: dot before their colon.
+_RAISED_LINE_RE = re.compile(r'^[A-Za-z_]\w*(?:\.\w+)+(?=:|$)')
+#: The table a logged query writes or reads first. The query is a bytes
+#: repr, so its newlines are a literal ``\n``.
+_QUERY_TABLE_RE = re.compile(
+    r'\b(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM|FROM)(?:\s|\\n)+"?(\w+)'
+)
+#: A log record's date and hour, and its full timestamp.
+_LOG_STAMP_RE = re.compile(r'^(\d{4}-\d{2}-\d{2})\s(\d{2}):\d{2}:\d{2}[.,]\d+')
+# More conflicts left out than this in a day raise
+# ``instance_concurrency_conflicts``, a warning. Odoo getting past one now
+# and then is the retry doing its job; dozens a day say two writers keep
+# meeting, and the message says where. Counted by the hour, over the
+# last ``_CONCURRENCY_WINDOW_HOURS`` hours, on
+# ``cloud.instance.concurrency_conflicts``.
+_CONCURRENCY_WARN_PER_DAY = 20
+_CONCURRENCY_WINDOW_HOURS = 24
+_CONCURRENCY_TOP_SOURCES = 5   # sources named in the warning
 # Odoo's web controller logs as ERROR a request for the ``.map`` of an
 # asset that was not generated in debug mode. It comes from a browser
 # with developer tools open (or a crawler) asking for a sourcemap, so it
@@ -313,7 +361,8 @@ class InstanceHealthExecutor(AbstractSSHExecutor):
 
     Instance-scoped alert codes: ``instance_down``, ``instance_unresponsive``,
     ``instance_high_cpu``, ``instance_high_memory``, ``instance_error_logs``,
-    ``instance_memory_recycling``, ``smtp_relay_failing``.
+    ``instance_memory_recycling``, ``instance_concurrency_conflicts``,
+    ``smtp_relay_failing``.
     """
 
     _job_type = "instance_health"
@@ -1155,6 +1204,85 @@ class InstanceHealthExecutor(AbstractSSHExecutor):
         )
         self._sys(f"⚠ {recycles} worker(s) recycled for memory in the last hour.")
 
+    def _grade_concurrency_conflicts(self, inst):
+        """Say when Odoo had to get past too many conflicts in a day.
+
+        The conflicts this cycle left out of ``instance_error_logs``
+        (``self._concurrency_seen``) are added to the instance's count,
+        by the hour of the record and its source, and the hours older
+        than ``_CONCURRENCY_WINDOW_HOURS`` are dropped. Each window of
+        the log reaches a few minutes back into the one before
+        (``_LOG_SINCE_GRACE_MIN``), so a record no later than the newest
+        one counted before is not counted again. More than
+        ``_CONCURRENCY_WARN_PER_DAY`` raises (or refreshes, while new
+        ones keep coming) ``instance_concurrency_conflicts``, a warning
+        that leaves the instance's status alone and names the sources
+        seen most; it closes like ``instance_error_logs``, after a day
+        without being raised.
+
+        :param inst: the ``cloud.instance`` being probed
+        """
+        stored = inst.concurrency_conflicts or {}
+        last = stored.get('last') or ''
+        hours = {
+            hour: dict(sources)
+            for hour, sources in (stored.get('hours') or {}).items()
+        }
+        newest = last
+        fresh = 0
+        for header, source in self._concurrency_seen:
+            match = _LOG_STAMP_RE.match(header)
+            if not match:
+                continue
+            stamp = match.group(0).replace('.', ',')
+            if stamp <= last:
+                continue
+            sources = hours.setdefault(f'{match.group(1)} {match.group(2)}', {})
+            sources[source] = sources.get(source, 0) + 1
+            newest = max(newest, stamp)
+            fresh += 1
+        oldest = (
+            odoo_fields.Datetime.now()
+            - timedelta(hours=_CONCURRENCY_WINDOW_HOURS)
+        ).strftime('%Y-%m-%d %H')
+        hours = {hour: sources for hour, sources in hours.items() if hour > oldest}
+        state = {'last': newest, 'hours': hours} if hours else False
+        if state != (inst.concurrency_conflicts or False):
+            inst.write({'concurrency_conflicts': state})
+        by_source = {}
+        for sources in hours.values():
+            for source, count in sources.items():
+                by_source[source] = by_source.get(source, 0) + count
+        total = sum(by_source.values())
+        if not fresh or total <= _CONCURRENCY_WARN_PER_DAY:
+            self._resolve_error_logs_when_quiet('instance_concurrency_conflicts')
+            return
+        top = sorted(by_source.items(), key=itemgetter(1), reverse=True)[
+            :_CONCURRENCY_TOP_SOURCES
+        ]
+        self._inst_alert(
+            'instance_concurrency_conflicts',
+            (
+                f"Odoo on '{inst.name}' got past {total} concurrency "
+                f"conflicts in the last {_CONCURRENCY_WINDOW_HOURS} h by "
+                f"trying again (more than {_CONCURRENCY_WARN_PER_DAY}): two "
+                f"writers keep meeting. Most seen: "
+                + ", ".join(f"{source} ×{count}" for source, count in top)
+                + "."
+            ),
+            level='warning',
+            payload={
+                'conflicts_last_day': total,
+                'sources': [
+                    {'source': source, 'count': count} for source, count in top
+                ],
+            },
+        )
+        self._sys(
+            f"⚠ {total} concurrency conflicts Odoo tried again in the last "
+            f"{_CONCURRENCY_WINDOW_HOURS} h."
+        )
+
     # ── Error log dedupe ──────────────────────────────────────────────────
 
     def _fingerprint(self, line):
@@ -1235,8 +1363,12 @@ class InstanceHealthExecutor(AbstractSSHExecutor):
         the next log record of any level (``_LOG_LINE_RE``): ``grep -A``
         counts lines, not frames, so what follows a traceback is what
         happened next, not what explains it. A record
-        ``_error_block_is_expected`` knows is left out before grouping.
+        ``_error_block_is_expected`` knows is left out before grouping;
+        a conflict Odoo retries (``_concurrency_conflict``) is also kept,
+        as its header and source, in ``self._concurrency_seen`` for
+        ``_grade_concurrency_conflicts``.
         """
+        self._concurrency_seen = []
         blocks = []  # [header, context lines], in log order
         block = None
         for line in raw.splitlines():
@@ -1257,7 +1389,13 @@ class InstanceHealthExecutor(AbstractSSHExecutor):
         order = []
         for header, context in blocks:
             fp = self._fingerprint(header)
-            if not fp or self._error_block_is_expected(header, context):
+            if not fp:
+                continue
+            conflict = self._concurrency_conflict(header, context)
+            if conflict:
+                self._concurrency_seen.append((header, conflict))
+                continue
+            if self._error_block_is_expected(header, context):
                 continue
             if fp not in groups:
                 groups[fp] = {
@@ -1291,9 +1429,9 @@ class InstanceHealthExecutor(AbstractSSHExecutor):
         are grouped, ranked and capped: one left out does not count and
         frees its group's place for an incident. One record at a time,
         because a group mixes records — every job queue_job fails logs
-        the same header. Core knows only of Odoo's own races, which
-        nobody running the instance can act on: the website visitor's
-        insert (``_VISITOR_RACE_HEADER``) and a browser's request for a
+        the same header. Core knows only of what Odoo does by itself,
+        which nobody running the instance can act on: a conflict it
+        retries (``_concurrency_conflict``) and a browser's request for a
         sourcemap Odoo did not generate (``_SOURCEMAP_NOISE_HEADER``). A
         layer that knows the instance better extends it, asking super first.
 
@@ -1303,9 +1441,41 @@ class InstanceHealthExecutor(AbstractSSHExecutor):
         """
         if all(marker in header for marker in _SOURCEMAP_NOISE_HEADER):
             return True
-        return all(marker in header for marker in _VISITOR_RACE_HEADER) and any(
-            _SERIALIZATION_FAILURE in line for line in context
-        )
+        return bool(self._concurrency_conflict(header, context))
+
+    def _concurrency_conflict(self, header, context):
+        """Where a conflict Odoo gets past by itself was logged, if it is one.
+
+        Two records only, ending on one of PostgreSQL's three concurrency
+        errors: ``sql_db``'s ``bad query:`` with PostgreSQL's message
+        under it, and the bus's ``failed to fetch notifications`` whose
+        traceback raised one of them. Anything else is not one, the
+        conflict in its traceback or not (see ``_BAD_QUERY_HEADER``).
+
+        :param str header: the ERROR line
+        :param list context: the lines logged under it, uncompacted
+        :return: its source for the count — ``bad query on <table>``
+            (``bad query`` when no table is read), or the bus's — or
+            ``None`` when the record is not such a conflict
+        :rtype: str | None
+        """
+        if _BAD_QUERY_HEADER in header:
+            if not any(
+                line.startswith('ERROR:')
+                and any(message in line for message in _CONCURRENCY_MESSAGES)
+                for line in context
+            ):
+                return None
+            table = _QUERY_TABLE_RE.search(header)
+            return f'bad query on {table.group(1)}' if table else 'bad query'
+        if all(marker in header for marker in _BUS_FETCH_HEADER):
+            raised = [
+                match.group(0)
+                for match in map(_RAISED_LINE_RE.match, context) if match
+            ]
+            if raised and _CONCURRENCY_RAISED_RE.match(raised[-1]):
+                return 'bus: failed to fetch notifications'
+        return None
 
     # ── Outcome ───────────────────────────────────────────────────────────
 
@@ -1535,6 +1705,7 @@ class InstanceHealthExecutor(AbstractSSHExecutor):
             )
         else:
             self._resolve_error_logs_when_quiet()
+        self._grade_concurrency_conflicts(inst)
 
         # Derive overall status
         if 'unresponsive' in issues:
@@ -1950,8 +2121,11 @@ class InstanceHealthExecutor(AbstractSSHExecutor):
                 payload=payload,
             )
 
-    def _resolve_error_logs_when_quiet(self):
+    def _resolve_error_logs_when_quiet(self, code='instance_error_logs'):
         """Dismiss ``instance_error_logs`` only after a full quiet day.
+
+        Or *code*, another alert about what the log already said
+        (``instance_concurrency_conflicts``), closed the same way.
 
         Every other alert this probe raises describes a condition it can
         read right now, so a clean cycle is genuinely the end of it.
@@ -1975,9 +2149,7 @@ class InstanceHealthExecutor(AbstractSSHExecutor):
             instance = env['cloud.instance'].browse(inst.id)
             Alert = env['cloud.alert']
             alert = Alert.search(
-                Alert._dedup_domain(
-                    'instance_error_logs', instance=instance,
-                ),
+                Alert._dedup_domain(code, instance=instance),
                 limit=1,
             )
             if not alert:
@@ -1985,7 +2157,7 @@ class InstanceHealthExecutor(AbstractSSHExecutor):
             last_seen = alert.last_raised_at or alert.create_date
             if last_seen and last_seen > cutoff:
                 return
-            Alert.resolve_alert('instance_error_logs', instance=instance)
+            Alert.resolve_alert(code, instance=instance)
 
     def _resolve_inst_alert(self, code):
         """Dismiss the active instance-scoped alert for *code*.

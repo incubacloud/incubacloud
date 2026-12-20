@@ -10,10 +10,13 @@ serialized payload.
 """
 import asyncio
 import pathlib
+from datetime import timedelta
 from unittest.mock import patch
 
+from odoo import fields
 from odoo.tests.common import BaseCase, TransactionCase
 
+from odoo.addons.incubacloud.models import instance_health_executor
 from odoo.addons.incubacloud.models.instance_health_executor import (
     _ERROR_CONTEXT_CHARS,
     _ERROR_CONTEXT_TAIL,
@@ -83,6 +86,68 @@ _ORDER_RACE_HEADER = (
     "2026-10-22 04:17:00,000 37 ERROR prod odoo.sql_db: bad query: "
     'b"UPDATE sale_order SET state = \'sale\' WHERE id IN (7)"'
 )
+#: An upsert of the panel's first steps losing the same race (19-dec-2026).
+_FIRST_STEP_RACE_HEADER = (
+    "2026-12-19 09:41:07,311 29 ERROR prod odoo.sql_db: bad query: "
+    "b'INSERT INTO \"cloud_first_step\" (\"code\", \"state\") VALUES "
+    "(\\'deploy\\', \\'done\\') ON CONFLICT (\"code\") DO UPDATE SET "
+    "\"state\" = EXCLUDED.\"state\"'"
+)
+#: PostgreSQL's deadlock, as ``sql_db`` logs it: the message, then the
+#: detail, hint and context lines it carries.
+_DEADLOCK_HEADER = (
+    "2026-12-19 09:42:00,100 29 ERROR prod odoo.sql_db: bad query: "
+    "b'UPDATE \"stock_quant\" SET \"quantity\" = 3 WHERE id IN (12)'"
+)
+_DEADLOCK = [
+    "ERROR: deadlock detected",
+    "DETAIL:  Process 81 waits for ShareLock on transaction 900; "
+    "blocked by process 82.",
+    "Process 82 waits for ShareLock on transaction 901; blocked by process 81.",
+    "HINT:  See server log for query details.",
+    'CONTEXT:  while updating tuple (0,7) in relation "stock_quant"',
+]
+#: The registry's lock, waited for while modules install (19-dec-2026).
+_LOCK_TIMEOUT_HEADER = (
+    "2026-12-19 09:43:00,200 29 ERROR prod odoo.sql_db: bad query: "
+    "b\"SELECT pg_advisory_lock_shared(hashtext('registry_loading'))\""
+)
+_LOCK_TIMEOUT = "ERROR: canceling statement due to lock timeout"
+#: A transaction a failure left aborted, going on as if nothing happened.
+_ABORTED_TRANSACTION = (
+    "ERROR: current transaction is aborted, commands ignored until end of "
+    "transaction block"
+)
+#: The bus's worker failing to fetch notifications, then trying again.
+_BUS_HEADER = (
+    "2026-12-19 09:44:00,300 29 ERROR ? odoo.addons.bus.bus_dispatcher: "
+    "Bus._worker_loop: failed to fetch notifications for db prod."
+)
+_BUS_FRAMES = [
+    "Traceback (most recent call last):",
+    '  File "/opt/odoo/addons/bus/bus_dispatcher.py", line 370, in _worker_loop',
+    "    with acquire_cursor(dbname) as cr:",
+    '  File "/opt/odoo/odoo/sql_db.py", line 354, in execute',
+    "    res = self._obj.execute(query, params)",
+]
+_BUS_LOCK_TIMEOUT = [
+    *_BUS_FRAMES,
+    "psycopg2.errors.LockNotAvailable: canceling statement due to lock timeout",
+]
+_BUS_REFUSED = [
+    *_BUS_FRAMES,
+    'psycopg2.OperationalError: connection to server at "db" (172.18.0.3), '
+    "port 5432 failed: Connection refused",
+    "\tIs the server running on that host and accepting TCP/IP connections?",
+]
+#: A request whose conflict Odoo could not get past in five tries.
+_REQUEST_SERIALIZATION = [
+    "Traceback (most recent call last):",
+    '  File "/opt/odoo/odoo/service/model.py", line 180, in retrying',
+    "    result = func()",
+    "psycopg2.errors.SerializationFailure: could not serialize access due "
+    "to concurrent update",
+]
 
 #: A browser with developer tools open asking for a sourcemap Odoo never
 #: generated, as it was logged in production (9-nov-2026).
@@ -270,21 +335,28 @@ class TestErrorLogContext(TransactionCase):
 
     def test_the_website_visitor_race_is_not_an_incident(self):
         """Two requests of one new visitor at once (bots, mostly) race on
-        its ``website_visitor`` row: Odoo's own race, nothing anyone
-        running the instance can fix (alert 3195, four nights in thirty)."""
+        its ``website_visitor`` row (alert 3195, four nights in thirty).
+        It has no rule of its own any more: it is a conflict Odoo retries,
+        like any other."""
         alert = self._alert_after_cycle(
             "\n".join([_VISITOR_RACE_HEADER, _SERIALIZATION_FAILURE]),
         )
         self.assertFalse(alert)
 
-    def test_a_serialization_failure_on_another_table_still_alerts(self):
-        """Only the visitor's insert is known: the same failure on any
-        other table is the instance's own."""
-        alert = self._alert_after_cycle(
-            "\n".join([_ORDER_RACE_HEADER, _SERIALIZATION_FAILURE]),
-        )
-        self.assertEqual(len(alert), 1)
-        self.assertIn("sale_order", alert.payload[0]["samples"][0])
+    def test_a_query_odoo_retries_is_not_an_incident_on_any_table(self):
+        """``sql_db`` logs the query that lost a conflict before Odoo
+        runs the request again, and the next try usually goes through
+        (19-dec-2026: the first steps of a panel, the registry's lock
+        while modules install). Each of PostgreSQL's three conflicts,
+        on whichever table, is left out."""
+        for raw in (
+            [_ORDER_RACE_HEADER, _SERIALIZATION_FAILURE],
+            [_FIRST_STEP_RACE_HEADER, _SERIALIZATION_FAILURE],
+            [_DEADLOCK_HEADER, *_DEADLOCK],
+            [_LOCK_TIMEOUT_HEADER, _LOCK_TIMEOUT],
+        ):
+            with self.subTest(header=raw[0]):
+                self.assertEqual(self._groups("\n".join(raw)), [])
 
     def test_the_visitor_insert_failing_otherwise_is_kept(self):
         """The header alone is not enough: the visitor's insert failing
@@ -294,6 +366,114 @@ class TestErrorLogContext(TransactionCase):
             "ERROR: value too long for type character varying(32)",
         ]))
         self.assertEqual(len(groups), 1)
+
+    def test_a_transaction_left_aborted_still_alerts(self):
+        """Code that swallowed a conflict and carried on fails on its next
+        query: that is a defect, not a conflict Odoo retries."""
+        alert = self._alert_after_cycle(
+            "\n".join([_ORDER_RACE_HEADER, _ABORTED_TRANSACTION]),
+        )
+        self.assertEqual(len(alert), 1)
+
+    def test_the_bus_waiting_for_a_lock_is_not_an_incident(self):
+        """The bus catches the database's error and fetches again."""
+        self.assertFalse(
+            self._alert_after_cycle("\n".join([_BUS_HEADER, *_BUS_LOCK_TIMEOUT])),
+        )
+
+    def test_the_bus_failing_for_another_reason_still_alerts(self):
+        """Only a conflict is passed over: a database the bus cannot reach
+        is an incident."""
+        alert = self._alert_after_cycle(
+            "\n".join([_BUS_HEADER, *_BUS_REFUSED]),
+        )
+        self.assertEqual(len(alert), 1)
+        self.assertIn("Connection refused", "\n".join(alert.payload[0]["context"]))
+
+    def test_a_request_out_of_tries_still_alerts(self):
+        """When Odoo runs out of tries the request fails under a header of
+        its own, which stays an incident even though its traceback ends on
+        the conflict."""
+        alert = self._alert_after_cycle(
+            "\n".join([_HEADER, *_REQUEST_SERIALIZATION]),
+        )
+        self.assertEqual(len(alert), 1)
+
+    def _conflicts(self, count, start=0):
+        """*count* conflicts Odoo retried, logged in the last minutes.
+
+        :param int count: how many records
+        :param int start: seconds before now of the first one, so two
+            calls can log different records
+        :return: the raw log the probe would read
+        :rtype: str
+        """
+        now = fields.Datetime.now()
+        lines = []
+        for n in range(count):
+            stamp = (now - timedelta(seconds=start + n + 1)).strftime(
+                "%Y-%m-%d %H:%M:%S",
+            )
+            header = _FIRST_STEP_RACE_HEADER.replace(
+                "2026-12-19 09:41:07", stamp,
+            )
+            lines += [header, _SERIALIZATION_FAILURE]
+        return "\n".join(lines)
+
+    def _conflicts_alert(self):
+        """The instance's active ``instance_concurrency_conflicts`` alert."""
+        return self.env["cloud.alert"].search([
+            ("instance_id", "=", self.instance.id),
+            ("code", "=", "instance_concurrency_conflicts"),
+            ("state", "=", "active"),
+        ])
+
+    def test_too_many_conflicts_in_a_day_raise_a_warning(self):
+        """A conflict now and then is Odoo doing its job; more than the
+        threshold in a day says two writers keep meeting, and which."""
+        threshold = instance_health_executor._CONCURRENCY_WARN_PER_DAY
+        self._alert_after_cycle(self._conflicts(threshold + 1))
+        alert = self._conflicts_alert()
+        self.assertEqual(len(alert), 1)
+        self.assertEqual(alert.level, "warning")
+        self.assertIn(str(threshold + 1), alert.message)
+        self.assertIn("cloud_first_step", alert.message)
+
+    def test_conflicts_up_to_the_threshold_raise_nothing(self):
+        threshold = instance_health_executor._CONCURRENCY_WARN_PER_DAY
+        self._alert_after_cycle(self._conflicts(threshold))
+        self.assertFalse(self._conflicts_alert())
+
+    def test_the_day_adds_up_across_cycles(self):
+        threshold = instance_health_executor._CONCURRENCY_WARN_PER_DAY
+        self._alert_after_cycle(self._conflicts(threshold, start=threshold + 10))
+        self.assertFalse(self._conflicts_alert())
+        self._alert_after_cycle(self._conflicts(1))
+        self.assertEqual(len(self._conflicts_alert()), 1)
+
+    def test_a_record_read_by_two_windows_counts_once(self):
+        """Each window reaches a few minutes back into the one before."""
+        threshold = instance_health_executor._CONCURRENCY_WARN_PER_DAY
+        raw = self._conflicts(threshold)
+        self._alert_after_cycle(raw)
+        self._alert_after_cycle(raw)
+        self.assertFalse(self._conflicts_alert())
+
+    def test_the_warning_closes_after_a_quiet_day(self):
+        """As the error alert does: a day without raising it again."""
+        alert = self.env["cloud.alert"].raise_alert(
+            "instance_concurrency_conflicts", "21 conflicts",
+            instance=self.instance,
+        )
+        alert.write({
+            "last_raised_at": fields.Datetime.now() - timedelta(
+                hours=instance_health_executor._ERROR_QUIET_HOURS + 1,
+            ),
+        })
+        self.env.flush_all()
+        self._alert_after_cycle("")
+        alert.invalidate_recordset()
+        self.assertEqual(alert.state, "dismissed")
 
     def test_a_sourcemap_request_is_not_an_incident(self):
         """A browser with developer tools open (or a crawler) asks for the

@@ -37,6 +37,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   production they carry no `certResolver`, because the pool servers sit
   behind Cloudflare.
 
+- **A conflict Odoo gets past by itself no longer raises "errors in the
+  log", on any table.** `odoo.sql_db` logs at ERROR the query that lost
+  a serialization failure, a deadlock or a lock timeout before Odoo runs
+  the request again, and the bus logs a fetch that failed on one before
+  fetching again: a panel's first steps, the registry's lock while
+  modules install and the platform's own request counters raised
+  `instance_error_logs` nobody could act on (19-dec-2026; alerts 3278,
+  3282, 3295 and 3297). Those two records are left out whatever the
+  table, which also covers the website visitor's upsert, the only one
+  known before; a request out of tries, or code that fails after
+  swallowing a conflict, still alerts. They are counted
+  (`cloud.instance.concurrency_conflicts`), and more than 20 in a day
+  raise `instance_concurrency_conflicts`, a warning naming the tables
+  seen most, closed after a day without being raised again.
 - **A rebuild after a failed restore says to restore again, with the
   automatic update on too.** The empty database a failed restore of a
   copy leaves takes no connections: the boot test, or the update without
