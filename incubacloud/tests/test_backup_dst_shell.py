@@ -210,7 +210,7 @@ def run_backup_key_wait(command, now):
             ["sh", "-c", command], capture_output=True, text=True, check=True,
             env={"PATH": f"{fake}:/usr/bin:/bin", "FAKE_NOW": str(now)},
         )
-    slept = re.search(r"^slept (\d+)$", result.stdout, re.M)
+    slept = re.search(r"^slept (\d+)$", result.stdout, re.MULTILINE)
     return int(slept.group(1)) if slept else 0
 
 
