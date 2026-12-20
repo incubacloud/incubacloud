@@ -524,7 +524,7 @@ class TestARestoreLeftBehindSaysWhy(_QueueCase):
         backup, restore = self.Job.browse(self.Job.enqueue_chain([
             {"host_id": self.host.id, "instance_id": prod.id,
              "job_type_code": code}
-            for code in ["backup_create", "backup_restore"]
+            for code in ("backup_create", "backup_restore")
         ]))
         _run_after_commit(self.env)
         errors = BackupCreateExecutor(backup, self.host).parse_results({
@@ -546,7 +546,7 @@ class TestARestoreLeftBehindSaysWhy(_QueueCase):
         backup, restore = self.Job.browse(self.Job.enqueue_chain([
             {"host_id": self.host.id, "instance_id": prod.id,
              "job_type_code": code}
-            for code in ["backup_create", "backup_restore"]
+            for code in ("backup_create", "backup_restore")
         ]))
         _run_after_commit(self.env)
         errors = BackupCreateExecutor(backup, self.host).parse_results({
