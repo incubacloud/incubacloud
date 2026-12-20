@@ -48,7 +48,10 @@ def keep_admin_password_answer(inst, result, job):
     record_admin_password_answer(
         inst, admin if admin in _ADMIN_ANSWERS else None, job=job,
     )
-from odoo.addons.incubacloud.models._backup_dst import env_line
+from odoo.addons.incubacloud.models._backup_dst import (
+    backup_key_wait_steps,
+    env_line,
+)
 from odoo.addons.incubacloud.models._job_server_limits import (
     attached_step_limit_seconds,
 )
@@ -545,6 +548,13 @@ class PitrEnableExecutor(_PitrExecutor):
 
         The base copy is a full one only when the cluster has none on its
         timeline: a changed objective does not upload the database again.
+
+        The switch is the first step to use the destination's key: its
+        upload test gives a segment 90 s to reach the archive, and a key
+        the provider still refuses would fail it for a day. A key just
+        issued is waited for right before it, for what is left when the
+        step runs (``cloud.instance._backup_key_wait_seconds``); none in
+        core.
         """
         inst = self._inst()
         d, user = self._common()
@@ -562,6 +572,7 @@ class PitrEnableExecutor(_PitrExecutor):
                 ]),
                 {"stop_on_failure": True},
             ),
+            *backup_key_wait_steps(inst._backup_key_wait_seconds()),
             (
                 "Switch archiving on",
                 self.run_script("pitr.sh", [

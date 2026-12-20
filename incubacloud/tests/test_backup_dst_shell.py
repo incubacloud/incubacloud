@@ -17,6 +17,8 @@ import re
 import secrets
 import shlex
 import subprocess
+import tempfile
+import time
 from datetime import timedelta
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -28,13 +30,15 @@ from odoo import fields
 from odoo import http as odoo_http
 from odoo.exceptions import AccessError, ValidationError
 from odoo.http import Request
-from odoo.tests.common import TransactionCase, new_test_user, tagged
+from odoo.tests.common import BaseCase, TransactionCase, new_test_user, tagged
 from odoo.tools import SQL
 
 from odoo.addons.incubacloud.controllers._data_load import _routes_ops
 from odoo.addons.incubacloud.controllers.data_load import CloudDataLoadController
 from odoo.addons.incubacloud.models.abstract_executor import JobRefused
 from odoo.addons.incubacloud.models._backup_dst import (
+    LABEL_BACKUP_KEY_WAIT,
+    backup_key_wait_steps,
     compose_env_breaks,
     dst_covers,
     dst_is_valid,
@@ -184,6 +188,49 @@ def _passphrase_saved_before(case, value):
         (value, case.instance.id),
     )
     case.env.invalidate_all()
+
+
+def run_backup_key_wait(command, now):
+    """Run a key wait's *command* in ``sh``, as a server whose clock reads *now*.
+
+    ``date`` answers *now* and ``sleep`` only says how long it was asked
+    for, so nothing waits.
+
+    :param str command: the step's command
+    :param int now: the server's clock, in seconds since the epoch
+    :return: the seconds ``sleep`` was asked for, 0 when it was not run
+    :rtype: int
+    """
+    with tempfile.TemporaryDirectory() as fake:
+        for name, body in (("date", 'echo "$FAKE_NOW"'), ("sleep", 'echo "slept $1"')):
+            path = Path(fake, name)
+            path.write_text(f"#!/bin/sh\n{body}\n")
+            path.chmod(0o755)
+        result = subprocess.run(
+            ["sh", "-c", command], capture_output=True, text=True, check=True,
+            env={"PATH": f"{fake}:/usr/bin:/bin", "FAKE_NOW": str(now)},
+        )
+    slept = re.search(r"^slept (\d+)$", result.stdout, re.M)
+    return int(slept.group(1)) if slept else 0
+
+
+class TestTheWaitForANewKey(BaseCase):
+    """The wait for a destination's new key is worked out when its step runs."""
+
+    def test_nothing_to_wait_for_is_no_step(self):
+        self.assertEqual(backup_key_wait_steps(0), [])
+
+    def test_it_waits_what_is_left_when_the_step_runs(self):
+        now = int(time.time())
+        [(label, command)] = backup_key_wait_steps(30)
+        self.assertEqual(label, LABEL_BACKUP_KEY_WAIT)
+        self.assertEqual(run_backup_key_wait(command, now), 30)
+        self.assertAlmostEqual(run_backup_key_wait(command, now + 25), 5, delta=1)
+        self.assertEqual(run_backup_key_wait(command, now + 40), 0)
+
+    def test_a_server_clock_behind_waits_no_longer_than_asked(self):
+        [(_label, command)] = backup_key_wait_steps(30)
+        self.assertEqual(run_backup_key_wait(command, int(time.time()) - 600), 30)
 
 
 class _BackupDstCase(TransactionCase):
