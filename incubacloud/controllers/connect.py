@@ -415,7 +415,9 @@ class InstanceConnectController(http.Controller):
                 )
             return result
 
-        domain = inst.domain.strip()
+        # The address the page's open link takes, which web.base.url
+        # names: a session opened there stays on it.
+        domain = inst._open_domain().strip()
         ic_token = result.get('token', '')
         if not ic_token:
             return {'ok': False, 'error': _('No token returned from instance')}

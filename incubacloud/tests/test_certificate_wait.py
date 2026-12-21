@@ -648,3 +648,65 @@ class TestWhatThePageSaysToDo(_CertCase):
         own = self._instance("cert-own", ["erp.acme.example"])
         self._pending(own, "invalid")
         self.assertFalse(own._certificate_check_dns())
+
+
+class TestTheOpenLinkNamesTheAddress(_CertCase):
+    """The panel opens the Odoo by the address ``web.base.url`` names.
+
+    Odoo writes ``web.base.url`` each time an administrator signs in with
+    a password, with the address they came by. The panel's open link and
+    «Connect as user» took the primary domain, the panel's name: an
+    administrator who came that way put mail and portal links back on it
+    until the next deploy (21-dec-2026). They now take the domain of the
+    user's own a deploy writes (``_served_domain``) once the check has
+    judged it valid, and the primary domain until then.
+    """
+
+    PLATFORM = "erp.cert.example.com"
+    OWN = "erp.acme.example"
+
+    def _add_own(self, **vals):
+        """Add the user's own domain as the Networking tab's save does."""
+        self.env["cloud.instance.domain"].create(
+            {"instance_id": self.inst.id, "hostname": self.OWN} | vals,
+        )
+
+    def _checked(self, state):
+        """Record a check of every name of the instance."""
+        self.inst._certificate_record({
+            "state": state, "problem": state == "pending" and "invalid",
+            "names": self.inst.domain_ids.mapped("hostname"),
+        })
+
+    def test_only_the_panels_name(self):
+        self._checked("valid")
+        self.assertEqual(self.inst._open_domain(), self.PLATFORM)
+
+    def test_the_users_own_domain_once_its_certificate_is_valid(self):
+        self._add_own()
+        self._checked("valid")
+        self.assertEqual(self.inst.domain, self.PLATFORM)
+        self.assertEqual(self.inst._open_domain(), self.OWN)
+
+    def test_the_panels_name_while_the_own_domain_has_no_certificate(self):
+        self._add_own()
+        self._checked("pending")
+        self.assertEqual(self.inst._open_domain(), self.PLATFORM)
+
+    def test_the_panels_name_while_the_certificates_are_issued(self):
+        self._add_own()
+        self._checked("valid")
+        self.inst.certificate_state = "checking"
+        self.assertEqual(self.inst._open_domain(), self.PLATFORM)
+
+    def test_an_own_domain_no_rebuild_serves_yet(self):
+        """Added after the last check: no router serves it until a rebuild."""
+        self._checked("valid")
+        self._add_own()
+        self.assertEqual(self.inst._open_domain(), self.PLATFORM)
+
+    def test_an_own_domain_that_redirects_is_not_opened(self):
+        """The address a deploy writes, which skips a redirect."""
+        self._add_own(redirect_to=self.PLATFORM)
+        self._checked("valid")
+        self.assertEqual(self.inst._open_domain(), self.PLATFORM)

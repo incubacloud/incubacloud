@@ -2893,6 +2893,7 @@ class CrudMixin:
         jobs_total = timeline['total']
         # What runs, as read from the image (``cloud.instance.running_heads``).
         running = inst._running_commits_payload()
+        open_domain = inst._open_domain()
         # SSH endpoint (ip/user/port) is developer-gated at the ORM layer
         # (same gate as the host credential) — redact it below that role.
         # Reading it directly here would AccessError for a consultant; the
@@ -2987,6 +2988,10 @@ class CrudMixin:
             'has_postgres_password':
                 _has_encrypted(inst, 'postgres_password'),
             'domain': inst.domain or '',
+            # The address the page opens the Odoo by: the one its
+            # web.base.url names once it has its certificate, so an
+            # administrator who signs in there keeps it.
+            'open_domain': open_domain,
             # Whether the names that ask the certificate authority present
             # a valid certificate (``cloud_instance_certificate``): the
             # address is not offered as a link while it is being issued

@@ -168,6 +168,34 @@ class CloudInstance(models.Model):
         self.ensure_one()
         return self.certificate_state not in ("checking", "pending")
 
+    def _open_domain(self):
+        """Return the hostname the panel opens this instance's Odoo by.
+
+        The one its ``web.base.url`` names (``_served_domain``) when it
+        is another than the primary domain, no certificate of the
+        instance is being issued or pending (:meth:`_certificate_ready`)
+        and, if it asks the authority, the last check judged it: one
+        added since, with no rebuild yet, has no router. The primary
+        domain otherwise, as before. Odoo writes
+        ``web.base.url`` each time an administrator signs in with a
+        password, with the address they came by: opened by the panel's
+        name, the user's own domain lost it until the next deploy
+        (21-dec-2026). The page's open link and «Connect as user» take it.
+
+        :return: a hostname, or ``''`` when the instance has no domain
+        :rtype: str
+        """
+        self.ensure_one()
+        primary = self.domain or ""
+        name = self._served_domain()
+        if not name or name == primary or not self._certificate_ready():
+            return primary
+        if name in self._certificate_names():
+            judged = set(filter(None, (self.certificate_names or "").split(",")))
+            if name not in judged:
+                return primary
+        return name
+
     def _certificate_watch(self):
         """Start the wait for the certificate of a deploy that just ended.
 

@@ -270,6 +270,34 @@ class TestConnectAsRoutes(ConnectAsBase):
         self.assertTrue(log)
         self.assertEqual(log.details, 'Mitchell [production]')
 
+    def test_connect_as_opens_the_address_the_page_opens(self):
+        """The user's own domain once it has its certificate, as the open
+        link (``cloud.instance._open_domain``); the primary domain while
+        it is being issued."""
+        user = self._member('cr_mgr_d', 'group_cloud_manager')
+        self.env['cloud.instance.domain'].create({
+            'instance_id': self.production.id,
+            'hostname': 'erp.connect-customer.test',
+        })
+
+        def opened():
+            """The host of the link connect-as returns."""
+            with self._as(user), \
+                 patch.object(
+                     connect_ctl, 'run_async', autospec=True,
+                     return_value={'ok': True, 'token': 'c' * 32},
+                 ):
+                result = self.controller.prepare_instance_connect(
+                    self.production.id, 5,
+                )
+            self.assertTrue(result['ok'])
+            return result['url'].split('/')[2]
+
+        self.assertEqual(opened(), 'erp.connect-customer.test')
+        self.production.certificate_state = 'checking'
+        self.assertEqual(opened(), self.production.domain)
+        self.assertNotEqual(self.production.domain, 'erp.connect-customer.test')
+
 
 # ── 3. Rate limiting ────────────────────────────────────────────────────
 
