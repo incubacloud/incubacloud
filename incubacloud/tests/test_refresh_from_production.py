@@ -67,6 +67,11 @@ def _make_restore_executor(payload, domain="staging.example.com",
         name="demo-inst",
         odoo_version="19.0",
         domain=domain,
+        # The rows _base_url() picks from: *domain* alone, on no server.
+        domain_ids=[
+            SimpleNamespace(id=1, sequence=10, hostname=domain, redirect_to=False),
+        ] if domain else [],
+        host_id=None,
         postgres_dbname=dbname,
         postgres_username=pg_user,
         environment=environment,
