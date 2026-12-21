@@ -17681,6 +17681,12 @@ msgid "Take a safety backup before restoring"
 msgstr "Tomar un backup de seguridad antes de restaurar"
 
 #. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
+msgid "On a staging the database is neutralized: scheduled actions are switched off and mail goes to the panel's receiver."
+msgstr "En un staging la base de datos se neutraliza: las acciones planificadas quedan apagadas y el correo llega al receptor del panel."
+
+#. module: incubacloud
 #. odoo-python
 #: code:addons/incubacloud/models/cloud_instance.py:0
 msgid ""
