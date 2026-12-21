@@ -815,12 +815,12 @@ class TestTheOpenLinkNamesTheAddress(_CertCase):
     """The panel opens the Odoo by the address ``web.base.url`` names.
 
     Odoo writes ``web.base.url`` each time an administrator signs in with
-    a password, with the address they came by. The panel's open link and
-    «Connect as user» took the primary domain, the panel's name: an
-    administrator who came that way put mail and portal links back on it
-    until the next deploy (21-dec-2026). They now take the domain of the
-    user's own a deploy writes (``_served_domain``) once the check has
-    judged it valid, and the primary domain until then.
+    a password, with the address they came by. The panel's open link took
+    the primary domain, the panel's name: an administrator who came that
+    way put mail and portal links back on it until the next deploy
+    (21-dec-2026). It now takes the domain of the user's own a deploy
+    writes (``_served_domain``) once the check has judged it valid, and
+    the primary domain until then.
     """
 
     PLATFORM = "erp.cert.example.com"
@@ -854,6 +854,18 @@ class TestTheOpenLinkNamesTheAddress(_CertCase):
         self._add_own()
         self._checked("pending", missing=[self.OWN])
         self.assertEqual(self.inst._open_domain(), self.PLATFORM)
+
+    def test_the_own_domain_while_the_panels_name_is_pending(self):
+        """The panel's name without a certificate, the own domain judged
+        valid: the link opens the own domain and the page's flag, which
+        judges the name it opens, says it is ready."""
+        self._add_own()
+        self._checked("pending", missing=[self.PLATFORM])
+        self.assertEqual(self.inst.certificate_state, "pending")
+        self.assertFalse(self.inst._certificate_ready(self.PLATFORM))
+        open_domain = self.inst._open_domain()
+        self.assertEqual(open_domain, self.OWN)
+        self.assertTrue(self.inst._certificate_ready(open_domain))
 
     def test_the_panels_name_while_the_certificates_are_issued(self):
         self._add_own()
