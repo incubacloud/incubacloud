@@ -144,7 +144,7 @@ Every instance starts with the limits of a small team: Odoo with 2 workers,
 12 users at once. Above that, raise them: on the instance's **Resources** tab (under **More**),
 the **Memory limit** and **CPUs** of Odoo and of the database, and on its
 **Odoo Config** tab, `workers` (Odoo's rule of thumb: two for each CPU, plus one). They apply on the next
-**Deploy**. See [Memory and resources](../instances/resources.md).
+**Deploy** or, on a deployed instance, **Rebuild**. See [Memory and resources](../instances/resources.md).
 
 ## 6. Your own domain
 
@@ -195,7 +195,8 @@ fields **SMTP host**, **SMTP port**, **SMTP encryption**, **SMTP user** and
    own password. With Microsoft 365, the mail relay can sign in with OAuth2
    instead of a password: see
    [OAuth2 with Microsoft 365](../instances/mail-relay.md#oauth2-with-microsoft-365).
-2. **Fill in the fields** and **Deploy** again.
+2. **Fill in the fields** and press **Rebuild**, which applies them to the
+   deployed instance.
 3. **Add the records your provider gives you** to your domain's DNS, as in
    step 6: usually an **SPF** record (TXT) and a **DKIM** record (TXT or
    CNAME). Without them, much of what Odoo sends ends in spam.
