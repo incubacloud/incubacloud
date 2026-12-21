@@ -1056,7 +1056,9 @@ class CloudFirstSteps(models.AbstractModel):
         production whose last deploy failed), ``form`` (a draft
         production, or a ready server for a new one), ``waiting_server``
         (no ready server, one being set up or set up and not yet measured,
-        ``_server_set_up_unmeasured``). None leaves the step as it
+        ``_server_set_up_unmeasured``, which adds ``measuring``: none
+        being set up, the card says the server is ready and its disk is
+        being measured). None leaves the step as it
         was: no ready server and none being set up, a production deployed
         or being deleted, or one without a server. ``form`` carries the
         ids of the project and the production it shows (``project_id``,
@@ -1087,11 +1089,10 @@ class CloudFirstSteps(models.AbstractModel):
         else:
             host = self._quick_host()
             if not host:
-                if (
-                    self._server_setup_in_flight()
-                    or self._server_set_up_unmeasured()
-                ):
+                if self._server_setup_in_flight():
                     return {"phase": "waiting_server"}
+                if self._server_set_up_unmeasured():
+                    return {"phase": "waiting_server", "measuring": True}
                 return None
             version = project.odoo_version if project else (
                 _odoo_versions.new_record_default(self.env["cloud.project"])
@@ -1177,7 +1178,13 @@ class CloudFirstSteps(models.AbstractModel):
                 self._quick_action("retry_deploy", project, production),
             ]
         elif phase == "waiting_server":
-            step["help"] = _("Your server is being set up. Your Odoo comes next.")
+            if quick.get("measuring"):
+                step["help"] = _(
+                    "Your server is ready. The panel is measuring its free "
+                    "disk: Create my Odoo appears here within 5 minutes."
+                )
+            else:
+                step["help"] = _("Your server is being set up. Your Odoo comes next.")
             step["actions"] = []
             step["progress"] = True
         else:
