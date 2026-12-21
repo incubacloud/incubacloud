@@ -677,9 +677,14 @@ class TestRestoreNeutralize(BaseCase):
         # Every way of the Import dialog says nothing of it: a ZIP of
         # production restored on a staging came up with its scheduled
         # actions and its mail servers on (owner's rule, 21-dec-2026).
-        for mode in ("browser", "ssh_upload", "rsync", "from_job"):
+        for mode in ("browser", "ssh_upload", "rsync", "from_url", "from_job"):
             with self.subTest(mode=mode):
-                argv = _argv(self._restore_step({"mode": mode}))
+                ex = _make_restore_executor({"mode": mode})
+                # The link and the free disk are known where the download
+                # step is built, from the host's answers in a real run.
+                ex._link = ("https://93.184.216.34/b.zip", "x:443:y")
+                ex._download_limit = 1 << 30
+                argv = _argv(_find(ex.get_commands(), "Restore database"))
                 self.assertEqual(argv[-2], "1")
 
     def test_a_staging_told_not_to_is_neutralized_all_the_same(self):
@@ -1174,7 +1179,7 @@ class TestRestoreNeutralizationFails(BaseCase):
         self.assertEqual(errors, ["'Restore database' exited with status 1"])
 
     def _abort(self, payload, ran, running, exit_status=0, fails=False,
-               environment="staging"):
+               environment="staging", moving_to=None):
         """Run ``on_abort`` after the steps in *ran*, *running* cut off.
 
         :param dict payload: the restore's payload
@@ -1183,6 +1188,8 @@ class TestRestoreNeutralizationFails(BaseCase):
         :param int exit_status: what the removal of the copy ends with
         :param bool fails: whether the server cannot be reached for it
         :param str environment: the restored instance's environment
+        :param moving_to: id of the host the instance moves to, which is
+            also the one the job runs on, or None when it is not moving
         :return: the commands the host was given and the job's log
         """
         import asyncio
@@ -1200,6 +1207,11 @@ class TestRestoreNeutralizationFails(BaseCase):
         inst.odoo_version = "19.0"
         inst.environment = environment
         ex.job.instance_id = inst
+        inst.move_target_host_id = (
+            SimpleNamespace(id=moving_to) if moving_to else None
+        )
+        ex.job.host_id = SimpleNamespace(id=moving_to or 0)
+        inst.admin_password_state = False
         ex._step_results = ran
         ex._running_step = running
         transport = MagicMock(spec=SSHTransport)
@@ -1311,6 +1323,15 @@ class TestRestoreNeutralizationFails(BaseCase):
         commands, _lines = self._abort(
             {"mode": "from_job"}, {}, "Restore database",
             environment="production",
+        )
+        self.assertEqual(commands, [])
+
+    def test_a_staging_s_move_load_never_ended_drops_nothing(self):
+        # A move's restore is the instance's own database, which the rule
+        # leaves aside (``_neutralizes``): there is no copy to drop.
+        commands, _lines = self._abort(
+            {"mode": "from_job", "as_move": True}, {}, "Restore database",
+            moving_to=3,
         )
         self.assertEqual(commands, [])
 

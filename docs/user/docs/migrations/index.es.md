@@ -1,5 +1,5 @@
 ---
-translates: 5ec9a441e13f
+translates: a161b92d06e9
 ---
 # Migraciones { #migrations }
 

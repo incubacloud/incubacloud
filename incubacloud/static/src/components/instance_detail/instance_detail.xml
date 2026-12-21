@@ -1143,6 +1143,9 @@
             />
                                 <span>Take a safety backup before restoring</span>
                             </label>
+                            <p class="ic-restore-rsync-hint">
+                                On a staging the database is neutralized: scheduled actions are switched off and mail goes to the panel's receiver.
+                            </p>
                         </t>
                         <t t-if="state.restoreDialog.error">
                             <div
