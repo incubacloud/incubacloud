@@ -67,11 +67,6 @@ def _make_restore_executor(payload, domain="staging.example.com",
         name="demo-inst",
         odoo_version="19.0",
         domain=domain,
-        # The rows _base_url() picks from: *domain* alone, on no server.
-        domain_ids=[
-            SimpleNamespace(id=1, sequence=10, hostname=domain, redirect_to=False),
-        ] if domain else [],
-        host_id=None,
         postgres_dbname=dbname,
         postgres_username=pg_user,
         environment=environment,
@@ -85,6 +80,9 @@ def _make_restore_executor(payload, domain="staging.example.com",
     ex = object.__new__(RestoreInstanceExecutor)
     ex.job = job
     ex._inst_dir = lambda i: INSTANCE_DIR
+    # Which domain is the address is TestBaseUrlPrefersOwnDomain's, on
+    # real records: here it is *domain*.
+    ex._base_url = lambda: f"https://{domain}" if domain else ""
     ex._scripts_requested = False
     ex._script_overlay_cache = None
     return ex
