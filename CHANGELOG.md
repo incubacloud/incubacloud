@@ -75,13 +75,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   domain is stored as `*.x`, where every name counted as the user's.
 - **The instance's page opens the Odoo by the address `web.base.url`
   names.** Odoo writes `web.base.url` each time an administrator signs in
-  with a password, with the address they came by, and the page's link and
-  «Connect as user» opened the panel's name: an administrator who came
-  that way put mail and portal links back on it until the next deploy
-  (21-dec-2026). Both now take the user's own domain a deploy writes once
-  the panel's check found the instance's certificates valid, and the
-  panel's name while one is being issued, pending, or the domain is not
-  served yet by a rebuild. `get_instance` gives it as `open_domain`.
+  with a password, with the address they came by, and the page's link
+  opened the panel's name: an administrator who came that way put mail and
+  portal links back on it until the next deploy (21-dec-2026). The link
+  now takes the user's own domain a deploy writes once the panel's check
+  found the instance's certificates valid, and the panel's name while one
+  is being issued, pending, or the domain is not served yet by a rebuild.
+  `get_instance` gives it as `open_domain`.
 - **A move's destination no longer asks for the certificate before the
   cut.** Its deploy started the whole stack, and Traefik asked Let's
   Encrypt for the name while it still pointed at the source: each order

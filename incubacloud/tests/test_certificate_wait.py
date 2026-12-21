@@ -654,12 +654,12 @@ class TestTheOpenLinkNamesTheAddress(_CertCase):
     """The panel opens the Odoo by the address ``web.base.url`` names.
 
     Odoo writes ``web.base.url`` each time an administrator signs in with
-    a password, with the address they came by. The panel's open link and
-    «Connect as user» took the primary domain, the panel's name: an
-    administrator who came that way put mail and portal links back on it
-    until the next deploy (21-dec-2026). They now take the domain of the
-    user's own a deploy writes (``_served_domain``) once the check has
-    judged it valid, and the primary domain until then.
+    a password, with the address they came by. The panel's open link took
+    the primary domain, the panel's name: an administrator who came that
+    way put mail and portal links back on it until the next deploy
+    (21-dec-2026). It now takes the domain of the user's own a deploy
+    writes (``_served_domain``) once the check has judged it valid, and
+    the primary domain until then.
     """
 
     PLATFORM = "erp.cert.example.com"

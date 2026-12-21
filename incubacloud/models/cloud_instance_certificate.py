@@ -180,7 +180,7 @@ class CloudInstance(models.Model):
         ``web.base.url`` each time an administrator signs in with a
         password, with the address they came by: opened by the panel's
         name, the user's own domain lost it until the next deploy
-        (21-dec-2026). The page's open link and «Connect as user» take it.
+        (21-dec-2026). The page's open link takes it.
 
         :return: a hostname, or ``''`` when the instance has no domain
         :rtype: str
