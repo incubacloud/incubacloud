@@ -13,8 +13,12 @@ Two readers of environment files: ``docker run --env-file`` (the
 purges' files) takes the rest of a line as the value, as it is;
 compose (``backup.env``, ``pitr.env``, each a service's ``env_file``)
 reads more into it (:func:`compose_env_line`).
+
+The wait for a destination's new key, the step before the first one
+that uses it, is here too (:func:`backup_key_wait_steps`).
 """
 import re
+import time
 import unicodedata
 from urllib.parse import urlparse
 
@@ -361,3 +365,34 @@ def compose_env_line(name, value):
             "not read as written in an environment file."
         )
     return f"{name}={value}"
+
+
+#: The step that waits for a backup destination's new key to be accepted.
+LABEL_BACKUP_KEY_WAIT = "Wait for the backup key to be accepted"
+
+
+def backup_key_wait_steps(seconds):
+    """Return the step that waits for a destination's new key, or none.
+
+    A key the storage provider has just issued may be refused for a while
+    (``cloud.instance._backup_key_wait_seconds``). The wait is worked out
+    when the step runs, not when the job lays out its steps: it sleeps
+    until *seconds* from now by the server's clock, never longer than
+    *seconds*. What the job did before the step (an image built, a
+    rebuild's configuration), or an attempt that resumes the job later on
+    its checkpoint, is not waited for again.
+
+    :param int seconds: how long the key may still be refused, from now
+    :return: ``[(label, command)]``, or empty for 0
+    :rtype: list
+    """
+    seconds = int(seconds or 0)
+    if seconds <= 0:
+        return []
+    until = int(time.time()) + seconds
+    return [(
+        LABEL_BACKUP_KEY_WAIT,
+        f'left=$(({until} - $(date +%s)));'
+        f' [ "$left" -le {seconds} ] || left={seconds};'
+        f' [ "$left" -le 0 ] || {{ echo "Waiting $left s for the backup key."; sleep "$left"; }}',
+    )]

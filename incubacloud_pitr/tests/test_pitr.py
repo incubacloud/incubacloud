@@ -15,6 +15,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -28,6 +29,7 @@ from odoo.exceptions import AccessError, UserError
 from odoo.tests.common import BaseCase, TransactionCase, new_test_user, tagged
 
 from odoo.addons.incubacloud.models import _odoo_versions
+from odoo.addons.incubacloud.models._backup_dst import LABEL_BACKUP_KEY_WAIT
 from odoo.addons.incubacloud.models.abstract_executor import (
     JobCancelled,
     JobWorkerLost,
@@ -61,6 +63,7 @@ from odoo.addons.incubacloud.tests._transport import (
     take_the_tar,
     uploaded_scripts,
 )
+from odoo.addons.incubacloud.tests.test_backup_dst_shell import run_backup_key_wait
 
 
 def _base(name, finish):
@@ -1424,6 +1427,49 @@ class TestSwitchingOnAndBaseCopies(_PitrCase):
         self.assertEqual(
             [c.args[3] for c in enqueue.call_args_list], ["pitr_base_backup"],
         )
+
+
+class TestTheSwitchWaitsForANewBackupKey(_PitrCase):
+    """The switch on is the first job to use the destination's key.
+
+    Its upload test gives a segment 90 s to reach the archive: a key the
+    provider still refuses fails it, and the watch tries again a day
+    later. The wait comes right before it; settling and installing wal-g
+    use no key.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.inst.write({"pitr_enabled": True, "pitr_state": "enabling"})
+
+    def _commands(self, seconds):
+        """The switch on's steps, with *seconds* left for the key."""
+        with patch.object(
+            self.Instance, "_backup_key_wait_seconds", autospec=True,
+            return_value=seconds,
+        ):
+            return self._executor(ex.PitrEnableExecutor, "pitr_enable").get_commands()
+
+    def test_core_has_no_key_to_wait_for(self):
+        self.assertEqual(self.inst._backup_key_wait_seconds(), 0)
+
+    def test_without_a_new_key_the_steps_are_as_they_were(self):
+        self.assertEqual([c[0] for c in self._commands(0)], [
+            "Settle archiving", "Install wal-g", "Switch archiving on",
+            "First base copy",
+        ])
+
+    def test_a_new_key_is_waited_for_right_before_the_switch(self):
+        now = int(time.time())
+        commands = self._commands(30)
+        self.assertEqual([c[0] for c in commands], [
+            "Settle archiving", "Install wal-g", LABEL_BACKUP_KEY_WAIT,
+            "Switch archiving on", "First base copy",
+        ])
+        wait = commands[2][1]
+        self.assertEqual(run_backup_key_wait(wait, now), 30)
+        # Settling and installing took 20 s: 10 are left when it runs.
+        self.assertAlmostEqual(run_backup_key_wait(wait, now + 20), 10, delta=2)
 
 
 class TestASwitchOnThatFails(_PitrCase):
