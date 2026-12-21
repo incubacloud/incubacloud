@@ -139,7 +139,7 @@ Pick a quiet moment, outside working hours, and tell your team.
 4. **Point your domain at the new host**: change the A record to the new
    host's IP address, and add the name to the instance's **Networking →
    Domains** ([how](../getting-started/zero-to-odoo.md#6-your-own-domain)).
-5. **Deploy** the instance for its certificate, sign in, and check that mail
+5. **Rebuild** the instance for its certificate, sign in, and check that mail
    leaves ([outgoing mail](../getting-started/zero-to-odoo.md#7-mail-that-leaves-odoo)).
 
 Keep the old host as it is for a few days, stopped, in case you need to look

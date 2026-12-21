@@ -169,7 +169,7 @@ such as `erp.example.com`:
    lookup website, or `dig +short erp.example.com` in a terminal, shows the
    IP address once it is.
 5. **Add the name to the instance**: **Networking → Domains**, **+ Add
-   domain**, `erp.example.com`, and **Deploy** again. The certificate for HTTPS
+   domain**, `erp.example.com`, and press **Rebuild**. The certificate for HTTPS
    is requested by itself, which is why the record must be in place first.
 
 !!! note "Your own server"

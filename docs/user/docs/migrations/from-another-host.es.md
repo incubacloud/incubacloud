@@ -1,5 +1,5 @@
 ---
-translates: 7f8bbc82b4b0
+translates: 66388b1f103f
 ---
 # Migrar desde otro proveedor { #migrate-from-another-host }
 
@@ -150,7 +150,7 @@ Elija un momento tranquilo, fuera del horario laboral, y avise a su equipo.
 4. **Apunte su dominio al nuevo host**: cambie el registro A a la dirección IP
    del nuevo host, y añada el nombre a **Red → Dominios** de la instancia
    ([cómo](../getting-started/zero-to-odoo.md#6-your-own-domain)).
-5. **Despliegue** la instancia para obtener su certificado, inicie sesión y
+5. **Reconstruya** la instancia para obtener su certificado, inicie sesión y
    compruebe que sale el correo
    ([correo saliente](../getting-started/zero-to-odoo.md#7-mail-that-leaves-odoo)).
 

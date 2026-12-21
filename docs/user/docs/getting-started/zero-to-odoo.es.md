@@ -1,5 +1,5 @@
 ---
-translates: b4d1d9c56845
+translates: c0177aa266ca
 ---
 # De cero a Odoo en producción { #from-zero-to-odoo-in-production }
 
@@ -178,7 +178,7 @@ suya, por ejemplo `erp.example.com`:
    web de consulta de DNS, o `dig +short erp.example.com` en un terminal,
    muestra la dirección IP cuando ya se ve.
 5. **Añada el nombre a la instancia**: **Red → Dominios**, **+ Agregar
-   dominio**, `erp.example.com`, y pulse **Desplegar** de nuevo. El certificado para
+   dominio**, `erp.example.com`, y pulse **Reconstruir**. El certificado para
    HTTPS se solicita solo, por eso el registro tiene que estar antes.
 
 !!! note "Su propio servidor"
