@@ -60,6 +60,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   address, and drops `web.base.url.freeze`, unless it loads a move, which
   keeps the one it brings; `restore_from_url` asks for it unless told
   otherwise, as the agents' tools already did.
+- **`web.base.url` names the user's own domain once it is added.** Deploy,
+  rebuild and restore wrote the instance's first domain, and the one the
+  user adds in Networking → Domains always sits behind the name the panel
+  gave the instance: a production that moved to its own domain kept
+  sending mail and portal links with the panel's (21-dec-2026). They now
+  write the first domain not under the server's wildcard domain that does
+  not redirect, and the panel's name only while there is none.
 - **A move's destination no longer asks for the certificate before the
   cut.** Its deploy started the whole stack, and Traefik asked Let's
   Encrypt for the name while it still pointed at the source: each order
