@@ -198,15 +198,15 @@
                                              issued or pending: the browser would refuse it. -->
                                         <a
                       t-if="!certificatePending"
-                      t-att-href="'https://' + state.inst.domain"
+                      t-att-href="'https://' + openDomain"
                       target="_blank"
                       rel="noopener"
-                      t-esc="state.inst.domain"
+                      t-esc="openDomain"
                     />
                                         <span
                       t-else=""
                       class="ic-cert-domain"
-                      t-esc="state.inst.domain"
+                      t-esc="openDomain"
                     />
                                     </t>
                                     <t t-if="state.inst.host">
@@ -591,15 +591,15 @@
                                         <t t-if="state.inst.domain">
                                             <a
                         t-if="!certificatePending"
-                        t-att-href="'https://' + state.inst.domain"
+                        t-att-href="'https://' + openDomain"
                         target="_blank"
                         class="rl-v link"
-                        t-esc="state.inst.domain"
+                        t-esc="openDomain"
                       />
                                             <span
                         t-else=""
                         class="rl-v"
-                        t-esc="state.inst.domain"
+                        t-esc="openDomain"
                       />
                                         </t>
                                         <t t-else=""><span

@@ -4362,28 +4362,15 @@ class AbstractExecutor(ABC):
     def _base_url_domain(self):
         """Return the hostname of the job's instance ``web.base.url`` names.
 
-        The first domain of the user's own, one not under any server's
-        wildcard domain (``cloud.instance._own_domain_names``), that does
-        not redirect elsewhere; failing that, the first one that does not
-        redirect; failing that, the instance's primary domain
-        (``domain``). The panel's name is created with the instance, so
-        the user's own, added later from Networking → Domains, always
-        sits behind it (same ``sequence``, higher id): taking the first
-        row kept mail and portal links on the panel's name after the
-        switch (21-dec-2026). A row that redirects is not where Odoo is
-        served.
+        The instance's ``_served_domain``: the first domain of the user's
+        own that does not redirect, before the panel's name. On the model
+        so the panel's open link takes the same name (21-dec-2026).
 
         :return: a hostname, or ``''`` when the instance has no domain
         :rtype: str
         """
         inst = self.job.instance_id
-        served = [
-            d for d in sorted(inst.domain_ids, key=lambda d: (d.sequence, d.id))
-            if not (d.redirect_to or "").strip()
-        ]
-        own = set(inst._own_domain_names([d.hostname for d in served]))
-        chosen = ([d for d in served if d.hostname in own] or served)[:1]
-        return chosen[0].hostname if chosen else (inst.domain or "")
+        return inst._served_domain() if inst else ""
 
     # ===============================
     # VERSIONED SCRIPT HELPERS

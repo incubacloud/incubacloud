@@ -1679,6 +1679,19 @@ export class InstanceDetail extends JobsMixin(
   }
 
   /**
+   * The address the page shows and opens the Odoo by: the one its
+   * ``web.base.url`` names once it has its certificate
+   * (``open_domain``), the primary domain otherwise. Odoo rewrites
+   * ``web.base.url`` with the address an administrator signs in by.
+   *
+   * @returns {string}
+   */
+  get openDomain() {
+    const inst = this.state.inst;
+    return inst?.open_domain || inst?.domain || "";
+  }
+
+  /**
    * What the page says of a pending certificate, or "" when none is.
    *
    * Nothing to do while the panel asks again by itself; a look at the
