@@ -63,9 +63,10 @@
 # purpose. Never on a production stack (``use-mail-catcher``). A database
 # that cannot be asked fails it: no answer is not «not neutralized».
 #
-# ``set-base-url`` overwrites the web.base.url/report.url that travelled
-# inside the restored dump. It also drops web.base.url.freeze: with the
-# freeze set, the copy would stay pinned to the source's domain forever.
+# ``set-base-url`` overwrites the web.base.url/report.url of the restored
+# copy, which Odoo regenerates as localhost. It also drops
+# web.base.url.freeze: with the freeze set, the address would stay
+# pinned to localhost forever.
 #
 # ``use-mail-catcher`` removes the placeholder outgoing server that
 # Odoo's neutralization inserts (``neutralization - disable emails`` on

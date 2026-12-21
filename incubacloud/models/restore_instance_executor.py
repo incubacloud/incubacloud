@@ -392,8 +392,9 @@ class RestoreInstanceExecutor(
             job's error, and a load that never ended has it dropped from
             here (``_drop_copy_left_unfinished``). The instance is then
             left stopped without a database.
-        reset_base_url: overwrite the ``web.base.url`` that travelled
-            inside the dump with this instance's own domain, and drop
+        reset_base_url: write this instance's own domain as
+            ``web.base.url`` (a copy comes up with Odoo's localhost one:
+            the address does not travel in the dump), and drop
             ``web.base.url.freeze``. Skipped when the instance has no
             domain — writing an empty parameter would be worse than
             leaving the inherited one. Unsaid, a copy takes it and a

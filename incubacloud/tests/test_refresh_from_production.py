@@ -631,6 +631,25 @@ class TestBackupDownloadValidation(BaseCase):
 # ── restore_instance: neutralize + base URL ──────────────────────────────────
 
 
+def _moving_commands(payload, moving_to, runs_on):
+    """All the steps of a restore of an instance moving to *moving_to*.
+
+    The executor decides by itself whether the load is a move
+    (``_loads_as_move``), from the move target and the job's host.
+
+    :param dict payload: the restore's payload.
+    :param moving_to: id of the host the instance moves to, or None
+        when it is not moving.
+    :param int runs_on: id of the host the restore runs on.
+    """
+    ex = _make_restore_executor(payload)
+    ex.job.instance_id.move_target_host_id = (
+        SimpleNamespace(id=moving_to) if moving_to else None
+    )
+    ex.job.host_id = SimpleNamespace(id=runs_on)
+    return ex.get_commands()
+
+
 class TestRestoreNeutralize(BaseCase):
 
     def _restore_step(self, payload):
@@ -668,12 +687,10 @@ class TestRestoreNeutralize(BaseCase):
             when it is not moving.
         :param int runs_on: id of the host the restore runs on.
         """
-        ex = _make_restore_executor(payload)
-        ex.job.instance_id.move_target_host_id = (
-            SimpleNamespace(id=moving_to) if moving_to else None
+        return _find(
+            _moving_commands(payload, moving_to, runs_on),
+            "Restore database",
         )
-        ex.job.host_id = SimpleNamespace(id=runs_on)
-        return _find(ex.get_commands(), "Restore database")
 
     def test_a_move_loads_the_database_as_moved(self):
         # A copy regenerates database.secret (the links it signed) and
@@ -796,9 +813,17 @@ class TestRestoreBaseUrl(BaseCase):
 
     def test_a_move_keeps_the_address_it_brought(self):
         """A move loads the database itself, its ``web.base.url`` kept."""
-        ex = _make_restore_executor({"mode": "from_job", "as_move": True})
-        ex._moved = True
-        self.assertIsNone(_find(ex.get_commands(), "Reset base URL"))
+        cmds = _moving_commands(
+            {"mode": "from_job", "as_move": True}, moving_to=3, runs_on=3,
+        )
+        self.assertIsNone(_find(cmds, "Reset base URL"))
+
+    def test_as_move_without_a_move_loads_a_copy_and_sets_it(self):
+        """A copy comes up on localhost: the instance's address is set."""
+        cmds = _moving_commands(
+            {"mode": "from_job", "as_move": True}, moving_to=None, runs_on=3,
+        )
+        self.assertIsNotNone(_find(cmds, "Reset base URL"))
 
     def test_no_domain_means_no_step(self):
         # Writing an empty web.base.url would be worse than leaving the

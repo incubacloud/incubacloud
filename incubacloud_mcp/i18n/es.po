@@ -2382,8 +2382,8 @@ msgstr "con la dirección propia de la instancia"
 #. module: incubacloud_mcp
 #. odoo-python
 #: code:addons/incubacloud_mcp/models/mcp_tools_restore.py:0
-msgid "keeping the address it has"
-msgstr "conservando la dirección que trae"
+msgid "left with Odoo's default address (http://localhost:8069)"
+msgstr "con la dirección por defecto de Odoo (http://localhost:8069)"
 
 #. module: incubacloud_mcp
 #. odoo-python
