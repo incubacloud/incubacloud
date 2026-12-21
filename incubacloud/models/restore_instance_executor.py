@@ -392,11 +392,16 @@ class RestoreInstanceExecutor(
             job's error, and a load that never ended has it dropped from
             here (``_drop_copy_left_unfinished``). The instance is then
             left stopped without a database.
-        reset_base_url: overwrite the ``web.base.url`` that travelled
-            inside the dump with this instance's own domain, and drop
+        reset_base_url: write this instance's own domain as
+            ``web.base.url`` (a copy comes up with Odoo's localhost one:
+            the address does not travel in the dump), and drop
             ``web.base.url.freeze``. Skipped when the instance has no
             domain — writing an empty parameter would be worse than
-            leaving the inherited one.
+            leaving the inherited one. Unsaid, a copy takes it and a
+            move does not (21-dec-2026): the Import dialog's restores
+            said nothing, and a production restored from outside kept
+            Odoo's ``http://localhost:8069`` in its mail, portal links
+            and reports until its next rebuild.
         verify_job: the ``move_fingerprint`` of the move this restore
             belongs to. Between the restore of the database and the
             start of Odoo, the same tables and the filestore are counted
@@ -1647,7 +1652,8 @@ class RestoreInstanceExecutor(
         # Before "Ensure incubacloud_connect" on purpose: that step boots
         # an Odoo which reads web.base.url. ``db`` stays up throughout the
         # restore (only ``odoo`` is stopped), so psql over compose works.
-        base_url = self._base_url() if payload.get('reset_base_url') else ""
+        reset = payload.get('reset_base_url', not self._as_move())
+        base_url = self._base_url() if reset else ""
         if base_url:
             cmds.append((
                 "Reset base URL",

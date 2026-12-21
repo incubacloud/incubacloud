@@ -6170,7 +6170,7 @@ class CloudInstance(models.Model):
         return grant._revoke()
 
     def restore_from_url(self, url, backup_before_restore=False,
-                         neutralize=False, reset_base_url=False,
+                         neutralize=False, reset_base_url=True,
                          from_agent=False):
         """Have the host download an archive and restore from it.
 
@@ -6192,7 +6192,9 @@ class CloudInstance(models.Model):
         :param neutralize: restore a neutralized copy (the executor's
             ``neutralize``).
         :param reset_base_url: give the restored database this
-            instance's own address (the executor's ``reset_base_url``).
+            instance's own address (the executor's ``reset_base_url``),
+            as the panel's dialog does: a copy loads with
+            ``http://localhost:8069``.
         :param from_agent: hold the link to an agent's rules as well
             (``_check_restore_link``), here and where it is fetched.
         :return: id of the first job queued (the safety backup's, when
