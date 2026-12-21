@@ -258,12 +258,17 @@ class TestRefreshFromProduction(TransactionCase):
             self.staging.refresh_from_production(self.prod.id)
         self.assertTrue(m.call_args[0][0][1]["payload"]["neutralize"])
 
-    def test_neutralize_can_be_switched_off(self):
+    def test_a_staging_told_not_to_is_neutralized_all_the_same(self):
+        # Every database that reaches a staging is neutralized (owner's
+        # rule, 21-dec-2026): it keeps its own key, as a neutralized copy
+        # holds none of production's secrets.
         with self._patch_chain() as m:
             self.staging.refresh_from_production(
                 self.prod.id, neutralize=False,
             )
-        self.assertFalse(m.call_args[0][0][1]["payload"]["neutralize"])
+        payload = m.call_args[0][0][1]["payload"]
+        self.assertTrue(payload["neutralize"])
+        self.assertFalse(payload["share_secret_key"])
 
     # ── Validations ────────────────────────────────────────────────────
 
@@ -668,14 +673,38 @@ class TestRestoreNeutralize(BaseCase):
         self.assertEqual(argv[2], "restore-db")
         self.assertEqual(argv[-2], "1")
 
-    def test_without_the_flag_the_script_is_told_not_to(self):
-        argv = _argv(self._restore_step({"mode": "from_job"}))
-        self.assertEqual(argv[-2], "0")
+    def test_a_staging_is_neutralized_without_being_asked(self):
+        # Every way of the Import dialog says nothing of it: a ZIP of
+        # production restored on a staging came up with its scheduled
+        # actions and its mail servers on (owner's rule, 21-dec-2026).
+        for mode in ("browser", "ssh_upload", "rsync", "from_job"):
+            with self.subTest(mode=mode):
+                argv = _argv(self._restore_step({"mode": mode}))
+                self.assertEqual(argv[-2], "1")
 
-    def test_explicit_false_is_not_neutralized(self):
+    def test_a_staging_told_not_to_is_neutralized_all_the_same(self):
         argv = _argv(self._restore_step({
             "mode": "from_job", "neutralize": False,
         }))
+        self.assertEqual(argv[-2], "1")
+
+    def test_a_production_without_the_flag_is_not_neutralized(self):
+        argv = _argv(_find(
+            _make_restore_executor(
+                {"mode": "from_job"}, environment="production",
+            ).get_commands(),
+            "Restore database",
+        ))
+        self.assertEqual(argv[-2], "0")
+
+    def test_a_production_told_not_to_is_not_neutralized(self):
+        argv = _argv(_find(
+            _make_restore_executor(
+                {"mode": "from_job", "neutralize": False},
+                environment="production",
+            ).get_commands(),
+            "Restore database",
+        ))
         self.assertEqual(argv[-2], "0")
 
     def test_a_restore_loads_a_copy_unless_told_it_is_a_move(self):
@@ -742,9 +771,9 @@ class TestRestoreMailCatcher(BaseCase):
             ["use-mail-catcher", INSTANCE_DIR, "odoo", "prod"],
         )
 
-    def test_without_neutralize_there_is_no_step(self):
-        cmds = _make_restore_executor({"mode": "from_job"}).get_commands()
-        self.assertIsNone(_find(cmds, self._LABEL))
+    def test_a_staging_gets_the_step_without_being_asked(self):
+        cmds = _make_restore_executor({"mode": "browser"}).get_commands()
+        self.assertIsNotNone(_find(cmds, self._LABEL))
 
     def test_a_production_never_gets_the_step(self):
         # There ``smtplocal`` is the real relay: removing the placeholder
@@ -851,9 +880,12 @@ class TestRestoreBaseUrl(BaseCase):
         )
 
     def test_the_rest_of_the_chain_is_untouched(self):
-        cmds = _make_restore_executor({
-            "mode": "from_job", "reset_base_url": False,
-        }).get_commands()
+        # On a production, which is neutralized only when asked: a
+        # staging adds the neutralization's steps (TestRestoreNeutralize).
+        cmds = _make_restore_executor(
+            {"mode": "from_job", "reset_base_url": False},
+            environment="production",
+        ).get_commands()
         self.assertEqual(
             [c[0] for c in cmds],
             [
@@ -949,9 +981,18 @@ class TestRestoreUpdatesModules(BaseCase):
         self.assertTrue(step[2].get("stop_on_failure"))
 
     def test_a_copy_not_neutralized_is_not_neutralized_after_either(self):
-        labels = self._labels(_make_restore_executor({"mode": "from_job"}))
+        labels = self._labels(_make_restore_executor(
+            {"mode": "from_job"}, environment="production",
+        ))
         self.assertIn(self._LABEL, labels)
         self.assertNotIn("Neutralize again after the update", labels)
+
+    def test_a_staging_is_neutralized_again_without_being_asked(self):
+        labels = self._labels(_make_restore_executor({"mode": "browser"}))
+        self.assertEqual(
+            labels.index("Neutralize again after the update"),
+            labels.index(self._LABEL) + 1,
+        )
 
     def test_without_the_update_the_copy_is_neutralized_once(self):
         labels = self._labels(_make_restore_executor(_PREVIEW, auto_update=False))
@@ -1132,7 +1173,8 @@ class TestRestoreNeutralizationFails(BaseCase):
         }})
         self.assertEqual(errors, ["'Restore database' exited with status 1"])
 
-    def _abort(self, payload, ran, running, exit_status=0, fails=False):
+    def _abort(self, payload, ran, running, exit_status=0, fails=False,
+               environment="staging"):
         """Run ``on_abort`` after the steps in *ran*, *running* cut off.
 
         :param dict payload: the restore's payload
@@ -1140,6 +1182,7 @@ class TestRestoreNeutralizationFails(BaseCase):
         :param str running: the step the host never answered, or None
         :param int exit_status: what the removal of the copy ends with
         :param bool fails: whether the server cannot be reached for it
+        :param str environment: the restored instance's environment
         :return: the commands the host was given and the job's log
         """
         import asyncio
@@ -1155,6 +1198,7 @@ class TestRestoreNeutralizationFails(BaseCase):
         inst.pr_number = 0
         inst.postgres_dbname = "prod"
         inst.odoo_version = "19.0"
+        inst.environment = environment
         ex.job.instance_id = inst
         ex._step_results = ran
         ex._running_step = running
@@ -1263,8 +1307,19 @@ class TestRestoreNeutralizationFails(BaseCase):
                 self.assertEqual(commands, [])
 
     def test_a_load_that_is_not_neutralized_is_never_dropped(self):
-        # A move's or a plain restore: the instance's own data.
+        # A plain restore of a production: the instance's own data.
+        commands, _lines = self._abort(
+            {"mode": "from_job"}, {}, "Restore database",
+            environment="production",
+        )
+        self.assertEqual(commands, [])
+
+    def test_a_staging_s_load_never_ended_is_dropped_without_being_asked(self):
+        # Neutralized by the rule, not by the payload: what the load left
+        # may be production's data, not neutralized.
         commands, _lines = self._abort(
             {"mode": "from_job"}, {}, "Restore database",
         )
-        self.assertEqual(commands, [])
+        self.assertEqual(_argv((None, commands[0]))[2:], [
+            "drop-copy", INSTANCE_DIR, "prod",
+        ])

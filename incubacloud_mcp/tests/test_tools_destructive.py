@@ -111,7 +111,10 @@ class TestDestructiveMessages(PanelFixtureMixin, McpUsersMixin, TransactionCase)
         self.assertIn("mcp-acme-staging", refresh)
         self.assertIn("mcp-acme-prod", refresh)
         self.assertIn("a dump taken now", refresh)
-        self.assertIn("not neutralized", refresh)
+        # Told not to, the staging is neutralized all the same, and the
+        # approval says so (21-dec-2026).
+        self.assertIn("neutralized, as every copy a staging receives", refresh)
+        self.assertNotIn("not neutralized", refresh)
         self.assertIn(
             "2026-10-01",
             self._message(
@@ -179,6 +182,15 @@ class TestDestructiveMessages(PanelFixtureMixin, McpUsersMixin, TransactionCase)
         self.assertIn(
             "a dump taken now", self._message(self.manager, "refresh_staging", args)
         )
+
+    def test_a_refresh_told_not_to_neutralize_is_bound_to_neutralize(self):
+        """The call is bound to what the approval says: neutralized."""
+        prepared = self.env["incubacloud.mcp.tools"]._prepare_refresh_staging({
+            "instance_id": self.staging.id,
+            "source_instance_id": self.production.id,
+            "neutralize": False,
+        })
+        self.assertTrue(prepared["neutralize"])
 
     def test_refreshing_production_is_refused_before_being_asked(self):
         """Production is never refreshed from production: refused first."""

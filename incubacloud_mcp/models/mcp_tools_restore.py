@@ -53,7 +53,8 @@ _ARCHIVE = (
 _OPTIONS = {
     "neutralize": boolean(
         "Restore a neutralized copy: scheduled actions and outgoing mail off. "
-        "True by default except on production."
+        "Always true outside production, whatever this says: every database "
+        "restored on a staging is neutralized. On production false by default."
     ),
     "reset_base_url": boolean(
         "Give the restored database this instance's own address (web.base.url). "
@@ -234,9 +235,11 @@ class McpToolsRestore(models.AbstractModel):
         instance = self._instance(args["instance_id"])
         return {
             **args,
-            "neutralize": args.get(
-                "neutralize", instance.environment != "production"
-            ),
+            # Outside production the executor neutralizes whatever the
+            # payload says (``RestoreInstanceExecutor._neutralizes``): the
+            # approval and the call say what it does.
+            "neutralize": bool(args.get("neutralize"))
+            or instance.environment != "production",
             "reset_base_url": args.get("reset_base_url", True),
             "backup_before_restore": bool(args.get("backup_before_restore")),
         }
@@ -284,10 +287,16 @@ class McpToolsRestore(models.AbstractModel):
                 name=quoted(instance.name),
                 project=quoted(instance.project_id.name or ""),
             )
+        if instance.environment != "production":
+            neutralized = self.env._(
+                "neutralized, as every database restored outside production"
+            )
+        elif args.get("neutralize"):
+            neutralized = self.env._("neutralized")
+        else:
+            neutralized = self.env._("not neutralized")
         how = [
-            self.env._("neutralized")
-            if args.get("neutralize")
-            else self.env._("not neutralized"),
+            neutralized,
             self.env._("given the instance's own address")
             if args.get("reset_base_url")
             else self.env._("left with Odoo's default address (http://localhost:8069)"),

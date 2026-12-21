@@ -210,12 +210,14 @@ Dos orígenes de datos:
   la producción no tiene destino de copias configurado (el diálogo la elige
   entonces por usted).
 
-**Neutralizar la base de datos** está activado por defecto: la copia
-restaurada arranca con las acciones planificadas y los servidores de correo
-saliente desactivados y con el aviso de pruebas de Odoo visible. Déjelo
-activado salvo que esté probando deliberadamente un cron o un flujo de correo:
-un staging con los datos de producción, de otro modo, facturará, reclamará
-pagos y escribirá a sus clientes reales. Una reconstrucción que actualiza los
+La copia restaurada se neutraliza siempre: arranca con las acciones
+planificadas y los servidores de correo saliente desactivados y con el aviso de
+pruebas de Odoo visible, de modo que un staging con los datos de producción
+nunca factura, reclama pagos ni escribe a sus clientes reales. Lo mismo vale
+para toda base de datos que llega a un staging, por el camino que sea: un
+clon, un refresco o una restauración desde **Importar**. Para probar un cron o
+un flujo de correo, vuelva a activar esa acción planificada o ese servidor de
+correo en el Odoo del staging después de la copia. Una reconstrucción que actualiza los
 módulos de un staging o una vista previa neutralizados los neutraliza de nuevo
 después, y su correo vuelve al receptor de correo del staging: la
 actualización vuelve a activar las acciones planificadas que traen sus

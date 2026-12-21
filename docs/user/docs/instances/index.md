@@ -192,11 +192,13 @@ Two data sources:
   it is the only option when the production has no backup destination configured
   (the dialog then picks it for you).
 
-**Neutralize the database** is on by default: the restored copy comes up with
-scheduled actions and outgoing mail servers disabled and Odoo's test banner
-showing. Leave it on unless you are deliberately testing a cron or a mail flow —
-a staging carrying production's data will otherwise invoice, dun and email your
-real customers. A rebuild that updates the modules of a neutralized staging or
+The restored copy is always neutralized: it comes up with scheduled actions and
+outgoing mail servers disabled and Odoo's test banner showing, so a staging
+carrying production's data never invoices, duns or emails your real customers.
+The same goes for every database that reaches a staging, whichever way it
+comes: a clone, a refresh or a restore from **Import**. To test a cron or a mail
+flow, switch that scheduled action or mail server on again in the staging's
+Odoo after the copy. A rebuild that updates the modules of a neutralized staging or
 preview neutralizes it again afterwards, and its mail goes back to the staging's
 mail catcher: the update switches on again the scheduled actions its modules
 ship. A database without Odoo's test banner is left as it is.

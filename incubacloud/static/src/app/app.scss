@@ -770,20 +770,11 @@ body,
     strong { color: $text-primary; }
 }
 
-.ic-refresh-checkbox {
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
+.ic-refresh-note {
+    margin: 0;
     font-size: 0.75rem;
     line-height: 1.5;
     color: $text-secondary;
-    cursor: pointer;
-
-    input[type="checkbox"] {
-        margin: 2px 0 0;
-        flex-shrink: 0;
-        accent-color: $primary-blue;
-    }
 }
 
 .ic-refresh-warning {

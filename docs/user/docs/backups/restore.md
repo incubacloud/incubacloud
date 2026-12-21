@@ -62,6 +62,11 @@ A backup that did not come from here — an export from your previous provider, 
 dump a colleague sent you — can be restored the same way. Three routes, and the
 right one depends on where the file is and how big it is.
 
+On a staging the restored database is always neutralized, whichever route it
+takes: scheduled actions and outgoing mail servers off, and Odoo's test banner
+on, so a copy of production never invoices or emails your real customers. On a
+production it is restored as the ZIP holds it.
+
 ### From your browser
 
 Open the instance → **Restore Database** → **Through your browser**, and pick the

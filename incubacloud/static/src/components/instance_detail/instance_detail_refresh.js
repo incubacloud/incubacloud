@@ -5,8 +5,9 @@ import {_t} from "@web/core/l10n/translation";
 import {announceJob} from "../../utils/job_queue";
 
 /**
- * Refresh from production: pick a source, a data source and whether to
- * neutralize, then hand off to the two-job backend chain.
+ * Refresh from production: pick a source and a data source, then hand
+ * off to the two-job backend chain. The copy is always neutralized, as
+ * every database that reaches a staging (21-dec-2026).
  *
  * odoo.sh calls this a staging rebuild. Here "rebuild" already means
  * ``copier update`` + image rebuild, so the feature is named after what
@@ -78,7 +79,6 @@ export const RefreshMixin = (Base) =>
       this.state.refreshDialog = {
         sourceId: null,
         source: "backup",
-        neutralize: true,
         loading: false,
         loaded: false,
         error: null,
@@ -195,7 +195,6 @@ export const RefreshMixin = (Base) =>
           instance_id: this.props.instance_id,
           source_instance_id: dlg.sourceId,
           source: dlg.source,
-          neutralize: dlg.neutralize,
         });
         if (r.ok === false) {
           dlg.error = r.error || _t("Refresh failed");

@@ -1257,14 +1257,7 @@
                         </label>
                     </div>
 
-                    <label class="ic-refresh-checkbox">
-                        <input
-              type="checkbox"
-              t-att-checked="state.refreshDialog.neutralize"
-              t-on-change="(ev) => { state.refreshDialog.neutralize = ev.target.checked; }"
-            />
-                        <span>Neutralize the database: disable scheduled actions and outgoing mail, and show the test banner</span>
-                    </label>
+                    <p class="ic-refresh-note">The copy is neutralized: scheduled actions and outgoing mail are off, and Odoo shows the test banner.</p>
 
                     <div class="ic-refresh-warning">
                         <i class="fa fa-exclamation-triangle" />
