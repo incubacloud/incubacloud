@@ -4,7 +4,7 @@
 [![Odoo](https://img.shields.io/badge/Odoo-19.0-purple.svg)](https://www.odoo.com)
 [![CI](https://github.com/incubacloud/incubacloud/actions/workflows/ci.yml/badge.svg)](https://github.com/incubacloud/incubacloud/actions/workflows/ci.yml)
 
-**IncubaCloud** is an Odoo-native platform for deploying, managing and monitoring remote Odoo instances — host management, instance lifecycle, GitHub integration, backups, terminals and audit trails, all from inside your ERP.
+**IncubaCloud** is a panel to deploy and run Odoo on your own servers: push to deploy with a boot test on a copy of the database, stagings neutralized from production, a preview for each pull request, and backups you can restore to any minute. The panel is itself a set of Odoo modules, and each instance it deploys is a standard [Doodba](https://github.com/Tecnativa/doodba) project.
 
 Built on Odoo Community: the panel itself uses no Enterprise modules, so you don't need an Enterprise license to run it. It deploys both editions. The code is on GitHub, free to install and use under the [Elastic License 2.0](#licensing).
 
@@ -23,13 +23,25 @@ Built on Odoo Community: the panel itself uses no Enterprise modules, so you don
 
 - Deploy [doodba](https://github.com/Tecnativa/doodba)-based Odoo instances on your own servers with a single click
 - Full instance lifecycle: safe rebuilds with boot tests, start/stop/restart, clone to staging, delete
+- Stagings neutralized from a copy of production: scheduled actions and outgoing mail servers off, and every email caught in a mailbox you read in the panel
 - GitHub App integration with webhook-triggered auto-rebuilds
+- A preview for each pull request: a neutralized copy of production, its link commented on the pull request, rebuilt on each push and deleted when the pull request closes
 - Backups via duplicity to S3-compatible storage or SFTP: list, create, download, restore
+- Continuous recovery: take a production back to any minute of its backup window, not only to last night's backup
 - Interactive terminals (xterm.js) and container log viewer
 - Connect-as: passwordless login to managed instances
 - 5-tier role-based access control with full audit trail
 - AI assistant inside the panel, with your own AI key
 - MCP server: Claude, Cursor or another AI agent looks at projects, reads logs, deploys, backs up or clones a staging, under your permissions, and asks for approval before deleting or spending ([guide](https://docs.incubacloud.io/agents/))
+
+---
+
+## Coming from Odoo.sh
+
+An Odoo.sh project moves in two steps. **Import from GitHub** reads the repository's `.gitmodules` and creates the project with the main repository, each submodule and a production instance, which you deploy on one of your servers. **Restore Database** then loads the backup ZIP you download from Odoo.sh: through the browser, over SSH with a temporary upload key, or from a link the server downloads itself. Enterprise code comes from your own subscription, as one more repository.
+
+- Step by step in the panel: [Migrate from Odoo.sh](https://docs.incubacloud.io/migrations/from-odoosh/)
+- The checklist for any server, with or without the panel: neutralizing the restored copy, outgoing mail, `web.base.url`, private submodules and the DNS switch: [Odoo.sh to your own server](https://www.incubacloud.io/odoo-sh?utm_source=github&utm_medium=readme)
 
 ---
 
@@ -164,6 +176,8 @@ See [docs/architecture.md](docs/architecture.md) for the full module structure a
 - [Odoo backups you can restore: nightly, on demand, and back to any minute (PITR)](https://youtu.be/vwApGdz59aA)
 - [Debug an Odoo instance from one panel: logs, shell, metrics and who is calling](https://youtu.be/K-jyCJ15IKc)
 - [An AI assistant in your Odoo panel, with your own key: it reads logs, writes a module and asks first](https://youtu.be/5b8JYwDJ-es)
+- [Any VPS, ready for Odoo in minutes: order one from the panel or bring your own](https://youtu.be/_TsHmHUnFQk)
+- [Claude Code on your Odoo panel over MCP: your role, and what can't be undone waits for you](https://youtu.be/V34tRzxtXZc)
 
 ---
 
@@ -197,8 +211,6 @@ Running the tests: [CONTRIBUTING.md](CONTRIBUTING.md#running-tests).
 
 What is in progress, planned and left for later (see [docs/roadmap.md](docs/roadmap.md) for the full picture):
 
-- **Server security monitoring** — failed logins and their sources, alert rules and a Security view per server
-- **SFTP backup destinations** — with continuous recovery (restore to any minute) over SFTP
 - **Later** — managed version upgrades (OpenUpgrade / Enterprise upgrade service), data migrations (ETL) and per-instance database metrics
 
 Open a GitHub issue with the `enhancement` label to influence priorities.

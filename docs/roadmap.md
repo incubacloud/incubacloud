@@ -20,18 +20,18 @@ This document describes where IncubaCloud Core is going: what has shipped, what 
 - Odoo versions 8.0 to 20.0 on the panel
 - **Host and instance monitoring** — automatically enrolled host agents, host and container metrics, central metrics and log storage, dashboards, and configurable alert thresholds. See the [operations guide](observability-operations.md) and [user reference](user/docs/reference/monitoring.md).
 - **Instance log rotation and log access** — daily Odoo log archives retained on the host across rebuilds, with live viewing, archive search and download. See the [logs guide](user/docs/instances/logs.md).
+- **SFTP backup destinations** — back up to a server of your own over SFTP, with the server's fingerprint pinned and the connection tested, and continuous recovery (restore to any minute) over it too. See [SFTP](user/docs/backups/index.md#sftp).
+- **Server security monitoring** — failed logins and where they come from, alert rules for them, a **Security** view on each server's Metrics tab and a fleet summary. See [Security](user/docs/hosts/security.md) and the [security alerts reference](user/docs/reference/security-alerts.md).
 
 ---
 
 ## In progress
 
-- **Server security monitoring** — failed logins and where they come from, alert rules for them, a **Security** view on each server's Metrics tab and a fleet summary.
 - **One standard for the panel's forms** — readable help text, switches and tab bars announced correctly to a screen reader, and creating an instance on a single page.
 - **The 18.0 branch catches up with 19.0** — the changes of 19.0 carried over in batches.
 
 ## Planned
 
-- **SFTP backup destinations** — back up to a server of your own over SFTP, with the server's fingerprint pinned and the connection tested, and continuous recovery (restore to any minute) over it too.
 - **Database size** — a daily measurement with a Storage card, and a check that stops a repository list from being saved when it would leave an installed module out, with an action to fit the list to what is installed.
 - **Assistant and agents** — Stop that takes effect at once in the assistant, and a `read_metrics` tool in the [MCP server](mcp.md).
 - **Accessibility** — a show-password control on the login page and an accessibility audit of the portal's pages.
