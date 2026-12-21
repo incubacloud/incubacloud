@@ -1180,7 +1180,7 @@ class TestRestoreInstanceVerifyBackupFile(BaseCase):
         ex = object.__new__(RestoreInstanceExecutor)
         ex._inst = lambda: inst
         # No address: the restore writes none (``_base_url``).
-        ex._base_url = lambda: ""
+        ex._base_url = str
         ex._inst_dir = lambda i: f"/home/{i.name}"
         ex.job = SimpleNamespace(id=99, instance_id=inst, payload={})
         ex._scripts_requested = False
