@@ -638,6 +638,12 @@ class TestWhatThePageSaysToDo(_CertCase):
         self._pending(self.inst, "unchecked")
         self.assertFalse(self.inst._certificate_check_dns())
 
+    def test_a_name_under_a_wildcard_written_with_its_star_is_the_panels(self):
+        """A server's wildcard domain stored as ``*.x`` reads as ``x``."""
+        self.host.wildcard_domain = "*.cert.example.com"
+        self._pending(self.inst, "unchecked")
+        self.assertFalse(self.inst._certificate_check_dns())
+
     def test_a_certificate_not_issued_yet_needs_nothing(self):
         own = self._instance("cert-own", ["erp.acme.example"])
         self._pending(own, "invalid")

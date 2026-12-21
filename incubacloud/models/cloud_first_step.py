@@ -427,36 +427,26 @@ class CloudFirstSteps(models.AbstractModel):
         row = self.env.cr.fetchone()
         return {"achieved_at": row[0] if row else None}
 
-    @staticmethod
-    def _is_own_domain(domain):
-        """Whether *domain* is a name of its own, not one under its server's wildcard.
-
-        A domain whose instance has no server left is not counted.
-
-        :param domain: a ``cloud.instance.domain``
-        :rtype: bool
-        """
-        hostname = (domain.hostname or "").strip().lower()
-        host = domain.instance_id.host_id
-        if not hostname or not host:
-            # An archived instance whose server was deleted: its wildcard
-            # is gone with it, so whether the name was its own is unknown.
-            return False
-        suffix = (host._subdomain_suffix() or "").lower()
-        if not suffix:
-            return True
-        return hostname != suffix and not hostname.endswith(f".{suffix}")
-
     def _derive_domain(self):
         """Tried: the first own domain; done: the first deploy or rebuild after it.
 
-        «Done» means applied by a deploy or a rebuild that ended done and
-        started once the domain existed; its DNS and certificate are not
-        checked.
+        An own domain is one under no server's wildcard
+        (``cloud.instance._own_domain_names``). «Done» means applied by a
+        deploy or a rebuild that ended done and started once the domain
+        existed; its DNS and certificate are not checked.
         """
         domains = self.env["cloud.instance.domain"].sudo().with_context(
             active_test=False,
-        ).search([], order="create_date, id").filtered(self._is_own_domain)
+        ).search([], order="create_date, id")
+        own = set(self.env["cloud.instance"]._own_domain_names(
+            domains.mapped("hostname"),
+        ))
+        # A domain whose instance has no server left is not counted: an
+        # archived instance whose server was deleted, its wildcard gone
+        # with it, so whether the name was its own is unknown.
+        domains = domains.filtered(
+            lambda d: d.hostname in own and d.instance_id.host_id,
+        )
         if not domains:
             return {}
         types = self._job_types()["domain"].get("done")

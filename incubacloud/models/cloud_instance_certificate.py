@@ -273,9 +273,9 @@ class CloudInstance(models.Model):
         """Whether the page sends the user to the DNS of a domain of theirs.
 
         When the panel could not reach a name (``unchecked``) and one of
-        the names last judged is not under the server's wildcard domain:
-        a domain of the user's own, which most often does not point
-        straight at the server. A name under the wildcard domain the panel
+        the names last judged is not under a server's wildcard domain
+        (``_own_domain_names``): a domain of the user's own, which most
+        often does not point straight at the server. A name under the wildcard domain the panel
         cannot reach is the panel's to look at, and the user has nothing
         to do.
 
@@ -284,12 +284,9 @@ class CloudInstance(models.Model):
         self.ensure_one()
         if self.certificate_state != "pending" or self.certificate_problem != "unchecked":
             return False
-        wildcard = (self.sudo().host_id.wildcard_domain or "").strip(".").lower()
-        for name in filter(None, (self.certificate_names or "").split(",")):
-            name = name.lower()
-            if not wildcard or (name != wildcard and not name.endswith(f".{wildcard}")):
-                return True
-        return False
+        return bool(self._own_domain_names(
+            (self.certificate_names or "").split(","),
+        ))
 
     def _certificate_raise_alerts(self):
         """Raise the pending alert, and its twin for the provider.

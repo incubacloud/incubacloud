@@ -455,3 +455,34 @@ class TestBaseUrlPrefersOwnDomain(TransactionCase):
         self.assertTrue(inst.domain_ids.hostname.endswith(".bu.example.com"))
         self._add(inst, "erp.customer.test")
         self.assertEqual(self._base_url(inst), "https://erp.customer.test")
+
+    def test_when_every_domain_redirects_the_primary_domain_stays(self):
+        inst = self._instance()
+        panel = inst.domain_ids.hostname
+        inst.domain_ids.redirect_to = "www.customer.test"
+        self._add(inst, "customer.test", redirect_to="www.customer.test")
+        self.assertEqual(self._base_url(inst), f"https://{panel}")
+
+    def test_an_own_domain_that_redirects_to_the_panels_name(self):
+        inst = self._instance()
+        panel = inst.domain_ids.hostname
+        self._add(inst, "erp.customer.test", redirect_to=panel)
+        self.assertEqual(self._base_url(inst), f"https://{panel}")
+
+    def test_a_moved_instance_keeps_its_first_servers_name_as_the_panels(self):
+        """The panel's name stays under the source's wildcard after a move.
+
+        Its source archived: the name is still the panel's, not the user's.
+        """
+        inst = self._instance()
+        source = inst.host_id
+        panel = inst.domain_ids.hostname
+        target = self.env["cloud.host"].create({
+            "name": "base-url-target", "ip_address": "192.0.2.48",
+            "user": "ubuntu", "wildcard_domain": "*.bt.example.com",
+        })
+        inst.host_id = target
+        source.active = False
+        self.assertEqual(inst.domain_ids.hostname, panel)
+        self._add(inst, "erp.customer.test")
+        self.assertEqual(self._base_url(inst), "https://erp.customer.test")

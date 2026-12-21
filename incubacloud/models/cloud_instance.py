@@ -823,18 +823,48 @@ class CloudInstance(models.Model):
     @api.depends("domain_ids.hostname", "domain_ids.sequence")
     def _compute_domain(self):
         # Sort explicitly by (sequence, id) instead of relying on
-        # cloud.instance.domain._order. The value of ``inst.domain``
-        # flows into _base_url() and from there into psql -c "..." in
-        # deploy/rebuild executors (see H-MOD-2 fix). Sorting here
-        # makes the resolution independent of any future change to
-        # the related model's _order, so a refactor cannot silently
-        # alter which hostname becomes the primary domain.
+        # cloud.instance.domain._order, so a refactor of the related
+        # model's _order cannot silently alter which hostname becomes
+        # the primary domain. ``web.base.url`` is not this field: the
+        # executors' _base_url_domain() takes the user's own domain in
+        # the same order, and this one only when the instance has no
+        # row to serve.
         for inst in self:
             domains = inst.domain_ids.sorted(
                 key=lambda d: (d.sequence, d.id),
             )
             first = domains[:1]
             inst.domain = first.hostname if first else ""
+
+    @api.model
+    def _own_domain_names(self, hostnames):
+        """Return those of *hostnames* that are domains of the user's own.
+
+        A name is the user's own when it is not under the wildcard domain
+        of any server of the panel, archived ones included: an instance
+        moved to another server keeps the name the panel gave it under
+        its first server's wildcard (21-dec-2026). The wildcard is read
+        in either stored form, ``*.x`` or ``x``. Every name is, on a
+        panel without a wildcard domain.
+
+        :param hostnames: iterable of hostnames
+        :return: those of the user's own, as given and in their order
+        :rtype: list
+        """
+        hosts = self.env["cloud.host"].sudo().with_context(
+            active_test=False,
+        ).search([("wildcard_domain", "!=", False)])
+        suffixes = {host._subdomain_suffix().strip().lower() for host in hosts} - {""}
+
+        def own(hostname):
+            """Whether *hostname* is under none of the servers' wildcards."""
+            name = (hostname or "").strip().lower()
+            return bool(name) and not any(
+                name == suffix or name.endswith(f".{suffix}")
+                for suffix in suffixes
+            )
+
+        return [hostname for hostname in hostnames if own(hostname)]
 
     odoo_admin_email = fields.Char(string="Admin Email")
 
