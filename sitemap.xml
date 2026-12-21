@@ -1,163 +1,619 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
     <url>
-         <loc>https://docs.incubacloud.io/</loc>
-         <lastmod>2026-11-12</lastmod>
+        <loc>https://docs.incubacloud.io/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/"/>
     </url>
     <url>
-         <loc>https://docs.incubacloud.io/agents/</loc>
-         <lastmod>2026-11-12</lastmod>
+        <loc>https://docs.incubacloud.io/agents/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/agents/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/agents/"/>
     </url>
     <url>
-         <loc>https://docs.incubacloud.io/agents/auto-approval/</loc>
-         <lastmod>2026-11-12</lastmod>
+        <loc>https://docs.incubacloud.io/agents/auto-approval/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/agents/auto-approval/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/agents/auto-approval/"/>
     </url>
     <url>
-         <loc>https://docs.incubacloud.io/agents/confirmations/</loc>
-         <lastmod>2026-11-12</lastmod>
+        <loc>https://docs.incubacloud.io/agents/confirmations/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/agents/confirmations/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/agents/confirmations/"/>
     </url>
     <url>
-         <loc>https://docs.incubacloud.io/agents/connect/</loc>
-         <lastmod>2026-11-12</lastmod>
+        <loc>https://docs.incubacloud.io/agents/connect/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/agents/connect/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/agents/connect/"/>
     </url>
     <url>
-         <loc>https://docs.incubacloud.io/agents/limits/</loc>
-         <lastmod>2026-11-12</lastmod>
+        <loc>https://docs.incubacloud.io/agents/limits/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/agents/limits/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/agents/limits/"/>
     </url>
     <url>
-         <loc>https://docs.incubacloud.io/agents/revoke/</loc>
-         <lastmod>2026-11-12</lastmod>
+        <loc>https://docs.incubacloud.io/agents/revoke/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/agents/revoke/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/agents/revoke/"/>
     </url>
     <url>
-         <loc>https://docs.incubacloud.io/agents/secrets/</loc>
-         <lastmod>2026-11-12</lastmod>
+        <loc>https://docs.incubacloud.io/agents/secrets/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/agents/secrets/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/agents/secrets/"/>
     </url>
     <url>
-         <loc>https://docs.incubacloud.io/agents/troubleshooting/</loc>
-         <lastmod>2026-11-12</lastmod>
+        <loc>https://docs.incubacloud.io/agents/troubleshooting/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/agents/troubleshooting/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/agents/troubleshooting/"/>
     </url>
     <url>
-         <loc>https://docs.incubacloud.io/assistant/</loc>
-         <lastmod>2026-11-12</lastmod>
+        <loc>https://docs.incubacloud.io/assistant/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/assistant/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/assistant/"/>
     </url>
     <url>
-         <loc>https://docs.incubacloud.io/assistant/privacy-and-limits/</loc>
-         <lastmod>2026-11-12</lastmod>
+        <loc>https://docs.incubacloud.io/assistant/privacy-and-limits/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/assistant/privacy-and-limits/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/assistant/privacy-and-limits/"/>
     </url>
     <url>
-         <loc>https://docs.incubacloud.io/assistant/settings/</loc>
-         <lastmod>2026-11-12</lastmod>
+        <loc>https://docs.incubacloud.io/assistant/settings/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/assistant/settings/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/assistant/settings/"/>
     </url>
     <url>
-         <loc>https://docs.incubacloud.io/backups/</loc>
-         <lastmod>2026-11-12</lastmod>
+        <loc>https://docs.incubacloud.io/backups/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/backups/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/backups/"/>
     </url>
     <url>
-         <loc>https://docs.incubacloud.io/backups/any-minute/</loc>
-         <lastmod>2026-11-12</lastmod>
+        <loc>https://docs.incubacloud.io/backups/any-minute/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/backups/any-minute/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/backups/any-minute/"/>
     </url>
     <url>
-         <loc>https://docs.incubacloud.io/backups/restore/</loc>
-         <lastmod>2026-11-12</lastmod>
+        <loc>https://docs.incubacloud.io/backups/restore/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/backups/restore/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/backups/restore/"/>
     </url>
     <url>
-         <loc>https://docs.incubacloud.io/billing/</loc>
-         <lastmod>2026-11-12</lastmod>
+        <loc>https://docs.incubacloud.io/billing/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/billing/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/billing/"/>
     </url>
     <url>
-         <loc>https://docs.incubacloud.io/getting-started/</loc>
-         <lastmod>2026-11-12</lastmod>
+        <loc>https://docs.incubacloud.io/getting-started/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/getting-started/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/getting-started/"/>
     </url>
     <url>
-         <loc>https://docs.incubacloud.io/getting-started/first-deploy/</loc>
-         <lastmod>2026-11-12</lastmod>
+        <loc>https://docs.incubacloud.io/getting-started/first-deploy/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/getting-started/first-deploy/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/getting-started/first-deploy/"/>
     </url>
     <url>
-         <loc>https://docs.incubacloud.io/getting-started/first-project/</loc>
-         <lastmod>2026-11-12</lastmod>
+        <loc>https://docs.incubacloud.io/getting-started/first-project/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/getting-started/first-project/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/getting-started/first-project/"/>
     </url>
     <url>
-         <loc>https://docs.incubacloud.io/getting-started/signup/</loc>
-         <lastmod>2026-11-12</lastmod>
+        <loc>https://docs.incubacloud.io/getting-started/signup/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/getting-started/signup/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/getting-started/signup/"/>
     </url>
     <url>
-         <loc>https://docs.incubacloud.io/getting-started/zero-to-odoo/</loc>
-         <lastmod>2026-11-12</lastmod>
+        <loc>https://docs.incubacloud.io/getting-started/zero-to-odoo/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/getting-started/zero-to-odoo/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/getting-started/zero-to-odoo/"/>
     </url>
     <url>
-         <loc>https://docs.incubacloud.io/hosts/</loc>
-         <lastmod>2026-11-12</lastmod>
+        <loc>https://docs.incubacloud.io/hosts/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/hosts/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/hosts/"/>
     </url>
     <url>
-         <loc>https://docs.incubacloud.io/hosts/connect/</loc>
-         <lastmod>2026-11-12</lastmod>
+        <loc>https://docs.incubacloud.io/hosts/access/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/hosts/access/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/hosts/access/"/>
     </url>
     <url>
-         <loc>https://docs.incubacloud.io/hosts/hire/</loc>
-         <lastmod>2026-11-12</lastmod>
+        <loc>https://docs.incubacloud.io/hosts/connect/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/hosts/connect/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/hosts/connect/"/>
     </url>
     <url>
-         <loc>https://docs.incubacloud.io/hosts/internal-network/</loc>
-         <lastmod>2026-11-12</lastmod>
+        <loc>https://docs.incubacloud.io/hosts/hire/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/hosts/hire/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/hosts/hire/"/>
     </url>
     <url>
-         <loc>https://docs.incubacloud.io/instances/</loc>
-         <lastmod>2026-11-12</lastmod>
+        <loc>https://docs.incubacloud.io/hosts/internal-network/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/hosts/internal-network/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/hosts/internal-network/"/>
     </url>
     <url>
-         <loc>https://docs.incubacloud.io/instances/logs/</loc>
-         <lastmod>2026-11-12</lastmod>
+        <loc>https://docs.incubacloud.io/hosts/security/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/hosts/security/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/hosts/security/"/>
     </url>
     <url>
-         <loc>https://docs.incubacloud.io/instances/mail-relay/</loc>
-         <lastmod>2026-11-12</lastmod>
+        <loc>https://docs.incubacloud.io/instances/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/instances/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/instances/"/>
     </url>
     <url>
-         <loc>https://docs.incubacloud.io/instances/resources/</loc>
-         <lastmod>2026-11-12</lastmod>
+        <loc>https://docs.incubacloud.io/instances/logs/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/instances/logs/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/instances/logs/"/>
     </url>
     <url>
-         <loc>https://docs.incubacloud.io/migrations/</loc>
-         <lastmod>2026-11-12</lastmod>
+        <loc>https://docs.incubacloud.io/instances/mail-relay/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/instances/mail-relay/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/instances/mail-relay/"/>
     </url>
     <url>
-         <loc>https://docs.incubacloud.io/migrations/from-another-host/</loc>
-         <lastmod>2026-11-12</lastmod>
+        <loc>https://docs.incubacloud.io/instances/resources/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/instances/resources/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/instances/resources/"/>
     </url>
     <url>
-         <loc>https://docs.incubacloud.io/migrations/from-odoosh/</loc>
-         <lastmod>2026-11-12</lastmod>
+        <loc>https://docs.incubacloud.io/instances/storage/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/instances/storage/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/instances/storage/"/>
     </url>
     <url>
-         <loc>https://docs.incubacloud.io/projects/</loc>
-         <lastmod>2026-11-12</lastmod>
+        <loc>https://docs.incubacloud.io/migrations/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/migrations/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/migrations/"/>
     </url>
     <url>
-         <loc>https://docs.incubacloud.io/projects/gitlab/</loc>
-         <lastmod>2026-11-12</lastmod>
+        <loc>https://docs.incubacloud.io/migrations/from-another-host/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/migrations/from-another-host/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/migrations/from-another-host/"/>
     </url>
     <url>
-         <loc>https://docs.incubacloud.io/reference/</loc>
-         <lastmod>2026-11-12</lastmod>
+        <loc>https://docs.incubacloud.io/migrations/from-odoosh/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/migrations/from-odoosh/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/migrations/from-odoosh/"/>
     </url>
     <url>
-         <loc>https://docs.incubacloud.io/reference/limits/</loc>
-         <lastmod>2026-11-12</lastmod>
+        <loc>https://docs.incubacloud.io/projects/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/projects/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/projects/"/>
     </url>
     <url>
-         <loc>https://docs.incubacloud.io/reference/monitoring-panels/</loc>
-         <lastmod>2026-11-12</lastmod>
+        <loc>https://docs.incubacloud.io/projects/gitlab/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/projects/gitlab/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/projects/gitlab/"/>
     </url>
     <url>
-         <loc>https://docs.incubacloud.io/reference/monitoring/</loc>
-         <lastmod>2026-11-12</lastmod>
+        <loc>https://docs.incubacloud.io/reference/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/reference/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/reference/"/>
     </url>
     <url>
-         <loc>https://docs.incubacloud.io/reference/notifications/</loc>
-         <lastmod>2026-11-12</lastmod>
+        <loc>https://docs.incubacloud.io/reference/limits/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/reference/limits/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/reference/limits/"/>
     </url>
     <url>
-         <loc>https://docs.incubacloud.io/reference/third-party/</loc>
-         <lastmod>2026-11-12</lastmod>
+        <loc>https://docs.incubacloud.io/reference/monitoring-panels/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/reference/monitoring-panels/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/reference/monitoring-panels/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/reference/monitoring/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/reference/monitoring/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/reference/monitoring/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/reference/notifications/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/reference/notifications/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/reference/notifications/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/reference/security-alerts/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/reference/security-alerts/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/reference/security-alerts/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/reference/third-party/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/reference/third-party/"/>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/reference/third-party/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/agents/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/agents/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/agents/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/agents/auto-approval/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/agents/auto-approval/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/agents/auto-approval/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/agents/confirmations/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/agents/confirmations/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/agents/confirmations/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/agents/connect/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/agents/connect/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/agents/connect/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/agents/limits/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/agents/limits/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/agents/limits/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/agents/revoke/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/agents/revoke/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/agents/revoke/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/agents/secrets/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/agents/secrets/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/agents/secrets/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/agents/troubleshooting/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/agents/troubleshooting/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/agents/troubleshooting/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/assistant/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/assistant/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/assistant/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/assistant/privacy-and-limits/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/assistant/privacy-and-limits/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/assistant/privacy-and-limits/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/assistant/settings/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/assistant/settings/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/assistant/settings/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/backups/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/backups/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/backups/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/backups/any-minute/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/backups/any-minute/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/backups/any-minute/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/backups/restore/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/backups/restore/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/backups/restore/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/billing/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/billing/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/billing/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/getting-started/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/getting-started/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/getting-started/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/getting-started/first-deploy/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/getting-started/first-deploy/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/getting-started/first-deploy/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/getting-started/first-project/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/getting-started/first-project/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/getting-started/first-project/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/getting-started/signup/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/getting-started/signup/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/getting-started/signup/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/getting-started/zero-to-odoo/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/getting-started/zero-to-odoo/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/getting-started/zero-to-odoo/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/hosts/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/hosts/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/hosts/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/hosts/access/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/hosts/access/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/hosts/access/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/hosts/connect/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/hosts/connect/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/hosts/connect/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/hosts/hire/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/hosts/hire/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/hosts/hire/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/hosts/internal-network/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/hosts/internal-network/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/hosts/internal-network/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/hosts/security/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/hosts/security/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/hosts/security/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/instances/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/instances/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/instances/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/instances/logs/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/instances/logs/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/instances/logs/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/instances/mail-relay/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/instances/mail-relay/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/instances/mail-relay/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/instances/resources/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/instances/resources/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/instances/resources/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/instances/storage/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/instances/storage/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/instances/storage/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/migrations/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/migrations/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/migrations/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/migrations/from-another-host/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/migrations/from-another-host/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/migrations/from-another-host/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/migrations/from-odoosh/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/migrations/from-odoosh/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/migrations/from-odoosh/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/projects/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/projects/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/projects/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/projects/gitlab/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/projects/gitlab/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/projects/gitlab/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/reference/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/reference/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/reference/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/reference/limits/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/reference/limits/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/reference/limits/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/reference/monitoring-panels/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/reference/monitoring-panels/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/reference/monitoring-panels/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/reference/monitoring/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/reference/monitoring/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/reference/monitoring/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/reference/notifications/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/reference/notifications/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/reference/notifications/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/reference/security-alerts/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/reference/security-alerts/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/reference/security-alerts/"/>
+    </url>
+    <url>
+        <loc>https://docs.incubacloud.io/es/reference/third-party/</loc>
+        <lastmod>2026-12-21</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="es" href="https://docs.incubacloud.io/es/reference/third-party/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://docs.incubacloud.io/reference/third-party/"/>
     </url>
 </urlset>

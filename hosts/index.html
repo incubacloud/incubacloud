@@ -162,6 +162,32 @@
       <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
     
     
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Select language">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../es/hosts/" hreflang="es" class="md-select__link">
+              Español
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
     
       <label class="md-header__button md-icon" for="__search">
         
@@ -750,6 +776,8 @@
       
         
       
+        
+      
     
     
       
@@ -842,6 +870,27 @@
   
   
     <li class="md-nav__item">
+      <a href="../instances/storage/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Storage and repositories
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../instances/mail-relay/" class="md-nav__link">
         
   
@@ -876,6 +925,10 @@
       
         
           
+        
+      
+        
+      
         
       
         
@@ -984,6 +1037,48 @@
   
   <span class="md-ellipsis">
     Order a VPS
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="security/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Security logs
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="access/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Access
   </span>
   
 
@@ -1594,6 +1689,8 @@
       
         
       
+        
+      
     
     
       
@@ -1649,6 +1746,27 @@
   
   <span class="md-ellipsis">
     Notifications
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/security-alerts/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Security alerts
   </span>
   
 
@@ -1861,12 +1979,12 @@ your own VPS or order one through the platform.</p>
   AWS EC2, on-premises — anything that exposes SSH.
   <a href="connect/"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13.22 19.03a.75.75 0 0 1 0-1.06L18.19 13H3.75a.75.75 0 0 1 0-1.5h14.44l-4.97-4.97a.749.749 0 0 1 .326-1.275.75.75 0 0 1 .734.215l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0"/></svg></span> Walkthrough</a></li>
 <li><strong>Order one through the platform</strong> <em>(SaaS, paid plans)</em> — we provision a Hetzner
-  VPS, lock down SSH, configure the proxy and register it ready to use. Billed by
-  the hour with a monthly cap.
+  VPS, lock down SSH, configure the proxy and register it ready to use. With
+  hourly billing, paid by the month in advance.
   <a href="hire/"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13.22 19.03a.75.75 0 0 1 0-1.06L18.19 13H3.75a.75.75 0 0 1 0-1.5h14.44l-4.97-4.97a.749.749 0 0 1 .326-1.275.75.75 0 0 1 .734.215l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0"/></svg></span> Walkthrough</a></li>
 </ul>
 <h2 id="what-we-install">What we install<a class="headerlink" href="#what-we-install" title="Permanent link">&para;</a></h2>
-<p>Once a host is registered and you run <strong>Full Setup</strong>, we deploy:</p>
+<p>Once a host is registered and you run <strong>Prepare server</strong>, we deploy:</p>
 <ul>
 <li><strong>Docker + docker-compose</strong> (if missing).</li>
 <li><strong>Traefik</strong> as the network proxy. It terminates HTTPS and routes traffic to
@@ -1876,12 +1994,15 @@ your own VPS or order one through the platform.</p>
   Odoo's public <code>/website/info</code> page on every instance. An instance can allow it
   (<a href="../instances/#odoos-website-info-page-is-blocked">how</a>).</li>
 </ul>
-<p>The host stays under your control — root access is yours. VPS ordered through
-the platform are billed on your IncubaCloud subscription invoice.</p>
+<p>The host stays under your control — root access is yours. Its <strong>Access</strong> tab
+says how the panel signs in and who signed in lately (<a href="access/">Access</a>).
+VPS ordered through the platform are billed on your IncubaCloud subscription
+invoice.</p>
 <h2 id="hosts-behind-a-cdn">Hosts behind a CDN<a class="headerlink" href="#hosts-behind-a-cdn" title="Permanent link">&para;</a></h2>
 <p>A host can be reached by its visitors directly, or through a CDN or reverse
-proxy that answers for it. The <strong>General</strong> tab has a switch for this, and it
-decides three things:</p>
+proxy that answers for it. The <strong>General</strong> tab has a switch for this,
+<em>Reached through a CDN</em>, under <strong>Network edge → Advanced</strong>, and it decides
+three things:</p>
 <ul>
 <li><strong>Who counts as a visitor.</strong> With the switch on, the rate limit counts the
   client the CDN forwards; with it off, the address that opened the connection.
@@ -1918,7 +2039,7 @@ the full chain and its private key, then save.</p>
   expires and who issued it. The key is never shown again; leave its box empty
   to keep it, or clear the certificate to remove both.</li>
 <li>Saving marks the host's configuration as not deployed. <strong>Push Trusted Proxy
-  Settings</strong> (or <strong>Full Setup</strong>) ships it to the host.</li>
+  Settings</strong> (or <strong>Prepare server</strong>) ships it to the host.</li>
 </ul>
 <p>On the hosted service the platform supplies the origin certificate to its own
 hosts behind the CDN; a certificate set on a host here takes precedence over it.</p>
@@ -1928,12 +2049,14 @@ hosts behind the CDN; a certificate set on a host here takes precedence over it.
 with. It is there for the things a panel does not cover: looking at the disk,
 the Docker daemon or a system service.</p>
 <ul>
-<li><strong>Who can</strong> — Administrators only, the same role that can run Full Setup on
+<li><strong>Who can</strong> — Administrators only, the same role that can prepare
   the host. A Developer keeps the terminal of each instance, which stays inside
   its container.</li>
 <li><strong>What is recorded</strong> — who opened it, when, from which address and browser,
   and when it closed. What you type and what the server answers are <strong>not</strong>
-  recorded, because a shell is where passwords get typed.</li>
+  recorded, because a shell is where passwords get typed. By default the record
+  is kept for a year after the shell closes (Settings → Logs &amp; retention → Host
+  shell session retention), then deleted.</li>
 <li><strong>Limits</strong> — one open shell per person and host, and at most 3 opened per
   minute (tunable in Settings → Rate limits). A shell with no keystrokes for 2
   minutes closes itself.</li>
@@ -1943,18 +2066,17 @@ the Docker daemon or a system service.</p>
 <ul>
 <li><a href="connect/">Connect your own VPS</a></li>
 <li><a href="hire/">Order a VPS through the platform</a></li>
+<li>Prepare a host: hardening, then Full Setup (Host detail → Prepare server)</li>
 <li>Check host health (Host detail → Check)</li>
 <li>Whitelist external domains that may proxy through (Host detail → Whitelist).
   This is also the list a new staging on this host starts with — each staging
   then keeps its own, on its own <strong>Whitelist</strong> tab.</li>
 <li>Audit who did what on the host (Host detail → Audit Logs)</li>
+<li>See who signed in over SSH, used <code>sudo</code> or failed to sign in to an instance
+  (Host detail → Metrics → Security, <a href="security/">Security logs</a>)</li>
 <li>Import an instance that was already running on the host
   (Host detail → Import Instance)</li>
 </ul>
-<div class="admonition note">
-<p class="admonition-title">Reference page is in progress</p>
-<p>A full per-screen reference for the Host detail UI is coming soon.</p>
-</div>
 
 
 
@@ -2079,10 +2201,8 @@ the Docker daemon or a system service.</p>
       <div class="md-dialog__inner md-typeset"></div>
     </div>
     
-      <div class="md-progress" data-md-component="progress" role="progressbar"></div>
     
-    
-    <script id="__config" type="application/json">{"base": "..", "features": ["announce.dismiss", "content.action.edit", "content.code.annotate", "content.code.copy", "content.tooltips", "navigation.footer", "navigation.indexes", "navigation.instant", "navigation.instant.progress", "navigation.sections", "navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.tracking", "search.highlight", "search.share", "search.suggest", "toc.follow"], "search": "../assets/javascripts/workers/search.6ce7567c.min.js", "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}}</script>
+    <script id="__config" type="application/json">{"base": "..", "features": ["announce.dismiss", "content.action.edit", "content.code.annotate", "content.code.copy", "content.tooltips", "navigation.footer", "navigation.indexes", "navigation.sections", "navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.tracking", "search.highlight", "search.share", "search.suggest", "toc.follow"], "search": "../assets/javascripts/workers/search.6ce7567c.min.js", "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}}</script>
     
     
       <script src="../assets/javascripts/bundle.83f73b43.min.js"></script>

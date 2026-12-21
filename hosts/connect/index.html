@@ -162,6 +162,32 @@
       <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
     
     
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Select language">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../es/hosts/connect/" hreflang="es" class="md-select__link">
+              Español
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
     
       <label class="md-header__button md-icon" for="__search">
         
@@ -750,6 +776,8 @@
       
         
       
+        
+      
     
     
       
@@ -842,6 +870,27 @@
   
   
     <li class="md-nav__item">
+      <a href="../../instances/storage/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Storage and repositories
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../instances/mail-relay/" class="md-nav__link">
         
   
@@ -876,6 +925,10 @@
       
         
           
+        
+      
+        
+      
         
       
         
@@ -1047,9 +1100,9 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#5-run-full-setup" class="md-nav__link">
+  <a href="#5-run-prepare-server" class="md-nav__link">
     <span class="md-ellipsis">
-      5. Run Full Setup
+      5. Run Prepare server
     </span>
   </a>
   
@@ -1070,9 +1123,27 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#hardening-optional" class="md-nav__link">
+  <a href="#hardening" class="md-nav__link">
     <span class="md-ellipsis">
-      Hardening (optional)
+      Hardening
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#deleting-the-host-from-the-panel" class="md-nav__link">
+    <span class="md-ellipsis">
+      Deleting the host from the panel
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#security-logs" class="md-nav__link">
+    <span class="md-ellipsis">
+      Security logs
     </span>
   </a>
   
@@ -1093,6 +1164,21 @@
       Troubleshooting
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Troubleshooting">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-panels-address-changed" class="md-nav__link">
+    <span class="md-ellipsis">
+      The panel's address changed
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1147,6 +1233,48 @@
   
   <span class="md-ellipsis">
     Order a VPS
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Security logs
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../access/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Access
   </span>
   
 
@@ -1757,6 +1885,8 @@
       
         
       
+        
+      
     
     
       
@@ -1812,6 +1942,27 @@
   
   <span class="md-ellipsis">
     Notifications
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/security-alerts/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Security alerts
   </span>
   
 
@@ -2003,9 +2154,9 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#5-run-full-setup" class="md-nav__link">
+  <a href="#5-run-prepare-server" class="md-nav__link">
     <span class="md-ellipsis">
-      5. Run Full Setup
+      5. Run Prepare server
     </span>
   </a>
   
@@ -2026,9 +2177,27 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#hardening-optional" class="md-nav__link">
+  <a href="#hardening" class="md-nav__link">
     <span class="md-ellipsis">
-      Hardening (optional)
+      Hardening
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#deleting-the-host-from-the-panel" class="md-nav__link">
+    <span class="md-ellipsis">
+      Deleting the host from the panel
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#security-logs" class="md-nav__link">
+    <span class="md-ellipsis">
+      Security logs
     </span>
   </a>
   
@@ -2049,6 +2218,21 @@
       Troubleshooting
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Troubleshooting">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-panels-address-changed" class="md-nav__link">
+    <span class="md-ellipsis">
+      The panel's address changed
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -2094,6 +2278,11 @@ and request HTTPS automatically.</p>
   or a user prepared as in <a href="#the-user-the-panel-connects-as">The user the panel connects as</a>.</li>
 <li>Ports <strong>80 and 443 free</strong>: Full Setup puts the proxy there
   (<a href="#what-full-setup-changes-on-the-host">what it changes</a>).</li>
+<li><code>cron</code>, which runs the metrics collectors. Debian 13 no longer installs
+  it: Full Setup puts it in, and so does the metrics agents' install, when
+  it can; when it cannot, that install fails saying so. Install it
+  yourself with <code>sudo apt install cron</code> if <code>sudo</code> or <code>apt</code> are not
+  available to the panel.</li>
 <li>Outbound HTTPS from the VPS to Docker Hub, <code>ghcr.io</code>, GitHub and PyPI, and
   during Full Setup to Docker's and the distribution's package servers:
   <a href="../internal-network/#what-needs-the-internet">the full list</a>.</li>
@@ -2141,7 +2330,10 @@ the user's next login: add it beforehand, as above.</p>
 <li><strong>Port</strong> — the SSH port, usually <code>22</code>.</li>
 <li><strong>User</strong> — <code>root</code> is fine; a user with passwordless <code>sudo</code> is also fine.</li>
 <li><strong>Login type</strong> — <strong>SSH Key</strong> (recommended) or <strong>Password</strong>. Hardening
-  needs a key: it copies the user's authorized keys to the account it creates.</li>
+  needs a key. It adds root's authorized keys to the operator user's, keeping
+  the keys that user already has, and leaves out a key of root's with a forced
+  command (<code>command=</code>), such as the «Please login as the user …» line some
+  cloud images put on root.</li>
 <li><strong>Wildcard domain</strong> — the domain your instances get their names under
   (<code>example.com</code> or <code>*.example.com</code>): each instance answers at a name such as
   <code>myproject-prod.example.com</code>. Point a wildcard DNS record (<code>*.example.com</code>)
@@ -2167,12 +2359,22 @@ upload the private half in <strong>SSH private key</strong>. It must have no pas
 panel has no field for one).</p>
 <p>The host's <strong>Connection</strong> tab keeps showing the public key, so you can copy it
 again later.</p>
-<p>Create the host, then click <strong>Trust SSH Key</strong> in its action bar. Green = we
-got in, and the panel keeps the host's key to check it on every connection.</p>
+<p>Create the host, then click <strong>Trust SSH Key</strong> in its action bar
+(<strong>Prepare server</strong> starts with the same step). The dialog shows the
+fingerprint of the key the server presents: check it against the one your
+provider shows, or the one <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code>
+prints on the server, and confirm. The panel keeps that key, and no other, to
+check it on every connection.</p>
+<p>If the server later presents another key — restored from an image,
+reinstalled or replaced — the panel refuses to connect, revokes the trusted
+key and raises a critical alert; jobs on the host stop. Click <strong>Trust SSH
+Key</strong> again once you know why the key changed: the dialog shows the new key's
+fingerprint next to the one trusted before, and trusts the new one only when
+you confirm it after comparing it with the server's own.</p>
 <h3 id="4-run-check">4. Run <code>Check</code><a class="headerlink" href="#4-run-check" title="Permanent link">&para;</a></h3>
-<p>This probes the host: kernel, distro, free disk, RAM, Docker presence.
-Anything missing shows up so you can decide whether to install it manually
-or let us run <strong>Full Setup</strong>.</p>
+<p>This probes the host: kernel, distro, free disk, RAM, Docker presence. It
+changes nothing on the server. Anything missing shows up so you can decide
+whether to install it manually or let <strong>Prepare server</strong> install it.</p>
 <p>The Check ends with a verdict on the host's status:</p>
 <table>
 <thead>
@@ -2186,12 +2388,12 @@ or let us run <strong>Full Setup</strong>.</p>
 <tr>
 <td><code>Compatible</code></td>
 <td>Linux, 10 GB free or more, every tool in place.</td>
-<td>Ready for instances.</td>
+<td>Ready for instances. The automatic placement chooses it only with 14 GB free or more: the first instance built on a server takes up to 8.5 GB, and 5 GB stay for the others.</td>
 </tr>
 <tr>
 <td><code>Degraded</code></td>
-<td>Under 10 GB free, or a tool missing. An alert says which.</td>
-<td>The instances already there keep running. With little disk, no new one is placed on it and a build may run out of space: free space. For a missing tool, run <strong>Full Setup</strong>.</td>
+<td>Under 10 GB free, or a tool missing. An alert says which, and so does a band under the host page's header, one line per cause; on the hosts list, the pill says it on hover (on a phone, under the pill).</td>
+<td>The instances already there keep running. With little disk, the automatic placement puts no new one on it and a build may run out of space: free space, with <strong>Docker Prune</strong> beside the line. For a missing tool, run <strong>Prepare server</strong>, also beside its line.</td>
 </tr>
 <tr>
 <td><code>Unsupported</code></td>
@@ -2204,10 +2406,32 @@ or let us run <strong>Full Setup</strong>.</p>
 free, the low-disk alert closes by itself within minutes; a Check closes it
 from 10 GB. <strong>Full Setup</strong> on a disk under 10 GB fails and leaves the host
 <code>Degraded</code> with the same alert.</p>
-<h3 id="5-run-full-setup">5. Run <code>Full Setup</code><a class="headerlink" href="#5-run-full-setup" title="Permanent link">&para;</a></h3>
-<p>We install Docker (if missing), drop in Traefik, wire up cert auto-renewal,
-and run a final probe. Watch the log to follow each step.</p>
-<p>When it ends in green, the host is ready to receive instances.</p>
+<h3 id="5-run-prepare-server">5. Run <code>Prepare server</code><a class="headerlink" href="#5-run-prepare-server" title="Permanent link">&para;</a></h3>
+<p><strong>Prepare server</strong>, the main button of the host's action bar, opens a dialog
+that says what it will do, in this order:</p>
+<ol>
+<li><strong>Hardening</strong> — the security recipe described in
+   <a href="#hardening">Hardening</a>.</li>
+<li><strong>Full Setup</strong> — checks the system and the free disk, installs git, Docker,
+   Docker Compose, copier, invoke and pre-commit, deploys the Traefik proxy,
+   wires up certificate renewal and writes the whitelist (see
+   <a href="#what-full-setup-changes-on-the-host">What Full Setup changes on the host</a>).</li>
+</ol>
+<p><strong>Harden the server (recommended)</strong> is ticked by default, and both steps run
+one after the other. Untick it to run Full Setup alone. When the server cannot
+take the hardening (a system other than Ubuntu 22.04+ or Debian 12+, or a user
+without root or passwordless <code>sudo</code>), the dialog says why and the box stays
+off: Full Setup runs alone. Watch the log to follow each step.</p>
+<p>Full Setup runs only where the server needs it: not set up yet, not
+<code>Compatible</code>, with saved changes it has not applied yet, or hardened for the
+first time (the hardening moves the panel's login to the operator user, whose
+home lacks the tools). Full Setup restarts the proxy, which cuts every instance
+on the server for a few seconds; the dialog warns when instances are running.
+On a server already prepared and hardened before, <strong>Prepare server</strong> re-applies
+the hardening alone, which changes only what differs, and the dialog says so;
+with the box unticked there is nothing to run. So it is also the way to repair
+a <code>Degraded</code> host or to apply saved changes. When it ends in green, the host is
+ready to receive instances.</p>
 <h2 id="what-full-setup-changes-on-the-host">What Full Setup changes on the host<a class="headerlink" href="#what-full-setup-changes-on-the-host" title="Permanent link">&para;</a></h2>
 <p>Every step checks before it changes anything, so running Full Setup again is a
 repair, not a reinstall.</p>
@@ -2221,7 +2445,7 @@ repair, not a reinstall.</p>
 <tbody>
 <tr>
 <td>Packages</td>
-<td>Installs git, Docker CE (through <code>get.docker.com</code>), the Compose plugin, <code>python3-pip</code>, <code>python3-venv</code>, pipx, zip and logrotate, when missing.</td>
+<td>Installs git, Docker CE (through <code>get.docker.com</code>), the Compose plugin, <code>python3-pip</code>, <code>python3-venv</code>, pipx, zip, logrotate, cron and <code>postgresql-client</code>, when missing.</td>
 </tr>
 <tr>
 <td>The user</td>
@@ -2262,24 +2486,26 @@ and the host routes those ranges to its containers. If machines of your
 network have addresses there, the host cannot reach them. Check before you
 run Full Setup: the panel has no setting for these ranges.</p>
 </div>
-<h2 id="hardening-optional">Hardening (optional)<a class="headerlink" href="#hardening-optional" title="Permanent link">&para;</a></h2>
-<p>The first time you trust a new host's SSH key, the panel offers to harden it.
-You can also do it at any time with <strong>Apply Hardening</strong> in the host's action
-bar; a host that has not been hardened shows <strong>Not hardened</strong> next to its
+<h2 id="hardening">Hardening<a class="headerlink" href="#hardening" title="Permanent link">&para;</a></h2>
+<p>The first time you trust a new host's SSH key, the panel offers to prepare
+it. You can also do it at any time with <strong>Prepare server</strong> in the host's action
+bar, which hardens the server while <strong>Harden the server (recommended)</strong> is
+ticked; a host that has not been hardened shows <strong>Not hardened</strong> next to its
 name.</p>
 <p>Hardening applies a security recipe on the host:</p>
 <ul>
 <li>a non-root operator user when you connect as <code>root</code>, and SSH on a rotated
   port, key-only, with root login disabled at the end;</li>
 <li>an nftables firewall that accepts only SSH, HTTP and HTTPS, with a cap of
-  new connections per visitor's address (50 a second by default, set on the
-  host's Advanced tab);</li>
+  new connections per visitor's address (50 a second by default, set in the
+  host's <strong>General → Network edge → HTTP connection-rate cap</strong>);</li>
 <li>fail2ban: an address that fails SSH three times, or the Odoo login form ten
   times in ten minutes, is banned for an hour (the login ban is off on a host
   behind a CDN);</li>
-<li>kernel <code>sysctl</code> hardening, automatic security updates (with a reboot at
-  04:00 when a kernel update lands), a hardened Docker daemon, journald limits
-  and auditd rules, with the audit log kept for weeks.</li>
+<li>kernel <code>sysctl</code> hardening, automatic security updates (when one needs a
+  restart, the panel restarts the server inside its restart window, from 04:00
+  UTC by default, once nothing of the panel runs there), a hardened Docker
+  daemon, journald limits and auditd rules, with the audit log kept for weeks.</li>
 </ul>
 <p>Every instance also gets a stricter limit on its login endpoints (20 attempts
 a minute per address) on top of the general one, from its next deploy or
@@ -2292,16 +2518,59 @@ rebuild. The proxy's access log is kept 30 days on the host.</p>
   reachable from outside</strong>: the firewall only lets SSH, HTTP and HTTPS in.</li>
 <li>The first run restarts Docker, a 5–10 second interruption for the instances
   already running there.</li>
-<li>If the host has never been set up and you connect as <code>root</code>, choose
-  <strong>Hardening + Full Setup</strong>: Full Setup then installs its tools in the new
-  user's home instead of root's.</li>
+<li>Hardening runs before Full Setup, so Full Setup installs its tools in the
+  new user's home instead of root's. A host set up first and hardened later
+  misses them: run <strong>Prepare server</strong> again.</li>
 <li><strong>Who can open SSH afterwards</strong>: the dialog says it. A panel that knows its
   own address allows only itself and the host's allowed SSH IPs; tick
   <strong>Also allow my IP</strong> to add yours. A panel that does not know its address
   leaves SSH open to any address, key-only.</li>
+<li><strong>If the panel's address changes</strong>, a host with a list of allowed SSH
+  addresses refuses it: the list admits the panel by the address the
+  hardening came from. On Odoo.sh this happens when Odoo.sh moves your
+  project's production; Odoo.sh tells the panel, and a critical alert names
+  the hosts that may refuse it. The panel changes no host by itself: see
+  <a href="#the-panels-address-changed">The panel's address changed</a>.</li>
 </ul>
 <p>Afterwards the panel reaches the host as the operator user on the new port.
 Re-running it is safe: every step checks the host before it changes anything.</p>
+<h2 id="deleting-the-host-from-the-panel">Deleting the host from the panel<a class="headerlink" href="#deleting-the-host-from-the-panel" title="Permanent link">&para;</a></h2>
+<p>Deleting a host with no instances left stops the panel's agents and proxy on
+it, and then takes the panel's own access off the server. It does so on any
+server the panel has logged in to and can still log in to, also one whose Full
+Setup never finished, as after a hardening whose Full Setup failed:</p>
+<ul>
+<li>the panel's key leaves the <code>authorized_keys</code> of every user on the server
+  (<code>root</code>, the user the panel connects as, the operator user); your keys
+  stay;</li>
+<li>the operator user that hardening created goes, its home kept, when no other
+  key logs in with it. If you added your own key to <code>root</code> before hardening,
+  hardening copied it to that user and turned root's SSH login off: the user
+  then stays, with its <code>sudo</code>, as your way in. A user you made yourself for
+  the panel, as <a href="#the-user-the-panel-connects-as">above</a>, stays too;</li>
+<li>the <code>sudo</code> grant hardening wrote (<code>/etc/sudoers.d/incubacloud-system</code>) goes
+  when the user it names still runs <code>sudo</code> without a password by a rule of
+  its own, or no longer exists.</li>
+</ul>
+<p>Root's account, your other users and keys, and the SSH, firewall and update
+settings that hardening applied stay as they are. The job's log lists what was
+removed and what was kept. A host whose Full Setup never finished leaves the
+panel even when the server cannot be reached; the job's log then says what to
+remove by hand.</p>
+<h2 id="security-logs">Security logs<a class="headerlink" href="#security-logs" title="Permanent link">&para;</a></h2>
+<p>With observability on, each server sends its security logs to the metrics
+central: SSH sign-ins and failed attempts (address, user, key), <code>sudo</code>
+commands, fail2ban's blocks, changes to <code>passwd</code>, <code>shadow</code>, <code>sudoers</code>
+and the SSH configuration, and the failed sign-ins to its instances'
+Odoo login form (address, instance and time only). The central keeps them 90 days; the server can
+add to them but cannot delete them. <strong>Send security logs</strong>, on the
+server's <strong>Connection</strong> tab, stops them for that server; what was sent
+expires on its own. With observability off, the agents already on a server
+keep running, and a change of the switch applies once it is on again. SSH and <code>sudo</code> come from the journal, so a server
+that keeps its journal in memory only (no <code>/var/log/journal</code>) sends
+fail2ban's and auditd's lines alone, and the agents' install says so.
+What is sent, who sees it and the alerts it raises:
+<a href="../security/">Security logs</a>.</p>
 <h2 id="dns-for-https">DNS for HTTPS<a class="headerlink" href="#dns-for-https" title="Permanent link">&para;</a></h2>
 <p>For Let's Encrypt to issue a cert when you deploy a domain on this host,
 the domain must already point (A or AAAA) to the VPS IP <strong>at the moment of
@@ -2338,9 +2607,30 @@ run Full Setup again.</p>
 <summary>Hardening refuses to start: sudo asks for a password</summary>
 <p>The user needs <code>NOPASSWD</code> in its sudoers line.</p>
 </details>
+<h3 id="the-panels-address-changed">The panel's address changed<a class="headerlink" href="#the-panels-address-changed" title="Permanent link">&para;</a></h3>
+<p>The alert <em>This panel's outgoing address changed</em> names the hosts whose
+list of allowed SSH addresses does not include the panel's new address.
+First check the new address against Odoo.sh's email or your project's
+page on Odoo.sh: the notice proves nothing by itself, and when the alert
+gives no address, find it there. Then, for each host:</p>
+<ol>
+<li>Open a shell on the host from your provider's console and let the new
+   address in: <code>sudo nft add element inet filter ic_ssh_allow '{ &lt;new address&gt; }'</code>
+   (<code>ic_ssh_allow6</code> for an IPv6 address).</li>
+<li>In the panel, click <strong>Prepare server</strong> on the host, with <strong>Harden the
+   server</strong> ticked. The run comes from the new address and keeps it for the
+   next reboots.</li>
+</ol>
+<p>The alert lets go of a host once it is hardened again, and closes when
+none is left. Editing the host's allowed SSH IPs alone does not: the host
+gets the list only with the next hardening (<strong>Prepare server</strong>). On Odoo.sh, to avoid it, do
+not make Odoo.sh's address a host's only way in: leave the list empty (SSH
+open to any address, key only) or add an address of yours that does not
+change.</p>
 <h2 id="see-also">See also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>
 <ul>
 <li><a href="../hire/">Hire a Hetzner VPS</a> if you don't want to bring your own.</li>
+<li><a href="../security/">Security logs</a> of your servers.</li>
 <li><a href="../">Hosts overview</a>.</li>
 </ul>
 
@@ -2467,10 +2757,8 @@ run Full Setup again.</p>
       <div class="md-dialog__inner md-typeset"></div>
     </div>
     
-      <div class="md-progress" data-md-component="progress" role="progressbar"></div>
     
-    
-    <script id="__config" type="application/json">{"base": "../..", "features": ["announce.dismiss", "content.action.edit", "content.code.annotate", "content.code.copy", "content.tooltips", "navigation.footer", "navigation.indexes", "navigation.instant", "navigation.instant.progress", "navigation.sections", "navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.tracking", "search.highlight", "search.share", "search.suggest", "toc.follow"], "search": "../../assets/javascripts/workers/search.6ce7567c.min.js", "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}}</script>
+    <script id="__config" type="application/json">{"base": "../..", "features": ["announce.dismiss", "content.action.edit", "content.code.annotate", "content.code.copy", "content.tooltips", "navigation.footer", "navigation.indexes", "navigation.sections", "navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.tracking", "search.highlight", "search.share", "search.suggest", "toc.follow"], "search": "../../assets/javascripts/workers/search.6ce7567c.min.js", "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}}</script>
     
     
       <script src="../../assets/javascripts/bundle.83f73b43.min.js"></script>

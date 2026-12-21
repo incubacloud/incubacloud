@@ -160,6 +160,32 @@
       <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
     
     
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Select language">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../es/reference/third-party/" hreflang="es" class="md-select__link">
+              Español
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
     
       <label class="md-header__button md-icon" for="__search">
         
@@ -748,6 +774,8 @@
       
         
       
+        
+      
     
     
       
@@ -840,6 +868,27 @@
   
   
     <li class="md-nav__item">
+      <a href="../../instances/storage/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Storage and repositories
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../instances/mail-relay/" class="md-nav__link">
         
   
@@ -872,6 +921,10 @@
       
         
           
+        
+      
+        
+      
         
       
         
@@ -977,6 +1030,48 @@
   
   <span class="md-ellipsis">
     Order a VPS
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../hosts/security/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Security logs
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../hosts/access/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Access
   </span>
   
 
@@ -1589,6 +1684,8 @@
       
         
       
+        
+      
     
     
       
@@ -1647,6 +1744,27 @@
   
   <span class="md-ellipsis">
     Notifications
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security-alerts/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Security alerts
   </span>
   
 
@@ -1906,8 +2024,12 @@ in the core repository.</p>
 <li><strong>queue_job</strong> (LGPL-3.0, Odoo Community Association) runs the panel's
   background jobs.</li>
 <li>On your hosts, the panel installs <strong>Traefik</strong>, <strong>PostgreSQL</strong>, <strong>WAL-G</strong>,
-  <strong>rclone</strong>, <strong>Grafana</strong>, <strong>Loki</strong>, <strong>VictoriaMetrics</strong> and other tools, as
+  <strong>rclone</strong>, <strong>Fluent Bit</strong>, <strong>Loki</strong>, <strong>VictoriaMetrics</strong> and other tools, as
   their authors publish them.</li>
+<li><strong>DB-IP IP to Country Lite</strong> (CC BY 4.0, DB-IP.com) tells the panel the
+  country of the addresses in your servers' security logs when its Odoo has
+  no GeoIP database of its own. The panel downloads it once a month and looks
+  addresses up locally: no address leaves the panel.</li>
 </ul>
 <p>IncubaCloud's own code is licensed separately: see
 <a href="https://github.com/incubacloud/incubacloud/blob/19.0/README.md#licensing">Licensing</a>.</p>
@@ -2028,10 +2150,8 @@ based on.</p>
       <div class="md-dialog__inner md-typeset"></div>
     </div>
     
-      <div class="md-progress" data-md-component="progress" role="progressbar"></div>
     
-    
-    <script id="__config" type="application/json">{"base": "../..", "features": ["announce.dismiss", "content.action.edit", "content.code.annotate", "content.code.copy", "content.tooltips", "navigation.footer", "navigation.indexes", "navigation.instant", "navigation.instant.progress", "navigation.sections", "navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.tracking", "search.highlight", "search.share", "search.suggest", "toc.follow"], "search": "../../assets/javascripts/workers/search.6ce7567c.min.js", "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}}</script>
+    <script id="__config" type="application/json">{"base": "../..", "features": ["announce.dismiss", "content.action.edit", "content.code.annotate", "content.code.copy", "content.tooltips", "navigation.footer", "navigation.indexes", "navigation.sections", "navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.tracking", "search.highlight", "search.share", "search.suggest", "toc.follow"], "search": "../../assets/javascripts/workers/search.6ce7567c.min.js", "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}}</script>
     
     
       <script src="../../assets/javascripts/bundle.83f73b43.min.js"></script>

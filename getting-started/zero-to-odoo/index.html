@@ -162,6 +162,32 @@
       <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
     
     
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Select language">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../es/getting-started/zero-to-odoo/" hreflang="es" class="md-select__link">
+              Español
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
     
       <label class="md-header__button md-icon" for="__search">
         
@@ -894,6 +920,8 @@
       
         
       
+        
+      
     
     
       
@@ -986,6 +1014,27 @@
   
   
     <li class="md-nav__item">
+      <a href="../../instances/storage/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Storage and repositories
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../instances/mail-relay/" class="md-nav__link">
         
   
@@ -1018,6 +1067,10 @@
       
         
           
+        
+      
+        
+      
         
       
         
@@ -1123,6 +1176,48 @@
   
   <span class="md-ellipsis">
     Order a VPS
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../hosts/security/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Security logs
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../hosts/access/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Access
   </span>
   
 
@@ -1733,6 +1828,8 @@
       
         
       
+        
+      
     
     
       
@@ -1788,6 +1885,27 @@
   
   <span class="md-ellipsis">
     Notifications
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/security-alerts/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Security alerts
   </span>
   
 
@@ -2200,24 +2318,23 @@ data.</p>
 <div class="admonition info">
 <p class="admonition-title">IncubaCloud SaaS: managed backup storage</p>
 <p>When the panel has no backup destination yet, <strong>Order VPS</strong> offers
-<strong>Set up managed backups next</strong>, ticked. Once the server is ordered, the
+<strong>Set up managed backup storage next</strong>, ticked. Once the server is ordered, the
 next window shows the storage tiers with their prices: choose one and
 confirm it, and it becomes the panel's default destination. Nothing more
 to configure. Skipped, you can order it later under <strong>Backup
-Destinations</strong>. See <a href="../../backups/#managed-backup-storage">Managed Backup Storage</a>.</p>
+destinations</strong>. See <a href="../../backups/#managed-backup-storage">Managed backup storage</a>.</p>
 </div>
-<p>Otherwise, create a bucket at an S3-compatible storage provider and register it
-under <strong>Backup Destinations → New Backend</strong>, as
+<p>Otherwise, create a bucket at an S3-compatible storage provider, or a folder on an SFTP server, and register it
+under <strong>Backup destinations → New destination</strong>, as
 <a href="../../backups/#backup-destinations">Backup destinations</a> explains, and
 choose it in <strong>Settings → General → Default backup destination</strong>.</p>
-<p>Either way, the backups are encrypted with the destination's <strong>passphrase</strong>,
-and without it nobody can read them (<a href="../../backups/#encryption">why</a>).
-The managed backup storage comes with one the panel generated and never shows.
-Before the first deploy, open it in <strong>Backup Destinations</strong>, and on its
-<strong>Storage</strong> tab type a passphrase of your own in <strong>Passphrase</strong>, keep a copy in
-your password manager, and save. On a destination of your own, type it when you
-create it. Changed later, it re-encrypts nothing: the backups made before still
-need the passphrase they were made with.</p>
+<p>Either way, each instance encrypts its backups with a <strong>passphrase</strong> of its
+own, which the panel generates and never shows: there is nothing to type.
+Without it nobody can read them; <a href="../../backups/#encryption">Encryption</a>
+says where it is kept and how to read the backups without the panel. Instances
+that existed before the update keep their destination's passphrase, so the
+copy you saved still reads their backups; the ones created afterwards have a
+passphrase of their own.</p>
 <h2 id="4-create-the-project">4. Create the project<a class="headerlink" href="#4-create-the-project" title="Permanent link">&para;</a></h2>
 <p>A project holds your company's Odoo: its production and its stagings. On
 <strong>Projects</strong>, press <strong>New Project</strong>, give it a name, and save. You do not need a
@@ -2237,9 +2354,9 @@ domain, opens Odoo's sign-in page. Details in
 <a href="../first-deploy/">Deploy your first instance</a>.</p>
 <p>Every instance starts with the limits of a small team: Odoo with 2 workers,
 2 GB of memory and 2 CPUs, and its database with 1 GB. Two workers serve about
-12 users at once. Above that, raise them: on the instance's <strong>Resources</strong> tab,
+12 users at once. Above that, raise them: on the instance's <strong>Resources</strong> tab (under <strong>More</strong>),
 the <strong>Memory limit</strong> and <strong>CPUs</strong> of Odoo and of the database, and on its
-<strong>Config</strong> tab, <code>workers</code> (Odoo's rule of thumb: two for each CPU, plus one). They apply on the next
+<strong>Odoo Config</strong> tab, <code>workers</code> (Odoo's rule of thumb: two for each CPU, plus one). They apply on the next
 <strong>Deploy</strong>. See <a href="../../instances/resources/">Memory and resources</a>.</p>
 <h2 id="6-your-own-domain">6. Your own domain<a class="headerlink" href="#6-your-own-domain" title="Permanent link">&para;</a></h2>
 <p>You can work with the address the panel gave the instance. To use your own,
@@ -2291,7 +2408,7 @@ the host in <strong>Wildcard domain</strong>, and each instance gets a name unde
 <a href="../../instances/#custom-domains-and-certificates">Custom domains and certificates</a>.</p>
 <h2 id="7-mail-that-leaves-odoo">7. Mail that leaves Odoo<a class="headerlink" href="#7-mail-that-leaves-odoo" title="Permanent link">&para;</a></h2>
 <p>Odoo sends invoices, quotations and password resets by mail. In production, it
-delivers them through the SMTP server you set on the instance: <strong>Networking</strong>,
+delivers them through the SMTP server you set on the instance: <strong>Email</strong>,
 fields <strong>SMTP host</strong>, <strong>SMTP port</strong>, <strong>SMTP encryption</strong>, <strong>SMTP user</strong> and
 <strong>SMTP password</strong>. A staging never sends mail to anybody
 (<a href="../../instances/#email-on-staging">why</a>).</p>
@@ -2315,8 +2432,9 @@ fields <strong>SMTP host</strong>, <strong>SMTP port</strong>, <strong>SMTP encr
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> The instance's <strong>Backups</strong> tab shows a first backup the morning after
       the deploy; <strong>Create Backup</strong> takes one at once
       (<a href="../../backups/">Set up backups</a>).</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> The passphrase you typed on the backup destination is in your password
-      manager.</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> You know how your backups are read without the panel
+      (<a href="../../backups/#encryption">Encryption</a>): on a self-hosted panel,
+      its own backups and a copy of its encryption key are kept away from it.</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> A test mail arrived, and not in spam.</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Your colleagues are invited: Odoo's own users are created in Odoo,
       under <em>Settings → Users</em>.</li>
@@ -2449,10 +2567,8 @@ project and the production instance are made from what you already have.</p>
       <div class="md-dialog__inner md-typeset"></div>
     </div>
     
-      <div class="md-progress" data-md-component="progress" role="progressbar"></div>
     
-    
-    <script id="__config" type="application/json">{"base": "../..", "features": ["announce.dismiss", "content.action.edit", "content.code.annotate", "content.code.copy", "content.tooltips", "navigation.footer", "navigation.indexes", "navigation.instant", "navigation.instant.progress", "navigation.sections", "navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.tracking", "search.highlight", "search.share", "search.suggest", "toc.follow"], "search": "../../assets/javascripts/workers/search.6ce7567c.min.js", "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}}</script>
+    <script id="__config" type="application/json">{"base": "../..", "features": ["announce.dismiss", "content.action.edit", "content.code.annotate", "content.code.copy", "content.tooltips", "navigation.footer", "navigation.indexes", "navigation.sections", "navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.tracking", "search.highlight", "search.share", "search.suggest", "toc.follow"], "search": "../../assets/javascripts/workers/search.6ce7567c.min.js", "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}}</script>
     
     
       <script src="../../assets/javascripts/bundle.83f73b43.min.js"></script>

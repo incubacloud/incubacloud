@@ -1,0 +1,2624 @@
+
+<!doctype html>
+<html lang="es" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="User documentation for the IncubaCloud platform — a PaaS for Odoo">
+      
+      
+        <meta name="author" content="IncubaCloud">
+      
+      
+        <link rel="canonical" href="https://docs.incubacloud.io/es/backups/">
+      
+      
+        <link rel="prev" href="../hosts/access/">
+      
+      
+        <link rel="next" href="restore/">
+      
+      
+      <link rel="icon" href="../../assets/favicon.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.5.45">
+    
+    
+      
+        <title>Copias de seguridad - Documentación de IncubaCloud</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.0253249f.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.06af60db.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        
+        <link rel="stylesheet" href="../../assets/external/fonts.googleapis.com/css.e9cc3c37.css">
+        <style>:root{--md-text-font:"Hanken Grotesk";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#backups" class="md-skip">
+          Saltar a contenido
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow md-header--lifted" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Cabecera">
+    <a href="../" title="Documentación de IncubaCloud" class="md-header__button md-logo" aria-label="Documentación de IncubaCloud" data-md-component="logo">
+      
+  <img src="../../assets/logo.svg" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Documentación de IncubaCloud
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Copias de seguridad
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m14.3 16-.7-2h-3.2l-.7 2H7.8L11 7h2l3.2 9zM20 8.69V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12zm-9.15 3.96h2.3L12 9z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_2" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to system preference"  type="radio" name="__palette" id="__palette_2">
+    
+      <label class="md-header__button md-icon" title="Switch to system preference" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Seleccionar idioma">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../backups/" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="es" class="md-select__link">
+              Español
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      <label class="md-header__button md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+      </label>
+      <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Búsqueda" placeholder="Búsqueda" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Buscar">
+        
+          <a href="javascript:void(0)" class="md-search__icon md-icon" title="Compartir" aria-label="Compartir" data-clipboard data-clipboard-text="" data-md-component="search-share" tabindex="-1">
+            
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9a3 3 0 0 0-3 3 3 3 0 0 0 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.15c-.05.21-.08.43-.08.66 0 1.61 1.31 2.91 2.92 2.91s2.92-1.3 2.92-2.91A2.92 2.92 0 0 0 18 16.08"/></svg>
+          </a>
+        
+        <button type="reset" class="md-search__icon md-icon" title="Limpiar" aria-label="Limpiar" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Inicializando búsqueda
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+    
+    
+  </nav>
+  
+    
+      
+<nav class="md-tabs" aria-label="Pestañas" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../" class="md-tabs__link">
+        
+  
+    
+  
+  Inicio
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../getting-started/" class="md-tabs__link">
+          
+  
+    
+  
+  Primeros pasos
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../projects/" class="md-tabs__link">
+          
+  
+    
+  
+  Proyectos
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../instances/" class="md-tabs__link">
+          
+  
+    
+  
+  Instancias
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../hosts/" class="md-tabs__link">
+          
+  
+    
+  
+  Hosts
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="./" class="md-tabs__link">
+          
+  
+    
+  
+  Copias de seguridad
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../billing/" class="md-tabs__link">
+        
+  
+    
+  
+  Facturación
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../agents/" class="md-tabs__link">
+          
+  
+    
+  
+  Agentes
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../assistant/" class="md-tabs__link">
+          
+  
+    
+  
+  Asistente
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../migrations/" class="md-tabs__link">
+          
+  
+    
+  
+  Migraciones
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../reference/" class="md-tabs__link">
+          
+  
+    
+  
+  Referencia
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+    
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navegación" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../" title="Documentación de IncubaCloud" class="md-nav__button md-logo" aria-label="Documentación de IncubaCloud" data-md-component="logo">
+      
+  <img src="../../assets/logo.svg" alt="logo">
+
+    </a>
+    Documentación de IncubaCloud
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Inicio
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../getting-started/" class="md-nav__link ">
+              
+  
+  <span class="md-ellipsis">
+    Primeros pasos
+  </span>
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2" id="__nav_2_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            Primeros pasos
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/zero-to-odoo/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    De cero a Odoo en producción
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/signup/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Crear su cuenta
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/first-project/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Crear su primer proyecto
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/first-deploy/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Desplegar su primera instancia
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../projects/" class="md-nav__link ">
+              
+  
+  <span class="md-ellipsis">
+    Proyectos
+  </span>
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3" id="__nav_3_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            Proyectos
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../projects/gitlab/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Repositorios en GitLab
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../instances/" class="md-nav__link ">
+              
+  
+  <span class="md-ellipsis">
+    Instancias
+  </span>
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            Instancias
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../instances/logs/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Registros
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../instances/resources/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Memoria y recursos
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../instances/storage/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Almacenamiento y repositorios
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../instances/mail-relay/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Relé de correo
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../hosts/" class="md-nav__link ">
+              
+  
+  <span class="md-ellipsis">
+    Hosts
+  </span>
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_5" id="__nav_5_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            Hosts
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../hosts/connect/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Conectar su propio VPS
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../hosts/internal-network/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Panel en una red interna
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../hosts/hire/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Contratar un VPS
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../hosts/security/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Registros de seguridad
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../hosts/access/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Acceso
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" checked>
+        
+          
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="./" class="md-nav__link md-nav__link--active">
+              
+  
+  <span class="md-ellipsis">
+    Copias de seguridad
+  </span>
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link md-nav__link--active" for="__nav_6" id="__nav_6_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            Copias de seguridad
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="restore/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Restaurar una copia
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="any-minute/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Restaurar a cualquier minuto
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../billing/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Facturación
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" >
+        
+          
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../agents/" class="md-nav__link ">
+              
+  
+  <span class="md-ellipsis">
+    Agentes
+  </span>
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_8" id="__nav_8_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            Agentes
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../agents/connect/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Conectar un agente
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../agents/confirmations/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Aprobaciones
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../agents/auto-approval/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Aprobación automática
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../agents/secrets/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Secretos
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../agents/revoke/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Revocar un agente
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../agents/limits/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Límites
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../agents/troubleshooting/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Resolución de problemas
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9" >
+        
+          
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../assistant/" class="md-nav__link ">
+              
+  
+  <span class="md-ellipsis">
+    Asistente
+  </span>
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_9" id="__nav_9_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_9">
+            <span class="md-nav__icon md-icon"></span>
+            Asistente
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../assistant/settings/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Configuración
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../assistant/privacy-and-limits/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Privacidad y límites
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_10" >
+        
+          
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../migrations/" class="md-nav__link ">
+              
+  
+  <span class="md-ellipsis">
+    Migraciones
+  </span>
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_10" id="__nav_10_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_10">
+            <span class="md-nav__icon md-icon"></span>
+            Migraciones
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../migrations/from-odoosh/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Desde Odoo.sh
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../migrations/from-another-host/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Desde otro proveedor
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_11" >
+        
+          
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../reference/" class="md-nav__link ">
+              
+  
+  <span class="md-ellipsis">
+    Referencia
+  </span>
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_11" id="__nav_11_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_11">
+            <span class="md-nav__icon md-icon"></span>
+            Referencia
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/notifications/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Notificaciones
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/security-alerts/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Alertas de seguridad
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/monitoring/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Monitorización
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/monitoring-panels/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Paneles de monitorización
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/limits/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Límites del servicio
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/third-party/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Software de terceros
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Tabla de contenidos">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Tabla de contenidos
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#how-it-works" class="md-nav__link">
+    <span class="md-ellipsis">
+      Cómo funciona
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#backup-destinations" class="md-nav__link">
+    <span class="md-ellipsis">
+      Destinos de copias
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Destinos de copias">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#s3-compatible-storage-or-sftp" class="md-nav__link">
+    <span class="md-ellipsis">
+      Almacenamiento compatible con S3 o SFTP
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#create-one" class="md-nav__link">
+    <span class="md-ellipsis">
+      Cree uno
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#examples" class="md-nav__link">
+    <span class="md-ellipsis">
+      Ejemplos
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#use-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      Úselo
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#sftp" class="md-nav__link">
+    <span class="md-ellipsis">
+      SFTP
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="SFTP">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#create-one_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      Cree uno
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Cree uno">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#a-server-that-accepts-no-key" class="md-nav__link">
+    <span class="md-ellipsis">
+      Un servidor que no acepta claves
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-storage-service" class="md-nav__link">
+    <span class="md-ellipsis">
+      Un servicio de almacenamiento
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#changing-it-later" class="md-nav__link">
+    <span class="md-ellipsis">
+      Cambiarlo más tarde
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-long-backups-are-kept" class="md-nav__link">
+    <span class="md-ellipsis">
+      Cuánto tiempo se conservan las copias
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-happens-to-backups-when-an-instance-ends" class="md-nav__link">
+    <span class="md-ellipsis">
+      Qué ocurre con las copias cuando termina una instancia
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#managed-backup-storage" class="md-nav__link">
+    <span class="md-ellipsis">
+      Almacenamiento gestionado de copias
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#encryption" class="md-nav__link">
+    <span class="md-ellipsis">
+      Cifrado
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-lives-where" class="md-nav__link">
+    <span class="md-ellipsis">
+      Qué vive dónde
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#common-tasks" class="md-nav__link">
+    <span class="md-ellipsis">
+      Tareas habituales
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+  
+    <a href="https://github.com/incubacloud/incubacloud/edit/19.0/docs/user/docs/backups/index.es.md" title="Editar esta página" class="md-content__button md-icon">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20H6V4h7v5h5v3.1l2-2V8l-6-6H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h4zm10.2-7c.1 0 .3.1.4.2l1.3 1.3c.2.2.2.6 0 .8l-1 1-2.1-2.1 1-1c.1-.1.2-.2.4-.2m0 3.9L14.1 23H12v-2.1l6.1-6.1z"/></svg>
+    </a>
+  
+  
+
+
+<h1 id="backups">Copias de seguridad<a class="headerlink" href="#backups" title="Permanent link">&para;</a></h1>
+<p>Las copias de seguridad van a <strong>su propio almacenamiento</strong>: un bucket S3 (AWS,
+MinIO, Backblaze B2, Wasabi o cualquier servicio compatible con S3) o un
+servidor SFTP. Usted tiene las claves. Nosotros llevamos la programación y el
+cifrado.</p>
+<h2 id="how-it-works">Cómo funciona<a class="headerlink" href="#how-it-works" title="Permanent link">&para;</a></h2>
+<ol>
+<li>Usted registra un <strong>destino de copias</strong> (su bucket S3 o servidor SFTP, y su
+   acceso).</li>
+<li>Asocia el destino a un proyecto (o lo fija como predeterminado global).</li>
+<li>La plataforma ejecuta una copia nocturna en cada instancia de producción y
+   sube el paquete cifrado a su destino.</li>
+<li>Las copias manuales están disponibles en cualquier momento desde el detalle
+   de la instancia.</li>
+</ol>
+<p>El formato de la copia es el volcado estándar de Odoo (<code>dump.sql + filestore/</code>)
+dentro de un archivo cifrado.</p>
+<h2 id="backup-destinations">Destinos de copias<a class="headerlink" href="#backup-destinations" title="Permanent link">&para;</a></h2>
+<p>Un destino de copias es un bucket o un servidor SFTP, y la vía de acceso a él.
+Una instancia de producción no se puede desplegar sin uno.</p>
+<h3 id="s3-compatible-storage-or-sftp">Almacenamiento compatible con S3 o SFTP<a class="headerlink" href="#s3-compatible-storage-or-sftp" title="Permanent link">&para;</a></h3>
+<p>Un destino es <strong>Compatible con S3</strong> (AWS S3 o cualquier servicio que hable su
+API) o <strong>SFTP</strong> (<a href="#sftp">más abajo</a>). El tipo se elige al crear el destino y no
+cambia. <strong>Azure Blob Storage, un disco local y FTP no son destinos.</strong></p>
+<p>Las copias de cada instancia se hacen en su host, mediante un contenedor de
+copias que ejecuta <a href="https://duplicity.us/">duplicity</a>. El panel también lee el
+destino, para listar las copias y medir su tamaño, así que el endpoint debe ser
+accesible <strong>desde los hosts y desde el panel</strong>.</p>
+<p>El contenedor de copias conserva el nombre que recibió en la primera
+construcción de la instancia: duplicity lo guarda en cada copia, y un dominio,
+servidor o nombre nuevo no lo cambia, así que las copias siguen en la misma
+cadena.</p>
+<h3 id="create-one">Cree uno<a class="headerlink" href="#create-one" title="Permanent link">&para;</a></h3>
+<ol>
+<li>Cree el bucket en su proveedor: el panel no lo crea.</li>
+<li>Cree una clave que pueda <strong>listar el bucket y leer, escribir y borrar
+   objetos</strong> en él: las copias escriben, el panel lista, la retención y el fin
+   de una instancia borran.</li>
+<li>
+<p>En el panel, <strong>Destinos de copias → Nuevo destino</strong>: un <strong>Nombre</strong> en la
+   pestaña <strong>General</strong>, y después la pestaña <strong>Almacenamiento</strong>:</p>
+<table>
+<thead>
+<tr>
+<th>Campo</th>
+<th>Qué poner</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Bucket</strong></td>
+<td>El nombre del bucket, nada más.</td>
+</tr>
+<tr>
+<td><strong>Ruta</strong></td>
+<td>Un prefijo dentro de él, <code>backups</code> por defecto. Cada instancia escribe bajo <code>&lt;ruta&gt;/&lt;carpeta del proyecto&gt;/&lt;instancia&gt;/</code>.</td>
+</tr>
+<tr>
+<td><strong>URL del endpoint</strong></td>
+<td>Vacío para AWS S3; el endpoint S3 del proveedor en otro caso (más abajo).</td>
+</tr>
+<tr>
+<td><strong>Región</strong></td>
+<td>La región del bucket tal como la nombra el proveedor, por ejemplo <code>eu-west-par</code>: la recuperación continua firma sus peticiones con ella. Vacía para Cloudflare R2, y para AWS S3 en <code>us-east-1</code>.</td>
+</tr>
+<tr>
+<td><strong>ID de clave de acceso</strong>, <strong>Clave de acceso secreta</strong></td>
+<td>La clave del paso 2.</td>
+</tr>
+</tbody>
+</table>
+</li>
+<li>
+<p><strong>Probar conexión</strong>. Nombra lo que falla: la clave (<em>403</em>), un bucket que no
+   existe (<em>404</em>) o un endpoint distinto del del bucket (<em>301</em>).</p>
+</li>
+</ol>
+<h3 id="examples">Ejemplos<a class="headerlink" href="#examples" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Proveedor</th>
+<th>URL del endpoint</th>
+<th>La clave</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Cloudflare R2</strong></td>
+<td><code>https://&lt;id de cuenta&gt;.r2.cloudflarestorage.com</code></td>
+<td>Un token de API de R2 con <strong>Object Read &amp; Write</strong>, limitado al bucket. Su <em>Access Key ID</em> y su <em>Secret Access Key</em> van en los dos campos.</td>
+</tr>
+<tr>
+<td><strong>Backblaze B2</strong></td>
+<td><code>https://s3.&lt;región&gt;.backblazeb2.com</code>, como lo muestra la página del bucket (por ejemplo <code>https://s3.us-west-004.backblazeb2.com</code>)</td>
+<td>Una application key con acceso <strong>Read and Write</strong>, limitada al bucket: <em>keyID</em> es el ID de clave de acceso, <em>applicationKey</em> el secreto.</td>
+</tr>
+<tr>
+<td><strong>MinIO</strong></td>
+<td>La dirección de su API S3, por ejemplo <code>https://minio.example.com:9000</code>, no la de su consola web</td>
+<td>Un usuario o clave de acceso con la política de abajo.</td>
+</tr>
+</tbody>
+</table>
+<p>Una política de MinIO que da a una clave exactamente lo que necesitan las
+copias, sobre el bucket <code>odoo-backups</code>:</p>
+<div class="language-json highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="p">{</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span><span class="nt">"Version"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2012-10-17"</span><span class="p">,</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">  </span><span class="nt">"Statement"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">    </span><span class="p">{</span>
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="w">      </span><span class="nt">"Effect"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Allow"</span><span class="p">,</span>
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="w">      </span><span class="nt">"Action"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"s3:ListBucket"</span><span class="p">],</span>
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="w">      </span><span class="nt">"Resource"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"arn:aws:s3:::odoo-backups"</span><span class="p">]</span>
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="w">    </span><span class="p">},</span>
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="w">    </span><span class="p">{</span>
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="w">      </span><span class="nt">"Effect"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Allow"</span><span class="p">,</span>
+</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="w">      </span><span class="nt">"Action"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"s3:GetObject"</span><span class="p">,</span><span class="w"> </span><span class="s2">"s3:PutObject"</span><span class="p">,</span><span class="w"> </span><span class="s2">"s3:DeleteObject"</span><span class="p">],</span>
+</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="w">      </span><span class="nt">"Resource"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"arn:aws:s3:::odoo-backups/*"</span><span class="p">]</span>
+</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="w">    </span><span class="p">}</span>
+</span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="w">  </span><span class="p">]</span>
+</span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="p">}</span>
+</span></code></pre></div>
+<h3 id="use-it">Úselo<a class="headerlink" href="#use-it" title="Permanent link">&para;</a></h3>
+<p>Elija el destino en una instancia, en su proyecto, o para todas las instancias
+de producción en <strong>Configuración → General → Destino de copias por defecto</strong>. Una
+instancia usa el suyo si lo tiene, si no el de su proyecto, si no el
+predeterminado.</p>
+<p>Si las instancias de un panel pertenecen a clientes distintos, mantenga las
+copias de cada cliente fuera del alcance de los demás: todo host cuyas
+instancias hacen copia a un destino guarda sus claves, así que dé a cada
+cliente un destino propio, con claves que lleguen solo a su propio bucket o
+carpeta.</p>
+<h2 id="sftp">SFTP<a class="headerlink" href="#sftp" title="Permanent link">&para;</a></h2>
+<p>Un destino SFTP es una carpeta en un servidor al que se llega por SSH: un
+servicio de almacenamiento, un NAS o un servidor que usted gestiona. El panel
+inicia sesión con una clave que genera para el destino, o con una contraseña
+en un servidor que no acepta claves, y comprueba la clave del propio servidor
+contra la que usted confirmó: un servidor que presenta otra clave se rechaza.</p>
+<h3 id="create-one_1">Cree uno<a class="headerlink" href="#create-one_1" title="Permanent link">&para;</a></h3>
+<ol>
+<li>
+<p><strong>Destinos de copias → Nuevo destino</strong>: un <strong>Nombre</strong> y el tipo <strong>SFTP</strong> en
+   la pestaña <strong>General</strong>, y después la pestaña <strong>Almacenamiento</strong>:</p>
+<table>
+<thead>
+<tr>
+<th>Campo</th>
+<th>Qué poner</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Servidor</strong></td>
+<td>Su nombre de host o dirección IPv4.</td>
+</tr>
+<tr>
+<td><strong>Puerto</strong></td>
+<td>22 salvo que su proveedor diga otra cosa (<a href="#a-storage-service">un servicio de almacenamiento</a>).</td>
+</tr>
+<tr>
+<td><strong>Usuario</strong></td>
+<td>El usuario SFTP, por ejemplo <code>backups</code>.</td>
+</tr>
+<tr>
+<td><strong>Carpeta</strong></td>
+<td>Bajo el directorio personal del usuario, <code>backups</code> por defecto; empiece por <code>/</code> para una ruta absoluta. Cada instancia escribe bajo <code>&lt;carpeta&gt;/&lt;carpeta del proyecto&gt;/&lt;instancia&gt;/</code>.</td>
+</tr>
+<tr>
+<td><strong>Autenticación</strong></td>
+<td><strong>Clave (recomendada)</strong>, que genera el panel, o <strong>Contraseña</strong> para un servidor que no acepta claves (<a href="#a-server-that-accepts-no-key">más abajo</a>).</td>
+</tr>
+</tbody>
+</table>
+</li>
+<li>
+<p><strong>Crear destino</strong>. El bloque <strong>Claves</strong> muestra ahora la clave pública, como
+   una línea para <code>authorized_keys</code>. Añádala al <code>~/.ssh/authorized_keys</code> del
+   usuario en el servidor (<strong>Copiar</strong> la pone en el portapapeles). La línea
+   empieza por <code>restrict</code>, que limita la clave a transferencias de archivos;
+   quítelo si su proveedor no acepta opciones.</p>
+</li>
+<li><strong>Leer la clave del servidor</strong>. Compare la huella mostrada con la que
+   publica su proveedor, o con <code>ssh-keygen -lf</code> en el servidor, y pulse después
+   <strong>Confiar en esta clave</strong>. Hasta que se confía en una clave no se puede
+   desplegar ninguna instancia que haga copias allí.</li>
+<li><strong>Probar conexión</strong>: el panel inicia sesión, crea la carpeta, escribe y
+   elimina un archivo pequeño, e informa del espacio libre cuando el servidor
+   se lo dice.</li>
+</ol>
+<p>La prueba se ejecuta desde el panel; las copias se ejecutan desde cada
+servidor que aloja una instancia. Un servidor que acepta solo algunas
+direcciones debe aceptar ambas.</p>
+<h4 id="a-server-that-accepts-no-key">Un servidor que no acepta claves<a class="headerlink" href="#a-server-that-accepts-no-key" title="Permanent link">&para;</a></h4>
+<p>Elija <strong>Contraseña</strong> en <strong>Autenticación</strong> y escriba la contraseña del usuario
+SFTP; omita el paso 2. El panel la guarda cifrada y no la vuelve a mostrar, y
+la clave del servidor se lee y se confía como en el paso 3. La contraseña tiene
+al menos 8 caracteres y no puede contener comillas, <code>$</code>, <code>\</code> ni <code>#</code>, ni empezar
+ni terminar con un espacio. Use una clave donde el servidor la acepte: no se
+puede adivinar ni reutilizar de otra cuenta.</p>
+<h4 id="a-storage-service">Un servicio de almacenamiento<a class="headerlink" href="#a-storage-service" title="Permanent link">&para;</a></h4>
+<p>Active el acceso SSH o SFTP para el servicio, o para la subcuenta que dé a las
+copias. Use el usuario y el puerto que muestra el proveedor: algunos usan un
+puerto distinto del 22. Añada la clave pública como indica la documentación del
+proveedor. Si el servicio no acepta opciones en <code>authorized_keys</code>, quite
+<code>restrict</code> de la línea.</p>
+<h3 id="changing-it-later">Cambiarlo más tarde<a class="headerlink" href="#changing-it-later" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Otro servidor o puerto</strong> elimina la clave de confianza: lea y confíe en la
+  nueva, y reconstruya después las instancias del destino. El servidor, el
+  puerto y el usuario no pueden cambiar mientras una instancia archivada
+  conserve allí su copia.</li>
+<li><strong>Clave o contraseña</strong>: cambiar elimina la otra; al volver a una clave, el
+  panel genera un par nuevo para añadir al servidor. Reconstruya las
+  instancias del destino: hasta entonces inician sesión como antes.</li>
+<li><strong>Regenerar clave</strong> sustituye el par de claves. Añada la nueva clave pública
+  al servidor y conserve la línea antigua hasta que todas las instancias del
+  destino se hayan reconstruido: hasta entonces inician sesión con la clave
+  antigua.</li>
+<li><strong>La clave del servidor cambió</strong>: las copias fallan, y la medida diaria de
+  uso y el listado de copias lanzan una alerta crítica que nombra la clave que
+  presenta el servidor y la de confianza. <strong>Probar conexión</strong> en el destino
+  dice lo mismo. No se confía en nada por sí solo: compruebe la clave nueva con
+  su proveedor y confíe en ella de nuevo.</li>
+<li><strong>El destino confía en la clave RSA del servidor y las copias fallan</strong>: las
+  copias comprueban primero la clave Ed25519 o ECDSA del servidor, y un
+  servidor con un OpenSSH reciente presenta esa. La alerta dice que el
+  servidor sigue presentando la clave RSA de confianza: la clave no cambió, las
+  copias necesitan la otra. <strong>Leer la clave del servidor</strong>, compruébela con su
+  proveedor, <strong>Confiar en esta clave</strong>, y reconstruya después las instancias del
+  destino.</li>
+</ul>
+<p>La retención funciona como en S3, salvo que un servidor no tiene bucket para
+una regla de ciclo de vida: en <strong>Quién borra las copias antiguas</strong>, elija <strong>El
+servicio de copias (Duplicity)</strong> o <strong>Nadie: se guarda todo</strong>. Las copias se
+cifran con la frase de paso de su instancia antes de salir del host, así que
+el servidor SFTP solo guarda archivos cifrados.</p>
+<h2 id="how-long-backups-are-kept">Cuánto tiempo se conservan las copias<a class="headerlink" href="#how-long-backups-are-kept" title="Permanent link">&para;</a></h2>
+<p>Todo destino de copias tiene un <strong>período de retención</strong> (bajo <strong>Avanzado</strong> en
+su pestaña <strong>General</strong>) de 3 meses salvo que lo cambie (<code>30D</code>, <code>3M</code>, <code>1Y</code>…), y
+un ajuste <strong>Quién borra las copias antiguas</strong>, que dice quién elimina las
+copias más antiguas que eso:</p>
+<ul>
+<li><strong>El servicio de copias (Duplicity)</strong> (por defecto): las elimina el servicio
+  de copias de la instancia.</li>
+<li><strong>Una regla de ciclo de vida del bucket</strong>: las elimina una regla de ciclo de
+  vida que usted configure en el bucket, fuera de IncubaCloud.</li>
+<li><strong>Nadie: se guarda todo</strong>: no se elimina nada, y el archivo sigue creciendo.</li>
+</ul>
+<p>Una copia manual de una instancia de producción ejecuta la misma tarea que la
+nocturna, hacia el mismo destino, y caduca con las mismas reglas.</p>
+<div class="admonition info">
+<p class="admonition-title">IncubaCloud SaaS: los días de copia de su plan</p>
+<p>Los días de copia de su <a href="../billing/#plans">plan</a> (7 en Starter, 30
+en Pro y Agency, ninguno en Free) son para las copias
+que hacemos de su <strong>panel</strong>, el que está en
+<code>&lt;subdominio&gt;.incubacloud.io</code>. No cambian cuánto tiempo se conservan las
+copias de sus instancias: eso es siempre la retención de su destino.</p>
+</div>
+<h2 id="what-happens-to-backups-when-an-instance-ends">Qué ocurre con las copias cuando termina una instancia<a class="headerlink" href="#what-happens-to-backups-when-an-instance-ends" title="Permanent link">&para;</a></h2>
+<p>Las copias pertenecen a la instancia que las hizo, y nunca la sobreviven.</p>
+<table>
+<thead>
+<tr>
+<th>Usted elige</th>
+<th>La instancia</th>
+<th>Sus copias</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Eliminar completamente</strong></td>
+<td>eliminada del host y del panel</td>
+<td><strong>todas destruidas</strong>, antes de que bajen los contenedores</td>
+</tr>
+<tr>
+<td><strong>Archivar</strong></td>
+<td>eliminada del host, conservada en el panel</td>
+<td><strong>se conserva exactamente una copia</strong>, hecha en ese momento</td>
+</tr>
+</tbody>
+</table>
+<p>No hay una tercera opción, ni «eliminar la instancia pero dejar las copias»:
+una cadena que no es de nadie es una que nadie puede encontrar, restaurar ni
+depurar, mientras sigue consumiendo su almacenamiento.</p>
+<p>Archivar hace <strong>primero una copia completa nueva</strong> y depura todo lo anterior,
+de modo que la copia es del momento en que archivó y no de la última ejecución
+nocturna. Esa copia sigue contando contra el almacenamiento de su destino
+(puede ver su tamaño en la pestaña Archivadas del proyecto) y se queda hasta
+que revive la instancia o la elimina.</p>
+<div class="admonition warning">
+<p class="admonition-title">Eliminar no se puede deshacer</p>
+<p>Tanto eliminar una instancia como eliminar una archivada destruyen sus
+copias en su destino. Descargue antes una copia si puede necesitar los
+datos.</p>
+</div>
+<h2 id="managed-backup-storage">Almacenamiento gestionado de copias<a class="headerlink" href="#managed-backup-storage" title="Permanent link">&para;</a></h2>
+<div class="admonition info">
+<p class="admonition-title">IncubaCloud SaaS: complemento de pago</p>
+</div>
+<p>Si prefiere no traer su propio bucket, la plataforma puede aprovisionar uno
+para usted: un bucket dedicado con sus propias credenciales acotadas, que se le
+entrega como un destino de copias listo para usar. Tres niveles:</p>
+<table>
+<thead>
+<tr>
+<th>Nivel</th>
+<th>Almacenamiento incluido</th>
+<th>Mensual</th>
+<th>Exceso</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Starter</td>
+<td>20 GB</td>
+<td>2,99 €</td>
+<td>0,05 €/GB</td>
+</tr>
+<tr>
+<td>Standard</td>
+<td>100 GB</td>
+<td>8,99 €</td>
+<td>0,04 €/GB</td>
+</tr>
+<tr>
+<td>Pro</td>
+<td>500 GB</td>
+<td>29,99 €</td>
+<td>0,03 €/GB</td>
+</tr>
+</tbody>
+</table>
+<p>El bucket está en <strong>Cloudflare R2 en la Unión Europea</strong>, y las copias que hay
+en él se cifran con la frase de paso de su instancia antes de salir del host:
+vea
+<a href="../reference/limits/#where-managed-backups-are-stored">Límites del servicio</a>.</p>
+<p>El uso se mide periódicamente; el almacenamiento por encima de lo incluido se
+factura como exceso en la factura de su suscripción. Contratar un nivel, o
+pasar a uno mayor, cobra de inmediato a su tarjeta guardada los días que
+quedan de su período de facturación actual, y se renueva con su plan; un
+importe inferior a 0,50 € no se cobra al instante, sino que se añade a su
+próxima factura de renovación. Cancelar el complemento o pasar a un nivel
+menor surte efecto en su próxima renovación; hasta entonces el almacenamiento
+sigue funcionando como está, y no se reembolsa nada. Tras una cancelación, las
+copias se conservan durante una ventana de retención de 30 días antes de
+purgar el bucket. Un nivel menor se aplica en la renovación solo si su uso
+cabe en él para entonces; si no, se queda en su nivel actual y se lo decimos.</p>
+<h2 id="encryption">Cifrado<a class="headerlink" href="#encryption" title="Permanent link">&para;</a></h2>
+<p>Toda copia se cifra antes de salir del host con una <strong>frase de paso propia de
+su instancia</strong>: dos instancias que hacen copias en el mismo destino no pueden
+leer las copias de la otra. El panel la genera al crear la instancia, y nadie
+la escribe ni la ve en el panel. No la guardamos en claro y no podemos
+recuperarla.</p>
+<ul>
+<li><strong>Dónde se guarda.</strong> En dos sitios: la base de datos del panel, cifrada con
+  la clave de cifrado del panel, y el servidor de la instancia, como la línea
+  <code>PASSPHRASE</code> de <code>.docker/backup.env</code> en la carpeta de la instancia.</li>
+<li><strong>Leer las copias sin el panel.</strong> Necesita una de las dos: una copia de la
+  base de datos del panel junto con su clave de cifrado
+  (<code>INCUBACLOUD_SECRET_KEY</code> en un panel autoalojado), o el
+  <code>.docker/backup.env</code> de la instancia, tomado de su servidor. Sin ninguna de
+  ellas, nadie puede leer las copias: ni usted, ni el panel, ni su proveedor de
+  almacenamiento. En un panel autoalojado, guarde las copias del propio panel y
+  una copia de su clave lejos del servidor del panel: el día en que más
+  necesite las copias, puede que el panel o el host ya no existan.</li>
+<li><strong>Una instancia importada</strong> conserva la frase de paso que ya usaba su
+  servidor, así que las copias que hizo antes siguen en la misma cadena.</li>
+<li><strong>Las instancias que existían antes de la actualización</strong> conservan la frase
+  de paso de su destino, así que sus copias siguen en la misma cadena y la que
+  usted tenía guardada sigue leyéndolas. Solo las instancias creadas después
+  tienen una frase de paso propia, generada por el panel y que se lee como
+  explica esta sección.</li>
+</ul>
+<div class="admonition info">
+<p class="admonition-title">IncubaCloud SaaS</p>
+<p>Las copias de cada instancia se cifran con una frase de paso propia que
+genera el panel. Para obtener una copia que pueda abrir en cualquier
+sitio, use <strong>Descargar</strong> en la instancia: el panel la descifra por usted.
+La frase de paso está también en <code>.docker/backup.env</code>, en el servidor de
+la instancia.</p>
+</div>
+<h2 id="what-lives-where">Qué vive dónde<a class="headerlink" href="#what-lives-where" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Destino de copias</strong>: su bucket o servidor SFTP, paquetes cifrados. Nunca
+  vemos los datos en bruto.</li>
+<li><strong>Base de datos de IncubaCloud</strong>: metadatos del destino (endpoint o
+  servidor, bucket, ruta) y la frase de paso de cada instancia. Las
+  credenciales y las frases de paso se cifran en reposo con la clave del panel
+  (<code>INCUBACLOUD_SECRET_KEY</code> en un panel autoalojado).</li>
+</ul>
+<h2 id="common-tasks">Tareas habituales<a class="headerlink" href="#common-tasks" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#backup-destinations">Configurar un destino de copias</a></li>
+<li><a href="restore/">Restaurar una copia de seguridad</a></li>
+<li><a href="any-minute/">Restaurar a cualquier minuto</a> con la recuperación continua</li>
+<li>Recibir un correo cuando se completa una copia (detalle del destino → Notificaciones)</li>
+<li>Sustituir el destino del proyecto en una sola instancia
+  (Detalle de la instancia → Copias de seguridad → Destino)</li>
+</ul>
+
+
+
+
+
+
+
+  
+  
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Volver al principio
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Pie" >
+        
+          
+          <a href="../hosts/access/" class="md-footer__link md-footer__link--prev" aria-label="Anterior: Acceso">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Anterior
+              </span>
+              <div class="md-ellipsis">
+                Acceso
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="restore/" class="md-footer__link md-footer__link--next" aria-label="Siguiente: Restaurar una copia">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Siguiente
+              </span>
+              <div class="md-ellipsis">
+                Restaurar una copia
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Copyright &copy; IncubaCloud
+    </div>
+  
+  
+</div>
+      
+        <div class="md-social">
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://github.com/incubacloud" target="_blank" rel="noopener" title="github.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 496 512"><!--! Font Awesome Free 6.6.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2024 Fonticons, Inc.--><path d="M165.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M244.8 8C106.1 8 0 113.3 0 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C428.2 457.8 496 362.9 496 252 496 113.3 383.5 8 244.8 8M97.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+    </a>
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://www.incubacloud.io" target="_blank" rel="noopener" title="www.incubacloud.io" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.6.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2024 Fonticons, Inc.--><path d="M352 256c0 22.2-1.2 43.6-3.3 64H163.4c-2.2-20.4-3.3-41.8-3.3-64s1.2-43.6 3.3-64h185.3c2.2 20.4 3.3 41.8 3.3 64m28.8-64h123.1c5.3 20.5 8.1 41.9 8.1 64s-2.8 43.5-8.1 64H380.8c2.1-20.6 3.2-42 3.2-64s-1.1-43.4-3.2-64m112.6-32H376.7c-10-63.9-29.8-117.4-55.3-151.6 78.3 20.7 142 77.5 171.9 151.6zm-149.1 0H167.7c6.1-36.4 15.5-68.6 27-94.7 10.5-23.6 22.2-40.7 33.5-51.5C239.4 3.2 248.7 0 256 0s16.6 3.2 27.8 13.8c11.3 10.8 23 27.9 33.5 51.5 11.6 26 20.9 58.2 27 94.7m-209 0H18.6c30-74.1 93.6-130.9 172-151.6-25.5 34.2-45.3 87.7-55.3 151.6M8.1 192h123.1c-2.1 20.6-3.2 42-3.2 64s1.1 43.4 3.2 64H8.1C2.8 299.5 0 278.1 0 256s2.8-43.5 8.1-64m186.6 254.6c-11.6-26-20.9-58.2-27-94.6h176.6c-6.1 36.4-15.5 68.6-27 94.6-10.5 23.6-22.2 40.7-33.5 51.5-11.2 10.7-20.5 13.9-27.8 13.9s-16.6-3.2-27.8-13.8c-11.3-10.8-23-27.9-33.5-51.5zM135.3 352c10 63.9 29.8 117.4 55.3 151.6-78.4-20.7-142-77.5-172-151.6zm358.1 0c-30 74.1-93.6 130.9-171.9 151.6 25.5-34.2 45.2-87.7 55.3-151.6h116.7z"/></svg>
+    </a>
+  
+    
+    
+    
+    
+    <a href="https://status.incubacloud.io" target="_blank" rel="noopener" title="Service status" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.6.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2024 Fonticons, Inc.--><path d="M576 0c17.7 0 32 14.3 32 32v448c0 17.7-14.3 32-32 32s-32-14.3-32-32V32c0-17.7 14.3-32 32-32M448 96c17.7 0 32 14.3 32 32v352c0 17.7-14.3 32-32 32s-32-14.3-32-32V128c0-17.7 14.3-32 32-32m-96 128v256c0 17.7-14.3 32-32 32s-32-14.3-32-32V224c0-17.7 14.3-32 32-32s32 14.3 32 32m-160 64c17.7 0 32 14.3 32 32v160c0 17.7-14.3 32-32 32s-32-14.3-32-32V320c0-17.7 14.3-32 32-32M96 416v64c0 17.7-14.3 32-32 32s-32-14.3-32-32v-64c0-17.7 14.3-32 32-32s32 14.3 32 32"/></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    <script id="__config" type="application/json">{"base": "../..", "features": ["announce.dismiss", "content.action.edit", "content.code.annotate", "content.code.copy", "content.tooltips", "navigation.footer", "navigation.indexes", "navigation.sections", "navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.tracking", "search.highlight", "search.share", "search.suggest", "toc.follow"], "search": "../../assets/javascripts/workers/search.6ce7567c.min.js", "translations": {"clipboard.copied": "Copiado al portapapeles", "clipboard.copy": "Copiar al portapapeles", "search.result.more.one": "1 m\u00e1s en esta p\u00e1gina", "search.result.more.other": "# m\u00e1s en esta p\u00e1gina", "search.result.none": "No se encontraron documentos", "search.result.one": "1 documento encontrado", "search.result.other": "# documentos encontrados", "search.result.placeholder": "Teclee para comenzar b\u00fasqueda", "search.result.term.missing": "Falta", "select.version": "Seleccionar versi\u00f3n"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.83f73b43.min.js"></script>
+      
+    
+  </body>
+</html>

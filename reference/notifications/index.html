@@ -18,7 +18,7 @@
         <link rel="prev" href="../">
       
       
-        <link rel="next" href="../monitoring/">
+        <link rel="next" href="../security-alerts/">
       
       
       <link rel="icon" href="../../assets/favicon.svg">
@@ -161,6 +161,32 @@
     
       <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
     
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Select language">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../es/reference/notifications/" hreflang="es" class="md-select__link">
+              Español
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
     
     
       <label class="md-header__button md-icon" for="__search">
@@ -750,6 +776,8 @@
       
         
       
+        
+      
     
     
       
@@ -842,6 +870,27 @@
   
   
     <li class="md-nav__item">
+      <a href="../../instances/storage/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Storage and repositories
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../instances/mail-relay/" class="md-nav__link">
         
   
@@ -874,6 +923,10 @@
       
         
           
+        
+      
+        
+      
         
       
         
@@ -979,6 +1032,48 @@
   
   <span class="md-ellipsis">
     Order a VPS
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../hosts/security/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Security logs
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../hosts/access/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Access
   </span>
   
 
@@ -1591,6 +1686,8 @@
       
         
       
+        
+      
     
     
       
@@ -1771,6 +1868,27 @@
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security-alerts/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Security alerts
+  </span>
+  
+
+      </a>
     </li>
   
 
@@ -2004,7 +2122,10 @@ user configures their own channels from the bell menu in the header
 (host unreachable, instance down, disk critical…) and <strong>warning</strong> (a container
 of an instance down, errors in an instance's log, a declined subscription
 payment…). Failed deploys and rebuilds are treated as <strong>severe</strong> and always
-delivered immediately.</p>
+delivered immediately. The alerts from your servers' security logs, and
+what to do with each, are in <a href="../security-alerts/">Security alerts</a>; some of
+them carry IP addresses in their text, which every channel receives as it
+is.</p>
 <p>An open warning that turns critical is announced again, on every channel, to
 everyone whose level covers critical alerts.</p>
 <h2 id="your-preferences">Your preferences<a class="headerlink" href="#your-preferences" title="Permanent link">&para;</a></h2>
@@ -2062,12 +2183,15 @@ header. Real-time — no configuration needed.</p>
 </ul>
 <h3 id="telegram">Telegram<a class="headerlink" href="#telegram" title="Permanent link">&para;</a></h3>
 <ol>
-<li>Create a bot with <a href="https://t.me/BotFather">@BotFather</a> and paste the bot token.</li>
-<li>Send any message to your bot, then click <strong>Detect chat ID</strong> — the platform
-   finds your chat automatically.</li>
-<li><strong>Send test</strong> to verify. Done: job outcomes and alerts arrive as Telegram
-   messages, following your level.</li>
+<li>Turn on <strong>Send Telegram notifications</strong>, create a bot with
+   <a href="https://t.me/BotFather">@BotFather</a> and paste the bot token.</li>
+<li>Send any message to your bot, then click <strong>Detect</strong> beside <em>Chat ID</em> — the
+   platform finds your chat automatically.</li>
+<li><strong>Send test message</strong> to verify, then <strong>Save</strong>. Done: job outcomes and
+   alerts arrive as Telegram messages, following your level.</li>
 </ol>
+<p>Turning <strong>Send Telegram notifications</strong> off and saving deletes the bot token
+and the chat ID. To turn it on again, paste the token again.</p>
 <h3 id="webhook">Webhook<a class="headerlink" href="#webhook" title="Permanent link">&para;</a></h3>
 <p>Point the platform at any HTTPS endpoint to integrate with Slack bridges,
 on-call tools or your own automation. Two event types arrive as JSON POSTs —
@@ -2107,9 +2231,11 @@ looking at it.</p>
 <p>If you set a <strong>secret</strong>, every request carries an
 <code>X-IncubaCloud-Signature: sha256=&lt;hex&gt;</code> header — the HMAC-SHA256 of the raw
 body. Verify it with a constant-time comparison before trusting the payload.</p>
+<p>Turn on <strong>Send webhook notifications</strong> to enter the URL and the secret.
+Turning it off and saving deletes both.</p>
 <h2 id="backup-usage-alerts">Backup usage alerts<a class="headerlink" href="#backup-usage-alerts" title="Permanent link">&para;</a></h2>
-<p>Separately from these notifications, each backup backend can email a warning when
-bucket usage crosses a threshold (default 80%). Configure it on the backend
+<p>Separately from these notifications, each backup destination can email a warning when
+its usage crosses a threshold (default 80%). Configure it on the destination
 detail page.</p>
 
 
@@ -2163,13 +2289,13 @@ detail page.</p>
         
         
           
-          <a href="../monitoring/" class="md-footer__link md-footer__link--next" aria-label="Next: Monitoring">
+          <a href="../security-alerts/" class="md-footer__link md-footer__link--next" aria-label="Next: Security alerts">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
               </span>
               <div class="md-ellipsis">
-                Monitoring
+                Security alerts
               </div>
             </div>
             <div class="md-footer__button md-icon">
@@ -2235,10 +2361,8 @@ detail page.</p>
       <div class="md-dialog__inner md-typeset"></div>
     </div>
     
-      <div class="md-progress" data-md-component="progress" role="progressbar"></div>
     
-    
-    <script id="__config" type="application/json">{"base": "../..", "features": ["announce.dismiss", "content.action.edit", "content.code.annotate", "content.code.copy", "content.tooltips", "navigation.footer", "navigation.indexes", "navigation.instant", "navigation.instant.progress", "navigation.sections", "navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.tracking", "search.highlight", "search.share", "search.suggest", "toc.follow"], "search": "../../assets/javascripts/workers/search.6ce7567c.min.js", "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}}</script>
+    <script id="__config" type="application/json">{"base": "../..", "features": ["announce.dismiss", "content.action.edit", "content.code.annotate", "content.code.copy", "content.tooltips", "navigation.footer", "navigation.indexes", "navigation.sections", "navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.tracking", "search.highlight", "search.share", "search.suggest", "toc.follow"], "search": "../../assets/javascripts/workers/search.6ce7567c.min.js", "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}}</script>
     
     
       <script src="../../assets/javascripts/bundle.83f73b43.min.js"></script>

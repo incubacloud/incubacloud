@@ -162,6 +162,32 @@
       <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
     
     
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Select language">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../es/getting-started/first-deploy/" hreflang="es" class="md-select__link">
+              Español
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
     
       <label class="md-header__button md-icon" for="__search">
         
@@ -675,9 +701,9 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#1-open-the-project-and-click-deploy-instance" class="md-nav__link">
+  <a href="#1-open-the-project-and-press" class="md-nav__link">
     <span class="md-ellipsis">
-      1. Open the project and click Deploy instance
+      1. Open the project and press +
     </span>
   </a>
   
@@ -885,6 +911,8 @@
       
         
       
+        
+      
     
     
       
@@ -977,6 +1005,27 @@
   
   
     <li class="md-nav__item">
+      <a href="../../instances/storage/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Storage and repositories
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../instances/mail-relay/" class="md-nav__link">
         
   
@@ -1009,6 +1058,10 @@
       
         
           
+        
+      
+        
+      
         
       
         
@@ -1114,6 +1167,48 @@
   
   <span class="md-ellipsis">
     Order a VPS
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../hosts/security/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Security logs
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../hosts/access/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Access
   </span>
   
 
@@ -1724,6 +1819,8 @@
       
         
       
+        
+      
     
     
       
@@ -1779,6 +1876,27 @@
   
   <span class="md-ellipsis">
     Notifications
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/security-alerts/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Security alerts
   </span>
   
 
@@ -1906,9 +2024,9 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#1-open-the-project-and-click-deploy-instance" class="md-nav__link">
+  <a href="#1-open-the-project-and-press" class="md-nav__link">
     <span class="md-ellipsis">
-      1. Open the project and click Deploy instance
+      1. Open the project and press +
     </span>
   </a>
   
@@ -2039,21 +2157,27 @@ log in real time.</p>
   disabled. Deploy production, then use <strong>Clone to Staging</strong>, next to it
   in the project's side menu, for a staging with production's data.</li>
 <li><strong>Production needs a backup destination.</strong> Deploying one without any is
-  refused (<em>No backup backend configured for this instance</em>). Register a
+  refused (<em>No backup destination configured for this instance</em>). Register a
   destination first (<a href="../../backups/#backup-destinations">Backups</a>)
   and choose it on the instance, on its project, or for every production
   instance in <strong>Settings → General → Default backup destination</strong>.</li>
 </ul>
 </div>
-<h2 id="1-open-the-project-and-click-deploy-instance">1. Open the project and click <code>Deploy instance</code><a class="headerlink" href="#1-open-the-project-and-click-deploy-instance" title="Permanent link">&para;</a></h2>
-<p>A side panel opens with the deployment form. The same form is reused later for
-re-deploys, so it's worth getting comfortable with each field.</p>
+<h2 id="1-open-the-project-and-press">1. Open the project and press <strong>+</strong><a class="headerlink" href="#1-open-the-project-and-press" title="Permanent link">&para;</a></h2>
+<p>In the project's side menu, press <strong>+</strong> next to <strong>Production</strong>. The deployment
+form opens on one page, in sections named as the instance's tabs: <strong>General</strong>,
+<strong>Database</strong>, <strong>Networking</strong>, <strong>Email</strong>, <strong>Repos</strong>, <strong>Dependencies</strong>,
+<strong>Resources</strong> and <strong>Backups</strong> (<strong>Email</strong> and <strong>Backups</strong> on a production only).
+<strong>Database</strong>, <strong>Email</strong>, <strong>Dependencies</strong> and <strong>Resources</strong> start folded under
+<strong>Advanced</strong>: their defaults serve most instances, and a click unfolds them.
+The same fields are on the instance's tabs later, so it's worth getting
+comfortable with each one.</p>
 <h2 id="2-pick-the-environment">2. Pick the environment<a class="headerlink" href="#2-pick-the-environment" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Production</strong> — the customer-facing instance. Re-deploys go through the safe-rebuild
   flow: if the new image fails its boot test, the previous version keeps serving.</li>
 <li><strong>Staging</strong> — a test copy of production: the project needs its production
-  instance first. You can have many. Re-deploys are direct.</li>
+  instance first. You can have many. Re-deploys go through the same boot test.</li>
 </ul>
 <h2 id="3-pick-the-host">3. Pick the host<a class="headerlink" href="#3-pick-the-host" title="Permanent link">&para;</a></h2>
 <p>Select one of your registered hosts. The platform checks capacity automatically
@@ -2062,12 +2186,12 @@ or <a href="../../hosts/connect/">connect another</a>.</p>
 <h2 id="4-odoo-and-postgres-versions">4. Odoo and Postgres versions<a class="headerlink" href="#4-odoo-and-postgres-versions" title="Permanent link">&para;</a></h2>
 <p>The instance runs its project's Odoo version, which you pick in the project's form
 (<strong>Odoo version</strong>, when you create the project or later under its <strong>General</strong> tab):
-the panel offers 9.0 to 20.0, and a new project starts on the newest one
+the panel offers 8.0 to 20.0, and a new project starts on the newest one
 (20.0) unless you pick another. The
 deployment form does not ask for it: a new instance takes its project's, and keeps
 it if the project changes later. The version influences which modules are
-available and which Postgres major versions you can pick under the form's
-<strong>Database</strong> tab: 12 alone for Odoo 9.0 and 10.0, 12 to 13 for 11.0 and 12.0 (13 by
+available and which Postgres major versions you can pick in the form's
+<strong>Database</strong> section (on an instance saved as a draft, its <strong>Database</strong> tab, under <strong>More</strong>): 12 alone for Odoo 8.0 to 10.0, 12 to 13 for 11.0 and 12.0 (13 by
 default), 12 to 16 for 13.0 and 14.0 (16 by default), 12 to 17 for 15.0 (17 by
 default), 14 to 18 for 16.0 to 19.0 and 16 to 18 for 20.0, with 17 by default on
 the last two ranges.</p>
@@ -2104,14 +2228,22 @@ under <strong>Recent activity</strong> on the instance; click it to open the job
 new tab and follow it live. You'll see the steps in order:</p>
 <ol>
 <li>Build image (1–3 min depending on dependencies).</li>
-<li><strong>Boot test</strong> (production only) — clone the database to <code>__ic_boot_test</code>,
-   run <code>click-odoo-update</code>, drop. If this fails, the deploy aborts before
-   touching the live instance.</li>
-<li>Update modules in the live database.</li>
-<li>Bring up the new container.</li>
-<li>Cleanup.</li>
+<li>Start the database and create it.</li>
+<li>Bring up the instance.</li>
 </ol>
 <p>When the job ends in green, your instance is up.</p>
+<p>Every later deploy of the instance is a rebuild, and a rebuild tries the new
+image before it touches the live one:</p>
+<ol>
+<li>Build the new image.</li>
+<li><strong>Boot test</strong> — copy the database, boot the new image on the copy and run
+   <code>click-odoo-update</code> there, then remove the copy. If this fails, the rebuild
+   stops and the instance keeps serving its previous image. See
+   <a href="../../instances/#the-boot-test">The boot test</a> for how long it takes
+   and how much disk it needs.</li>
+<li>Update the changed modules in the live database.</li>
+<li>Bring up the new image.</li>
+</ol>
 <p>See the boot test stop a broken push while production keeps running: <a href="https://youtu.be/E5u5PfTSKeo">watch the 98-second video</a>.</p>
 <div class="admonition note">
 <p class="admonition-title">Another action already running?</p>
@@ -2289,10 +2421,8 @@ Postgres extensions or wrong Odoo version vs database version.</p>
       <div class="md-dialog__inner md-typeset"></div>
     </div>
     
-      <div class="md-progress" data-md-component="progress" role="progressbar"></div>
     
-    
-    <script id="__config" type="application/json">{"base": "../..", "features": ["announce.dismiss", "content.action.edit", "content.code.annotate", "content.code.copy", "content.tooltips", "navigation.footer", "navigation.indexes", "navigation.instant", "navigation.instant.progress", "navigation.sections", "navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.tracking", "search.highlight", "search.share", "search.suggest", "toc.follow"], "search": "../../assets/javascripts/workers/search.6ce7567c.min.js", "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}}</script>
+    <script id="__config" type="application/json">{"base": "../..", "features": ["announce.dismiss", "content.action.edit", "content.code.annotate", "content.code.copy", "content.tooltips", "navigation.footer", "navigation.indexes", "navigation.sections", "navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.tracking", "search.highlight", "search.share", "search.suggest", "toc.follow"], "search": "../../assets/javascripts/workers/search.6ce7567c.min.js", "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}}</script>
     
     
       <script src="../../assets/javascripts/bundle.83f73b43.min.js"></script>

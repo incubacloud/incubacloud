@@ -162,6 +162,32 @@
       <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
     
     
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Select language">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../es/backups/restore/" hreflang="es" class="md-select__link">
+              Español
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
     
       <label class="md-header__button md-icon" for="__search">
         
@@ -750,6 +776,8 @@
       
         
       
+        
+      
     
     
       
@@ -842,6 +870,27 @@
   
   
     <li class="md-nav__item">
+      <a href="../../instances/storage/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Storage and repositories
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../instances/mail-relay/" class="md-nav__link">
         
   
@@ -874,6 +923,10 @@
       
         
           
+        
+      
+        
+      
         
       
         
@@ -979,6 +1032,48 @@
   
   <span class="md-ellipsis">
     Order a VPS
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../hosts/security/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Security logs
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../hosts/access/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Access
   </span>
   
 
@@ -1739,6 +1834,8 @@
       
         
       
+        
+      
     
     
       
@@ -1794,6 +1891,27 @@
   
   <span class="md-ellipsis">
     Notifications
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/security-alerts/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Security alerts
   </span>
   
 
@@ -2065,7 +2183,7 @@ If you need a forensic copy with original credentials and crons, <strong>downloa
 <h2 id="download-a-backup">Download a backup<a class="headerlink" href="#download-a-backup" title="Permanent link">&para;</a></h2>
 <ol>
 <li>Open the instance and go to <strong>Backups</strong>. You see a chronological list of backups
-   available in your bucket.</li>
+   available in its backup destination.</li>
 <li>Pick a backup, click <strong>Download</strong>.</li>
 <li>Choose <strong>Exact</strong> or <strong>Neutralized</strong>.</li>
 <li>The job starts and shows a progress bar.</li>
@@ -2073,6 +2191,14 @@ If you need a forensic copy with original credentials and crons, <strong>downloa
    (<code>dump.sql + filestore/</code>), the same on every Odoo version from 8.0 to 20.0 —
    restorable on any Odoo of the same version.</li>
 </ol>
+<p>The link works for two hours; after that, ask for the backup again. A large
+backup, or any backup when the panel runs on Odoo.sh, comes straight from the
+instance's server under the instance's own domain, when the instance has a
+domain with a certificate; without one, the panel keeps the backup if it fits.
+Your browser shows its name, size and progress, and you can pause and resume
+it. The address the browser goes to works without signing in, for whoever has
+it, until the two hours are over: do not share it. <strong>Settings → General →
+Backup downloads</strong> chooses where it comes from.</p>
 <h2 id="restore-in-place">Restore in place<a class="headerlink" href="#restore-in-place" title="Permanent link">&para;</a></h2>
 <ol>
 <li>Open the instance and go to <strong>Backups</strong>.</li>
@@ -2148,7 +2274,8 @@ container, another provider — into a <strong>new production instance</strong>:
   put the repositories that carry them in the project
   (<a href="../../projects/#which-modules-a-repository-brings">which modules a repository brings</a>).</li>
 <li><strong>PostgreSQL</strong> of the source's major version or a newer one, chosen on the
-  instance form's <strong>Database</strong> tab.</li>
+  new-instance form's <strong>Database</strong> section (on an instance saved as a
+  draft, its <strong>Database</strong> tab, under <strong>More</strong>).</li>
 </ul>
 </li>
 <li>
@@ -2221,9 +2348,12 @@ Sign in with the users and passwords of the source database.</p>
 <h2 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Permanent link">&para;</a></h2>
 <details class="note">
 <summary>Restore failed: passphrase mismatch</summary>
-<p>The backup was encrypted with a different passphrase than the one currently
-configured on the backend. Check <code>Backend detail → Passphrase</code>. If you've
-rotated passphrases, you need the original to read older backups.</p>
+<p>The backups in the instance's path were encrypted with a passphrase other
+than the instance's: an import that could not take its server's (the import
+said so), or a panel whose database was restored without its encryption key.
+The passphrase they were made with is the <code>PASSPHRASE</code> line of the
+<code>.docker/backup.env</code> the server had: an administrator of the panel writes it
+back on the instance from Odoo's shell.</p>
 </details>
 <details class="note">
 <summary>The restore of an archive from elsewhere fails while loading it</summary>
@@ -2257,8 +2387,8 @@ would be a way to make our hosts read things they should not.</p>
 </details>
 <details class="note">
 <summary>I want to restore to a different instance, not the source</summary>
-<p>Deploy a new instance, configure its backup backend to point to the same
-bucket, and the backup list will include the source's backups. Pick the one
+<p>Deploy a new instance, configure its backup destination to point to the same
+bucket or SFTP folder, and the backup list will include the source's backups. Pick the one
 you want and Restore.</p>
 </details>
 <h2 id="see-also">See also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>
@@ -2390,10 +2520,8 @@ you want and Restore.</p>
       <div class="md-dialog__inner md-typeset"></div>
     </div>
     
-      <div class="md-progress" data-md-component="progress" role="progressbar"></div>
     
-    
-    <script id="__config" type="application/json">{"base": "../..", "features": ["announce.dismiss", "content.action.edit", "content.code.annotate", "content.code.copy", "content.tooltips", "navigation.footer", "navigation.indexes", "navigation.instant", "navigation.instant.progress", "navigation.sections", "navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.tracking", "search.highlight", "search.share", "search.suggest", "toc.follow"], "search": "../../assets/javascripts/workers/search.6ce7567c.min.js", "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}}</script>
+    <script id="__config" type="application/json">{"base": "../..", "features": ["announce.dismiss", "content.action.edit", "content.code.annotate", "content.code.copy", "content.tooltips", "navigation.footer", "navigation.indexes", "navigation.sections", "navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.tracking", "search.highlight", "search.share", "search.suggest", "toc.follow"], "search": "../../assets/javascripts/workers/search.6ce7567c.min.js", "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}}</script>
     
     
       <script src="../../assets/javascripts/bundle.83f73b43.min.js"></script>

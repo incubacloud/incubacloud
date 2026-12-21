@@ -18,7 +18,7 @@
         <link rel="prev" href="../logs/">
       
       
-        <link rel="next" href="../mail-relay/">
+        <link rel="next" href="../storage/">
       
       
       <link rel="icon" href="../../assets/favicon.svg">
@@ -161,6 +161,32 @@
     
       <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
     
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Select language">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../es/instances/resources/" hreflang="es" class="md-select__link">
+              Español
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
     
     
       <label class="md-header__button md-icon" for="__search">
@@ -752,6 +778,8 @@
       
         
       
+        
+      
     
     
       
@@ -923,6 +951,27 @@
   
   
     <li class="md-nav__item">
+      <a href="../storage/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Storage and repositories
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../mail-relay/" class="md-nav__link">
         
   
@@ -955,6 +1004,10 @@
       
         
           
+        
+      
+        
+      
         
       
         
@@ -1060,6 +1113,48 @@
   
   <span class="md-ellipsis">
     Order a VPS
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../hosts/security/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Security logs
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../hosts/access/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Access
   </span>
   
 
@@ -1670,6 +1765,8 @@
       
         
       
+        
+      
     
     
       
@@ -1725,6 +1822,27 @@
   
   <span class="md-ellipsis">
     Notifications
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/security-alerts/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Security alerts
   </span>
   
 
@@ -1911,7 +2029,7 @@
 
 
 <h1 id="memory-and-resources">Memory and resources<a class="headerlink" href="#memory-and-resources" title="Permanent link">&para;</a></h1>
-<p><strong>Instance detail → Resources</strong> sets how much memory and CPU each container of
+<p><strong>Instance detail → More → Resources</strong> sets how much memory and CPU each container of
 the instance may use: Odoo, the database, the backups and the mail relay. A
 container that reaches its memory limit has a process killed by the system, so
 the panel also sizes Odoo and PostgreSQL to stay inside those limits.</p>
@@ -1959,7 +2077,7 @@ recycled past 1228 MiB and stopped at 2560 MiB, and PostgreSQL runs with
 <code>shared_buffers = 256MB</code>, <code>work_mem = 64MB</code> and <code>effective_cache_size = 512MB</code>.
 An instance with no memory limit keeps Odoo's and PostgreSQL's own defaults.
 The Odoo limits are set only when Odoo runs workers (<code>workers</code> above 0 in
-<strong>Config</strong>; a staging always runs three): without workers Odoo measures the
+<strong>Odoo Config</strong>; a staging always runs three): without workers Odoo measures the
 soft limit on the whole server and would restart itself over and over.</p>
 <p><strong>Why.</strong> Odoo's own defaults (2 GiB soft and 2.5 GiB hard per worker) are more
 than a whole container usually has, so no worker was ever recycled: each one
@@ -1978,7 +2096,7 @@ its settings change: a few seconds, after which Odoo reconnects by itself.</p>
 <h2 id="using-your-own-values">Using your own values<a class="headerlink" href="#using-your-own-values" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Odoo:</strong> write <code>limit_memory_soft</code> or <code>limit_memory_hard</code>, in bytes, in
-  <strong>Instance detail → Config</strong>. If either one is there, the panel sets neither
+  <strong>Instance detail → Odoo Config</strong>. If either one is there, the panel sets neither
   and yours apply as written. <code>0</code> turns a limit off.</li>
 <li><strong>PostgreSQL:</strong> run <code>ALTER SYSTEM SET work_mem = '128MB';</code> and then
   <code>SELECT pg_reload_conf();</code> in the instance's database (<code>shared_buffers</code> needs
@@ -1994,7 +2112,7 @@ its settings change: a few seconds, after which Odoo reconnects by itself.</p>
   hour for passing <code>limit_memory_soft</code>. The instance works, but its workers
   reach the limit as soon as they warm up and requests often land on a fresh
   one: raise Odoo's memory limit in <strong>Resources</strong>, or set a higher
-  <code>limit_memory_soft</code> in <strong>Config</strong>.</li>
+  <code>limit_memory_soft</code> in <strong>Odoo Config</strong>.</li>
 <li><strong>Out of memory:</strong> the system killed a process in the Odoo, database or mail
   container for lack of memory. This one is critical: something was stopped
   mid-way. Raise the container's limit in <strong>Resources</strong>, or look for the
@@ -2055,13 +2173,13 @@ is released when needed, so it always reads close to its limit.</p>
         
         
           
-          <a href="../mail-relay/" class="md-footer__link md-footer__link--next" aria-label="Next: Mail relay">
+          <a href="../storage/" class="md-footer__link md-footer__link--next" aria-label="Next: Storage and repositories">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
               </span>
               <div class="md-ellipsis">
-                Mail relay
+                Storage and repositories
               </div>
             </div>
             <div class="md-footer__button md-icon">
@@ -2127,10 +2245,8 @@ is released when needed, so it always reads close to its limit.</p>
       <div class="md-dialog__inner md-typeset"></div>
     </div>
     
-      <div class="md-progress" data-md-component="progress" role="progressbar"></div>
     
-    
-    <script id="__config" type="application/json">{"base": "../..", "features": ["announce.dismiss", "content.action.edit", "content.code.annotate", "content.code.copy", "content.tooltips", "navigation.footer", "navigation.indexes", "navigation.instant", "navigation.instant.progress", "navigation.sections", "navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.tracking", "search.highlight", "search.share", "search.suggest", "toc.follow"], "search": "../../assets/javascripts/workers/search.6ce7567c.min.js", "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}}</script>
+    <script id="__config" type="application/json">{"base": "../..", "features": ["announce.dismiss", "content.action.edit", "content.code.annotate", "content.code.copy", "content.tooltips", "navigation.footer", "navigation.indexes", "navigation.sections", "navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.tracking", "search.highlight", "search.share", "search.suggest", "toc.follow"], "search": "../../assets/javascripts/workers/search.6ce7567c.min.js", "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}}</script>
     
     
       <script src="../../assets/javascripts/bundle.83f73b43.min.js"></script>

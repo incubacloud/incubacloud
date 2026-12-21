@@ -15,7 +15,7 @@
         <link rel="canonical" href="https://docs.incubacloud.io/instances/mail-relay/">
       
       
-        <link rel="prev" href="../resources/">
+        <link rel="prev" href="../storage/">
       
       
         <link rel="next" href="../../hosts/">
@@ -161,6 +161,32 @@
     
       <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
     
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Select language">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../es/instances/mail-relay/" hreflang="es" class="md-select__link">
+              Español
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
     
     
       <label class="md-header__button md-icon" for="__search">
@@ -752,6 +778,8 @@
       
         
       
+        
+      
     
     
       
@@ -831,6 +859,27 @@
   
   <span class="md-ellipsis">
     Memory and resources
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../storage/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Storage and repositories
   </span>
   
 
@@ -929,6 +978,15 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#4-on-the-odoo-side" class="md-nav__link">
+    <span class="md-ellipsis">
+      4. On the Odoo side
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -979,6 +1037,10 @@
       
         
           
+        
+      
+        
+      
         
       
         
@@ -1084,6 +1146,48 @@
   
   <span class="md-ellipsis">
     Order a VPS
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../hosts/security/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Security logs
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../hosts/access/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Access
   </span>
   
 
@@ -1694,6 +1798,8 @@
       
         
       
+        
+      
     
     
       
@@ -1749,6 +1855,27 @@
   
   <span class="md-ellipsis">
     Notifications
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/security-alerts/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Security alerts
   </span>
   
 
@@ -1912,6 +2039,15 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#4-on-the-odoo-side" class="md-nav__link">
+    <span class="md-ellipsis">
+      4. On the Odoo side
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1962,7 +2098,7 @@
 <p>A production instance sends its email through a <strong>mail relay</strong>: a small mail
 server next to Odoo that hands every message to your provider's SMTP server.
 Odoo always sends to the relay; what changes is how the relay signs in to your
-provider. You set it under <strong>Instance detail → Networking</strong>, and a <strong>rebuild</strong>
+provider. You set it under <strong>Instance detail → Email</strong>, and a <strong>rebuild</strong>
 applies it.</p>
 <p>The relay signs in in one of two ways:</p>
 <ul>
@@ -2002,6 +2138,14 @@ PowerShell.</p>
 <p>Register the app's service principal. Use the <strong>Object ID</strong> shown under
    <strong>Enterprise applications</strong> (search for the app's name there), not the one
    under App registrations: the wrong one makes the sign-in fail.</p>
+<div class="admonition tip">
+<p class="admonition-title">Tip</p>
+<p>A freshly registered app does not show in <strong>Enterprise applications</strong>
+at first: the list is filtered on <em>Application type: Enterprise
+Applications</em>. Change the filter to <strong>All applications</strong>.</p>
+<p>Using the App registrations Object ID, <code>New-ServicePrincipal</code> fails
+with <code>AADServicePrincipalNotFound</code>.</p>
+</div>
 <div class="language-powershell highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nb">New-ServicePrincipal</span> <span class="n">-AppId</span> <span class="p">&lt;</span><span class="n">Application</span> <span class="p">(</span><span class="n">client</span><span class="p">)</span> <span class="n">ID</span><span class="p">&gt;</span> <span class="n">-ObjectId</span> <span class="p">&lt;</span><span class="n">Object</span> <span class="n">ID</span> <span class="n">from</span> <span class="n">Enterprise</span> <span class="n">applications</span><span class="p">&gt;</span>
 </span></code></pre></div>
 </li>
@@ -2036,7 +2180,7 @@ PowerShell.</p>
 </ol>
 <p>Give the app this one mailbox only: whoever holds its secret can send as it.</p>
 <h3 id="3-fill-in-the-relay">3. Fill in the relay<a class="headerlink" href="#3-fill-in-the-relay" title="Permanent link">&para;</a></h3>
-<p>Under <strong>Instance detail → Networking</strong>:</p>
+<p>Under <strong>Instance detail → Email</strong>:</p>
 <ol>
 <li><strong>SMTP authentication</strong>: <em>OAuth2 – Microsoft 365</em>. The host, port and
    encryption are set for you.</li>
@@ -2050,6 +2194,23 @@ address, give the mailbox <em>Send As</em> on it
 (<code>Add-RecipientPermission -Identity sales@example.com -Trustee notifications@example.com -AccessRights SendAs</code>);
 without it Microsoft refuses the mail with <code>5.2.252 SendAsDenied</code>.</p>
 <p>The password you had is kept: switching back to <strong>Password</strong> finds it.</p>
+<h3 id="4-on-the-odoo-side">4. On the Odoo side<a class="headerlink" href="#4-on-the-odoo-side" title="Permanent link">&para;</a></h3>
+<p>Odoo uses the relay only when it has no outgoing mail server of its own to use.
+An <strong>active</strong> outgoing mail server in Odoo (<strong>Settings → Technical → Outgoing
+Mail Servers</strong>) is chosen before the relay, so while one matches the sender,
+the relay changes nothing. In Odoo:</p>
+<ol>
+<li><strong>Archive</strong> the outgoing mail servers that sent as the sender mailbox, such
+   as an old SMTP or Outlook server. Archived servers are never used.</li>
+<li>Set the system parameter <code>mail.default.from_filter</code> (<strong>Settings →
+   Technical → System Parameters</strong>) to the sender mailbox. A message from
+   another address, such as a user without a Microsoft connection of their own,
+   does not match it, and Odoo sends it as the notification address instead of
+   handing the relay an address it cannot send as, which Microsoft refuses
+   with <code>5.2.252 SendAsDenied</code>. The notification address has to be the sender
+   mailbox's.</li>
+</ol>
+<p>Users who connected their own Outlook account in Odoo keep sending through it.</p>
 <h2 id="send-test-mail">Send test mail<a class="headerlink" href="#send-test-mail" title="Permanent link">&para;</a></h2>
 <p>Under the relay's fields, <strong>Send test mail</strong> sends one mail to your own address
 through the relay, and the job says whether your provider's server took it, with
@@ -2058,6 +2219,10 @@ changes are applied, five times an hour. A mail that did not leave is removed
 from the relay's queue; one that did also sends at once the mail that was
 waiting. When the server only defers the mail for a reason the panel does not
 recognise, the job gives no verdict and the regular checks decide.</p>
+<p>Your own address is your Odoo user's, the one alerts go to as well: set it in
+<strong>My Preferences</strong> in Odoo. Without one, the user menu says so and links there,
+and the button's refusal offers <strong>Open My Preferences</strong>. On a managed panel, it
+is the address you sign in with.</p>
 <h2 id="when-the-relay-does-not-deliver">When the relay does not deliver<a class="headerlink" href="#when-the-relay-does-not-deliver" title="Permanent link">&para;</a></h2>
 <p>The panel checks every production relay every few minutes. When it cannot hand
 mail to your provider's server for two checks in a row, counting only mail the
@@ -2156,7 +2321,7 @@ Above them it defers the mail, which the relay sends again later.</p>
       <nav class="md-footer__inner md-grid" aria-label="Footer" >
         
           
-          <a href="../resources/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Memory and resources">
+          <a href="../storage/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Storage and repositories">
             <div class="md-footer__button md-icon">
               
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
@@ -2166,7 +2331,7 @@ Above them it defers the mail, which the relay sends again later.</p>
                 Previous
               </span>
               <div class="md-ellipsis">
-                Memory and resources
+                Storage and repositories
               </div>
             </div>
           </a>
@@ -2245,10 +2410,8 @@ Above them it defers the mail, which the relay sends again later.</p>
       <div class="md-dialog__inner md-typeset"></div>
     </div>
     
-      <div class="md-progress" data-md-component="progress" role="progressbar"></div>
     
-    
-    <script id="__config" type="application/json">{"base": "../..", "features": ["announce.dismiss", "content.action.edit", "content.code.annotate", "content.code.copy", "content.tooltips", "navigation.footer", "navigation.indexes", "navigation.instant", "navigation.instant.progress", "navigation.sections", "navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.tracking", "search.highlight", "search.share", "search.suggest", "toc.follow"], "search": "../../assets/javascripts/workers/search.6ce7567c.min.js", "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}}</script>
+    <script id="__config" type="application/json">{"base": "../..", "features": ["announce.dismiss", "content.action.edit", "content.code.annotate", "content.code.copy", "content.tooltips", "navigation.footer", "navigation.indexes", "navigation.sections", "navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.tracking", "search.highlight", "search.share", "search.suggest", "toc.follow"], "search": "../../assets/javascripts/workers/search.6ce7567c.min.js", "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}}</script>
     
     
       <script src="../../assets/javascripts/bundle.83f73b43.min.js"></script>

@@ -15,7 +15,7 @@
         <link rel="canonical" href="https://docs.incubacloud.io/backups/">
       
       
-        <link rel="prev" href="../hosts/hire/">
+        <link rel="prev" href="../hosts/access/">
       
       
         <link rel="next" href="restore/">
@@ -161,6 +161,32 @@
     
       <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
     
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Select language">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../es/backups/" hreflang="es" class="md-select__link">
+              Español
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
     
     
       <label class="md-header__button md-icon" for="__search">
@@ -750,6 +776,8 @@
       
         
       
+        
+      
     
     
       
@@ -842,6 +870,27 @@
   
   
     <li class="md-nav__item">
+      <a href="../instances/storage/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Storage and repositories
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../instances/mail-relay/" class="md-nav__link">
         
   
@@ -874,6 +923,10 @@
       
         
           
+        
+      
+        
+      
         
       
         
@@ -979,6 +1032,48 @@
   
   <span class="md-ellipsis">
     Order a VPS
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../hosts/security/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Security logs
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../hosts/access/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Access
   </span>
   
 
@@ -1594,6 +1689,8 @@
       
         
       
+        
+      
     
     
       
@@ -1649,6 +1746,27 @@
   
   <span class="md-ellipsis">
     Notifications
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/security-alerts/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Security alerts
   </span>
   
 
@@ -1795,9 +1913,9 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#only-s3-compatible-storage" class="md-nav__link">
+  <a href="#s3-compatible-storage-or-sftp" class="md-nav__link">
     <span class="md-ellipsis">
-      Only S3-compatible storage
+      S3-compatible storage or SFTP
     </span>
   </a>
   
@@ -1836,6 +1954,63 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#sftp" class="md-nav__link">
+    <span class="md-ellipsis">
+      SFTP
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="SFTP">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#create-one_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      Create one
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Create one">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#a-server-that-accepts-no-key" class="md-nav__link">
+    <span class="md-ellipsis">
+      A server that accepts no key
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-storage-service" class="md-nav__link">
+    <span class="md-ellipsis">
+      A storage service
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#changing-it-later" class="md-nav__link">
+    <span class="md-ellipsis">
+      Changing it later
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#how-long-backups-are-kept" class="md-nav__link">
     <span class="md-ellipsis">
       How long backups are kept
@@ -1856,7 +2031,7 @@
         <li class="md-nav__item">
   <a href="#managed-backup-storage" class="md-nav__link">
     <span class="md-ellipsis">
-      Managed Backup Storage
+      Managed backup storage
     </span>
   </a>
   
@@ -1913,30 +2088,33 @@
 
 
 <h1 id="backups">Backups<a class="headerlink" href="#backups" title="Permanent link">&para;</a></h1>
-<p>Backups go to <strong>your own S3 bucket</strong> — AWS, MinIO, Backblaze B2, Wasabi, or any
-S3-compatible service. You hold the keys. We run the schedule and the encryption.</p>
+<p>Backups go to <strong>your own storage</strong>: an S3 bucket (AWS, MinIO, Backblaze B2,
+Wasabi or any S3-compatible service) or an SFTP server. You hold the keys. We
+run the schedule and the encryption.</p>
 <h2 id="how-it-works">How it works<a class="headerlink" href="#how-it-works" title="Permanent link">&para;</a></h2>
 <ol>
-<li>You register a <strong>backup backend</strong> (your S3 endpoint + credentials + a passphrase).</li>
-<li>You attach the backend to a project (or set it as the global default).</li>
+<li>You register a <strong>backup destination</strong> (your S3 bucket or SFTP server, and its access).</li>
+<li>You attach the destination to a project (or set it as the global default).</li>
 <li>The platform runs a nightly backup on every production instance and
-   uploads the encrypted bundle to your bucket.</li>
+   uploads the encrypted bundle to your destination.</li>
 <li>Manual backups are available any time from the instance detail.</li>
 </ol>
 <p>The backup format is the standard Odoo dump (<code>dump.sql + filestore/</code>) wrapped
 in an encrypted archive.</p>
 <h2 id="backup-destinations">Backup destinations<a class="headerlink" href="#backup-destinations" title="Permanent link">&para;</a></h2>
-<p>A destination (a <em>backup backend</em>) is a bucket and a key to it. A production
-instance cannot be deployed without one.</p>
-<h3 id="only-s3-compatible-storage">Only S3-compatible storage<a class="headerlink" href="#only-s3-compatible-storage" title="Permanent link">&para;</a></h3>
-<p>The only type is <strong>S3 compatible</strong>: AWS S3 or any service that speaks its API.
-<strong>Azure Blob Storage, a local disk, SFTP and FTP are not destinations.</strong> (An
-SFTP or FTP link is accepted in one place only: as the source of an archive to
-<a href="restore/#from-a-link">restore from a link</a>.)</p>
+<p>A backup destination is a bucket or an SFTP server, and the way in. A production instance cannot be deployed without one.</p>
+<h3 id="s3-compatible-storage-or-sftp">S3-compatible storage or SFTP<a class="headerlink" href="#s3-compatible-storage-or-sftp" title="Permanent link">&para;</a></h3>
+<p>A destination is <strong>S3 compatible</strong> (AWS S3 or any service that speaks its API)
+or <strong>SFTP</strong> (<a href="#sftp">below</a>). The type is chosen when the destination is
+created and does not change. <strong>Azure Blob Storage, a local disk and FTP are not
+destinations.</strong></p>
 <p>Each instance's backups are made on its host, by a backup container that runs
-<a href="https://duplicity.us/">duplicity</a>. The panel also reads the bucket, to list
+<a href="https://duplicity.us/">duplicity</a>. The panel also reads the destination, to list
 the backups and measure their size, so the endpoint must be reachable <strong>from
 the hosts and from the panel</strong>.</p>
+<p>The backup container keeps the name it was given at the instance's first
+build: duplicity records it in every backup, and a new domain, server or name
+does not change it, so the backups go on in the same chain.</p>
 <h3 id="create-one">Create one<a class="headerlink" href="#create-one" title="Permanent link">&para;</a></h3>
 <ol>
 <li>Create the bucket at your provider: the panel does not create it.</li>
@@ -1944,7 +2122,7 @@ the hosts and from the panel</strong>.</p>
    objects</strong> in it: backups write, the panel lists, the retention and the end
    of an instance delete.</li>
 <li>
-<p>In the panel, <strong>Backup Destinations → New Backend</strong>: a <strong>Name</strong> on the
+<p>In the panel, <strong>Backup destinations → New destination</strong>: a <strong>Name</strong> on the
    <strong>General</strong> tab, then the <strong>Storage</strong> tab:</p>
 <table>
 <thead>
@@ -1967,12 +2145,12 @@ the hosts and from the panel</strong>.</p>
 <td>Empty for AWS S3; the provider's S3 endpoint otherwise (below).</td>
 </tr>
 <tr>
-<td><strong>Access key ID</strong>, <strong>Secret access key</strong></td>
-<td>The key of step 2.</td>
+<td><strong>Region</strong></td>
+<td>The bucket's region as the provider names it, for instance <code>eu-west-par</code>: continuous recovery signs its requests with it. Empty for Cloudflare R2, and for AWS S3 in <code>us-east-1</code>.</td>
 </tr>
 <tr>
-<td><strong>Passphrase</strong></td>
-<td>Read <a href="#encryption">the passphrase</a> first.</td>
+<td><strong>Access key ID</strong>, <strong>Secret access key</strong></td>
+<td>The key of step 2.</td>
 </tr>
 </tbody>
 </table>
@@ -1982,8 +2160,6 @@ the hosts and from the panel</strong>.</p>
    is not there (<em>404</em>), or an endpoint other than the bucket's (<em>301</em>).</p>
 </li>
 </ol>
-<p>There is no region field: the panel and the backup container use the endpoint
-you give.</p>
 <h3 id="examples">Examples<a class="headerlink" href="#examples" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
@@ -2033,25 +2209,131 @@ you give.</p>
 <p>Choose the destination on an instance, on its project, or for every production
 instance in <strong>Settings → General → Default backup destination</strong>. An instance
 uses its own if it has one, else its project's, else the default.</p>
-<h2 id="how-long-backups-are-kept">How long backups are kept<a class="headerlink" href="#how-long-backups-are-kept" title="Permanent link">&para;</a></h2>
-<p>Every backup backend has a <strong>retention period</strong> (its <strong>Advanced</strong> tab) — 3
-months unless you change it (<code>30D</code>, <code>3M</code>, <code>1Y</code>…) — and a <strong>retention owner</strong>,
-who deletes the backups older than that:</p>
+<p>If the instances on a panel belong to different customers, keep each
+customer's copies out of the others' reach: every host whose instances back up
+to a destination holds its keys, so give each customer a destination of its
+own, with keys that reach only its own bucket or folder.</p>
+<h2 id="sftp">SFTP<a class="headerlink" href="#sftp" title="Permanent link">&para;</a></h2>
+<p>An SFTP destination is a folder on a server you reach over SSH: a storage
+service, a NAS or a server you run. The panel logs in with
+a key it generates for the destination, or with a password for a server that
+accepts no key, and checks the server's own key against the one you confirmed:
+a server presenting another key is refused.</p>
+<h3 id="create-one_1">Create one<a class="headerlink" href="#create-one_1" title="Permanent link">&para;</a></h3>
+<ol>
+<li>
+<p><strong>Backup destinations → New destination</strong>: a <strong>Name</strong> and the type <strong>SFTP</strong> on
+   the <strong>General</strong> tab, then the <strong>Storage</strong> tab:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>What to put</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Server</strong></td>
+<td>Its host name or IPv4 address.</td>
+</tr>
+<tr>
+<td><strong>Port</strong></td>
+<td>22 unless your provider says otherwise (<a href="#a-storage-service">a storage service</a>).</td>
+</tr>
+<tr>
+<td><strong>User</strong></td>
+<td>The SFTP user, for instance <code>backups</code>.</td>
+</tr>
+<tr>
+<td><strong>Folder</strong></td>
+<td>Under the user's home, <code>backups</code> by default; start with <code>/</code> for an absolute path. Each instance writes under <code>&lt;folder&gt;/&lt;project folder&gt;/&lt;instance&gt;/</code>.</td>
+</tr>
+<tr>
+<td><strong>Authentication</strong></td>
+<td><strong>Key (recommended)</strong>, which the panel generates, or <strong>Password</strong> for a server that accepts no key (<a href="#a-server-that-accepts-no-key">below</a>).</td>
+</tr>
+</tbody>
+</table>
+</li>
+<li>
+<p><strong>Create destination</strong>. The <strong>Keys</strong> block now shows the public key, as a
+   line for <code>authorized_keys</code>. Add it to the user's <code>~/.ssh/authorized_keys</code>
+   on the server (<strong>Copy</strong> puts it on the clipboard). The line starts with
+   <code>restrict</code>, which keeps the key to file transfers; leave it out if your
+   provider does not accept options.</p>
+</li>
+<li><strong>Read the server key</strong>. Compare the fingerprint shown with the one your
+   provider publishes, or with <code>ssh-keygen -lf</code> on the server, then <strong>Trust
+   this key</strong>. Until a key is trusted no instance can be deployed to back up
+   there.</li>
+<li><strong>Test connection</strong>: the panel logs in, creates the folder, writes and
+   removes a small file, and reports the free space when the server tells it.</li>
+</ol>
+<p>The test runs from the panel; the backups run from each server that hosts an
+instance. A server that accepts only some addresses must accept both.</p>
+<h4 id="a-server-that-accepts-no-key">A server that accepts no key<a class="headerlink" href="#a-server-that-accepts-no-key" title="Permanent link">&para;</a></h4>
+<p>Choose <strong>Password</strong> under <strong>Authentication</strong> and type the SFTP user's
+password; skip step 2. The panel keeps it encrypted and never shows it again,
+and the server's key is read and trusted as in step 3. The password has at
+least 8 characters and may not hold quotes, <code>$</code>, <code>\</code> or <code>#</code>, nor start or end
+with a space. Use a key where
+the server accepts one: it cannot be guessed, nor reused from another account.</p>
+<h4 id="a-storage-service">A storage service<a class="headerlink" href="#a-storage-service" title="Permanent link">&para;</a></h4>
+<p>Turn on SSH or SFTP access for the service, or for the sub-account you give the
+backups. Use the user and the port the provider shows: some use a port other
+than 22. Add the public key as the provider's documentation says. If the
+service does not accept options in <code>authorized_keys</code>, remove <code>restrict</code> from
+the line.</p>
+<h3 id="changing-it-later">Changing it later<a class="headerlink" href="#changing-it-later" title="Permanent link">&para;</a></h3>
 <ul>
-<li><strong>Duplicity cron</strong> (the default) — the instance's backup service deletes them.</li>
-<li><strong>Bucket lifecycle</strong> — a lifecycle rule you set up on the bucket, outside
-  IncubaCloud, deletes them.</li>
-<li><strong>Nobody</strong> — nothing is deleted, and the archive keeps growing.</li>
+<li><strong>Another server or port</strong> drops the trusted key: read and trust the new
+  one, then rebuild the instances on the destination. The server, port and
+  user cannot change while an archived instance keeps its copy there.</li>
+<li><strong>Key or password</strong>: switching deletes the other one; back to a key, the
+  panel generates a new pair to add to the server. Rebuild the instances on
+  the destination: until then they log in as before.</li>
+<li><strong>Regenerate key</strong> replaces the key pair. Add the new public key to the
+  server and keep the old line until every instance on the destination has
+  been rebuilt: until then they log in with the old key.</li>
+<li><strong>The server's key changed</strong>: backups fail, and the daily usage measure
+  and backup listing raise a critical alert that names the key the server
+  presents and the one trusted. <strong>Test</strong> on the destination says the same.
+  Nothing is trusted on its own: check the new key with your provider and
+  trust it again.</li>
+<li><strong>The destination trusts the server's RSA key and the backups fail</strong>:
+  the backups check the server's Ed25519 or ECDSA key first, and a server
+  with a recent OpenSSH presents that one. The alert says the server still
+  presents the trusted RSA key: the key did not change, the backups need
+  the other one. <strong>Read the server key</strong>, check it with your provider,
+  <strong>Trust this key</strong>, then rebuild the instances on the destination.</li>
+</ul>
+<p>Retention works as for S3, except that a server has no bucket for a lifecycle
+rule: under <strong>Who deletes old backups</strong>, choose <strong>The backup service
+(Duplicity)</strong> or <strong>Nobody: keep everything</strong>. The backups are encrypted with
+their instance's passphrase before they leave the host, so the SFTP server
+only holds encrypted files.</p>
+<h2 id="how-long-backups-are-kept">How long backups are kept<a class="headerlink" href="#how-long-backups-are-kept" title="Permanent link">&para;</a></h2>
+<p>Every backup destination has a <strong>retention period</strong> (under <strong>Advanced</strong> on its
+<strong>General</strong> tab) — 3 months unless you change it (<code>30D</code>, <code>3M</code>, <code>1Y</code>…) — and a
+<strong>Who deletes old backups</strong> setting, which says who removes the backups older
+than that:</p>
+<ul>
+<li><strong>The backup service (Duplicity)</strong> (the default) — the instance's backup
+  service deletes them.</li>
+<li><strong>A lifecycle rule on the bucket</strong> — a lifecycle rule you set up on the
+  bucket, outside IncubaCloud, deletes them.</li>
+<li><strong>Nobody: keep everything</strong> — nothing is deleted, and the archive keeps
+  growing.</li>
 </ul>
 <p>A manual backup of a production instance runs the same job as the nightly one,
-into the same bucket, and expires under the same rules.</p>
+into the same destination, and expires under the same rules.</p>
 <div class="admonition info">
 <p class="admonition-title">IncubaCloud SaaS: the backup days in your plan</p>
 <p>The backup days in your <a href="../billing/#plans">plan</a> — 7 on Starter,
-30 on Professional, Business and Agency, none on Free — are for the backups
+30 on Pro and Agency, none on Free — are for the backups
 we take of your <strong>control plane</strong>, the panel at
 <code>&lt;subdomain&gt;.incubacloud.io</code>. They do not change how long your instances'
-backups are kept: that is always the retention of their backend.</p>
+backups are kept: that is always the retention of their destination.</p>
 </div>
 <h2 id="what-happens-to-backups-when-an-instance-ends">What happens to backups when an instance ends<a class="headerlink" href="#what-happens-to-backups-when-an-instance-ends" title="Permanent link">&para;</a></h2>
 <p>Backups belong to the instance that made them, and they never outlive it.</p>
@@ -2078,23 +2360,23 @@ backups are kept: that is always the retention of their backend.</p>
 </table>
 <p>There is no third option, and no "delete the instance but leave the backups":
 a chain nobody owns is one nobody can find, restore or prune, while it keeps
-consuming your bucket.</p>
+consuming your storage.</p>
 <p>Archiving takes a <strong>fresh full backup first</strong> and prunes everything older, so
 the copy is from the moment you archived rather than from the last nightly run.
-That copy still counts against your bucket storage — you can see its size in the
+That copy still counts against your destination's storage — you can see its size in the
 project's Archived tab — and it stays until you revive the instance or delete it.</p>
 <div class="admonition warning">
 <p class="admonition-title">Deleting cannot be undone</p>
-<p>Both deleting an instance and deleting an archived one destroy the objects
-in your bucket. Download a backup first if you might need the data.</p>
+<p>Both deleting an instance and deleting an archived one destroy its backups
+in your destination. Download a backup first if you might need the data.</p>
 </div>
-<h2 id="managed-backup-storage">Managed Backup Storage<a class="headerlink" href="#managed-backup-storage" title="Permanent link">&para;</a></h2>
+<h2 id="managed-backup-storage">Managed backup storage<a class="headerlink" href="#managed-backup-storage" title="Permanent link">&para;</a></h2>
 <div class="admonition info">
 <p class="admonition-title">IncubaCloud SaaS — paid add-on</p>
 </div>
 <p>If you'd rather not bring your own bucket, the platform can provision one for
 you: a dedicated bucket with its own scoped credentials, handed to you as a
-ready-to-use backup backend. Three tiers:</p>
+ready-to-use backup destination. Three tiers:</p>
 <table>
 <thead>
 <tr>
@@ -2126,7 +2408,7 @@ ready-to-use backup backend. Three tiers:</p>
 </tbody>
 </table>
 <p>The bucket lives on <strong>Cloudflare R2 in the European Union</strong>, and the backups in
-it are encrypted with your passphrase before they leave the host — see
+it are encrypted with their instance's passphrase before they leave the host — see
 <a href="../reference/limits/#where-managed-backups-are-stored">Service limits</a>.</p>
 <p>Usage is measured periodically; storage beyond the included amount is billed as
 overage on your subscription invoice. Ordering a tier, or moving to a bigger
@@ -2139,27 +2421,44 @@ are kept for a 30-day retention window before the bucket is purged. A smaller
 tier applies at the renewal only if your usage fits in it by then; otherwise
 you stay on your current tier and we tell you.</p>
 <h2 id="encryption">Encryption<a class="headerlink" href="#encryption" title="Permanent link">&para;</a></h2>
-<p>Every backup is encrypted with the <strong>passphrase</strong> you set on the backend before
-it leaves the host. We don't store the passphrase in clear and we can't recover it.
-Treat it like a master key — store a copy in your password manager.</p>
+<p>Every backup is encrypted before it leaves the host, with a <strong>passphrase of its
+instance's own</strong>: two instances that back up to the same destination cannot
+read each other's backups. The panel generates it when it creates the
+instance, and nobody types it or reads it in the panel. We don't store it in
+clear and we can't recover it.</p>
 <ul>
-<li><strong>Type your own</strong> when you create the destination, and copy it to your
-  password manager before saving. Left empty, the panel generates one and, like
-  every secret it stores, never shows it again: the field only says that a
-  value is set.</li>
-<li><strong>Why a copy outside the panel.</strong> Without the passphrase nobody can read the
-  backups: not you, not the panel, not your storage provider. The day you need
-  them most — the panel or the host is gone — the copies the panel and the
-  host keep are gone with them.</li>
-<li><strong>Changing it later</strong> re-encrypts nothing: backups made before still need the
-  passphrase they were made with (see
-  <a href="restore/#troubleshooting">Restore failed: passphrase mismatch</a>).</li>
+<li><strong>Where it is kept.</strong> In two places: the panel's database, encrypted with the
+  panel's encryption key, and the instance's server, as the <code>PASSPHRASE</code> line of
+  <code>.docker/backup.env</code> in the instance's folder.</li>
+<li><strong>Reading the backups without the panel.</strong> You need one of the two: a copy
+  of the panel's database together with its encryption key
+  (<code>INCUBACLOUD_SECRET_KEY</code> on a self-hosted panel), or the instance's
+  <code>.docker/backup.env</code> from its server. Without either, nobody can read the
+  backups: not you, not the panel, not your storage provider. On a self-hosted
+  panel, keep the panel's own backups and a copy of its key away from the
+  panel's server: the day you need the backups most, the panel or the host may
+  be gone.</li>
+<li><strong>An imported instance</strong> keeps the passphrase its server already used, so
+  the backups it made before go on in the same chain.</li>
+<li><strong>Instances that existed before the update</strong> keep the passphrase of their
+  destination, so their backups go on in the same chain and the one you had
+  saved still reads them. Only the instances created afterwards have a
+  passphrase of their own, generated by the panel and read as this section
+  explains.</li>
 </ul>
+<div class="admonition info">
+<p class="admonition-title">IncubaCloud SaaS</p>
+<p>Each instance's backups are encrypted with a passphrase of its own, which
+the panel generates. To get a backup you can open anywhere, use
+<strong>Download</strong> on the instance: the panel decrypts it for you. The
+passphrase is also in <code>.docker/backup.env</code> on the instance's server.</p>
+</div>
 <h2 id="what-lives-where">What lives where<a class="headerlink" href="#what-lives-where" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>Bucket</strong> — your S3, encrypted bundles. We never see the raw data.</li>
-<li><strong>IncubaCloud database</strong> — backend metadata (endpoint, bucket, path).
-  Credentials are encrypted at rest with the panel's key
+<li><strong>Backup destination</strong> — your bucket or SFTP server, encrypted bundles. We never see the raw data.</li>
+<li><strong>IncubaCloud database</strong> — destination metadata (endpoint or server, bucket, path)
+  and each instance's passphrase. Credentials and passphrases are encrypted at
+  rest with the panel's key
   (<code>INCUBACLOUD_SECRET_KEY</code> on a self-hosted panel).</li>
 </ul>
 <h2 id="common-tasks">Common tasks<a class="headerlink" href="#common-tasks" title="Permanent link">&para;</a></h2>
@@ -2167,14 +2466,10 @@ Treat it like a master key — store a copy in your password manager.</p>
 <li><a href="#backup-destinations">Set up a backup destination</a></li>
 <li><a href="restore/">Restore a backup</a></li>
 <li><a href="any-minute/">Restore to any minute</a> with continuous recovery</li>
-<li>Receive an email when a backup completes (Backend detail → Notifications)</li>
-<li>Override the project-level backend on a single instance
-  (Instance detail → Settings → Backup backend)</li>
+<li>Receive an email when a backup completes (destination detail → Notifications)</li>
+<li>Override the project-level destination on a single instance
+  (Instance detail → Backups → Destination)</li>
 </ul>
-<div class="admonition note">
-<p class="admonition-title">Reference page is in progress</p>
-<p>A full per-screen reference for the Backup backend UI is coming soon.</p>
-</div>
 
 
 
@@ -2210,7 +2505,7 @@ Treat it like a master key — store a copy in your password manager.</p>
       <nav class="md-footer__inner md-grid" aria-label="Footer" >
         
           
-          <a href="../hosts/hire/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Order a VPS">
+          <a href="../hosts/access/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Access">
             <div class="md-footer__button md-icon">
               
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
@@ -2220,7 +2515,7 @@ Treat it like a master key — store a copy in your password manager.</p>
                 Previous
               </span>
               <div class="md-ellipsis">
-                Order a VPS
+                Access
               </div>
             </div>
           </a>
@@ -2299,10 +2594,8 @@ Treat it like a master key — store a copy in your password manager.</p>
       <div class="md-dialog__inner md-typeset"></div>
     </div>
     
-      <div class="md-progress" data-md-component="progress" role="progressbar"></div>
     
-    
-    <script id="__config" type="application/json">{"base": "..", "features": ["announce.dismiss", "content.action.edit", "content.code.annotate", "content.code.copy", "content.tooltips", "navigation.footer", "navigation.indexes", "navigation.instant", "navigation.instant.progress", "navigation.sections", "navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.tracking", "search.highlight", "search.share", "search.suggest", "toc.follow"], "search": "../assets/javascripts/workers/search.6ce7567c.min.js", "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}}</script>
+    <script id="__config" type="application/json">{"base": "..", "features": ["announce.dismiss", "content.action.edit", "content.code.annotate", "content.code.copy", "content.tooltips", "navigation.footer", "navigation.indexes", "navigation.sections", "navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.tracking", "search.highlight", "search.share", "search.suggest", "toc.follow"], "search": "../assets/javascripts/workers/search.6ce7567c.min.js", "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}}</script>
     
     
       <script src="../assets/javascripts/bundle.83f73b43.min.js"></script>

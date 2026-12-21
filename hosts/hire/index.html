@@ -18,7 +18,7 @@
         <link rel="prev" href="../internal-network/">
       
       
-        <link rel="next" href="../../backups/">
+        <link rel="next" href="../security/">
       
       
       <link rel="icon" href="../../assets/favicon.svg">
@@ -161,6 +161,32 @@
     
       <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
     
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Select language">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../es/hosts/hire/" hreflang="es" class="md-select__link">
+              Español
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
     
     
       <label class="md-header__button md-icon" for="__search">
@@ -750,6 +776,8 @@
       
         
       
+        
+      
     
     
       
@@ -842,6 +870,27 @@
   
   
     <li class="md-nav__item">
+      <a href="../../instances/storage/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Storage and repositories
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../instances/mail-relay/" class="md-nav__link">
         
   
@@ -876,6 +925,10 @@
       
         
           
+        
+      
+        
+      
         
       
         
@@ -1053,9 +1106,9 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#2-pick-size-and-location" class="md-nav__link">
+  <a href="#2-pick-provider-location-and-size" class="md-nav__link">
     <span class="md-ellipsis">
-      2. Pick size and location
+      2. Pick provider, location and size
     </span>
   </a>
   
@@ -1115,6 +1168,48 @@
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Security logs
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../access/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Access
+  </span>
+  
+
+      </a>
     </li>
   
 
@@ -1721,6 +1816,8 @@
       
         
       
+        
+      
     
     
       
@@ -1776,6 +1873,27 @@
   
   <span class="md-ellipsis">
     Notifications
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/security-alerts/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Security alerts
   </span>
   
 
@@ -1931,9 +2049,9 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#2-pick-size-and-location" class="md-nav__link">
+  <a href="#2-pick-provider-location-and-size" class="md-nav__link">
     <span class="md-ellipsis">
-      2. Pick size and location
+      2. Pick provider, location and size
     </span>
   </a>
   
@@ -2023,24 +2141,41 @@
 server, locks SSH down to the platform, installs Docker and the proxy, and
 registers it as a host ready to receive instances.</p>
 <h2 id="pricing">Pricing<a class="headerlink" href="#pricing" title="Permanent link">&para;</a></h2>
-<p>VPS usage is billed <strong>by the hour with a monthly cap</strong>: in a calendar month you
-never pay more than the monthly price the catalog shows when you order, and
-short-lived servers only cost the hours they ran. The charge appears as a line on
-your subscription invoice. The price is Hetzner's list price excluding VAT, plus
-a management margin, the same on every plan: for the server and its IPv4
-address, by the hour at Hetzner's hourly rate with the margin, and never more in
-a month than the monthly price. VAT is added on our invoice.</p>
-<p>An ordered VPS does not use your plan's host allowance, which counts the servers
-you connect yourself, so it never adds an extra host
+<p>The order shows the server's provider, region, size, price and billing before
+you pay. The price is Hetzner's list price excluding VAT, plus a management
+margin, the same on every plan; VAT is added on our invoice.</p>
+<p>With hourly billing, the server is <strong>paid in advance, by the month</strong>, at the
+monthly price shown in the order. A month is a month of your subscription, from
+one renewal to the next, not a calendar month:</p>
+<ul>
+<li><strong>When you order it</strong>, we charge the days from that day until your next
+  renewal, in proportion to the monthly price. If that charge fails, the server
+  is not created. Ordering a server and deleting it on the same day costs one
+  day.</li>
+<li><strong>Each renewal</strong> then charges, together with your plan and your backup
+  storage, the next month of every such server you have, or its next year if
+  your plan is annual.</li>
+<li><strong>If its provider raises its price</strong>, we may apply the new price from your
+  next renewal, telling you at least 30 days before. The price of a server does
+  not change during the period you have paid.</li>
+</ul>
+<p>Monthly billing, where the order offers it, is set out in the Terms of Service
+(Section 4A).</p>
+<p>An ordered VPS does not count against your plan, so it never adds an extra
 (see <a href="../../billing/#extras">Billing → Extras</a>).</p>
 <h2 id="walkthrough">Walkthrough<a class="headerlink" href="#walkthrough" title="Permanent link">&para;</a></h2>
 <h3 id="1-open-your-hosts-dashboard">1. Open your Hosts dashboard<a class="headerlink" href="#1-open-your-hosts-dashboard" title="Permanent link">&para;</a></h3>
 <p>In your control plane, go to <code>/cloud/hosts</code> and click <strong>Order VPS</strong>.</p>
-<h3 id="2-pick-size-and-location">2. Pick size and location<a class="headerlink" href="#2-pick-size-and-location" title="Permanent link">&para;</a></h3>
-<p>The catalog (sizes, locations, live availability) comes straight from Hetzner.
-Each size shows the exact hourly and monthly price for the location you pick,
-before VAT, and that is what you will pay. Pick a region close to your users —
-EU (Helsinki, Nuremberg, Falkenstein) or US (Ashburn, Hillsboro).</p>
+<h3 id="2-pick-provider-location-and-size">2. Pick provider, location and size<a class="headerlink" href="#2-pick-provider-location-and-size" title="Permanent link">&para;</a></h3>
+<p>The form goes in that order. The provider comes first, with Hetzner chosen by
+default; change it if another is listed. The locations and sizes then are
+those the provider has in stock right now, read from it when the form opens
+and each time you change provider, so nothing you pick is already out of stock.
+Choose a location in the region you want, close to your users. Each size shows
+the exact hourly and monthly price for that location, before VAT, and that is
+what you will pay.</p>
+<p>If the provider has nothing in stock, the form says so in plain words and
+orders nothing; try again later or choose another provider.</p>
 <p>Each size also says how many users at once it is <strong>recommended for</strong>, or that
 it is for tests only. Type the number of people who will work in Odoo at the
 same time in <strong>How many people will use Odoo at once?</strong>, and once a location is
@@ -2052,7 +2187,7 @@ says so under the list. The figure follows Odoo's own formula, explained in
 <code>vps1.&lt;your-subdomain&gt;.incubacloud.io</code> automatically. You can point your own
 DNS at it later for custom domains.</p>
 <h3 id="4-confirm">4. Confirm<a class="headerlink" href="#4-confirm" title="Permanent link">&para;</a></h3>
-<p>If the panel has no backup destination yet, <strong>Set up managed backups next</strong> is
+<p>If the panel has no backup destination yet, <strong>Set up managed backup storage next</strong> is
 ticked under the size: a production instance cannot be deployed without one.
 Once the server is ordered, the next window offers the
 <a href="../../backups/#managed-backup-storage">managed backup storage</a> with each
@@ -2063,16 +2198,32 @@ becomes the panel's default destination; <strong>Skip</strong> orders nothing.</
 <li>Create the server at Hetzner.</li>
 <li>Generate an SSH keypair and lock SSH to key-only access, firewalled to the
    platform.</li>
-<li>Install Docker and Traefik (Full Setup) and harden the host.</li>
+<li>Harden the host, then install Docker and Traefik (Full Setup).</li>
 <li>Run the health probe.</li>
 </ol>
 <p>When the job ends in green, the host shows up in your list, ready for deploys.</p>
 <p><strong>Monitoring.</strong> The server sends its metrics to the platform on port 9443. If you
 restrict its outbound traffic, allow that port.</p>
 <h2 id="cancellation">Cancellation<a class="headerlink" href="#cancellation" title="Permanent link">&para;</a></h2>
-<p>Open the host, and delete/release it from the host actions. Billing stops with
-the hourly meter; the subscription invoice reflects only the hours used (never
-more than the monthly cap).</p>
+<p>Open the host, and delete/release it from the host actions. If you delete a
+server with hourly billing before the end of the period you paid for, the days
+after the day you delete it are credited to you, in proportion to what you paid,
+with a credit note. That balance is deducted automatically from your next
+invoice; if deducting it would leave less than 0.50 € to pay, it waits for the
+following one. If your subscription ends without a next invoice (because you
+close your account, move to the Free plan or your Starter trial ends), we refund
+the balance to your card within 1–2 business days.</p>
+<p>On an annual plan, the server is paid with the plan: when you order it, we
+charge the days until your next renewal, and each renewal charges the following
+year. If you delete it before the end of the period, its unused days are
+credited to you at the price you paid, with nothing recalculated and no
+penalty. As your next invoice may be up to a year away, you can ask us at any
+time, by writing to support@incubacloud.io, to refund that balance to your card
+instead, and we do so within 1–2 business days.</p>
+<p>No balance arises from a server we delete for non-payment, at the end of a
+Starter trial or together with your account. See
+<a href="../../billing/#cancellation">Billing → Cancellation</a> for what happens to
+your servers when you close your account.</p>
 <h2 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Permanent link">&para;</a></h2>
 <details class="note">
 <summary>Ordering is refused on my plan</summary>
@@ -2083,9 +2234,14 @@ saved for your subscription and no unpaid invoices: add the card under
 <code>My account → Invoices</code>, and order again.</p>
 </details>
 <details class="note">
-<summary>Provisioning failed: out of capacity</summary>
-<p>Hetzner sometimes runs out of stock in a specific region for a specific size.
-Retry with a different region — failed provisions are not billed.</p>
+<summary>The order is refused: out of stock</summary>
+<p>The provider ran out of a size in that location after the form read its
+stock. The form reads it again and offers only what is left; pick another
+location or size and order again. A failed provision offers <strong>Retry in
+another location</strong>, listing only locations in stock for that size. If we
+charged you for a server and it cannot be delivered, because the order fails
+or is cancelled before the server is ready, we refund the whole amount to
+your card within 1–2 business days.</p>
 </details>
 <details class="note">
 <summary>Provisioning failed: rate limit</summary>
@@ -2093,8 +2249,8 @@ Retry with a different region — failed provisions are not billed.</p>
 </details>
 <details class="note">
 <summary>I want extra storage or a snapshot service</summary>
-<p>Out of scope today. Use the host's local disk plus <a href="../../backups/">backup backends</a>
-pointed at S3 — same outcome, portable across providers.</p>
+<p>Out of scope today. Use the host's local disk plus <a href="../../backups/">backup destinations</a>
+pointed at S3-compatible storage or an SFTP server — same outcome, portable across providers.</p>
 </details>
 <h2 id="see-also">See also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>
 <ul>
@@ -2153,13 +2309,13 @@ pointed at S3 — same outcome, portable across providers.</p>
         
         
           
-          <a href="../../backups/" class="md-footer__link md-footer__link--next" aria-label="Next: Backups">
+          <a href="../security/" class="md-footer__link md-footer__link--next" aria-label="Next: Security logs">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
               </span>
               <div class="md-ellipsis">
-                Backups
+                Security logs
               </div>
             </div>
             <div class="md-footer__button md-icon">
@@ -2225,10 +2381,8 @@ pointed at S3 — same outcome, portable across providers.</p>
       <div class="md-dialog__inner md-typeset"></div>
     </div>
     
-      <div class="md-progress" data-md-component="progress" role="progressbar"></div>
     
-    
-    <script id="__config" type="application/json">{"base": "../..", "features": ["announce.dismiss", "content.action.edit", "content.code.annotate", "content.code.copy", "content.tooltips", "navigation.footer", "navigation.indexes", "navigation.instant", "navigation.instant.progress", "navigation.sections", "navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.tracking", "search.highlight", "search.share", "search.suggest", "toc.follow"], "search": "../../assets/javascripts/workers/search.6ce7567c.min.js", "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}}</script>
+    <script id="__config" type="application/json">{"base": "../..", "features": ["announce.dismiss", "content.action.edit", "content.code.annotate", "content.code.copy", "content.tooltips", "navigation.footer", "navigation.indexes", "navigation.sections", "navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.tracking", "search.highlight", "search.share", "search.suggest", "toc.follow"], "search": "../../assets/javascripts/workers/search.6ce7567c.min.js", "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}}</script>
     
     
       <script src="../../assets/javascripts/bundle.83f73b43.min.js"></script>

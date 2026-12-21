@@ -162,6 +162,32 @@
       <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
     
     
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Select language">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../es/hosts/internal-network/" hreflang="es" class="md-select__link">
+              Español
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
     
       <label class="md-header__button md-icon" for="__search">
         
@@ -750,6 +776,8 @@
       
         
       
+        
+      
     
     
       
@@ -842,6 +870,27 @@
   
   
     <li class="md-nav__item">
+      <a href="../../instances/storage/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Storage and repositories
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../instances/mail-relay/" class="md-nav__link">
         
   
@@ -876,6 +925,10 @@
       
         
           
+        
+      
+        
+      
         
       
         
@@ -1102,6 +1155,48 @@
   
   <span class="md-ellipsis">
     Order a VPS
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Security logs
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../access/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Access
   </span>
   
 
@@ -1712,6 +1807,8 @@
       
         
       
+        
+      
     
     
       
@@ -1767,6 +1864,27 @@
   
   <span class="md-ellipsis">
     Notifications
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/security-alerts/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Security alerts
   </span>
   
 
@@ -2039,7 +2157,7 @@ preparing a host, in <a href="../connect/">Connect your own VPS</a>.</p>
 <li>during <strong>Full Setup</strong>, also <code>get.docker.com</code> and <code>download.docker.com</code>
   (Docker's install script and packages) and the distribution's apt mirrors;</li>
 <li>with host monitoring, its agents' images from Docker Hub, <code>quay.io</code> and
-  <code>gcr.io</code>.</li>
+  <code>ghcr.io</code> (<code>gcr.io</code> instead on a server whose Docker is 24 or earlier).</li>
 </ul>
 <h2 id="names-the-wildcard-domain">Names: the wildcard domain<a class="headerlink" href="#names-the-wildcard-domain" title="Permanent link">&para;</a></h2>
 <p><strong>Host → Traefik → Wildcard domain</strong> is the domain the host's instances are
@@ -2059,7 +2177,7 @@ the leading <code>*.</code>: <code>*.odoo.example.com</code> and <code>odoo.exam
 </tr>
 <tr>
 <td><code>traefik.odoo.example.com</code></td>
-<td>The proxy's dashboard, behind the host's <strong>Panel password</strong>.</td>
+<td>The proxy's dashboard, behind the host's <strong>Panel password</strong>. Only once you set one: a host starts without it, and without it the dashboard has no address and asks for no certificate. <strong>Full Setup</strong> applies the change.</td>
 </tr>
 </tbody>
 </table>
@@ -2138,7 +2256,7 @@ Create Token</strong>, with the permission <strong>Zone → DNS → Edit</strong
 <p><strong>3. Load it on the host.</strong> <strong>Host → Traefik</strong>: paste <code>fullchain.pem</code> under
 <strong>Default certificate</strong> and <code>privkey.pem</code> under <strong>Default certificate key</strong>,
 and save. The tab then shows the names it covers and when it expires. <strong>Push
-Trusted Proxy Settings</strong> (or <strong>Full Setup</strong>) ships it to the host.</p>
+Trusted Proxy Settings</strong> (or <strong>Prepare server</strong>) ships it to the host.</p>
 <p><strong>4. Switch the domains.</strong> On each instance, <strong>Networking → Domains</strong>, set
 <strong>Certificate</strong> to <em>Existing certificate</em> — the row the panel generated
 included — and rebuild or deploy the instance.</p>
@@ -2159,11 +2277,11 @@ will do. Several certificates on one host are loaded by hand:
 client that runs on your own computer, with an API key.</p>
 <p><strong>1. The MCP address.</strong> <strong>Settings → Agents (MCP) → MCP address</strong> is the address
 the <em>Connect an agent</em> page puts in its commands. Left empty, it is the panel's
-own address (<code>web.base.url</code>) followed by <code>/mcp</code>, and Odoo rewrites that address
+own address (<code>web.base.url</code>) followed by <code>/cloud/mcp</code>, and Odoo rewrites that address
 each time a user with access to Odoo's Settings signs in: it becomes the one in
 that user's browser, <code>http://localhost:8069</code> after a sign-in through an SSH
 tunnel, for instance. Set the address your computers use, for example
-<code>http://192.0.2.10/mcp</code>; or set <code>web.base.url</code> to the panel's address and
+<code>http://192.0.2.10/cloud/mcp</code>; or set <code>web.base.url</code> to the panel's address and
 add the system parameter <code>web.base.url.freeze</code> with the value <code>True</code>, which
 stops the rewrite. Plain <code>http</code> is accepted for the MCP. Connecting the GitHub App needs the panel served over HTTPS, with any certificate your browsers trust; over plain HTTP the panel refuses it.</p>
 <p><strong>2. An API key</strong>, created in your Odoo preferences:
@@ -2180,7 +2298,7 @@ computer. In Claude Desktop, <strong>Settings → Developer → Edit Config</str
 </span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">      </span><span class="nt">"command"</span><span class="p">:</span><span class="w"> </span><span class="s2">"npx"</span><span class="p">,</span>
 </span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">      </span><span class="nt">"args"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
 </span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">        </span><span class="s2">"mcp-remote"</span><span class="p">,</span>
-</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="w">        </span><span class="s2">"http://192.0.2.10/mcp"</span><span class="p">,</span>
+</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="w">        </span><span class="s2">"http://192.0.2.10/cloud/mcp"</span><span class="p">,</span>
 </span><span id="__span-2-8"><a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="w">        </span><span class="s2">"--allow-http"</span><span class="p">,</span>
 </span><span id="__span-2-9"><a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="w">        </span><span class="s2">"--header"</span><span class="p">,</span>
 </span><span id="__span-2-10"><a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="w">        </span><span class="s2">"Authorization:${AUTH}"</span>
@@ -2231,7 +2349,7 @@ in a browser signed in to the panel. See <a href="../../agents/confirmations/">A
 <td>The key is wrong, revoked or expired, or <code>Bearer</code> is missing in <code>AUTH</code>.</td>
 </tr>
 <tr>
-<td><code>404</code> on <code>/mcp</code></td>
+<td><code>404</code> on the MCP address</td>
 <td>Odoo cannot tell which database the request is for: select the panel's database by name, with <code>db_name</code> or <code>dbfilter = ^&lt;name&gt;$</code> (<a href="https://github.com/incubacloud/incubacloud/blob/19.0/INSTALL.md#the-odoo-settings-that-matter">INSTALL.md</a>).</td>
 </tr>
 <tr>
@@ -2372,10 +2490,8 @@ in a browser signed in to the panel. See <a href="../../agents/confirmations/">A
       <div class="md-dialog__inner md-typeset"></div>
     </div>
     
-      <div class="md-progress" data-md-component="progress" role="progressbar"></div>
     
-    
-    <script id="__config" type="application/json">{"base": "../..", "features": ["announce.dismiss", "content.action.edit", "content.code.annotate", "content.code.copy", "content.tooltips", "navigation.footer", "navigation.indexes", "navigation.instant", "navigation.instant.progress", "navigation.sections", "navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.tracking", "search.highlight", "search.share", "search.suggest", "toc.follow"], "search": "../../assets/javascripts/workers/search.6ce7567c.min.js", "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}}</script>
+    <script id="__config" type="application/json">{"base": "../..", "features": ["announce.dismiss", "content.action.edit", "content.code.annotate", "content.code.copy", "content.tooltips", "navigation.footer", "navigation.indexes", "navigation.sections", "navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.tracking", "search.highlight", "search.share", "search.suggest", "toc.follow"], "search": "../../assets/javascripts/workers/search.6ce7567c.min.js", "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}}</script>
     
     
       <script src="../../assets/javascripts/bundle.83f73b43.min.js"></script>

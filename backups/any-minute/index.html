@@ -162,6 +162,32 @@
       <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
     
     
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Select language">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../es/backups/any-minute/" hreflang="es" class="md-select__link">
+              Español
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
     
       <label class="md-header__button md-icon" for="__search">
         
@@ -750,6 +776,8 @@
       
         
       
+        
+      
     
     
       
@@ -842,6 +870,27 @@
   
   
     <li class="md-nav__item">
+      <a href="../../instances/storage/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Storage and repositories
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../instances/mail-relay/" class="md-nav__link">
         
   
@@ -874,6 +923,10 @@
       
         
           
+        
+      
+        
+      
         
       
         
@@ -979,6 +1032,48 @@
   
   <span class="md-ellipsis">
     Order a VPS
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../hosts/security/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Security logs
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../hosts/access/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Access
   </span>
   
 
@@ -1155,6 +1250,15 @@
   <a href="#switching-it-on-or-off" class="md-nav__link">
     <span class="md-ellipsis">
       Switching it on or off
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#on-an-sftp-destination" class="md-nav__link">
+    <span class="md-ellipsis">
+      On an SFTP destination
     </span>
   </a>
   
@@ -1670,6 +1774,8 @@
       
         
       
+        
+      
     
     
       
@@ -1725,6 +1831,27 @@
   
   <span class="md-ellipsis">
     Notifications
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/security-alerts/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Security alerts
   </span>
   
 
@@ -1879,6 +2006,15 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#on-an-sftp-destination" class="md-nav__link">
+    <span class="md-ellipsis">
+      On an SFTP destination
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#see-also" class="md-nav__link">
     <span class="md-ellipsis">
       See also
@@ -1916,8 +2052,9 @@ takes a production instance back to <strong>any minute</strong> of its backup wi
 the database's changes are archived as they happen and the files copied as
 they change, so a mistake at 11:42 can be undone by going back to 11:41.</p>
 <p>It lives in the instance's <strong>Backups</strong> tab, in the <em>Continuous recovery</em>
-card above the list of backups. It needs a backup backend, like the
-nightly backups, and uses the same bucket.</p>
+card above the list of backups. It needs an S3-compatible or an SFTP backup
+destination, and keeps its archive there, beside the nightly backups (see
+<a href="#on-an-sftp-destination">On an SFTP destination</a>).</p>
 <div class="admonition info">
 <p class="admonition-title">IncubaCloud SaaS</p>
 <p>On the hosted service it comes with the plan: switched on by the
@@ -1943,7 +2080,7 @@ you restore; the objective is the plan's.</p>
 </tr>
 <tr>
 <td><strong>Last archived</strong></td>
-<td>When the last piece of the database's log reached the bucket.</td>
+<td>When the last piece of the database's log reached the archive.</td>
 </tr>
 <tr>
 <td><strong>Checked</strong></td>
@@ -2002,7 +2139,39 @@ later moment, from the window the card shows.</p>
 once; from then on it archives. The first base copy takes a few minutes,
 and the card says <em>Switching on…</em> until it is done.</p>
 <p><strong>Switch off</strong> stops archiving and lets the archive expire with the backup
-retention. The nightly backups go on as before.</p>
+retention: it is kept for the backup window, then emptied. Switched on
+again before then, it is kept. The nightly backups go on as before.</p>
+<h2 id="on-an-sftp-destination">On an SFTP destination<a class="headerlink" href="#on-an-sftp-destination" title="Permanent link">&para;</a></h2>
+<p>It works as on S3, with a few things of its own:</p>
+<ul>
+<li><strong>What it needs.</strong> The instance's backups go to that destination, and
+  the destination's server key is confirmed. The card says what is missing
+  and links the destination.</li>
+<li><strong>What it writes.</strong> Beside the instance's backup folder, a folder of its
+  own ending in <code>-pitr</code>: the database's log, one file per recovery interval,
+  the daily base copies, and the files, encrypted.</li>
+<li><strong>Connections.</strong> At rest, one connection per instance stays open while
+  the database is archived, and copying new files opens one more. A base
+  copy or a restore uses up to three. On a service that limits connections
+  per account, such as a
+  <a href="https://docs.hetzner.com/storage/storage-box/general">Hetzner Storage Box</a>,
+  give each instance with continuous recovery an account or sub-account of
+  its own.</li>
+<li><strong>The server's key.</strong> It is checked on every connection, as for the
+  nightly backups. If the server presents another key, nothing is archived
+  and the card says <em>Failing</em> and why: check the key on the destination,
+  trust it, and rebuild the instance. Meanwhile the database keeps its log
+  on the instance's server, and nothing is lost.</li>
+<li><strong>Editing the destination.</strong> Moving it to another server or port keeps
+  continuous recovery on, as does a password the panel asks you to enter
+  again. Until the new server's key is confirmed, or the password entered,
+  the card says so and the instance cannot be rebuilt; archiving goes on
+  with the settings it had until then.</li>
+<li><strong>Speed.</strong> A restore reads the archive from your server: how long it
+  takes depends on it.</li>
+</ul>
+<p>Moving an instance to another destination starts its window again from
+there; what it archived before stays where it was.</p>
 <h2 id="see-also">See also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>
 <ul>
 <li><a href="../">Backups</a></li>
@@ -2132,10 +2301,8 @@ retention. The nightly backups go on as before.</p>
       <div class="md-dialog__inner md-typeset"></div>
     </div>
     
-      <div class="md-progress" data-md-component="progress" role="progressbar"></div>
     
-    
-    <script id="__config" type="application/json">{"base": "../..", "features": ["announce.dismiss", "content.action.edit", "content.code.annotate", "content.code.copy", "content.tooltips", "navigation.footer", "navigation.indexes", "navigation.instant", "navigation.instant.progress", "navigation.sections", "navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.tracking", "search.highlight", "search.share", "search.suggest", "toc.follow"], "search": "../../assets/javascripts/workers/search.6ce7567c.min.js", "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}}</script>
+    <script id="__config" type="application/json">{"base": "../..", "features": ["announce.dismiss", "content.action.edit", "content.code.annotate", "content.code.copy", "content.tooltips", "navigation.footer", "navigation.indexes", "navigation.sections", "navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.tracking", "search.highlight", "search.share", "search.suggest", "toc.follow"], "search": "../../assets/javascripts/workers/search.6ce7567c.min.js", "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}}</script>
     
     
       <script src="../../assets/javascripts/bundle.83f73b43.min.js"></script>

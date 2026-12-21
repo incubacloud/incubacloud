@@ -162,6 +162,32 @@
       <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
     
     
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Select language">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../es/reference/monitoring-panels/" hreflang="es" class="md-select__link">
+              Español
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
     
       <label class="md-header__button md-icon" for="__search">
         
@@ -750,6 +776,8 @@
       
         
       
+        
+      
     
     
       
@@ -842,6 +870,27 @@
   
   
     <li class="md-nav__item">
+      <a href="../../instances/storage/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Storage and repositories
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../instances/mail-relay/" class="md-nav__link">
         
   
@@ -874,6 +923,10 @@
       
         
           
+        
+      
+        
+      
         
       
         
@@ -979,6 +1032,48 @@
   
   <span class="md-ellipsis">
     Order a VPS
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../hosts/security/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Security logs
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../hosts/access/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Access
   </span>
   
 
@@ -1591,6 +1686,8 @@
       
         
       
+        
+      
     
     
       
@@ -1649,6 +1746,27 @@
   
   <span class="md-ellipsis">
     Notifications
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security-alerts/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Security alerts
   </span>
   
 
@@ -1747,14 +1865,65 @@
     </span>
   </a>
   
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#instances" class="md-nav__link">
+    <nav class="md-nav" aria-label="Hosts">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-is-happening" class="md-nav__link">
     <span class="md-ellipsis">
-      Instances
+      What is happening?
     </span>
   </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#load-and-memory" class="md-nav__link">
+    <span class="md-ellipsis">
+      Load and memory
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#which-instance-uses-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      Which instance uses it?
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#disk" class="md-nav__link">
+    <span class="md-ellipsis">
+      Disk
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#network-and-requests" class="md-nav__link">
+    <span class="md-ellipsis">
+      Network and requests
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#security" class="md-nav__link">
+    <span class="md-ellipsis">
+      Security
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1936,14 +2105,65 @@
     </span>
   </a>
   
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#instances" class="md-nav__link">
+    <nav class="md-nav" aria-label="Hosts">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-is-happening" class="md-nav__link">
     <span class="md-ellipsis">
-      Instances
+      What is happening?
     </span>
   </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#load-and-memory" class="md-nav__link">
+    <span class="md-ellipsis">
+      Load and memory
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#which-instance-uses-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      Which instance uses it?
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#disk" class="md-nav__link">
+    <span class="md-ellipsis">
+      Disk
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#network-and-requests" class="md-nav__link">
+    <span class="md-ellipsis">
+      Network and requests
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#security" class="md-nav__link">
+    <span class="md-ellipsis">
+      Security
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -2052,8 +2272,10 @@
 <p>What each chart shows, what a healthy one looks like, and what to do when it
 looks wrong. For what is measured and how to switch it on, see
 <a href="../monitoring/">Monitoring</a>.</p>
-<p>Charts refresh every minute and open on the last 6 hours. Use the time picker to
-change that: <code>1h</code> while watching a deploy, <code>7d</code> to tell a spike from a trend.</p>
+<p>The panel draws every chart itself from the metrics central. A board opens on
+the last hour and refreshes every 45 seconds; pick <code>6 h</code>, <code>24 h</code> or <code>7 d</code>
+above it to tell a spike from a trend, or drag across any chart to zoom all of
+them into that window (<strong>Reset zoom</strong> brings the range back).</p>
 <div class="admonition tip">
 <p class="admonition-title">Alerts do the watching for you</p>
 <p>Where a card says <em>this is alerted</em>, you need not keep the page open: the
@@ -2062,109 +2284,167 @@ rule is checked every five minutes and reaches you through your
 yours to read.</p>
 </div>
 <h2 id="fleet">Fleet<a class="headerlink" href="#fleet" title="Permanent link">&para;</a></h2>
-<p>Open <strong>Monitoring</strong> in the sidebar. This tab answers "is anything wrong
-anywhere?" and needs no selection — every host you manage is on it.</p>
-<p>The top row reads left to right: three cards about your hosts, then two
-about your instances.</p>
+<p>Open <strong>Monitoring</strong> in the sidebar; <strong>Fleet</strong> is the first view. It answers "is
+anything wrong anywhere?" and needs no selection. It shows the servers of your
+panel (<em>Your servers</em>) and no one else's, also on the panel that runs the
+metrics central.</p>
+<p>The figures at the top:</p>
 <table>
 <thead>
 <tr>
-<th>Card</th>
+<th>Figure</th>
 <th>What it shows</th>
 <th>Healthy</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><strong>Hosts reporting</strong></td>
-<td>How many hosts sent a sample in the last five minutes</td>
-<td>The number of hosts you manage</td>
+<td><strong>Servers reporting</strong></td>
+<td>Servers that sent a sample in the last five minutes</td>
+<td>The number of servers you manage</td>
 </tr>
 <tr>
-<td><strong>Hosts above 90% disk</strong></td>
-<td>Count of hosts whose root disk is nearly full</td>
+<td><strong>Root disk over 90 %</strong></td>
+<td>Servers whose root disk is nearly full</td>
 <td><code>0</code></td>
 </tr>
 <tr>
-<td><strong>Hosts above 92% memory</strong></td>
-<td>Count of hosts nearly out of memory</td>
+<td><strong>Memory over 92 %</strong></td>
+<td>Servers nearly out of memory</td>
+<td><code>0</code></td>
+</tr>
+<tr>
+<td><strong>Waiting over 20 % of the time</strong></td>
+<td>Servers whose tasks waited for CPU, memory or disk more than a fifth of the time</td>
 <td><code>0</code></td>
 </tr>
 <tr>
 <td><strong>Instances deployed</strong></td>
-<td>How many instances are installed on your hosts, awake or asleep</td>
+<td>Instances installed on your servers, awake or asleep</td>
 <td>Your instance count</td>
 </tr>
 <tr>
 <td><strong>Instances running</strong></td>
-<td>How many instances have Odoo up right now</td>
-<td>Your instance count, minus any that are asleep</td>
+<td>Instances with Odoo up right now</td>
+<td>Your instance count, minus any asleep</td>
+</tr>
+<tr>
+<td><strong>Active alerts</strong> and <strong>Active security alerts</strong></td>
+<td>This panel's open alerts</td>
+<td><code>0</code></td>
 </tr>
 </tbody>
 </table>
-<p><strong>Load per core, by host.</strong> The 15-minute load average divided by the number of
-cores, top ten hosts. A ratio, not a percentage: <code>1</code> means the host is using
-exactly the CPU it has. Below <code>1</code> is comfortable, sustained above <code>2</code> is a host
-that cannot keep up — <em>this is alerted</em>. Brief peaks during a deploy or a backup
-are normal.</p>
-<p><strong>Root filesystem used %</strong> and <strong>Memory used %, by host.</strong> Top ten hosts, as
-percentages. Disk is the one to act on early: it does not recover on its own,
-and a full disk stops an instance dead. Alerted at 90% and 92% respectively.</p>
-<p><strong>Ingest age per host.</strong> One lane per host, green while it is reporting and red
-once it has been silent for more than five minutes. Unbroken green is what you
-want; a lane turning red means the machine is down, or just its agent. <em>This is
-alerted.</em></p>
-<details class="note">
-<summary>Why a lane per host and not lines</summary>
-<p>Every agent samples on the same clock tick, so on a shared axis the hosts
-drew identical lines on top of each other and all but one were invisible.
-Lanes cannot hide each other, and the colour change sits on the alert's
-own threshold — chart and alert can never disagree.</p>
-</details>
+<p><strong>Busiest servers.</strong> Four charts, the ten servers highest on each: <strong>Load per
+core</strong> (the 15-minute load average over the cores: below <code>1</code> is comfortable,
+sustained above <code>2</code> is a server that cannot keep up — <em>this is alerted</em>),
+<strong>Memory in use</strong> and <strong>Root disk in use</strong> (alerted at 92 % and 90 %), and
+<strong>Disk busy</strong> (the share of the time the server's busiest disk had work).</p>
+<p><strong>Are the servers reporting?</strong> A card beside the charts, with one lane per
+server, green for each step of the window with a sample and red where there
+was none. A lane turning red means the machine is down, or just its agent —
+<em>this is alerted</em> after five minutes. Servers with a silence come first; a
+server opens its board.</p>
+<p><strong>Security.</strong> Figures only, with no address or user: failed SSH logins and
+bans in the last hour and per hour over the window, the servers under SSH
+brute force and the instances under web-login brute force now (counted with
+the same thresholds as their <a href="../security-alerts/">alerts</a>), the servers whose
+security logs do not arrive or are off, those not hardened, and your servers
+with open security alerts. Below, your servers to look at, the worst first,
+each with what it has; an Administrator opens its Security view from there.</p>
 <h2 id="hosts">Hosts<a class="headerlink" href="#hosts" title="Permanent link">&para;</a></h2>
-<p>One host at a time. <strong>Pick it with the Host selector</strong> above the charts — it
-starts on your first host, so check the selector before reading the numbers.</p>
-<p><strong>CPU load per core.</strong> The same ratio as the fleet card, for this host alone.
-Around or below <code>1</code> is healthy; sustained above <code>2</code> is alerted.</p>
-<p><strong>Memory used %</strong> and <strong>Root filesystem used %.</strong> This host's totals. Alerted at
-92% and 90% respectively.</p>
-<p><strong>Disk used per instance.</strong> Disk taken by each instance on this host, in bytes.
-When the disk percentage climbs, this is the card that names the culprit —
-usually a database that has grown or backups piling up locally, see
-<a href="../../backups/">Backups</a>. There is no per-instance alert (a byte
-threshold means nothing across instances of very different sizes); the host
-disk alert is what warns you.</p>
-<p><strong>HTTP requests by Traefik service</strong> (requests per second) and <strong>Request
-duration p95 by Traefik service</strong> (seconds). Traffic through this host's proxy,
-grouped by service. p95 means 95% of requests finished faster than the line
-shows; watch its shape, not its absolute value, since a heavy report is
-legitimately slow. A p95 climbing while requests stay flat is the interesting
-one: the same load is getting harder to serve.</p>
-<div class="admonition info">
-<p class="admonition-title">Why by service and not by instance</p>
-<p>The proxy reports per service, and service names come from each
-deployment's own configuration, so they cannot be attributed back to a
-single instance. For one instance's traffic, use its <strong>Metrics</strong> tab
-instead.</p>
-</div>
-<h2 id="instances">Instances<a class="headerlink" href="#instances" title="Permanent link">&para;</a></h2>
-<p>One instance at a time, with a <strong>Host</strong> selector and an <strong>Instance</strong> selector.
-Set the host first: container names repeat across machines, and without the host
-two instances with the same container name would be added together.</p>
-<p><strong>CPU per container.</strong> One line per container of the instance, in cores. A
-container at <code>1.0</code> is using a full core. The Odoo container doing the work while
-the others idle is the normal shape.</p>
-<p><strong>Memory per container.</strong> Working set per container, in bytes. A slow, permanent
-climb in the Odoo container between restarts is worth investigating; a database
-container that settles on a plateau is doing its job.</p>
-<p>Neither card is alerted on its own. What is alerted is the instance going quiet
-altogether: no container reporting for five minutes.</p>
+<p>In <strong>Monitoring</strong>, <strong>Hosts</strong> shows one server's board: pick it with the
+<strong>Host</strong> selector, which starts on your first server. The same board is the
+<strong>Metrics</strong> tab of a server's page (<strong>Hosts</strong>, then the server).</p>
+<h3 id="what-is-happening">What is happening?<a class="headerlink" href="#what-is-happening" title="Permanent link">&para;</a></h3>
+<p>One card with the figures of the server (cores, memory, root disk) and a
+verdict on its last 15 minutes, with the instance to look at when one is to
+blame:</p>
+<table>
+<thead>
+<tr>
+<th>It says</th>
+<th>Because</th>
+<th>What to do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Memory is at N %, and which instance uses the most</td>
+<td>Memory in use above 92 %</td>
+<td>Lower that instance's workers or memory, or move an instance to another server</td>
+</tr>
+<tr>
+<td>Tasks wait for memory</td>
+<td>The kernel reports waits for memory over 10 % of the time</td>
+<td>Move an instance or give the server more memory</td>
+</tr>
+<tr>
+<td>The root disk is N % full, and the largest instance directory</td>
+<td>Root disk above 90 %</td>
+<td>Free space or grow the disk: a full disk stops every instance</td>
+</tr>
+<tr>
+<td>The server is saturated, and which instance uses the most CPU</td>
+<td>Load per core above 2</td>
+<td>See that instance's own <strong>Metrics</strong> tab</td>
+</tr>
+<tr>
+<td>The disk is the bottleneck</td>
+<td>The kernel reports waits for the disk over 20 % of the time</td>
+<td>Wait for a backup or a migration to end; otherwise the server needs a faster disk</td>
+</tr>
+<tr>
+<td>Normal</td>
+<td>None of the above</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<p>Under it, how long ago the server's agents sent their last sample, in amber
+past five minutes.</p>
+<h3 id="load-and-memory">Load and memory<a class="headerlink" href="#load-and-memory" title="Permanent link">&para;</a></h3>
+<p><strong>Load per core</strong> over the last minute and the last 15 minutes. <strong>Waiting for
+resources</strong>: the share of the time some task of the server waited for CPU,
+memory or the disk, as the kernel counts it; this is what makes instances slow
+even when no percentage looks full. <strong>Memory in use</strong>, and the share of the
+swap in use on a server that has one.</p>
+<h3 id="which-instance-uses-it">Which instance uses it?<a class="headerlink" href="#which-instance-uses-it" title="Permanent link">&para;</a></h3>
+<p><strong>CPU per instance</strong> and <strong>Memory per instance</strong>, stacked so the top line is
+the server's total; past nine instances the rest add up as <em>others</em>. <strong>Right
+now</strong> lists every instance of the server over the last five minutes, busiest
+first, each named with its project (<code>project/instance</code>), as the charts name
+it: CPU (100 % is one core), memory, the size of its directory, of its
+database and of its filestore, its database connections against their maximum
+(and how many wait for a lock, when any does), requests per second and whether
+it runs. An instance you can open links to its page. The sizes are measured
+every ten minutes, the filestore once an hour on a server under 6 GB of memory;
+the connections every minute. When the server could not take the program that
+reads the connections, the table says <em>Database collector not installed</em> and
+the server's last agents install says why.</p>
+<h3 id="disk">Disk<a class="headerlink" href="#disk" title="Permanent link">&para;</a></h3>
+<p><strong>Root disk in use</strong> (alerted at 90 %), <strong>Disk busy</strong> per disk, <strong>Disk
+throughput</strong> read and written, and <strong>Directory per instance</strong>, measured every
+ten minutes. When the root disk climbs, the last one names the culprit — usually
+a database that has grown or backups kept locally, see
+<a href="../../backups/">Backups</a>.</p>
+<h3 id="network-and-requests">Network and requests<a class="headerlink" href="#network-and-requests" title="Permanent link">&para;</a></h3>
+<p><strong>Network</strong> received and sent by the server's own link, <strong>Requests per
+instance</strong> at the server's proxy, and <strong>Request time per instance</strong> (p95: 95 %
+of requests finished faster than the line). A p95 climbing while requests stay
+flat is the interesting one: the same load is getting harder to serve.</p>
 <div class="admonition info">
 <p class="admonition-title">IncubaCloud SaaS</p>
 <p>An instance on a plan that sleeps when idle stops its containers on
 purpose. It disappears from these charts while asleep and does <strong>not</strong>
 raise an alert for it.</p>
 </div>
+<h3 id="security">Security<a class="headerlink" href="#security" title="Permanent link">&para;</a></h3>
+<p>The server's <strong>Metrics</strong> tab switches between <em>Performance</em>, the cards
+above, and <em>Security</em>: its sign-ins, <code>sudo</code>, bans, changes to the watched
+files and the failed web logins of its instances, with tables of addresses
+for Administrators. What it shows and who sees what:
+<a href="../../hosts/security/#the-security-view">Security logs</a>.</p>
 <h2 id="an-instances-metrics-tab">An instance's Metrics tab<a class="headerlink" href="#an-instances-metrics-tab" title="Permanent link">&para;</a></h2>
 <p>Open an instance and go to <strong>Metrics</strong>. The tab is a diagnosis of that
 instance, already pinned to it and to its host: nothing to select. It reads
@@ -2291,8 +2571,10 @@ in this order:</p>
 <p>If the card says no requests were recorded and you expect traffic, the host's
 proxy has not been redeployed since access logging was switched on.</p>
 <h2 id="what-you-will-not-find-here">What you will not find here<a class="headerlink" href="#what-you-will-not-find-here" title="Permanent link">&para;</a></h2>
-<p>Database figures over time (connections, locks, cache hit ratio as charts and
-alerts): today they are read on demand with <strong>Queries now</strong>.</p>
+<p>Database figures as charts over time (connections, locks, cache hit ratio): the
+server's <strong>Right now</strong> table shows the latest connections and lock waits, two
+alerts warn when queries wait for a lock for ten minutes or a database uses over
+85 % of its connections, and <strong>Queries now</strong> reads the rest on demand.</p>
 
 
 
@@ -2417,10 +2699,8 @@ alerts): today they are read on demand with <strong>Queries now</strong>.</p>
       <div class="md-dialog__inner md-typeset"></div>
     </div>
     
-      <div class="md-progress" data-md-component="progress" role="progressbar"></div>
     
-    
-    <script id="__config" type="application/json">{"base": "../..", "features": ["announce.dismiss", "content.action.edit", "content.code.annotate", "content.code.copy", "content.tooltips", "navigation.footer", "navigation.indexes", "navigation.instant", "navigation.instant.progress", "navigation.sections", "navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.tracking", "search.highlight", "search.share", "search.suggest", "toc.follow"], "search": "../../assets/javascripts/workers/search.6ce7567c.min.js", "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}}</script>
+    <script id="__config" type="application/json">{"base": "../..", "features": ["announce.dismiss", "content.action.edit", "content.code.annotate", "content.code.copy", "content.tooltips", "navigation.footer", "navigation.indexes", "navigation.sections", "navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.tracking", "search.highlight", "search.share", "search.suggest", "toc.follow"], "search": "../../assets/javascripts/workers/search.6ce7567c.min.js", "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}}</script>
     
     
       <script src="../../assets/javascripts/bundle.83f73b43.min.js"></script>

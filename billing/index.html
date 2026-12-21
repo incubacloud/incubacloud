@@ -162,6 +162,32 @@
       <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
     
     
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Select language">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../es/billing/" hreflang="es" class="md-select__link">
+              Español
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
     
       <label class="md-header__button md-icon" for="__search">
         
@@ -750,6 +776,8 @@
       
         
       
+        
+      
     
     
       
@@ -842,6 +870,27 @@
   
   
     <li class="md-nav__item">
+      <a href="../instances/storage/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Storage and repositories
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../instances/mail-relay/" class="md-nav__link">
         
   
@@ -874,6 +923,10 @@
       
         
           
+        
+      
+        
+      
         
       
         
@@ -979,6 +1032,48 @@
   
   <span class="md-ellipsis">
     Order a VPS
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../hosts/security/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Security logs
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../hosts/access/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Access
   </span>
   
 
@@ -1734,6 +1829,8 @@
       
         
       
+        
+      
     
     
       
@@ -1789,6 +1886,27 @@
   
   <span class="md-ellipsis">
     Notifications
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/security-alerts/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Security alerts
   </span>
   
 
@@ -2056,8 +2174,7 @@ plans or invoices.</p>
 <th>Plan</th>
 <th>Monthly</th>
 <th>Annual (per month)</th>
-<th>Hosts</th>
-<th>Production instances</th>
+<th>Production Odoo</th>
 <th>Control plane backups</th>
 </tr>
 </thead>
@@ -2067,30 +2184,19 @@ plans or invoices.</p>
 <td>0 €</td>
 <td>0 €</td>
 <td>1</td>
-<td>1</td>
 <td>—</td>
 </tr>
 <tr>
 <td>Starter</td>
 <td>19 €</td>
 <td>15.83 €</td>
-<td>3</td>
 <td>5</td>
 <td>7 days</td>
 </tr>
 <tr>
-<td>Professional</td>
-<td>39 €</td>
-<td>32.50 €</td>
-<td>10</td>
-<td>20</td>
-<td>30 days</td>
-</tr>
-<tr>
-<td>Business</td>
+<td>Pro</td>
 <td>49 €</td>
 <td>40.83 €</td>
-<td>25</td>
 <td>50</td>
 <td>30 days</td>
 </tr>
@@ -2098,7 +2204,6 @@ plans or invoices.</p>
 <td>Agency</td>
 <td>149 €</td>
 <td>124.17 €</td>
-<td>100</td>
 <td>150</td>
 <td>30 days</td>
 </tr>
@@ -2106,11 +2211,11 @@ plans or invoices.</p>
 </table>
 <p>Prices exclude VAT.</p>
 <ul>
-<li><strong>Hosts</strong> are the servers you connect yourself. A VPS you
-  <a href="../hosts/hire/">order through the platform</a> is billed by the hour and does
-  not use this allowance.</li>
+<li><strong>Production Odoo</strong> is what your plan counts: the Odoo instances you run in
+  production. The servers you connect or
+  <a href="../hosts/hire/">order through the platform</a> are not counted.</li>
 <li><strong>Control plane backups</strong> are the automatic backups we take of your control
-  plane. Your instances' backups keep the retention of their backup backend —
+  plane. Your instances' backups keep the retention of their backup destination —
   see <a href="../backups/#how-long-backups-are-kept">Backups</a>.</li>
 <li>On Free, the control plane sleeps when idle and wakes on the next request.</li>
 <li><strong>Agency</strong> includes its own server for your control plane: a server that runs
@@ -2119,85 +2224,76 @@ plans or invoices.</p>
   Agency.</li>
 </ul>
 <div class="admonition tip">
-<p class="admonition-title">Staging instances are not counted</p>
-<p>Only <strong>production</strong> instances use up the allowance. Stagings — the test
-copies you clone from production, one per pull request or as many as you
-want to keep — run on servers you already pay for, so we do not charge a
-slot for them. Neither does the limit on extra instances below.</p>
+<p class="admonition-title">Stagings and previews are not counted</p>
+<p>Only <strong>production</strong> Odoo uses up the allowance. Stagings — the test copies
+you clone from production — and the previews of pull requests run on
+servers you already pay for, so we do not charge a slot for them. Neither
+does the limit on extra Odoo below.</p>
 </div>
 <p>Annual billing is paid once a year and costs ten monthly payments: two months
 free. You choose monthly or annual billing at checkout. Changing plans keeps
 that billing period: an existing subscription cannot be moved between monthly
 and annual billing.</p>
 <h2 id="extras">Extras<a class="headerlink" href="#extras" title="Permanent link">&para;</a></h2>
-<p>If you need more capacity without jumping a tier, add extra hosts or instances
+<p>If you need more capacity without jumping a tier, add extra production Odoo
 from <code>My account → IncubaCloud → Extras</code>. Per unit and month:</p>
 <table>
 <thead>
 <tr>
 <th>Plan</th>
-<th>Extra host</th>
-<th>Extra instance</th>
+<th>Extra Odoo</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>Starter</td>
-<td>3 €</td>
 <td>1.50 €</td>
 </tr>
 <tr>
-<td>Professional</td>
-<td>2.50 €</td>
+<td>Pro</td>
 <td>1 €</td>
-</tr>
-<tr>
-<td>Business</td>
-<td>2 €</td>
-<td>0.75 €</td>
-</tr>
-<tr>
-<td>Agency</td>
-<td>1.50 €</td>
-<td>0.50 €</td>
 </tr>
 </tbody>
 </table>
 <p>Prices exclude VAT.</p>
-<p>Free has no extras.</p>
+<p>Free has no extras, and neither has Agency: its 150 production Odoo are fixed.</p>
 <ul>
 <li><strong>Adding one</strong> charges your saved card right away for the days left in your
   current billing period: the unit price for your billing period × days left ÷
-  days in the period. For example, an extra host on a monthly Starter
-  subscription with 12 of its 31 days left costs 3 € × 12 ÷ 31 = 1.16 €, plus
+  days in the period. For example, an extra Odoo on a monthly Starter
+  subscription with 12 of its 31 days left costs 1.50 € × 12 ÷ 31 = 0.58 €, plus
   VAT. An amount under 0.50 € is not charged at once: it is added to your next
   renewal invoice. From then on it renews with your plan.</li>
 <li><strong>Removing one</strong> takes effect at your next renewal: you keep it until then, and
   it is not billed again. Nothing is refunded. One you are still using cannot be
-  removed; free the host or instance first.</li>
+  removed; free the Odoo first.</li>
 <li>The price of extras follows your plan: after a plan change, your extras renew
   at the new plan's price.</li>
 </ul>
 <h2 id="vps-billing">VPS billing<a class="headerlink" href="#vps-billing" title="Permanent link">&para;</a></h2>
-<p>If you <a href="../hosts/hire/">order a VPS</a> through the platform, it is billed <strong>by the
-hour with a monthly cap</strong>: in a calendar month you never pay more than the
-monthly price the catalog showed you when you ordered it, and short-lived
-servers only cost the hours they ran. The price is Hetzner's list price
-excluding VAT, plus a management margin, the same on every plan: for the server
-and its IPv4 address, by the hour at Hetzner's hourly rate with the margin, and
-never more in a month than the monthly price. Your control plane shows the exact
-hourly and monthly price before you order. VAT is added on our invoice. The
-usage appears as a line on your subscription invoice. An ordered VPS does not use your plan's
-host allowance, so it never adds an extra-host line.</p>
+<p>If you <a href="../hosts/hire/">order a VPS</a> through the platform with hourly
+billing, it is <strong>paid in advance, by the month</strong>, at the monthly price shown in
+the order. The price is Hetzner's list price excluding VAT, plus a management
+margin, the same on every plan. Your control plane shows the exact hourly and
+monthly price before you order. VAT is added on our invoice.</p>
+<p>A month is a month of your subscription, from one renewal to the next. When you
+order the server, we charge the days until your next renewal; each renewal then
+charges the next month of every such server you have together with your plan,
+or its next year if your plan is annual. If you delete a server before the end
+of the period you paid for, its unused days are credited to you and deducted
+from your next invoice, or refunded to your card if none follows (see
+<a href="../hosts/hire/#cancellation">Cancellation</a>). A server we charged for and
+could not deliver is refunded in full. An ordered VPS does not count against
+your plan, so it never adds an extra line.</p>
 <p>If you <a href="../hosts/connect/">bring your own VPS</a>, we bill nothing for it: it
-takes one host of your plan's allowance, or an extra host.</p>
+does not count against your plan.</p>
 <h2 id="payment">Payment<a class="headerlink" href="#payment" title="Permanent link">&para;</a></h2>
 <p>We use <a href="https://stripe.com">Stripe</a>. Payment is by card; the card is saved
 (tokenized by Stripe) to charge the recurring subscription.</p>
 <h2 id="invoices">Invoices<a class="headerlink" href="#invoices" title="Permanent link">&para;</a></h2>
 <p>Invoices are generated automatically and stored under
 <code>My account → Invoices</code>. They're VAT-compliant for EU customers. What is
-charged at once — an upgrade, an extra, or Managed Backup Storage ordered,
+charged at once — an upgrade, an extra, or managed backup storage ordered,
 reactivated or moved to a bigger tier — gets its own invoice there, with the
 same taxes as your subscription invoices.</p>
 <p>Prices are shown excluding VAT. Customers in Spain, and customers elsewhere in
@@ -2230,12 +2326,8 @@ our first reply:</p>
 <td>Email, first reply within 3 business days</td>
 </tr>
 <tr>
-<td>Professional</td>
+<td>Pro</td>
 <td>Priority email, first reply within 1 business day</td>
-</tr>
-<tr>
-<td>Business</td>
-<td>Email, first reply the same business day, plus live chat</td>
 </tr>
 <tr>
 <td>Agency</td>
@@ -2244,7 +2336,7 @@ our first reply:</p>
 </tbody>
 </table>
 <ul>
-<li><strong>Live chat</strong> (Business and Agency) opens from your customer portal,
+<li><strong>Live chat</strong> (Agency) opens from your customer portal,
   <code>My account</code>, during business hours.</li>
 <li><strong>Business days</strong> are Monday to Friday, except public holidays in Barcelona
   (Spain). <strong>Business hours</strong> are 9:00 to 18:00, Madrid time.</li>
@@ -2258,8 +2350,8 @@ our first reply:</p>
   the price difference between the two plans for the days left in your current
   billing period: (new price − current price) × days left ÷ days in the period,
   with the same taxes as your subscription invoices. For example, moving from
-  Starter to Professional on a monthly subscription with 12 of its 31 days left
-  costs (39 € − 19 €) × 12 ÷ 31 = 7.74 €. An amount under 0.50 € is not charged
+  Starter to Pro on a monthly subscription with 12 of its 31 days left
+  costs (49 € − 19 €) × 12 ÷ 31 = 11.61 €. An amount under 0.50 € is not charged
   at once: it is added to your next renewal invoice. From your next renewal the
   subscription bills the new plan's price. If the payment fails, your plan does
   not change and you are told so; update your card under
@@ -2276,18 +2368,18 @@ our first reply:</p>
 </ul>
 <div class="admonition warning">
 <p class="admonition-title">Downgrading with too many resources</p>
-<p>A downgrade is refused while you use more hosts or instances than the target
+<p>A downgrade is refused while you use more production Odoo than the target
 plan allows; towards a paid plan you can choose instead to keep the excess
 as paid extras. A move to Free is also refused while you still have an
-on-demand VPS, active Managed Backup Storage or extras: release, cancel or
+on-demand VPS, active managed backup storage or extras: release, cancel or
 remove them first.</p>
 </div>
 <h2 id="if-a-payment-fails">If a payment fails<a class="headerlink" href="#if-a-payment-fails" title="Permanent link">&para;</a></h2>
 <p>We retry and notify you. If the subscription stays unpaid, the platform steps in
 progressively, counting from the day the payment was found overdue:</p>
 <ul>
-<li><strong>After ~7 days</strong> — on-demand VPS and Managed Backup Storage are released. A
-  VPS is destroyed once a snapshot of its disk is taken; Managed Backup Storage
+<li><strong>After ~7 days</strong> — on-demand VPS and managed backup storage are released. A
+  VPS is destroyed once a snapshot of its disk is taken; managed backup storage
   keeps its bucket, but your access to it is revoked.</li>
 <li><strong>After ~14 days</strong> — your control plane is suspended: stopped, with its data
   kept.</li>
@@ -2296,7 +2388,7 @@ progressively, counting from the day the payment was found overdue:</p>
   days: see <a href="#coming-back">Coming back</a>.</li>
 </ul>
 <p>Paying before the deletion brings your control plane back and gives you access
-to your Managed Backup Storage again. A released VPS is not rebuilt for you:
+to your managed backup storage again. A released VPS is not rebuilt for you:
 once you have paid, open it in your panel and use <strong>Restore server</strong> to bring
 its disk back from the snapshot. Servers you connected yourself are not touched
 at any step.</p>
@@ -2309,7 +2401,7 @@ nothing is kept.</p>
 <h2 id="cancellation">Cancellation<a class="headerlink" href="#cancellation" title="Permanent link">&para;</a></h2>
 <p>You can cancel at any time from <code>My account → IncubaCloud → Cancel
 subscription</code>; only the owner of the account can. Before you confirm, the page
-lists what your account has — instances, servers, Managed Backup Storage and
+lists what your account has — instances, servers, managed backup storage and
 extras — so that you can download what you need first.</p>
 <ul>
 <li><strong>A paid plan whose current period is paid</strong> — your subscription is not
@@ -2318,14 +2410,21 @@ extras — so that you can download what you need first.</p>
   it is scheduled you cannot change your plan or buy anything. The next day we
   delete your control plane and its instances, every VPS you
   <a href="../hosts/hire/">ordered through the platform</a> (without a snapshot), your
-  Managed Backup Storage and every backup we hold of them, and we keep no copy.
-  The VPS hours and the storage over your tier up to that day, and any amount
-  carried to your next renewal, are invoiced then and charged to your saved
-  card; that invoice stays due if the charge fails.</li>
+  managed backup storage and every backup we hold of them, and we keep no copy.
+  The storage over your tier up to that day, the hours of any VPS not yet paid
+  in advance, and any amount carried to your next renewal, are invoiced then and
+  charged to your saved card; that invoice stays due if the charge fails. Any
+  balance from servers you deleted earlier is applied first to that invoice, and
+  we refund the rest to your card within 1–2 business days.</li>
 <li><strong>Delete now</strong> — the same page can delete everything straight away; you type
   your subdomain to confirm. You give up the rest of the period you paid for and
-  nothing is refunded; the VPS hours until then and any amount carried to your
-  next renewal are invoiced.</li>
+  nothing is refunded for it, which includes the days already paid for your
+  servers, except on an annual plan: there, the unused days of your servers with
+  hourly billing are credited, applied to your final invoice if there is one, and
+  the rest is refunded to your card within 1–2 business days. The hours of any
+  VPS not yet paid in advance and any amount carried to your next renewal are
+  invoiced, and we refund any balance from servers you deleted earlier to your
+  card within 1–2 business days.</li>
 <li><strong>Free, an unpaid period, or a control plane not running yet</strong> — there is no
   paid period to keep, so your account is closed and deleted at once. Any unpaid
   invoice stays due.</li>
@@ -2478,10 +2577,8 @@ starting fresh.</p>
       <div class="md-dialog__inner md-typeset"></div>
     </div>
     
-      <div class="md-progress" data-md-component="progress" role="progressbar"></div>
     
-    
-    <script id="__config" type="application/json">{"base": "..", "features": ["announce.dismiss", "content.action.edit", "content.code.annotate", "content.code.copy", "content.tooltips", "navigation.footer", "navigation.indexes", "navigation.instant", "navigation.instant.progress", "navigation.sections", "navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.tracking", "search.highlight", "search.share", "search.suggest", "toc.follow"], "search": "../assets/javascripts/workers/search.6ce7567c.min.js", "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}}</script>
+    <script id="__config" type="application/json">{"base": "..", "features": ["announce.dismiss", "content.action.edit", "content.code.annotate", "content.code.copy", "content.tooltips", "navigation.footer", "navigation.indexes", "navigation.sections", "navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.tracking", "search.highlight", "search.share", "search.suggest", "toc.follow"], "search": "../assets/javascripts/workers/search.6ce7567c.min.js", "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}}</script>
     
     
       <script src="../assets/javascripts/bundle.83f73b43.min.js"></script>
