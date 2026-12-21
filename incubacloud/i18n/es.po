@@ -32264,6 +32264,16 @@ msgstr "Su servidor se está preparando. Después viene su Odoo."
 #. module: incubacloud
 #. odoo-python
 #: code:addons/incubacloud/models/cloud_first_step.py:0
+msgid ""
+"Your server is ready. The panel is measuring its free disk: Create my Odoo "
+"appears here within 5 minutes."
+msgstr ""
+"Su servidor está listo. El panel está midiendo su disco libre: «Crear mi "
+"Odoo» aparecerá aquí en menos de 5 minutos."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_first_step.py:0
 msgid "More options"
 msgstr "Más opciones"
 

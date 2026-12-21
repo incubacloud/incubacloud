@@ -220,11 +220,32 @@ class TestQuickState(_QuickCase, TransactionCase):
         self.assertEqual(step["help"], "Your server is being set up. Your Odoo comes next.")
 
     def test_a_set_up_server_not_yet_measured_keeps_the_step_waiting(self):
-        """Full Setup ended and the disk is not measured yet: the card keeps asking."""
+        """Full Setup ended and the disk is not measured yet: the card keeps asking.
+
+        It says the server is ready and its disk is being measured, not
+        that it is being set up: the server step already says Done.
+        """
         self._host(disk_free_gb=0)
         step = self._deploy_step()
-        self.assertEqual(step["quick"], {"phase": "waiting_server"})
+        self.assertEqual(step["quick"], {"phase": "waiting_server", "measuring": True})
         self.assertTrue(step["progress"])
+        self.assertEqual(step["actions"], [])
+        self.assertEqual(
+            step["help"],
+            "Your server is ready. The panel is measuring its free disk: "
+            "Create my Odoo appears here within 5 minutes.",
+        )
+
+    def test_a_server_being_set_up_wins_over_one_not_yet_measured(self):
+        """With one server set up and another being set up, the card says the latter."""
+        self._host(disk_free_gb=0)
+        host = self._host(ready=False)
+        self.Job.create({
+            "name": "setup", "host_id": host.id,
+            "job_type_id": self.env.ref("incubacloud.full_setup").id, "state": "started",
+        })
+        step = self._deploy_step()
+        self.assertEqual(step["quick"], {"phase": "waiting_server"})
         self.assertEqual(step["help"], "Your server is being set up. Your Odoo comes next.")
 
     def test_a_measured_full_server_or_one_left_out_is_not_waited_for(self):
