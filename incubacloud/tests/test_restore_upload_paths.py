@@ -314,21 +314,23 @@ class TestRestoreModeGate(TransactionCase):
         )
 
     def test_a_link_restore_says_whether_to_neutralize_and_reset_the_address(self):
-        """Off unless asked, as the panel's dialog leaves them; asked for,
-        the executor gets both (``neutralize``, ``reset_base_url``)."""
+        """As the panel's dialog leaves them: not neutralized, and given
+        the instance's own address (21-dec-2026: a copy loads with
+        ``http://localhost:8069``); asked otherwise, the executor gets
+        what was asked (``neutralize``, ``reset_base_url``)."""
         plain = self.env["cloud.job"].browse(
             self.instance.restore_from_url(PUBLIC_LINK),
         )
         self.assertEqual(
             (plain.payload["neutralize"], plain.payload["reset_base_url"]),
-            (False, False),
+            (False, True),
         )
         asked = self.env["cloud.job"].browse(self.instance.restore_from_url(
-            PUBLIC_LINK, neutralize=True, reset_base_url=True,
+            PUBLIC_LINK, neutralize=True, reset_base_url=False,
         ))
         self.assertEqual(
             (asked.payload["neutralize"], asked.payload["reset_base_url"]),
-            (True, True),
+            (True, False),
         )
 
     def test_a_link_to_a_private_address_is_refused(self):

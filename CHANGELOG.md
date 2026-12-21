@@ -50,6 +50,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A database restored from outside gets the instance's address.** The
+  Import dialog's restores (upload, upload key and link) load the archive
+  as a copy, which Odoo gives `http://localhost:8069` as `web.base.url`,
+  and none of them asked for the instance's own: a production restored
+  from another host sent mail, portal links and reports with that address
+  until an administrator signed in or the next rebuild (21-dec-2026). A
+  restore that does not say `reset_base_url` now writes the instance's
+  address, and drops `web.base.url.freeze`, unless it loads a move, which
+  keeps the one it brings; `restore_from_url` asks for it unless told
+  otherwise, as the agents' tools already did.
 - **A move's destination no longer asks for the certificate before the
   cut.** Its deploy started the whole stack, and Traefik asked Let's
   Encrypt for the name while it still pointed at the source: each order

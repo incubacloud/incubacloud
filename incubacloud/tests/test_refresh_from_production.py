@@ -767,9 +767,39 @@ class TestRestoreBaseUrl(BaseCase):
             ],
         )
 
-    def test_without_the_flag_there_is_no_step(self):
-        cmds = _make_restore_executor({"mode": "from_job"}).get_commands()
+    def test_a_copy_without_the_flag_gets_the_instances_address(self):
+        """A restore from outside (the Import dialog's upload, key and
+        link) says nothing of the address: loaded as a copy, Odoo left
+        it at ``http://localhost:8069``, and the instance's own is
+        written as a rebuild writes it (21-dec-2026)."""
+        for environment in ("production", "staging"):
+            with self.subTest(environment=environment):
+                step = _find(
+                    _make_restore_executor(
+                        {"mode": "browser"}, environment=environment,
+                    ).get_commands(),
+                    "Reset base URL",
+                )
+                self.assertIsNotNone(step)
+                self.assertEqual(
+                    _argv(step)[2:],
+                    [
+                        "set-base-url", INSTANCE_DIR, "odoo", "prod",
+                        "https://staging.example.com", "http://localhost:8069",
+                    ],
+                )
+
+    def test_told_to_keep_it_there_is_no_step(self):
+        cmds = _make_restore_executor({
+            "mode": "from_job", "reset_base_url": False,
+        }).get_commands()
         self.assertIsNone(_find(cmds, "Reset base URL"))
+
+    def test_a_move_keeps_the_address_it_brought(self):
+        """A move loads the database itself, its ``web.base.url`` kept."""
+        ex = _make_restore_executor({"mode": "from_job", "as_move": True})
+        ex._moved = True
+        self.assertIsNone(_find(ex.get_commands(), "Reset base URL"))
 
     def test_no_domain_means_no_step(self):
         # Writing an empty web.base.url would be worse than leaving the
@@ -794,7 +824,9 @@ class TestRestoreBaseUrl(BaseCase):
         )
 
     def test_the_rest_of_the_chain_is_untouched(self):
-        cmds = _make_restore_executor({"mode": "from_job"}).get_commands()
+        cmds = _make_restore_executor({
+            "mode": "from_job", "reset_base_url": False,
+        }).get_commands()
         self.assertEqual(
             [c[0] for c in cmds],
             [
