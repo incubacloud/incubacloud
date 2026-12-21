@@ -224,6 +224,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   stuck. They now read «Waiting for the step before» (`stateLabel` of
   `utils/job_queue.js`).
 
+- **The README says what the panel does for the searches that lead to
+  it.** Its first sentence names the four functions (push with a boot
+  test on a copy of the database, neutralized stagings, a preview for
+  each pull request, recovery to any minute), the features list gains
+  the neutralized stagings, the pull request previews and continuous
+  recovery, a «Coming from Odoo.sh» section points to the migration
+  guide, and the videos list gains the two latest. SFTP backup
+  destinations and server security monitoring, already shipped, leave the
+  planned lists of the README and move to «Recently shipped» in
+  `docs/roadmap.md`.
+
 ## [1.0.253] — unreleased
 
 ### Added
