@@ -97,7 +97,7 @@ describe("JobHistory — stateLabel helper", () => {
         expect(stateName("queued")).toBe("Queued");
         expect(stateName("pending")).toBe("Pending");
         expect(stateName("enqueued")).toBe("Starting");
-        expect(stateName("wait_dependencies")).toBe("Waiting");
+        expect(stateName("wait_dependencies")).toBe("Waiting for the step before");
         expect(stateName("started")).toBe("Running");
         expect(stateName("done")).toBe("Done");
         expect(stateName("failed")).toBe("Failed");

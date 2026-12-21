@@ -155,6 +155,21 @@ describe("job queue — labels", () => {
         expect(stateLabel("custom")).toBe("custom");
     });
 
+    test("a step of a chain waiting for the one before says so", () => {
+        // queue_job holds a dispatched chain's later steps in
+        // ``wait_dependencies`` until the step before them ends.
+        for (const proto of [InstanceDetail.prototype, HostDetail.prototype]) {
+            const comp = Object.create(proto);
+            expect(String(comp.jobStateText({ state: "wait_dependencies" }))).toBe(
+                "Waiting for the step before",
+            );
+        }
+        const history = Object.create(JobHistory.prototype);
+        expect(String(history.rowStateText({ state: "wait_dependencies" }))).toBe(
+            "Waiting for the step before",
+        );
+    });
+
     test("the host's list shows it too", () => {
         const comp = Object.create(HostDetail.prototype);
         expect(String(comp.jobStateText({ state: "queued", queue_position: 3 }))).toBe(

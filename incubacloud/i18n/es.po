@@ -20452,8 +20452,8 @@ msgstr "Espere a que termine."
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/utils/job_queue.js:0
-msgid "Waiting"
-msgstr "Esperando"
+msgid "Waiting for the step before"
+msgstr "Esperando al paso anterior"
 
 #. module: incubacloud
 #. odoo-javascript
