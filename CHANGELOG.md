@@ -250,6 +250,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   changes. `_certificate_own_domain(name)` says whether a name is a
   domain of the user's own, as the DNS note of the page already judged
   it.
+- **A step of a chain waiting for the one before it says so.** queue_job
+  holds the later steps of a dispatched chain in `wait_dependencies`
+  until the step before them ends, and the job lists of the instance and
+  the server and the history read it «Waiting», as if the step were
+  stuck. They now read «Waiting for the step before» (`stateLabel` of
+  `utils/job_queue.js`).
 
 ## [1.0.253] — unreleased
 

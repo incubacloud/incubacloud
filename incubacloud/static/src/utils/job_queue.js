@@ -107,8 +107,9 @@ export function parkedLabel(job) {
  * ``queued`` waits in its target's queue, with no queue.job yet.
  * ``enqueued`` is queue_job's: a runner took the job and is about to
  * run it, hence "Starting" — "Queued" is the target's queue now.
- * ``blocked`` waits on an alert (``_format``). Any other state reads as
- * it is.
+ * ``wait_dependencies`` is a step of a chain dispatched, waiting for the
+ * step before it to end. ``blocked`` waits on an alert (``_format``).
+ * Any other state reads as it is.
  *
  * @param {string} state a ``cloud.job`` state, as ``_format`` gives it
  * @returns {string}
@@ -116,7 +117,7 @@ export function parkedLabel(job) {
 export function stateLabel(state) {
     return {
         queued: _t("Queued"), pending: _t("Pending"), enqueued: _t("Starting"),
-        wait_dependencies: _t("Waiting"), started: _t("Running"),
+        wait_dependencies: _t("Waiting for the step before"), started: _t("Running"),
         done: _t("Done"), failed: _t("Failed"), cancelled: _t("Cancelled"),
         blocked: _t("Blocked"),
     }[state] || state;
