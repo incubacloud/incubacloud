@@ -417,9 +417,9 @@ class TestRestoreTools(
         self.assertEqual(self._jobs(), before)
 
     def test_the_options_default_as_the_kind_of_instance_wants(self):
-        """A staging is neutralized by default, production is not; both get
-        their own address back unless told otherwise; the call is bound to
-        what was decided."""
+        """A staging is always neutralized, told otherwise or not; production
+        is not unless told; both get their own address back unless told
+        otherwise; the call is bound to what was decided."""
         staging = self._prepared(
             self.dev, "restore_from_host_file", {"instance_id": self.staging.id}
         )
@@ -441,7 +441,28 @@ class TestRestoreTools(
         self.assertEqual(
             (production["neutralize"], production["reset_base_url"]), (False, True)
         )
-        self.assertEqual((told["neutralize"], told["reset_base_url"]), (False, False))
+        self.assertEqual((told["neutralize"], told["reset_base_url"]), (True, False))
+
+    def test_the_approval_says_a_staging_is_always_neutralized(self):
+        """An agent that asks for a staging left live is told, in what the
+        user approves, that it is neutralized all the same; production is
+        neutralized only when asked."""
+        staging = self._message(
+            self.dev,
+            "restore_from_host_file",
+            {"instance_id": self.staging.id, "neutralize": False},
+        )
+        self.assertIn(
+            "neutralized, as every database restored outside production", staging
+        )
+        self.assertNotIn("not neutralized", staging)
+        production = self._message(
+            self.dev,
+            "restore_from_host_file",
+            {"instance_id": self.production.id, "neutralize": True},
+        )
+        self.assertIn("neutralized", production)
+        self.assertNotIn("outside production", production)
 
     def test_a_link_restore_calls_restore_from_url_with_the_options(self):
         """The dialog's method, as the user, with every option; the answer

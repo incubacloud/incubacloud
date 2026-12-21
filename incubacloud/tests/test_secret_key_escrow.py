@@ -302,8 +302,12 @@ class TestACopyLeftLiveTakesItsProductionsKey(_EscrowCase):
             )
         return chain.call_args.args[1][1]["payload"]
 
-    def test_a_refresh_left_live_takes_production_s_keys(self):
-        self.assertTrue(self._refresh(neutralize=False)["share_secret_key"])
+    def test_a_refresh_told_not_to_neutralize_keeps_the_staging_s_key(self):
+        # A staging is always neutralized (21-dec-2026): no copy of one
+        # is left live, so none takes production's keys.
+        payload = self._refresh(neutralize=False)
+        self.assertTrue(payload["neutralize"])
+        self.assertFalse(payload["share_secret_key"])
 
     def test_a_neutralized_refresh_keeps_the_staging_s_key(self):
         self.assertFalse(self._refresh(neutralize=True)["share_secret_key"])

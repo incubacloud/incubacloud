@@ -4309,8 +4309,12 @@ class CloudInstance(models.Model):
             default) or ``'live'`` (on-demand dump). ``'backup'``
             degrades to ``'live'`` when the source has no backup backend
             rather than failing, and the resolved value is returned.
-        :param bool neutralize: disable scheduled actions and outgoing
-            mail in the restored copy and show the test banner
+        :param bool neutralize: kept for the callers that still send it,
+            and not honoured: the copy is always neutralized (scheduled
+            actions and outgoing mail off, the test banner on), as every
+            database that reaches an instance other than production
+            (owner's rule, 21-dec-2026; ``RestoreInstanceExecutor
+            ._neutralizes``)
         :return: ``{'ok': True, 'job_ids': [...], 'source': <resolved>}``
         :raises UserError: on any validation failure
         :raises AccessError: below the Developer role (same gate as
@@ -4372,12 +4376,13 @@ class CloudInstance(models.Model):
                     "payload": {
                         "mode": "from_host",
                         "source_job_id": "__chain_job_0__",
-                        "neutralize": bool(neutralize),
+                        "neutralize": True,
                         "reset_base_url": True,
-                        # A copy left live reads production's secrets, so
-                        # it needs production's key. A neutralized one has
-                        # them cleared and keeps its own.
-                        "share_secret_key": not neutralize,
+                        # A neutralized copy has production's secrets
+                        # cleared, so it keeps its own key. A copy left
+                        # live (``share_secret_key``, before 21-dec-2026)
+                        # took production's.
+                        "share_secret_key": False,
                     },
                 },
             ]

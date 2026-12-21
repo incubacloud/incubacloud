@@ -33,9 +33,11 @@ while the old Odoo keeps working, and switch over at a quiet moment.
   not the Odoo.sh dashboard URL.
 - **Cutover with zero downtime** — the instance is briefly unavailable during
   the database restore.
-- **Automatic neutralization of restored DBs** — restored databases keep their
-  original cron jobs, mail servers, and admin users. To neutralize, download
-  the [neutralized backup](../backups/restore.md) instead and import that.
+- **Automatic neutralization of databases restored on production** — a
+  database restored on a production keeps its original cron jobs, mail
+  servers, and admin users (on a staging it is always neutralized). To
+  neutralize one there, download the
+  [neutralized backup](../backups/restore.md) instead and import that.
 
 ## See also
 

@@ -50,6 +50,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **Every database that reaches a staging is neutralized.** The Import
+  dialog's restores (upload, upload key and link) never asked for it, so a
+  ZIP of production restored on a staging came up with production's
+  scheduled actions and mail servers on (21-dec-2026). The restore now
+  neutralizes whatever its payload says on any instance other than
+  production, a move's restore aside, which loads the instance's own
+  database; a load to neutralize that never ended is dropped as before.
+  Refresh from production always neutralizes, and its dialog no longer
+  offers to leave the copy live; the agents' restore and refresh tools
+  are bound to it, and their approval says so.
 - **An alert's mail and Telegram message are in the recipient's
   language.** Their subject and labels (`Critical alert`, `Resolved`,
   `Instance`, `View logs`...) were English literals for every user; the

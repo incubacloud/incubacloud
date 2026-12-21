@@ -71,6 +71,12 @@ Una copia que no salió de aquí (una exportación de su proveedor anterior, un
 volcado que le envió un compañero) se puede restaurar del mismo modo. Hay tres
 vías, y la adecuada depende de dónde esté el archivo y de su tamaño.
 
+En un staging, la base de datos restaurada se neutraliza siempre, sea cual sea
+la vía: acciones planificadas y servidores de correo saliente apagados, y el
+aviso de pruebas de Odoo visible, de modo que una copia de producción nunca
+factura ni escribe a sus clientes reales. En una producción se restaura tal
+como la trae el ZIP.
+
 ### Desde su navegador { #from-your-browser }
 
 Abra la instancia → **Restaurar base de datos** → **A través de su navegador**,
