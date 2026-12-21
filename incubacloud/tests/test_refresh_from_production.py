@@ -80,6 +80,9 @@ def _make_restore_executor(payload, domain="staging.example.com",
     ex = object.__new__(RestoreInstanceExecutor)
     ex.job = job
     ex._inst_dir = lambda i: INSTANCE_DIR
+    # Which domain is the address is TestBaseUrlPrefersOwnDomain's, on
+    # real records: here it is *domain*.
+    ex._base_url = lambda: f"https://{domain}" if domain else ""
     ex._scripts_requested = False
     ex._script_overlay_cache = None
     return ex

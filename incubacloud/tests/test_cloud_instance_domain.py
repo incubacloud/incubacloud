@@ -369,3 +369,120 @@ class TestMigrate1_0_147(TransactionCase):
         domain = self._domain_on(self.cdn_host, "letsencrypt")
         self._run_migration(version=None)
         self.assertEqual(domain.cert_resolver, "letsencrypt")
+
+
+class TestBaseUrlPrefersOwnDomain(TransactionCase):
+    """``web.base.url`` names the user's own domain once it is added.
+
+    The panel gives an instance a name under its server's wildcard
+    domain; the user's own, added later from Networking → Domains, lands
+    behind it (same ``sequence``, higher id) and the form cannot reorder
+    them. Deploy, rebuild and restore build the parameter from
+    ``_base_url()``, so mail and portal links kept the panel's name after
+    the switch (21-dec-2026).
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.job_type = self.env["cloud.job.type"].search(
+            [("code", "=", "rebuild_instance")], limit=1,
+        ) or self.env["cloud.job.type"].create({
+            "name": "rebuild", "code": "rebuild_instance",
+            "apply_to": "instance",
+        })
+        self.Domain = self.env["cloud.instance.domain"]
+
+    def _instance(self, wildcard_domain="bu.example.com"):
+        """Return a production instance with the panel's name on its host.
+
+        :param str wildcard_domain: the host's, bare or in ``*.`` form
+        """
+        host = self.env["cloud.host"].create({
+            "name": "base-url-host", "ip_address": "192.0.2.47",
+            "user": "ubuntu", "wildcard_domain": wildcard_domain,
+        })
+        project = self.env["cloud.project"].create({"name": "Base Url Proj"})
+        return self.env["cloud.instance"].create({
+            "name": "baseurl", "project_id": project.id,
+            "environment": "production", "host_id": host.id,
+        })
+
+    def _add(self, inst, hostname, **vals):
+        """Add *hostname* to *inst* as the Networking tab's save does."""
+        return self.Domain.create(
+            {"instance_id": inst.id, "hostname": hostname} | vals,
+        )
+
+    def _base_url(self, inst):
+        """Return what a rebuild of *inst* writes into ``web.base.url``."""
+        from odoo.addons.incubacloud.models.rebuild_instance_executor import (
+            RebuildInstanceExecutor,
+        )
+
+        job = self.env["cloud.job"].create({
+            "host_id": inst.host_id.id, "instance_id": inst.id,
+            "job_type_id": self.job_type.id, "name": "Rebuild",
+        })
+        return RebuildInstanceExecutor(job, inst.host_id)._base_url()
+
+    def test_only_the_panels_name_is_the_address(self):
+        inst = self._instance()
+        panel = inst.domain_ids.hostname
+        self.assertTrue(panel.endswith(".bu.example.com"))
+        self.assertEqual(self._base_url(inst), f"https://{panel}")
+
+    def test_the_users_own_domain_wins_over_the_panels_name(self):
+        inst = self._instance()
+        panel = inst.domain_ids.hostname
+        self._add(inst, "erp.customer.test")
+        self.assertEqual(inst.domain_ids[:1].hostname, panel)
+        self.assertEqual(self._base_url(inst), "https://erp.customer.test")
+
+    def test_a_domain_that_redirects_is_not_the_address(self):
+        inst = self._instance()
+        self._add(inst, "customer.test", redirect_to="www.customer.test")
+        self._add(inst, "www.customer.test")
+        self.assertEqual(self._base_url(inst), "https://www.customer.test")
+
+    def test_of_two_own_domains_the_first_one_is_the_address(self):
+        inst = self._instance()
+        self._add(inst, "erp.customer.test")
+        self._add(inst, "erp2.customer.test")
+        self.assertEqual(self._base_url(inst), "https://erp.customer.test")
+
+    def test_the_wildcard_form_of_the_servers_domain_reads_the_same(self):
+        inst = self._instance("*.bu.example.com")
+        self.assertTrue(inst.domain_ids.hostname.endswith(".bu.example.com"))
+        self._add(inst, "erp.customer.test")
+        self.assertEqual(self._base_url(inst), "https://erp.customer.test")
+
+    def test_when_every_domain_redirects_the_primary_domain_stays(self):
+        inst = self._instance()
+        panel = inst.domain_ids.hostname
+        inst.domain_ids.redirect_to = "www.customer.test"
+        self._add(inst, "customer.test", redirect_to="www.customer.test")
+        self.assertEqual(self._base_url(inst), f"https://{panel}")
+
+    def test_an_own_domain_that_redirects_to_the_panels_name(self):
+        inst = self._instance()
+        panel = inst.domain_ids.hostname
+        self._add(inst, "erp.customer.test", redirect_to=panel)
+        self.assertEqual(self._base_url(inst), f"https://{panel}")
+
+    def test_a_moved_instance_keeps_its_first_servers_name_as_the_panels(self):
+        """The panel's name stays under the source's wildcard after a move.
+
+        Its source archived: the name is still the panel's, not the user's.
+        """
+        inst = self._instance()
+        source = inst.host_id
+        panel = inst.domain_ids.hostname
+        target = self.env["cloud.host"].create({
+            "name": "base-url-target", "ip_address": "192.0.2.48",
+            "user": "ubuntu", "wildcard_domain": "*.bt.example.com",
+        })
+        inst.host_id = target
+        source.active = False
+        self.assertEqual(inst.domain_ids.hostname, panel)
+        self._add(inst, "erp.customer.test")
+        self.assertEqual(self._base_url(inst), "https://erp.customer.test")
