@@ -57,7 +57,8 @@ _OPTIONS = {
     ),
     "reset_base_url": boolean(
         "Give the restored database this instance's own address (web.base.url). "
-        "True by default."
+        "True by default. False leaves Odoo's default address, "
+        "http://localhost:8069."
     ),
     "backup_before_restore": boolean(
         "Take a safety backup first. Production always takes one, whatever this "
@@ -289,7 +290,7 @@ class McpToolsRestore(models.AbstractModel):
             else self.env._("not neutralized"),
             self.env._("given the instance's own address")
             if args.get("reset_base_url")
-            else self.env._("keeping the address it has"),
+            else self.env._("left with Odoo's default address (http://localhost:8069)"),
         ]
         if backup_first:
             how.append(self.env._("after a safety backup"))
