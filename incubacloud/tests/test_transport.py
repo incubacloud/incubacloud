@@ -1176,6 +1176,8 @@ class TestRestoreInstanceVerifyBackupFile(BaseCase):
             postgres_username="odoo",
             postgres_dbname="prod",
             auto_update=True,
+            # No address: the restore writes none (``_base_url``).
+            domain="",
         )
         ex = object.__new__(RestoreInstanceExecutor)
         ex._inst = lambda: inst
