@@ -13009,16 +13009,6 @@ msgstr "Red"
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
-msgid ""
-"Neutralize the database: disable scheduled actions and outgoing mail, and "
-"show the test banner"
-msgstr ""
-"Neutralizar la base de datos: desactivar las acciones planificadas y el "
-"correo saliente, y mostrar el banner de pruebas"
-
-#. module: incubacloud
-#. odoo-javascript
-#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
 msgid "Neutralized database dump"
 msgstr "Dump neutralizado de la base de datos"
 
@@ -17694,6 +17684,12 @@ msgstr "Etiquetas"
 #: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
 msgid "Take a safety backup before restoring"
 msgstr "Tomar un backup de seguridad antes de restaurar"
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
+msgid "On a staging the database is neutralized: scheduled actions are switched off and mail goes to the panel's receiver."
+msgstr "En un staging la base de datos se neutraliza: las acciones planificadas quedan apagadas y el correo llega al receptor del panel."
 
 #. module: incubacloud
 #. odoo-python
@@ -28826,6 +28822,16 @@ msgstr ""
 #: code:addons/incubacloud/static/src/components/metrics/host_security_board.js:0
 msgid "The collector reported nothing in this window."
 msgstr "El recolector no informó de nada en este intervalo."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
+msgid ""
+"The copy is neutralized: scheduled actions and outgoing mail are off, and "
+"Odoo shows the test banner."
+msgstr ""
+"La copia se neutraliza: las acciones planificadas y el correo saliente "
+"quedan desactivados, y Odoo muestra el aviso de pruebas."
 
 #. module: incubacloud
 #. odoo-javascript

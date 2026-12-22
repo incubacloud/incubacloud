@@ -640,7 +640,7 @@ export class InstanceDetail extends JobsMixin(
       // move-to-host action
       movePicker: null, // { targetHostId, loading, loaded }
       moveHosts: [],
-      // { sourceId, source, neutralize, loading, loaded, error, submitting }
+      // { sourceId, source, loading, loaded, error, submitting }
       refreshDialog: null,
       refreshSources: [],
       conflictBlocked: null,

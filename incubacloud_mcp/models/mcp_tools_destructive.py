@@ -120,15 +120,18 @@ TOOLS = (
     _destructive(
         "refresh_staging",
         "Replace a staging's data with a copy of production: its last backup "
-        "(source=backup, the default) or a dump taken now (live); neutralized "
-        "unless neutralize=false.",
+        "(source=backup, the default) or a dump taken now (live); always "
+        "neutralized.",
         _DEVELOPER,
         obj(
             {
                 "instance_id": record_id("The staging."),
                 "source_instance_id": record_id("The production instance."),
                 "source": string("Where the copy comes from.", enum=("backup", "live")),
-                "neutralize": boolean("Neutralize the copy (true by default)."),
+                "neutralize": boolean(
+                    "Always true, whatever this says: every copy a staging "
+                    "receives is neutralized."
+                ),
             },
             required=("instance_id", "source_instance_id"),
         ),
@@ -425,15 +428,15 @@ class McpToolsDestructive(models.AbstractModel):
         """Resolve where the copy comes from, and bind the call to it.
 
         The last backup, by default — a dump taken now when production has
-        no backup destination, as the panel degrades it — neutralized
-        unless told otherwise.
+        no backup destination, as the panel degrades it — neutralized,
+        told otherwise or not, as ``refresh_from_production`` does.
         """
         source = args.get("source") or "backup"
         if source == "backup":
             production = self._instance(args["source_instance_id"])
             if not production.sudo().effective_backup_backend:
                 source = "live"
-        return {**args, "source": source, "neutralize": args.get("neutralize", True)}
+        return {**args, "source": source, "neutralize": True}
 
     @api.model
     def _confirm_refresh_staging(self, args):
@@ -453,10 +456,7 @@ class McpToolsDestructive(models.AbstractModel):
             how = self.env._("a dump taken now")
         else:
             how = self.env._("its last backup")
-        if args.get("neutralize", True):
-            neutralized = self.env._("neutralized")
-        else:
-            neutralized = self.env._("not neutralized")
+        neutralized = self.env._("neutralized, as every copy a staging receives")
         return self.env._(
             "Replace the staging %(staging)s with a copy of %(origin)s "
             "(%(how)s, %(neutralized)s). Everything in the staging is lost.",

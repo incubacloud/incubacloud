@@ -2206,10 +2206,21 @@ msgstr "su último backup"
 
 #. module: incubacloud_mcp
 #. odoo-python
-#: code:addons/incubacloud_mcp/models/mcp_tools_destructive.py:0
 #: code:addons/incubacloud_mcp/models/mcp_tools_restore.py:0
 msgid "neutralized"
 msgstr "neutralizada"
+
+#. module: incubacloud_mcp
+#. odoo-python
+#: code:addons/incubacloud_mcp/models/mcp_tools_destructive.py:0
+msgid "neutralized, as every copy a staging receives"
+msgstr "neutralizada, como toda copia que recibe un staging"
+
+#. module: incubacloud_mcp
+#. odoo-python
+#: code:addons/incubacloud_mcp/models/mcp_tools_restore.py:0
+msgid "neutralized, as every database restored outside production"
+msgstr "neutralizada, como toda base de datos restaurada fuera de producción"
 
 #. module: incubacloud_mcp
 #. odoo-python
@@ -2219,7 +2230,6 @@ msgstr "ninguna"
 
 #. module: incubacloud_mcp
 #. odoo-python
-#: code:addons/incubacloud_mcp/models/mcp_tools_destructive.py:0
 #: code:addons/incubacloud_mcp/models/mcp_tools_restore.py:0
 msgid "not neutralized"
 msgstr "sin neutralizar"

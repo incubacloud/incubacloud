@@ -1176,6 +1176,9 @@ class TestRestoreInstanceVerifyBackupFile(BaseCase):
             postgres_username="odoo",
             postgres_dbname="prod",
             auto_update=True,
+            # Not neutralized unless asked (``_neutralizes``): the plan
+            # these tests pin, without the neutralization's steps.
+            environment="production",
         )
         ex = object.__new__(RestoreInstanceExecutor)
         ex._inst = lambda: inst
