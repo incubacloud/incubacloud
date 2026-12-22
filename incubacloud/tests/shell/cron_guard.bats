@@ -372,8 +372,8 @@ _stop_twice() {
 }
 
 @test "a database without scheduled actions is updated as it is" {
-    # The empty database a failed restore leaves: nothing to pause, and
-    # «Ensure incubacloud_connect» stops the rebuild with its message.
+    # A database without the table, none loaded: nothing to pause. The
+    # empty one a failed restore leaves never gets here (refuse-empty).
     for op in update update-copy; do
         : > "${TMP}/calls"
         HAS_CRONS=f NEUTRALIZED=1 ODOO_RUNS=1 run bash "$SCRIPT" "$op" "${TMP}/inst" prod odoo 3 1

@@ -5044,7 +5044,10 @@ class AbstractExecutor(ABC):
         for an upload. Odoo started on it as it came serves the new code
         over the old schema (a stored field the code adds has no column,
         and every screen that reads it fails) until a rebuild updates it.
-        This is the rebuild's own update, ``cron_guard.sh update``:
+        This is the rebuild's own update, ``cron_guard.sh update``, on a
+        staging too: the restore stopped its Odoo first, so the
+        ``update-copy`` of a staging's rebuild, which keeps a running one
+        from scheduled actions, has nothing to hold here.
         ``click-odoo-update`` compares the checksum each module has stored
         in the database with the code and updates the modules that
         changed, all of them when the database stored none. It runs in a

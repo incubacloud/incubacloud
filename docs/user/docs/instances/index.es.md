@@ -55,7 +55,9 @@ deploy → running → rebuild → running → ... → archive or delete
 ```
 
 Una reconstrucción actualiza la imagen y los módulos sin interrupción
-(producción) o reinicia el contenedor (staging).
+(producción). Un staging o una vista previa sigue respondiendo mientras se
+actualizan sus módulos, con un corte de unos segundos cuando su Odoo se
+reinicia sin acciones planificadas y otro al terminar.
 
 ## Una acción a la vez { #one-action-at-a-time }
 

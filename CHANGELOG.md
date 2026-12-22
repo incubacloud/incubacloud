@@ -54,7 +54,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   under an Odoo that runs scheduled actions.** Its Odoo went on serving
   the previous build while `click-odoo-update` ran: its scheduled actions
   collided with the update, or ran those the update switched on again
-  before the rebuild neutralized the copy once more (16-dec-2026).
+  before the rebuild neutralized the copy once more (16-dec-2026; D-266).
   Outside production, «Update changed modules» now runs `cron_guard.sh
   update-copy`: once no scheduled action runs, a database that says it is
   a neutralized copy (`database.is_neutralized`) has its running `odoo`
@@ -63,19 +63,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   through the update and the neutralization after it, with a cut of about
   two seconds that its job's log records. A new step after «Restart
   instance», «Give the scheduled actions back», removes the file and
-  restarts Odoo when the restart did not recreate it. For that, a staging's command no longer carries
-  `--max-cron-threads=1`: its Odoo conf sets one cron thread, whatever the
-  instance's own says, as the command did. An Odoo still started with the
-  old command (every staging and preview deployed before, until its next
-  rebuild recreates it), with `odoo_net_setup`, or that does not confirm
-  it runs without scheduled actions, is stopped instead, and «Restart
-  instance» starts it again: that copy does not answer while its modules
-  update. A rebuild that fails in between leaves the copy answering
-  without scheduled actions, or stopped, and its job says so: rebuild it
-  again (RB-42). A count of the running scheduled actions that fails is no
+  restarts Odoo when the restart did not recreate it. For that, a
+  staging's command no longer carries `--max-cron-threads=1`: its Odoo
+  conf sets one cron thread, whatever the instance's own says, as the
+  command did. An Odoo still started with the old command (every staging
+  and preview deployed before, until its next rebuild recreates it), with
+  `odoo_net_setup`, or that does not confirm it runs without scheduled
+  actions, is stopped instead, and «Restart instance» starts it again:
+  that copy does not answer while its modules update. A rebuild that
+  fails in between leaves the copy answering without scheduled actions,
+  or stopped, and its job says so: a rebuild that passes brings it back
+  (RB-42). A count of the running scheduled actions that fails is no
   longer taken for none, on any instance, and a copy whose database does
-  not answer while its Odoo runs is not updated. Productions, and
-  stagings without the mark, keep their Odoo running as before.
+  not answer while its Odoo runs is not updated. The mark decides, as it
+  does for «Neutralize again after the update»: since every database that
+  reaches a staging is neutralized (below), that is each staging copied
+  or restored from now on. Productions, and stagings whose database
+  reached them live before 21-dec-2026, keep their Odoo running as
+  before. A restore keeps stopping Odoo for its own update.
 - **A new backup destination mails only the copies that fail.** «Report
   on success» started on, so every destination a panel made, a managed one
   and one made by hand sent a mail per successful copy, every day and per
