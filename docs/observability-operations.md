@@ -104,15 +104,20 @@ user:
 | Path | Rule |
 | --- | --- |
 | `/w/api/v1/write` metrics write | the route forces `extra_label=ic_account=<user>`; a client's own copy is **dropped** for colliding |
-| `/r/api/v1/{query,query_range}` metrics read | the route forces `extra_filters[]={ic_account="<user>"}` the same way, so a client cannot widen the result |
+| `/r/api/v1/{query,query_range}` metrics read | the route forces the same `extra_label`; VictoriaMetrics joins every `extra_label` with AND, so a filter the client adds only narrows the result |
 | `/lw/loki/api/v1/push`, `/lr/loki/api/v1/{query,query_range}` logs | the `X-Scope-OrgID` header is **set** from the user, replacing whatever the sender supplied |
 
 None of that is caution. Measured against real VictoriaMetrics + Loki
 (2026-08-10): vmauth drops a client's query arg that collides with the
-one the route forces, so the account filter cannot be widened — and it
-needs no hand-written reject rules that would rot when VictoriaMetrics
-changes a query arg's meaning. A credential-less request is 401 because
-the config declares no `unauthorized_user`.
+one the route forces — and it needs no hand-written reject rules that
+would rot when VictoriaMetrics changes a query arg's meaning. A
+credential-less request is 401 because the config declares no
+`unauthorized_user`.
+
+**The read route forces a label.** `extra_label` arguments are joined
+with AND, so the forced one always holds. The central takes the change
+by being deployed again (revision 8), which writes vmauth's new list and
+reloads it in place.
 
 **Each route names its endpoints; none is a catch-all.** They used to be
 `/w/.*` and friends, and VictoriaMetrics serves writes, deletions and its

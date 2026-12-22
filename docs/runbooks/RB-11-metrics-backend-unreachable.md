@@ -98,10 +98,12 @@ entrypoint is not: hosts are back on the public path; follow
 - A **401** means the panel's account credential and the central's user
   list disagree. Re-deploy the central: the list is rebuilt from the
   panel's own state, so that reconciles them.
-- A query that returns another account's series, or none, usually means
-  the wrong account credential — vmauth forces the filter from whoever
-  authenticated, so a client's own `extra_filters` is dropped, not
-  honoured.
+- A query that returns none of the expected series usually means the
+  wrong account credential — vmauth forces the account label from
+  whoever authenticated, and a filter the client adds can only narrow
+  the result. One that returns another account's series is a breach of
+  the boundary: check that the read route forces `extra_label`
+  (`docs/observability-operations.md`).
 - From the panel container, not the host:
   ```bash
   docker compose exec odoo curl -sS -u <account>:<account credential> \

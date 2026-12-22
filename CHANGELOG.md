@@ -400,6 +400,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   asked (`_backup_dst.backup_key_wait_steps`): what the job did before
   it, or an attempt that resumes the job on its checkpoint, is not waited
   for again.
+- **A panel reads only its own metrics from a shared central.** The read
+  credential of one panel could be used to read the metrics of other
+  panels on the same central. Logs were not affected. If you run your own
+  central, update and deploy it again.
 
 ## [1.0.252] — unreleased
 
