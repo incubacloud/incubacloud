@@ -323,8 +323,9 @@ if ! has_crons="$(_psql "SELECT to_regclass('public.ir_cron') IS NOT NULL")"; th
     exit $?
 fi
 if [ "$has_crons" != "t" ]; then
-    # The empty database a failed restore leaves: «Ensure
-    # incubacloud_connect» stops the rebuild with its message.
+    # A database without the table, none loaded. The empty one a failed
+    # restore of a copy leaves takes no connections and is not this one:
+    # the rebuild stops on it before (``restore.sh refuse-empty``).
     ic_log "$db has no scheduled actions — updating it as it is"
     _run_update
     exit $?
