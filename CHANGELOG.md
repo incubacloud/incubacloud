@@ -459,6 +459,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   there, takes it, as the panel already did for a run that failed after
   the move; when sshd greets on neither, the edge goes back to the host's
   port. A run that ends well empties the note.
+- **A panel reads only its own metrics from a shared central.** The read
+  credential of one panel could be used to read the metrics of other
+  panels on the same central. Logs were not affected. If you run your own
+  central, update and deploy it again.
 
 ## [1.0.252] — unreleased
 
