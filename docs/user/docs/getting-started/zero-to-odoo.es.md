@@ -1,5 +1,5 @@
 ---
-translates: b4d1d9c56845
+translates: 34ebf41e5c19
 ---
 # De cero a Odoo en producción { #from-zero-to-odoo-in-production }
 
@@ -152,7 +152,7 @@ atienden a unos 12 usuarios a la vez. Por encima, súbalos: en la pestaña
 **Recursos** de la instancia (bajo **Más**), el **Límite de memoria** y las
 **CPUs** de Odoo y de la base de datos, y en su pestaña **Configuración de Odoo**,
 `workers` (regla práctica de Odoo: dos por cada CPU, más uno). Se aplican en el
-siguiente despliegue. Vea [Memoria y recursos](../instances/resources.md).
+siguiente despliegue o, en una instancia ya desplegada, al pulsar **Reconstruir**. Vea [Memoria y recursos](../instances/resources.md).
 
 ## 6. Su propio dominio { #6-your-own-domain }
 
@@ -178,7 +178,7 @@ suya, por ejemplo `erp.example.com`:
    web de consulta de DNS, o `dig +short erp.example.com` en un terminal,
    muestra la dirección IP cuando ya se ve.
 5. **Añada el nombre a la instancia**: **Red → Dominios**, **+ Agregar
-   dominio**, `erp.example.com`, y pulse **Desplegar** de nuevo. El certificado para
+   dominio**, `erp.example.com`, y pulse **Reconstruir**. El certificado para
    HTTPS se solicita solo, por eso el registro tiene que estar antes.
 
 !!! note "Su propio servidor"
@@ -206,7 +206,8 @@ staging nunca envía correo a nadie
    una cuenta de envío en lugar de su propia contraseña. Con Microsoft 365, el
    relé de correo puede iniciar sesión con OAuth2 en lugar de una contraseña:
    vea [OAuth2 con Microsoft 365](../instances/mail-relay.md#oauth2-with-microsoft-365).
-2. **Rellene los campos** y pulse **Desplegar** de nuevo.
+2. **Rellene los campos** y pulse **Reconstruir**, que los aplica a la
+   instancia desplegada.
 3. **Añada los registros que le dé su proveedor** al DNS de su dominio, como
    en el paso 6: normalmente un registro **SPF** (TXT) y uno **DKIM** (TXT o
    CNAME). Sin ellos, buena parte de lo que envía Odoo acaba en el spam.
