@@ -46,6 +46,9 @@ from odoo.tests.common import BaseCase
 from odoo.addons.incubacloud.controllers.terminal_proxy_mixin import (
     spawn_subprocess,
 )
+from odoo.addons.incubacloud.models.cloud_terminal_route_mixin import (
+    CloudTerminalRouteMixin,
+)
 
 _CORE_DIR = get_module_path('incubacloud')
 if _CORE_DIR not in sys.path:
@@ -471,6 +474,49 @@ class TestIdleClock(BaseCase):
             s.read_output(0)
         with self._at(100):
             self.assertEqual(s.idle_seconds(), 40)
+
+    def _watchdog_ends(self, s, seconds):
+        """Run one tick of the subprocess's watchdog on session *s*.
+
+        :param s: the session the subprocess owns.
+        :param int seconds: when the tick comes, after the test's start.
+        :return: whether the watchdog shut the subprocess down.
+        :rtype: bool
+        """
+        clock = MagicMock(spec=time)
+        clock.sleep.side_effect = [None, InterruptedError]
+        with self._at(seconds), \
+                mock.patch.object(subprocess_base, '_SESSION', s), \
+                mock.patch.object(subprocess_base, 'time', clock), \
+                mock.patch.object(
+                    subprocess_base, '_shutdown', autospec=True) as shutdown, \
+                contextlib.suppress(InterruptedError):
+            subprocess_base._watchdog()
+        return shutdown.called
+
+    def test_a_session_no_page_reads_ends_though_its_command_writes(self):
+        """``tail -f`` whose page crashed never goes idle: its process
+        stayed for good. It ends when the routes' GC drops its row."""
+        ttl = CloudTerminalRouteMixin._ROUTE_TTL_SECONDS
+        with self._at(0):
+            s = self._session()
+        with self._at(60):
+            s.read_output(0)
+        with self._at(60 + ttl):
+            s._append_output(b'one more line')
+        self.assertFalse(self._watchdog_ends(s, 60 + ttl))
+        self.assertTrue(self._watchdog_ends(s, 61 + ttl))
+
+    def test_a_page_that_reads_keeps_a_command_that_writes(self):
+        """However long it runs; a hidden page reads once a minute."""
+        ttl = CloudTerminalRouteMixin._ROUTE_TTL_SECONDS
+        with self._at(0):
+            s = self._session()
+        for now in range(60, ttl * 3, 60):
+            with self._at(now):
+                s._append_output(b'line')
+                s.read_output(0)
+            self.assertFalse(self._watchdog_ends(s, now + 30))
 
 
 class TestSubprocessHandler(BaseCase):

@@ -345,8 +345,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   key does: a terminal closes after 2 minutes with neither, and a command
   silent for longer than that still loses it. A page left in a hidden tab
   reads its terminal once a minute, so that a long command there keeps
-  it too. There is no limit on how long a command that never stops
-  writing (`tail -f`) keeps its terminal: it closes with its page.
+  it too. A command that never stops writing (`tail -f`) keeps its
+  terminal while its page is open; one whose page went away without
+  closing it (a browser that crashed) ends 10 minutes after the last
+  read, so its process does not stay on the panel.
 - **The relay of an archive between two servers parks and resumes like
   a step apart.** It ran in the restore's `before_execute`, where nothing
   parks: on Odoo.sh a relay past the request's 900 s reloaded the panel's
