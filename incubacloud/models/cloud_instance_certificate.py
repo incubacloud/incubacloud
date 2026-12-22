@@ -203,6 +203,33 @@ class CloudInstance(models.Model):
             return bool(missing) and name in judged and name not in missing
         return self.certificate_state not in ("checking", "pending")
 
+    def _open_domain(self):
+        """Return the hostname the panel opens this instance's Odoo by.
+
+        The one its ``web.base.url`` names (``_served_domain``) when it
+        is another than the primary domain and is ready
+        (:meth:`_certificate_ready`), and, if it asks the authority, the
+        last check judged it: one added since, with no rebuild yet, has
+        no router. The primary domain otherwise, as before. Odoo writes
+        ``web.base.url`` each time an administrator signs in with a
+        password, with the address they came by: opened by the panel's
+        name, the user's own domain lost it until the next deploy
+        (21-dec-2026). The page's open link takes it.
+
+        :return: a hostname, or ``''`` when the instance has no domain
+        :rtype: str
+        """
+        self.ensure_one()
+        primary = self.domain or ""
+        name = self._served_domain()
+        if not name or name == primary or not self._certificate_ready(name):
+            return primary
+        if name in self._certificate_names():
+            judged = set(filter(None, (self.certificate_names or "").split(",")))
+            if name not in judged:
+                return primary
+        return name
+
     def _certificate_watch(self):
         """Start the wait for the certificate of a deploy that just ended.
 
@@ -350,9 +377,9 @@ class CloudInstance(models.Model):
         """Whether the page sends the user to the DNS of a domain of theirs.
 
         When the panel could not reach a name (``unchecked``) and one of
-        the names last judged is not under the server's wildcard domain:
-        a domain of the user's own, which most often does not point
-        straight at the server. A name under the wildcard domain the panel
+        the names last judged is not under a server's wildcard domain
+        (``_own_domain_names``): a domain of the user's own, which most
+        often does not point straight at the server. A name under the wildcard domain the panel
         cannot reach is the panel's to look at, and the user has nothing
         to do.
 
@@ -361,27 +388,22 @@ class CloudInstance(models.Model):
         self.ensure_one()
         if self.certificate_state != "pending" or self.certificate_problem != "unchecked":
             return False
-        return any(
-            self._certificate_own_domain(name)
-            for name in filter(None, (self.certificate_names or "").split(","))
-        )
+        return bool(self._own_domain_names(
+            (self.certificate_names or "").split(","),
+        ))
 
     def _certificate_own_domain(self, name):
         """Whether *name* is a domain of the user's own.
 
-        One not under the server's wildcard domain: its DNS is the
-        user's to point at the server. Every name is, on a server
-        without a wildcard domain.
+        One not under a server's wildcard domain
+        (``_own_domain_names``): its DNS is the user's to point at the
+        server.
 
         :param str name: a hostname
         :rtype: bool
         """
         self.ensure_one()
-        name = (name or "").lower()
-        if not name:
-            return False
-        wildcard = (self.sudo().host_id.wildcard_domain or "").strip(".").lower()
-        return not wildcard or (name != wildcard and not name.endswith(f".{wildcard}"))
+        return bool(self._own_domain_names([name]))
 
     def _certificate_raise_alerts(self):
         """Raise the pending alert, and its twin for the provider.

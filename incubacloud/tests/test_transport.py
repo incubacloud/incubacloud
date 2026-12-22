@@ -1176,9 +1176,14 @@ class TestRestoreInstanceVerifyBackupFile(BaseCase):
             postgres_username="odoo",
             postgres_dbname="prod",
             auto_update=True,
+            # Not neutralized unless asked (``_neutralizes``): the plan
+            # these tests pin, without the neutralization's steps.
+            environment="production",
         )
         ex = object.__new__(RestoreInstanceExecutor)
         ex._inst = lambda: inst
+        # No address: the restore writes none (``_base_url``).
+        ex._base_url = str
         ex._inst_dir = lambda i: f"/home/{i.name}"
         ex.job = SimpleNamespace(id=99, instance_id=inst, payload={})
         ex._scripts_requested = False

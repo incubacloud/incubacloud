@@ -173,7 +173,7 @@ describe("PasswordInput — mounted", () => {
         expect("input#pw").toHaveValue("");
         expect("input#pw").toHaveAttribute("aria-describedby", "pw-hint");
         expect("#pw-hint").toHaveText("Leave blank to auto-generate a strong password");
-        expect(".ic-password-input button:contains(Keep stored)").toHaveCount(0);
+        expect(".ic-password-input button:contains(Cancel)").toHaveCount(0);
     });
 
     test("nothing stored, nothing generated: no hint that promises one", async () => {
@@ -211,14 +211,14 @@ describe("PasswordInput — mounted", () => {
         expect("#pw-hint").toHaveText("New value entered — will be saved");
     });
 
-    test("Keep stored drops what was typed and gives the focus back to Replace", async () => {
+    test("Cancel drops what was typed and gives the focus back to Replace", async () => {
         const { sent } = await mountRow(true);
         await click(".ic-password-stored button");
         await animationFrame();
         await edit("typed-by-mistake");
         await animationFrame();
 
-        await click(".ic-password-input button:contains(Keep stored)");
+        await click(".ic-password-input button:contains(Cancel)");
         await animationFrame();
         // The form holds "" again, which keeps the stored value.
         expect(sent.at(-1)).toBe("");
@@ -243,7 +243,7 @@ describe("PasswordInput — mounted", () => {
         expect(".ic-password-stored").toHaveCount(0);
         expect("input#pw").toHaveValue("typed-before-the-tab-changed");
         expect("#pw-hint").toHaveText("New value entered — will be saved");
-        expect(".ic-password-input button:contains(Keep stored)").toHaveCount(1);
+        expect(".ic-password-input button:contains(Cancel)").toHaveCount(1);
         expect(sent.at(-1)).toBe("typed-before-the-tab-changed");
 
         // Cleared there, it stays open on the empty input, as after Replace.

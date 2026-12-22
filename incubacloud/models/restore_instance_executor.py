@@ -383,7 +383,9 @@ class RestoreInstanceExecutor(
             mail disabled and the test banner on. Callers that copy a
             production database into another instance (clone to staging,
             refresh from production) set it; a host move must not, since
-            that is the same production instance changing machines. On a
+            that is the same production instance changing machines. On an
+            instance other than production it is on whatever the payload
+            says, a move's restore aside (``_neutralizes``). On a
             staging, the placeholder server the neutralization inserts is
             then removed, so mail falls back to the stack's MailHog
             instead of failing; the real servers stay archived. A copy
@@ -392,11 +394,16 @@ class RestoreInstanceExecutor(
             job's error, and a load that never ended has it dropped from
             here (``_drop_copy_left_unfinished``). The instance is then
             left stopped without a database.
-        reset_base_url: overwrite the ``web.base.url`` that travelled
-            inside the dump with this instance's own domain, and drop
+        reset_base_url: write this instance's own domain as
+            ``web.base.url`` (a copy comes up with Odoo's localhost one:
+            the address does not travel in the dump), and drop
             ``web.base.url.freeze``. Skipped when the instance has no
             domain — writing an empty parameter would be worse than
-            leaving the inherited one.
+            leaving the inherited one. Unsaid, a copy takes it and a
+            move does not (21-dec-2026): the Import dialog's restores
+            said nothing, and a production restored from outside kept
+            Odoo's ``http://localhost:8069`` in its mail, portal links
+            and reports until its next rebuild.
         verify_job: the ``move_fingerprint`` of the move this restore
             belongs to. Between the restore of the database and the
             start of Odoo, the same tables and the filestore are counted
@@ -504,6 +511,27 @@ class RestoreInstanceExecutor(
         if self._moved is None:
             self._moved = self._loads_as_move(self._inst(), self.job.payload or {})
         return self._moved
+
+    def _neutralizes(self):
+        """Return whether this restore neutralizes what it loads.
+
+        Every database that reaches an instance other than production is
+        neutralized, whatever the payload says (owner's rule,
+        21-dec-2026): the Import dialog's restores (a browser upload, an
+        upload key, a link) never asked for it, and a ZIP of production
+        restored on a staging came up with production's scheduled
+        actions and mail servers on. A production is neutralized only
+        when its payload asks, and so is a move's restore, on either,
+        whose payload never does (``move_to_host``): it loads the
+        instance's own database on its new host, not a copy
+        (``_as_move``), and a staging keeps what its own holds.
+
+        :rtype: bool
+        """
+        asked = bool((self.job.payload or {}).get('neutralize'))
+        if self._as_move():
+            return asked
+        return asked or self._inst().environment != 'production'
 
     def _contact_grace_s(self):
         """Return how long the job waits for the server of its running step.
@@ -1604,7 +1632,7 @@ class RestoreInstanceExecutor(
         remote = self._remote_path()
         dbname = inst.postgres_dbname or 'prod'
         payload = self.job.payload or {}
-        neutralize = "1" if payload.get('neutralize') else "0"
+        neutralize = "1" if self._neutralizes() else "0"
         load_as = self._load_as()
 
         cmds = []
@@ -1647,7 +1675,8 @@ class RestoreInstanceExecutor(
         # Before "Ensure incubacloud_connect" on purpose: that step boots
         # an Odoo which reads web.base.url. ``db`` stays up throughout the
         # restore (only ``odoo`` is stopped), so psql over compose works.
-        base_url = self._base_url() if payload.get('reset_base_url') else ""
+        reset = payload.get('reset_base_url', not self._as_move())
+        base_url = self._base_url() if reset else ""
         if base_url:
             cmds.append((
                 "Reset base URL",
@@ -2002,14 +2031,15 @@ class RestoreInstanceExecutor(
         (``restore.sh drop-copy``), and the log says the instance was left
         without a database; or, when that
         could not be done, that nobody is to start it. A load that is not
-        neutralized (a move, a plain restore) is never dropped: it is the
-        instance's own data.
+        neutralized (a move, a restore of a production that did not ask
+        for it, ``_neutralizes``) is never dropped: it is the instance's
+        own data.
 
         :param dict results: what the steps answered
             (``{label: {'stdout': str, 'exit_status': int}}``)
         """
         step = (results or {}).get(_LABEL_RESTORE_DB)
-        if not (self.job.payload or {}).get("neutralize") or step is None \
+        if not self._neutralizes() or step is None \
                 or step.get("exit_status", 0) is not None:
             return
         inst = self._inst()

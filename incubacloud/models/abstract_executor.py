@@ -4348,14 +4348,29 @@ class AbstractExecutor(ABC):
         parameter on a fresh stack, and restore has to overwrite whatever
         base URL travelled inside the restored dump.
 
+        The domain is the one :meth:`_base_url_domain` picks.
+
         :return: ``https://<domain>`` or ``''``
         """
-        domain = (self.job.instance_id.domain or "").strip()
+        domain = (self._base_url_domain() or "").strip()
         if not domain:
             return ""
         if domain.startswith(("http://", "https://")):
             return domain.rstrip("/")
         return f"https://{domain}"
+
+    def _base_url_domain(self):
+        """Return the hostname of the job's instance ``web.base.url`` names.
+
+        The instance's ``_served_domain``: the first domain of the user's
+        own that does not redirect, before the panel's name. On the model
+        so the panel's open link takes the same name (21-dec-2026).
+
+        :return: a hostname, or ``''`` when the instance has no domain
+        :rtype: str
+        """
+        inst = self.job.instance_id
+        return inst._served_domain() if inst else ""
 
     # ===============================
     # VERSIONED SCRIPT HELPERS

@@ -447,8 +447,10 @@ cookie.
 upload (`mcp_tools_restore.py`), each through the instance's own method, as
 the user, so with the dialog's role (developer) and record rules and the
 same executor: production always takes its safety backup first, and every
-restore ensures the panel's connector. `neutralize` defaults to true except
-on production and `reset_base_url` to true; the call is bound to both. The
+restore ensures the panel's connector. `neutralize` is always true outside
+production, whatever the agent says, and the approval says so (every database
+restored on a staging is neutralized, 21-dec-2026); on production it defaults
+to false. `reset_base_url` defaults to true; the call is bound to both. The
 archive is the Import's zip: `dump.sql` and `filestore/` at its root.
 
 - `restore_from_link` calls `restore_from_url(from_agent=True)`, which checks

@@ -178,6 +178,31 @@ export class SettingField extends Component {
         // click and taken on the render that follows.
         this.focusNext = null;
         useEffect(() => this.restoreFocus(), () => [this.showsStored]);
+        // The value this field last gave the form, to tell a change the
+        // form made by itself (a save, Discard) from one typed here.
+        this._lastSent = this.value;
+        useEffect((value) => this.followForm(value), () => [this.value]);
+    }
+
+    /**
+     * Follow a value the form changed by itself: a secret the block emptied
+     * once saved, or Discard put back as saved, shows «Stored» with Replace
+     * again instead of an open, empty input. A value this field sent is left
+     * as it is, so erasing what was typed keeps the input open. A focus on
+     * the input that closes (a save with Ctrl+S) moves to Replace.
+     *
+     * @param {*} value what the form holds for the field now
+     */
+    followForm(value) {
+        if (value !== this._lastSent) {
+            const input = document.getElementById(`ic-set-${this.props.id}`)
+                ?.querySelector(".ic-set-secret-edit .ic-set-input");
+            if (!value && this.props.stored && input && input === document.activeElement) {
+                this.focusNext = "stored";
+            }
+            this.state.replacing = Boolean(value);
+        }
+        this._lastSent = value;
     }
 
     /**
@@ -248,6 +273,7 @@ export class SettingField extends Component {
             const text = raw.trim();
             value = text !== "" && Number.isFinite(Number(text)) ? Number(text) : raw;
         }
+        this._lastSent = value;
         this.form[this.props.id] = value;
         if (this.api.store.errors[this.props.id]) {
             this.check();
@@ -285,7 +311,7 @@ export class SettingField extends Component {
         this.state.replacing = true;
     }
 
-    /** Keep the stored secret: drop what was typed over it, and return the focus to Replace. */
+    /** Cancel: keep the stored secret, drop what was typed over it, and return the focus to Replace. */
     keep() {
         this.focusNext = "stored";
         this.state.replacing = false;

@@ -1,5 +1,5 @@
 ---
-translates: 5ec9a441e13f
+translates: a161b92d06e9
 ---
 # Migraciones { #migrations }
 
@@ -41,9 +41,10 @@ mientras el Odoo antiguo sigue funcionando y cambiar en un momento tranquilo.
   repositorio, no la URL del panel de Odoo.sh.
 - **Cambio sin interrupción**: la instancia no está disponible brevemente
   durante la restauración de la base de datos.
-- **Neutralización automática de las bases restauradas**: las bases de datos
-  restauradas conservan sus tareas cron, servidores de correo y usuarios
-  administradores originales. Para neutralizar, descargue en su lugar la
+- **Neutralización automática de las bases restauradas en producción**: una
+  base de datos restaurada en una producción conserva sus tareas cron,
+  servidores de correo y usuarios administradores originales (en un staging se
+  neutraliza siempre). Para neutralizarla allí, descargue en su lugar la
   [copia neutralizada](../backups/restore.md) e impórtela.
 
 ## Véase también { #see-also }

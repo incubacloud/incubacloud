@@ -1,5 +1,5 @@
 ---
-translates: 42cee8a08590
+translates: eacb07c3419c
 ---
 # Restaurar una copia de seguridad { #restore-a-backup }
 
@@ -70,6 +70,14 @@ instancia.
 Una copia que no salió de aquí (una exportación de su proveedor anterior, un
 volcado que le envió un compañero) se puede restaurar del mismo modo. Hay tres
 vías, y la adecuada depende de dónde esté el archivo y de su tamaño.
+
+En un staging, la base de datos restaurada se neutraliza siempre, sea cual sea
+la vía: acciones planificadas y servidores de correo saliente apagados, y el
+aviso de pruebas de Odoo visible, de modo que una copia de producción nunca
+factura ni escribe a sus clientes reales. En una producción se restaura tal
+como la trae el ZIP. Si la neutralización de una copia falla en un staging,
+volver a restaurar el mismo ZIP fallará igual: descargue la copia neutralizada
+en el origen, o impórtela en una producción.
 
 ### Desde su navegador { #from-your-browser }
 

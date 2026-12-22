@@ -640,7 +640,7 @@ export class InstanceDetail extends JobsMixin(
       // move-to-host action
       movePicker: null, // { targetHostId, loading, loaded }
       moveHosts: [],
-      // { sourceId, source, neutralize, loading, loaded, error, submitting }
+      // { sourceId, source, loading, loaded, error, submitting }
       refreshDialog: null,
       refreshSources: [],
       conflictBlocked: null,
@@ -1676,6 +1676,19 @@ export class InstanceDetail extends JobsMixin(
     const inst = this.state.inst;
     return ["checking", "pending"].includes(inst?.certificate_state)
       && !inst.certificate_domain_ready;
+  }
+
+  /**
+   * The address the page shows and opens the Odoo by: the one its
+   * ``web.base.url`` names once it has its certificate
+   * (``open_domain``), the primary domain otherwise. Odoo rewrites
+   * ``web.base.url`` with the address an administrator signs in by.
+   *
+   * @returns {string}
+   */
+  get openDomain() {
+    const inst = this.state.inst;
+    return inst?.open_domain || inst?.domain || "";
   }
 
   /**

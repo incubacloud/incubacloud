@@ -811,18 +811,76 @@ class CloudInstance(models.Model):
     @api.depends("domain_ids.hostname", "domain_ids.sequence")
     def _compute_domain(self):
         # Sort explicitly by (sequence, id) instead of relying on
-        # cloud.instance.domain._order. The value of ``inst.domain``
-        # flows into _base_url() and from there into psql -c "..." in
-        # deploy/rebuild executors (see H-MOD-2 fix). Sorting here
-        # makes the resolution independent of any future change to
-        # the related model's _order, so a refactor cannot silently
-        # alter which hostname becomes the primary domain.
+        # cloud.instance.domain._order, so a refactor of the related
+        # model's _order cannot silently alter which hostname becomes
+        # the primary domain. ``web.base.url`` is not this field:
+        # _served_domain() takes the user's own domain in the same
+        # order, and this one only when the instance has no row to
+        # serve; the panel opens that one once it has its certificate
+        # (_open_domain()).
         for inst in self:
             domains = inst.domain_ids.sorted(
                 key=lambda d: (d.sequence, d.id),
             )
             first = domains[:1]
             inst.domain = first.hostname if first else ""
+
+    @api.model
+    def _own_domain_names(self, hostnames):
+        """Return those of *hostnames* that are domains of the user's own.
+
+        A name is the user's own when it is not under the wildcard domain
+        of any server of the panel, archived ones included: an instance
+        moved to another server keeps the name the panel gave it under
+        its first server's wildcard (21-dec-2026). The wildcard is read
+        in either stored form, ``*.x`` or ``x``. Every name is, on a
+        panel without a wildcard domain.
+
+        :param hostnames: iterable of hostnames
+        :return: those of the user's own, as given and in their order
+        :rtype: list
+        """
+        hosts = self.env["cloud.host"].sudo().with_context(
+            active_test=False,
+        ).search([("wildcard_domain", "!=", False)])
+        suffixes = {host._subdomain_suffix().strip().lower() for host in hosts} - {""}
+
+        def own(hostname):
+            """Whether *hostname* is under none of the servers' wildcards."""
+            name = (hostname or "").strip().lower()
+            return bool(name) and not any(
+                name == suffix or name.endswith(f".{suffix}")
+                for suffix in suffixes
+            )
+
+        return [hostname for hostname in hostnames if own(hostname)]
+
+    def _served_domain(self):
+        """Return the hostname this instance's ``web.base.url`` names.
+
+        The first domain of the user's own (:meth:`_own_domain_names`)
+        that does not redirect elsewhere; failing that, the first one
+        that does not redirect; failing that, the primary domain
+        (``domain``). The panel's name is created with the instance, so
+        the user's own, added later from Networking → Domains, always
+        sits behind it (same ``sequence``, higher id): taking the first
+        row kept mail and portal links on the panel's name after the
+        switch (21-dec-2026). A row that redirects is not where Odoo is
+        served. Deploy, rebuild and restore write it
+        (``_base_url_domain`` of the executors); the panel opens it
+        (:meth:`_open_domain`).
+
+        :return: a hostname, or ``''`` when the instance has no domain
+        :rtype: str
+        """
+        self.ensure_one()
+        served = [
+            d for d in sorted(self.domain_ids, key=lambda d: (d.sequence, d.id))
+            if not (d.redirect_to or "").strip()
+        ]
+        own = set(self._own_domain_names([d.hostname for d in served]))
+        chosen = ([d for d in served if d.hostname in own] or served)[:1]
+        return chosen[0].hostname if chosen else (self.domain or "")
 
     odoo_admin_email = fields.Char(string="Admin Email")
 
@@ -4229,8 +4287,12 @@ class CloudInstance(models.Model):
             default) or ``'live'`` (on-demand dump). ``'backup'``
             degrades to ``'live'`` when the source has no backup backend
             rather than failing, and the resolved value is returned.
-        :param bool neutralize: disable scheduled actions and outgoing
-            mail in the restored copy and show the test banner
+        :param bool neutralize: kept for the callers that still send it,
+            and not honoured: the copy is always neutralized (scheduled
+            actions and outgoing mail off, the test banner on), as every
+            database that reaches an instance other than production
+            (owner's rule, 21-dec-2026; ``RestoreInstanceExecutor
+            ._neutralizes``)
         :return: ``{'ok': True, 'job_ids': [...], 'source': <resolved>}``
         :raises UserError: on any validation failure
         :raises AccessError: below the Developer role (same gate as
@@ -4292,12 +4354,13 @@ class CloudInstance(models.Model):
                     "payload": {
                         "mode": "from_host",
                         "source_job_id": "__chain_job_0__",
-                        "neutralize": bool(neutralize),
+                        "neutralize": True,
                         "reset_base_url": True,
-                        # A copy left live reads production's secrets, so
-                        # it needs production's key. A neutralized one has
-                        # them cleared and keeps its own.
-                        "share_secret_key": not neutralize,
+                        # A neutralized copy has production's secrets
+                        # cleared, so it keeps its own key. A copy left
+                        # live (``share_secret_key``, before 21-dec-2026)
+                        # took production's.
+                        "share_secret_key": False,
                     },
                 },
             ]
@@ -6170,7 +6233,7 @@ class CloudInstance(models.Model):
         return grant._revoke()
 
     def restore_from_url(self, url, backup_before_restore=False,
-                         neutralize=False, reset_base_url=False,
+                         neutralize=False, reset_base_url=True,
                          from_agent=False):
         """Have the host download an archive and restore from it.
 
@@ -6192,7 +6255,9 @@ class CloudInstance(models.Model):
         :param neutralize: restore a neutralized copy (the executor's
             ``neutralize``).
         :param reset_base_url: give the restored database this
-            instance's own address (the executor's ``reset_base_url``).
+            instance's own address (the executor's ``reset_base_url``),
+            as the panel's dialog does: a copy loads with
+            ``http://localhost:8069``.
         :param from_agent: hold the link to an agent's rules as well
             (``_check_restore_link``), here and where it is fetched.
         :return: id of the first job queued (the safety backup's, when

@@ -239,6 +239,8 @@ class TestReadTools(PanelFixtureMixin, McpUsersMixin, McpHttpMixin, HttpCase):
         self.assertIn("certificate_state", one)
         self.assertIn("certificate_problem", one)
         self.assertIn("certificate_domain_ready", one)
+        # And the address the page opens, which ``web.base.url`` names.
+        self.assertEqual(one["open_domain"], self.production._open_domain())
         both = self._call_tool(
             self.key,
             "list_instances",

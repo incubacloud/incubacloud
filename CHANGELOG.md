@@ -19,6 +19,64 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A secret saved in Settings shows as «Stored» again.** Replace, a key
+  pasted and Save changes left the field open on an empty input, with the
+  button beside it, so it looked unsaved although the server had it (OVH's
+  Application Key, 14-dec-2026). The block empties its write-only fields
+  once saved, but `SettingField` stayed in its replacing state, which only
+  its own button closed. It now follows a value the form empties by
+  itself (a save, Discard) and shows «Stored» with Replace, the focus on
+  Replace when it was on the input; erasing what was typed keeps the input
+  open. Every Settings secret had it: Hetzner's, OVH's and Vultr's keys,
+  the SMTP password, Cloudflare's tokens, the origin key, the R2 token,
+  GitHub's secrets and core's metrics and ACME tokens.
+- **«Keep stored» is «Cancel».** The button beside a stored secret's
+  input drops what was typed and keeps the stored value; its name says so
+  more plainly now («Cancelar»), in Settings, the password fields and the
+  Git providers' tokens.
+- **Every database that reaches a staging is neutralized.** The Import
+  dialog's restores (upload, upload key and link) never asked for it, so a
+  ZIP of production restored on a staging came up with production's
+  scheduled actions and mail servers on (21-dec-2026). The restore now
+  neutralizes whatever its payload says on any instance other than
+  production, a move's restore aside, which loads the instance's own
+  database; a load to neutralize that never ended is dropped as before.
+  Refresh from production always neutralizes, and its dialog no longer
+  offers to leave the copy live; the agents' restore and refresh tools
+  are bound to it, and their approval says so.
+- **A database restored from outside gets the instance's address.** The
+  Import dialog's restores (upload, upload key and link) load the archive
+  as a copy, which Odoo gives `http://localhost:8069` as `web.base.url`,
+  and none of them asked for the instance's own: a production restored
+  from another host sent mail, portal links and reports with that address
+  until an administrator signed in or the next rebuild (21-dec-2026). A
+  restore that does not say `reset_base_url` now writes the instance's
+  address, and drops `web.base.url.freeze`, unless it loads a move, which
+  keeps the one it brings; `restore_from_url` asks for it unless told
+  otherwise, as the agents' tools already did.
+- **`web.base.url` names the user's own domain once it is added.** Deploy,
+  rebuild and restore wrote the instance's first domain, and the one the
+  user adds in Networking → Domains always sits behind the name the panel
+  gave the instance: a production that moved to its own domain kept
+  sending mail and portal links with the panel's (21-dec-2026). They now
+  write the first domain that does not redirect and is not under the
+  wildcard domain of any server of the panel, archived ones included, so a
+  moved instance's name under its first server is still the panel's; the
+  panel's name only while there is none, and the primary domain when every
+  domain redirects. The certificate's notice and the first steps' domain
+  step tell the user's own domain the same way: the notice no longer sends
+  the user to the DNS of the panel's name on a server whose wildcard
+  domain is stored as `*.x`, where every name counted as the user's.
+- **The instance's page opens the Odoo by the address `web.base.url`
+  names.** Odoo writes `web.base.url` each time an administrator signs in
+  with a password, with the address they came by, and the page's link
+  opened the panel's name: an administrator who came that way put mail and
+  portal links back on it until the next deploy (21-dec-2026). The link
+  now takes the user's own domain a deploy writes once the panel's check
+  found its certificate valid, and the panel's name while it is being
+  issued, pending, or not served yet by a rebuild.
+  `get_instance` gives it as `open_domain`, and `certificate_domain_ready`
+  judges that name.
 - **A move's destination no longer asks for the certificate before the
   cut.** Its deploy started the whole stack, and Traefik asked Let's
   Encrypt for the name while it still pointed at the source: each order
