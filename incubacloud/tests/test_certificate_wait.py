@@ -794,11 +794,12 @@ class TestTheOpenLinkNamesTheAddress(_CertCase):
             {"instance_id": self.inst.id, "hostname": self.OWN} | vals,
         )
 
-    def _checked(self, state):
+    def _checked(self, state, missing=()):
         """Record a check of every name of the instance."""
         self.inst._certificate_record({
-            "state": state, "problem": state == "pending" and "invalid",
+            "state": state, "problem": "invalid" if missing else False,
             "names": self.inst.domain_ids.mapped("hostname"),
+            "missing": list(missing),
         })
 
     def test_only_the_panels_name(self):
@@ -813,8 +814,20 @@ class TestTheOpenLinkNamesTheAddress(_CertCase):
 
     def test_the_panels_name_while_the_own_domain_has_no_certificate(self):
         self._add_own()
-        self._checked("pending")
+        self._checked("pending", missing=[self.OWN])
         self.assertEqual(self.inst._open_domain(), self.PLATFORM)
+
+    def test_the_own_domain_while_the_panels_name_is_pending(self):
+        """The panel's name without a certificate, the own domain judged
+        valid: the link opens the own domain and the page's flag, which
+        judges the name it opens, says it is ready."""
+        self._add_own()
+        self._checked("pending", missing=[self.PLATFORM])
+        self.assertEqual(self.inst.certificate_state, "pending")
+        self.assertFalse(self.inst._certificate_ready(self.PLATFORM))
+        open_domain = self.inst._open_domain()
+        self.assertEqual(open_domain, self.OWN)
+        self.assertTrue(self.inst._certificate_ready(open_domain))
 
     def test_the_panels_name_while_the_certificates_are_issued(self):
         self._add_own()

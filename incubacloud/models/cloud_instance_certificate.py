@@ -200,11 +200,10 @@ class CloudInstance(models.Model):
         """Return the hostname the panel opens this instance's Odoo by.
 
         The one its ``web.base.url`` names (``_served_domain``) when it
-        is another than the primary domain, no certificate of the
-        instance is being issued or pending (:meth:`_certificate_ready`)
-        and, if it asks the authority, the last check judged it: one
-        added since, with no rebuild yet, has no router. The primary
-        domain otherwise, as before. Odoo writes
+        is another than the primary domain and is ready
+        (:meth:`_certificate_ready`), and, if it asks the authority, the
+        last check judged it: one added since, with no rebuild yet, has
+        no router. The primary domain otherwise, as before. Odoo writes
         ``web.base.url`` each time an administrator signs in with a
         password, with the address they came by: opened by the panel's
         name, the user's own domain lost it until the next deploy
@@ -216,7 +215,7 @@ class CloudInstance(models.Model):
         self.ensure_one()
         primary = self.domain or ""
         name = self._served_domain()
-        if not name or name == primary or not self._certificate_ready():
+        if not name or name == primary or not self._certificate_ready(name):
             return primary
         if name in self._certificate_names():
             judged = set(filter(None, (self.certificate_names or "").split(",")))
