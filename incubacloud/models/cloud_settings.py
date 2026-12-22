@@ -368,8 +368,8 @@ class CloudSettings(models.Model):
         help='Max ``/cloud/terminal/open`` calls/min from a single '
              'internal user. Caps both legitimate human operators and '
              'any compromised account running a script. Each opened '
-             'session holds an SSH connection + PTY buffer until '
-             'SESSION_TIMEOUT.',
+             'session holds an SSH connection + PTY buffer until it '
+             'closes.',
     )
     rate_limit_host_console_per_min = fields.Integer(
         string='Host console sessions (req/min)',

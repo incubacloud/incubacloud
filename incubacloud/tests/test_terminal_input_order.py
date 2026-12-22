@@ -20,6 +20,9 @@ bar labels. Both pages call one script, ``terminal_client_script.xml``.
 import pathlib
 import re
 
+from odoo.addons.incubacloud.models.cloud_terminal_route_mixin import (
+    CloudTerminalRouteMixin,
+)
 from odoo.tests.common import BaseCase
 
 _VIEWS = pathlib.Path(__file__).resolve().parent.parent / "views"
@@ -111,6 +114,17 @@ class TestTerminalInputOrder(BaseCase):
         self.assertNotIn("POLL_MS      = 80", text)
         for name, value in (("POLL_FAST_MS", 100), ("POLL_IDLE_MS", 1000)):
             self.assertRegex(text, rf"var {name} += {value};")
+
+    def test_a_hidden_page_still_reads_within_the_route_ttl(self):
+        """Hidden, it never read: a command that wrote for longer than the
+        routes' GC waits lost its route with its session still alive."""
+        text = self._script()
+        hidden_ms = int(re.search(r"var POLL_HIDDEN_MS = (\d+);", text).group(1))
+        self.assertLess(
+            hidden_ms * 2, CloudTerminalRouteMixin._ROUTE_TTL_SECONDS * 1000)
+        poll = self._function("poll").replace("&amp;", "&").replace("&lt;", "<")
+        self.assertIn(
+            "paused && Date.now() - lastPollAt < POLL_HIDDEN_MS", poll)
 
     def test_the_shell_gets_the_page_size_when_it_connects(self):
         """It started at 80 columns until the window was resized."""

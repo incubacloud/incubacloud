@@ -18,6 +18,10 @@ The GC cron (every 5 minutes) normally reaps these rows, but:
 - A subprocess that is **alive but unresponsive** (e.g. its asyncssh
   session hangs) is not killed by the GC — only its stale routing row
   is pruned when `os.kill(pid, 0)` says the PID is gone.
+- A subprocess whose **command never stops writing** (`tail -f`, `top`)
+  and whose page went away without closing it (a browser that crashed, a
+  laptop that lost its network) never goes idle: the GC drops its row
+  after 10 minutes without a read, and the process stays.
 - A subprocess that **survives container restart** keeps its port
   bound but no routing row exists, so nothing in Odoo can talk to it.
 
@@ -75,9 +79,10 @@ odoo$ ps -eo pid,etime,cmd | grep terminal_subprocess | grep -v grep
    odoo$ kill -KILL <pid1> <pid2> ...
    ```
 
-   Any subprocess that has been idle past `SESSION_TIMEOUT` should
-   have self-terminated already; anything still alive is either
-   actively used or stuck in its watchdog.
+   Any subprocess with neither keystrokes nor output for
+   `SESSION_TIMEOUT` should have self-terminated already; anything still
+   alive is actively used, runs a command that keeps writing (`tail -f`,
+   `top`), or is stuck in its watchdog.
 
 3. **Verify the cleanup**:
 
