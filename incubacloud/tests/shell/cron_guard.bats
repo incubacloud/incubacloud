@@ -56,7 +56,7 @@ case "$*" in
     "exec -u root c-odoo sh -c "*) [ -z "${WRITE_FAILS:-}" ] || exit 1 ;;
     "exec -u root c-odoo rm "*) [ -z "${RM_FAILS:-}" ] || exit 1 ;;
     "restart c-odoo") [ -z "${RESTART_FAILS:-}" ] || exit 1 ;;
-    "exec c-odoo sh -c "*"/web/health"*) [ -z "${CONFIRM_FAILS:-}" ] || exit 1 ;;
+    "exec c-odoo sh -c "*"localhost:8069/web/login"*) [ -z "${CONFIRM_FAILS:-}" ] || exit 1 ;;
     "exec c-odoo sh -c "*"present"*) [ -z "${NOCRON_LEFT:-}" ] || echo present ;;
     *"to_regclass('public.ir_config_parameter')"*)
         [ -z "${FLAG_FAILS:-}" ] || exit 2; echo t ;;
@@ -422,8 +422,11 @@ NOCRON=/opt/odoo/custom/conf.d/zzz-incubacloud-nocron.conf
     # The file, written inside the running container, sets them to 0.
     grep -Fq "exec -u root c-odoo sh -c printf '[options]\nmax_cron_threads = 0\n' > $NOCRON" "${TMP}/calls"
     # The configuration Odoo generated says 0, and Odoo answers again.
-    confirm="$(_call_line '^exec c-odoo sh -c .*/web/health')"
-    grep -Eq "^exec c-odoo sh -c grep .*max_cron_threads.*0.* /opt/odoo/auto/odoo.conf && curl .*http://localhost:8069/web/health" "${TMP}/calls"
+    # Any HTTP answer from Odoo itself counts (no -f, and not /web/health,
+    # which Odoo has only since 15.0): a refused or timed out connection fails.
+    confirm="$(_call_line '^exec c-odoo sh -c .*localhost:8069/web/login')"
+    grep -Eq "^exec c-odoo sh -c grep .*max_cron_threads.*0.* /opt/odoo/auto/odoo.conf && curl -sS --max-time 2 -o /dev/null http://localhost:8069/web/login" "${TMP}/calls"
+    ! grep -Eq "^exec c-odoo sh -c .*curl .*(-f|/web/health)" "${TMP}/calls"
     pause="$(_call_line 'SET active = false' last)"
     write="$(_call_line '^exec -u root c-odoo sh -c')"
     restart="$(_call_line '^restart c-odoo$')"

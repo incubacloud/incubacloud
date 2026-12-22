@@ -213,7 +213,9 @@ _hold_odoo() {
 # Restart the copy's ``odoo`` container $1 without scheduled actions:
 # NOCRON_CONF, written inside it, sets ``max_cron_threads`` to 0, which
 # holds only when the container's command does not set it. Confirmed once
-# the configuration Odoo generated says 0 and Odoo answers again, with how
+# the configuration Odoo generated says 0 and Odoo answers again (any HTTP
+# answer on its own port, inside the container: /web/health exists only
+# since 15.0, and a refused connection is no answer), with how
 # long it took. The confirmation's line is fixed: the executor reads it.
 # Returns 1, with a line that says why, when that cannot be done or
 # confirmed: the caller stops odoo instead. Sets ``without_crons``.
@@ -239,7 +241,7 @@ _restart_without_crons() {
     }
     deadline=$(( SECONDS + NOCRON_WAIT_S ))
     while :; do
-        if docker exec "$id" sh -c "grep -Eq '^max_cron_threads *= *0 *\$' /opt/odoo/auto/odoo.conf && curl -fsS --max-time 2 -o /dev/null http://localhost:8069/web/health" >/dev/null 2>&1; then
+        if docker exec "$id" sh -c "grep -Eq '^max_cron_threads *= *0 *\$' /opt/odoo/auto/odoo.conf && curl -sS --max-time 2 -o /dev/null http://localhost:8069/web/login" >/dev/null 2>&1; then
             without_crons=1
             ic_log "neutralized copy: odoo answers without scheduled actions during the update"
             ic_log "neutralized copy: odoo was back $(( SECONDS - began ))s after its restart began"
