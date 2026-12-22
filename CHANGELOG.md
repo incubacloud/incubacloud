@@ -338,6 +338,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- **A web terminal stays open while its command writes.** The terminals of
+  an instance's containers and of a host closed 2 minutes after the last
+  keystroke, whatever the command was writing, so an update longer than
+  that lost its terminal half-way. Output now counts as activity, as a
+  key does: a terminal closes after 2 minutes with neither, and a command
+  silent for longer than that still loses it. A page left in a hidden tab
+  reads its terminal once a minute, so that a long command there keeps
+  it too. There is no limit on how long a command that never stops
+  writing (`tail -f`) keeps its terminal: it closes with its page.
 - **The relay of an archive between two servers parks and resumes like
   a step apart.** It ran in the restore's `before_execute`, where nothing
   parks: on Odoo.sh a relay past the request's 900 s reloaded the panel's

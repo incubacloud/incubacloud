@@ -4955,6 +4955,12 @@ msgstr ""
 "acumulaba demasiados cierres recientes por esta señal."
 
 #. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/host_terminal.py:0
+msgid "Closes after 2 minutes without keystrokes or output."
+msgstr "Se cierra tras 2 minutos sin pulsaciones ni salida."
+
+#. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/app_header/app_header.xml:0
 #: model:ir.actions.act_url,name:incubacloud.action_go_to_cloud_app
@@ -10720,12 +10726,6 @@ msgstr ""
 "suya, salvo que se la asigne un módulo que extiende el panel."
 
 #. module: incubacloud
-#. odoo-python
-#: code:addons/incubacloud/controllers/host_terminal.py:0
-msgid "Idle sessions auto-close after 2 minutes."
-msgstr "Las sesiones inactivas se cierran automáticamente tras 2 minutos."
-
-#. module: incubacloud
 #: model:ir.model.fields,help:incubacloud.field_cloud_host__exclude_from_autoassign
 msgid ""
 "If checked, this host will not be considered for automatic instance "
@@ -12467,13 +12467,13 @@ msgstr "Coincidencias: {list}"
 msgid ""
 "Max ``/cloud/terminal/open`` calls/min from a single internal user. Caps "
 "both legitimate human operators and any compromised account running a "
-"script. Each opened session holds an SSH connection + PTY buffer until "
-"SESSION_TIMEOUT."
+"script. Each opened session holds an SSH connection + PTY buffer until it "
+"closes."
 msgstr ""
 "Máx. llamadas/min a ``/cloud/terminal/open`` desde un solo usuario interno. "
 "Limita tanto a operadores humanos legítimos como a cualquier cuenta "
 "comprometida que ejecute un script. Cada sesión abierta mantiene una "
-"conexión SSH + buffer PTY hasta SESSION_TIMEOUT."
+"conexión SSH + buffer PTY hasta que se cierra."
 
 #. module: incubacloud
 #: model:ir.model.fields,help:incubacloud.field_cloud_settings__rate_limit_terminal_per_min

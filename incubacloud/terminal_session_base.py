@@ -33,9 +33,11 @@ import asyncssh
 
 _logger = logging.getLogger(__name__)
 
-# Seconds of inactivity (no user keystrokes) before a session is
-# force-closed by the subprocess watchdog. Single source of truth —
+# Seconds of inactivity (neither keystrokes nor output) before a session
+# is force-closed by the subprocess watchdog. Single source of truth —
 # both concrete session modules and both controllers read it from here.
+# There is no other limit: a command that never stops writing keeps its
+# session until the page closes it.
 SESSION_TIMEOUT = 120
 
 # Longest a read of the output may wait for something new, in seconds,
@@ -122,9 +124,11 @@ class BaseTerminalSession:
         self._waiting = False  # connect refused, being retried
         self._error = None
         self._close_reason = None  # 'timeout' | None (user/eof)
-        # Inactivity is tracked only by user input, not server output,
-        # so a long-running command doesn't reset the idle clock.
-        self._last_input = time.time()
+        # When somebody last typed or the shell last wrote. The output
+        # counts (22-dec-2026): with the keys alone, a command
+        # longer than ``SESSION_TIMEOUT`` lost its terminal while it was
+        # still writing to it. The page's reads do not count.
+        self._last_activity = time.time()
 
         self._thread = None
 
@@ -169,8 +173,8 @@ class BaseTerminalSession:
         return self._close_reason
 
     def idle_seconds(self):
-        """Seconds since the last keystroke from the user."""
-        return time.time() - self._last_input
+        """Seconds since the last keystroke or the last output."""
+        return time.time() - self._last_activity
 
     def is_expired(self):
         """True when the session has been idle past ``SESSION_TIMEOUT``."""
@@ -205,7 +209,7 @@ class BaseTerminalSession:
         :return: ``False`` when the batch was already applied (a resend
             whose first try arrived), ``True`` when it was queued.
         """
-        self._last_input = time.time()  # reset idle clock on every keystroke
+        self._last_activity = time.time()
         with self._input_lock:
             if seq is not None:
                 if seq <= self._input_seqs.get(stream, 0):
@@ -226,7 +230,7 @@ class BaseTerminalSession:
         which raised, so no resize ever reached the shell (11-nov-2026).
         It runs on the session's loop, which owns the channel.
         """
-        self._last_input = time.time()
+        self._last_activity = time.time()
         if self._process and self._loop and not self._closed:
             self._loop.call_soon_threadsafe(
                 self._process.change_terminal_size, cols, rows,
@@ -242,7 +246,11 @@ class BaseTerminalSession:
     # ── Private ────────────────────────────────────────────────────────────
 
     def _append_output(self, data: bytes):
-        """Append a chunk to the ring buffer, capping unbounded growth."""
+        """Append a chunk to the ring buffer and reset the idle clock.
+
+        The buffer is capped, so it does not grow without bound.
+        """
+        self._last_activity = time.time()
         with self._output_cond:
             self._output_seq += 1
             self._output_buffer.append((self._output_seq, data))

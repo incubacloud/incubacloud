@@ -1,5 +1,5 @@
 ---
-translates: f1b3b95b821f
+translates: 22a9cc6d4071
 ---
 # Hosts { #hosts }
 
@@ -105,7 +105,7 @@ el disco, el demonio de Docker o un servicio del sistema.
   host), y después se elimina.
 - **Límites**: una terminal abierta por persona y host, y como máximo 3
   abiertas por minuto (ajustable en Configuración → Límites de peticiones). Una
-  terminal sin pulsaciones durante 2 minutos se cierra sola.
+  terminal sin pulsaciones ni salida durante 2 minutos se cierra sola.
 
 Todo lo que ejecute allí afecta a todo el servidor y a todas las instancias
 que hay en él.

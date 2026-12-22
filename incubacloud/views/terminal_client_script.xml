@@ -41,6 +41,10 @@
             var POLL_ACTIVE_MS = 300;   // after typing
             var POLL_IDLE_MS   = 1000;  // the longest, with nothing going on
             var TYPING_MS      = 2000;  // "after typing" lasts this long
+            // A hidden page still reads this often: a command that writes
+            // keeps its session, and the server drops the route of one no
+            // page has read for 10 minutes (_ROUTE_TTL_SECONDS).
+            var POLL_HIDDEN_MS = 60000;
             // Keys typed within this of each other go in one request.
             var INPUT_GROUP_MS = 20;
             // Requests with input start at least this far apart, five a
@@ -458,6 +462,7 @@
             var pollOut      = false;
             var pollDelay    = POLL_FAST_MS;
             var pollFailures = 0;
+            var lastPollAt   = 0;
 
             // The next read of the output in *ms*, instead of the one
             // planned: typing pushes it back, since its answers bring the
@@ -481,13 +486,14 @@
             function poll() {
                 pollTimer = null;
                 if (!polling) return;
-                if (paused || inputOut) {
-                    // Hidden, or a request with input is out and brings
-                    // the output with it.
+                if (inputOut || (paused &amp;&amp; Date.now() - lastPollAt &lt; POLL_HIDDEN_MS)) {
+                    // Hidden and read not long ago, or a request with
+                    // input is out and brings the output with it.
                     pollTimer = setTimeout(poll, paused ? 500 : POLL_ACTIVE_MS);
                     return;
                 }
                 pollOut = true;
+                lastPollAt = Date.now();
                 var next = POLL_IDLE_MS;
                 rpc(BASE_PATH + SESSION_ID + '/output', { after_seq: afterSeq })
                     .then(function (result) {

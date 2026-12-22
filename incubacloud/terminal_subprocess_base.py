@@ -102,9 +102,9 @@ def _shutdown():
 def _watchdog():
     """Kill the subprocess once the session has been idle too long.
 
-    ``is_expired()`` checks ``SESSION_TIMEOUT`` against the last keystroke,
-    not the last output, so long-running commands do not keep the watchdog
-    at bay on an abandoned tab.
+    ``is_expired()`` checks ``SESSION_TIMEOUT`` against the last keystroke
+    or the last output, whichever came later: a command that writes keeps
+    its session, and one silent for longer than that still loses it.
     """
     while True:
         time.sleep(30)

@@ -87,10 +87,13 @@ class CloudTerminalRouteMixin(models.AbstractModel):
 
     #: How long a row survives without a controller confirming its
     #: subprocess. Derived from the subprocess's own idle watchdog rather
-    #: than picked: it force-closes after ``SESSION_TIMEOUT`` of no
-    #: keystrokes (checked on a 30 s tick), so nothing can outlive that
-    #: by much. The multiplier is slack for a browser that stalls
-    #: mid-session — reaping early would close a working terminal.
+    #: than picked: it force-closes after ``SESSION_TIMEOUT`` with neither
+    #: keystrokes nor output (checked on a 30 s tick). Only a command that
+    #: keeps writing outlives that, and its page, hidden or not, reads the
+    #: session at least once a minute; with no page left (a browser that
+    #: crashed) the row goes and the subprocess stays until the command
+    #: goes quiet (RB-03). The multiplier is slack for a browser that
+    #: stalls mid-session — reaping early would close a working terminal.
     _ROUTE_TTL_SECONDS = SESSION_TIMEOUT * 5
 
     #: Do not write ``last_seen`` more often than this. The frontend
@@ -130,10 +133,12 @@ class CloudTerminalRouteMixin(models.AbstractModel):
 
         ``last_seen`` is the honest signal. It is refreshed by
         :meth:`_resolve`, which the frontend drives roughly once a
-        second while a terminal is open, and the subprocess kills itself
-        after ``SESSION_TIMEOUT`` of idleness — so a row nobody has
-        resolved for ``_ROUTE_TTL_SECONDS`` cannot still have a process
-        behind it. The margin over the subprocess's own lifetime is
+        second while a terminal is open (once a minute while it is
+        hidden), and the subprocess kills itself after
+        ``SESSION_TIMEOUT`` with neither keystrokes nor output — so a row
+        nobody has resolved for ``_ROUTE_TTL_SECONDS`` has no page left,
+        and no process either unless its command is still writing. The
+        margin over the subprocess's own lifetime is
         wide on purpose: reaping a live terminal would drop the user's
         session, while reaping late only delays a row's removal.
         """
