@@ -32,7 +32,7 @@ from datetime import timedelta
 
 from odoo import api, fields, models
 
-from ..terminal_session_base import SESSION_TIMEOUT
+from ..terminal_session_base import UNREAD_TIMEOUT
 from .encrypted_char import EncryptedChar
 
 _logger = logging.getLogger(__name__)
@@ -83,15 +83,13 @@ class CloudTerminalRouteMixin(models.AbstractModel):
     _SESSION_RECONCILE_GRACE_MINUTES = 5
 
     #: How long a row survives without a controller confirming its
-    #: subprocess. Derived from the subprocess's own idle watchdog rather
-    #: than picked: it force-closes after ``SESSION_TIMEOUT`` with neither
-    #: keystrokes nor output (checked on a 30 s tick). Only a command that
-    #: keeps writing outlives that, and its page, hidden or not, reads the
-    #: session at least once a minute; with no page left (a browser that
-    #: crashed) the row goes and the subprocess stays until the command
-    #: goes quiet (RB-03). The multiplier is slack for a browser that
-    #: stalls mid-session — reaping early would close a working terminal.
-    _ROUTE_TTL_SECONDS = SESSION_TIMEOUT * 5
+    #: subprocess: as long as the subprocess's own watchdog (checked on a
+    #: 30 s tick) keeps a session no page reads. One with neither
+    #: keystrokes nor output ends earlier, after ``SESSION_TIMEOUT``. An
+    #: open page, hidden or not, reads its session at least once a
+    #: minute; the rest is slack for a browser that stalls mid-session —
+    #: reaping early would close a working terminal.
+    _ROUTE_TTL_SECONDS = UNREAD_TIMEOUT
 
     #: Do not write ``last_seen`` more often than this. The frontend
     #: polls about once a second per open terminal; without the throttle
@@ -131,13 +129,13 @@ class CloudTerminalRouteMixin(models.AbstractModel):
         ``last_seen`` is the honest signal. It is refreshed by
         :meth:`_resolve`, which the frontend drives roughly once a
         second while a terminal is open (once a minute while it is
-        hidden), and the subprocess kills itself after
-        ``SESSION_TIMEOUT`` with neither keystrokes nor output — so a row
-        nobody has resolved for ``_ROUTE_TTL_SECONDS`` has no page left,
-        and no process either unless its command is still writing. The
-        margin over the subprocess's own lifetime is
-        wide on purpose: reaping a live terminal would drop the user's
-        session, while reaping late only delays a row's removal.
+        hidden), and the subprocess kills itself once no page has read
+        it for that same time, or earlier with neither keystrokes nor
+        output — so a row nobody has resolved for ``_ROUTE_TTL_SECONDS``
+        has no page left, and its process is gone or ends on the
+        watchdog's next tick. The time is long on purpose: reaping a live
+        terminal would drop the user's session, while reaping late only
+        delays a row's removal.
         """
         cutoff = fields.Datetime.now() - timedelta(
             seconds=self._ROUTE_TTL_SECONDS,

@@ -36,9 +36,17 @@ _logger = logging.getLogger(__name__)
 # Seconds of inactivity (neither keystrokes nor output) before a session
 # is force-closed by the subprocess watchdog. Single source of truth —
 # both concrete session modules and both controllers read it from here.
-# There is no other limit: a command that never stops writing keeps its
-# session until the page closes it.
+# A command that never stops writing keeps its session while a page reads
+# it (``UNREAD_TIMEOUT``).
 SESSION_TIMEOUT = 120
+
+# Seconds without a page reading the output before the same watchdog
+# closes the session, whatever its command writes: the page of a
+# ``tail -f`` whose browser crashed is gone without closing it. An open
+# page, hidden or not, reads at least once a minute. The routes' GC drops
+# the row of a session nobody reads after the same time
+# (``_ROUTE_TTL_SECONDS``).
+UNREAD_TIMEOUT = SESSION_TIMEOUT * 5
 
 # Longest a read of the output may wait for something new, in seconds,
 # whatever the caller asks. The wait holds the Odoo worker that proxies
@@ -129,6 +137,8 @@ class BaseTerminalSession:
         # longer than ``SESSION_TIMEOUT`` lost its terminal while it was
         # still writing to it. The page's reads do not count.
         self._last_activity = time.time()
+        # When a page last read the output: see ``is_unread``.
+        self._last_read = time.time()
 
         self._thread = None
 
@@ -180,6 +190,10 @@ class BaseTerminalSession:
         """True when the session has been idle past ``SESSION_TIMEOUT``."""
         return self.idle_seconds() > SESSION_TIMEOUT
 
+    def is_unread(self):
+        """True when no page has read the output for ``UNREAD_TIMEOUT``."""
+        return time.time() - self._last_read > UNREAD_TIMEOUT
+
     def read_output(self, after_seq=0, wait=0.0):
         """Return ``[(seq, bytes), ...]`` with seq > after_seq.
 
@@ -189,6 +203,7 @@ class BaseTerminalSession:
             arrives or the session closes, and ``0`` does not wait.
         :return: the chunks after ``after_seq``, possibly none.
         """
+        self._last_read = time.time()
         deadline = time.monotonic() + min(max(wait or 0.0, 0.0), MAX_OUTPUT_WAIT)
         with self._output_cond:
             while True:

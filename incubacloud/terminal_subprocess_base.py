@@ -100,17 +100,18 @@ def _shutdown():
 
 
 def _watchdog():
-    """Kill the subprocess once the session has been idle too long.
+    """Kill the subprocess once its session is idle or nobody reads it.
 
     ``is_expired()`` checks ``SESSION_TIMEOUT`` against the last keystroke
     or the last output, whichever came later: a command that writes keeps
     its session, and one silent for longer than that still loses it.
+    ``is_unread()`` ends one that writes for a page that is gone.
     """
     while True:
         time.sleep(30)
         if _SESSION is None:
             return
-        if _SESSION.is_expired() or _SESSION.closed:
+        if _SESSION.is_expired() or _SESSION.is_unread() or _SESSION.closed:
             _logger.info("terminal subprocess: session expired, shutting down")
             _shutdown()
             return
