@@ -65,6 +65,12 @@ Fields of a card:
     ``restore.sh ensure-connect`` by its callers, not read from
     ``odoo --help``: from 19.0 the help lists the commands, not the
     server's options (review of the series' fixes, 7-nov-2026).
+``health``
+    How the series' Odoo is asked whether it answers, one of
+    ``HEALTH_PROBES``: the instance's health check and the wait of a
+    move's cutover (``move_health_wait.sh``, through ``IC_HEALTH``).
+    ``/web/health`` exists from 15.0; before, it is a 404 on an Odoo that
+    works (checked on a 14.0, 22-dec-2026).
 
 No card says how the repositories are fetched: every series fetches
 them on the host, in a helper container with a current git, before the
@@ -92,6 +98,12 @@ NEUTRALIZERS = ("odoo", "sql")
 #: The options that run Odoo with no server listening (``headless``).
 HEADLESS_FLAGS = ("--no-http", "--no-xmlrpc")
 
+#: How Odoo is asked whether it answers. ``web-health``: ``GET
+#: /web/health``. ``version-info``: the JSON-RPC call ``version_info``, in
+#: every series from 8.0, without a session as well; only an answer with
+#: ``server_version`` counts, since an error of JSON-RPC is a 200.
+HEALTH_PROBES = ("web-health", "version-info")
+
 #: The PostgreSQL majors the panel can run, oldest first. Not 9.6, which
 #: doodba's template allows 8.0 to 12.0: it renders no ``backup`` service
 #: for it, since its backup image does not support it (template v10.0.8),
@@ -107,6 +119,7 @@ _TEMPLATE_TAG_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
 def _card(
     offered, postgres, db_tool, template_min, neutralize="odoo",
     debian_archive=False, headless="--no-http", postgres_beyond_template=False,
+    health="web-health",
 ):
     """Build one series' card, checking its values.
 
@@ -119,6 +132,7 @@ def _card(
     :param bool debian_archive: see the module docstring.
     :param str headless: one of ``HEADLESS_FLAGS``.
     :param bool postgres_beyond_template: see the module docstring.
+    :param str health: one of ``HEALTH_PROBES``.
     :rtype: dict
     """
     lowest, highest, default = (POSTGRES_MAJORS.index(p) for p in postgres)
@@ -130,6 +144,8 @@ def _card(
         raise ValueError(f"unknown neutralizer {neutralize!r}")
     if headless not in HEADLESS_FLAGS:
         raise ValueError(f"unknown headless option {headless!r}")
+    if health not in HEALTH_PROBES:
+        raise ValueError(f"unknown health probe {health!r}")
     if template_min is not None and not _TEMPLATE_TAG_RE.match(template_min):
         raise ValueError(f"template_min must be a vX.Y.Z tag, got {template_min!r}")
     return {
@@ -141,6 +157,7 @@ def _card(
         "debian_archive": bool(debian_archive),
         "headless": headless,
         "postgres_beyond_template": bool(postgres_beyond_template),
+        "health": health,
     }
 
 
@@ -179,22 +196,30 @@ VERSIONS = {
     "8.0": _card(
         True, ("12", "12", "12"), "click-odoo", None, "sql",
         debian_archive=True, headless="--no-xmlrpc",
-        postgres_beyond_template=True,
+        postgres_beyond_template=True, health="version-info",
     ),
     "9.0": _card(
         True, ("12", "12", "12"), "click-odoo", None, "sql",
         debian_archive=True, headless="--no-xmlrpc",
-        postgres_beyond_template=True,
+        postgres_beyond_template=True, health="version-info",
     ),
     "10.0": _card(
         True, ("12", "12", "12"), "click-odoo", None, "sql",
         debian_archive=True, headless="--no-xmlrpc",
-        postgres_beyond_template=True,
+        postgres_beyond_template=True, health="version-info",
     ),
-    "11.0": _card(True, ("12", "13", "13"), "click-odoo", None, "sql"),
-    "12.0": _card(True, ("12", "13", "13"), "click-odoo", None, "sql"),
-    "13.0": _card(True, ("12", "16", "16"), "click-odoo", None, "sql"),
-    "14.0": _card(True, ("12", "16", "16"), "click-odoo", None, "sql"),
+    "11.0": _card(
+        True, ("12", "13", "13"), "click-odoo", None, "sql", health="version-info",
+    ),
+    "12.0": _card(
+        True, ("12", "13", "13"), "click-odoo", None, "sql", health="version-info",
+    ),
+    "13.0": _card(
+        True, ("12", "16", "16"), "click-odoo", None, "sql", health="version-info",
+    ),
+    "14.0": _card(
+        True, ("12", "16", "16"), "click-odoo", None, "sql", health="version-info",
+    ),
     "15.0": _card(True, ("12", "17", "17"), "click-odoo", None, "sql"),
     "16.0": _card(True, ("14", "18", "17"), "click-odoo", None),
     "17.0": _card(True, ("14", "18", "17"), "click-odoo", None),
@@ -371,6 +396,19 @@ def headless_flag(version):
     if version not in VERSIONS:
         return HEADLESS_FLAGS[0]
     return card(version)["headless"]
+
+
+def health_probe(version):
+    """Return how *version*'s Odoo is asked whether it answers.
+
+    :param version: a series; empty or one the table does not know
+        counts as the newest series' probe.
+    :return: one of ``HEALTH_PROBES``.
+    :rtype: str
+    """
+    if version not in VERSIONS:
+        return HEALTH_PROBES[0]
+    return card(version)["health"]
 
 
 def script_env(version):

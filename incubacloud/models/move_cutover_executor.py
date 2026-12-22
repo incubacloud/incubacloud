@@ -4,6 +4,7 @@ import time
 
 from odoo import fields
 
+from ._odoo_versions import health_probe
 from ._running_heads import RunningHeadsMixin
 from .abstract_executor import AbstractSSHExecutor, JobRefused
 from .delete_instance_executor import (
@@ -245,7 +246,10 @@ class MoveCutoverExecutor(RunningHeadsMixin, AbstractSSHExecutor):
             # backup would copy whatever it holds.
             (
                 "health_wait",
-                self.run_script("move_health_wait.sh", [d]),
+                self.run_script(
+                    "move_health_wait.sh", [d],
+                    env={"IC_HEALTH": health_probe(inst.odoo_version)},
+                ),
                 {"stop_on_failure": True},
             ),
         ]

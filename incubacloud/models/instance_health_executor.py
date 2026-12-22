@@ -9,6 +9,7 @@ from operator import itemgetter
 from odoo import fields as odoo_fields
 
 from . import _relay_oauth
+from ._odoo_versions import health_probe
 from .abstract_executor import NOT_ONEOFF, AbstractSSHExecutor
 
 # Alert thresholds
@@ -54,6 +55,23 @@ _STATE_FORMAT = (
     '{{if and .State.Running .State.Health}} ({{.State.Health.Status}}){{end}}'
     '{{end}}'
 )
+
+#: The ``http_health`` step's request, by the series' ``HEALTH_PROBES``.
+#: ``-f`` fails it on any error status; ``version_info`` also has to give
+#: Odoo's version, since an error of JSON-RPC is a 200. The same requests
+#: as ``scripts/move_health_wait.sh``.
+_HTTP_HEALTH = {
+    'web-health': (
+        "curl -sf --max-time 15 http://localhost:8069/web/health "
+        "> /dev/null 2>&1"
+    ),
+    'version-info': (
+        "curl -sf --max-time 15 -H 'Content-Type: application/json' "
+        "--data '{\"jsonrpc\":\"2.0\",\"method\":\"call\",\"params\":{}}' "
+        "http://localhost:8069/web/webclient/version_info "
+        "2> /dev/null | grep -q '\"server_version\"'"
+    ),
+}
 
 # ── Odoo log archive watchdog ─────────────────────────────────────────
 # Odoo writes its log to ``logs/odoo.log`` on the host (see
@@ -780,13 +798,14 @@ class InstanceHealthExecutor(AbstractSSHExecutor):
                 f"printf \"%.1f\\t%.1f\\n\",$1+0,$2+0}}' "
                 f"|| echo '0.0\t0.0'",
             ),
-            # 3. HTTP health — curl inside the odoo container
+            # 3. HTTP health — curl inside the odoo container, at Odoo's
+            # own port, with what the series answers (``_HTTP_HEALTH``).
             (
                 "http_health",
                 f"cd {d} && "
                 f"docker compose exec -T odoo "
-                f"curl -sf --max-time 15 http://localhost:8069/web/health "
-                f"> /dev/null 2>&1; echo \"exit:$?\"",
+                f"{_HTTP_HEALTH[health_probe(inst.odoo_version)]}"
+                f"; echo \"exit:$?\"",
             ),
             # 4. ERROR lines in odoo logs since last check — raw sample,
             # capped to _ERROR_LINES_HEAD so a runaway log loop can't
