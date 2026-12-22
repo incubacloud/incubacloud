@@ -1986,9 +1986,10 @@ mientras el Odoo antiguo sigue funcionando y cambiar en un momento tranquilo.</p
   repositorio, no la URL del panel de Odoo.sh.</li>
 <li><strong>Cambio sin interrupción</strong>: la instancia no está disponible brevemente
   durante la restauración de la base de datos.</li>
-<li><strong>Neutralización automática de las bases restauradas</strong>: las bases de datos
-  restauradas conservan sus tareas cron, servidores de correo y usuarios
-  administradores originales. Para neutralizar, descargue en su lugar la
+<li><strong>Neutralización automática de las bases restauradas en producción</strong>: una
+  base de datos restaurada en una producción conserva sus tareas cron,
+  servidores de correo y usuarios administradores originales (en un staging se
+  neutraliza siempre). Para neutralizarla allí, descargue en su lugar la
   <a href="../backups/restore/">copia neutralizada</a> e impórtela.</li>
 </ul>
 <h2 id="see-also">Véase también<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>

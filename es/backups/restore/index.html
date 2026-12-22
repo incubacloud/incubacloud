@@ -2230,6 +2230,13 @@ una copia manual nueva si tiene dudas.</p>
 <p>Una copia que no salió de aquí (una exportación de su proveedor anterior, un
 volcado que le envió un compañero) se puede restaurar del mismo modo. Hay tres
 vías, y la adecuada depende de dónde esté el archivo y de su tamaño.</p>
+<p>En un staging, la base de datos restaurada se neutraliza siempre, sea cual sea
+la vía: acciones planificadas y servidores de correo saliente apagados, y el
+aviso de pruebas de Odoo visible, de modo que una copia de producción nunca
+factura ni escribe a sus clientes reales. En una producción se restaura tal
+como la trae el ZIP. Si la neutralización de una copia falla en un staging,
+volver a restaurar el mismo ZIP fallará igual: descargue la copia neutralizada
+en el origen, o impórtela en una producción.</p>
 <h3 id="from-your-browser">Desde su navegador<a class="headerlink" href="#from-your-browser" title="Permanent link">&para;</a></h3>
 <p>Abra la instancia → <strong>Restaurar base de datos</strong> → <strong>A través de su navegador</strong>,
 y elija el ZIP. No hay nada que instalar: el archivo se envía en trozos, de

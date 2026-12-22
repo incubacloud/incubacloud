@@ -1697,9 +1697,18 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#step-3-cut-over" class="md-nav__link">
+  <a href="#step-3-check-mail-and-the-base-url" class="md-nav__link">
     <span class="md-ellipsis">
-      Step 3 — cut over
+      Step 3 — check mail and the base URL
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#step-4-cut-over" class="md-nav__link">
+    <span class="md-ellipsis">
+      Step 4 — cut over
     </span>
   </a>
   
@@ -2024,9 +2033,18 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#step-3-cut-over" class="md-nav__link">
+  <a href="#step-3-check-mail-and-the-base-url" class="md-nav__link">
     <span class="md-ellipsis">
-      Step 3 — cut over
+      Step 3 — check mail and the base URL
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#step-4-cut-over" class="md-nav__link">
+    <span class="md-ellipsis">
+      Step 4 — cut over
     </span>
   </a>
   
@@ -2084,7 +2102,9 @@
 
 <h1 id="migrate-from-odoosh">Migrate from Odoo.sh<a class="headerlink" href="#migrate-from-odoosh" title="Permanent link">&para;</a></h1>
 <p>Two steps: import the project from your Git repo, then restore the database
-from the backup ZIP you download from Odoo.sh. Each step is straightforward.</p>
+from the backup ZIP you download from Odoo.sh. A test while Odoo.sh keeps
+working, and the switch, follow the same plan as
+<a href="../from-another-host/">Migrate from another host</a>.</p>
 <div class="admonition info">
 <p class="admonition-title">Honest expectation</p>
 <p>A full Odoo.sh migration is two steps, not one click.
@@ -2099,6 +2119,9 @@ customer database.</p>
 <li>An IncubaCloud account — for production use a paid plan (on Free your control
   plane sleeps when idle and gets no automatic backups).</li>
 <li>A host (yours or hired).</li>
+<li>A <a href="../../backups/#backup-destinations">backup destination</a>: a
+  production instance is not deployed without one, and the panel takes a
+  backup there before each restore.</li>
 </ul>
 <h2 id="step-1-import-the-project-from-git">Step 1 — import the project from Git<a class="headerlink" href="#step-1-import-the-project-from-git" title="Permanent link">&para;</a></h2>
 <ol>
@@ -2107,82 +2130,147 @@ customer database.</p>
    (<code>git@github.com:&lt;owner&gt;/&lt;repo&gt;.git</code>) both work.</li>
 <li>In IncubaCloud, on <strong>Projects</strong>, click <strong>Import from GitHub</strong>. Paste the URL
    and pick the branch.</li>
-<li>We auto-detect the Odoo.sh layout via <code>.gitmodules</code> and reconstruct the
-   project structure: submodules, branches, Odoo version (from the project's
-   <code>requirements.txt</code> or pinned image).</li>
+<li>We detect the Odoo.sh layout from <code>.gitmodules</code> and rebuild the project from
+   it: the main repository, with each of its folders that holds modules, and
+   each submodule at the commit your repository records. Without
+   <code>.gitmodules</code>, the project is imported without submodules. The Odoo version
+   is the branch's name when it is a series (<code>17.0</code>), and otherwise the series
+   in the <code>version</code> of the main repository's own modules (<code>17.0.1.0.0</code>). Each
+   repository's <code>requirements.txt</code> is read too.</li>
 <li>Click <strong>Import</strong>. The project shows up with the detected branches and
-   version pre-filled, and with a production instance ready to deploy. Versions
-   8.0 to 20.0 are recognized; a project on another one, or whose version
-   cannot be read, is imported on the newest version the panel offers.</li>
+   version pre-filled, and with a production instance. Versions 8.0 to 20.0
+   are recognized. A repository whose version cannot be read, or on a version
+   the panel does not offer, is refused before anything is created, and the
+   message says how to name it.</li>
 </ol>
 <div class="admonition warning">
 <p class="admonition-title">Private repos need credentials</p>
 <p>Connect the platform's GitHub App, or store a personal access token, in
 <strong>Settings → GitHub</strong> before importing. A URL with a token inside it
 (<code>https://&lt;token&gt;@github.com/...</code>) is refused: credentials never travel in
-the URL. There are no deploy keys; access goes through the App or the token.</p>
+the URL. There are no deploy keys; access goes through the App or the token,
+and it has to reach every submodule repository, not only the main one.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Odoo Enterprise</p>
+<p>The import does not bring Enterprise: add it by hand, as one more
+repository of the project. Odoo partners read <code>odoo/enterprise</code> with the
+personal access token of a GitHub user registered in their Odoo partner
+portal (the App cannot read it). Without partner access, download the code
+with your subscription from odoo.com and keep its modules in a private
+repository of your own. Either way it needs your own Odoo Enterprise
+subscription ("On-premise"). See <a href="../../projects/">Projects</a>.</p>
 </div>
 <h2 id="step-2-restore-the-database">Step 2 — restore the database<a class="headerlink" href="#step-2-restore-the-database" title="Permanent link">&para;</a></h2>
 <ol>
-<li>Download a backup from Odoo.sh. From the project's <strong>Backups</strong> tab, pick the
-   most recent ZIP. The format is the standard Odoo dump (<code>dump.sql + filestore/</code>).</li>
+<li>Download a backup from Odoo.sh. In the production branch's <strong>Backups</strong>
+   tab, first request a backup. Once it is ready, download it as an exact
+   copy, not a neutralized one, with its filestore. The format is the standard
+   Odoo dump (<code>dump.sql + filestore/</code>).</li>
 <li>In IncubaCloud, <a href="../../getting-started/first-deploy/">deploy</a> the production
-   instance the import created, with the same Odoo version. Don't worry about the
-   data — you're about to overwrite it.</li>
+   instance the import created. If the instance has no host, choose one before
+   deploying. It comes up with an empty database: you're about to overwrite it.</li>
 <li>Open the instance → <strong>Restore Database</strong>.</li>
-<li>Send the ZIP through your browser, and for a large database use the
-   temporary upload key or paste a link to it instead
+<li>Send the ZIP in one of three ways: through your browser (up to 2 GB),
+   through SSH, with a temporary upload key the panel gives you and an
+   <code>rsync</code> command to paste, or from a link your server downloads itself
    (see the <a href="../../backups/restore/#restore-from-an-external-zip">restore docs</a>).</li>
 <li>The restore job runs and replaces the empty database with your real one.</li>
 </ol>
-<h2 id="step-3-cut-over">Step 3 — cut over<a class="headerlink" href="#step-3-cut-over" title="Permanent link">&para;</a></h2>
-<p>Point your DNS to the IncubaCloud instance:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>A    app.example.com    →    &lt;new host IP&gt;
-</span></code></pre></div>
-<p>DNS propagation usually takes a few minutes. Once it's through, your customers
-land on the new instance. Old Odoo.sh instance can stay running until you're
-confident, then cancel.</p>
 <div class="admonition warning">
 <p class="admonition-title">Restored DB is not neutralized</p>
-<p>Your restored database keeps the original cron jobs, mail servers, and admin
-users. If you restore to a staging instance for testing, <strong>disable mail and
-crons</strong> before running scenarios that send emails or trigger automations.
-Or: use the <a href="../../backups/restore/">neutralized backup download</a> on the
-Odoo.sh side first and import that.</p>
+<p>Your restored database keeps the original scheduled actions, mail servers
+and admin users. While Odoo.sh runs, both Odoos would send the same mail to
+your customers and fetch the same mailboxes. Right after the test restore,
+as soon as the restore job ends, with the developer mode on, under
+<strong>Settings → Technical</strong>, archive the <strong>Automation → Scheduled Actions</strong>,
+and the <strong>Email → Outgoing Mail Servers</strong> and <strong>Email → Incoming Mail
+Servers</strong>. Then, to try it without writing to anyone, test in a staging:
+<strong>Clone to Staging</strong> gives you a neutralized copy whose mail stays in the
+panel, in its <strong>Mails</strong> tab (<a href="../../instances/#email-on-staging">why</a>),
+and restoring the ZIP into a staging gives you a neutralized copy too.
+The restore at the switch turns them back on.</p>
 </div>
+<h2 id="step-3-check-mail-and-the-base-url">Step 3 — check mail and the base URL<a class="headerlink" href="#step-3-check-mail-and-the-base-url" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Outgoing mail.</strong> For Odoo to send mail, set an outgoing mail server on the
+  instance, under <strong>Email</strong>: your provider's SMTP or one of your own
+  (<a href="../../getting-started/zero-to-odoo/#7-mail-that-leaves-odoo">Mail that leaves Odoo</a>).
+  Archive any outgoing mail server that came in the backup: it is used before
+  the instance's.</li>
+<li><strong><code>web.base.url</code></strong>, under <strong>Settings → Technical → System Parameters</strong>, is
+  the address Odoo writes into emails, portal links and reports. A
+  <strong>restore</strong> and a <strong>rebuild</strong> write the instance's own domain into it, even
+  when <code>web.base.url.freeze</code> came in the backup: the freeze only stops Odoo
+  from rewriting it when an administrator signs in.</li>
+</ul>
+<div class="admonition note">
+<p class="admonition-title">Your own mail server</p>
+<p>If you run your own mail server, SPF and DKIM records on your domain help
+your mail avoid spam folders.</p>
+</div>
+<h2 id="step-4-cut-over">Step 4 — cut over<a class="headerlink" href="#step-4-cut-over" title="Permanent link">&para;</a></h2>
+<ol>
+<li><strong>Try it first</strong> on the address the panel gave the instance, while Odoo.sh
+   keeps working: the last invoices, your own modules' screens, a report.</li>
+<li><strong>The day before</strong>, lower the TTL of your domain's DNS record, if your DNS
+   lets you, to a few minutes.</li>
+<li><strong>Stop work on Odoo.sh</strong>, take a fresh backup there and restore it on the
+   instance, as in step 2. This time leave the scheduled actions and the mail
+   servers on.</li>
+<li>
+<p><strong>Add the name</strong> to the instance's <strong>Networking → Domains</strong>
+   (<a href="../../getting-started/zero-to-odoo/#6-your-own-domain">how</a>), and in your
+   DNS <strong>replace the CNAME that points to Odoo.sh with an A record</strong> to your
+   server:</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>A    app.example.com    →    &lt;new host IP&gt;
+</span></code></pre></div>
+</li>
+<li>
+<p><strong>Rebuild</strong> the instance for its certificate, sign in, and send a test
+   mail.</p>
+</li>
+</ol>
+<p>Your Odoo.sh project can stay until you're confident; then cancel it.</p>
 <h2 id="verify-it-worked">Verify it worked<a class="headerlink" href="#verify-it-worked" title="Permanent link">&para;</a></h2>
 <ul class="task-list">
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> You can log in to the restored instance with the original admin credentials.</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> The data matches what you had on Odoo.sh at the time of the dump.</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Your custom modules from the imported repo are installed and visible.</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> DNS resolves to the IncubaCloud instance with HTTPS.</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> A test mail arrived.</li>
 </ul>
 <h2 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Permanent link">&para;</a></h2>
 <details class="note">
-<summary>Project import failed: \"layout not detected\"</summary>
-<p>We expect either <code>.copier-answers.yml</code> (doodba) or <code>.gitmodules</code> (Odoo.sh)
-in the repo root. Older Odoo.sh projects sometimes lack <code>.gitmodules</code> in
-the default branch. Check the branch you're importing has it.</p>
+<summary>Submodules missing after the import</summary>
+<p>The panel reads the submodules from <code>.gitmodules</code>. Without it in the branch
+you import, the project is imported without submodules. Older Odoo.sh
+projects sometimes lack it in the default branch: import the branch that
+has it.</p>
 </details>
 <details class="note">
 <summary>Restore is slow</summary>
 <p>Most of the time is spent unzipping the filestore. Large filestores
-(10+ GB) can take an hour. Do the migration during a maintenance window.</p>
+(10+ GB) can take an hour. Time your test restore: the one at the switch
+takes as long. Do the switch during a maintenance window.</p>
 </details>
 <details class="note">
 <summary>Custom modules from Odoo.sh not loading</summary>
-<p>Odoo.sh sometimes pulls modules via submodules from private repos.
-Check <code>Project → Settings → Repository</code> and ensure the deploy key has
-access to all submodule repos, not just the main one.</p>
+<p>Odoo.sh sometimes pulls modules through submodules from private
+repositories. Check that the GitHub App is installed on every submodule
+repository, or that the personal access token in <strong>Settings → GitHub</strong> can
+read them all, not only the main one.</p>
 </details>
 <details class="note">
 <summary>I want to keep both running for a few days</summary>
-<p>Don't change DNS yet. Test the IncubaCloud instance via its
-auto-generated subdomain. When confident, flip DNS in your registrar.</p>
+<p>Don't change DNS yet. Test the IncubaCloud instance on the address the
+panel gave it, with its scheduled actions and mail servers archived. When
+confident, do step 4.</p>
 </details>
 <h2 id="see-also">See also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>
 <ul>
 <li><a href="../">Migrations overview</a></li>
+<li><a href="../from-another-host/">Migrate from another host</a></li>
 <li><a href="../../backups/restore/">Backups → Restore</a></li>
 <li><a href="../../getting-started/first-deploy/">Deploy your first instance</a></li>
 </ul>

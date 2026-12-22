@@ -2362,7 +2362,7 @@ atienden a unos 12 usuarios a la vez. Por encima, súbalos: en la pestaña
 <strong>Recursos</strong> de la instancia (bajo <strong>Más</strong>), el <strong>Límite de memoria</strong> y las
 <strong>CPUs</strong> de Odoo y de la base de datos, y en su pestaña <strong>Configuración de Odoo</strong>,
 <code>workers</code> (regla práctica de Odoo: dos por cada CPU, más uno). Se aplican en el
-siguiente despliegue. Vea <a href="../../instances/resources/">Memoria y recursos</a>.</p>
+siguiente despliegue o, en una instancia ya desplegada, al pulsar <strong>Reconstruir</strong>. Vea <a href="../../instances/resources/">Memoria y recursos</a>.</p>
 <h2 id="6-your-own-domain">6. Su propio dominio<a class="headerlink" href="#6-your-own-domain" title="Permanent link">&para;</a></h2>
 <p>Puede trabajar con la dirección que el panel dio a la instancia. Para usar la
 suya, por ejemplo <code>erp.example.com</code>:</p>
@@ -2400,7 +2400,7 @@ TTL como está.</p>
    muestra la dirección IP cuando ya se ve.</p>
 </li>
 <li><strong>Añada el nombre a la instancia</strong>: <strong>Red → Dominios</strong>, <strong>+ Agregar
-   dominio</strong>, <code>erp.example.com</code>, y pulse <strong>Desplegar</strong> de nuevo. El certificado para
+   dominio</strong>, <code>erp.example.com</code>, y pulse <strong>Reconstruir</strong>. El certificado para
    HTTPS se solicita solo, por eso el registro tiene que estar antes.</li>
 </ol>
 <div class="admonition note">
@@ -2427,7 +2427,8 @@ staging nunca envía correo a nadie
    una cuenta de envío en lugar de su propia contraseña. Con Microsoft 365, el
    relé de correo puede iniciar sesión con OAuth2 en lugar de una contraseña:
    vea <a href="../../instances/mail-relay/#oauth2-with-microsoft-365">OAuth2 con Microsoft 365</a>.</li>
-<li><strong>Rellene los campos</strong> y pulse <strong>Desplegar</strong> de nuevo.</li>
+<li><strong>Rellene los campos</strong> y pulse <strong>Reconstruir</strong>, que los aplica a la
+   instancia desplegada.</li>
 <li><strong>Añada los registros que le dé su proveedor</strong> al DNS de su dominio, como
    en el paso 6: normalmente un registro <strong>SPF</strong> (TXT) y uno <strong>DKIM</strong> (TXT o
    CNAME). Sin ellos, buena parte de lo que envía Odoo acaba en el spam.</li>

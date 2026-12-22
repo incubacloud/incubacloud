@@ -1697,9 +1697,18 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#step-3-cut-over" class="md-nav__link">
+  <a href="#step-3-check-mail-and-the-base-url" class="md-nav__link">
     <span class="md-ellipsis">
-      Paso 3: hacer el cambio
+      Paso 3: revisar el correo y la dirección base
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#step-4-cut-over" class="md-nav__link">
+    <span class="md-ellipsis">
+      Paso 4: hacer el cambio
     </span>
   </a>
   
@@ -2024,9 +2033,18 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#step-3-cut-over" class="md-nav__link">
+  <a href="#step-3-check-mail-and-the-base-url" class="md-nav__link">
     <span class="md-ellipsis">
-      Paso 3: hacer el cambio
+      Paso 3: revisar el correo y la dirección base
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#step-4-cut-over" class="md-nav__link">
+    <span class="md-ellipsis">
+      Paso 4: hacer el cambio
     </span>
   </a>
   
@@ -2084,8 +2102,9 @@
 
 <h1 id="migrate-from-odoosh">Migrar desde Odoo.sh<a class="headerlink" href="#migrate-from-odoosh" title="Permanent link">&para;</a></h1>
 <p>Dos pasos: importar el proyecto desde su repositorio Git y después restaurar la
-base de datos desde el ZIP de copia que descarga de Odoo.sh. Cada paso es
-sencillo.</p>
+base de datos desde el ZIP de copia que descarga de Odoo.sh. La prueba mientras
+Odoo.sh sigue funcionando, y el cambio, siguen el mismo plan que
+<a href="../from-another-host/">Migrar desde otro proveedor</a>.</p>
 <div class="admonition info">
 <p class="admonition-title">Expectativa realista</p>
 <p>Una migración completa desde Odoo.sh son dos pasos, no un clic. No hacemos
@@ -2098,9 +2117,11 @@ El tiempo de restauración depende del tamaño del volcado: calcule de 10 a
 <li>La URL Git de su proyecto (la encuentra en el panel de Odoo.sh).</li>
 <li>Un ZIP de copia de Odoo.sh.</li>
 <li>Una cuenta de IncubaCloud: para uso en producción, un plan de pago (en Free
-  su panel se duerme cuando no se usa y no tiene copias
-  automáticas).</li>
+  su panel se duerme cuando no se usa y no tiene copias automáticas).</li>
 <li>Un host (suyo o contratado).</li>
+<li>Un <a href="../../backups/#backup-destinations">destino de copias</a>: una
+  instancia de producción no se despliega sin él, y el panel hace una copia en
+  él antes de cada restauración.</li>
 </ul>
 <h2 id="step-1-import-the-project-from-git">Paso 1: importar el proyecto desde Git<a class="headerlink" href="#step-1-import-the-project-from-git" title="Permanent link">&para;</a></h2>
 <ol>
@@ -2109,14 +2130,18 @@ El tiempo de restauración depende del tamaño del volcado: calcule de 10 a
    forma SSH (<code>git@github.com:&lt;propietario&gt;/&lt;repo&gt;.git</code>).</li>
 <li>En IncubaCloud, en <strong>Proyectos</strong>, pulse <strong>Importar desde GitHub</strong>. Pegue la
    URL y elija la rama.</li>
-<li>Detectamos automáticamente la estructura de Odoo.sh mediante <code>.gitmodules</code> y
-   reconstruimos la estructura del proyecto: submódulos, ramas, versión de Odoo
-   (a partir del <code>requirements.txt</code> del proyecto o de la imagen fijada).</li>
+<li>Detectamos la estructura de Odoo.sh por <code>.gitmodules</code> y reconstruimos el
+   proyecto a partir de ella: el repositorio principal, con cada carpeta suya
+   que contiene módulos, y cada submódulo en el commit que registra su
+   repositorio. Sin <code>.gitmodules</code>, el proyecto se importa sin submódulos. La
+   versión de Odoo es el nombre de la rama cuando es una serie (<code>17.0</code>) y, si
+   no, la serie del <code>version</code> de los módulos propios del repositorio principal
+   (<code>17.0.1.0.0</code>). También se lee el <code>requirements.txt</code> de cada repositorio.</li>
 <li>Pulse <strong>Importar</strong>. El proyecto aparece con las ramas y la versión
-   detectadas ya rellenadas, y con una instancia de producción lista para
-   desplegar. Se reconocen las versiones de la 8.0 a la 20.0; un proyecto en
-   otra, o cuya versión no se puede leer, se importa en la versión más reciente
-   que ofrece el panel.</li>
+   detectadas ya rellenadas, y con una instancia de producción. Se reconocen
+   las versiones de la 8.0 a la 20.0. Un repositorio cuya versión no se puede
+   leer, o en una versión que el panel no ofrece, se rechaza antes de crear
+   nada, y el mensaje explica cómo indicarla.</li>
 </ol>
 <div class="admonition warning">
 <p class="admonition-title">Los repositorios privados necesitan credenciales</p>
@@ -2124,39 +2149,99 @@ El tiempo de restauración depende del tamaño del volcado: calcule de 10 a
 en <strong>Configuración → GitHub</strong> antes de importar. Una URL con un token dentro
 (<code>https://&lt;token&gt;@github.com/...</code>) se rechaza: las credenciales nunca viajan
 en la URL. No hay claves de despliegue (deploy keys); el acceso pasa por la
-App o el token.</p>
+App o el token, y tiene que llegar a todos los repositorios de submódulos,
+no solo al principal.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Odoo Enterprise</p>
+<p>La importación no trae Enterprise: añádalo a mano, como un repositorio más
+del proyecto. Los partners de Odoo leen <code>odoo/enterprise</code> con el token de
+acceso personal de un usuario de GitHub dado de alta en su portal de partner
+de Odoo (la App no puede leerlo). Sin acceso de partner, descargue el código
+con su suscripción desde odoo.com y guarde sus módulos en un repositorio
+privado propio. En los dos casos necesita su propia suscripción de Odoo
+Enterprise («On-premise»). Vea <a href="../../projects/">Proyectos</a>.</p>
 </div>
 <h2 id="step-2-restore-the-database">Paso 2: restaurar la base de datos<a class="headerlink" href="#step-2-restore-the-database" title="Permanent link">&para;</a></h2>
 <ol>
-<li>Descargue una copia de Odoo.sh. En la pestaña <strong>Backups</strong> del proyecto,
-   elija el ZIP más reciente. El formato es el volcado estándar de Odoo
-   (<code>dump.sql + filestore/</code>).</li>
+<li>Descargue una copia de Odoo.sh. En la pestaña <strong>Backups</strong> de la rama de
+   producción, pida primero una copia. Cuando esté lista, descárguela como
+   copia exacta, no neutralizada, con su filestore. El formato es el volcado
+   estándar de Odoo (<code>dump.sql + filestore/</code>).</li>
 <li>En IncubaCloud, <a href="../../getting-started/first-deploy/">despliegue</a> la
-   instancia de producción que creó la importación, con la misma versión de
-   Odoo. No se preocupe por los datos: está a punto de sobrescribirlos.</li>
+   instancia de producción que creó la importación. Si la instancia no tiene
+   host, elija uno antes de desplegar. Arranca con una base de datos vacía:
+   está a punto de sobrescribirla.</li>
 <li>Abra la instancia → <strong>Restaurar base de datos</strong>.</li>
-<li>Envíe el ZIP a través de su navegador y, para una base de datos grande, use
-   en su lugar la clave de subida temporal o pegue un enlace al ZIP (vea la
+<li>Envíe el ZIP de una de estas tres formas: a través de su navegador (hasta
+   2 GB), por SSH, con una clave de subida temporal que le da el panel y un
+   comando <code>rsync</code> para pegar, o desde un enlace que su servidor descarga él
+   mismo (vea la
    <a href="../../backups/restore/#restore-from-an-external-zip">documentación de restauración</a>).</li>
 <li>La tarea de restauración se ejecuta y sustituye la base de datos vacía por
    la real.</li>
 </ol>
-<h2 id="step-3-cut-over">Paso 3: hacer el cambio<a class="headerlink" href="#step-3-cut-over" title="Permanent link">&para;</a></h2>
-<p>Apunte su DNS a la instancia de IncubaCloud:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>A    app.example.com    →    &lt;IP del nuevo host&gt;
-</span></code></pre></div>
-<p>La propagación del DNS suele tardar unos minutos. Cuando ha terminado, sus
-clientes llegan a la nueva instancia. La instancia antigua de Odoo.sh puede
-seguir funcionando hasta que esté seguro, y después la cancela.</p>
 <div class="admonition warning">
 <p class="admonition-title">La base de datos restaurada no está neutralizada</p>
-<p>Su base de datos restaurada conserva las tareas cron, los servidores de
-correo y los usuarios administradores originales. Si restaura en una
-instancia de staging para probar, <strong>desactive el correo y los crons</strong> antes
-de ejecutar escenarios que envíen correos o disparen automatizaciones. O
-bien use antes la <a href="../../backups/restore/">descarga de copia neutralizada</a>
-del lado de Odoo.sh e impórtela.</p>
+<p>Su base de datos restaurada conserva las acciones planificadas, los
+servidores de correo y los usuarios administradores originales. Mientras
+Odoo.sh siga en marcha, los dos Odoo enviarían el mismo correo a sus
+clientes y leerían los mismos buzones. Justo después de la restauración de
+prueba, en cuanto termine la tarea de restauración, con el modo
+desarrollador activado, en <strong>Ajustes → Técnico</strong>, archive
+<strong>Automatización → Acciones planificadas</strong>, y <strong>Correo electrónico →
+Servidores de correo de salida</strong> y <strong>Servidores de correo de entrada</strong>.
+Después, para probar sin escribir a nadie, pruebe en una staging:
+<strong>Clonar a staging</strong> le da una copia neutralizada cuyo correo se queda en
+el panel, en su pestaña <strong>Correos</strong>
+(<a href="../../instances/#email-on-staging">por qué</a>), y restaurar el ZIP en
+una staging también le da una copia neutralizada. La restauración del
+cambio los vuelve a encender.</p>
 </div>
+<h2 id="step-3-check-mail-and-the-base-url">Paso 3: revisar el correo y la dirección base<a class="headerlink" href="#step-3-check-mail-and-the-base-url" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Correo saliente.</strong> Para que Odoo envíe correo, configure un servidor de
+  correo saliente en la instancia, en <strong>Correo electrónico</strong>: el SMTP de su
+  proveedor o uno propio
+  (<a href="../../getting-started/zero-to-odoo/#7-mail-that-leaves-odoo">El correo que sale de Odoo</a>).
+  Archive cualquier servidor de correo saliente que haya venido en la copia: se
+  usa antes que el de la instancia.</li>
+<li><strong><code>web.base.url</code></strong>, en <strong>Ajustes → Técnico → Parámetros del sistema</strong>, es la
+  dirección que Odoo escribe en los correos, los enlaces del portal y los
+  informes. Una <strong>restauración</strong> y una <strong>reconstrucción</strong> escriben en ella el
+  dominio propio de la instancia, aunque <code>web.base.url.freeze</code> venga en la
+  copia: el freeze solo impide que Odoo la reescriba cuando entra un
+  administrador.</li>
+</ul>
+<div class="admonition note">
+<p class="admonition-title">Servidor de correo propio</p>
+<p>Si tiene su propio servidor de correo, los registros SPF y DKIM de su
+dominio ayudan a que su correo no acabe en spam.</p>
+</div>
+<h2 id="step-4-cut-over">Paso 4: hacer el cambio<a class="headerlink" href="#step-4-cut-over" title="Permanent link">&para;</a></h2>
+<ol>
+<li><strong>Pruebe primero</strong> en la dirección que el panel dio a la instancia, mientras
+   Odoo.sh sigue funcionando: las últimas facturas, las pantallas de sus
+   módulos, un informe.</li>
+<li><strong>El día antes</strong>, baje a unos minutos el TTL del registro DNS de su
+   dominio, si su DNS lo permite.</li>
+<li><strong>Pare el trabajo en Odoo.sh</strong>, saque allí una copia nueva y restáurela en
+   la instancia, como en el paso 2. Esta vez deje encendidas las acciones
+   planificadas y los servidores de correo.</li>
+<li>
+<p><strong>Añada el nombre</strong> en <strong>Red → Dominios</strong> de la instancia
+   (<a href="../../getting-started/zero-to-odoo/#6-your-own-domain">cómo</a>) y, en su DNS,
+   <strong>sustituya el CNAME que apunta a Odoo.sh por un registro A</strong> a su
+   servidor:</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>A    app.example.com    →    &lt;IP del nuevo host&gt;
+</span></code></pre></div>
+</li>
+<li>
+<p><strong>Reconstruya</strong> la instancia para su certificado, inicie sesión y envíe un
+   correo de prueba.</p>
+</li>
+</ol>
+<p>Su proyecto de Odoo.sh puede seguir hasta que esté seguro; después, cancélelo.</p>
 <h2 id="verify-it-worked">Compruebe que funcionó<a class="headerlink" href="#verify-it-worked" title="Permanent link">&para;</a></h2>
 <ul class="task-list">
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Puede iniciar sesión en la instancia restaurada con las credenciales de
@@ -2166,36 +2251,40 @@ del lado de Odoo.sh e impórtela.</p>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Sus módulos propios del repositorio importado están instalados y
   visibles.</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> El DNS resuelve a la instancia de IncubaCloud con HTTPS.</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Llegó un correo de prueba.</li>
 </ul>
 <h2 id="troubleshooting">Resolución de problemas<a class="headerlink" href="#troubleshooting" title="Permanent link">&para;</a></h2>
 <details class="note">
-<summary>Falló la importación del proyecto: \"layout not detected\"</summary>
-<p>Esperamos <code>.copier-answers.yml</code> (doodba) o <code>.gitmodules</code> (Odoo.sh) en la
-raíz del repositorio. Los proyectos antiguos de Odoo.sh a veces carecen de
-<code>.gitmodules</code> en la rama por defecto. Compruebe que la rama que importa lo
+<summary>Faltan los submódulos tras la importación</summary>
+<p>El panel lee los submódulos de <code>.gitmodules</code>. Si no está en la rama que
+importa, el proyecto se importa sin submódulos. Los proyectos antiguos de
+Odoo.sh a veces no lo tienen en la rama por defecto: importe la rama que lo
 tiene.</p>
 </details>
 <details class="note">
 <summary>La restauración es lenta</summary>
 <p>La mayor parte del tiempo se va en descomprimir el filestore. Los
-filestores grandes (más de 10 GB) pueden tardar una hora. Haga la
-migración durante una ventana de mantenimiento.</p>
+filestores grandes (más de 10 GB) pueden tardar una hora. Cronometre la
+restauración de prueba: la del cambio tarda lo mismo. Haga el cambio en una
+ventana de mantenimiento.</p>
 </details>
 <details class="note">
 <summary>Los módulos propios de Odoo.sh no se cargan</summary>
 <p>Odoo.sh a veces trae módulos mediante submódulos de repositorios privados.
-Revise <code>Proyecto → Configuración → Repositorio</code> y asegúrese de que la
-deploy key tiene acceso a todos los repositorios de submódulos, no solo al
-principal.</p>
+Compruebe que la GitHub App está instalada en todos los repositorios de
+submódulos, o que el token de acceso personal de <strong>Configuración → GitHub</strong>
+puede leerlos todos, no solo el principal.</p>
 </details>
 <details class="note">
 <summary>Quiero mantener ambos funcionando unos días</summary>
-<p>No cambie aún el DNS. Pruebe la instancia de IncubaCloud con su subdominio
-autogenerado. Cuando esté seguro, cambie el DNS en su registrador.</p>
+<p>No cambie aún el DNS. Pruebe la instancia de IncubaCloud en la dirección
+que le dio el panel, con sus acciones planificadas y servidores de correo
+archivados. Cuando esté seguro, haga el paso 4.</p>
 </details>
 <h2 id="see-also">Véase también<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>
 <ul>
 <li><a href="../">Resumen de migraciones</a></li>
+<li><a href="../from-another-host/">Migrar desde otro proveedor</a></li>
 <li><a href="../../backups/restore/">Copias de seguridad → Restaurar</a></li>
 <li><a href="../../getting-started/first-deploy/">Desplegar su primera instancia</a></li>
 </ul>

@@ -2357,7 +2357,7 @@ domain, opens Odoo's sign-in page. Details in
 12 users at once. Above that, raise them: on the instance's <strong>Resources</strong> tab (under <strong>More</strong>),
 the <strong>Memory limit</strong> and <strong>CPUs</strong> of Odoo and of the database, and on its
 <strong>Odoo Config</strong> tab, <code>workers</code> (Odoo's rule of thumb: two for each CPU, plus one). They apply on the next
-<strong>Deploy</strong>. See <a href="../../instances/resources/">Memory and resources</a>.</p>
+<strong>Deploy</strong> or, on a deployed instance, <strong>Rebuild</strong>. See <a href="../../instances/resources/">Memory and resources</a>.</p>
 <h2 id="6-your-own-domain">6. Your own domain<a class="headerlink" href="#6-your-own-domain" title="Permanent link">&para;</a></h2>
 <p>You can work with the address the panel gave the instance. To use your own,
 such as <code>erp.example.com</code>:</p>
@@ -2394,7 +2394,7 @@ Some providers ask for the whole name instead. Leave the TTL as it is.</p>
    IP address once it is.</p>
 </li>
 <li><strong>Add the name to the instance</strong>: <strong>Networking → Domains</strong>, <strong>+ Add
-   domain</strong>, <code>erp.example.com</code>, and <strong>Deploy</strong> again. The certificate for HTTPS
+   domain</strong>, <code>erp.example.com</code>, and press <strong>Rebuild</strong>. The certificate for HTTPS
    is requested by itself, which is why the record must be in place first.</li>
 </ol>
 <div class="admonition note">
@@ -2419,7 +2419,8 @@ fields <strong>SMTP host</strong>, <strong>SMTP port</strong>, <strong>SMTP encr
    own password. With Microsoft 365, the mail relay can sign in with OAuth2
    instead of a password: see
    <a href="../../instances/mail-relay/#oauth2-with-microsoft-365">OAuth2 with Microsoft 365</a>.</li>
-<li><strong>Fill in the fields</strong> and <strong>Deploy</strong> again.</li>
+<li><strong>Fill in the fields</strong> and press <strong>Rebuild</strong>, which applies them to the
+   deployed instance.</li>
 <li><strong>Add the records your provider gives you</strong> to your domain's DNS, as in
    step 6: usually an <strong>SPF</strong> record (TXT) and a <strong>DKIM</strong> record (TXT or
    CNAME). Without them, much of what Odoo sends ends in spam.</li>
