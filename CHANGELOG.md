@@ -31,6 +31,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   give Odoo's version, so neither an error status nor another page counts
   as healthy. From 15.0 on nothing changes. An alert already open closes
   by itself at the next check.
+- **A new backup destination mails only the copies that fail.** «Report
+  on success» started on, so every destination a panel made, a managed one
+  and one made by hand sent a mail per successful copy, every day and per
+  instance, and buried the failed ones, which are mailed always (owner,
+  14-dec-2026). It now starts off, in the model and in the destination's
+  form. A destination that already exists keeps the value its user chose;
+  the operator who wants the successful copies mailed switches it on.
 - **A secret saved in Settings shows as «Stored» again.** Replace, a key
   pasted and Save changes left the field open on an empty input, with the
   button beside it, so it looked unsaved although the server had it (OVH's
