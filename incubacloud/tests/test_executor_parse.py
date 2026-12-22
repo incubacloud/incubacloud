@@ -4,7 +4,10 @@ Tier 1 — Pure-Python unit tests for executor parse_results() methods.
 Tests use object.__new__() to bypass __init__ so no Odoo ORM is needed.
 All ORM/SSH interaction is excluded from parse_results() by design.
 """
+import subprocess
+import tempfile
 import unittest
+from pathlib import Path
 
 from odoo.tests.common import BaseCase
 
@@ -114,6 +117,73 @@ class TestInstanceHealthParseResults(BaseCase):
         results = self._results(http="exit:1")
         self.executor.parse_results(results)
         self.assertFalse(self.executor._http_ok)
+
+    def _probe_http(self, version, answer, status=0):
+        """Run the ``http_health`` step of *version* against a stub docker.
+
+        :param str version: the instance's series
+        :param str answer: what curl prints inside the container
+        :param int status: curl's exit status
+        :return: whether the probe read Odoo as answering, and the
+            arguments docker got
+        :rtype: tuple
+        """
+        inst = self._instance()
+        inst.odoo_version = version
+        with tempfile.TemporaryDirectory() as tmp:
+            stub = Path(tmp, "docker")
+            stub.write_text(
+                '#!/bin/sh\nprintf "%s\\n" "$*" >> "$STUB_CALLS"\n'
+                'printf "%s" "$STUB_ANSWER"\nexit "$STUB_STATUS"\n',
+            )
+            stub.chmod(0o755)
+            with patch.object(
+                type(self.executor), "_inst", autospec=True, return_value=inst,
+            ), patch.object(
+                type(self.executor), "_inst_dir", autospec=True, return_value=tmp,
+            ):
+                command = dict(self.executor.get_commands())["http_health"]
+            done = subprocess.run(  # noqa: S603
+                ["/bin/sh", "-c", command], capture_output=True, text=True,
+                check=False, timeout=30, env={
+                    "PATH": f"{tmp}:/usr/bin:/bin", "STUB_ANSWER": answer,
+                    "STUB_STATUS": str(status), "STUB_CALLS": f"{tmp}/calls",
+                },
+            )
+            calls = Path(tmp, "calls").read_text()
+        self.executor.parse_results(self._results(http=done.stdout))
+        return self.executor._http_ok, calls
+
+    def test_http_asks_web_health_where_the_series_has_it(self):
+        ok, calls = self._probe_http("15.0", '{"status": "pass"}')
+        self.assertTrue(ok)
+        self.assertIn("http://localhost:8069/web/health", calls)
+        self.assertNotIn("version_info", calls)
+        self.assertFalse(self._probe_http("19.0", "", status=22)[0])
+
+    def test_http_asks_version_info_before_fifteen(self):
+        """``/web/health`` is a 404 up to 14.0: every probe of those series
+        failed, and the second one raised ``instance_unresponsive``."""
+        for version in ("8.0", "14.0"):
+            with self.subTest(version=version):
+                ok, calls = self._probe_http(
+                    version, '{"result": {"server_version": "%s"}}' % version,
+                )
+                self.assertTrue(ok)
+                self.assertIn("/web/webclient/version_info", calls)
+                self.assertNotIn("/web/health", calls)
+
+    def test_http_before_fifteen_counts_only_odoo_s_own_answer(self):
+        """A 502 (curl's 22), a refused connection (7), and a 200 that is
+        an error of JSON-RPC or a page of something else are not Odoo
+        answering."""
+        for answer, status in (
+            ("", 22), ("", 7), ("", 0),
+            ('{"jsonrpc": "2.0", "error": {"code": 200}}', 0),
+            ("<html>Bad Gateway</html>", 0),
+        ):
+            with self.subTest(answer=answer, status=status):
+                self.assertFalse(self._probe_http("14.0", answer, status)[0])
 
     def test_http_not_ok_when_empty(self):
         results = self._results(http="")

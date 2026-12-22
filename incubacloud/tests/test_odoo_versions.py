@@ -56,13 +56,13 @@ class TestTheSeriesCards(BaseCase):
         def card(
             postgres, neutralize="odoo", db_tool="click-odoo", template=None,
             offered=False, debian_archive=False, headless="--no-http",
-            beyond_template=False,
+            beyond_template=False, health="web-health",
         ):
             return {
                 "offered": offered, "postgres": postgres, "db_tool": db_tool,
                 "neutralize": neutralize, "template_min": template,
                 "debian_archive": debian_archive, "headless": headless,
-                "postgres_beyond_template": beyond_template,
+                "postgres_beyond_template": beyond_template, "health": health,
             }
 
         expected = {
@@ -74,7 +74,8 @@ class TestTheSeriesCards(BaseCase):
             # 15.0 start at 12 instead of the template's 10
             # (7-nov-2026). No neutralization of Odoo's own before 16.0.
             # 8.0 to 10.0 are built on Debian 8, gone from the mirrors,
-            # and have no ``--no-http`` (7-nov-2026). Every series
+            # and have no ``--no-http`` (7-nov-2026). ``/web/health``
+            # exists from 15.0 (22-dec-2026). Every series
             # fetches its repositories before the build, and no card says
             # otherwise since core 1.0.241 (#92).
             # Offered since 11-nov-2026 (8.0 since 13-nov-2026, its run of
@@ -86,14 +87,16 @@ class TestTheSeriesCards(BaseCase):
                 card(
                     ("12", "12", "12"), "sql", debian_archive=True,
                     headless="--no-xmlrpc", beyond_template=True,
-                    offered=True,
+                    offered=True, health="version-info",
                 ),
             ),
             **dict.fromkeys(
-                ("11.0", "12.0"), card(("12", "13", "13"), "sql", offered=True),
+                ("11.0", "12.0"),
+                card(("12", "13", "13"), "sql", offered=True, health="version-info"),
             ),
             **dict.fromkeys(
-                ("13.0", "14.0"), card(("12", "16", "16"), "sql", offered=True),
+                ("13.0", "14.0"),
+                card(("12", "16", "16"), "sql", offered=True, health="version-info"),
             ),
             "15.0": card(("12", "17", "17"), "sql", offered=True),
             # What the launch offered (2-nov-2026), and 16.0 and 17.0
@@ -118,9 +121,10 @@ class TestTheSeriesCards(BaseCase):
                     {
                         "offered", "postgres", "db_tool", "neutralize",
                         "template_min", "debian_archive", "headless",
-                        "postgres_beyond_template",
+                        "postgres_beyond_template", "health",
                     },
                 )
+                self.assertIn(card["health"], versions.HEALTH_PROBES)
                 self.assertIn(card["db_tool"], versions.DB_TOOLS)
                 self.assertIn(card["headless"], versions.HEADLESS_FLAGS)
                 self.assertIn(card["neutralize"], versions.NEUTRALIZERS)
@@ -148,6 +152,20 @@ class TestTheSeriesCards(BaseCase):
             versions._card(
                 True, ("14", "18", "17"), "click-odoo", None, headless="--dev",
             )
+        with self.assertRaises(ValueError):
+            versions._card(
+                True, ("14", "18", "17"), "click-odoo", None, health="/web/login",
+            )
+
+    def test_only_a_series_with_the_route_is_asked_for_web_health(self):
+        """``/web/health`` answers 404 before 15.0; a series without a card
+        counts as the newest."""
+        for series in ("8.0", "9.0", "10.0", "11.0", "12.0", "13.0", "14.0"):
+            with self.subTest(series=series):
+                self.assertEqual(versions.health_probe(series), "version-info")
+        for series in ("15.0", "16.0", "19.0", "20.0", "7.0", "", None, False):
+            with self.subTest(series=series):
+                self.assertEqual(versions.health_probe(series), "web-health")
 
     def test_the_field_knows_every_series_the_pickers_the_offered(self):
         """A series that stops being offered stays a valid value of the

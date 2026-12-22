@@ -50,6 +50,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **An Odoo 8.0 to 14.0 that works is no longer reported as not
+  answering, and can move to another server.** The health check and the
+  wait of a move's cutover asked for `/web/health`, which exists from Odoo
+  15.0 and is a 404 before (checked on a 14.0, 22-dec-2026): from its
+  second health check on, such an instance showed the critical alert
+  `instance_unresponsive` and the status Error for good, and its move
+  failed after waiting 120 s with the destination up. The card of each
+  series says now how its Odoo is asked (`health` in `_odoo_versions.py`):
+  8.0 to 14.0 through the JSON-RPC call `version_info`, whose answer has to
+  give Odoo's version, so neither an error status nor another page counts
+  as healthy. From 15.0 on nothing changes. An alert already open closes
+  by itself at the next check.
 - **A secret saved in Settings shows as «Stored» again.** Replace, a key
   pasted and Save changes left the field open on an empty input, with the
   button beside it, so it looked unsaved although the server had it (OVH's
