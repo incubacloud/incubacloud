@@ -45,12 +45,11 @@ class TestBackupReportSuccessDefault(TransactionCase):
         project = self.env["cloud.project"].create({
             "name": "RS project", "remote_folder": "rs-project",
         })
-        inst = self.env["cloud.instance"].create({
+        return self.env["cloud.instance"].create({
             "name": "rs-prod", "project_id": project.id,
             "environment": "production", "host_id": self.host.id,
             "backup_backend_id": backend.id,
-        })
-        return inst._render_copier_answers()
+        })._render_copier_answers()
 
     def test_a_new_destination_mails_only_the_failed_copies(self):
         backend = self._backend()
