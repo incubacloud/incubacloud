@@ -1197,7 +1197,8 @@ class TestTheRelayBetweenServers(_HandoffBase):
         step of the restore starts, its «Restore database» among them. The
         stop closes it as one before its steps: the job's directory goes
         and the instance keeps its status (the relay touched none of it)."""
-        self.registry_enter_test_mode()
+        self.registry.enter_test_mode(self.cr)
+        self.addCleanup(self.registry.leave_test_mode)
         self.staging.sudo().write({"status": "ok"})
         _, ex = self._restore_pair(self.host_b)
         ex = RestoreInstanceExecutor(ex.job, ex.job.host_id)
@@ -1272,7 +1273,8 @@ class TestTheRelayParks(_HandoffBase):
     def setUp(self):
         """Registry test mode, the instance in a known status."""
         super().setUp()
-        self.registry_enter_test_mode()
+        self.registry.enter_test_mode(self.cr)
+        self.addCleanup(self.registry.leave_test_mode)
         self.staging.sudo().write({"status": "ok"})
         self.limit = None
         self.waits = []
