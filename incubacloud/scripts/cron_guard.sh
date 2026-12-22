@@ -213,10 +213,12 @@ _hold_odoo() {
 # Restart the copy's ``odoo`` container $1 without scheduled actions:
 # NOCRON_CONF, written inside it, sets ``max_cron_threads`` to 0, which
 # holds only when the container's command does not set it. Confirmed once
-# the configuration Odoo generated says 0 and Odoo answers again (any HTTP
-# answer on its own port, inside the container: /web/health exists only
-# since 15.0, and a refused connection is no answer), with how
-# long it took. The confirmation's line is fixed: the executor reads it.
+# the configuration Odoo generated says 0 and Odoo answers again, with how
+# long it took: any HTTP answer on its own port, inside the container, in
+# every series; a refused connection is no answer. It asks whether Odoo's
+# server is up, not whether it works, which the health check asks with the
+# series' own probe (``HEALTH_PROBES`` of ``models/_odoo_versions.py``).
+# The confirmation's line is fixed: the executor reads it.
 # Returns 1, with a line that says why, when that cannot be done or
 # confirmed: the caller stops odoo instead. Sets ``without_crons``.
 _restart_without_crons() {
@@ -279,7 +281,7 @@ _update_and_exit() {
         fi
     elif [ -n "$without_crons" ]; then
         if [ "$rc" -eq 0 ]; then
-            ic_log "neutralized copy: odoo answered through the update; «Give the scheduled actions back» gives it its scheduled actions back after the restart"
+            ic_log "neutralized copy: odoo answered through the update; «Give the scheduled actions back» does so after the restart"
         else
             ic_log "neutralized copy: odoo answers, but it runs without scheduled actions until a rebuild gives them back"
         fi
