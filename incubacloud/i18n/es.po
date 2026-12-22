@@ -4325,9 +4325,11 @@ msgstr ""
 #: code:addons/incubacloud/static/src/components/ic_confirm_dialog/ic_confirm_dialog.xml:0
 #: code:addons/incubacloud/static/src/components/import_odoojs_modal/import_odoojs_modal.xml:0
 #: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
+#: code:addons/incubacloud/static/src/components/password_input/password_input.xml:0
 #: code:addons/incubacloud/static/src/components/project_detail/project_detail.xml:0
 #: code:addons/incubacloud/static/src/components/project_sidebar/project_sidebar.xml:0
 #: code:addons/incubacloud/static/src/components/remote_file_browser/remote_file_browser.xml:0
+#: code:addons/incubacloud/static/src/components/settings_form/settings_form.xml:0
 msgid "Cancel"
 msgstr "Cancelar"
 
@@ -25601,14 +25603,6 @@ msgstr "Retención de las sesiones de shell del host"
 #: code:addons/incubacloud/static/src/components/settings/core_sections.js:0
 msgid "Job retention"
 msgstr "Retención de trabajos"
-
-#. module: incubacloud
-#. odoo-javascript
-#: code:addons/incubacloud/static/src/components/settings_form/settings_form.xml:0
-#: code:addons/incubacloud/static/src/components/password_input/password_input.xml:0
-#: code:addons/incubacloud/static/src/components/git_providers_tab/git_providers_tab.xml:0
-msgid "Keep stored"
-msgstr "Conservar el guardado"
 
 #. module: incubacloud
 #. odoo-javascript

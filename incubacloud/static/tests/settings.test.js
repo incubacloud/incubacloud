@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from "@odoo/hoot";
-import { click, queryOne, waitFor } from "@odoo/hoot-dom";
+import { clear, click, edit, queryOne, waitFor } from "@odoo/hoot-dom";
 import { animationFrame } from "@odoo/hoot-mock";
+import { reactive } from "@odoo/owl";
 import { allowTranslations, mountWithCleanup } from "@web/../tests/web_test_helpers";
 import { relayIcon } from "@incubacloud/utils/icons";
 import { _buildUrl, _parseRoute } from "@incubacloud/app/app";
@@ -500,5 +501,62 @@ describe("Settings — the label of a row names its control", () => {
         expect(".ic-set-secret button").toHaveCount(1);
         expect(".ic-set-secret button").toBeFocused();
         expect(queryOne("label.ic-set-label").getAttribute("for")).toBe(null);
+    });
+
+    test("a secret saved shows as Stored again, what was pasted gone from the screen", async () => {
+        // Replace, a key pasted, Save changes: the block empties its
+        // write-only field once the server took it, and the field closes
+        // on «Stored» with Replace, not open on an empty input (14-dec-2026).
+        const form = reactive({ webhook_secret: "" });
+        await mountWithCleanup(SettingField, {
+            props: { id: "webhook_secret", form, stored: true },
+            env: { icon: relayIcon },
+            noMainContainer: true,
+        });
+        await waitFor("#ic-set-webhook_secret");
+        await click(".ic-set-secret button");
+        await animationFrame();
+        await edit("whsec_pasted");
+        await animationFrame();
+        expect(form.webhook_secret).toBe("whsec_pasted");
+
+        // What the block does once saved. The field closes on the render
+        // that follows the one showing the emptied form.
+        form.webhook_secret = "";
+        await animationFrame();
+        await animationFrame();
+        expect(".ic-set-secret-edit").toHaveCount(0);
+        expect("input").toHaveCount(0);
+        expect(".ic-set-secret__state").toHaveText("Stored");
+        expect(".ic-set-secret button").toHaveText("Replace");
+        // The input the focus was on is gone: the focus is on Replace.
+        expect(".ic-set-secret button").toBeFocused();
+
+        // Replace opens it again, empty, for another key.
+        await click(".ic-set-secret button");
+        await animationFrame();
+        expect("input#ic-set-webhook_secret-input").toHaveValue("");
+        expect(".ic-set-secret-edit button").toHaveText("Cancel");
+    });
+
+    test("a secret cleared by hand stays open on the empty input", async () => {
+        // Only a value the form emptied by itself (a save, Discard) closes
+        // the field: one the reader erased leaves it open, as after Replace.
+        const form = reactive({ webhook_secret: "" });
+        await mountWithCleanup(SettingField, {
+            props: { id: "webhook_secret", form, stored: true },
+            env: { icon: relayIcon },
+            noMainContainer: true,
+        });
+        await waitFor("#ic-set-webhook_secret");
+        await click(".ic-set-secret button");
+        await animationFrame();
+        await edit("typed");
+        await animationFrame();
+        await clear();
+        await animationFrame();
+        expect(form.webhook_secret).toBe("");
+        expect("input#ic-set-webhook_secret-input").toHaveCount(1);
+        expect(".ic-set-secret").toHaveCount(0);
     });
 });

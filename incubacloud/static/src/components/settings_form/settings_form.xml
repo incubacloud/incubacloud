@@ -123,7 +123,7 @@
                                t-att-aria-describedby="row.describedBy || undefined"
                                t-on-input="(ev) => this.set(ev.target.value)"/>
                         <button t-if="props.stored" type="button" class="rl-btn rl-btn-ghost rl-btn-sm"
-                                t-on-click="() => this.keep()">Keep stored</button>
+                                t-on-click="() => this.keep()">Cancel</button>
                     </div>
                 </t>
                 <!-- Read-only value: text, not a disabled input -->

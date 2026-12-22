@@ -19,6 +19,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A secret saved in Settings shows as «Stored» again.** Replace, a key
+  pasted and Save changes left the field open on an empty input, with the
+  button beside it, so it looked unsaved although the server had it (OVH's
+  Application Key, 14-dec-2026). The block empties its write-only fields
+  once saved, but `SettingField` stayed in its replacing state, which only
+  its own button closed. It now follows a value the form empties by
+  itself (a save, Discard) and shows «Stored» with Replace, the focus on
+  Replace when it was on the input; erasing what was typed keeps the input
+  open. Every Settings secret had it: Hetzner's, OVH's and Vultr's keys,
+  the SMTP password, Cloudflare's tokens, the origin key, the R2 token,
+  GitHub's secrets and core's metrics and ACME tokens.
+- **«Keep stored» is «Cancel».** The button beside a stored secret's
+  input drops what was typed and keeps the stored value; its name says so
+  more plainly now («Cancelar»), in Settings, the password fields and the
+  Git providers' tokens.
 - **Every database that reaches a staging is neutralized.** The Import
   dialog's restores (upload, upload key and link) never asked for it, so a
   ZIP of production restored on a staging came up with production's
