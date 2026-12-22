@@ -83,7 +83,8 @@ working, and the switch, follow the same plan as
     and the **Email → Outgoing Mail Servers** and **Email → Incoming Mail
     Servers**. Then, to try it without writing to anyone, test in a staging:
     **Clone to Staging** gives you a neutralized copy whose mail stays in the
-    panel, in its **Mails** tab ([why](../instances/index.md#email-on-staging)).
+    panel, in its **Mails** tab ([why](../instances/index.md#email-on-staging)),
+    and restoring the ZIP into a staging gives you a neutralized copy too.
     The restore at the switch turns them back on.
 
 ## Step 3 — check mail and the base URL
@@ -95,9 +96,9 @@ working, and the switch, follow the same plan as
   the instance's.
 - **`web.base.url`**, under **Settings → Technical → System Parameters**, is
   the address Odoo writes into emails, portal links and reports. A
-  **rebuild** writes the instance's address into it, even when
-  `web.base.url.freeze` came in the backup: the freeze only stops Odoo from
-  rewriting it when an administrator signs in.
+  **restore** and a **rebuild** write the instance's own domain into it, even
+  when `web.base.url.freeze` came in the backup: the freeze only stops Odoo
+  from rewriting it when an administrator signs in.
 
 !!! note "Your own mail server"
     If you run your own mail server, SPF and DKIM records on your domain help

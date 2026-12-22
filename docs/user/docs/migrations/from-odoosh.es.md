@@ -1,5 +1,5 @@
 ---
-translates: 465bc70472b3
+translates: 7895e1af6fd4
 ---
 # Migrar desde Odoo.sh { #migrate-from-odoosh }
 
@@ -93,7 +93,8 @@ Odoo.sh sigue funcionando, y el cambio, siguen el mismo plan que
     Después, para probar sin escribir a nadie, pruebe en una staging:
     **Clonar a staging** le da una copia neutralizada cuyo correo se queda en
     el panel, en su pestaña **Correos**
-    ([por qué](../instances/index.md#email-on-staging)). La restauración del
+    ([por qué](../instances/index.md#email-on-staging)), y restaurar el ZIP en
+    una staging también le da una copia neutralizada. La restauración del
     cambio los vuelve a encender.
 
 ## Paso 3: revisar el correo y la dirección base { #step-3-check-mail-and-the-base-url }
@@ -106,9 +107,10 @@ Odoo.sh sigue funcionando, y el cambio, siguen el mismo plan que
   usa antes que el de la instancia.
 - **`web.base.url`**, en **Ajustes → Técnico → Parámetros del sistema**, es la
   dirección que Odoo escribe en los correos, los enlaces del portal y los
-  informes. Una **reconstrucción** escribe en ella la dirección de la
-  instancia, aunque `web.base.url.freeze` venga en la copia: el freeze solo
-  impide que Odoo la reescriba cuando entra un administrador.
+  informes. Una **restauración** y una **reconstrucción** escriben en ella el
+  dominio propio de la instancia, aunque `web.base.url.freeze` venga en la
+  copia: el freeze solo impide que Odoo la reescriba cuando entra un
+  administrador.
 
 !!! note "Servidor de correo propio"
     Si tiene su propio servidor de correo, los registros SPF y DKIM de su
