@@ -787,8 +787,8 @@ class TestRebuildStopsANeutralizedCopyForItsUpdate(BaseCase):
     LABEL = "Update changed modules"
     STOPPED = (
         "Odoo was stopped to update this neutralized copy and the rebuild"
-        " ended before starting it again: the instance is stopped. Rebuild"
-        " it again."
+        " ended before starting it again: the instance is stopped until a"
+        " rebuild passes."
     )
     STOP_LINE = (
         "[incubacloud] neutralized copy: stopping odoo until the restart\n"

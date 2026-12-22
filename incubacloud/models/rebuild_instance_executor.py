@@ -74,7 +74,7 @@ _COPY_STOPPED_LINE = "neutralized copy: stopping odoo until the restart"
 #: The error of a rebuild that stopped it and ended before that restart.
 _COPY_LEFT_STOPPED = (
     "Odoo was stopped to update this neutralized copy and the rebuild ended"
-    " before starting it again: the instance is stopped. Rebuild it again."
+    " before starting it again: the instance is stopped until a rebuild passes."
 )
 #: The line ``cron_guard.sh update-copy`` writes once it restarted the Odoo
 #: of a neutralized copy without scheduled actions, so that it answers

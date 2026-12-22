@@ -417,7 +417,7 @@ NOCRON=/opt/odoo/custom/conf.d/zzz-incubacloud-nocron.conf
     # How long odoo did not answer, right after that line.
     grep -A1 -F "neutralized copy: odoo answers without scheduled actions during the update" <<<"$output" \
         | grep -Eq "neutralized copy: odoo was back [0-9]+s after its restart began$"
-    [[ "$output" == *"neutralized copy: odoo answered through the update; «Give the scheduled actions back» gives it its scheduled actions back after the restart"* ]]
+    [[ "$output" == *"neutralized copy: odoo answered through the update; «Give the scheduled actions back» does so after the restart"* ]]
     ! grep -q "compose stop" "${TMP}/calls"
     # The file, written inside the running container, sets them to 0.
     grep -Fq "exec -u root c-odoo sh -c printf '[options]\nmax_cron_threads = 0\n' > $NOCRON" "${TMP}/calls"
