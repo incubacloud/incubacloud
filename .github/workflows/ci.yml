@@ -30,6 +30,10 @@ permissions: {}
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  # The oca-ci image sets this to OCA's wheelhouse, whose outage stopped the
+  # test jobs for three hours (22-dec-2026). Everything they install comes
+  # from PyPI anyway, the same files.
+  PIP_INDEX_URL: https://pypi.org/simple
   # queue_job as production runs it (19.0.2.1.6), the commit repos.yaml
   # pins: the head of OCA's 19.0 moves under a release otherwise.
   OCA_QUEUE_REF: da2664795eb525698f93dfdd63f6ba5c4c9fccba
