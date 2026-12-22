@@ -154,6 +154,15 @@ class TestInstanceHealthParseResults(BaseCase):
         self.executor.parse_results(self._results(http=done.stdout))
         return self.executor._http_ok, calls
 
+    def test_every_health_probe_has_its_request(self):
+        """A probe a card may name and the health check cannot send would
+        fail the check of every instance of that series."""
+        from odoo.addons.incubacloud.models._odoo_versions import HEALTH_PROBES
+        from odoo.addons.incubacloud.models.instance_health_executor import (
+            _HTTP_HEALTH,
+        )
+        self.assertEqual(set(_HTTP_HEALTH), set(HEALTH_PROBES))
+
     def test_http_asks_web_health_where_the_series_has_it(self):
         ok, calls = self._probe_http("15.0", '{"status": "pass"}')
         self.assertTrue(ok)
