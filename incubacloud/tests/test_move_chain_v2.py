@@ -1512,6 +1512,17 @@ class TestTheDestinationsBackupWaitsForTheCut(_MoveCase):
         self.assertTrue(argv[1].endswith("/move_steps.sh"), argv)
         self.assertEqual(argv[2:], ["start-backup", executor._inst_dir(self.inst)])
 
+    def test_the_health_check_asks_what_the_series_answers(self):
+        """Up to 14.0 there is no ``/web/health``: the wait ran out and
+        every move of those series was undone."""
+        for version, probe in (("14.0", "version-info"), ("19.0", "web-health")):
+            with self.subTest(version=version):
+                self.inst.write({"odoo_version": version, "postgres_version": "16"})
+                _executor, commands = self._cutover(False)
+                argv = shlex.split(commands[1][1])
+                self.assertEqual(argv[:2], [f"IC_HEALTH={probe}", "bash"])
+                self.assertTrue(argv[2].endswith("/move_health_wait.sh"), argv)
+
     def test_a_stack_without_backup_starts_nothing(self):
         _executor, commands = self._cutover(False)
         self.assertEqual(

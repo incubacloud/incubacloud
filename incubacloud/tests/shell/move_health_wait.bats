@@ -27,7 +27,7 @@ teardown() {
 }
 
 # docker stub: ``compose ps -q odoo`` names the container in $TMP/id (or
-# none), and ``exec <id> curl`` succeeds when HEALTH_STATE exists, answers
+# none), and ``exec <id> curl`` prints HEALTH_STATE when it exists, answers
 # curl's 7 (refused) while the id is the current one, and docker's 1 (no
 # such container) for any other id. Every call is logged to $CALLS.
 _stub_docker() {
@@ -40,8 +40,9 @@ if [ "\$1" = "compose" ]; then
 fi
 if [ "\$1" = "exec" ]; then
     [ "\$2" = "\$(cat "$TMP/id" 2>/dev/null)" ] || exit 1
-    [ -f "$HEALTH_STATE" ] && exit 0
-    exit 7
+    [ -f "$HEALTH_STATE" ] || exit 7
+    cat "$HEALTH_STATE"
+    exit 0
 fi
 exit 0
 STUB
@@ -55,8 +56,40 @@ STUB
     run bash "$SCRIPT" "$DIR"
     [ "$status" -eq 0 ]
     [[ "$output" == *"health:ok"* ]]
-    grep -q '^exec c1 curl -sf --max-time 2 ' "$CALLS"
+    grep -q '^exec c1 curl -sf --max-time 2 http://localhost:8069/web/health$' "$CALLS"
     [ "$(grep -c '^compose ps -q odoo$' "$CALLS")" -eq 1 ]
+}
+
+@test "a series without /web/health is asked for its version" {
+    _stub_docker
+    echo c1 > "$TMP/id"
+    echo '{"jsonrpc": "2.0", "id": null, "result": {"server_version": "14.0"}}' > "$HEALTH_STATE"
+    IC_HEALTH=version-info run bash "$SCRIPT" "$DIR"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"health:ok"* ]]
+    grep -q '^exec c1 curl -sf --max-time 2 .*http://localhost:8069/web/webclient/version_info$' "$CALLS"
+    ! grep -q '/web/health' "$CALLS" || false
+}
+
+@test "asked for its version, a 200 without it is not healthy" {
+    _stub_docker
+    echo c1 > "$TMP/id"
+    for answer in '{"jsonrpc": "2.0", "error": {"code": 200}}' '<html>Bad Gateway</html>' ''; do
+        : > "$CALLS"
+        echo "$answer" > "$HEALTH_STATE"
+        MOVE_HEALTH_DEADLINE_S=1 IC_HEALTH=version-info run bash "$SCRIPT" "$DIR"
+        [ "$status" -eq 1 ]
+        [[ "$output" == *"health:timeout"* ]]
+        # curl's to retry, not the container's to look up again.
+        [ "$(grep -c '^compose ps' "$CALLS")" -eq 1 ]
+    done
+}
+
+@test "a probe it does not know is refused" {
+    _stub_docker
+    IC_HEALTH=web-login run bash "$SCRIPT" "$DIR"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"unknown IC_HEALTH"* ]]
 }
 
 @test "reports health:timeout and exits 1 when it never comes up" {
