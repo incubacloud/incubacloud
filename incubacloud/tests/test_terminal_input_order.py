@@ -26,6 +26,7 @@ from odoo.addons.incubacloud.models.cloud_terminal_route_mixin import (
 from odoo.tests.common import BaseCase
 
 _VIEWS = pathlib.Path(__file__).resolve().parent.parent / "views"
+_DATA = _VIEWS.parent / "data"
 
 #: The two terminal pages, an instance's containers and a host, and the
 #: routes each gives the shared script.
@@ -112,8 +113,15 @@ class TestTerminalInputOrder(BaseCase):
     def test_the_output_is_not_read_every_80_ms(self):
         text = self._script()
         self.assertNotIn("POLL_MS      = 80", text)
-        for name, value in (("POLL_FAST_MS", 100), ("POLL_IDLE_MS", 1000)):
+        for name, value in (("POLL_FAST_MS", 250), ("POLL_IDLE_MS", 1000)):
             self.assertRegex(text, rf"var {name} += {value};")
+        # A command that never stops writing is read at that pace for as
+        # long as it runs, even if the answers took no time at all.
+        average = int(re.search(
+            r"ratelimit:\n +rateLimit:\n +average: (\d+)\n +period: 1m\n",
+            (_DATA / "traefik" / "config.yml").read_text(),
+        ).group(1))
+        self.assertLess(60_000 / 250, average)
 
     def test_a_hidden_page_still_reads_within_the_route_ttl(self):
         """Hidden, it never read: a command that wrote for longer than the
