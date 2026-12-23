@@ -37,7 +37,14 @@
             // is read again soon only while it keeps coming, and less and
             // less often while nothing happens; the answer to what is
             // typed already brings its echo.
-            var POLL_FAST_MS   = 100;   // after a read that brought output
+            // After a read that brought output. A command that never stops
+            // writing is read at this pace: 240 a minute at most, under the
+            // proxy's 300. At 100 ms, plus some 50 ms of answer, it was
+            // about 400: 429s, and «Connection error» over a session that
+            // worked. The echo of what is typed does not wait for it: the
+            // answer to the input brings it or, while a command writes,
+            // the read that follows it in POLL_ACTIVE_MS.
+            var POLL_FAST_MS   = 250;
             var POLL_ACTIVE_MS = 300;   // after typing
             var POLL_IDLE_MS   = 1000;  // the longest, with nothing going on
             var TYPING_MS      = 2000;  // "after typing" lasts this long
