@@ -39,10 +39,20 @@ layer's plan change): it holds nothing back. A `build` mark:
 ## The way out: rebuild
 
 Rebuild the instance. A rebuild that passes applies what the previous one
-left and removes the mark. When the rebuild fails for a reason of the
-code (a branch that does not build, a module that does not update), fix
-the code and rebuild again: until then the instance runs its previous
-build, and restoring or moving it waits.
+left and removes the mark. A staging or a preview whose database is a
+neutralized copy has its Odoo restarted without scheduled actions while
+its modules update, and gets them back after the restart: a rebuild that
+fails from then on leaves it answering without scheduled actions. Where
+that cannot be done (an Odoo still started with the command of a deploy
+before 16-dec-2026, until a rebuild recreates it), its Odoo is stopped
+instead, and a rebuild that fails from then on leaves it stopped. In both
+cases a rebuild that passes, not a Start, brings it back. A rebuild that
+passes but whose «Give the scheduled actions back» fails ends with a
+warning: its Odoo may be running without scheduled actions until a
+rebuild passes. When the rebuild fails for a reason of the code (a
+branch that does not build, a module that does not update), fix the code
+and rebuild again: until then the instance runs its previous build, and
+restoring or moving it waits.
 
 A rebuild that stops on an empty database, saying «Restore it again» (the
 one a failed restore of a copy leaves), removes its own mark as it stops:

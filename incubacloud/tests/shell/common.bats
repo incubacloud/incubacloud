@@ -549,6 +549,54 @@ STUB
     [ "$output" = "db" ]
 }
 
+# A docker stub for ic_db_neutralized, as PostgreSQL answers its two
+# queries: the table's probe ``t`` (``f`` with $STUB_NO_TABLE), and the
+# mark's ``1`` when $STUB_MARK holds a value the query takes for "yes"
+# (unset: no such parameter). $STUB_TABLE_FAILS or $STUB_MARK_FAILS fail
+# one of them.
+_neutralized_docker() {
+    docker() {
+        case "$*" in
+            *"to_regclass('public.ir_config_parameter')"*)
+                [ -z "${STUB_TABLE_FAILS:-}" ] || return 2
+                [ -n "${STUB_NO_TABLE:-}" ] && echo f || echo t ;;
+            *"SELECT 1 FROM ir_config_parameter WHERE key = 'database.is_neutralized' AND lower(coalesce(value, '')) NOT IN ('', 'false', '0')"*)
+                [ -z "${STUB_MARK_FAILS:-}" ] || return 1
+                [ -n "${STUB_MARK+set}" ] || return 0
+                case "${STUB_MARK,,}" in '' | false | 0) ;; *) echo 1 ;; esac ;;
+            *) return 99 ;;
+        esac
+    }
+}
+
+@test "ic_db_neutralized: a database marked neutralized is one" {
+    _neutralized_docker
+    for mark in True true 1; do
+        STUB_MARK="$mark" run ic_db_neutralized odoo prod
+        [ "$status" -eq 0 ]
+    done
+}
+
+@test "ic_db_neutralized: an empty, false or missing mark, or no table, is none" {
+    _neutralized_docker
+    for mark in "" false; do
+        STUB_MARK="$mark" run ic_db_neutralized odoo prod
+        [ "$status" -eq 1 ]
+    done
+    run ic_db_neutralized odoo prod
+    [ "$status" -eq 1 ]
+    STUB_NO_TABLE=1 STUB_MARK=True run ic_db_neutralized odoo prod
+    [ "$status" -eq 1 ]
+}
+
+@test "ic_db_neutralized: a query that fails is no answer" {
+    _neutralized_docker
+    STUB_TABLE_FAILS=1 STUB_MARK=True run ic_db_neutralized odoo prod
+    [ "$status" -eq 2 ]
+    STUB_MARK_FAILS=1 STUB_MARK=True run ic_db_neutralized odoo prod
+    [ "$status" -eq 2 ]
+}
+
 @test "ic_copier: each run has a cache of its own, gone when it ends" {
     export HOME="$TMP/home"
     mkdir -p "$HOME/.local/bin"

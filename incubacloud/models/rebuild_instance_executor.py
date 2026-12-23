@@ -68,6 +68,29 @@ _LABEL_BUILD = "Rebuild Odoo image"
 #: return (``_no_return_from``).
 _LABEL_UPDATE = "Update changed modules"
 _LABEL_RESTART = "Restart instance"
+#: The line ``cron_guard.sh update-copy`` writes before it stops the Odoo
+#: of a neutralized copy, which only «Restart instance» starts again.
+_COPY_STOPPED_LINE = "neutralized copy: stopping odoo until the restart"
+#: The error of a rebuild that stopped it and ended before that restart.
+_COPY_LEFT_STOPPED = (
+    "Odoo was stopped to update this neutralized copy and the rebuild ended"
+    " before starting it again: the instance is stopped until a rebuild passes."
+)
+#: The line ``cron_guard.sh update-copy`` writes once it restarted the Odoo
+#: of a neutralized copy without scheduled actions, so that it answers
+#: during the update; «Give the scheduled actions back» gives them back.
+_COPY_NO_CRONS_LINE = (
+    "neutralized copy: odoo answers without scheduled actions during the update"
+)
+#: The step after the restart that gives them back (``cron_guard.sh
+#: threads-back``), outside production.
+_LABEL_CRONS_BACK = "Give the scheduled actions back"
+#: The error of a rebuild that restarted it so and ended before that step.
+_COPY_LEFT_WITHOUT_CRONS = (
+    "Odoo was restarted without scheduled actions to update this neutralized"
+    " copy and the rebuild ended before giving them back: the instance"
+    " answers, but runs no scheduled action until a rebuild passes."
+)
 #: The step after the restart of a rebuild that builds: the previous image,
 #: and the build cache on a disk short of room (``after_build_prune``).
 _LABEL_AFTER_BUILD_PRUNE = "Remove the previous image"
@@ -449,7 +472,19 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
             #     row whose job is running, so an update that ships a
             #     cron record used to die on a ParseError whenever a
             #     tick was in flight. The guard pauses the crons, waits
-            #     for the in-flight ones, and always restores them.
+            #     for the in-flight ones, and restores them when it
+            #     ends; the update may switch some on again.
+            #     Outside production, under the same condition as 12a,
+            #     it is ``update-copy``: a database that says it is a
+            #     neutralized copy has its running Odoo restarted
+            #     without scheduled actions before the update, so that
+            #     it answers and nothing runs what the update switched
+            #     on before 12a; «Give the scheduled actions back»
+            #     gives them back after the restart (13). Where that cannot be
+            #     done (an Odoo whose command still sets its cron
+            #     threads, deployed before 16-dec-2026), it is stopped
+            #     and the restart starts it again. A rebuild that ends
+            #     before leaves it so (``parse_results``).
             #     Run apart (phase 3, 12-nov-2026): with real modules and
             #     data it takes tens of minutes. The job is marked before
             #     it starts (``_no_return_from``) and an attempt that
@@ -462,7 +497,9 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
                 self.run_script(
                     "cron_guard.sh",
                     [
-                        "update", d,
+                        "update" if inst.environment == "production"
+                        else "update-copy",
+                        d,
                         inst.postgres_dbname or "prod",
                         inst.postgres_username or "odoo",
                     ],
@@ -477,7 +514,10 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
             #      them. Its mail goes to the stack's catcher again, which
             #      on a production would be the real relay: never there.
             #      The host leaves a database that is not neutralized as
-            #      it is (``restore.sh renew-neutralization``).
+            #      it is (``restore.sh renew-neutralization``). A
+            #      neutralized copy's Odoo runs without scheduled actions
+            #      meanwhile, or is stopped (12): the neutralization runs
+            #      in a container of its own and in ``db``.
             if inst.environment != "production":
                 cmds.append((
                     LABEL_NEUTRALIZE_AGAIN,
@@ -550,6 +590,22 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
                 [(_LABEL_AFTER_BUILD_PRUNE, after_build_prune())]
                 if self._builds_image else []
             ),
+            # 13a. Outside production, the scheduled actions the update
+            #      took from a neutralized copy's Odoo (12) come back:
+            #      the restart recreated a container whose image or
+            #      configuration changed, and the file went with it; one
+            #      it kept has the file removed and is restarted. A
+            #      rebuild without the update has it too, so the one that
+            #      follows a failed rebuild gives them back. Its own
+            #      step, so a layer that replaces the restart's command
+            #      keeps it; never fails the rebuild (``parse_results``).
+            *(
+                [(
+                    _LABEL_CRONS_BACK,
+                    self.run_script("cron_guard.sh", ["threads-back", d]),
+                )]
+                if inst.environment != "production" else []
+            ),
             # 13b. An instance whose admin password is still to be checked
             #      (one stopped, or not reached by the sweep yet) has it
             #      checked once the stack is back up, in the running odoo
@@ -616,24 +672,83 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
             == _EXIT_DATABASE_EMPTY
             for label in (_LABEL_REFUSE_EMPTY, _LABEL_ENSURE_CONNECT)
         ):
-            return [
+            errors = [
                 "The instance's database is empty: the last restore of a"
                 " copy into it failed. Restore it again; the rebuild stopped"
                 " before Odoo could start on it."
             ]
-        # "List services" exit_status != 0 only means compose isn't configured;
-        # don't treat it as a fatal error — the rebuild itself may have worked.
-        # Nor «Ensure the database is not empty» but for its 77: the steps
-        # after it ask again (10b).
-        ignored = {
-            "List services", LABEL_ADMIN_PASSWORD, LABEL_RUNNING_HEADS,
-            _LABEL_REFUSE_EMPTY,
-        }
-        return [
-            f"'{label}' exited with status {data.get('exit_status')}"
-            for label, data in results.items()
-            if data.get("exit_status", 1) != 0 and label not in ignored
-        ]
+        else:
+            # "List services" exit_status != 0 only means compose isn't
+            # configured; don't treat it as a fatal error — the rebuild
+            # itself may have worked. Nor «Ensure the database is not
+            # empty» but for its 77: the steps after it ask again (10b).
+            # «Give the scheduled actions back» neither: the rebuild
+            # applied everything, and the log says what it left (below).
+            ignored = {
+                "List services", LABEL_ADMIN_PASSWORD, LABEL_RUNNING_HEADS,
+                _LABEL_REFUSE_EMPTY, _LABEL_CRONS_BACK,
+            }
+            errors = [
+                f"'{label}' exited with status {data.get('exit_status')}"
+                for label, data in results.items()
+                if data.get("exit_status", 1) != 0 and label not in ignored
+            ]
+        if errors and self._copy_left_stopped(results):
+            errors.append(_COPY_LEFT_STOPPED)
+        elif self._copy_left_without_crons(results):
+            if errors:
+                errors.append(_COPY_LEFT_WITHOUT_CRONS)
+            else:
+                back = results.get(_LABEL_CRONS_BACK) or {}
+                status = back.get("exit_status")
+                self._sys(
+                    f"⚠ '{_LABEL_CRONS_BACK}' exited with status {status}:"
+                    " this instance's Odoo may be running without scheduled"
+                    " actions. A rebuild that passes gives them back."
+                )
+        return errors
+
+    @staticmethod
+    def _copy_left_without_crons(results):
+        """Whether the rebuild left a neutralized copy's Odoo without crons.
+
+        ``cron_guard.sh update-copy`` restarts it without scheduled actions
+        before the update, and «Give the scheduled actions back» gives them
+        back after the restart: a rebuild that ended before that step (the
+        update, the neutralization after it, «Ensure incubacloud_connect»)
+        leaves it answering without them, and one whose step failed too,
+        whatever this rebuild did before it.
+
+        :param dict results: what the steps answered, by label
+        :rtype: bool
+        """
+        back = results.get(_LABEL_CRONS_BACK)
+        if back is not None and back.get("exit_status") != 0:
+            return True
+        update = results.get(_LABEL_UPDATE) or {}
+        return (
+            back is None
+            and _COPY_NO_CRONS_LINE in (update.get("stdout") or "")
+        )
+
+    @staticmethod
+    def _copy_left_stopped(results):
+        """Whether the update stopped a neutralized copy's Odoo for good.
+
+        ``cron_guard.sh update-copy`` stops it before the update and only
+        «Restart instance» starts it again: a rebuild that failed in
+        between (the update, the neutralization after it, «Ensure
+        incubacloud_connect» or the restart itself) leaves the instance
+        stopped, and another rebuild is the way back.
+
+        :param dict results: what the steps answered, by label
+        :rtype: bool
+        """
+        update = results.get(_LABEL_UPDATE) or {}
+        if _COPY_STOPPED_LINE not in (update.get("stdout") or ""):
+            return False
+        restart = results.get(_LABEL_RESTART) or {}
+        return restart.get("exit_status") != 0
 
     def _boot_test_copy(self):
         """Return how the boot test copies the database, ``auto`` or ``full``.
