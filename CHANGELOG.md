@@ -21,6 +21,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   terminal while its page is open; one whose page went away without
   closing it (a browser that crashed) ends 10 minutes after the last
   read, so its process does not stay on the panel.
+  The output of a command that never stops writing is read every 250 ms
+  instead of 100: about 400 reads a minute went over the proxy's limit of
+  300 per address, which answered 429 and the page «Connection error».
 
 ### Fixed
 
