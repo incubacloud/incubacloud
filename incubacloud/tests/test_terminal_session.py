@@ -46,6 +46,9 @@ from odoo.tests.common import BaseCase
 from odoo.addons.incubacloud.controllers.terminal_proxy_mixin import (
     spawn_subprocess,
 )
+from odoo.addons.incubacloud.models.cloud_terminal_route_mixin import (
+    CloudTerminalRouteMixin,
+)
 
 _CORE_DIR = get_module_path('incubacloud')
 if _CORE_DIR not in sys.path:
@@ -409,6 +412,111 @@ class TestSessionBuffers(BaseCase):
         self.assertTrue(s.write_input(b'b', seq=1, stream='page-b'))
         self.assertTrue(s.write_input(b'c'))
         self.assertEqual(s._input_queue, [b'a', b'b', b'c'])
+
+
+class TestIdleClock(BaseCase):
+    """A session is idle with neither keystrokes nor output.
+
+    Only the keys counted: a command that ran past ``SESSION_TIMEOUT``
+    lost its terminal while it was still writing to it.
+    """
+
+    def _session(self):
+        """A session built by the base's ``__init__``, never started."""
+        return session_base.BaseTerminalSession('idle', {'host': '192.0.2.1'})
+
+    def _at(self, seconds):
+        """Run a block with the clock *seconds* ahead of the test's start."""
+        return mock.patch.object(
+            session_base.time, 'time', return_value=self._start + seconds)
+
+    def setUp(self):
+        super().setUp()
+        self._start = time.time()
+
+    def test_a_command_that_writes_keeps_the_session_open(self):
+        """Output read from the shell resets the clock, as a key does."""
+        with self._at(0):
+            s = self._session()
+        process = MagicMock(spec=asyncssh.SSHClientProcess)
+        process.stdout = MagicMock(spec=asyncssh.SSHReader)
+        process.stdout.read = AsyncMock(side_effect=[b'module 40/98\r\n', b''])
+        process.stdin = MagicMock(spec=asyncssh.SSHWriter)
+        with self._at(session_base.SESSION_TIMEOUT - 1):
+            asyncio.run(asyncio.wait_for(s._pump(process), timeout=5))
+        with self._at(session_base.SESSION_TIMEOUT + 1):
+            self.assertEqual(s.idle_seconds(), 2)
+            self.assertFalse(s.is_expired())
+
+    def test_silence_after_the_last_output_ends_it(self):
+        with self._at(0):
+            s = self._session()
+        with self._at(100):
+            s._append_output(b'done')
+        with self._at(100 + session_base.SESSION_TIMEOUT):
+            self.assertFalse(s.is_expired())
+        with self._at(101 + session_base.SESSION_TIMEOUT):
+            self.assertTrue(s.is_expired())
+
+    def test_a_session_with_neither_expires(self):
+        with self._at(0):
+            s = self._session()
+        with self._at(session_base.SESSION_TIMEOUT + 1):
+            self.assertTrue(s.is_expired())
+
+    def test_a_key_resets_it_and_reading_the_output_does_not(self):
+        """An open page polls: its reads are not somebody using the shell."""
+        with self._at(0):
+            s = self._session()
+        with self._at(60):
+            s.write_input(b'l')
+        with self._at(90):
+            s.read_output(0)
+        with self._at(100):
+            self.assertEqual(s.idle_seconds(), 40)
+
+    def _watchdog_ends(self, s, seconds):
+        """Run one tick of the subprocess's watchdog on session *s*.
+
+        :param s: the session the subprocess owns.
+        :param int seconds: when the tick comes, after the test's start.
+        :return: whether the watchdog shut the subprocess down.
+        :rtype: bool
+        """
+        clock = MagicMock(spec=time)
+        clock.sleep.side_effect = [None, InterruptedError]
+        with self._at(seconds), \
+                mock.patch.object(subprocess_base, '_SESSION', s), \
+                mock.patch.object(subprocess_base, 'time', clock), \
+                mock.patch.object(
+                    subprocess_base, '_shutdown', autospec=True) as shutdown, \
+                contextlib.suppress(InterruptedError):
+            subprocess_base._watchdog()
+        return shutdown.called
+
+    def test_a_session_no_page_reads_ends_though_its_command_writes(self):
+        """``tail -f`` whose page crashed never goes idle: its process
+        stayed for good. It ends when the routes' GC drops its row."""
+        ttl = CloudTerminalRouteMixin._ROUTE_TTL_SECONDS
+        with self._at(0):
+            s = self._session()
+        with self._at(60):
+            s.read_output(0)
+        with self._at(60 + ttl):
+            s._append_output(b'one more line')
+        self.assertFalse(self._watchdog_ends(s, 60 + ttl))
+        self.assertTrue(self._watchdog_ends(s, 61 + ttl))
+
+    def test_a_page_that_reads_keeps_a_command_that_writes(self):
+        """However long it runs; a hidden page reads once a minute."""
+        ttl = CloudTerminalRouteMixin._ROUTE_TTL_SECONDS
+        with self._at(0):
+            s = self._session()
+        for now in range(60, ttl * 3, 60):
+            with self._at(now):
+                s._append_output(b'line')
+                s.read_output(0)
+            self.assertFalse(self._watchdog_ends(s, now + 30))
 
 
 class TestSubprocessHandler(BaseCase):

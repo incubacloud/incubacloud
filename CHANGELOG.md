@@ -8,6 +8,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [1.0.255] — unreleased
 
+### Changed
+
+- **A web terminal stays open while its command writes.** The terminals of
+  an instance's containers and of a host closed 2 minutes after the last
+  keystroke, whatever the command was writing, so an update longer than
+  that lost its terminal half-way. Output now counts as activity, as a
+  key does: a terminal closes after 2 minutes with neither, and a command
+  silent for longer than that still loses it. A page left in a hidden tab
+  reads its terminal once a minute, so that a long command there keeps
+  it too. A command that never stops writing (`tail -f`) keeps its
+  terminal while its page is open; one whose page went away without
+  closing it (a browser that crashed) ends 10 minutes after the last
+  read, so its process does not stay on the panel.
+
 ### Fixed
 
 - **The rebuild of a staging or a preview no longer updates its modules

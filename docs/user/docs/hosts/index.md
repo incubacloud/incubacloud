@@ -93,8 +93,8 @@ the Docker daemon or a system service.
   is kept for a year after the shell closes (Settings → Logs & retention → Host
   shell session retention), then deleted.
 - **Limits** — one open shell per person and host, and at most 3 opened per
-  minute (tunable in Settings → Rate limits). A shell with no keystrokes for 2
-  minutes closes itself.
+  minute (tunable in Settings → Rate limits). A shell with neither
+  keystrokes nor output for 2 minutes closes itself.
 
 Everything you run there affects the whole server and every instance on it.
 
