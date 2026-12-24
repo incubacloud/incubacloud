@@ -686,6 +686,36 @@ class TestAutoApprovalRules(AutoApprovalMixin, McpUsersMixin, TransactionCase):
         self.assertTrue(rule._covers(spec, {}))
         self.assertTrue(rule._covers(spec))
 
+    def test_no_rule_covers_a_tool_only_a_person_approves(self):
+        """Declared ``person_only``, a tool asks under a rule that includes
+        charges too, and the rule counts no use."""
+        rule = self._grant(self.dev, self.credential, include_charges=True)
+        for plain in self._charging():
+            spec = dataclasses.replace(plain, person_only=True)
+            with self.subTest(charges=spec.charges):
+                self.assertFalse(rule._covers(spec, {}))
+                result, marks = self._gate(spec)
+                self.assertIsNotNone(result)
+                self.assertEqual(marks, [])
+        rule.invalidate_recordset()
+        self.assertEqual(rule.use_count, 0)
+
+    def test_the_instructions_say_some_tools_always_ask(self):
+        """With a rule, and a tool only a person approves among those the
+        user sees, the instructions say some still wait; without one, not."""
+        plain, _charging = self._charging()
+        person = dataclasses.replace(plain, person_only=True)
+        Server = type(self.env["incubacloud.mcp.server"])
+        server = self.env["incubacloud.mcp.server"].with_user(self.dev)
+        self._grant(self.dev, self.credential, include_charges=True)
+        for specs, said in (([plain, person], True), ([plain], False)):
+            with (
+                self.subTest(said=said),
+                patch.object(Server, "_visible_specs", autospec=True, return_value=specs),
+            ):
+                instructions = server._instructions(self._ctx())
+                self.assertEqual("no rule covers" in instructions, said)
+
     def test_only_true_includes_charges(self):
         """A box sent as anything but true includes no charges."""
         rule = self._grant(self.dev, self.credential, include_charges="yes")
@@ -736,7 +766,7 @@ class TestAutoApprovalRules(AutoApprovalMixin, McpUsersMixin, TransactionCase):
     def test_the_gate_lets_every_tool_through_with_a_rule(self):
         """For every installed tool that asks: with an active rule that
         includes charges, ``_gate`` runs it and marks it auto, whatever the
-        tool."""
+        tool, but one only a person approves (``person_only``)."""
         rule = self._grant(self.dev, self.credential, include_charges=True)
         Gate = self.env["incubacloud.mcp.confirm"].with_user(self.dev)
         ctx = CallContext(
@@ -747,7 +777,7 @@ class TestAutoApprovalRules(AutoApprovalMixin, McpUsersMixin, TransactionCase):
         specs = [
             spec
             for spec in self.env["incubacloud.mcp.catalog"]._tool_specs()
-            if spec.confirm != "never"
+            if spec.confirm != "never" and not spec.person_only
         ]
         self.assertGreater(len(specs), 30)
         with (
