@@ -1,5 +1,6 @@
 """A destructive call runs only after its user approves it — once."""
 
+import dataclasses
 import re
 from unittest.mock import patch
 
@@ -344,6 +345,117 @@ class TestConfirmation(
         )
         self.assertEqual(again["resultType"], "input_required")
         self.assertEqual(self._approval_of(first["requestState"]).state, "pending")
+        self.assertTrue(project.exists())
+
+    def _person_only(self):
+        """Declare ``delete_project``, for the test, as a tool only a person
+        approves (``ToolSpec.person_only``)."""
+        Catalog = type(self.env["incubacloud.mcp.catalog"])
+        original = Catalog._tool_specs
+
+        def specs(catalog):
+            """Every spec, ``delete_project``'s marked."""
+            return [
+                dataclasses.replace(spec, person_only=True)
+                if spec.name == "delete_project"
+                else spec
+                for spec in original(catalog)
+            ]
+
+        return patch.object(Catalog, "_tool_specs", specs)
+
+    def test_a_form_s_yes_never_runs_a_tool_only_a_person_approves(self):
+        """The client answers a form by itself: a client with forms gets the
+        page's link instead, its yes runs nothing, and the page's does."""
+        project = self._project()
+        args = {"project_id": project.id}
+        with self._person_only():
+            first = self._call_tool(self.key, "delete_project", args, FORM_CAPABILITIES)
+            answered = self._call_tool(
+                self.key,
+                "delete_project",
+                args,
+                FORM_CAPABILITIES,
+                requestState=first.get("requestState"),
+                inputResponses=ACCEPT,
+            )
+            self.assertTrue(project.exists(), answered)
+            for result in (first, answered):
+                self.assertTrue(result.get("isError"), result)
+                self.assertNotIn("inputRequests", result)
+                text = result["content"][0]["text"]
+                self.assertIn("This action needs your approval: open", text)
+                self.assertIn('Delete the project "mcp-doomed".', text)
+            token = _LINK_RE.search(text).group(0).rsplit("/", 1)[1]
+            self.env["incubacloud.mcp.approval"]._by_token(token).with_user(
+                self.manager
+            )._decide(True)
+            done = self._call_tool(self.key, "delete_project", args, FORM_CAPABILITIES)
+        self.assertFalse(done["isError"], done)
+        self.assertFalse(project.exists())
+
+    def test_a_client_with_forms_and_links_opens_the_page_for_such_a_tool(self):
+        """A client that declares both is sent to the page for a tool only a
+        person approves; its yes waits until the page approved it."""
+        both = {"elicitation": {"form": {}, "url": {}}}
+        project = self._project()
+        args = {"project_id": project.id}
+        with self._person_only():
+            first = self._call_tool(self.key, "delete_project", args, both)
+            request = first["inputRequests"]["confirm"]["params"]
+            self.assertEqual(request["mode"], "url")
+            self.assertRegex(request["url"], _LINK_RE)
+            retry = {"requestState": first["requestState"], "inputResponses": ACCEPT}
+            waiting = self._call_tool(self.key, "delete_project", args, both, **retry)
+            self.assertEqual(waiting.get("resultType"), "input_required", waiting)
+            self.assertTrue(project.exists())
+            self._approval_of(first["requestState"]).with_user(self.manager)._decide(
+                True
+            )
+            done = self._call_tool(self.key, "delete_project", args, both, **retry)
+        self.assertFalse(done["isError"], done)
+        self.assertFalse(project.exists())
+        plain = self._project()
+        asked = self._call_tool(
+            self.key, "delete_project", {"project_id": plain.id}, both
+        )
+        self.assertEqual(asked["inputRequests"]["confirm"]["params"]["mode"], "form")
+
+    def test_a_form_state_of_before_never_runs_a_tool_only_a_person_approves(self):
+        """A state issued with a form, before the tool was declared so, runs
+        nothing with a yes nor asks through a form again; a no withdraws it."""
+        project = self._project()
+        args = {"project_id": project.id}
+        first = self._call_tool(self.key, "delete_project", args, FORM_CAPABILITIES)
+        self.assertEqual(first["resultType"], "input_required")
+        approval = self._approval_of(first["requestState"])
+        with self._person_only():
+            for responses in (ACCEPT, {}):
+                with self.subTest(responses=responses):
+                    result = self._call_tool(
+                        self.key,
+                        "delete_project",
+                        args,
+                        FORM_CAPABILITIES,
+                        requestState=first["requestState"],
+                        inputResponses=responses,
+                    )
+                    self.assertTrue(project.exists(), result)
+                    self.assertTrue(result.get("isError"), result)
+                    self.assertIn(
+                        "This confirmation is not valid.", result["content"][0]["text"]
+                    )
+                    self.assertEqual(approval.state, "pending")
+            declined = self._call_tool(
+                self.key,
+                "delete_project",
+                args,
+                FORM_CAPABILITIES,
+                requestState=first["requestState"],
+                inputResponses={"confirm": {"action": "decline"}},
+            )
+        self.assertEqual(declined["content"][0]["text"], "Operation cancelled.")
+        self.assertEqual(approval.state, "cancelled")
         self.assertTrue(project.exists())
 
     def test_a_client_without_elicitation_gets_the_link_in_the_text(self):

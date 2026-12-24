@@ -799,12 +799,13 @@ class TestAutoApprovalRules(AutoApprovalMixin, McpUsersMixin, TransactionCase):
         """For every installed tool that asks: under a rule without charges,
         ``_gate`` runs it unless it charges money, and those that charge
         still ask, whatever module declares them; so does one that charges
-        for some calls, called with arguments it cannot judge."""
+        for some calls, called with arguments it cannot judge. One only a
+        person approves (``person_only``) asks whether it charges or not."""
         self._grant(self.dev, self.credential)
         specs = [
             spec
             for spec in self.env["incubacloud.mcp.catalog"]._tool_specs()
-            if spec.confirm != "never"
+            if spec.confirm != "never" and not spec.person_only
         ]
         for spec in specs:
             with self.subTest(tool=spec.name):
