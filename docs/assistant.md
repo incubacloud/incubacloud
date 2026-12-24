@@ -154,7 +154,10 @@ user; their limits by address (`/cloud/mcp`, `/health`) are not in play.
   `auto_after_untrusted`); if the rule ends mid-task, the next change shows a card
   with the notice of untrusted content, as the mark was kept. While the rule is
   active the system prompt gets `AUTO_APPROVAL_RULE` and the tools' descriptions say
-  they run without asking. The limits that are not approvals stay: `_MIN_GROUP`, the
+  they run without asking. A tool that charges money under a rule without charges, and
+  one only a person approves (`ToolSpec(person_only=True)`) under any rule, still show
+  their card: `AUTO_APPROVAL_CHARGES` and `AUTO_APPROVAL_PERSON` say so in the system
+  prompt. The limits that are not approvals stay: `_MIN_GROUP`, the
   step cap and the monthly limit. `test_changes_that_ask.py` checks what asks without a rule.
 
 ## Jobs

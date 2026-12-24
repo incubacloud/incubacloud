@@ -8,6 +8,11 @@ The channel depends on what the client can do:
 * 2025-11-25 that declared URL elicitation: error ``-32042`` with the page;
 * anything else: an ``isError`` result whose text has the page's link.
 
+The client answers a form by itself, so a tool only a person approves
+(``ToolSpec.person_only``) is never asked for through one: a client with
+forms is sent to the page as one without them, and a state issued with a
+form runs nothing.
+
 Every approval is bound to the user and the very credential the agent
 calls with (the spec's "bind to the client and user identity": the
 token's client, or the API key itself, not its name), the tool and
@@ -18,7 +23,7 @@ tool or arguments, an approval expired, cancelled or used — runs
 nothing. The confirmation protects from the model's mistakes and from
 instructions injected into logs or mail; it does not protect from a
 malicious client, which can answer ``confirm: true`` by itself (see the
-user documentation).
+user documentation), except for a tool only a person approves.
 
 An auto-approval rule of the very user and credential
 (``incubacloud.mcp.auto.approval``) answers instead of the person: the
@@ -160,10 +165,12 @@ class McpConfirm(models.AbstractModel):
         set_approval_mark({"approval": "person", "rule": 0})
 
     @api.model
-    def _channel(self, ctx):
-        """Return how to ask the client of *ctx* (see the module's docstring)."""
+    def _channel(self, spec, ctx):
+        """Return how to ask the client of *ctx* for the tool of *spec* (see
+        the module's docstring): never a form for one only a person approves.
+        """
         form, url = elicitation_modes(ctx.capabilities)
-        if ctx.modern and form:
+        if ctx.modern and form and not spec.person_only:
             return "mrtr_form"
         if ctx.modern and url:
             return "mrtr_url"
@@ -180,7 +187,7 @@ class McpConfirm(models.AbstractModel):
         :raises McpError: -32042 for an earlier client with URL elicitation
         """
         message = self.env["incubacloud.mcp.secrets"]._scrubber().text(message)
-        channel = self._channel(ctx)
+        channel = self._channel(spec, ctx)
         approval, token = self.env["incubacloud.mcp.approval"]._open(
             spec.name, digest, message, channel, ctx.principal.client
         )
@@ -344,6 +351,13 @@ class McpConfirm(models.AbstractModel):
         if action in ("decline", "cancel"):
             approval._withdraw()
             return server._error_result(ctx, self.env._("Operation cancelled."))
+        # The client's own yes is not a person's: a state that asked through
+        # a form, issued before the tool was declared so, runs nothing.
+        if spec.person_only and state.get("m") != "url":
+            return server._error_result(
+                ctx,
+                self.env._("This confirmation is not valid. Ask for the action again."),
+            )
         if action != "accept":
             return self._reask(approval, state, params, ctx)
         if state.get("m") == "form":

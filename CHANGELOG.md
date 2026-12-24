@@ -15,8 +15,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   with `ToolSpec(confirm="always", person_only=True)`, for an action that
   cannot be undone and commits the account: no auto-approval rule covers
   it, one that includes charges neither, for agents and for the assistant
-  alike. The tool's listing and the instructions the agent reads say so.
-  No tool of these modules is declared so (`incubacloud_mcp`).
+  alike. An agent's client is not asked through a form either, which it
+  could answer by itself: the person approves on the panel's approval page,
+  signed in to the panel, whether the client opens links or gets the link
+  in the answer; a request state issued with a form runs nothing. In the
+  assistant's chat it shows its card. The tool's listing and the
+  instructions the agent and the assistant read say that no rule covers it.
+  No tool of these modules is declared so, and every other tool asks as it
+  did (`incubacloud_mcp`, `incubacloud_assistant`).
 
 ## [1.0.255] — unreleased
 

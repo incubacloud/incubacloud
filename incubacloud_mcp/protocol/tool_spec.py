@@ -65,7 +65,9 @@ class ToolSpec:
     bills for): a ``_charges_<name>`` method of ``incubacloud.mcp.tools``
     says whether this call does, and a call it cannot judge charges.
     ``person_only`` marks a tool only a person approves: no auto-approval
-    rule covers it, one that includes charges neither. For what cannot be
+    rule covers it, one that includes charges neither, and an agent's
+    client is never asked through a form, which it can answer by itself:
+    the person approves on the panel's page. For what cannot be
     undone and commits the account; such a tool always asks.
     """
 
