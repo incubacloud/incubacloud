@@ -6,6 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.256] — unreleased
+
+### Added
+
+- **A tool for agents can be left to a person's approval, whatever the
+  auto-approval rule.** A module that adds tools to the MCP declares one
+  with `ToolSpec(confirm="always", person_only=True)`, for an action that
+  cannot be undone and commits the account: no auto-approval rule covers
+  it, one that includes charges neither, for agents and for the assistant
+  alike. The tool's listing and the instructions the agent reads say so.
+  No tool of these modules is declared so (`incubacloud_mcp`).
+
 ## [1.0.255] — unreleased
 
 ### Changed

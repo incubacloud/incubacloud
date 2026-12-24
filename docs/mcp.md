@@ -639,12 +639,16 @@ running after a rule ends; a retry asks again.
 asked for before the rule was granted expires by itself. One point covers
 every tool, those of the modules on top included; a test calls `_gate` for
 every installed tool with `confirm != never` and checks it runs and is
-marked. The one exception is a tool that charges money
+marked. There are two exceptions. The first is a tool that charges money
 (`ToolSpec(charges=True)`): it runs under a rule only when the rule includes
 charges (`include_charges`, a box of the grant, unticked by default, decided
 on 10-nov-2026 so that an account is not charged without a person's yes
 unless the Administrator chose so); otherwise it asks, and the rule counts no
-use. The listing and the instructions say so. Before the action runs the server logs
+use. The second is a tool only a person approves
+(`ToolSpec(confirm="always", person_only=True)`), for what cannot be undone and
+commits the account: it asks under any rule, one that includes charges too. No
+tool of these modules is declared so; a layer's may be. The listing and the
+instructions say both. Before the action runs the server logs
 `[mcp] auto-approved <tool> uid=… via=… rule=…`, which stays if the
 transaction rolls back.
 
@@ -798,7 +802,8 @@ jobs' history and an instance's activity.
   `_mcp_auto_approval_charges()` says whether some tool of the catalog
   charges money; then the grant offers **Include charges** and the notice
   says whether the rule includes them. A layer marks its tools that charge
-  with `ToolSpec(charges=True)`. `incubacloud.mcp.auto.approval._candidates_for(user)` adds
+  with `ToolSpec(charges=True)`, and one no rule may approve with
+  `person_only=True`. `incubacloud.mcp.auto.approval._candidates_for(user)` adds
   credentials of a kind of the module's own (the assistant's).
 - `auth.oauth.provider.issuer` and the JWKS cache
   (`odoo.addons.incubacloud_mcp.controllers._jwks_cache`) live here.

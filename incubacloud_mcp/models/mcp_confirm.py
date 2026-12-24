@@ -24,7 +24,7 @@ An auto-approval rule of the very user and credential
 (``incubacloud.mcp.auto.approval``) answers instead of the person: the
 call runs at once, after every check that comes before the question.
 A tool that charges money asks as before under a rule that does not
-include charges.
+include charges, and one only a person approves, under any.
 Whoever approved it — the person or a rule — is left on the request
 (``set_approval_mark``), and the audit rows and jobs the call writes
 carry it.
@@ -128,7 +128,8 @@ class McpConfirm(models.AbstractModel):
     def _auto_approved(self, spec, args, ctx, credential):
         """Return whether a rule of the user and *credential* approves the call.
 
-        A call that charges money needs a rule that includes charges.
+        A call that charges money needs a rule that includes charges; no
+        rule approves a tool only a person approves.
         It is counted, and the call marked ``auto``, before the action runs;
         a line in the server's log says so, where it stays even if the
         transaction is rolled back.
