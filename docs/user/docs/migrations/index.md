@@ -24,7 +24,7 @@ while the old Odoo keeps working, and switch over at a quiet moment.
 - :material-database-arrow-up:{ .lg .middle } **Importing a project from Git** — your custom code is in a Git repo
   (doodba layout via `.copier-answers.yml` or Odoo.sh layout via `.gitmodules`)
   and you'll restore data later via the Backups → Restore flow.
-  Use **Dashboard → New Project** and paste the repo URL.
+  On **Projects**, press **Import from GitHub** and paste the repo URL.
 
 ## What we cannot do (yet)
 

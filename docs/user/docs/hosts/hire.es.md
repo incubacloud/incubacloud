@@ -1,5 +1,5 @@
 ---
-translates: edd4d4064119
+translates: d71a228eb285
 ---
 # Contratar un VPS a través de la plataforma { #order-a-vps-through-the-platform }
 
@@ -85,7 +85,7 @@ con el precio de cada nivel, y ninguno elegido. Elija uno y confírmelo para
 contratarlo, y pasa a ser el destino por defecto del panel; **Omitir** no
 contrata nada.
 
-El aprovisionamiento tarda un par de minutos de principio a fin:
+El aprovisionamiento sigue estos pasos:
 
 1. Crear el servidor en el proveedor.
 2. Generar un par de claves SSH y dejar SSH solo con clave, con

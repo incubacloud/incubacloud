@@ -1,5 +1,5 @@
 ---
-translates: cd49dc4d3cd4
+translates: 87a02b710586
 ---
 # Privacidad y límites { #privacy-and-limits }
 

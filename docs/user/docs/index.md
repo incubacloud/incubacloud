@@ -1,7 +1,7 @@
 # IncubaCloud Documentation
 
-**IncubaCloud** is a PaaS for Odoo: it gives you a control plane to deploy,
-operate and bill multi-tenant Odoo instances on your own infrastructure or
+**IncubaCloud** is a PaaS for Odoo: it gives you a control plane to deploy
+and operate Odoo instances on your own infrastructure or
 on hosted VPS — with single sign-on, automatic backups, custom domains,
 and zero glue code on your side.
 

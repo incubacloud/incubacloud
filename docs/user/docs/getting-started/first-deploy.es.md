@@ -1,11 +1,11 @@
 ---
-translates: 23d800f2abc2
+translates: c845fbfa1524
 ---
 # Desplegar su primera instancia { #deploy-your-first-instance }
 
 Esta guía le acompaña en el despliegue de su primera instancia de Odoo: elegir
-un host, una versión de Postgres y los módulos, y ver el registro del
-despliegue en tiempo real.
+un host y una versión de Postgres, ver el registro del despliegue en tiempo real
+e instalar las aplicaciones que necesite.
 
 !!! info "Requisitos previos"
     - Un proyecto ([cree uno](first-project.md)).
@@ -76,17 +76,15 @@ en el formulario del proyecto.
 
 ## 5. Elija los módulos { #5-pick-modules }
 
-Puede:
+El primer despliegue deja Odoo sin aplicaciones. Cuando termine, inicie sesión
+en Odoo e instale las que quiera desde **Aplicaciones** (Ventas, Facturación,
+Inventario…).
 
-- **Elegir del catálogo**: los módulos oficiales de Odoo para la versión
-  elegida, más los módulos de OCA de nuestro conjunto de repositorios por
-  defecto.
-- **Usar los suyos**: módulos del repositorio de su proyecto. La URL del
-  repositorio se fijó al crear el proyecto; puede sustituirla por instancia en
-  `Configuración → Repositorio`.
-
-Se pueden combinar ambos modos. Nuestro desplegador compone una imagen Docker
-con todo lo que haya seleccionado.
+Sus módulos propios, o los de OCA, vienen de repositorios, y Odoo los muestra en
+**Aplicaciones** junto al resto. Añada los repositorios antes de desplegar: al
+proyecto, en **Configuración → Repositorios**, o solo a esta instancia, en la
+sección **Repositorios** del formulario. Vea
+[qué módulos aporta un repositorio](../projects/index.md#which-modules-a-repository-brings).
 
 ## 6. Opcional: dominio propio { #6-optional-custom-domain }
 
@@ -111,7 +109,7 @@ Aparece en **Actividad reciente** de la instancia; púlsela para abrir el
 registro de la tarea en una pestaña nueva y seguirlo en directo. Verá los
 pasos en orden:
 
-1. Construir la imagen (1 a 3 min según las dependencias).
+1. Construir la imagen.
 2. Arrancar la base de datos y crearla.
 3. Levantar la instancia.
 
@@ -151,7 +149,8 @@ funcionando: [vea el vídeo de 98 segundos](https://youtu.be/E5u5PfTSKeo).
 
 - Compruebe que se ejecutan las [copias de seguridad](../backups/index.md) de
   su instancia de producción.
-- Añada al resto de su equipo en `Configuración → Usuarios`.
+- Añada al resto de su equipo: en IncubaCloud SaaS, en **Usuarios**, en el menú
+  lateral; en un panel que instaló usted, en Odoo, en *Ajustes → Usuarios*.
 - Lea sobre los [entornos](first-project.md#environments) si va a usar
   stagings.
 

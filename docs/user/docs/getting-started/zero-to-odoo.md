@@ -17,8 +17,8 @@ things. If you already have a server and a domain, start with
 - **Backups every night**, encrypted, kept off the server.
 - **Mail that leaves Odoo**: invoices, quotations, password resets.
 
-Plan for about an hour, most of it waiting: for the server to be created, for
-the first deploy, and for a DNS change to be seen everywhere.
+Most of the time is waiting: for the server to be created, for the first deploy,
+and for a DNS change to be seen everywhere.
 
 ## Words you will meet
 
@@ -123,20 +123,18 @@ passphrase of their own.
 
 A project holds your company's Odoo: its production and its stagings. On
 **Projects**, press **New Project**, give it a name, and save. You do not need a
-Git repository: without one, Odoo comes with the modules you pick from the
-catalog. See [Create your first project](first-project.md).
+Git repository: without one, you have Odoo's own apps. See [Create your first project](first-project.md).
 
 ## 5. Deploy Odoo
 
 1. In the project's side menu, press **+** next to **Production**.
-2. Give the instance a name, choose the server of step 2 as its host, and pick
-   the modules you want to start with (Sales, Invoicing, Inventory…). You can
-   add more later.
+2. Give the instance a name and choose the server of step 2 as its host.
 3. Press **Create Instance**, and then **Deploy**.
 
-The first deploy takes a few minutes; you can follow it in **Recent activity**.
-When it ends in green, the instance's address, a name under the server's
-domain, opens Odoo's sign-in page. Details in
+You can follow the first deploy in **Recent activity**. When it ends in green,
+the instance's address, a name under the server's domain, opens Odoo's sign-in
+page. Odoo comes with no apps: sign in and install the ones you want from
+**Apps** (Sales, Invoicing, Inventory…). Details in
 [Deploy your first instance](first-deploy.md).
 
 Every instance starts with the limits of a small team: Odoo with 2 workers,

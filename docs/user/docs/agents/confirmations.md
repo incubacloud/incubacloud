@@ -20,6 +20,8 @@ Some actions wait for you, whatever the agent asks:
   connecting one to a project;
 - a command on a **production** instance, and every command on a server:
   you see the exact command;
+- on IncubaCloud SaaS, anything that costs money, and inviting, removing or
+  reactivating a user or changing their role;
 - purging the audit log, and changing a security setting — the audit
   retention, the trusted proxies (the panel's, or a server's), a rate limit
   (the agents' included), the agents' issuer or the MCP address, and, on

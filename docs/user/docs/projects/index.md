@@ -24,8 +24,9 @@ its instances, its repositories, its environments.
 ## Repositories
 
 A project's repositories are **GitHub** repositories, written
-`https://github.com/<owner>/<repo>`; other spellings of a GitHub address are
-rewritten to that form, and any other host is refused. The project's list is
+`https://github.com/<owner>/<repo>` (other spellings of a GitHub address are
+rewritten to that form), or those of a GitLab server
+[added to the panel](gitlab.md). Any other host is refused. The project's list is
 copied to each instance created in it; an instance's own list is the one its
 deploys use.
 
@@ -130,9 +131,10 @@ and pick which one wins.
 ## Common tasks
 
 - [Create your first project](../getting-started/first-project.md)
-- Add a repository to an existing project (Project detail → Settings → Repository)
-- Promote a staging to production (use the rebuild flow with the same repo URL)
-- Transfer a project between team members (Project detail → Settings → Owner)
+- Add a repository to an existing project (the project's **Settings → Repositories**)
+- Take to production what you tried on a staging: merge its branch into
+  production's and rebuild production
+- Give a team member access to a project (the project's **Settings → Members**)
 
 ## See also
 

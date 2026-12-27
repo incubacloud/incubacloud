@@ -1,5 +1,5 @@
 ---
-translates: 6dc50fbc73d7
+translates: 52df8812500f
 ---
 # Crear su cuenta { #create-your-account }
 
@@ -43,13 +43,14 @@ servidor: vea [Probar Starter gratis un mes](free-month.md).
     de cada paso: vea
     [Facturación](../billing/index.md#an-unused-free-control-plane).
 
-## 2. Elija su subdominio e inicie sesión { #2-choose-your-subdomain-and-sign-in }
+## 2. Inicie sesión y elija su subdominio { #2-choose-your-subdomain-and-sign-in }
 
-Escriba el subdominio que quiere para su panel (por ejemplo `acme`
-→ `acme.incubacloud.io`) y continúe con uno de los proveedores de identidad
-que aparecen en la página, como **GitHub**. No hay formulario de correo y
-contraseña ni un correo de verificación aparte: su identidad viene del
-proveedor que elija.
+Pulse el botón de la cuenta que quiere usar, **GitHub** o **Google**. Después
+escriba el subdominio que quiere para su panel (por ejemplo `acme`
+→ `acme.incubacloud.io`), acepte los Términos del servicio y pulse
+**Continuar**: el proveedor que eligió le pide iniciar sesión. No hay formulario
+de correo y contraseña ni un correo de verificación aparte: su identidad viene
+de ese proveedor.
 
 Reglas del subdominio: de 3 a 50 caracteres, letras, dígitos y guiones (una
 etiqueta DNS). Los nombres reservados (`www`, `api`, `admin`, …) y los que se
@@ -58,9 +59,9 @@ repiten a ambos lados de un guion (`acme-acme`) no están disponibles.
 ## 3. Complete el pago (solo planes de pago) { #3-complete-payment-paid-plans-only }
 
 Usamos [Stripe](https://stripe.com); el pago es con tarjeta, guardada para la
-suscripción recurrente. La plataforma aprovisiona su panel en
-cuanto se confirma el pago, normalmente en pocos segundos. En el plan Free se
-omite este paso y el aprovisionamiento empieza de inmediato.
+suscripción recurrente. La plataforma empieza a aprovisionar su panel en
+cuanto se confirma el pago. En el plan Free se omite este paso y el
+aprovisionamiento empieza de inmediato.
 
 Las facturas se generan automáticamente y están disponibles en
 `Mi cuenta → Facturas` en incubacloud.io. Cumplen con el IVA para clientes de
@@ -90,9 +91,10 @@ Su panel en `/cloud` está vacío. Es lo esperado.
     nombres están reservados. Elija una variante (por ejemplo `acme-erp`).
 
 ??? note "El pago se realizó pero mi panel aún no está listo"
-    El aprovisionamiento normalmente tarda menos de un minuto. Si pasados unos
-    minutos sigue sin responder, [contacte con nosotros](https://www.incubacloud.io/contactus)
-    con el identificador del recibo de Stripe.
+    `Mi cuenta → IncubaCloud` muestra el avance, y le escribimos cuando está
+    listo. Si muestra un error, o el panel no se abre después de ese correo,
+    [contacte con nosotros](https://www.incubacloud.io/contactus) con el
+    identificador del recibo de Stripe.
 
 ??? note "¿Pueden iniciar sesión también mis compañeros?"
     Sí: invítelos desde su panel. Los usuarios adicionales se unen

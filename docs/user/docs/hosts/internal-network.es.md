@@ -35,7 +35,7 @@ Los hosts siguen necesitando HTTPS **saliente**:
   script de instalación y los paquetes de Docker) y los espejos apt de la
   distribución;
 - con la monitorización del host, las imágenes de sus agentes de Docker Hub,
-  `ghcr.io` (`gcr.io` en su lugar en un servidor con Docker 24 o anterior).
+  `quay.io` y `ghcr.io` (`gcr.io` en su lugar en un servidor con Docker 24 o anterior).
 
 ## Nombres: el dominio comodín { #names-the-wildcard-domain }
 

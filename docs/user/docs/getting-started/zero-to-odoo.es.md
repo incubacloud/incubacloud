@@ -1,5 +1,5 @@
 ---
-translates: b4d1d9c56845
+translates: cf07269b3f5d
 ---
 # De cero a Odoo en producción { #from-zero-to-odoo-in-production }
 
@@ -21,7 +21,7 @@ cosas. Si ya tiene un servidor y un dominio, empiece por
 - **Correo que sale de Odoo**: facturas, presupuestos, restablecimientos de
   contraseña.
 
-Cuente con una hora, casi toda de espera: a que se cree el servidor, al primer
+Casi todo el tiempo es de espera: a que se cree el servidor, al primer
 despliegue y a que un cambio de DNS se vea en todas partes.
 
 ## Términos que encontrará { #words-you-will-meet }
@@ -130,21 +130,19 @@ usted guardó sigue leyendo sus copias; las creadas después tienen una propia.
 
 Un proyecto contiene el Odoo de su empresa: su producción y sus stagings. En
 **Proyectos**, pulse **Nuevo proyecto**, póngale un nombre y guarde. No
-necesita un repositorio Git: sin él, Odoo viene con los módulos que elija del
-catálogo. Vea [Crear su primer proyecto](first-project.md).
+necesita un repositorio Git: sin él, tiene las aplicaciones propias de Odoo. Vea [Crear su primer proyecto](first-project.md).
 
 ## 5. Despliegue Odoo { #5-deploy-odoo }
 
 1. En el menú lateral del proyecto, pulse **+** junto a **Producción**.
-2. Dé un nombre a la instancia, elija como host el servidor del paso 2 y
-   escoja los módulos con los que quiere empezar (Ventas, Facturación,
-   Inventario…). Podrá añadir más después.
+2. Dé un nombre a la instancia y elija como host el servidor del paso 2.
 3. Pulse **Crear instancia** y después **Desplegar**.
 
-El primer despliegue tarda unos minutos; puede seguirlo en **Actividad
-reciente**. Cuando termina en verde, la dirección de la instancia, un nombre
-bajo el dominio del servidor, abre la página de inicio de sesión de Odoo.
-Detalles en [Desplegar su primera instancia](first-deploy.md).
+Puede seguir el primer despliegue en **Actividad reciente**. Cuando termina en
+verde, la dirección de la instancia, un nombre bajo el dominio del servidor,
+abre la página de inicio de sesión de Odoo. Odoo viene sin aplicaciones: inicie
+sesión e instale las que quiera desde **Aplicaciones** (Ventas, Facturación,
+Inventario…). Detalles en [Desplegar su primera instancia](first-deploy.md).
 
 Toda instancia empieza con los límites de un equipo pequeño: Odoo con 2
 workers, 2 GB de memoria y 2 CPU, y su base de datos con 1 GB. Dos workers
@@ -152,7 +150,7 @@ atienden a unos 12 usuarios a la vez. Por encima, súbalos: en la pestaña
 **Recursos** de la instancia (bajo **Más**), el **Límite de memoria** y las
 **CPUs** de Odoo y de la base de datos, y en su pestaña **Configuración de Odoo**,
 `workers` (regla práctica de Odoo: dos por cada CPU, más uno). Se aplican en el
-siguiente despliegue. Vea [Memoria y recursos](../instances/resources.md).
+siguiente despliegue o, en una instancia ya desplegada, al pulsar **Reconstruir**. Vea [Memoria y recursos](../instances/resources.md).
 
 ## 6. Su propio dominio { #6-your-own-domain }
 
@@ -178,7 +176,7 @@ suya, por ejemplo `erp.example.com`:
    web de consulta de DNS, o `dig +short erp.example.com` en un terminal,
    muestra la dirección IP cuando ya se ve.
 5. **Añada el nombre a la instancia**: **Red → Dominios**, **+ Agregar
-   dominio**, `erp.example.com`, y pulse **Desplegar** de nuevo. El certificado para
+   dominio**, `erp.example.com`, y pulse **Reconstruir**. El certificado para
    HTTPS se solicita solo, por eso el registro tiene que estar antes.
 
 !!! note "Su propio servidor"
@@ -206,7 +204,8 @@ staging nunca envía correo a nadie
    una cuenta de envío en lugar de su propia contraseña. Con Microsoft 365, el
    relé de correo puede iniciar sesión con OAuth2 en lugar de una contraseña:
    vea [OAuth2 con Microsoft 365](../instances/mail-relay.md#oauth2-with-microsoft-365).
-2. **Rellene los campos** y pulse **Desplegar** de nuevo.
+2. **Rellene los campos** y pulse **Reconstruir**, que los aplica a la
+   instancia desplegada.
 3. **Añada los registros que le dé su proveedor** al DNS de su dominio, como
    en el paso 6: normalmente un registro **SPF** (TXT) y uno **DKIM** (TXT o
    CNAME). Sin ellos, buena parte de lo que envía Odoo acaba en el spam.
