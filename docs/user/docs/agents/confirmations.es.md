@@ -1,5 +1,5 @@
 ---
-translates: 8be3f7fdd39a
+translates: 8f2154a8f749
 ---
 # Aprobaciones { #approvals }
 
@@ -42,6 +42,10 @@ Depende de su cliente:
 | Clientes que muestran formularios | Una pregunta de sí/no dentro del cliente, que dice qué va a ocurrir. |
 | Clientes que abren enlaces | El cliente abre la página de aprobación del panel; cuando usted aprueba, continúa. |
 | Otros clientes | El agente le da un enlace a la página de aprobación del panel; tras aprobar, pídale que lo intente de nuevo. |
+
+Pasar un servidor a facturación mensual solo lo aprueba una persona, en la
+página de aprobación del panel o en la tarjeta del asistente, aunque el
+programa del agente muestre formularios.
 
 La página de aprobación necesita su sesión en el panel: inicie sesión como
 usted mismo, si no lo está. Otro usuario no puede responderla, y usted no puede

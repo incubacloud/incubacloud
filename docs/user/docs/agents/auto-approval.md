@@ -40,6 +40,9 @@ reach an agent), and the limits on calls.
     it they run without asking too. The notice, the list of rules and the
     agent's list of tools say whether a rule includes them.
 
+    Switching a server to monthly billing always asks for approval, even while
+    an auto-approval rule is active.
+
 ## The risks
 
 The panel stops protecting you from three things:
