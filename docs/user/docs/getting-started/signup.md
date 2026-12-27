@@ -38,12 +38,13 @@ see [Try Starter free for a month](free-month.md).
     it, and deleted after 30 days suspended. We email you before each step — see
     [Billing](../billing/index.md#an-unused-free-control-plane).
 
-## 2. Choose your subdomain and sign in
+## 2. Sign in and choose your subdomain { #2-choose-your-subdomain-and-sign-in }
 
-Enter the subdomain you want for your control plane (e.g. `acme` →
-`acme.incubacloud.io`), then continue with one of the identity providers listed on
-the page, such as **GitHub**. There is no email-and-password form and no
-separate verification email: your identity comes from the provider you pick.
+Press the button of the account you want to use, **GitHub** or **Google**. Then
+enter the subdomain you want for your control plane (e.g. `acme` →
+`acme.incubacloud.io`), accept the Terms of Service and press **Continue**: the
+provider you chose asks you to sign in. There is no email-and-password form and
+no separate verification email: your identity comes from that provider.
 
 Subdomain rules: 3–50 characters, letters/digits/hyphens (a DNS label). Reserved
 names (`www`, `api`, `admin`, …) and names that repeat around a hyphen
@@ -52,9 +53,9 @@ names (`www`, `api`, `admin`, …) and names that repeat around a hyphen
 ## 3. Complete payment (paid plans only)
 
 We use [Stripe](https://stripe.com); payment is by card, saved for the recurring
-subscription. The platform provisions your control plane as soon as the payment
-confirms — usually within a few seconds. On the Free plan this step is skipped and
-provisioning starts immediately.
+subscription. The platform starts provisioning your control plane as soon as the
+payment confirms. On the Free plan this step is skipped and provisioning starts
+immediately.
 
 Invoices are generated automatically and available under
 `My account → Invoices` on incubacloud.io. They're VAT-compliant for EU customers.
@@ -82,9 +83,10 @@ Your dashboard at `/cloud` is empty. That's expected.
     (e.g. `acme-erp`).
 
 ??? note "Payment succeeded but my control plane isn't up yet"
-    Provisioning normally takes under a minute. If it's still not reachable after a
-    few minutes, [contact us](https://www.incubacloud.io/contactus) with the receipt
-    id from Stripe.
+    `My account → IncubaCloud` shows the progress, and we email you when it is
+    ready. If it shows an error, or the control plane does not open after that
+    email, [contact us](https://www.incubacloud.io/contactus) with the receipt id
+    from Stripe.
 
 ??? note "Can my teammates log in too?"
     Yes — invite them from your control plane. Additional users join by invitation

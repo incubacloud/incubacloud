@@ -1,8 +1,8 @@
 # Deploy your first instance
 
 This guide walks you through deploying your first Odoo instance:
-picking a host, a Postgres version, the modules, and watching the deployment
-log in real time.
+picking a host and a Postgres version, watching the deployment log in real time,
+and installing the apps you need.
 
 !!! info "Prerequisites"
     - A project ([create one](first-project.md)).
@@ -64,16 +64,14 @@ project's version from there; you can still pick another in the project's form.
 
 ## 5. Pick modules
 
-Either:
+The first deploy leaves Odoo with no apps. When it ends, sign in to Odoo and
+install the ones you want from **Apps** (Sales, Invoicing, Inventory…).
 
-- **Pick from the catalog** — the official Odoo modules for the chosen version,
-  plus the OCA modules in our default repo set.
-- **Use your own** — modules from your project's repo. The repo URL was set when you
-  created the project; you can override per-instance under
-  `Settings → Repository`.
-
-Both modes can be mixed. Our deployer composes a Docker image with everything
-you selected.
+Your own modules, or OCA's, come from repositories, and Odoo lists them in
+**Apps** with the rest. Add the repositories before you deploy: to the project,
+in **Settings → Repositories**, or to this instance only, in the form's
+**Repos** section. See
+[which modules a repository brings](../projects/index.md#which-modules-a-repository-brings).
 
 ## 6. Optional: custom domain
 
@@ -97,7 +95,7 @@ A job starts, and the panel says so: *Started: Deploy Instance*. It shows up
 under **Recent activity** on the instance; click it to open the job log in a
 new tab and follow it live. You'll see the steps in order:
 
-1. Build image (1–3 min depending on dependencies).
+1. Build image.
 2. Start the database and create it.
 3. Bring up the instance.
 
@@ -135,7 +133,8 @@ See the boot test stop a broken push while production keeps running: [watch the 
 ## What happens next
 
 - Check that your production instance's [backups](../backups/index.md) run.
-- Add the rest of your team via `Settings → Users`.
+- Add the rest of your team: on IncubaCloud SaaS, in **Users**, in the side menu;
+  on a panel you installed, in Odoo, under *Settings → Users*.
 - Read about [environments](first-project.md#environments) if you'll use stagings.
 
 ## Troubleshooting

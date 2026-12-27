@@ -26,13 +26,13 @@ assistant reads to train AI models.
 ## What stays in the panel
 
 - **Conversations**: 30 days after their last activity, then deleted. Only their
-  owner reads them in the panel, also while the assistant is off; a manager does
+  owner reads them in the panel, also while the assistant is off; an Administrator does
   not. They are stored in the panel's database without encryption: whoever
   administers the server or the database itself can reach them. A deleted user's
   conversations go with them.
 - **Actions**: in the audit log, under the user's name, *via agent Assistant
   (conversation N)*.
-- **Usage**: tokens and approximate cost per user and month, for the managers. It
+- **Usage**: tokens and approximate cost per user and month, for the Administrators. It
   holds no message, so it stays when a conversation is deleted: deleting one does
   not give the month's limit back.
 - **The box ticked to switch it on** (on IncubaCloud SaaS, your acceptance of
@@ -55,8 +55,8 @@ assistant reads to train AI models.
 
 | What | Limit |
 |---|---|
-| Spending | A monthly limit per user, set by a manager in euros (none by default). Approximate: it is checked before each call to the model, so one call in progress can take a conversation a little past it; a call that times out may be billed by the provider without the panel knowing, and the summary of a long conversation is counted, but the limit is not checked before it. A model with no known price counts only tokens, so it cannot be used under a limit. |
-| One task | 30 steps unless a manager changed it (1 to 200); then it asks whether to go on. |
+| Spending | A monthly limit per user, set by an Administrator in euros (none by default). Approximate: it is checked before each call to the model, so one call in progress can take a conversation a little past it; a call that times out may be billed by the provider without the panel knowing, and the summary of a long conversation is counted, but the limit is not checked before it. A model with no known price counts only tokens, so it cannot be used under a limit. |
+| One task | 30 steps unless an Administrator changed it (1 to 200); then it asks whether to go on. |
 | Your messages | 20 a minute; one is cut at 20,000 characters. |
 | A confirmation | Ten minutes, used once. |
 | A command in an instance | 60 seconds. |

@@ -1,5 +1,5 @@
 ---
-translates: fa9e193425b8
+translates: 5b559c2ed00e
 ---
 # Monitorización { #monitoring }
 
@@ -80,10 +80,6 @@ web, bloqueos que no se sostienen y registros que dejan de llegar. Vea
 
 Las alertas llegan por los mismos canales que todo lo demás (en la aplicación,
 correo, Telegram o webhook, según lo configurado).
-
-Una instancia cuyo plan la duerme cuando no se usa **no** lanza una alerta de
-«dejó de informar». Dormir detiene sus contenedores a propósito, y alertar de
-ello cada noche enseñaría a todos a ignorar la alerta que importa.
 
 ## Qué necesita para que funcione { #what-you-need-for-it-to-work }
 
@@ -174,6 +170,8 @@ el botón solo es accesible desde el propio host de la central.
 ## Lo que no está aquí { #what-is-not-here }
 
 Las cifras de base de datos por instancia a lo largo del tiempo (conexiones,
-ratio de aciertos de caché, bloqueos) no se grafican ni generan alertas:
-**Consultas ahora** en la pestaña Métricas las lee cuando usted lo pide. No hay
+ratio de aciertos de caché, bloqueos) no se grafican: **Consultas ahora** en la
+pestaña Métricas las lee cuando usted lo pide. Dos alertas las vigilan: consultas
+que esperan un bloqueo durante 10 minutos, y una base de datos que usa más del
+85 % de sus conexiones. No hay
 sondas sintéticas desde fuera.

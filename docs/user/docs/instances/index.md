@@ -34,10 +34,10 @@ one filestore. It belongs to a project and runs on a host.
   a few seconds). The instances you deploy keep running.
 
 !!! info "IncubaCloud SaaS"
-    Instances on the hosted service are served through a CDN, which caps a single
-    request at **100 MB** and at **100 seconds** to first byte. See
-    [Service limits](../reference/limits.md) for what to use instead when you hit
-    either one.
+    Your panel is served through a CDN, which caps a single request at **100 MB**
+    and at **100 seconds** to first byte. Your instances are not: their traffic
+    goes straight to their server. See
+    [Service limits](../reference/limits.md).
 
 ## Lifecycle
 

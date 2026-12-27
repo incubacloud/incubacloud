@@ -1,5 +1,5 @@
 ---
-translates: eaa5ca55d7ba
+translates: 01c252e1be6b
 ---
 # Paneles de monitorización { #monitoring-panels }
 
@@ -34,8 +34,8 @@ Las cifras de arriba:
 | **Disco raíz por encima del 90 %** | Servidores cuyo disco raíz está casi lleno | `0` |
 | **Memoria por encima del 92 %** | Servidores casi sin memoria | `0` |
 | **Esperando más del 20 % del tiempo** | Servidores cuyas tareas esperaron CPU, memoria o disco más de una quinta parte del tiempo | `0` |
-| **Instancias desplegadas** | Instancias instaladas en sus servidores, despiertas o dormidas | Su número de instancias |
-| **Instancias en marcha** | Instancias con Odoo funcionando ahora mismo | Su número de instancias, menos las dormidas |
+| **Instancias desplegadas** | Instancias instaladas en sus servidores, en marcha o detenidas | Su número de instancias |
+| **Instancias en marcha** | Instancias con Odoo funcionando ahora mismo | Su número de instancias, menos las que haya detenido |
 | **Alertas activas** y **Alertas de seguridad activas** | Las alertas abiertas de este panel | `0` |
 
 **Servidores más cargados.** Cuatro gráficos, los diez servidores más altos en
@@ -126,11 +126,6 @@ instancia** en el proxy del servidor, y **Tiempo de petición por instancia**
 (p95: el 95 % de las peticiones terminaron más rápido que la línea). Un p95 que
 sube mientras las peticiones se mantienen planas es el interesante: la misma
 carga cuesta más de atender.
-
-!!! info "IncubaCloud SaaS"
-    Una instancia en un plan que se duerme cuando no se usa detiene sus
-    contenedores a propósito. Desaparece de estos gráficos mientras duerme y
-    **no** lanza ninguna alerta por ello.
 
 ### Seguridad { #security }
 

@@ -1,5 +1,5 @@
 ---
-translates: f3804bdd64ab
+translates: 15f78c4c21cd
 ---
 # Proyectos { #projects }
 
@@ -29,8 +29,9 @@ instancias, sus repositorios, sus entornos.
 ## Repositorios { #repositories }
 
 Los repositorios de un proyecto son repositorios de **GitHub**, escritos
-`https://github.com/<propietario>/<repo>`; otras formas de escribir una
-dirección de GitHub se reescriben a esta, y cualquier otro host se rechaza. La
+`https://github.com/<propietario>/<repo>` (otras formas de escribir una
+dirección de GitHub se reescriben a esta), o los de un servidor de GitLab
+[añadido al panel](gitlab.md). Cualquier otro host se rechaza. La
 lista del proyecto se copia a cada instancia creada en él; la lista propia de
 una instancia es la que usan sus despliegues.
 
@@ -144,9 +145,11 @@ dependencias: ábrala y elija cuál gana.
 ## Tareas habituales { #common-tasks }
 
 - [Crear su primer proyecto](../getting-started/first-project.md)
-- Añadir un repositorio a un proyecto existente (Detalle del proyecto → Configuración → Repositorio)
-- Promover un staging a producción (use el flujo de reconstrucción con la misma URL de repositorio)
-- Transferir un proyecto entre miembros del equipo (Detalle del proyecto → Configuración → Propietario)
+- Añadir un repositorio a un proyecto existente (en el proyecto, **Configuración → Repositorios**)
+- Llevar a producción lo que probó en un staging: fusione su rama en la de
+  producción y reconstruya producción
+- Dar acceso a un proyecto a un miembro del equipo (en el proyecto,
+  **Configuración → Miembros**)
 
 ## Véase también { #see-also }
 

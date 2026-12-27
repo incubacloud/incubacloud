@@ -79,7 +79,7 @@ Once the server is ordered, the next window offers the
 tier's price, and none chosen. Choose one and confirm it to order it, and it
 becomes the panel's default destination; **Skip** orders nothing.
 
-Provisioning takes a couple of minutes end to end:
+Provisioning goes through these steps:
 
 1. Create the server at the provider.
 2. Generate an SSH keypair and lock SSH to key-only access, firewalled to the

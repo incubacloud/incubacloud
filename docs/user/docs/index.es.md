@@ -1,10 +1,10 @@
 ---
-translates: 4fb069c09bd2
+translates: c3ccf3a9f096
 ---
 # Documentación de IncubaCloud { #incubacloud-documentation }
 
-**IncubaCloud** es un PaaS para Odoo: le da un panel para desplegar,
-operar y facturar instancias de Odoo multi-tenant en su propia infraestructura
+**IncubaCloud** es un PaaS para Odoo: le da un panel para desplegar y
+operar instancias de Odoo en su propia infraestructura
 o en VPS alojados, con inicio de sesión único, copias de seguridad
 automáticas, dominios propios y sin código de enlace por su parte.
 

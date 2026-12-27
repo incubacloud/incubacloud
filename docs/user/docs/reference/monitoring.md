@@ -75,11 +75,6 @@ stop arriving. See [Security alerts](security-alerts.md).
 Alerts arrive through the same channels as everything else — in-app,
 email, Telegram or webhook, as configured.
 
-An instance whose plan puts it to sleep on idle does **not** raise a
-"stopped reporting" alert. Sleeping stops its containers on purpose, and
-alerting on it every night would train everyone to ignore the alert that
-matters.
-
 ## What you need for it to work
 
 **On IncubaCloud's SaaS** — nothing. Metrics are configured for you when
@@ -170,5 +165,6 @@ host.
 ## What is not here
 
 Database figures per instance over time (connections, cache hit ratio,
-locks) are not charted or alerted: **Queries now** on the Metrics tab reads
-them when you ask. There are no synthetic probes from outside.
+locks) are not charted: **Queries now** on the Metrics tab reads them when you
+ask. Two alerts watch them: queries that wait for a lock for 10 minutes, and a
+database that uses over 85 % of its connections. There are no synthetic probes from outside.

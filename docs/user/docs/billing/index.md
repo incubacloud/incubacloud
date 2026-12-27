@@ -16,8 +16,10 @@
 Prices exclude VAT.
 
 - **Production Odoo** is what your plan counts: the Odoo instances you run in
-  production. The servers you connect or
-  [order through the platform](../hosts/hire.md) are not counted.
+  production.
+- **Servers** you [order from us](../hosts/hire.md) do not count towards your
+  plan. Servers of your own you can connect: 1 on Free, 5 on Starter, 50 on Pro
+  and 100 on Agency.
 - **Control plane backups** are the automatic backups we take of your control
   plane. Your instances' backups keep the retention of their backup destination —
   see [Backups](../backups/index.md#how-long-backups-are-kept).
@@ -90,8 +92,8 @@ from your next invoice, or refunded to your card if none follows (see
 could not deliver is refunded in full. An ordered VPS does not count against
 your plan, so it never adds an extra line.
 
-If you [bring your own VPS](../hosts/connect.md), we bill nothing for it: it
-does not count against your plan.
+If you [bring your own VPS](../hosts/connect.md), we bill nothing for it.
+[Your plan](#plans) says how many you can connect.
 
 ## Payment
 
@@ -113,7 +115,7 @@ invoiced under the reverse-charge mechanism; customers outside the EU are not
 charged VAT. Enter your VAT number in the billing address at checkout; we check
 it in VIES, and while the check is pending you are charged VAT. After your
 first order it can only be changed by us: contact us, and the change applies
-from your next renewal.
+from your next invoice.
 
 ## Support
 
@@ -192,8 +194,11 @@ at any step.
 A Free control plane nobody uses for 14 days is suspended; we email you three
 days before. You can reactivate it with one click from
 `My account → IncubaCloud`. If it stays suspended for 30 days it is deleted,
-with a reminder a week before. Free makes no backups of the control plane, so
-nothing is kept.
+with a reminder a week before.
+
+Free includes no backups you can recover. We keep daily recovery copies of the
+control plane for 3 days, only for failures on our side, and they are deleted
+with it.
 
 ## Cancellation
 
@@ -227,6 +232,10 @@ extras — so that you can download what you need first.
   paid period to keep, so your account is closed and deleted at once. Any unpaid
   invoice stays due.
 
+If you contracted as a consumer, you can withdraw within 14 days. After the free
+month of Starter, you can ask for a full refund of the first charge within 7
+days of it. See the [Terms](https://www.incubacloud.io/terms), Section 5.
+
 Servers you connected yourself, and backups you send to storage of your own,
 are not touched. A deletion you ask for cannot be undone, and nothing can be
 recovered afterwards. We email you when it is done.
@@ -251,6 +260,5 @@ back within that window, signing in and picking a plan offers you two paths:
 - **Start from scratch** — a new empty control plane on the same subdomain. The
   copy is deleted, so this one asks you to type your subdomain to confirm.
 
-After the 30 days the copy is destroyed and cannot be recovered. Plans without
-automatic backups (Free) have no copy to keep, so coming back always means
-starting fresh.
+After the 30 days the copy is destroyed and cannot be recovered. Free has no
+copy you can recover, so coming back always means starting fresh.

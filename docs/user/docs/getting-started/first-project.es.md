@@ -1,5 +1,5 @@
 ---
-translates: bd2f240cd1c8
+translates: d0854c107a5e
 ---
 # Crear su primer proyecto { #create-your-first-project }
 
@@ -8,9 +8,9 @@ instancias, sus repositorios, sus entornos. Todo despliegue de Odoo en
 IncubaCloud vive bajo un proyecto.
 
 !!! info "¿Para qué sirven los proyectos?"
-    Un proyecto reúne lo que pertenece a un mismo cliente, reparte la
-    facturación por cliente y gestiona la promoción entre entornos (staging →
-    producción). También delimitan qué puede ver cada miembro del equipo.
+    Un proyecto reúne lo que pertenece a un mismo cliente, y sus entornos
+    (staging y producción). También delimita qué puede ver cada miembro del
+    equipo.
 
 ## 1. Abra el panel { #1-open-the-dashboard }
 
@@ -25,8 +25,10 @@ panel lateral con el formulario del proyecto.
 
 ## 3. Conecte un repositorio Git (opcional, recomendado) { #3-connect-a-git-repository-optional-recommended }
 
-Pegue una URL HTTPS o SSH. Detectamos automáticamente la estructura del
-proyecto:
+Si su código ya está en GitHub, en **Proyectos** pulse **Importar desde GitHub**
+en vez de **Nuevo proyecto**, y pegue la URL del repositorio. El panel lee la
+estructura del proyecto y lo crea con sus repositorios y su instancia de
+producción:
 
 - `.copier-answers.yml` → estructura **doodba**. Tomamos las respuestas
   (versión de Odoo, versión de Postgres, repositorios, addons) y le rellenamos
@@ -34,8 +36,9 @@ proyecto:
 - `.gitmodules` → estructura **Odoo.sh**. Registramos los módulos para que su
   código propio esté disponible en el despliegue.
 
-Si aún no tiene repositorio, omita este paso. Podrá añadirlo más tarde desde
-`Detalle del proyecto → Configuración → Repositorio`.
+**Nuevo proyecto** no lee ninguna estructura: añada sus repositorios a mano en su
+pestaña **Repositorios**. Si aún no tiene repositorio, omita este paso: podrá
+añadirlo más tarde en la misma pestaña, en la **Configuración** del proyecto.
 
 !!! warning "Repositorios privados"
     Para repositorios privados de GitHub, instale la **GitHub App** de la
@@ -81,7 +84,7 @@ momento (vea [Copias de seguridad → Restaurar](../backups/restore.md)).
 
 - [x] El nuevo proyecto aparece en la lista de su panel `/cloud`.
 - [x] Al abrirlo se ven la barra lateral y una llamada a `Desplegar instancia`.
-- [x] Si conectó un repositorio, el detalle del proyecto muestra la estructura detectada.
+- [x] Si importó un repositorio, el proyecto muestra sus repositorios y su instancia de producción.
 
 ## Resolución de problemas { #troubleshooting }
 

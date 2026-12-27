@@ -1,5 +1,5 @@
 ---
-translates: eacb07c3419c
+translates: bb71f5f654ae
 ---
 # Restaurar una copia de seguridad { #restore-a-backup }
 
@@ -45,7 +45,8 @@ tenga, hasta que pasan las dos horas: no la comparta. **Configuración → Gener
 1. Abra la instancia y vaya a **Copias de seguridad**.
 2. Elija la copia que quiere restaurar.
 3. Pulse **Restaurar**.
-4. En producción se le pedirá confirmar dos veces. Queremos estar muy seguros.
+4. Escriba el nombre de la instancia para confirmar. Antes de restaurar, el panel
+   hace una copia del estado actual.
 5. Espere a que termine la restauración. La instancia no está disponible
    brevemente mientras se sustituye la base de datos. Cuando la tarea termina
    en verde, vuelve a estar en línea con los datos más antiguos.
@@ -62,8 +63,7 @@ instancia.
 
 !!! warning "La restauración en el sitio es destructiva"
     La base de datos actual se sustituye por la copia. Todo lo creado o
-    modificado después de la marca de tiempo de esa copia se pierde. Haga antes
-    una copia manual nueva si tiene dudas.
+    modificado después de la marca de tiempo de esa copia se pierde.
 
 ## Restaurar desde un ZIP externo { #restore-from-an-external-zip }
 
@@ -248,9 +248,10 @@ Para la restauración en el sitio:
     deben.
 
 ??? note "Quiero restaurar en una instancia distinta, no en la de origen"
-    Despliegue una instancia nueva, configure su destino de copias para que
-    apunte al mismo bucket o carpeta SFTP, y la lista de copias incluirá las
-    del origen. Elija la que quiera y pulse **Restaurar**.
+    Cada instancia solo ve sus propias copias. En la de origen, pulse
+    **Descargar** en la copia que quiera y elija **Dump exacto de la base de
+    datos**. Después despliegue la instancia nueva y use en ella **Restaurar
+    base de datos** con ese ZIP.
 
 ## Véase también { #see-also }
 
