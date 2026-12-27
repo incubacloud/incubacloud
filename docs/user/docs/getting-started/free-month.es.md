@@ -1,5 +1,5 @@
 ---
-translates: aefd2ff601b0
+translates: f9c974a8ed0d
 ---
 # Probar Starter gratis un mes { #try-starter-free-for-a-month }
 
@@ -42,12 +42,14 @@ durante el mes gratis.
 
 1. En [la página de precios](https://www.incubacloud.io/pricing), pulse
    **Empezar mi mes gratis**.
-2. Elija su subdominio e inicie sesión, como en
+2. Elija cómo inicia sesión, **GitHub** o **Google**, y después el subdominio de
+   su panel, y acepte los Términos: vea
    [Crear su cuenta](signup.md#2-choose-your-subdomain-and-sign-in).
 3. Rellene su dirección de facturación.
 4. El paso de pago muestra **Su primer mes es gratis**: **Hoy** sin nada que
-   pagar, después la fecha y el importe del primer cobro, línea a línea, y
-   dónde estará su servidor gratis.
+   pagar, después la fecha del primer cobro y lo que cobra, línea a línea. El
+   total aparece sin el servidor gratis y con él, porque ese servidor solo lo
+   paga si lo añade. El paso indica también dónde estará.
 5. Introduzca su tarjeta, acepte los Términos y pulse
    **Empezar mi mes gratis**.
 
@@ -61,16 +63,15 @@ cancelar.
 Pulse **Pruebe Starter gratis durante un mes** en su portal de cliente
 (`Mi cuenta → IncubaCloud`), o en los primeros pasos o en Hosts de su panel.
 Después rellene la dirección de facturación y el paso de pago como arriba. Su
-cuenta pasa a Starter en el acto.
+cuenta pasa a Starter y el mes empieza entonces.
 
 ## Su servidor gratis { #your-free-server }
 
 El servidor no se crea solo. En **Proyectos**, los
 [primeros pasos](index.md#the-first-steps-list) ofrecen
-**Añada su servidor gratis**; Hosts tiene el mismo botón. Tarda unos minutos.
-El servidor es gratis hasta el primer cobro; desde entonces se factura con su
-plan, un mes por adelantado, al precio mensual que se mostró al empezar el mes
-gratis.
+**Añada su servidor gratis**; Hosts tiene el mismo botón. El servidor es gratis
+hasta el primer cobro; desde entonces se factura con su plan, un mes por
+adelantado, al precio mensual que se mostró al empezar el mes gratis.
 
 **Un servidor sin instancias se retira.** Si 7 días después de crearse no se
 ha desplegado en él ninguna instancia, hacemos una instantánea y lo retiramos,
@@ -79,8 +80,8 @@ puede abrir el servidor en su panel y usar **Restaurar servidor**: vuelve tal
 como estaba, con una dirección IP nueva, gratis hasta el primer cobro. Cada
 cuenta tiene un servidor gratis: uno retirado no se sustituye.
 
-**Cuando todos los servidores gratis están ocupados**, el botón dice
-**Todos los servidores de prueba gratuitos están ocupados en este momento.
+**Cuando todos los servidores gratis están ocupados**, el texto junto al botón
+dice **Todos los servidores de prueba gratuitos están ocupados en este momento.
 Vuelva a intentarlo mañana o contrate un servidor ahora.** Mientras tanto su
 mes gratis sigue corriendo: Starter y sus copias funcionan con normalidad.
 Vuelva a intentarlo al día siguiente, o [contrate un servidor](../hosts/hire.md),
@@ -89,9 +90,10 @@ que es de pago.
 ## Antes del primer cobro { #before-the-first-charge }
 
 - La página de inicio de su panel y su portal de cliente muestran la fecha y el
-  total del primer cobro durante todo el mes gratis.
-- Le escribimos **7 y 2 días antes**, con el importe, la fecha y la tarjeta que
-  cobraremos, un enlace para cancelar y **Cambiar de servidor**.
+  importe del primer cobro, sin IVA, durante todo el mes gratis.
+- Le escribimos **7 y 2 días antes**, con el importe, la fecha, la tarjeta en la
+  que cobraremos y un enlace para cancelar. Si ha añadido su servidor gratis, el
+  correo trae también **Cambiar de servidor**.
 - **El primer cobro** se hace el mismo día del mes siguiente, o el último día
   de ese mes si es más corto. Una sola factura cobra, por adelantado, el mes
   siguiente de Starter, de su almacenamiento de copias y de cada uno de sus
@@ -106,13 +108,13 @@ mes gratis termina como si lo hubiera cancelado.
 
 ## Cancelar { #cancel }
 
-Puede cancelar en cualquier momento antes del primer cobro, desde cualquiera
-de estos sitios:
+Puede cancelar en cualquier momento antes del primer cobro, con **Cancelar el
+mes gratis**, que le pide confirmación. Está en:
 
-- la banda de la página de inicio de su panel: **Cancelar prueba** y después
-  confirme **Cancelar el mes gratis**;
-- su portal de cliente: **Cancelar prueba**;
-- el enlace **Cancelar el mes gratis** de nuestros correos.
+- la banda de la página de inicio de su panel;
+- su portal de cliente;
+- nuestros correos: el que le dice que el mes gratis ha empezado y los de 7 y 2
+  días antes del primer cobro.
 
 Todo sigue funcionando hasta el día del primer cobro, pero mientras la
 cancelación esté pendiente no puede comprar nada. Hasta ese día,
@@ -168,7 +170,8 @@ instancias siguen funcionando donde están.
 - **Después del primer cobro**, el servidor nuevo se cobra desde hoy hasta su
   siguiente renovación, por horas o por meses donde el pedido lo ofrezca. Los
   días ya pagados del servidor que deja quedan como saldo para su próxima
-  factura; si tiene facturación mensual, el mes ya empezado no se devuelve.
+  factura; si tiene facturación mensual, el mes natural ya empezado se paga
+  entero y lo que haya pagado más allá queda como saldo.
 
 ## Preguntas frecuentes { #frequently-asked-questions }
 
@@ -199,6 +202,6 @@ instancias siguen funcionando donde están.
 
 ??? note "¿Cuánto es el primer cobro?"
     Depende de lo que tenga ese día: Starter, su almacenamiento de copias y sus
-    servidores. El importe exacto está en el paso de pago, en su panel y en los
-    correos antes del cobro. Los precios están en
+    servidores. El importe, sin IVA, está en el paso de pago, en su panel, en su
+    portal de cliente y en los correos antes del cobro. Los precios están en
     [la página de precios](https://www.incubacloud.io/pricing).
