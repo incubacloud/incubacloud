@@ -36,12 +36,14 @@ the first charge. Annual billing is not available during the free month.
 
 1. On [the pricing page](https://www.incubacloud.io/pricing), click
    **Start my free month**.
-2. Choose your subdomain and sign in, as in
+2. Choose how you sign in, **GitHub** or **Google**, then the subdomain of your
+   panel, and accept the Terms: see
    [Create your account](signup.md#2-choose-your-subdomain-and-sign-in).
 3. Fill in your billing address.
 4. The payment step shows **Your first month is free**: **Today** with nothing
-   to pay, then the date and the amount of the first charge, line by line, and
-   where your free server will be.
+   to pay, then the date of the first charge and what it charges, line by line.
+   The total comes without the free server and with it, as you pay for that
+   server only if you add it. The step also says where it will be.
 5. Enter your card, accept the Terms and click **Start my free month**.
 
 The confirmation says that nothing has been charged. The month starts when your
@@ -53,15 +55,15 @@ with the date and amount of the first charge and a link to cancel.
 Click **Try Starter free for a month** in your customer portal
 (`My account → IncubaCloud`), or on the first steps or Hosts of your panel.
 Then fill in the billing address and the payment step as above. Your account
-moves to Starter at once.
+moves to Starter, and the month starts then.
 
 ## Your free server
 
 The server is not created by itself. On **Projects**, the
 [first steps](index.md#the-first-steps-list) offer
-**Add your free server**; Hosts has the same button. It takes a few minutes.
-The server is free until the first charge; from then it is billed with your
-plan, a month in advance, at the monthly price shown when the free month began.
+**Add your free server**; Hosts has the same button. The server is free until
+the first charge; from then it is billed with your plan, a month in advance, at
+the monthly price shown when the free month began.
 
 **A server with no instance is removed.** If no instance has been deployed on it
 7 days after it was created, we take a snapshot and remove it, and we email you
@@ -70,7 +72,7 @@ your panel and use **Restore server**: it comes back as it was, on a new IP
 address, free until the first charge. An account gets one free server: a removed
 one is not replaced.
 
-**When all the free servers are taken**, the button says
+**When all the free servers are taken**, the text next to the button says
 **All the free trial servers are taken right now. Try again tomorrow, or order a
 server now.** Your free month runs meanwhile: Starter and its backups work as
 usual. Try again the next day, or [order a server](../hosts/hire.md), which is
@@ -78,10 +80,11 @@ charged.
 
 ## Before the first charge
 
-- Your panel's home page and your customer portal show the date and the total of
-  the first charge throughout the free month.
+- Your panel's home page and your customer portal show the date and the amount of
+  the first charge, before VAT, throughout the free month.
 - We email you **7 and 2 days before**, with the amount, the date and the card we
-  will charge, a link to cancel and **Change server**.
+  will charge, and a link to cancel. If you have added your free server, the
+  email also has **Change server**.
 - **The first charge** is made on the same day of the following month, or on the
   last day of that month if it is shorter. One invoice charges, in advance, the
   next month of Starter, of your backup storage and of each of your servers. We
@@ -95,12 +98,13 @@ note, you owe nothing, and the free month ends as if you had cancelled it.
 
 ## Cancel
 
-You can cancel at any time before the first charge, from any of these:
+You can cancel at any time before the first charge, with **Cancel the free
+month**, which asks you to confirm. It is in:
 
-- the band on your panel's home page: **Cancel trial**, then confirm
-  **Cancel the free month**;
-- your customer portal: **Cancel trial**;
-- the link **Cancel the free month** in our emails.
+- the band on your panel's home page;
+- your customer portal;
+- our emails: the one that says the free month has started, and those 7 and 2
+  days before the first charge.
 
 Everything keeps working until the day of the first charge, but you cannot buy
 anything while the cancellation is pending. Until that day, **Keep Starter**
@@ -155,7 +159,8 @@ where they are.
 - **After the first charge**, the new server is charged from today until your
   next renewal, by the hour or by the month where the order offers it. The days
   already paid for the server you leave stay as balance for your next invoice;
-  if it has monthly billing, its month already started is not refunded.
+  if it has monthly billing, the calendar month already begun is paid in full,
+  and what you paid beyond it stays as balance.
 
 ## Frequently asked questions
 
@@ -186,6 +191,6 @@ where they are.
 
 ??? note "What does the first charge cost?"
     It depends on what you have that day: Starter, your backup storage and your
-    servers. The exact amount is on the payment step, in your panel and in the
-    emails before the charge. Prices are on
+    servers. The amount, before VAT, is on the payment step, in your panel, in
+    your customer portal and in the emails before the charge. Prices are on
     [the pricing page](https://www.incubacloud.io/pricing).
