@@ -99,7 +99,8 @@ def _as_list(value):
 #:    access log (plan #84, C1).
 #: 5. 4-dec-2026: node-exporter v1.13.1, cAdvisor v0.61.1 (from ghcr.io)
 #:    and Fluent Bit 5.2.1.
-AGENTS_REVISION = 5
+#: 6. 28-dec-2026: vmagent v1.157.0, the central's release.
+AGENTS_REVISION = 6
 
 
 class ObservabilityAgentsExecutor(AnsibleExecutor):

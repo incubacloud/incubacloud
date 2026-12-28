@@ -60,9 +60,9 @@ _MARKERS = re.compile(r"%%|%\((host|value|sources)\)s")
 def central_busy(exc):
     """Whether *exc* is the central answering 429: busy, not down.
 
-    vmauth answers 429 at once, without a queue, to a user over its cap
-    on requests in flight (the operator's, 16) or over its own global
-    limits. The central is up and answering, so callers do not count it
+    vmauth answers 429 to a user over its cap on requests in flight (the
+    operator's, 16) or over its own global limits, once the request has
+    waited 5 s for a place (``-maxQueueDuration`` on the central). The central is up and answering, so callers do not count it
     as a failure: no ``metrics_backend_unreachable``, no chart saying
     the central cannot be reached.
 

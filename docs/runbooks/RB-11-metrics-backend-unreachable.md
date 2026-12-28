@@ -9,8 +9,8 @@ query, or one that succeeded on its automatic retry, raises nothing).
 While this lasts, **metric-based alerts are not being evaluated**.
 
 A **429** never raises it (since 12-nov-2026): vmauth answers 429 to a
-user over its cap of requests in flight, which only the users that never
-write have: an account's read user once its credential is rotated (8) and
+user over its cap of requests in flight, once the request has waited 5 s
+for a place, and only the users that never write have a cap: an account's read user once its credential is rotated (8) and
 the operator (16). The central is then busy, not down; the cron skips that run without
 resolving anything, and a board says *The metrics central is busy*. See
 "Costs and sizing" in `docs/observability-operations.md`.

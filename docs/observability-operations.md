@@ -22,7 +22,7 @@
    `AGENTS_REVISION` (12-nov-2026: revision 1, the database collector;
    revision 2, Fluent Bit and each server's security logs; 4-dec-2026:
    revision 5, node-exporter v1.13.1, cAdvisor v0.61.1 and Fluent Bit
-   5.2.1).
+   5.2.1; 28-dec-2026: revision 6, vmagent v1.157.0).
 5. **The central follows its playbook too.** The panel records the
    revision of the central's last good deployment
    (`metrics_central_revision`, from `CENTRAL_REVISION` in
@@ -38,7 +38,11 @@
    query by day; 17-nov-2026: revision 4, the operator's `/admin-r/`
    closed in vmauth and in the proxy's routers; 26-nov-2026: revision 5,
    vmauth's config directory mounted, so a new account list is loaded in
-   place; 4-dec-2026: revision 7, Loki 2.9.17). A change of Loki's configuration restarts Loki alone:
+   place; 4-dec-2026: revision 7, Loki 2.9.17; 16-dec-2026: revision 8,
+   the read route forcing `extra_label`; 28-dec-2026: revision 9,
+   VictoriaMetrics and vmauth v1.157.0 and Loki 3.7.11: copy the metrics
+   before the update that brings it, see «Moving VictoriaMetrics to
+   another release»). A change of Loki's configuration restarts Loki alone:
    about 20 s in which a log read says the central does not answer and
    the agents keep their lines and send them again (Loki 2.9.8, its
    write-ahead log on the volume).
@@ -272,8 +276,11 @@ each reading counts against the user's log reads per minute
 **Only users that never write have a cap on requests in flight**: the
 operator, 16 (`_OPERATOR_MAX_CONCURRENT`, vmauth's
 `max_concurrent_requests`, 12-nov-2026), and an account's user once its
-read credential is rotated (above). vmauth counts per user, not per route,
-and answers the next request 429 at once, with no queue. An account's user
+read credential is rotated (above). vmauth counts per user, not per route.
+The next request waits for a place and is answered 429 if none frees
+within 5 s: `-maxQueueDuration=5s` in the central's compose file, since
+its own 10 s would outlast the 8 s a board waits, and a busy central would
+read as one that does not answer. An account's user
 that still writes is shared by agents' writes, logs and its panel: a cap
 there answered a write 429 while two reads ran (measured on v1.102.0 with
 a cap of 2), and after an outage every host empties its queue at once. So

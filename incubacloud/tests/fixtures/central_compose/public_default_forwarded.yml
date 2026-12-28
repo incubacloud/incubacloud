@@ -30,6 +30,9 @@ services:
     command:
       - '-auth.config=/etc/vmauth/auth.yml'
       - '-httpListenAddr=:8428'
+      # How long a request over its user's cap waits before its
+      # 429 (10 s by default): less than the panel waits for a
+      # read (8 s), or a busy central would look like one down.
       - '-maxQueueDuration=5s'
     # The directory, not the file: the config is replaced by
     # renaming a new file over it, and a file's own mount keeps
