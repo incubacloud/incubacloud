@@ -537,6 +537,8 @@
       
         
       
+        
+      
     
     
       
@@ -613,6 +615,27 @@
   
   <span class="md-ellipsis">
     Crear su cuenta
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/free-month/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Probar Starter gratis un mes
   </span>
   
 
@@ -2321,13 +2344,13 @@ panel que ejecuta la central de métricas.</p>
 </tr>
 <tr>
 <td><strong>Instancias desplegadas</strong></td>
-<td>Instancias instaladas en sus servidores, despiertas o dormidas</td>
+<td>Instancias instaladas en sus servidores, en marcha o detenidas</td>
 <td>Su número de instancias</td>
 </tr>
 <tr>
 <td><strong>Instancias en marcha</strong></td>
 <td>Instancias con Odoo funcionando ahora mismo</td>
-<td>Su número de instancias, menos las dormidas</td>
+<td>Su número de instancias, menos las que haya detenido</td>
 </tr>
 <tr>
 <td><strong>Alertas activas</strong> y <strong>Alertas de seguridad activas</strong></td>
@@ -2441,12 +2464,6 @@ instancia</strong> en el proxy del servidor, y <strong>Tiempo de petición por i
 (p95: el 95 % de las peticiones terminaron más rápido que la línea). Un p95 que
 sube mientras las peticiones se mantienen planas es el interesante: la misma
 carga cuesta más de atender.</p>
-<div class="admonition info">
-<p class="admonition-title">IncubaCloud SaaS</p>
-<p>Una instancia en un plan que se duerme cuando no se usa detiene sus
-contenedores a propósito. Desaparece de estos gráficos mientras duerme y
-<strong>no</strong> lanza ninguna alerta por ello.</p>
-</div>
 <h3 id="security">Seguridad<a class="headerlink" href="#security" title="Permanent link">&para;</a></h3>
 <p>La pestaña <strong>Métricas</strong> del servidor alterna entre <em>Rendimiento</em>, las tarjetas
 de arriba, y <em>Seguridad</em>: sus inicios de sesión, <code>sudo</code>, bloqueos, cambios en

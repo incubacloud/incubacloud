@@ -537,6 +537,8 @@
       
         
       
+        
+      
     
     
       
@@ -613,6 +615,27 @@
   
   <span class="md-ellipsis">
     Create your account
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/free-month/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Try Starter free for a month
   </span>
   
 
@@ -2188,10 +2211,6 @@ make, SSH or web-login brute force, bans that do not hold, and logs that
 stop arriving. See <a href="../security-alerts/">Security alerts</a>.</p>
 <p>Alerts arrive through the same channels as everything else — in-app,
 email, Telegram or webhook, as configured.</p>
-<p>An instance whose plan puts it to sleep on idle does <strong>not</strong> raise a
-"stopped reporting" alert. Sleeping stops its containers on purpose, and
-alerting on it every night would train everyone to ignore the alert that
-matters.</p>
 <h2 id="what-you-need-for-it-to-work">What you need for it to work<a class="headerlink" href="#what-you-need-for-it-to-work" title="Permanent link">&para;</a></h2>
 <p><strong>On IncubaCloud's SaaS</strong> — nothing. Metrics are configured for you when
 your panel is created, and hosts you add later are enrolled on their own.</p>
@@ -2266,8 +2285,9 @@ address the button fills in is only reachable from the central's own
 host.</p>
 <h2 id="what-is-not-here">What is not here<a class="headerlink" href="#what-is-not-here" title="Permanent link">&para;</a></h2>
 <p>Database figures per instance over time (connections, cache hit ratio,
-locks) are not charted or alerted: <strong>Queries now</strong> on the Metrics tab reads
-them when you ask. There are no synthetic probes from outside.</p>
+locks) are not charted: <strong>Queries now</strong> on the Metrics tab reads them when you
+ask. Two alerts watch them: queries that wait for a lock for 10 minutes, and a
+database that uses over 85 % of its connections. There are no synthetic probes from outside.</p>
 
 
 

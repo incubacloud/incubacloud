@@ -539,6 +539,8 @@
       
         
       
+        
+      
     
     
       
@@ -618,6 +620,27 @@
   
   <span class="md-ellipsis">
     Create your account
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../free-month/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Try Starter free for a month
   </span>
   
 
@@ -2138,8 +2161,8 @@
 
 <h1 id="deploy-your-first-instance">Deploy your first instance<a class="headerlink" href="#deploy-your-first-instance" title="Permanent link">&para;</a></h1>
 <p>This guide walks you through deploying your first Odoo instance:
-picking a host, a Postgres version, the modules, and watching the deployment
-log in real time.</p>
+picking a host and a Postgres version, watching the deployment log in real time,
+and installing the apps you need.</p>
 <div class="admonition info">
 <p class="admonition-title">Prerequisites</p>
 <ul>
@@ -2198,16 +2221,13 @@ the last two ranges.</p>
 <p>If your project has a connected repo with <code>.copier-answers.yml</code>, we pre-fill the
 project's version from there; you can still pick another in the project's form.</p>
 <h2 id="5-pick-modules">5. Pick modules<a class="headerlink" href="#5-pick-modules" title="Permanent link">&para;</a></h2>
-<p>Either:</p>
-<ul>
-<li><strong>Pick from the catalog</strong> — the official Odoo modules for the chosen version,
-  plus the OCA modules in our default repo set.</li>
-<li><strong>Use your own</strong> — modules from your project's repo. The repo URL was set when you
-  created the project; you can override per-instance under
-  <code>Settings → Repository</code>.</li>
-</ul>
-<p>Both modes can be mixed. Our deployer composes a Docker image with everything
-you selected.</p>
+<p>The first deploy leaves Odoo with no apps. When it ends, sign in to Odoo and
+install the ones you want from <strong>Apps</strong> (Sales, Invoicing, Inventory…).</p>
+<p>Your own modules, or OCA's, come from repositories, and Odoo lists them in
+<strong>Apps</strong> with the rest. Add the repositories before you deploy: to the project,
+in <strong>Settings → Repositories</strong>, or to this instance only, in the form's
+<strong>Repos</strong> section. See
+<a href="../../projects/#which-modules-a-repository-brings">which modules a repository brings</a>.</p>
 <h2 id="6-optional-custom-domain">6. Optional: custom domain<a class="headerlink" href="#6-optional-custom-domain" title="Permanent link">&para;</a></h2>
 <p>Add <code>app.example.com</code> (or any domain you control) under <strong>Networking →
 Domains</strong>. Its certificate is <em>Automatic</em> by default: on a host your visitors
@@ -2227,7 +2247,7 @@ for testing (on the hosted SaaS: <code>&lt;name&gt;.&lt;your-subdomain&gt;.incub
 under <strong>Recent activity</strong> on the instance; click it to open the job log in a
 new tab and follow it live. You'll see the steps in order:</p>
 <ol>
-<li>Build image (1–3 min depending on dependencies).</li>
+<li>Build image.</li>
 <li>Start the database and create it.</li>
 <li>Bring up the instance.</li>
 </ol>
@@ -2264,7 +2284,8 @@ the queue waits until you retry that action or dismiss its alert. See
 <h2 id="what-happens-next">What happens next<a class="headerlink" href="#what-happens-next" title="Permanent link">&para;</a></h2>
 <ul>
 <li>Check that your production instance's <a href="../../backups/">backups</a> run.</li>
-<li>Add the rest of your team via <code>Settings → Users</code>.</li>
+<li>Add the rest of your team: on IncubaCloud SaaS, in <strong>Users</strong>, in the side menu;
+  on a panel you installed, in Odoo, under <em>Settings → Users</em>.</li>
 <li>Read about <a href="../first-project/#environments">environments</a> if you'll use stagings.</li>
 </ul>
 <h2 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Permanent link">&para;</a></h2>

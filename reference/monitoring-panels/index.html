@@ -537,6 +537,8 @@
       
         
       
+        
+      
     
     
       
@@ -613,6 +615,27 @@
   
   <span class="md-ellipsis">
     Create your account
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/free-month/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Try Starter free for a month
   </span>
   
 
@@ -2320,13 +2343,13 @@ metrics central.</p>
 </tr>
 <tr>
 <td><strong>Instances deployed</strong></td>
-<td>Instances installed on your servers, awake or asleep</td>
+<td>Instances installed on your servers, running or stopped</td>
 <td>Your instance count</td>
 </tr>
 <tr>
 <td><strong>Instances running</strong></td>
 <td>Instances with Odoo up right now</td>
-<td>Your instance count, minus any asleep</td>
+<td>Your instance count, minus any you stopped</td>
 </tr>
 <tr>
 <td><strong>Active alerts</strong> and <strong>Active security alerts</strong></td>
@@ -2433,12 +2456,6 @@ a database that has grown or backups kept locally, see
 instance</strong> at the server's proxy, and <strong>Request time per instance</strong> (p95: 95 %
 of requests finished faster than the line). A p95 climbing while requests stay
 flat is the interesting one: the same load is getting harder to serve.</p>
-<div class="admonition info">
-<p class="admonition-title">IncubaCloud SaaS</p>
-<p>An instance on a plan that sleeps when idle stops its containers on
-purpose. It disappears from these charts while asleep and does <strong>not</strong>
-raise an alert for it.</p>
-</div>
 <h3 id="security">Security<a class="headerlink" href="#security" title="Permanent link">&para;</a></h3>
 <p>The server's <strong>Metrics</strong> tab switches between <em>Performance</em>, the cards
 above, and <em>Security</em>: its sign-ins, <code>sudo</code>, bans, changes to the watched

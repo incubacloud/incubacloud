@@ -537,6 +537,8 @@
       
         
       
+        
+      
     
     
       
@@ -613,6 +615,27 @@
   
   <span class="md-ellipsis">
     Crear su cuenta
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/free-month/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Probar Starter gratis un mes
   </span>
   
 
@@ -2133,16 +2156,18 @@ después.</p>
 </ul>
 <div class="admonition info">
 <p class="admonition-title">IncubaCloud SaaS</p>
-<p>Las instancias del servicio alojado se sirven a través de una CDN, que
-limita una sola petición a <strong>100 MB</strong> y a <strong>100 segundos</strong> hasta el primer
-byte. Vea <a href="../reference/limits/">Límites del servicio</a> para saber qué
-usar en su lugar cuando alcance cualquiera de los dos.</p>
+<p>Su panel se sirve a través de una CDN, que limita una sola petición a
+<strong>100 MB</strong> y a <strong>100 segundos</strong> hasta el primer byte. Sus instancias no
+pasan por ella: su tráfico va directo a su servidor. Vea
+<a href="../reference/limits/">Límites del servicio</a>.</p>
 </div>
 <h2 id="lifecycle">Ciclo de vida<a class="headerlink" href="#lifecycle" title="Permanent link">&para;</a></h2>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>deploy → running → rebuild → running → ... → archive or delete
 </span></code></pre></div>
 <p>Una reconstrucción actualiza la imagen y los módulos sin interrupción
-(producción) o reinicia el contenedor (staging).</p>
+(producción). Un staging o una vista previa sigue respondiendo mientras se
+actualizan sus módulos, con un corte de unos segundos cuando su Odoo se
+reinicia sin acciones planificadas y otro al terminar.</p>
 <h2 id="one-action-at-a-time">Una acción a la vez<a class="headerlink" href="#one-action-at-a-time" title="Permanent link">&para;</a></h2>
 <p>Una instancia ejecuta <strong>una acción a la vez</strong>: desplegar, reconstruir,
 reiniciar, copia de seguridad, restauración y las demás. Si pulsa un botón

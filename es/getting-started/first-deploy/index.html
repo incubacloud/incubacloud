@@ -539,6 +539,8 @@
       
         
       
+        
+      
     
     
       
@@ -618,6 +620,27 @@
   
   <span class="md-ellipsis">
     Crear su cuenta
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../free-month/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Probar Starter gratis un mes
   </span>
   
 
@@ -2138,8 +2161,8 @@
 
 <h1 id="deploy-your-first-instance">Desplegar su primera instancia<a class="headerlink" href="#deploy-your-first-instance" title="Permanent link">&para;</a></h1>
 <p>Esta guía le acompaña en el despliegue de su primera instancia de Odoo: elegir
-un host, una versión de Postgres y los módulos, y ver el registro del
-despliegue en tiempo real.</p>
+un host y una versión de Postgres, ver el registro del despliegue en tiempo real
+e instalar las aplicaciones que necesite.</p>
 <div class="admonition info">
 <p class="admonition-title">Requisitos previos</p>
 <ul>
@@ -2207,17 +2230,14 @@ defecto), de la 14 a la 18 para 16.0 a 19.0 y de la 16 a la 18 para 20.0, con
 rellenamos la versión del proyecto a partir de él; aun así puede elegir otra
 en el formulario del proyecto.</p>
 <h2 id="5-pick-modules">5. Elija los módulos<a class="headerlink" href="#5-pick-modules" title="Permanent link">&para;</a></h2>
-<p>Puede:</p>
-<ul>
-<li><strong>Elegir del catálogo</strong>: los módulos oficiales de Odoo para la versión
-  elegida, más los módulos de OCA de nuestro conjunto de repositorios por
-  defecto.</li>
-<li><strong>Usar los suyos</strong>: módulos del repositorio de su proyecto. La URL del
-  repositorio se fijó al crear el proyecto; puede sustituirla por instancia en
-  <code>Configuración → Repositorio</code>.</li>
-</ul>
-<p>Se pueden combinar ambos modos. Nuestro desplegador compone una imagen Docker
-con todo lo que haya seleccionado.</p>
+<p>El primer despliegue deja Odoo sin aplicaciones. Cuando termine, inicie sesión
+en Odoo e instale las que quiera desde <strong>Aplicaciones</strong> (Ventas, Facturación,
+Inventario…).</p>
+<p>Sus módulos propios, o los de OCA, vienen de repositorios, y Odoo los muestra en
+<strong>Aplicaciones</strong> junto al resto. Añada los repositorios antes de desplegar: al
+proyecto, en <strong>Configuración → Repositorios</strong>, o solo a esta instancia, en la
+sección <strong>Repositorios</strong> del formulario. Vea
+<a href="../../projects/#which-modules-a-repository-brings">qué módulos aporta un repositorio</a>.</p>
 <h2 id="6-optional-custom-domain">6. Opcional: dominio propio<a class="headerlink" href="#6-optional-custom-domain" title="Permanent link">&para;</a></h2>
 <p>Añada <code>app.example.com</code> (o cualquier dominio que controle) en <strong>Red →
 Dominios</strong>. Su certificado es <em>Automático</em> por defecto: en un host al que sus
@@ -2238,7 +2258,7 @@ Aparece en <strong>Actividad reciente</strong> de la instancia; púlsela para ab
 registro de la tarea en una pestaña nueva y seguirlo en directo. Verá los
 pasos en orden:</p>
 <ol>
-<li>Construir la imagen (1 a 3 min según las dependencias).</li>
+<li>Construir la imagen.</li>
 <li>Arrancar la base de datos y crearla.</li>
 <li>Levantar la instancia.</li>
 </ol>
@@ -2277,7 +2297,8 @@ la cola espera hasta que reintente esa acción o descarte su alerta. Vea
 <ul>
 <li>Compruebe que se ejecutan las <a href="../../backups/">copias de seguridad</a> de
   su instancia de producción.</li>
-<li>Añada al resto de su equipo en <code>Configuración → Usuarios</code>.</li>
+<li>Añada al resto de su equipo: en IncubaCloud SaaS, en <strong>Usuarios</strong>, en el menú
+  lateral; en un panel que instaló usted, en Odoo, en <em>Ajustes → Usuarios</em>.</li>
 <li>Lea sobre los <a href="../first-project/#environments">entornos</a> si va a usar
   stagings.</li>
 </ul>

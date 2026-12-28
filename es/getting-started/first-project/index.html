@@ -15,7 +15,7 @@
         <link rel="canonical" href="https://docs.incubacloud.io/es/getting-started/first-project/">
       
       
-        <link rel="prev" href="../signup/">
+        <link rel="prev" href="../free-month/">
       
       
         <link rel="next" href="../first-deploy/">
@@ -539,6 +539,8 @@
       
         
       
+        
+      
     
     
       
@@ -618,6 +620,27 @@
   
   <span class="md-ellipsis">
     Crear su cuenta
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../free-month/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Probar Starter gratis un mes
   </span>
   
 
@@ -2106,9 +2129,9 @@ instancias, sus repositorios, sus entornos. Todo despliegue de Odoo en
 IncubaCloud vive bajo un proyecto.</p>
 <div class="admonition info">
 <p class="admonition-title">¿Para qué sirven los proyectos?</p>
-<p>Un proyecto reúne lo que pertenece a un mismo cliente, reparte la
-facturación por cliente y gestiona la promoción entre entornos (staging →
-producción). También delimitan qué puede ver cada miembro del equipo.</p>
+<p>Un proyecto reúne lo que pertenece a un mismo cliente, y sus entornos
+(staging y producción). También delimita qué puede ver cada miembro del
+equipo.</p>
 </div>
 <h2 id="1-open-the-dashboard">1. Abra el panel<a class="headerlink" href="#1-open-the-dashboard" title="Permanent link">&para;</a></h2>
 <p>Desde <code>/cloud</code>, pulse <strong>Nuevo proyecto</strong> arriba a la derecha. Se desliza un
@@ -2120,8 +2143,10 @@ panel lateral con el formulario del proyecto.</p>
 <li><strong>Descripción</strong> (opcional): una nota breve para su equipo.</li>
 </ul>
 <h2 id="3-connect-a-git-repository-optional-recommended">3. Conecte un repositorio Git (opcional, recomendado)<a class="headerlink" href="#3-connect-a-git-repository-optional-recommended" title="Permanent link">&para;</a></h2>
-<p>Pegue una URL HTTPS o SSH. Detectamos automáticamente la estructura del
-proyecto:</p>
+<p>Si su código ya está en GitHub, en <strong>Proyectos</strong> pulse <strong>Importar desde GitHub</strong>
+en vez de <strong>Nuevo proyecto</strong>, y pegue la URL del repositorio. El panel lee la
+estructura del proyecto y lo crea con sus repositorios y su instancia de
+producción:</p>
 <ul>
 <li><code>.copier-answers.yml</code> → estructura <strong>doodba</strong>. Tomamos las respuestas
   (versión de Odoo, versión de Postgres, repositorios, addons) y le rellenamos
@@ -2129,8 +2154,9 @@ proyecto:</p>
 <li><code>.gitmodules</code> → estructura <strong>Odoo.sh</strong>. Registramos los módulos para que su
   código propio esté disponible en el despliegue.</li>
 </ul>
-<p>Si aún no tiene repositorio, omita este paso. Podrá añadirlo más tarde desde
-<code>Detalle del proyecto → Configuración → Repositorio</code>.</p>
+<p><strong>Nuevo proyecto</strong> no lee ninguna estructura: añada sus repositorios a mano en su
+pestaña <strong>Repositorios</strong>. Si aún no tiene repositorio, omita este paso: podrá
+añadirlo más tarde en la misma pestaña, en la <strong>Configuración</strong> del proyecto.</p>
 <div class="admonition warning">
 <p class="admonition-title">Repositorios privados</p>
 <p>Para repositorios privados de GitHub, instale la <strong>GitHub App</strong> de la
@@ -2169,7 +2195,7 @@ momento (vea <a href="../../backups/restore/">Copias de seguridad → Restaurar<
 <ul class="task-list">
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> El nuevo proyecto aparece en la lista de su panel <code>/cloud</code>.</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Al abrirlo se ven la barra lateral y una llamada a <code>Desplegar instancia</code>.</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Si conectó un repositorio, el detalle del proyecto muestra la estructura detectada.</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Si importó un repositorio, el proyecto muestra sus repositorios y su instancia de producción.</li>
 </ul>
 <h2 id="troubleshooting">Resolución de problemas<a class="headerlink" href="#troubleshooting" title="Permanent link">&para;</a></h2>
 <details class="note">
@@ -2224,7 +2250,7 @@ versiones y de la lista de módulos.</p>
       <nav class="md-footer__inner md-grid" aria-label="Pie" >
         
           
-          <a href="../signup/" class="md-footer__link md-footer__link--prev" aria-label="Anterior: Crear su cuenta">
+          <a href="../free-month/" class="md-footer__link md-footer__link--prev" aria-label="Anterior: Probar Starter gratis un mes">
             <div class="md-footer__button md-icon">
               
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
@@ -2234,7 +2260,7 @@ versiones y de la lista de módulos.</p>
                 Anterior
               </span>
               <div class="md-ellipsis">
-                Crear su cuenta
+                Probar Starter gratis un mes
               </div>
             </div>
           </a>

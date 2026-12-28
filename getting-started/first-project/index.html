@@ -15,7 +15,7 @@
         <link rel="canonical" href="https://docs.incubacloud.io/getting-started/first-project/">
       
       
-        <link rel="prev" href="../signup/">
+        <link rel="prev" href="../free-month/">
       
       
         <link rel="next" href="../first-deploy/">
@@ -539,6 +539,8 @@
       
         
       
+        
+      
     
     
       
@@ -618,6 +620,27 @@
   
   <span class="md-ellipsis">
     Create your account
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../free-month/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Try Starter free for a month
   </span>
   
 
@@ -2106,9 +2129,8 @@ its instances, its repositories, its environments. Every Odoo deployment in
 IncubaCloud lives under a project.</p>
 <div class="admonition info">
 <p class="admonition-title">Why projects?</p>
-<p>Projects let you reason about ownership, billing splits per customer, and
-environment promotion (staging → production). They also scope which team members
-can see what.</p>
+<p>A project keeps together what belongs to one customer, and its environments
+(staging and production). It also sets which team members can see what.</p>
 </div>
 <h2 id="1-open-the-dashboard">1. Open the dashboard<a class="headerlink" href="#1-open-the-dashboard" title="Permanent link">&para;</a></h2>
 <p>From <code>/cloud</code>, click <strong>New Project</strong> at the top right. A side panel slides in
@@ -2119,13 +2141,17 @@ with the project form.</p>
 <li><strong>Description</strong> (optional) — a short note for your team.</li>
 </ul>
 <h2 id="3-connect-a-git-repository-optional-recommended">3. Connect a Git repository (optional, recommended)<a class="headerlink" href="#3-connect-a-git-repository-optional-recommended" title="Permanent link">&para;</a></h2>
-<p>Paste an HTTPS or SSH URL. We auto-detect the project layout:</p>
+<p>If your code is already on GitHub, on <strong>Projects</strong> press <strong>Import from GitHub</strong>
+instead of <strong>New Project</strong>, and paste the repository's URL. The panel reads the
+project's layout and creates the project with its repositories and its production
+instance:</p>
 <ul>
 <li><code>.copier-answers.yml</code> → <strong>doodba</strong> layout. We pick up the answers (Odoo version, Postgres version, repos, addons) and fill defaults for you.</li>
 <li><code>.gitmodules</code> → <strong>Odoo.sh</strong> layout. We register the modules so your custom code is available at deploy time.</li>
 </ul>
-<p>If you don't have a repo yet, skip this step. You can add it later from
-<code>Project detail → Settings → Repository</code>.</p>
+<p><strong>New Project</strong> reads no layout: add your repositories by hand in its
+<strong>Repositories</strong> tab. If you don't have a repo yet, skip this step: you can add
+it later in the same tab, in the project's <strong>Settings</strong>.</p>
 <div class="admonition warning">
 <p class="admonition-title">Private repositories</p>
 <p>For private GitHub repos, install the platform's <strong>GitHub App</strong>
@@ -2161,7 +2187,7 @@ and a button invites you to deploy the first instance.</p>
 <ul class="task-list">
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> The new project shows up in your <code>/cloud</code> dashboard list.</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Opening it shows the sidebar and a <code>Deploy instance</code> CTA.</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> If you connected a repo, the project detail shows the detected layout.</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> If you imported a repo, the project lists its repositories and its production instance.</li>
 </ul>
 <h2 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Permanent link">&para;</a></h2>
 <details class="note">
@@ -2211,7 +2237,7 @@ still deploy, you just lose the auto-fill of versions and module list.</p>
       <nav class="md-footer__inner md-grid" aria-label="Footer" >
         
           
-          <a href="../signup/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Create your account">
+          <a href="../free-month/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Try Starter free for a month">
             <div class="md-footer__button md-icon">
               
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
@@ -2221,7 +2247,7 @@ still deploy, you just lose the auto-fill of versions and module list.</p>
                 Previous
               </span>
               <div class="md-ellipsis">
-                Create your account
+                Try Starter free for a month
               </div>
             </div>
           </a>

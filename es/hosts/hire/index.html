@@ -537,6 +537,8 @@
       
         
       
+        
+      
     
     
       
@@ -613,6 +615,27 @@
   
   <span class="md-ellipsis">
     Crear su cuenta
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/free-month/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Probar Starter gratis un mes
   </span>
   
 
@@ -2138,12 +2161,13 @@ alojado, en planes de pago (Starter y superiores). Los despliegues
 autoalojados y las cuentas del plan Free
 <a href="../connect/">conectan su propio VPS</a> en su lugar.</p>
 </div>
-<p>Contrate un VPS de Hetzner Cloud sin salir de IncubaCloud. La plataforma crea
-el servidor, bloquea SSH solo para la plataforma, instala Docker y el proxy, y
-lo registra como un host listo para recibir instancias.</p>
+<p>Contrate un VPS de Hetzner Cloud o de OVHcloud Public Cloud sin salir de
+IncubaCloud. La plataforma crea el servidor, bloquea SSH solo para la
+plataforma, instala Docker y el proxy, y lo registra como un host listo para
+recibir instancias.</p>
 <h2 id="pricing">Precios<a class="headerlink" href="#pricing" title="Permanent link">&para;</a></h2>
 <p>El pedido muestra el proveedor, la región, el tamaño, el precio y la facturación
-del servidor antes de pagar. El precio es el de lista de Hetzner sin IVA, más un
+del servidor antes de pagar. El precio es el de lista del proveedor sin IVA, más un
 margen de gestión, el mismo en todos los planes; el IVA se añade en nuestra
 factura.</p>
 <p>Con facturación por horas, el servidor se <strong>paga por adelantado, por meses</strong>, al
@@ -2168,11 +2192,11 @@ del servicio (Sección 4 bis).</p>
 <h3 id="1-open-your-hosts-dashboard">1. Abra su panel de Hosts<a class="headerlink" href="#1-open-your-hosts-dashboard" title="Permanent link">&para;</a></h3>
 <p>En su panel, vaya a <code>/cloud/hosts</code> y pulse <strong>Contratar VPS</strong>.</p>
 <h3 id="2-pick-provider-location-and-size">2. Elija proveedor, ubicación y tamaño<a class="headerlink" href="#2-pick-provider-location-and-size" title="Permanent link">&para;</a></h3>
-<p>El formulario sigue ese orden. Primero el proveedor, con Hetzner elegido por
-defecto; cámbielo si aparece otro. Las ubicaciones y los tamaños son entonces
-los que el proveedor tiene en existencias ahora mismo, leídos de él al abrir el
-formulario y cada vez que cambia de proveedor, de modo que nada de lo que
-elija está ya agotado. Elija una ubicación en la región que quiera, cerca de
+<p>El formulario sigue ese orden. Primero el proveedor, Hetzner u OVHcloud: uno
+viene elegido; cámbielo si prefiere el otro. Las ubicaciones y los tamaños
+son entonces los que el proveedor tiene en existencias ahora mismo, leídos de
+él al abrir el formulario y cada vez que cambia de proveedor, de modo que nada
+de lo que elija está ya agotado. Elija una ubicación en la región que quiera, cerca de
 sus usuarios. Cada tamaño muestra el precio exacto por hora y por mes para esa
 ubicación, antes de IVA, y eso es lo que pagará.</p>
 <p>Si el proveedor no tiene nada en existencias, el formulario lo dice con
@@ -2197,9 +2221,9 @@ servidor, la ventana siguiente ofrece el
 con el precio de cada nivel, y ninguno elegido. Elija uno y confírmelo para
 contratarlo, y pasa a ser el destino por defecto del panel; <strong>Omitir</strong> no
 contrata nada.</p>
-<p>El aprovisionamiento tarda un par de minutos de principio a fin:</p>
+<p>El aprovisionamiento sigue estos pasos:</p>
 <ol>
-<li>Crear el servidor en Hetzner.</li>
+<li>Crear el servidor en el proveedor.</li>
 <li>Generar un par de claves SSH y dejar SSH solo con clave, con
    un cortafuegos que solo deja entrar a la plataforma.</li>
 <li>Endurecer el host y después instalar Docker y Traefik: la Configuración completa (Full Setup).</li>

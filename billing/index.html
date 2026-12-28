@@ -537,6 +537,8 @@
       
         
       
+        
+      
     
     
       
@@ -613,6 +615,27 @@
   
   <span class="md-ellipsis">
     Create your account
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/free-month/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Try Starter free for a month
   </span>
   
 
@@ -2212,8 +2235,10 @@ plans or invoices.</p>
 <p>Prices exclude VAT.</p>
 <ul>
 <li><strong>Production Odoo</strong> is what your plan counts: the Odoo instances you run in
-  production. The servers you connect or
-  <a href="../hosts/hire/">order through the platform</a> are not counted.</li>
+  production.</li>
+<li><strong>Servers</strong> you <a href="../hosts/hire/">order from us</a> do not count towards your
+  plan. Servers of your own you can connect: 1 on Free, 5 on Starter, 50 on Pro
+  and 100 on Agency.</li>
 <li><strong>Control plane backups</strong> are the automatic backups we take of your control
   plane. Your instances' backups keep the retention of their backup destination —
   see <a href="../backups/#how-long-backups-are-kept">Backups</a>.</li>
@@ -2232,8 +2257,14 @@ does the limit on extra Odoo below.</p>
 </div>
 <p>Annual billing is paid once a year and costs ten monthly payments: two months
 free. You choose monthly or annual billing at checkout. Changing plans keeps
-that billing period: an existing subscription cannot be moved between monthly
-and annual billing.</p>
+that billing period.</p>
+<p>You can change between monthly and annual billing from your panel or your
+customer portal. A change to annual billing takes effect at once: you are shown
+the amount and the year is charged that day, and the year starts when the
+month you have already paid ends, so your renewal day does not change. A change
+to monthly billing takes effect at your next renewal, at the end of the year
+you have paid, and until then you can cancel it. When the change to annual
+billing is not available, your panel tells you why.</p>
 <h2 id="extras">Extras<a class="headerlink" href="#extras" title="Permanent link">&para;</a></h2>
 <p>If you need more capacity without jumping a tier, add extra production Odoo
 from <code>My account → IncubaCloud → Extras</code>. Per unit and month:</p>
@@ -2273,7 +2304,7 @@ from <code>My account → IncubaCloud → Extras</code>. Per unit and month:</p>
 <h2 id="vps-billing">VPS billing<a class="headerlink" href="#vps-billing" title="Permanent link">&para;</a></h2>
 <p>If you <a href="../hosts/hire/">order a VPS</a> through the platform with hourly
 billing, it is <strong>paid in advance, by the month</strong>, at the monthly price shown in
-the order. The price is Hetzner's list price excluding VAT, plus a management
+the order. The price is the provider's list price excluding VAT, plus a management
 margin, the same on every plan. Your control plane shows the exact hourly and
 monthly price before you order. VAT is added on our invoice.</p>
 <p>A month is a month of your subscription, from one renewal to the next. When you
@@ -2285,8 +2316,8 @@ from your next invoice, or refunded to your card if none follows (see
 <a href="../hosts/hire/#cancellation">Cancellation</a>). A server we charged for and
 could not deliver is refunded in full. An ordered VPS does not count against
 your plan, so it never adds an extra line.</p>
-<p>If you <a href="../hosts/connect/">bring your own VPS</a>, we bill nothing for it: it
-does not count against your plan.</p>
+<p>If you <a href="../hosts/connect/">bring your own VPS</a>, we bill nothing for it.
+<a href="#plans">Your plan</a> says how many you can connect.</p>
 <h2 id="payment">Payment<a class="headerlink" href="#payment" title="Permanent link">&para;</a></h2>
 <p>We use <a href="https://stripe.com">Stripe</a>. Payment is by card; the card is saved
 (tokenized by Stripe) to charge the recurring subscription.</p>
@@ -2303,7 +2334,7 @@ invoiced under the reverse-charge mechanism; customers outside the EU are not
 charged VAT. Enter your VAT number in the billing address at checkout; we check
 it in VIES, and while the check is pending you are charged VAT. After your
 first order it can only be changed by us: contact us, and the change applies
-from your next renewal.</p>
+from your next invoice.</p>
 <h2 id="support">Support<a class="headerlink" href="#support" title="Permanent link">&para;</a></h2>
 <p>Support covers the management platform only — not Odoo functional consulting
 or custom-code support. Email support is at
@@ -2396,8 +2427,10 @@ at any step.</p>
 <p>A Free control plane nobody uses for 14 days is suspended; we email you three
 days before. You can reactivate it with one click from
 <code>My account → IncubaCloud</code>. If it stays suspended for 30 days it is deleted,
-with a reminder a week before. Free makes no backups of the control plane, so
-nothing is kept.</p>
+with a reminder a week before.</p>
+<p>Free includes no backups you can recover. We keep daily recovery copies of the
+control plane for 3 days, only for failures on our side, and they are deleted
+with it.</p>
 <h2 id="cancellation">Cancellation<a class="headerlink" href="#cancellation" title="Permanent link">&para;</a></h2>
 <p>You can cancel at any time from <code>My account → IncubaCloud → Cancel
 subscription</code>; only the owner of the account can. Before you confirm, the page
@@ -2429,6 +2462,9 @@ extras — so that you can download what you need first.</p>
   paid period to keep, so your account is closed and deleted at once. Any unpaid
   invoice stays due.</li>
 </ul>
+<p>If you contracted as a consumer, you can withdraw within 14 days. After the free
+month of Starter, you can ask for a full refund of the first charge within 7
+days of it. See the <a href="https://www.incubacloud.io/terms">Terms</a>, Section 5.</p>
 <p>Servers you connected yourself, and backups you send to storage of your own,
 are not touched. A deletion you ask for cannot be undone, and nothing can be
 recovered afterwards. We email you when it is done.</p>
@@ -2450,9 +2486,8 @@ back within that window, signing in and picking a plan offers you two paths:</p>
 <li><strong>Start from scratch</strong> — a new empty control plane on the same subdomain. The
   copy is deleted, so this one asks you to type your subdomain to confirm.</li>
 </ul>
-<p>After the 30 days the copy is destroyed and cannot be recovered. Plans without
-automatic backups (Free) have no copy to keep, so coming back always means
-starting fresh.</p>
+<p>After the 30 days the copy is destroyed and cannot be recovered. Free has no
+copy you can recover, so coming back always means starting fresh.</p>
 
 
 

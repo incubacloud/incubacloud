@@ -537,6 +537,8 @@
       
         
       
+        
+      
     
     
       
@@ -613,6 +615,27 @@
   
   <span class="md-ellipsis">
     Create your account
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/free-month/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Try Starter free for a month
   </span>
   
 
@@ -2053,54 +2076,26 @@
 install yourself sits behind whatever you put in front of it, so none of
 these numbers apply to it.</p>
 </div>
-<p>Instances on the hosted service are served through a CDN. That buys you TLS,
-caching and protection against floods, and it comes with two limits that you
-can run into from inside your own Odoo.</p>
+<p>Your panel on the hosted service is served through a CDN. That buys it TLS,
+caching and protection against floods, and it comes with the two limits below.
+Your instances do not go through it: their traffic goes straight to their
+server, so these limits do not apply to your Odoo.</p>
 <h2 id="one-request-may-carry-at-most-100-mb">One request may carry at most 100 MB<a class="headerlink" href="#one-request-may-carry-at-most-100-mb" title="Permanent link">&para;</a></h2>
-<p>A single HTTP request cannot carry more than <strong>100 MB</strong> of body. Past that the
-CDN answers <code>413 Request Entity Too Large</code> and your Odoo never sees the upload.</p>
-<p>In practice this bites when you attach a very large file, or import one, from
-the Odoo web client.</p>
-<p><strong>What to do instead</strong></p>
-<table>
-<thead>
-<tr>
-<th>You are…</th>
-<th>Use</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Restoring a database dump</td>
-<td><a href="../../backups/restore/">Restore a backup</a> — the browser route sends the file in pieces, so the 100 MB ceiling does not apply. For very large dumps, the SSH or link routes bypass the CDN entirely.</td>
-</tr>
-<tr>
-<td>Attaching a large document</td>
-<td>Store it in object storage and attach the link, or split the file.</td>
-</tr>
-<tr>
-<td>Importing a large data file</td>
-<td>Split the import into several files.</td>
-</tr>
-</tbody>
-</table>
+<p>A single HTTP request to the panel cannot carry more than <strong>100 MB</strong> of body. Past
+that the CDN answers <code>413 Request Entity Too Large</code> and the panel never sees the
+upload.</p>
+<p>The large file you may send to the panel is a database dump. To
+<a href="../../backups/restore/">restore it</a>, the browser route sends the file in pieces,
+so the 100 MB ceiling does not apply. For very large dumps, the SSH or link
+routes bypass the CDN entirely.</p>
 <h2 id="one-request-may-take-at-most-100-seconds">One request may take at most 100 seconds<a class="headerlink" href="#one-request-may-take-at-most-100-seconds" title="Permanent link">&para;</a></h2>
-<p>The CDN waits <strong>100 seconds</strong> for your instance to start answering. If a request
+<p>The CDN waits <strong>100 seconds</strong> for your panel to start answering. If a request
 takes longer to produce its first byte, the CDN gives up and returns
-<code>524 A timeout occurred</code> — even though your Odoo usually keeps working and
-finishes the job in the background.</p>
-<p>This is a limit on a <em>single request</em>, not on the work itself. It shows up on
-things like a report over a very large date range, a heavy import run
-synchronously, or a query with no index behind it.</p>
-<p><strong>What to do instead</strong></p>
-<ul>
-<li>Narrow the range or the batch, and run the operation in several passes.</li>
-<li>Prefer Odoo's scheduled actions for long jobs: they run server-side with no
-  request waiting on them.</li>
-<li>If an operation you need genuinely cannot finish in 100 seconds,
-  <a href="https://www.incubacloud.io/contactus">tell us</a> — that is usually a sign the
-  operation should be moved to a background job.</li>
-</ul>
+<code>524 A timeout occurred</code>.</p>
+<p>This is a limit on a <em>single request</em>, not on the work itself. Deploys, rebuilds,
+backups and restores run as jobs, with no request waiting for them, so they can
+take longer. If a page of the panel gives you a 524,
+<a href="https://www.incubacloud.io/contactus">tell us</a>.</p>
 <div class="admonition note">
 <p class="admonition-title">A 524 does not mean the work was lost</p>
 <p>The request was abandoned, not the job. Reload the page before repeating the
@@ -2116,9 +2111,9 @@ leave the host, so the storage provider holds ciphertext only. See <a href="../.
 <p>If you bring your own destination, backups live wherever it lives and this
 does not apply.</p>
 <h2 id="third-parties-in-the-path">Third parties in the path<a class="headerlink" href="#third-parties-in-the-path" title="Permanent link">&para;</a></h2>
-<p>Traffic to instances on the hosted service is proxied by <strong>Cloudflare</strong>, which
+<p>Traffic to your panel on the hosted service is proxied by <strong>Cloudflare</strong>, which
 therefore processes connection metadata (source address, hostname, request
-headers) on our behalf. Cloudflare also stores the buckets of managed backup
+headers) on our behalf. Traffic to your instances is not. Cloudflare also stores the buckets of managed backup
 storage, as described above.</p>
 <p>For the contractual side — the full list of the providers we rely on, and the
 data-protection terms that govern them — see the

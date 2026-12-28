@@ -537,6 +537,8 @@
       
         
       
+        
+      
     
     
       
@@ -613,6 +615,27 @@
   
   <span class="md-ellipsis">
     Create your account
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/free-month/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Try Starter free for a month
   </span>
   
 
@@ -2051,13 +2074,13 @@ assistant reads to train AI models.</p>
 <h2 id="what-stays-in-the-panel">What stays in the panel<a class="headerlink" href="#what-stays-in-the-panel" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Conversations</strong>: 30 days after their last activity, then deleted. Only their
-  owner reads them in the panel, also while the assistant is off; a manager does
+  owner reads them in the panel, also while the assistant is off; an Administrator does
   not. They are stored in the panel's database without encryption: whoever
   administers the server or the database itself can reach them. A deleted user's
   conversations go with them.</li>
 <li><strong>Actions</strong>: in the audit log, under the user's name, <em>via agent Assistant
   (conversation N)</em>.</li>
-<li><strong>Usage</strong>: tokens and approximate cost per user and month, for the managers. It
+<li><strong>Usage</strong>: tokens and approximate cost per user and month, for the Administrators. It
   holds no message, so it stays when a conversation is deleted: deleting one does
   not give the month's limit back.</li>
 <li><strong>The box ticked to switch it on</strong> (on IncubaCloud SaaS, your acceptance of
@@ -2087,11 +2110,11 @@ assistant reads to train AI models.</p>
 <tbody>
 <tr>
 <td>Spending</td>
-<td>A monthly limit per user, set by a manager in euros (none by default). Approximate: it is checked before each call to the model, so one call in progress can take a conversation a little past it; a call that times out may be billed by the provider without the panel knowing, and the summary of a long conversation is counted, but the limit is not checked before it. A model with no known price counts only tokens, so it cannot be used under a limit.</td>
+<td>A monthly limit per user, set by an Administrator in euros (none by default). Approximate: it is checked before each call to the model, so one call in progress can take a conversation a little past it; a call that times out may be billed by the provider without the panel knowing, and the summary of a long conversation is counted, but the limit is not checked before it. A model with no known price counts only tokens, so it cannot be used under a limit.</td>
 </tr>
 <tr>
 <td>One task</td>
-<td>30 steps unless a manager changed it (1 to 200); then it asks whether to go on.</td>
+<td>30 steps unless an Administrator changed it (1 to 200); then it asks whether to go on.</td>
 </tr>
 <tr>
 <td>Your messages</td>

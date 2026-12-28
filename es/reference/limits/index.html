@@ -537,6 +537,8 @@
       
         
       
+        
+      
     
     
       
@@ -613,6 +615,27 @@
   
   <span class="md-ellipsis">
     Crear su cuenta
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/free-month/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Probar Starter gratis un mes
   </span>
   
 
@@ -2053,54 +2076,26 @@
 instale usted mismo queda detrás de lo que usted ponga delante, así que
 ninguna de estas cifras se le aplica.</p>
 </div>
-<p>Las instancias del servicio alojado se sirven a través de una CDN. Eso le da
-TLS, caché y protección contra avalanchas, y trae dos límites con los que puede
-toparse desde su propio Odoo.</p>
+<p>Su panel del servicio alojado se sirve a través de una CDN. Eso le da TLS, caché
+y protección contra avalanchas, y trae los dos límites de abajo. Sus instancias
+no pasan por ella: su tráfico va directo a su servidor, así que estos límites no
+se aplican a su Odoo.</p>
 <h2 id="one-request-may-carry-at-most-100-mb">Una petición puede llevar como máximo 100 MB<a class="headerlink" href="#one-request-may-carry-at-most-100-mb" title="Permanent link">&para;</a></h2>
-<p>Una sola petición HTTP no puede llevar más de <strong>100 MB</strong> de cuerpo. Por encima,
-la CDN responde <code>413 Request Entity Too Large</code> y su Odoo nunca ve la subida.</p>
-<p>En la práctica esto se nota cuando adjunta un archivo muy grande, o lo importa,
-desde el cliente web de Odoo.</p>
-<p><strong>Qué hacer en su lugar</strong></p>
-<table>
-<thead>
-<tr>
-<th>Usted está…</th>
-<th>Use</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Restaurando un volcado de base de datos</td>
-<td><a href="../../backups/restore/">Restaurar una copia de seguridad</a>: la vía del navegador envía el archivo en trozos, de modo que el techo de 100 MB no se aplica. Para volcados muy grandes, las vías de SSH o de enlace se saltan la CDN por completo.</td>
-</tr>
-<tr>
-<td>Adjuntando un documento grande</td>
-<td>Guárdelo en un almacenamiento de objetos y adjunte el enlace, o divida el archivo.</td>
-</tr>
-<tr>
-<td>Importando un archivo de datos grande</td>
-<td>Divida la importación en varios archivos.</td>
-</tr>
-</tbody>
-</table>
+<p>Una sola petición HTTP al panel no puede llevar más de <strong>100 MB</strong> de cuerpo. Por
+encima, la CDN responde <code>413 Request Entity Too Large</code> y el panel nunca ve la
+subida.</p>
+<p>El archivo grande que puede enviar al panel es un volcado de base de datos. Para
+<a href="../../backups/restore/">restaurarlo</a>, la vía del navegador envía el archivo en
+trozos, de modo que el techo de 100 MB no se aplica. Para volcados muy grandes,
+las vías de SSH o de enlace se saltan la CDN por completo.</p>
 <h2 id="one-request-may-take-at-most-100-seconds">Una petición puede tardar como máximo 100 segundos<a class="headerlink" href="#one-request-may-take-at-most-100-seconds" title="Permanent link">&para;</a></h2>
-<p>La CDN espera <strong>100 segundos</strong> a que su instancia empiece a responder. Si una
+<p>La CDN espera <strong>100 segundos</strong> a que su panel empiece a responder. Si una
 petición tarda más en producir su primer byte, la CDN se rinde y devuelve
-<code>524 A timeout occurred</code>, aunque su Odoo suele seguir funcionando y termina el
-trabajo en segundo plano.</p>
-<p>Es un límite sobre una <em>sola petición</em>, no sobre el trabajo en sí. Aparece en
-cosas como un informe sobre un rango de fechas muy grande, una importación
-pesada ejecutada de forma síncrona o una consulta sin índice detrás.</p>
-<p><strong>Qué hacer en su lugar</strong></p>
-<ul>
-<li>Reduzca el rango o el lote, y ejecute la operación en varias pasadas.</li>
-<li>Prefiera las acciones planificadas de Odoo para los trabajos largos: se
-  ejecutan en el servidor sin que ninguna petición las espere.</li>
-<li>Si una operación que necesita no puede terminar de verdad en 100 segundos,
-  <a href="https://www.incubacloud.io/contactus">díganoslo</a>: suele ser señal de que la
-  operación debería pasar a un trabajo en segundo plano.</li>
-</ul>
+<code>524 A timeout occurred</code>.</p>
+<p>Es un límite sobre una <em>sola petición</em>, no sobre el trabajo en sí. Los
+despliegues, las reconstrucciones, las copias y las restauraciones son tareas que
+ninguna petición espera, así que pueden tardar más. Si una página del panel le da
+un 524, <a href="https://www.incubacloud.io/contactus">díganoslo</a>.</p>
 <div class="admonition note">
 <p class="admonition-title">Un 524 no significa que se perdiera el trabajo</p>
 <p>Se abandonó la petición, no el trabajo. Recargue la página antes de repetir
@@ -2118,9 +2113,10 @@ cifrado. Vea
 <p>Si trae su propio destino, las copias viven donde viva este y esto no se
 aplica.</p>
 <h2 id="third-parties-in-the-path">Terceros en el camino<a class="headerlink" href="#third-parties-in-the-path" title="Permanent link">&para;</a></h2>
-<p>El tráfico hacia las instancias del servicio alojado lo hace pasar por un proxy
+<p>El tráfico hacia su panel del servicio alojado pasa por el proxy de
 <strong>Cloudflare</strong>, que por tanto procesa metadatos de conexión (dirección de
-origen, nombre de host, cabeceras de petición) por cuenta nuestra. Cloudflare
+origen, nombre de host, cabeceras de petición) por cuenta nuestra. El tráfico
+hacia sus instancias no pasa por él. Cloudflare
 guarda además los buckets del almacenamiento gestionado de copias, como se
 describe arriba.</p>
 <p>Para el lado contractual (la lista completa de proveedores en los que nos

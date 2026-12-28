@@ -537,6 +537,8 @@
       
         
       
+        
+      
     
     
       
@@ -613,6 +615,27 @@
   
   <span class="md-ellipsis">
     Create your account
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/free-month/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Try Starter free for a month
   </span>
   
 
@@ -2178,12 +2201,12 @@ of each one's webhook:</p>
   <strong>Maintainer</strong> role in the project (<strong>Owner</strong> for a group), the panel creates
   the webhook in GitLab itself, with push and merge request events and SSL
   verification. Without that role, it says why and you set it up by hand.</li>
-<li><strong>Set up by hand</strong>: a manager sees the URL and the secret under <strong>Settings →
+<li><strong>Set up by hand</strong>: an Administrator sees the URL and the secret under <strong>Settings →
   Git providers → Webhooks</strong>. In GitLab, open <strong>Settings → Webhooks → Add new
   webhook</strong>, paste both, tick <strong>Push events</strong> and <strong>Merge request events</strong>,
   keep <strong>Enable SSL verification</strong> and save. Then press <strong>Test → Tag push
   events</strong>: never <strong>Push events</strong>, which repeats your last push and rebuilds.</li>
-<li>A manager can register one webhook for a whole <strong>group</strong>, on GitLab tiers
+<li>An Administrator can register one webhook for a whole <strong>group</strong>, on GitLab tiers
   that have group webhooks: it covers every project below the group.</li>
 </ul>
 <p><strong>Verify</strong> asks GitLab for a test delivery (a tag push, which rebuilds nothing)

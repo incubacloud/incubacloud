@@ -537,6 +537,8 @@
       
         
       
+        
+      
     
     
       
@@ -613,6 +615,27 @@
   
   <span class="md-ellipsis">
     Create your account
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/free-month/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Try Starter free for a month
   </span>
   
 
@@ -1990,7 +2013,7 @@ not a person, and it can make mistakes: check its answers and its changes before
 you rely on them.</p>
 <h2 id="open-it">Open it<a class="headerlink" href="#open-it" title="Permanent link">&para;</a></h2>
 <p>The <strong>Assistant</strong> button is in the top bar, before your user menu. It is there
-only if a manager of the panel turned the assistant on and chose you as one of its
+only if an Administrator of the panel turned the assistant on and chose you as one of its
 users (see <a href="settings/">Settings</a>). It opens the chat on the side, over the page
 you are on: the assistant knows which project, instance or server you have open.</p>
 <p>The first time, a notice — <em>Before you use the assistant</em> — tells you what the
@@ -1999,8 +2022,8 @@ press <strong>I understand</strong> to start. Next to the message field the pane
 shows that you are chatting with an AI and where your messages go.</p>
 <p>The top of the panel shows what you have spent this month, approximately, and your
 limit if the panel has one. The <strong>Model</strong> list in a conversation offers the models
-a manager allowed.</p>
-<p>When a manager turns the assistant off, or takes you out of its users, nothing new
+an Administrator allowed.</p>
+<p>When an Administrator turns the assistant off, or takes you out of its users, nothing new
 can be asked: the button stays while you have conversations, to read or delete them
 (see below).</p>
 <h2 id="what-it-can-do">What it can do<a class="headerlink" href="#what-it-can-do" title="Permanent link">&para;</a></h2>
@@ -2011,10 +2034,10 @@ can be asked: the button stays while you have conversations, to read or delete t
 <li><strong>Diagnose</strong>: read a failed job or an instance's logs and explain what went
   wrong.</li>
 <li><strong>Operate</strong>: deploy, rebuild, back up, clone a staging, change settings — what
-  your role allows. Creating instances, deploying and rebuilding need the developer
-  role.</li>
+  your role allows. Creating instances, deploying and rebuilding need at least the
+  Consultant role; backing up and cloning a staging, the Developer role.</li>
 <li><strong>Write Odoo modules</strong> in your project's GitHub repository (developers and
-  managers): see below.</li>
+  Administrators): see below.</li>
 </ul>
 <p>Long operations are jobs: the conversation waits for them and goes on when they
 end (<em>Waiting for a job…</em>). You can close the panel, or the browser: the assistant
@@ -2102,12 +2125,12 @@ already runs on them.</p>
   as it is: a commit on the branch, a staging. What you wrote meanwhile stays in
   the conversation, and Retry answers it.</li>
 <li><strong>Retry</strong> goes on after an error or a stop (the AI provider did not answer, say).</li>
-<li>A task stops after a number of steps (30 unless a manager changed it) and asks
+<li>A task stops after a number of steps (30 unless an Administrator changed it) and asks
   whether to go on: <strong>Go on</strong> continues.</li>
 </ul>
 <h2 id="your-conversations">Your conversations<a class="headerlink" href="#your-conversations" title="Permanent link">&para;</a></h2>
 <p>The panel keeps each conversation 30 days after its last activity, and only you
-can read them in the panel — not a manager either. <strong>New conversation</strong> opens
+can read them in the panel — not an Administrator either. <strong>New conversation</strong> opens
 another; the trash icon deletes one (press <strong>Delete it</strong> to confirm), at any time,
 also while the assistant is off for you. What the assistant does is in the audit log
 under your name, <em>via agent Assistant (conversation N)</em>.</p>
@@ -2122,11 +2145,11 @@ under your name, <em>via agent Assistant (conversation N)</em>.</p>
 <tbody>
 <tr>
 <td><em>The AI provider refused the panel's key.</em></td>
-<td>A manager changes it in <strong>Settings → Assistant</strong>.</td>
+<td>An Administrator changes it in <strong>Settings → Assistant</strong>.</td>
 </tr>
 <tr>
 <td><em>The AI provider's account has no credit left.</em></td>
-<td>A manager checks the account on the provider's site.</td>
+<td>An Administrator checks the account on the provider's site.</td>
 </tr>
 <tr>
 <td><em>The AI provider is busy.</em> / <em>is not answering.</em></td>
@@ -2134,19 +2157,19 @@ under your name, <em>via agent Assistant (conversation N)</em>.</p>
 </tr>
 <tr>
 <td><em>The panel could not reach the AI provider.</em></td>
-<td>The server cannot open the provider's address: a manager checks the server's access to the internet.</td>
+<td>The server cannot open the provider's address: an Administrator checks the server's access to the internet.</td>
 </tr>
 <tr>
 <td><em>You reached your monthly limit.</em></td>
-<td>It goes on next month, or when a manager raises the limit.</td>
+<td>It goes on next month, or when an Administrator raises the limit.</td>
 </tr>
 <tr>
 <td><em>The model … has no known price, and this panel has a monthly limit.</em></td>
-<td>Pick another model in the chat. A manager can remove the limit, or allow a model with a known price.</td>
+<td>Pick another model in the chat. An Administrator can remove the limit, or allow a model with a known price.</td>
 </tr>
 <tr>
 <td><em>The AI provider answered with another model than the one allowed.</em></td>
-<td><strong>Retry</strong>. If it happens again, tell a manager of the panel.</td>
+<td><strong>Retry</strong>. If it happens again, tell an Administrator of the panel.</td>
 </tr>
 <tr>
 <td><em>This conversation got long: I summarized its first part to go on.</em></td>
@@ -2162,7 +2185,7 @@ under your name, <em>via agent Assistant (conversation N)</em>.</p>
 </tr>
 <tr>
 <td><em>The panel's GitHub access cannot write to this repository.</em></td>
-<td>A manager saves a personal access token that can write to it in <strong>Settings → GitHub</strong>.</td>
+<td>An Administrator saves a personal access token that can write to it in <strong>Settings → GitHub</strong>.</td>
 </tr>
 <tr>
 <td><em>This confirmation expired.</em></td>

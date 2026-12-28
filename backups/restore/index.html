@@ -537,6 +537,8 @@
       
         
       
+        
+      
     
     
       
@@ -613,6 +615,27 @@
   
   <span class="md-ellipsis">
     Create your account
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/free-month/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Try Starter free for a month
   </span>
   
 
@@ -2204,7 +2227,8 @@ Backup downloads</strong> chooses where it comes from.</p>
 <li>Open the instance and go to <strong>Backups</strong>.</li>
 <li>Pick the backup you want to restore.</li>
 <li>Click <strong>Restore</strong>.</li>
-<li>On production, you'll be asked to confirm twice. We want to be very sure.</li>
+<li>Type the instance's name to confirm. Before restoring, the panel takes a backup
+   of the current state.</li>
 <li>Wait for the restore to finish. The instance is briefly unavailable while
    the database is replaced. When the job ends in green, you're back online with the older data.</li>
 </ol>
@@ -2218,7 +2242,7 @@ alert and rebuild the instance.</p>
 <div class="admonition warning">
 <p class="admonition-title">In-place restore is destructive</p>
 <p>The current database is replaced by the backup. Anything created or modified after
-that backup's timestamp is lost. Take a fresh manual backup first if in doubt.</p>
+that backup's timestamp is lost.</p>
 </div>
 <h2 id="restore-from-an-external-zip">Restore from an external ZIP<a class="headerlink" href="#restore-from-an-external-zip" title="Permanent link">&para;</a></h2>
 <p>A backup that did not come from here — an export from your previous provider, a
@@ -2393,9 +2417,9 @@ would be a way to make our hosts read things they should not.</p>
 </details>
 <details class="note">
 <summary>I want to restore to a different instance, not the source</summary>
-<p>Deploy a new instance, configure its backup destination to point to the same
-bucket or SFTP folder, and the backup list will include the source's backups. Pick the one
-you want and Restore.</p>
+<p>Each instance sees only its own backups. On the source, press <strong>Download</strong>
+on the backup you want and choose <strong>Exact database dump</strong>. Then deploy the
+new instance and use <strong>Restore Database</strong> on it with that ZIP.</p>
 </details>
 <h2 id="see-also">See also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>
 <ul>

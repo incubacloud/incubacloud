@@ -537,6 +537,8 @@
       
         
       
+        
+      
     
     
       
@@ -613,6 +615,27 @@
   
   <span class="md-ellipsis">
     Create your account
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/free-month/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Try Starter free for a month
   </span>
   
 
@@ -2137,12 +2160,13 @@
 (Starter and up). Self-hosted deployments and Free-plan accounts
 <a href="../connect/">connect their own VPS</a> instead.</p>
 </div>
-<p>Order a Hetzner Cloud VPS without leaving IncubaCloud. The platform creates the
-server, locks SSH down to the platform, installs Docker and the proxy, and
-registers it as a host ready to receive instances.</p>
+<p>Order a Hetzner Cloud or OVHcloud Public Cloud VPS without leaving
+IncubaCloud. The platform creates the server, locks SSH down to the platform,
+installs Docker and the proxy, and registers it as a host ready to receive
+instances.</p>
 <h2 id="pricing">Pricing<a class="headerlink" href="#pricing" title="Permanent link">&para;</a></h2>
 <p>The order shows the server's provider, region, size, price and billing before
-you pay. The price is Hetzner's list price excluding VAT, plus a management
+you pay. The price is the provider's list price excluding VAT, plus a management
 margin, the same on every plan; VAT is added on our invoice.</p>
 <p>With hourly billing, the server is <strong>paid in advance, by the month</strong>, at the
 monthly price shown in the order. A month is a month of your subscription, from
@@ -2167,10 +2191,11 @@ one renewal to the next, not a calendar month:</p>
 <h3 id="1-open-your-hosts-dashboard">1. Open your Hosts dashboard<a class="headerlink" href="#1-open-your-hosts-dashboard" title="Permanent link">&para;</a></h3>
 <p>In your control plane, go to <code>/cloud/hosts</code> and click <strong>Order VPS</strong>.</p>
 <h3 id="2-pick-provider-location-and-size">2. Pick provider, location and size<a class="headerlink" href="#2-pick-provider-location-and-size" title="Permanent link">&para;</a></h3>
-<p>The form goes in that order. The provider comes first, with Hetzner chosen by
-default; change it if another is listed. The locations and sizes then are
-those the provider has in stock right now, read from it when the form opens
-and each time you change provider, so nothing you pick is already out of stock.
+<p>The form goes in that order. The provider comes first, Hetzner or OVHcloud:
+one comes chosen; change it if you prefer the other. The locations and sizes
+then are those the provider has in stock right now, read from it when the form
+opens and each time you change provider, so nothing you pick is already out of
+stock.
 Choose a location in the region you want, close to your users. Each size shows
 the exact hourly and monthly price for that location, before VAT, and that is
 what you will pay.</p>
@@ -2193,9 +2218,9 @@ Once the server is ordered, the next window offers the
 <a href="../../backups/#managed-backup-storage">managed backup storage</a> with each
 tier's price, and none chosen. Choose one and confirm it to order it, and it
 becomes the panel's default destination; <strong>Skip</strong> orders nothing.</p>
-<p>Provisioning takes a couple of minutes end to end:</p>
+<p>Provisioning goes through these steps:</p>
 <ol>
-<li>Create the server at Hetzner.</li>
+<li>Create the server at the provider.</li>
 <li>Generate an SSH keypair and lock SSH to key-only access, firewalled to the
    platform.</li>
 <li>Harden the host, then install Docker and Traefik (Full Setup).</li>

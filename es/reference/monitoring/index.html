@@ -537,6 +537,8 @@
       
         
       
+        
+      
     
     
       
@@ -613,6 +615,27 @@
   
   <span class="md-ellipsis">
     Crear su cuenta
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/free-month/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Probar Starter gratis un mes
   </span>
   
 
@@ -2191,9 +2214,6 @@ web, bloqueos que no se sostienen y registros que dejan de llegar. Vea
 <a href="../security-alerts/">Alertas de seguridad</a>.</p>
 <p>Las alertas llegan por los mismos canales que todo lo demás (en la aplicación,
 correo, Telegram o webhook, según lo configurado).</p>
-<p>Una instancia cuyo plan la duerme cuando no se usa <strong>no</strong> lanza una alerta de
-«dejó de informar». Dormir detiene sus contenedores a propósito, y alertar de
-ello cada noche enseñaría a todos a ignorar la alerta que importa.</p>
 <h2 id="what-you-need-for-it-to-work">Qué necesita para que funcione<a class="headerlink" href="#what-you-need-for-it-to-work" title="Permanent link">&para;</a></h2>
 <p><strong>En el SaaS de IncubaCloud</strong>: nada. Las métricas se configuran solas
 al crear su panel, y los hosts que añada después se inscriben solos.</p>
@@ -2267,8 +2287,10 @@ público (<a href="#the-centrals-public-name">arriba</a>): la dirección local q
 el botón solo es accesible desde el propio host de la central.</p>
 <h2 id="what-is-not-here">Lo que no está aquí<a class="headerlink" href="#what-is-not-here" title="Permanent link">&para;</a></h2>
 <p>Las cifras de base de datos por instancia a lo largo del tiempo (conexiones,
-ratio de aciertos de caché, bloqueos) no se grafican ni generan alertas:
-<strong>Consultas ahora</strong> en la pestaña Métricas las lee cuando usted lo pide. No hay
+ratio de aciertos de caché, bloqueos) no se grafican: <strong>Consultas ahora</strong> en la
+pestaña Métricas las lee cuando usted lo pide. Dos alertas las vigilan: consultas
+que esperan un bloqueo durante 10 minutos, y una base de datos que usa más del
+85 % de sus conexiones. No hay
 sondas sintéticas desde fuera.</p>
 
 
