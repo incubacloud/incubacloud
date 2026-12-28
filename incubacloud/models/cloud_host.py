@@ -4901,7 +4901,7 @@ class CloudHost(models.Model):
         from .full_setup_executor import _bind_to_proxy_public_network
 
         ranges = self._effective_trusted_proxy_ranges()
-        return _bind_to_proxy_public_network(
+        text = _bind_to_proxy_public_network(
             self._patch_traefik_yml_trusted_proxies(
                 self._patch_traefik_yml_dynamic_directory(
                     self.traefik_yml or "",
@@ -4910,6 +4910,89 @@ class CloudHost(models.Model):
             ),
             "metrics",
         )
+        if self._proxy_traefik_major() == 3:
+            text = self._patch_traefik_yml_v3(text)
+        return text
+
+    def _proxy_traefik_major(self):
+        """Return the major release of the Traefik the static file is for.
+
+        The one the stored compose file names, which Full Setup installs
+        together with ``traefik.yml``. A job that leaves the compose file
+        alone (the proxy-settings push) renders with
+        ``proxy_traefik_major`` in the context: what the server's proxy
+        runs, which may be another release.
+
+        :return: 0 when the image names none (a digest alone, ``latest``,
+            another image) or the file does not parse: the proxy then gets
+            the files of Traefik 2, as every proxy did before.
+        :rtype: int
+        """
+        self.ensure_one()
+        running = self.env.context.get("proxy_traefik_major")
+        if running is not None:
+            return running
+        try:
+            compose = yaml.safe_load(self.traefik_inverseproxy_yaml or "")
+            image = str(compose["services"]["proxy"]["image"])
+        except (yaml.YAMLError, KeyError, TypeError):
+            return 0
+        tag = re.search(r"(?:^|/)traefik:v?(\d+)(?=[.@-]|$)", image)
+        return int(tag.group(1)) if tag else 0
+
+    @staticmethod
+    def _patch_traefik_yml_v3(content):
+        """Return *content* with what keeps Traefik 3 working as Traefik 2.
+
+        Two options Traefik 2 does not know, and does not start with:
+
+        * ``core.defaultRuleSyntax: v2``. Traefik 3 reads rules in a new
+          syntax, in which those of the platform and of the doodba
+          template are refused or match nothing: several values in one
+          ``PathPrefix``, ``{name:regexp}`` in ``Path`` and
+          ``HostRegexp``, ``HeadersRegexp``. The edge guard then lets
+          ``/<lang>/website/info`` through. Traefik 4 drops the option:
+          the rules have to move to the new syntax before it.
+        * ``accessLog.addInternals: true``. Traefik 3 leaves out of the
+          access log what its own services answer (``noop@internal``):
+          the refusals of the edge guard and of the direct port.
+
+        Idempotent. A value already written is kept, and so is a section
+        written on one line (``core: {...}``): a second one would be a
+        document the proxy refuses.
+
+        :param str content: a ``traefik.yml`` document.
+        :rtype: str
+        """
+        if not re.search(r"^core[ \t]*:", content, re.MULTILINE):
+            # Before the first key: after a ``---`` and the comments.
+            content = re.sub(
+                r"^(?=[A-Za-z])",
+                "# Added by IncubaCloud for Traefik 3: the rules stay in\n"
+                "# the syntax of Traefik 2, which the platform writes.\n"
+                "core:\n  defaultRuleSyntax: v2\n\n",
+                content, count=1, flags=re.MULTILINE,
+            )
+        for section, key, value in (
+            ("core", "defaultRuleSyntax", "v2"),
+            ("accessLog", "addInternals", "true"),
+        ):
+            block = re.search(
+                rf"^{section}:[ \t]*(?:#[^\r\n]*)?\r?\n"
+                r"(?P<body>(?:[ \t#][^\n]*(?:\n|\Z)|\r?\n)*)",
+                content, re.MULTILINE,
+            )
+            body = block.group("body") if block else ""
+            indent = re.search(r"^([ \t]+)[^\s#]", body, re.MULTILINE)
+            if not indent or re.search(
+                rf"^[ \t]+{key}[ \t]*:", body, re.MULTILINE | re.IGNORECASE,
+            ):
+                continue
+            at = block.start("body")
+            content = (
+                f"{content[:at]}{indent.group(1)}{key}: {value}\n{content[at:]}"
+            )
+        return content
 
     def _shipped_config_yml(self):
         """Return the dynamic configuration a setup run should upload.

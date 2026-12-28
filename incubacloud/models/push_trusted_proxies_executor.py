@@ -8,6 +8,7 @@ when they actually moved, since every push costs the host a proxy
 restart and the connections in flight through it.
 """
 
+import re
 import shlex
 
 from . import _config_snapshot_diff as _snapshot_diff
@@ -18,6 +19,27 @@ from .full_setup_executor import _TOKEN_STAGED, ProxyStagingMixin
 
 #: Snapshot keys this job is allowed to declare applied.
 _PROXY_KEYS = {'trusted_proxy_ranges', 'block_direct_access', 'cdn_client_ca'}
+
+#: Ask the server which Traefik its proxy runs: the image the panel stores
+#: may be another (a proxy changed by hand, or a stored copy an upgrade
+#: moved that no Full Setup has applied yet), and this job restarts the
+#: one that is there. A proxy that is not running cannot say: it keeps the
+#: options for Traefik 3 (``_patch_traefik_yml_v3``) if its file has them.
+RUNNING_TRAEFIK_COMMAND = (
+    'docker exec inverseproxy-proxy-1 traefik version 2>/dev/null'
+    " || { grep -qE '^[[:space:]]+defaultRuleSyntax:' ~/traefik/traefik.yml"
+    " 2>/dev/null && echo 'Version: 3'; } || true"
+)
+
+
+def running_traefik_major(answer):
+    """Return the major release in *answer*, or 0 when it names none.
+
+    :param str answer: what ``RUNNING_TRAEFIK_COMMAND`` printed.
+    :rtype: int
+    """
+    match = re.search(r'^Version:\s*v?(\d+)\b', answer or '', re.MULTILINE)
+    return int(match.group(1)) if match else 0
 
 
 class PushTrustedProxiesExecutor(
@@ -45,9 +67,14 @@ class PushTrustedProxiesExecutor(
                 .acme_dns_cloudflare_token
             )
         # The compose file stays as it is: the direct entrypoint goes on
-        # the port it publishes, not one Full Setup has yet to publish.
+        # the port it publishes, not one Full Setup has yet to publish,
+        # and the file is for the Traefik it runs, not the one stored.
+        running = await transport.run(RUNNING_TRAEFIK_COMMAND)
         await self._stage_proxy_documents(
-            transport, host.with_context(direct_port_applied=True),
+            transport, host.with_context(
+                direct_port_applied=True,
+                proxy_traefik_major=running_traefik_major(running.stdout),
+            ),
             private=private,
         )
         self._sys(

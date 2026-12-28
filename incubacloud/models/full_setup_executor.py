@@ -382,6 +382,12 @@ class FullSetupExecutor(
 
         # Upload Traefik config files (Phase 3)
         self._sys("Preparing Traefik configuration files...")
+        if not host._proxy_traefik_major():
+            self._sys(
+                "⚠ The proxy's image in inverseproxy.yaml names no version, so"
+                " its files are written as for Traefik 2. For Traefik 3, write"
+                " the version before the digest: traefik:v3.x.y@sha256:..."
+            )
         inverseproxy = host._shipped_inverseproxy_yaml()
         private = {self._job_path("inverseproxy.yaml"): inverseproxy}
         if host._needs_dns01() and host._has_dns01_token():
