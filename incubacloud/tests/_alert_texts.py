@@ -45,6 +45,8 @@ def panel_speaks(env, lang):
     people = env["cloud.alert"].sudo()._panel_people()
     assert people, "nobody administers this panel"
     people.lang = lang
+    # An alert may be raised on a cursor of its own, which reads the database.
+    env.flush_all()
 
 
 def _sources(module):
