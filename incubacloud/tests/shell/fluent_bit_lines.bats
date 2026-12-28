@@ -1,7 +1,8 @@
 #!/usr/bin/env bats
 # The security lines of F0 (Debian 13, OpenSSH 10), and sudo-rs's (Ubuntu
 # 26.04), through the real Fluent Bit image, with the configuration host_observability.yml renders, into a
-# Loki of the central's version.
+# Loki of the central's version, which adds no ``service_name`` label, as the
+# central's configuration says (``discover_service_name: []``).
 #
 # Needs Docker and pulls two images, so it runs only when asked:
 #   IC_FLUENT_BIT_TEST=1 bats incubacloud/tests/shell/fluent_bit_lines.bats
@@ -16,7 +17,7 @@
 bats_require_minimum_version 1.5.0
 
 FB_IMAGE=fluent/fluent-bit:5.2.1
-LOKI_IMAGE=grafana/loki:2.9.17
+LOKI_IMAGE=grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
 
 setup_file() {
     [ "${IC_FLUENT_BIT_TEST:-}" = 1 ] || skip "IC_FLUENT_BIT_TEST=1 runs it (Docker)"
@@ -54,8 +55,40 @@ PY
     : > "$TMP/log/fail2ban.log"
     : > "$TMP/log/traefik/access.log"
     docker network create "$NAME" >/dev/null
+    # The image's own configuration, with the central's choice of no
+    # ``service_name`` label (an empty -validation.discover-service-name
+    # leaves Loki's default list in force).
+    cat > "$TMP/loki.yaml" <<'YAML'
+auth_enabled: false
+server:
+  http_listen_port: 3100
+common:
+  instance_addr: 127.0.0.1
+  path_prefix: /loki
+  storage:
+    filesystem:
+      chunks_directory: /loki/chunks
+      rules_directory: /loki/rules
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+schema_config:
+  configs:
+    - from: 2020-10-24
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+limits_config:
+  discover_service_name: []
+YAML
+    chmod 644 "$TMP/loki.yaml"
     docker run -d --name "$NAME-loki" --network "$NAME" --network-alias loki \
-        -p 127.0.0.1::3100 "$LOKI_IMAGE" -config.file=/etc/loki/local-config.yaml >/dev/null
+        -v "$TMP/loki.yaml:/etc/loki/loki.yaml:ro" \
+        -p 127.0.0.1::3100 "$LOKI_IMAGE" -config.file=/etc/loki/loki.yaml >/dev/null
     docker run -d --name "$NAME-fb" --network "$NAME" \
         --read-only --cap-drop ALL --cap-add DAC_READ_SEARCH \
         --security-opt no-new-privileges:true --memory 128m \
