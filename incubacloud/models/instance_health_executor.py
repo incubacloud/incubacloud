@@ -341,11 +341,11 @@ _QUEUE_LIFETIME_UNITS = {
 }
 #: How an alert names a time in each of those units, one or several.
 _QUEUE_LIFETIME_NAMES = {
-    ("second", False): _lt("%s second"), ("second", True): _lt("%s seconds"),
-    ("minute", False): _lt("%s minute"), ("minute", True): _lt("%s minutes"),
-    ("hour", False): _lt("%s hour"), ("hour", True): _lt("%s hours"),
-    ("day", False): _lt("%s day"), ("day", True): _lt("%s days"),
-    ("week", False): _lt("%s week"), ("week", True): _lt("%s weeks"),
+    "second": _lt("%s second"), "seconds": _lt("%s seconds"),
+    "minute": _lt("%s minute"), "minutes": _lt("%s minutes"),
+    "hour": _lt("%s hour"), "hours": _lt("%s hours"),
+    "day": _lt("%s day"), "days": _lt("%s days"),
+    "week": _lt("%s week"), "weeks": _lt("%s weeks"),
 }
 
 
@@ -2082,7 +2082,10 @@ class InstanceHealthExecutor(AbstractSSHExecutor):
                 return _lt(
                     "Mail waits in the relay's queue for up to %(time)s, then "
                     "goes back to its sender.",
-                    time=alert_text(_QUEUE_LIFETIME_NAMES[name, count != 1], count),
+                    time=alert_text(
+                        _QUEUE_LIFETIME_NAMES[name if count == 1 else f"{name}s"],
+                        count,
+                    ),
                 )
         return None
 

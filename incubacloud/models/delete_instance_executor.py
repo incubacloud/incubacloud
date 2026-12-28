@@ -23,38 +23,40 @@ PURGE_LABEL = "Purge backups"
 #: each one raises. The script classifies; this side never parses text,
 #: because duplicity's and boto's wording changes between versions and a
 #: broken matcher would silently downgrade every diagnosis to "unknown".
+#: Lists, not tuples: Odoo's reader of texts takes a parenthesis after ``_lt()``
+#: for another call to it, and the code for a text to translate.
 PURGE_ALERT_BY_EXIT = {
-    20: (
+    20: [
         "backup_purge_service_missing",
         _lt(
             "The panel expects a backup container for %(name)s but the "
             "host's compose does not declare one. Rebuild the instance, "
             "then delete it again.",
         ),
-    ),
-    21: (
+    ],
+    21: [
         "backup_purge_unauthorized",
         _lt(
             "The storage rejected the credentials while clearing %(name)s's"
             " backups. Check or regenerate them on the backup destination, "
             "then delete the instance again.",
         ),
-    ),
-    22: (
+    ],
+    22: [
         "backup_purge_failed",
         _lt(
             "Could not clear %(name)s's backups. See the job log for what "
             "the backup container reported; a container that fails to start"
             " is the usual cause.",
         ),
-    ),
+    ],
     # Distinct from 20 on purpose. 20 is a statement about what the
     # compose declares; 23 says the host could not read it at all, which
     # is usually transient (the script already retried once) and whose
     # fix is "try again", not "rebuild". Production 2026-09-19: a read
     # that died in under 110 ms was reported as 20, and the operator was
     # sent to rebuild an instance that was about to be destroyed.
-    23: (
+    23: [
         "backup_purge_compose_unreadable",
         _lt(
             "The host could not read %(name)s's compose file, so its "
@@ -62,7 +64,7 @@ PURGE_ALERT_BY_EXIT = {
             " host's own error is in the job log. This is usually "
             "transient: delete again.",
         ),
-    ),
+    ],
 }
 
 #: The prefix was already empty. Not a failure: the invariant this step
@@ -86,30 +88,32 @@ ARCHIVE_LABEL = "Take the archive copy"
 #: separate a wrong key from an unreadable chain in a way worth
 #: pretending to, so anything unattributable stays unknown rather than
 #: being guessed at.
+#: Lists, not tuples: Odoo's reader of texts takes a parenthesis after ``_lt()``
+#: for another call to it, and the code for a text to translate.
 ARCHIVE_ALERT_BY_EXIT = {
-    20: (
+    20: [
         "backup_archive_service_missing",
         _lt(
             "The panel expects a backup container for %(name)s but the "
             "host's compose does not declare one, so no archive copy could "
             "be taken. Rebuild the instance, then archive it again.",
         ),
-    ),
-    22: (
+    ],
+    22: [
         "backup_archive_failed",
         _lt(
             "Could not take the archive copy of %(name)s. See the job log "
             "for what the backup container reported.",
         ),
-    ),
-    23: (
+    ],
+    23: [
         "backup_archive_compose_unreadable",
         _lt(
             "The host could not read %(name)s's compose file, so no archive"
             " copy could be taken. The host's own error is in the job log. "
             "This is usually transient: archive again.",
         ),
-    ),
+    ],
 }
 
 

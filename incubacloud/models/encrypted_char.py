@@ -104,10 +104,11 @@ def create_unreadable_alert(env, record, field_name):
     """
     link_field, vals = unreadable_alert_vals(record, field_name)
     if not link_field:
+        message = vals['message']
         _logger.critical(
             '[encrypted] %s', env['cloud.alert'].with_context(
                 lang='en_US',
-            ).env._(vals['message']),
+            ).env._(message),
         )
         return env['cloud.alert'].browse()
     # One alert per (code, target): a secret read in a loop must not

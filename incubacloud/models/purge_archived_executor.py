@@ -35,32 +35,34 @@ PURGE_ARCHIVED_LABEL = "Purge archived backups"
 #: ``scripts/backup_purge_archived.sh`` exit codes mapped to the alert
 #: each one raises, same contract as the delete executor's: the script
 #: classifies from its own vantage point and this side never parses text.
+#: Lists, not tuples: Odoo's reader of texts takes a parenthesis after ``_lt()``
+#: for another call to it, and the code for a text to translate.
 PURGE_ARCHIVED_ALERT_BY_EXIT = {
-    20: (
+    20: [
         "archived_purge_env_missing",
         _lt(
             "The credentials for %(name)s's archived copy never reached the"
             " host, so nothing could be deleted. Check that its backup "
             "destination still exists in the panel.",
         ),
-    ),
-    21: (
+    ],
+    21: [
         "archived_purge_unauthorized",
         _lt(
             "The storage rejected the credentials while deleting %(name)s's"
             " archived copy. Check or regenerate them on the backup "
             "destination, then delete the instance again.",
         ),
-    ),
-    22: (
+    ],
+    22: [
         "archived_purge_failed",
         _lt(
             "Could not delete %(name)s's archived copy. See the job log; "
             "the purge image failing to pull or to start is the usual "
             "cause.",
         ),
-    ),
-    23: (
+    ],
+    23: [
         "archived_purge_chain_continued",
         _lt(
             "%(name)s's archived copy was not deleted: the instance that "
@@ -70,7 +72,7 @@ PURGE_ARCHIVED_ALERT_BY_EXIT = {
             "full backup of its own, remove its incremental sets older than"
             " that full and delete again (see the triage runbook).",
         ),
-    ),
+    ],
 }
 
 #: The alert of a purge stopped before its step, under the code of 22.
