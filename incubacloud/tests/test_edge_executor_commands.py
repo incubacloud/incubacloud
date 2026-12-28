@@ -15,7 +15,7 @@ from unittest.mock import MagicMock
 
 from odoo.tests.common import TransactionCase
 
-from ..models import acme_store
+from ..models import acme_store, push_trusted_proxies_executor
 from ..models.full_setup_executor import FullSetupExecutor
 from ..models.push_trusted_proxies_executor import PushTrustedProxiesExecutor
 from ..models.transport import CommandResult, SSHTransport
@@ -379,6 +379,97 @@ class TestTrustedProxyCommands(EdgeExecutorCase):
         self.assertIsNone(applied)
         self.assertNotIn("refreshed", output)
         self.assertIn("no IPv6 allowlist set on this host", output)
+
+
+class TestProxyVersionOfThePush(EdgeExecutorCase):
+    """The push restarts the proxy the server has, whatever the panel stores.
+
+    It ships ``traefik.yml`` and not the compose file, so the stored image
+    may be another: a server moved to Traefik 3 by hand, or one whose
+    stored copy an upgrade moved and no Full Setup has applied yet.
+    Traefik 2 does not start on Traefik 3's keys, and Traefik 3 without
+    them refuses or misreads the platform's rules.
+    """
+
+    _V2 = "Version:      2.11.64\nCodename:     mimolette\n"
+    _V3 = "Version:      3.8.3\nCodename:     x\n"
+
+    def _pushed(self, version, stored):
+        """Return the ``traefik.yml`` a push uploads.
+
+        :param str version: what asking the server's proxy answers.
+        :param str stored: the image tag the panel stores for the host.
+        :rtype: str
+        """
+        self.host.traefik_inverseproxy_yaml = (
+            f"services:\n  proxy:\n    image: traefik:{stored}\n"
+        )
+        executor = self._executor(
+            PushTrustedProxiesExecutor, "push_trusted_proxies",
+        )
+        transport = MagicMock(spec=SSHTransport)
+        transport.run.side_effect = lambda command, *_a, **_kw: CommandResult(
+            stdout=version if command == push_trusted_proxies_executor.RUNNING_TRAEFIK_COMMAND else "",
+            exit_status=0,
+        )
+        asyncio.run(executor.before_execute(transport))
+        name = executor._job_path("traefik.yml")
+        return next(
+            call.args[0][name]
+            for call in transport.upload_text_files.await_args_list
+            if name in call.args[0]
+        )
+
+    def test_a_server_moved_to_three_by_hand_keeps_its_rules(self):
+        text = self._pushed(self._V3, stored="v2.11.64")
+        self.assertIn("defaultRuleSyntax: v2", text)
+        self.assertIn("addInternals: true", text)
+
+    def test_a_server_still_on_two_gets_no_key_it_would_not_start_on(self):
+        text = self._pushed(self._V2, stored="v3.8.3")
+        self.assertEqual(text, self.host.traefik_yml)
+
+    def test_a_version_nobody_can_read_ships_what_it_does_today(self):
+        for answer in ("", "Version:      dev\n"):
+            self.assertEqual(
+                self._pushed(answer, stored="v3.8.3"), self.host.traefik_yml,
+            )
+
+    def _ask(self, docker, static):
+        """Run the question on a machine; return the major it reads.
+
+        :param str docker: the body of a ``docker`` stub.
+        :param str static: the installed ``traefik.yml``, or None for none.
+        :rtype: int
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            stub = pathlib.Path(tmp, "docker")
+            stub.write_text(f"#!/bin/sh\n{docker}\n")
+            stub.chmod(0o755)
+            if static is not None:
+                pathlib.Path(tmp, "traefik").mkdir()
+                pathlib.Path(tmp, "traefik", "traefik.yml").write_text(static)
+            run = subprocess.run(
+                [
+                    "bash", "-c",
+                    push_trusted_proxies_executor.RUNNING_TRAEFIK_COMMAND,
+                ],
+                env={"PATH": f"{tmp}:/usr/bin:/bin", "HOME": tmp},
+                capture_output=True, text=True, timeout=30, check=False,
+            )
+            self.assertEqual(run.returncode, 0)
+            return push_trusted_proxies_executor.running_traefik_major(run.stdout)
+
+    def test_the_running_proxy_is_asked_first(self):
+        static = "core:\n  defaultRuleSyntax: v2\n"
+        self.assertEqual(self._ask(f"printf '{self._V2}'", static), 2)
+        self.assertEqual(self._ask(f"printf '{self._V3}'", "global: {}\n"), 3)
+
+    def test_a_stopped_proxy_keeps_the_options_it_was_given(self):
+        static = "core:\n  defaultRuleSyntax: v2\n"
+        self.assertEqual(self._ask("exit 1", static), 3)
+        self.assertEqual(self._ask("exit 1", "global: {}\n"), 0)
+        self.assertEqual(self._ask("exit 1", None), 0)
 
 
 class AcmePruneCase(EdgeExecutorCase):

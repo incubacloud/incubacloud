@@ -457,7 +457,8 @@ class TestTheHostRendersItsProxyCompose(TransactionCase):
             self.host._shipped_inverseproxy_yaml()
             self.assertEqual(build.call_args.args[2], 'chosen-later')
 
-    def test_full_setup_uploads_what_the_host_renders(self):
+    def _prepared(self):
+        """Run Full Setup's preparation; return ``(executor, uploads, log)``."""
         job_type = self.env['cloud.job.type'].search(
             [('code', '=', 'full_setup')], limit=1,
         ) or self.env['cloud.job.type'].create({
@@ -474,11 +475,24 @@ class TestTheHostRendersItsProxyCompose(TransactionCase):
         with patch.object(
             AcmeStorePruneMixin, '_prepare_acme_prune',
             autospec=True, return_value=None,
-        ):
+        ), patch.object(FullSetupExecutor, '_sys', autospec=True) as sys_:
             asyncio.run(executor.before_execute(transport))
         uploaded = {}
         for call in transport.upload_text_files.await_args_list:
             uploaded.update(call.args[0])
+        return executor, uploaded, [c.args[1] for c in sys_.call_args_list]
+
+    def test_it_says_when_the_proxy_image_names_no_version(self):
+        """A digest alone may be Traefik 3, which needs two settings more."""
+        self.assertNotIn('names no version', '\n'.join(self._prepared()[2]))
+        self.host.traefik_inverseproxy_yaml = (
+            'services:\n  proxy:\n    image: traefik@sha256:' + 'a' * 64
+            + '\n    ports:\n      - "443:443"\n'
+        )
+        self.assertIn('names no version', '\n'.join(self._prepared()[2]))
+
+    def test_full_setup_uploads_what_the_host_renders(self):
+        executor, uploaded, _log = self._prepared()
         # bcrypt salts every hash of the dashboard's password anew.
         salted = re.compile(r'\$\$2y\$\$12\$\$[^\s"]+')
         self.assertEqual(
