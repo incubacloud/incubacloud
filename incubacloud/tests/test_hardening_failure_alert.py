@@ -21,6 +21,8 @@ from odoo.addons.incubacloud.models.host_hardening_executor import (
     HostHardeningExecutor,
 )
 
+from ._alert_texts import english
+
 _PLAYBOOK_ERROR = "Hardening playbook failed (rc=2) — see the log."
 
 
@@ -140,7 +142,7 @@ class TestOneAlertForAFailedHardening(TransactionCase):
             asyncio.run(executor.on_failure({}, errors))
         alert.assert_called_once()
         _self, code, message = alert.call_args.args
-        return code, message, alert.call_args.kwargs
+        return code, english(message), alert.call_args.kwargs
 
     def test_the_failure_alert_says_once_that_root_ssh_is_kept(self):
         """The playbook's error said it ("Root SSH left reachable so you

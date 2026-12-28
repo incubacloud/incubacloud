@@ -28,6 +28,7 @@ from ..models._job_server_limits import (
     attempt_budget_seconds,
     job_server_limit_problems,
 )
+from ._alert_texts import english
 
 
 def _job(env, name="checkpoint"):
@@ -239,7 +240,7 @@ class TestAttemptBudget(BaseCase):
             "limit_time_real": 899,
         })
         self.assertEqual(len(problems), 1)
-        self.assertIn("limit_time_real is 899 s, below the 900 s", str(problems[0]))
-        self.assertIn("runs for 539 s", str(problems[0]))
-        self.assertIn("within 359 s", str(problems[0]))
-        self.assertIn("Set limit_time_real to 900 or more", str(problems[0]))
+        self.assertIn("limit_time_real is 899 s, below the 900 s", english(problems[0]))
+        self.assertIn("runs for 539 s", english(problems[0]))
+        self.assertIn("within 359 s", english(problems[0]))
+        self.assertIn("Set limit_time_real to 900 or more", english(problems[0]))

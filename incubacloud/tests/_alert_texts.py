@@ -10,7 +10,7 @@ import ast
 from pathlib import Path
 
 from odoo.modules import get_module_path
-from odoo.tools.translate import code_translations
+from odoo.tools.translate import LazyGettext, code_translations
 
 #: The methods that take an alert's text, with the position of the text.
 #: Everything but ``raise_alert`` hands it on to that one.
@@ -25,6 +25,26 @@ ALERT_CALLS = {
     "_dunning_create_failure_alert": 1,
     "_raise_config_alert": 0,
 }
+
+
+def english(text):
+    """Return an alert's text, not written yet, in English.
+
+    :param text: a lazy translation; anything else is returned as it is
+    :rtype: str
+    """
+    return text._translate("en_US") if isinstance(text, LazyGettext) else text
+
+
+def panel_speaks(env, lang):
+    """Give *lang* to every person who administers the panel.
+
+    :param env: the test's environment
+    :param str lang: the code of an active language
+    """
+    people = env["cloud.alert"].sudo()._panel_people()
+    assert people, "nobody administers this panel"
+    people.lang = lang
 
 
 def _sources(module):
