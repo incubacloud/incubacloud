@@ -6,6 +6,41 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.256] — unreleased
+
+### Changed
+
+- **The metrics central runs VictoriaMetrics and vmauth v1.157.0 and Loki
+  3.7.11, and each server's agents vmagent v1.157.0,** by version and
+  digest; they ran v1.102.0 and 2.9.17. After the update the panel deploys
+  its central again and applies its servers' agents, on its own, within
+  its usual 15-minute rounds: about 20 s without metrics and 40 s without
+  logs, which the agents keep and send afterwards. **Copy the central's
+  metrics before this update:** VictoriaMetrics' storage changes, and the
+  older release does not see the series first written by the new one. The
+  copy stops nothing (`docs/observability-operations.md`, «Moving
+  VictoriaMetrics to another release»). The logs need no copy.
+- **Loki sends no usage data to its maker.** By default it reports
+  anonymous statistics to Grafana Labs; the central's configuration now
+  switches that off.
+- **A read over an account's limit waits up to 5 s for its turn** before
+  the central answers it is busy; it was refused at once.
+
+### Fixed
+
+- **The latency charts show the right percentiles.** VictoriaMetrics
+  v1.102.0 miscalculated `histogram_quantile`, so the p50 and the p95 of an
+  instance or a server could read far below or above the real ones (0.29 s
+  instead of 3.1 s in the test that found it). The stored data was right:
+  past days are drawn correctly too.
+- **One read of a panel could stop a central shared by several.** A
+  crafted query ended the VictoriaMetrics process, for every account until
+  it started again (GHSA-9g98-8jgr-x2vv). It needed an account's read
+  credential. The release also closes two ways of exhausting its memory
+  with a crafted write (GHSA-66jq-2c23-2xh5, GHSA-8mjx-cc46-grxv), and
+  vmauth now takes 2 to 3 s to refuse a wrong password
+  (GHSA-c7pm-322g-r9gf).
+
 ## [1.0.255] — unreleased
 
 ### Changed

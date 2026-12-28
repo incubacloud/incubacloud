@@ -206,7 +206,7 @@ plan #84 A2):
   active server whose agents were installed, or failed to be, writes with
   the agents' user. The new one goes on the central beside the old one
   (`metrics_read_token_next`; vmauth admits two passwords for one user,
-  measured on v1.102.0, 14-nov-2026), the panel moves to it once the list
+  measured on v1.157.0, 28-dec-2026), the panel moves to it once the list
   carries it (`metrics_credentials_deployed` keeps a digest of each
   credential in force) and the next sync drops the old one. From then on
   the account's user only reads (`metrics_read_rotated`) and has a cap on
@@ -938,6 +938,61 @@ removes it. No operator route is published on the direct entrypoint.
 Removing a router label recreates vmauth, a few seconds the agents'
 queues cover. The direct name's router is the proxy's file provider's
 (`ic_central_routers.yml`), not a label, since central revision 6.
+
+## Moving VictoriaMetrics to another release
+
+The panel's update that raises the central's revision deploys it again on
+its own, within 15 minutes, with the images the playbook names. Revision 9
+moves VictoriaMetrics from v1.102.0 to v1.157.0. From v1.133 its storage
+keeps an index per partition: an older release still opens the volume, but
+does not see the series first written by the newer one. The way back is a
+copy taken before.
+
+**Before the update**, on the central's host. The copy is taken from a
+snapshot with VictoriaMetrics' own tool, of the release that runs, while
+the central goes on working. It needs as much disk as the volume holds
+(`docker system df -v` says it):
+
+```bash
+mkdir -p ~/central-before-r9/vmdata
+cp ~/observability-central/docker-compose.yaml ~/observability-central/loki.yaml ~/central-before-r9/
+docker run --rm --network incubacloud-central_default \
+  -v incubacloud-central_vmdata:/vmdata:ro -v ~/central-before-r9/vmdata:/backup \
+  victoriametrics/vmbackup:v1.102.0 -storageDataPath=/vmdata \
+  -snapshot.createURL=http://victoriametrics:8428/snapshot/create -dst=fs:///backup
+```
+
+It ends with «backup … is complete». Do not copy a snapshot's directory
+with `cp` or `rsync`: it is made of links.
+
+**The deployment** downloads the images first and then recreates the three
+containers. Measured with 1.9 GB of metrics (28-dec-2026): 10 to 18 s
+without metrics, up to 28 s in which a line sent is refused and 40 s in
+which logs are not read. The agents keep what they read and send it
+afterwards: none was lost. An agent of either release writes to a central
+of either.
+
+**To go back**, on the central's host. Both files are needed, since the
+older releases do not start with options they do not know:
+
+```bash
+cp ~/central-before-r9/docker-compose.yaml ~/central-before-r9/loki.yaml ~/observability-central/
+docker compose -p incubacloud-central -f ~/observability-central/docker-compose.yaml stop victoriametrics
+docker run --rm -v incubacloud-central_vmdata:/vmdata -v ~/central-before-r9/vmdata:/backup:ro \
+  victoriametrics/vmrestore:v1.102.0 -src=fs:///backup -storageDataPath=/vmdata
+docker compose -p incubacloud-central -f ~/observability-central/docker-compose.yaml up -d
+```
+
+The metrics written after the copy are lost: the agents had already
+delivered them. The next deployment of the central brings the newer
+release again, so go back with the panel's code too. Loki needs no copy:
+its store was already TSDB with schema v13, which 3.x reads and writes,
+and 2.9 reads what 3.x wrote.
+
+**Not straight to v1.158 or later.** v1.158 writes one index only, and its
+maker asks an installation from before v1.133 to stop first at a release
+that has the partition index and writes both, as v1.157 does
+([changelog](https://docs.victoriametrics.com/victoriametrics/changelog/)).
 
 ## Undo
 

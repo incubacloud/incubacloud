@@ -98,9 +98,9 @@
     # Pinned by version and digest (Docker Hub's index). From v1.133 the
     # storage keeps an index per partition: the way back is the copy taken
     # before the move (docs/observability-operations.md, «Moving
-    # VictoriaMetrics to another release»). Not past v1.157 yet: v1.158
-    # stops writing the old index, and its maker asks for a release
-    # between v1.133 and v1.157 first.
+    # VictoriaMetrics to another release»). Not v1.158 yet: it writes one
+    # index only, and its maker asks an installation from before v1.133
+    # to stop first at a release that writes both, as this one does.
     ic_vm_image: "victoriametrics/victoria-metrics:v1.157.0@sha256:322a7a92fdcc269280e9c38af94c83bc76827a31b792acbc60e44394e7f29c20"
     # Removed after the boundary answers: the volume of the Grafana the
     # central ran until 12-nov-2026, its provisioning and its image. The
