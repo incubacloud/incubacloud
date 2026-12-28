@@ -74,6 +74,17 @@ _FAILED_AUTHORIZATIONS_LINE = (
     "authorizations (5) for \\\"{name}\\\" in the last 1h0m0s, retry "
     'after 2026-12-16 05:12:00 UTC" providerName=letsencrypt.acme'
 )
+#: The same refusal as Traefik 3.8.3 writes it on a terminal (the proxy's
+#: compose file sets ``tty``): the names and the answer go in fields of
+#: their own, with colours between them.
+_TRAEFIK_THREE_LINE = (
+    "\x1b[90m2026-12-16T05:00:00Z\x1b[0m \x1b[31mERR\x1b[0m \x1b[1mUnable to "
+    "obtain ACME certificate for domains\x1b[0m \x1b[36merror=\x1b[0m\x1b[31m"
+    '\x1b[1m"unable to generate a certificate for the domains [{name}]: '
+    "{answer}\"\x1b[0m\x1b[0m \x1b[36mACME CA=\x1b[0mhttps://ca.example.com/dir "
+    '\x1b[36mdomains=\x1b[0m["{name}"] \x1b[36mproviderName=\x1b[0m'
+    "letsencrypt.acme"
+)
 
 
 class TestWhatTheAuthorityAnswered(BaseCase):
@@ -108,6 +119,25 @@ class TestWhatTheAuthorityAnswered(BaseCase):
         self.assertFalse(limited)
         self.assertEqual(after, datetime(2026, 12, 16, 5, 12))
         self.assertIn("failed authorizations", line)
+
+    def test_the_lines_of_traefik_three(self):
+        """Another format, the same answers read from it."""
+        refused = _TRAEFIK_THREE_LINE.format(name="a", answer=(
+            "acme: error: 403 :: urn:ietf:params:acme:error:unauthorized :: "
+            "Failed to connect to 203.0.113.9:443 for the tls-alpn-01 challenge"
+        ))
+        limited, after, line = check.read_answer([refused])
+        self.assertFalse(limited)
+        self.assertIsNone(after)
+        self.assertIn("Failed to connect", line)
+        limited, after, _line = check.read_answer([
+            _TRAEFIK_THREE_LINE.format(name="a", answer=(
+                "acme: error: 429 :: urn:ietf:params:acme:error:rateLimited :: "
+                "too many certificates, retry after 2026-12-16 10:23:45 UTC"
+            )),
+        ])
+        self.assertTrue(limited)
+        self.assertEqual(after, datetime(2026, 12, 16, 10, 23, 45))
 
 
 class TestWhoseStagingCertificatesCount(BaseCase):

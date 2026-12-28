@@ -6,6 +6,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.256] — unreleased
+
+### Added
+
+- **A server's proxy can run Traefik 3.** Servers keep running Traefik
+  2.11, the version the panel installs. When the image in a server's
+  `inverseproxy.yaml` names version 3 (`traefik:v3.8.3@sha256:…`), Full
+  Setup adds two settings to its `traefik.yml`:
+  `core.defaultRuleSyntax: v2`, without which some of the routing rules of
+  the panel and of the instances stop applying, and
+  `accessLog.addInternals: true`, without which the requests the proxy
+  itself refuses leave the access log. An image without its version (a
+  digest alone, `latest`) gets the files of Traefik 2, as until now, and
+  Full Setup says so in its log.
+
+### Fixed
+
+- **"Push Trusted Proxy Settings" writes for the version the server
+  runs,** not for the one saved in the panel, which may be another until
+  the next Full Setup.
+
 ## [1.0.255] — unreleased
 
 ### Changed
