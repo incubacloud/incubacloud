@@ -33,13 +33,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   instance or a server could read far below or above the real ones (0.29 s
   instead of 3.1 s in the test that found it). The stored data was right:
   past days are drawn correctly too.
-- **One read of a panel could stop a central shared by several.** A
-  crafted query ended the VictoriaMetrics process, for every account until
-  it started again (GHSA-9g98-8jgr-x2vv). It needed an account's read
-  credential. The release also closes two ways of exhausting its memory
-  with a crafted write (GHSA-66jq-2c23-2xh5, GHSA-8mjx-cc46-grxv), and
-  vmauth now takes 2 to 3 s to refuse a wrong password
-  (GHSA-c7pm-322g-r9gf).
+- **Security fixes of the central's programs.** A crafted query that ended
+  VictoriaMetrics (GHSA-9g98-8jgr-x2vv) and two crafted writes that
+  exhausted its memory (GHSA-66jq-2c23-2xh5, GHSA-8mjx-cc46-grxv), all
+  three with an account's credential; and vmauth takes 2 to 3 s to refuse
+  a wrong password (GHSA-c7pm-322g-r9gf).
 
 ## [1.0.255] — unreleased
 

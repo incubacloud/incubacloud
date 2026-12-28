@@ -967,7 +967,7 @@ with `cp` or `rsync`: it is made of links.
 
 **The deployment** downloads the images first and then recreates the three
 containers. Measured with 1.9 GB of metrics (28-dec-2026): 10 to 18 s
-without metrics, up to 28 s in which a line sent is refused and 40 s in
+without metrics, up to 30 s in which a line sent is refused and 40 s in
 which logs are not read. The agents keep what they read and send it
 afterwards: none was lost. An agent of either release writes to a central
 of either.
