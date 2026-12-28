@@ -401,12 +401,15 @@ class CloudAlert(models.Model):
         """Return the people who administer this panel, the first one first.
 
         Its active users in the Administrator group, but the platform's
-        own bot. A layer whose panel has other accounts that are nobody's
-        overrides this.
+        own bot. Never an archived one, whatever the context of who asks:
+        a sweep that looks at archived records too would otherwise find
+        the platform's root user, archived and in that group, first. A
+        layer whose panel has other accounts that are nobody's overrides
+        this.
 
         :return: ``res.users`` records, by id
         """
-        Users = self.env["res.users"].sudo()
+        Users = self.env["res.users"].sudo().with_context(active_test=True)
         managers = self.env.ref(
             "incubacloud.group_cloud_manager", raise_if_not_found=False,
         )

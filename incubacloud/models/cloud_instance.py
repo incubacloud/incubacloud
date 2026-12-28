@@ -5399,7 +5399,7 @@ class CloudInstance(models.Model):
                     seconds=Note._retry_seconds(),
                 ) from exc
             inst._report_pr_comment_failure(
-                _("GitHub answered %(code)s.", code=status or type(exc).__name__),
+                _lt("GitHub answered %(code)s.", code=status or type(exc).__name__),
             )
             return
         except UserError as exc:
@@ -5413,7 +5413,7 @@ class CloudInstance(models.Model):
                 inst.pr_number, inst.pr_repo, exc_info=True,
             )
             inst._report_pr_comment_failure(
-                _("The panel failed with %(error)s.", error=type(exc).__name__),
+                _lt("The panel failed with %(error)s.", error=type(exc).__name__),
             )
             return
         Alert = self.env["cloud.alert"].sudo()
@@ -5547,7 +5547,8 @@ class CloudInstance(models.Model):
         else on the preview, keyed by the pull request
         (:meth:`_pr_comment_alert_key`).
 
-        :param str reason: what failed
+        :param reason: what failed: a lazy translation (``_lt``), written in
+            the alert with the rest of its text, or a plain string
         """
         _logger.warning(
             "The comment of pull request #%s of %s was not written: %s",
