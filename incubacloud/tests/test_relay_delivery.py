@@ -91,22 +91,22 @@ class TestClassification(BaseCase):
     def test_a_refused_sign_in_reads_by_how_the_relay_signs_in(self):
         oauth = _relay_oauth.classify_reason(AUTH_535, True, "smtp.office365.com")
         self.assertEqual(oauth[0], "token_refused")
-        self.assertIn("New-ServicePrincipal", oauth[1])
+        self.assertIn("New-ServicePrincipal", str(oauth[1]))
         password = _relay_oauth.classify_reason(
             AUTH_535, False, "smtp.office365.com",
         )
         self.assertEqual(password[0], "password_refused")
-        self.assertIn("Switch the relay to OAuth2", password[1])
+        self.assertIn("Switch the relay to OAuth2", str(password[1]))
         other = _relay_oauth.classify_reason(
             AUTH_535.replace("smtp.office365.com", HOST), False, HOST,
         )
-        self.assertNotIn("OAuth2", other[1])
+        self.assertNotIn("OAuth2", str(other[1]))
 
     def test_the_hop_to_amavis_is_the_relay_s_own_container(self):
         cause, message = _relay_oauth.classify_reason(AMAVIS, False, HOST)
         self.assertEqual(cause, "content_filter")
-        self.assertIn("Amavis", message)
-        self.assertNotIn(HOST, message)
+        self.assertIn("Amavis", str(message))
+        self.assertNotIn(HOST, str(message))
 
     def test_the_queue_keeps_the_relay_s_failures_past_old_refused_recipients(self):
         """Recipients refused are left out before the twenty are kept."""
@@ -143,14 +143,14 @@ class TestClassification(BaseCase):
         spent = {**error, "expires_at": now + 60}
         cause, message = _relay_oauth.token_failure(spent, now)
         self.assertEqual(cause, "token_AADSTS7000222")
-        self.assertIn("expired", message)
+        self.assertIn("expired", str(message))
         self.assertIsNone(_relay_oauth.token_failure({"state": "ok"}, now))
         unknown = _relay_oauth.token_failure(
             {"state": "error", "error_code": "HTTP 503",
              "error_message": "Service unavailable for a@b.example"}, now,
         )
-        self.assertIn("HTTP 503", unknown[1])
-        self.assertNotIn("a@b.example", unknown[1])
+        self.assertIn("HTTP 503", str(unknown[1]))
+        self.assertNotIn("a@b.example", str(unknown[1]))
 
 
 class _RelayCase(TransactionCase):

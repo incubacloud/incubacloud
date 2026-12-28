@@ -10,6 +10,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- **Every alert is written in the panel's language, whoever raises it.** The
+  ones scheduled actions and the platform's bot raised were in English, and
+  those of a person's job, in that person's language: a panel in Spanish
+  read some of its alerts in English. `cloud.alert.raise_alert` writes the
+  text now, for every producer: they hand it as a lazy translation (`_lt`,
+  or `alert_text` and `alert_join` of `models/cloud_alert.py` for a text
+  put together from others) and no longer with `_()`. A panel has no
+  language of its own, so it is that of its first administrator by id, the
+  bot aside, whose language is active; English without one
+  (`cloud.alert._panel_lang`, `_panel_people`). What a tool or a server
+  said (an error, a log line, a name) stays as it is. The open alerts keep
+  their text until they are raised again, on the same row: nothing that
+  tells an alert from another depends on what it says. The mail, the
+  Telegram message and their labels stay in each recipient's language, and
+  a job's log, in its job's. A pip pre-flight's refusal, which the queue
+  read from the text of its `job_failed`, is now in that alert's payload
+  (`pip_conflicts`); the alerts raised before are still read by their text.
 - **A web terminal stays open while its command writes.** The terminals of
   an instance's containers and of a host closed 2 minutes after the last
   keystroke, whatever the command was writing, so an update longer than

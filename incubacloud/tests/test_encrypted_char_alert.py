@@ -91,8 +91,8 @@ class TestEncryptedCharUnreadableAlert(TransactionCase):
         self.assertEqual(vals['host_id'], self.host.id)
         self.assertEqual(vals['code'], self.code)
         self.assertEqual(vals['level'], 'critical')
-        self.assertIn('cloud.host.password', vals['message'])
-        self.assertIn(str(self.host.id), vals['message'])
+        self.assertIn('cloud.host.password', str(vals['message']))
+        self.assertIn(str(self.host.id), str(vals['message']))
 
     def test_the_alert_is_for_whoever_holds_the_key(self):
         """``INCUBACLOUD_SECRET_KEY`` is the platform's, not the fleet's:

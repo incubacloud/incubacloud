@@ -239,7 +239,7 @@ class TestAttemptBudget(BaseCase):
             "limit_time_real": 899,
         })
         self.assertEqual(len(problems), 1)
-        self.assertIn("limit_time_real is 899 s, below the 900 s", problems[0])
-        self.assertIn("runs for 539 s", problems[0])
-        self.assertIn("within 359 s", problems[0])
-        self.assertIn("Set limit_time_real to 900 or more", problems[0])
+        self.assertIn("limit_time_real is 899 s, below the 900 s", str(problems[0]))
+        self.assertIn("runs for 539 s", str(problems[0]))
+        self.assertIn("within 359 s", str(problems[0]))
+        self.assertIn("Set limit_time_real to 900 or more", str(problems[0]))
