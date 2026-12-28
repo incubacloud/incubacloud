@@ -23,10 +23,12 @@ import logging
 from datetime import timedelta
 
 from odoo import _, api, fields, models
+from odoo.tools.translate import LazyTranslate
 
 from .res_users_ext import as_platform
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__)
 
 #: The job that checks a running instance.
 CHECK_JOB_TYPE = "check_admin_password"
@@ -73,7 +75,7 @@ class CloudInstanceAdminPassword(models.Model):
         :param job: the ``cloud.job`` that changed it, if any
         """
         self.ensure_one()
-        message = _(
+        message = _lt(
             "The admin user still had Odoo's default password; it now has "
             "a random one. Sign in with Connect to set your own."
         )
@@ -82,7 +84,7 @@ class CloudInstanceAdminPassword(models.Model):
         )
         self.env["cloud.audit.log"].sudo().create({
             "action": _("Admin password replaced"),
-            "details": message,
+            "details": self.env._(message),
             "job_id": job.id if job else False,
             **self._audit_target_vals(),
         })

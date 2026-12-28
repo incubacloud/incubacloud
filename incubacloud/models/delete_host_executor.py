@@ -19,11 +19,14 @@ Prerequisites (enforced at the controller level):
 
 import asyncssh
 
-from odoo import _
+from odoo.tools.translate import LazyTranslate
 
 from .abstract_executor import CANCELLED_WHILE_RUNNING, JobRefused
 from .ansible_executor import AnsibleExecutor
+from .cloud_alert import alert_text
 from .host_hardening_executor import DEFAULT_HARDENED_USER
+
+_lt = LazyTranslate(__name__)
 
 #: The alert on an archived host whose teardown may have left the panel's
 #: key on the server: a line in the job's log alone went unseen.
@@ -107,8 +110,8 @@ class DeleteHostExecutor(AnsibleExecutor):
 
         Read before the rotation's state is forgotten: the keys a rotation
         left half way, by their SHA256 fingerprints, which may still be on
-        the server since the playbook failed. In the job's language, as the
-        alert it ends.
+        the server since the playbook failed. Unwritten, as the alert it
+        ends.
 
         :param host: the ``cloud.host`` being archived
         :return: a sentence, or ``""``
@@ -117,7 +120,7 @@ class DeleteHostExecutor(AnsibleExecutor):
         prints = [self._fingerprint(line) for line in host._key_rotation_public_lines()]
         if not prints:
             return ""
-        return _(
+        return _lt(
             "A rotation of its key was half done: the keys %(keys)s may "
             "still be there too.",
             keys=", ".join(prints),
@@ -131,7 +134,7 @@ class DeleteHostExecutor(AnsibleExecutor):
         is about what the archive leaves behind.
 
         :param host: the archived ``cloud.host``
-        :param str message: what may be left, and what to do
+        :param message: a lazy text: what may be left, and what to do
         """
         self.env["cloud.alert"].sudo().raise_alert(
             PANEL_KEY_LEFT_ALERT, message, level="warning", host=host, job=self.job,
@@ -189,8 +192,8 @@ class DeleteHostExecutor(AnsibleExecutor):
     def _key_left_message(self, name, accounts):
         """Return the alert's text for a deletion that may have left the key.
 
-        In the job's language (``self.env``, which ``_`` reads): the
-        operator reads it in the panel, not in the job's log.
+        For ``raise_alert`` to write: the operator reads it in the panel,
+        not in the job's log.
 
         :param str name: the deleted host's name
         :param accounts: the accounts whose ``authorized_keys`` may still
@@ -202,7 +205,7 @@ class DeleteHostExecutor(AnsibleExecutor):
         """
         accounts = str(accounts or "").strip()
         if accounts:
-            return _(
+            return _lt(
                 "Host '%(host)s' was deleted, and the panel's key may still be "
                 "in the authorized_keys of %(accounts)s on its server: it could "
                 "not be seen gone from them. As root on that server, remove the "
@@ -210,7 +213,7 @@ class DeleteHostExecutor(AnsibleExecutor):
                 "one was left.",
                 host=name, accounts=accounts,
             )
-        return _(
+        return _lt(
             "Host '%(host)s' was deleted, and the panel's key may still be on "
             "its server: the log of its deletion names the authorized_keys it "
             "may be in. As root on that server, remove the panel's key from "
@@ -221,8 +224,7 @@ class DeleteHostExecutor(AnsibleExecutor):
     def _no_proxy_message(self, host, key, twins):
         """Return the alert's text for a failed teardown of a host with no proxy.
 
-        In the job's language (``self.env``, which ``_`` reads): the
-        operator reads it in the panel.
+        For ``raise_alert`` to write, and the job's log in its language.
 
         :param host: the ``cloud.host`` archived all the same
         :param key: the panel's public key line for *host*, or empty when
@@ -233,7 +235,7 @@ class DeleteHostExecutor(AnsibleExecutor):
         :rtype: str
         """
         if twins:
-            return _(
+            return _lt(
                 "Host '%(host)s' had no proxy deployed: its record is "
                 "archived all the same. What the panel left on the server "
                 "may still be there: as root on it, remove "
@@ -244,7 +246,7 @@ class DeleteHostExecutor(AnsibleExecutor):
                 twins=", ".join(f"'{twin.name}'" for twin in twins),
             )
         if key:
-            return _(
+            return _lt(
                 "Host '%(host)s' had no proxy deployed: its record is "
                 "archived all the same. What the panel left on the server "
                 "may still be there: as root on it, remove the panel's key "
@@ -253,7 +255,7 @@ class DeleteHostExecutor(AnsibleExecutor):
                 "/etc/sudoers.d/incubacloud-system.",
                 host=host.name, fingerprint=self._fingerprint(key),
             )
-        return _(
+        return _lt(
             "Host '%(host)s' had no proxy deployed: its record is archived "
             "all the same. What the panel left on the server may still be "
             "there: as root on it, remove the panel's key from the "
@@ -286,8 +288,8 @@ class DeleteHostExecutor(AnsibleExecutor):
             message = self._no_proxy_message(host, key, twins)
             note = self._rotation_keys_note(host)
             if note:
-                message = f"{message} {note}"
-            self._sys(f"⚠ {message}")
+                message = alert_text("%s %s", message, note)
+            self._sys(f"⚠ {self.env._(message)}")
             host._forget_key_rotation()
             host.write({'active': False})
             self._alert_key_left(host, message)

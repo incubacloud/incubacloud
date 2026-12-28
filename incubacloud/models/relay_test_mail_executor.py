@@ -22,11 +22,13 @@ import uuid
 
 from odoo import _, fields
 from odoo.exceptions import UserError
+from odoo.tools.translate import LazyTranslate
 
 from . import _relay_oauth
 from .abstract_executor import AbstractSSHExecutor
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__)
 
 _LABEL = "Send the relay's test mail"
 _ANSWER_RE = re.compile(r"^IC_RELAY_TEST (\{.*\})\s*$", re.MULTILINE)
@@ -153,6 +155,7 @@ class RelayTestMailExecutor(AbstractSSHExecutor):
             the answer says nothing about the relay as a whole (a timeout,
             the server refusing the one recipient, or deferring the mail
             for a reason none of the causes names)
+            The message is a lazy text, written by who shows it
         :rtype: tuple
         """
         status = answer.get("status")
@@ -168,14 +171,15 @@ class RelayTestMailExecutor(AbstractSSHExecutor):
         if failure:
             return False, failure[0], failure[1]
         if status == "timeout":
-            return False, None, (
-                f"The relay did not hand the mail over within "
-                f"{WAIT_SECONDS // 60} minutes. Its server may be slow; "
-                f"look at the relay's log."
+            return False, None, _lt(
+                "The relay did not hand the mail over within %(minutes)s "
+                "minutes. Its server may be slow; look at the relay's log.",
+                minutes=WAIT_SECONDS // 60,
             )
         if _relay_oauth.recipient_only(response):
-            return False, None, (
-                f"The server refused your address as a recipient: {response}"
+            return False, None, _lt(
+                "The server refused your address as a recipient: %(response)s",
+                response=response,
             )
         if status == "deferred":
             # A temporary answer none of the causes names: the server may
@@ -183,15 +187,17 @@ class RelayTestMailExecutor(AbstractSSHExecutor):
             # the queue as best it can (``postsuper -d ... || true``), so
             # no retry of it will tell; the relay's own mail, which the
             # health probe watches, or another test will.
-            return False, None, (
-                f"{inst.smtp_relay_host} deferred the mail: {response}. "
-                f"The test mail was taken out of the relay's queue; send "
-                f"another test in a few minutes."
+            return False, None, _lt(
+                "%(host)s deferred the mail: %(response)s. The test "
+                "mail was taken out of the relay's queue; send another test in "
+                "a few minutes.",
+                host=inst.smtp_relay_host, response=response,
             )
         # A refusal none of the causes names, at the end of the mail (a
         # bounce): still the relay's server refusing what the relay sends.
-        return False, "refused", (
-            f"{inst.smtp_relay_host} refused the mail: {response}"
+        return False, "refused", _lt(
+            "%(host)s refused the mail: %(response)s",
+            host=inst.smtp_relay_host, response=response,
         )
 
     async def on_success(self, results):
@@ -207,7 +213,8 @@ class RelayTestMailExecutor(AbstractSSHExecutor):
         """
         inst = self._inst()
         answer = self._parse_answer(results.get(_LABEL, {}).get("stdout"))
-        delivered, cause, message = self._verdict(answer, inst)
+        delivered, cause, text = self._verdict(answer, inst)
+        message = self.env._(text)
         response = _relay_oauth.without_addresses(answer.get("response") or "")
         self._write_own_job({"result": {
             "delivered": delivered,
@@ -236,12 +243,12 @@ class RelayTestMailExecutor(AbstractSSHExecutor):
         inst.sudo().write({
             "smtp_relay_state": "failing",
             "smtp_relay_checked_at": now,
-            "smtp_relay_error": message[:500],
+            "smtp_relay_error": self.env["cloud.alert"]._in_panel_language(text)[:500],
         })
         with self._durable_env() as env:
             instance = env["cloud.instance"].browse(inst.id)
             env["cloud.alert"].raise_alert(
-                _relay_oauth.ALERT_CODE, message, level="critical",
+                _relay_oauth.ALERT_CODE, text, level="critical",
                 instance=instance,
                 job=env["cloud.job"].browse(self.job.id),
                 payload={"cause": cause},

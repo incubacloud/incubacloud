@@ -41,7 +41,8 @@ teaches one: only what a job of the panel read on a host does.
 import json
 import logging
 
-from odoo import _, api, fields, models
+from odoo import api, fields, models
+from odoo.tools.translate import LazyTranslate
 
 from .cloud_host import (
     SSH_ALLOWLIST_CONFIRMED,
@@ -51,6 +52,7 @@ from .cloud_host import (
 )
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__)
 
 ALERT = "panel_address_changed"
 
@@ -209,7 +211,7 @@ class CloudHost(models.Model):
             return hosts
         names = ", ".join(hosts.mapped("name"))
         if new_ip:
-            message = _(
+            message = _lt(
                 "This panel's outgoing address changed from %(old)s to "
                 "%(new)s. These hosts let SSH in only from a list without "
                 "the new address, or from one edited since they last "
@@ -223,7 +225,7 @@ class CloudHost(models.Model):
                 old=change["old"], new=str(new_ip), hosts=names,
             )
         else:
-            message = _(
+            message = _lt(
                 "This panel's outgoing address changed from %(old)s to an "
                 "address it was not told. These hosts let SSH in only from "
                 "a list, so the panel may no longer reach them: %(hosts)s. "

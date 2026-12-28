@@ -10,6 +10,7 @@ from odoo import cli as odoo_cli
 from odoo.exceptions import UserError, ValidationError
 from odoo.service import server as odoo_server
 from odoo.tools import clean_context
+from odoo.tools.translate import LazyTranslate
 
 from ..net.trusted_proxies import invalid_ranges, parse_ranges
 from ._job_channels import channel_problems, configured_channels
@@ -18,6 +19,7 @@ from ._job_server_limits import (
     attempt_budget_seconds,
     job_server_limit_problems,
 )
+from .cloud_alert import alert_join
 from .cloud_instance import AUTOPURGE_FINAL_DAYS, AUTOPURGE_WARN_DAYS
 from .cloud_instance_domain import _HOSTNAME_RE
 from .encrypted_char import (
@@ -35,6 +37,7 @@ from .password_utils import (
 from .res_users_ext import as_platform
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__)
 
 #: Container log rotation shipped in every instance's compose override.
 #: Same figures as the ``daemon.json`` written by ``host_hardening``, so
@@ -1344,14 +1347,14 @@ class CloudSettings(models.Model):
                 "Could not read the job queue's channels.", exc_info=True,
             )
         for problem in problems + channels:
-            _logger.warning(problem)
+            _logger.warning(self.with_context(lang="en_US").env._(problem))
         Alert = self.env["cloud.alert"].sudo()
         try:
             with self.env.cr.savepoint():
                 if problems:
                     Alert.raise_alert(
                         JOB_LIMITS_ALERT_CODE,
-                        " ".join(problems),
+                        alert_join(" ", problems),
                         audience="provider",
                     )
                 else:
@@ -1730,10 +1733,13 @@ class CloudSettings(models.Model):
             # One active alert per (code, target) at a time.
             Alert.raise_alert(
                 code,
-                f"Could not rotate {model_name}.{field_name} "
-                f"(id={rid}) — ciphertext was encrypted with a key "
-                f"no longer in the encryption key chain. Regenerate "
-                f"the value manually to resolve.",
+                _lt(
+                    "Could not rotate %(model)s.%(field)s (id=%(id)s) — "
+                    "ciphertext was encrypted with a key no longer in the "
+                    "encryption key chain. Regenerate the value manually to "
+                    "resolve.",
+                    model=model_name, field=field_name, id=rid,
+                ),
                 **Alert._link_target(link_field, link_id),
             )
 

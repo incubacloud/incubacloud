@@ -17,6 +17,10 @@ import hashlib
 import json
 import re
 
+from odoo.tools.translate import LazyTranslate
+
+_lt = LazyTranslate(__name__)
+
 #: ``cloud.instance.smtp_relay_auth`` of a relay that signs in with a
 #: password, the default and what every instance was before OAuth2.
 AUTH_PASSWORD = "password"
@@ -242,7 +246,8 @@ def classify_reason(reason, oauth, host):
     :param str reason: the ``delay_reason`` Postfix gave
     :param bool oauth: whether the relay signs in with OAuth2
     :param str host: the relay host, for the message
-    :returns: ``(cause, message)``, or None when *reason* is not a
+    :returns: ``(cause, message)``, the message a lazy text
+        (``cloud.alert.raise_alert`` writes it), or None when *reason* is not a
         failure of the relay (a recipient refused) or not one of the
         known causes
     :rtype: tuple or None
@@ -250,87 +255,96 @@ def classify_reason(reason, oauth, host):
     reason = reason or ""
     if not reason or recipient_only(reason):
         return None
-    host = host or "the SMTP server"
-    microsoft = host.lower().endswith(".office365.com") or host.lower().endswith(
-        ".outlook.com"
-    )
+    microsoft = (host or "").lower().endswith((".office365.com", ".outlook.com"))
+    host = host or _lt("the SMTP server")
     if _LOCAL_HOP_RE.search(reason):
         # docker-mailserver hands every mail to Amavis on 127.0.0.1:10024
         # and takes it back on :10025 before the relay host sees it: a
         # failure there is the relay's own container, not its server.
-        return ("content_filter", (
+        return ("content_filter", _lt(
             "The relay's content filter (Amavis) does not take the mail "
-            "inside the relay's container. Restart the instance; if it "
-            "goes on, rebuild it."
+            "inside the relay's container. Restart the instance; if it goes"
+            " on, rebuild it.",
         ))
     if "5.7.139" in reason:
-        return ("smtp_auth_disabled", (
-            f"{host} refuses to sign the relay in: SMTP AUTH is disabled in "
-            f"the Microsoft 365 organisation or for the mailbox (535 5.7.139). "
-            f"Enable it for the organisation (Set-TransportConfig "
-            f"-SmtpClientAuthenticationDisabled $false) and for the mailbox "
-            f"(Set-CASMailbox), and turn off Entra ID's security defaults, "
-            f"which keep it disabled."
+        return ("smtp_auth_disabled", _lt(
+            "%(host)s refuses to sign the relay in: SMTP AUTH is disabled "
+            "in the Microsoft 365 organisation or for the mailbox (535 "
+            "5.7.139). Enable it for the organisation (Set-TransportConfig "
+            "-SmtpClientAuthenticationDisabled $false) and for the mailbox "
+            "(Set-CASMailbox), and turn off Entra ID's security defaults, "
+            "which keep it disabled.",
+            host=host,
         ))
     if "5.2.252" in reason or "SendAsDenied" in reason:
-        return ("send_as_denied", (
-            f"{host} refuses the sender (5.2.252 SendAsDenied): the From "
-            f"address is not the relay's mailbox and has no Send As "
-            f"permission on it. Send from the mailbox, or grant it with "
-            f"Add-RecipientPermission."
+        return ("send_as_denied", _lt(
+            "%(host)s refuses the sender (5.2.252 SendAsDenied): the From "
+            "address is not the relay's mailbox and has no Send As "
+            "permission on it. Send from the mailbox, or grant it with "
+            "Add-RecipientPermission.",
+            host=host,
         ))
     if "SASL authentication failed; server" in reason:
         if oauth:
-            return ("token_refused", (
-                f"{host} refuses the app's token (535 5.7.3): the app's "
-                f"service principal is not registered in Exchange Online "
-                f"(New-ServicePrincipal, with the Object ID of the "
-                f"Enterprise application) or has no FullAccess on the "
-                f"mailbox (Add-MailboxPermission)."
+            return ("token_refused", _lt(
+                "%(host)s refuses the app's token (535 5.7.3): the app's "
+                "service principal is not registered in Exchange Online "
+                "(New-ServicePrincipal, with the Object ID of the Enterprise "
+                "application) or has no FullAccess on the mailbox "
+                "(Add-MailboxPermission).",
+                host=host,
             ))
         if microsoft:
-            return ("password_refused", (
-                f"{host} refuses the relay's password: Microsoft no longer "
-                f"takes passwords for SMTP. Switch the relay to OAuth2 – "
-                f"Microsoft 365."
+            return ("password_refused", _lt(
+                "%(host)s refuses the relay's password: Microsoft no longer "
+                "takes passwords for SMTP. Switch the relay to OAuth2 – "
+                "Microsoft 365.",
+                host=host,
             ))
-        return ("password_refused", (
-            f"{host} refuses the relay's user or password. Check them in "
-            f"the instance's mail relay."
+        return ("password_refused", _lt(
+            "%(host)s refuses the relay's user or password. Check them in "
+            "the instance's mail relay.",
+            host=host,
         ))
     if "SASL authentication failed; cannot authenticate" in reason:
         if oauth:
-            return ("no_token", (
-                "The relay has no valid token from Entra ID to sign in "
-                "with. Check the relay's credentials, then send a test mail."
+            return ("no_token", _lt(
+                "The relay has no valid token from Entra ID to sign in with. "
+                "Check the relay's credentials, then send a test mail.",
             ))
-        return ("sasl_failed", (
-            f"The relay could not sign in to {host}: no authentication "
-            f"method both sides support."
+        return ("sasl_failed", _lt(
+            "The relay could not sign in to %(host)s: no authentication "
+            "method both sides support.",
+            host=host,
         ))
     if "Connection refused" in reason:
-        return ("connection_refused", (
-            f"{host} refuses the relay's connection. Check the SMTP host "
-            f"and port."
+        return ("connection_refused", _lt(
+            "%(host)s refuses the relay's connection. Check the SMTP host "
+            "and port.",
+            host=host,
         ))
     if "Connection timed out" in reason:
-        return ("connection_timeout", (
-            f"{host} does not answer the relay: a firewall drops the "
-            f"connection, or the SMTP host or port is wrong."
+        return ("connection_timeout", _lt(
+            "%(host)s does not answer the relay: a firewall drops the "
+            "connection, or the SMTP host or port is wrong.",
+            host=host,
         ))
     if "Host or domain name not found" in reason:
-        return ("dns", (
-            f"The SMTP host {host} does not resolve. Check its name."
+        return ("dns", _lt(
+            "The SMTP host %(host)s does not resolve. Check its name.",
+            host=host,
         ))
     if "TLS is required, but was not offered" in reason:
-        return ("no_starttls", (
-            f"{host} does not offer STARTTLS on that port. Check the port "
-            f"and the encryption."
+        return ("no_starttls", _lt(
+            "%(host)s does not offer STARTTLS on that port. Check the port "
+            "and the encryption.",
+            host=host,
         ))
     if "Cannot start TLS" in reason:
-        return ("tls_failed", (
-            f"The TLS handshake with {host} fails. Check the port and the "
-            f"encryption."
+        return ("tls_failed", _lt(
+            "The TLS handshake with %(host)s fails. Check the port and the "
+            "encryption.",
+            host=host,
         ))
     return None
 
@@ -340,33 +354,33 @@ def classify_reason(reason, oauth, host):
 #: from Entra ID's reference
 #: (learn.microsoft.com, "reference-error-codes", read on 2026-11-08).
 _TOKEN_CAUSES = {
-    "AADSTS7000215": (
-        "Entra ID refuses the client secret: copy the secret's Value, not "
-        "its Secret ID, into the relay."
+    "AADSTS7000215": _lt(
+        "Entra ID refuses the client secret: copy the secret's Value, "
+        "not its Secret ID, into the relay.",
     ),
-    "AADSTS7000222": (
+    "AADSTS7000222": _lt(
         "The client secret has expired: create a new one in Entra ID "
-        "(Certificates & secrets) and save it in the relay."
+        "(Certificates & secrets) and save it in the relay.",
     ),
-    "AADSTS700016": (
+    "AADSTS700016": _lt(
         "Entra ID does not find the application (client) ID in that "
-        "directory: check both IDs on the app registration's overview."
+        "directory: check both IDs on the app registration's overview.",
     ),
-    "AADSTS90002": (
+    "AADSTS90002": _lt(
         "Entra ID does not find the directory ID: check it on the "
-        "overview of Microsoft Entra ID."
+        "overview of Microsoft Entra ID.",
     ),
-    "config_missing": (
-        "The relay's credentials file is missing on the server: rebuild "
-        "the instance."
+    "config_missing": _lt(
+        "The relay's credentials file is missing on the server: rebuild"
+        " the instance.",
     ),
-    "config_is_directory": (
-        "The relay's credentials file is missing on the server: rebuild "
-        "the instance."
+    "config_is_directory": _lt(
+        "The relay's credentials file is missing on the server: rebuild"
+        " the instance.",
     ),
-    "config_invalid": (
+    "config_invalid": _lt(
         "The relay's credentials file on the server cannot be read: "
-        "rebuild the instance."
+        "rebuild the instance.",
     ),
 }
 
@@ -399,8 +413,14 @@ def token_failure(status, now):
     message = _TOKEN_CAUSES.get(code)
     if not message:
         detail = without_addresses(str(status.get("error_message") or ""))[:300]
-        message = (
-            f"The relay cannot get a token from Entra ID ({code or 'error'})"
-            + (f": {detail}" if detail else ".")
-        )
+        if detail:
+            message = _lt(
+                "The relay cannot get a token from Entra ID (%(code)s): %(detail)s",
+                code=code or "error", detail=detail,
+            )
+        else:
+            message = _lt(
+                "The relay cannot get a token from Entra ID (%(code)s).",
+                code=code or "error",
+            )
     return ("token_" + (code or "error"), message)

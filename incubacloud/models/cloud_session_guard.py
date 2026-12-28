@@ -81,12 +81,14 @@ from datetime import timedelta
 
 from psycopg2 import errors as pg_errors
 
-from odoo import SUPERUSER_ID, _, api, fields, models, sql_db
+from odoo import SUPERUSER_ID, api, fields, models, sql_db
 from odoo.http import GeoIP, SessionExpiredException, get_session_max_inactivity, root
+from odoo.tools.translate import LazyTranslate
 
 from ..net import real_ip
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__)
 
 #: The session key holding what the session is compared with.
 PIN_KEY = "_incubacloud_guard"
@@ -962,10 +964,10 @@ class CloudSessionGuard(models.AbstractModel):
         :param str seen: the other
         """
         user = self.env["res.users"].browse(uid)
-        what = _("country") if signal == "country" else _("browser family")
+        what = _lt("country") if signal == "country" else _lt("browser family")
         self.env["cloud.alert"].raise_alert(
             "session_guard_antiloop",
-            _(
+            _lt(
                 "Sessions of %(user)s were closed too often for a change of "
                 "%(signal)s (%(first)s and %(second)s): that check only logs "
                 "for them for a while. Look at whether it is their connection "

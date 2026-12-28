@@ -17,11 +17,14 @@ from datetime import timedelta
 
 from odoo import _, api, fields, models
 from odoo.exceptions import ValidationError
+from odoo.tools.translate import LazyTranslate
 
 from . import _direct_probe
 from ._concurrency import read_committed_cursor
 from .cloud_instance_domain import _HOSTNAME_RE
 from .encrypted_char import EncryptedChar
+
+_lt = LazyTranslate(__name__)
 
 #: How recent a good PromQL read must be for the central to count as up.
 _READ_FRESH = timedelta(minutes=10)
@@ -335,7 +338,7 @@ class CloudSettings(models.Model):
         if new_state == "failing" and old_state != "failing":
             Alert.raise_alert(
                 "direct_path_down",
-                _(
+                _lt(
                     "The direct path %(name)s does not answer (%(layer)s). "
                     "Hosts and panels are back on the public path.",
                     name=name, layer=outcome.get("layer") or "?",
@@ -348,7 +351,7 @@ class CloudSettings(models.Model):
         if cert and cert - fields.Datetime.now() < _direct_probe.CERT_WARNING:
             Alert.raise_alert(
                 "direct_certificate_expiring",
-                _(
+                _lt(
                     "The certificate of the direct path %(name)s expires on "
                     "%(date)s.",
                     name=name, date=fields.Date.to_string(cert.date()),

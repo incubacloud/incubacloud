@@ -46,11 +46,13 @@ import logging
 import socket
 import ssl
 
-from odoo import _, api, models
+from odoo import api, models
+from odoo.tools.translate import LazyTranslate
 
 from .registry import executor_registry
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__)
 
 ORIGIN_OPEN_ALERT_CODE = "host_origin_open"
 HARDENING_OUTDATED_ALERT_CODE = "host_hardening_outdated"
@@ -186,7 +188,7 @@ class CloudHost(models.Model):
         """
         self.ensure_one()
         if not self.hardening_recipe:
-            return _(
+            return _lt(
                 "Host %(host)s was hardened before the panel recorded which "
                 "hardening it applied, so what its firewall and security "
                 "settings hold now is unknown, and the changes made to the "
@@ -197,7 +199,7 @@ class CloudHost(models.Model):
             )
         wanted = self._hardening_admits_only_proxies()
         if wanted and not self.hardening_cdn_only:
-            return _(
+            return _lt(
                 "Host %(host)s is set to accept only traffic through its "
                 "trusted proxies, but its firewall was last hardened to let "
                 "anybody in on ports 80 and 443, so its address bypasses "
@@ -206,7 +208,7 @@ class CloudHost(models.Model):
                 host=self.name,
             )
         if self.hardening_cdn_only and not wanted:
-            return _(
+            return _lt(
                 "Host %(host)s no longer accepts only traffic through its "
                 "trusted proxies, but its firewall still lets only them in "
                 "on ports 80 and 443, so visitors reaching it directly get "
@@ -218,7 +220,7 @@ class CloudHost(models.Model):
         from .host_hardening_executor import _recipe_is_current
 
         if not _recipe_is_current(self.hardening_recipe, recipe):
-            return _(
+            return _lt(
                 "Host %(host)s was hardened with an older recipe "
                 "(%(applied)s) than the one this panel ships (%(current)s), "
                 "so the changes made since are not on it. Whoever runs the "
@@ -259,7 +261,7 @@ class CloudHost(models.Model):
                 continue
             Alert.raise_alert(
                 ORIGIN_OPEN_ALERT_CODE,
-                _(
+                _lt(
                     "Host %(host)s answers connections made straight to its "
                     "address, although it is set to accept only traffic "
                     "through its trusted proxies: asked for %(name)s at "

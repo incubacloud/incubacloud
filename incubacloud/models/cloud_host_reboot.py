@@ -65,11 +65,13 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from odoo import _, api, fields, models
 from odoo.exceptions import ValidationError
+from odoo.tools.translate import LazyTranslate
 from odoo.addons.base.models.res_partner import _tz_get
 
 from .registry import executor_registry
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__)
 
 #: Hour of the day, in the host's ``reboot_tz``, the window opens at.
 REBOOT_WINDOW_START_DEFAULT = 4.0
@@ -502,7 +504,7 @@ class CloudHost(models.Model):
         due = since and now - since >= timedelta(days=REBOOT_PENDING_ALERT_DAYS)
         if due and (REBOOT_PENDING_ALERT_ALWAYS or self._reboot_by_panel()):
             if self._reboot_by_panel():
-                why = _(
+                why = _lt(
                     "The panel found no free moment in its restart window"
                     " (from %(start)s for %(hours)s h, %(tz)s): a job ran each"
                     " time, or the server said no.",
@@ -510,18 +512,18 @@ class CloudHost(models.Model):
                     tz=self.reboot_tz or REBOOT_TZ_DEFAULT,
                 )
             else:
-                why = _(
+                why = _lt(
                     "The panel does not restart this server by itself:"
                     " Auto Security Updates is off, or it is not hardened."
                 )
             Alert.raise_alert(
                 REBOOT_PENDING_ALERT,
-                _(
+                _lt(
                     "The server %(host)s has waited %(days)s days for a"
                     " restart that installs its updates (%(pkgs)s). %(why)s"
                     " Restart it when nothing runs there.",
                     host=self.name, days=(now - since).days,
-                    pkgs=self.reboot_required_pkgs or _("updates"), why=why,
+                    pkgs=self.reboot_required_pkgs or _lt("updates"), why=why,
                 ),
                 level="warning",
                 host=self,

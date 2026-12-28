@@ -18,6 +18,7 @@ import yaml
 
 from odoo import fields
 from odoo.exceptions import UserError
+from odoo.tools.translate import LazyTranslate
 
 from ..controllers._data_load._helpers import _parse_github_repo_path
 from ..github.client import GitHubAppClient
@@ -80,6 +81,7 @@ from .registry import executor_registry
 from .secret_key_escrow import SecretKeyEscrowMixin
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__)
 
 #: Where the instance's Odoo log lives. ``logs/`` sits next to the
 #: compose files on the host and is bind-mounted into the container, so
@@ -2701,12 +2703,13 @@ class DeployInstanceExecutor(
                     f"The panel cannot reach {host} and never read the "
                     f"requirements of {ref.path}: not building blind."
                 ) from exc
-            message = (
-                f"The panel cannot reach {host}: requirements.txt of "
-                f"{ref.path} was not read again; building with the last "
-                f"ones known."
+            message = _lt(
+                "The panel cannot reach %(host)s: requirements.txt of "
+                "%(path)s was not read again; building with the last ones "
+                "known.",
+                host=host, path=ref.path,
             )
-            self._sys(f"⚠ {message}")
+            self._sys(f"⚠ {self.env._(message)}")
             with self._durable_env() as env:
                 env["cloud.alert"].sudo().raise_alert(
                     "gitlab_unreachable", message, level="warning", key=key,

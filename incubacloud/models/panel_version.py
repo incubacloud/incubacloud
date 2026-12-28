@@ -42,10 +42,12 @@ import re
 
 import requests
 
-from odoo import _, api, fields, models, tools
+from odoo import api, fields, models, tools
 from odoo.release import major_version
+from odoo.tools.translate import LazyTranslate
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__)
 
 #: The repository the panel's code comes from.
 REPOSITORY = "incubacloud/incubacloud"
@@ -325,7 +327,7 @@ class CloudSettings(models.Model):
             return "newer"
         Alert.raise_alert(
             UPDATE_ALERT_CODE,
-            _(
+            _lt(
                 "IncubaCloud %(latest)s is available; this panel runs %(running)s.",
                 latest=latest, running=running,
             ),

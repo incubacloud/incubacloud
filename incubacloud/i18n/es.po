@@ -11141,6 +11141,17 @@ msgstr "La instancia ya está desplegada. Use Reconstruir en su lugar."
 
 #. module: incubacloud
 #. odoo-python
+#: code:addons/incubacloud/models/deploy_instance_executor.py:0
+msgid ""
+"The panel cannot reach %(host)s: requirements.txt of %(path)s was not read "
+"again; building with the last ones known."
+msgstr ""
+"El panel no puede conectar con %(host)s: no se volvió a leer el "
+"requirements.txt de %(path)s; se construye con las últimas dependencias "
+"conocidas."
+
+#. module: incubacloud
+#. odoo-python
 #: code:addons/incubacloud/controllers/_data_load/_routes_ops.py:0
 msgid "Instance is not deployed"
 msgstr "La instancia no está desplegada"
@@ -12096,6 +12107,12 @@ msgstr ""
 "Se alcanzó el límite de lecturas Git: el requirements.txt de %(count)s "
 "repositorios de GitLab no se ha leído ahora. Un despliegue lo lee de cada "
 "rama que no esté fijada."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/_repo_requirements.py:0
+msgid "Pip dependency conflicts: %(names)s"
+msgstr "Conflictos de dependencias de pip: %(names)s"
 
 #. module: incubacloud
 #. odoo-javascript
@@ -13830,6 +13847,17 @@ msgstr ""
 "agentes."
 
 #. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/observability_agents_executor.py:0
+msgid ""
+"Observability agents have failed to install on %(host)s %(attempts)s times "
+"in a row, so it reports no metrics. Retries continue with a growing delay."
+msgstr ""
+"Los agentes de observabilidad no se han podido instalar en %(host)s "
+"%(attempts)s veces seguidas, así que no envía métricas. Se sigue intentando "
+"con esperas cada vez mayores."
+
+#. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/metrics/chart_board.xml:0
 #: code:addons/incubacloud/static/src/components/metrics/metrics_board.xml:0
@@ -13974,6 +14002,227 @@ msgstr ""
 "Odoo en '%(name)s' no está en la red de su gatekeeper actual, así que nada "
 "le llega y sus visitantes reciben una página de error (%(count)s "
 "comprobaciones seguidas). Reinicie la instancia."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/instance_health_executor.py:0
+msgid "%s second"
+msgstr "%s segundo"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/instance_health_executor.py:0
+msgid "%s seconds"
+msgstr "%s segundos"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/instance_health_executor.py:0
+msgid "%s minute"
+msgstr "%s minuto"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/instance_health_executor.py:0
+msgid "%s minutes"
+msgstr "%s minutos"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/instance_health_executor.py:0
+msgid "%s hour"
+msgstr "%s hora"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/instance_health_executor.py:0
+msgid "%s hours"
+msgstr "%s horas"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/instance_health_executor.py:0
+msgid "%s day"
+msgstr "%s día"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/instance_health_executor.py:0
+msgid "%s days"
+msgstr "%s días"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/instance_health_executor.py:0
+msgid "%s week"
+msgstr "%s semana"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/instance_health_executor.py:0
+msgid "%s weeks"
+msgstr "%s semanas"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/instance_health_executor.py:0
+msgid ""
+"Odoo on '%(name)s' recycled %(recycles)s worker(s) for memory in the last "
+"hour (more than %(limit)s): its workers pass limit_memory_soft soon after "
+"they start. Raise the Odoo memory limit in Resources, or set "
+"limit_memory_soft in its configuration."
+msgstr ""
+"Odoo recicló en «%(name)s» %(recycles)s worker(s) por memoria en la última "
+"hora (más de %(limit)s): sus workers pasan de limit_memory_soft poco después"
+" de arrancar. Suba el límite de memoria de Odoo en Recursos o ponga "
+"limit_memory_soft en su configuración."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/instance_health_executor.py:0
+msgid ""
+"Odoo on '%(name)s' got past %(total)s concurrency conflicts in the last "
+"%(hours)s h by trying again (more than %(limit)s): two writers keep meeting."
+" Most seen: %(top)s."
+msgstr ""
+"Odoo superó en «%(name)s» %(total)s conflictos de concurrencia en las "
+"últimas %(hours)s h volviendo a intentarlo (más de %(limit)s): dos procesos "
+"escriben lo mismo una y otra vez. Los más vistos: %(top)s."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/instance_health_executor.py:0
+msgid ""
+"The egress filter of '%(name)s' is not working: its 'gatekeeper' container "
+"is unhealthy, so odoo reaches nothing on the internet, allowed or not. "
+"Restart the instance."
+msgstr ""
+"El filtro de salida de «%(name)s» no funciona: su contenedor «gatekeeper» no"
+" está en buen estado, así que Odoo no llega a nada de internet, esté "
+"permitido o no. Reinicie la instancia."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/instance_health_executor.py:0
+msgid ""
+"The egress filter of '%(name)s' is not in force: odoo reaches the internet "
+"without its allowlist. Restart its 'odoo_net_setup' container."
+msgstr ""
+"El filtro de salida de «%(name)s» no está en vigor: Odoo llega a internet "
+"sin su lista blanca. Reinicie su contenedor «odoo_net_setup»."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/instance_health_executor.py:0
+msgid ""
+"Odoo on '%(name)s' is logging to the container instead of logs/odoo.log, so "
+"nothing is archived and its next rebuild will discard the history. Check "
+"that logs/ exists and belongs to uid 1000."
+msgstr ""
+"Odoo escribe su log en «%(name)s» en el contenedor en vez de en "
+"logs/odoo.log, así que no se archiva nada y la próxima reconstrucción "
+"borrará el historial. Compruebe que logs/ existe y pertenece al uid 1000."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/instance_health_executor.py:0
+msgid "Container 'odoo' is not running on '%(name)s'."
+msgstr "El contenedor «odoo» no está en marcha en «%(name)s»."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/instance_health_executor.py:0
+msgid "Container 'odoo' is missing on '%(name)s' (pruned, or never created)."
+msgstr "Falta el contenedor «odoo» en «%(name)s» (se limpió o nunca se creó)."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/instance_health_executor.py:0
+msgid ""
+"Memory at %(pct).0f%% on '%(name)s' for %(checks)s consecutive checks "
+"(threshold %(limit).0f%%)."
+msgstr ""
+"Memoria al %(pct).0f%% en «%(name)s» durante %(checks)s comprobaciones "
+"seguidas (umbral: %(limit).0f%%)."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/instance_health_executor.py:0
+msgid ""
+"CPU at %(pct).0f%% on '%(name)s' for %(checks)s consecutive checks "
+"(threshold %(limit).0f%%)."
+msgstr ""
+"CPU al %(pct).0f%% en «%(name)s» durante %(checks)s comprobaciones seguidas "
+"(umbral: %(limit).0f%%)."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/instance_health_executor.py:0
+msgid ""
+"%(lines)s ERROR line(s) in %(groups)s group(s) on '%(name)s'. Top: "
+"%(sample)s"
+msgstr ""
+"%(lines)s línea(s) de ERROR en %(groups)s grupo(s) en «%(name)s». La "
+"principal: %(sample)s"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/instance_health_executor.py:0
+msgid ""
+"Odoo HTTP health check failed on '%(name)s' for %(count)s consecutive checks"
+" (port 8069 not responding)."
+msgstr ""
+"Odoo no respondió por HTTP en «%(name)s» en %(count)s comprobaciones "
+"seguidas (el puerto 8069 no contesta)."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/instance_health_executor.py:0
+msgid ""
+"Mail waits in the relay's queue for up to %(time)s, then goes back to its "
+"sender."
+msgstr ""
+"El correo espera en la cola del relé hasta %(time)s y después vuelve a su "
+"remitente."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/instance_health_executor.py:0
+msgid ""
+"logs/odoo.log on '%(name)s' is %(size)s MB: nothing is rotating it. Check "
+"logrotate on the host (/etc/logrotate.d/incubacloud-*)."
+msgstr ""
+"logs/odoo.log ocupa %(size)s MB en «%(name)s»: nada lo está rotando. "
+"Compruebe logrotate en el servidor (/etc/logrotate.d/incubacloud-*)."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/instance_health_executor.py:0
+msgid "Container '%(service)s' is %(state)s on '%(name)s'."
+msgstr ""
+"El contenedor «%(service)s» de «%(name)s» tiene el estado «%(state)s»."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/instance_health_executor.py:0
+msgid ""
+"Mail has waited in the relay's queue for more than %(minutes)s minutes "
+"without reaching %(host)s: %(reason)s"
+msgstr ""
+"Hay correo que lleva más de %(minutes)s minutos en la cola del relé sin "
+"llegar a %(host)s: %(reason)s"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/instance_health_executor.py:0
+msgid "missing"
+msgstr "ausente"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/instance_health_executor.py:0
+msgid "its server"
+msgstr "su servidor"
 
 #. module: incubacloud
 #. odoo-javascript
@@ -24524,6 +24773,38 @@ msgstr ""
 
 #. module: incubacloud
 #. odoo-python
+#: code:addons/incubacloud/models/relay_test_mail_executor.py:0
+msgid "%(host)s refused the mail: %(response)s"
+msgstr "%(host)s rechazó el correo: %(response)s"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/relay_test_mail_executor.py:0
+msgid ""
+"The relay did not hand the mail over within %(minutes)s minutes. Its server "
+"may be slow; look at the relay's log."
+msgstr ""
+"El relé no entregó el correo en %(minutes)s minutos. Puede que su servidor "
+"vaya lento; consulte el log del relé."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/relay_test_mail_executor.py:0
+msgid "The server refused your address as a recipient: %(response)s"
+msgstr "El servidor rechazó su dirección como destinataria: %(response)s"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/relay_test_mail_executor.py:0
+msgid ""
+"%(host)s deferred the mail: %(response)s. The test mail was taken out of the"
+" relay's queue; send another test in a few minutes."
+msgstr ""
+"%(host)s aplazó el correo: %(response)s. El correo de prueba se quitó de la "
+"cola del relé; envíe otra prueba dentro de unos minutos."
+
+#. module: incubacloud
+#. odoo-python
 #: code:addons/incubacloud/models/cloud_gitlab_mr_note.py:0
 msgid "GitLab answered %(code)s."
 msgstr "GitLab respondió %(code)s."
@@ -26609,6 +26890,18 @@ msgstr ""
 
 #. module: incubacloud
 #. odoo-python
+#: code:addons/incubacloud/models/cloud_settings.py:0
+msgid ""
+"Could not rotate %(model)s.%(field)s (id=%(id)s) — ciphertext was encrypted "
+"with a key no longer in the encryption key chain. Regenerate the value "
+"manually to resolve."
+msgstr ""
+"No se pudo rotar %(model)s.%(field)s (id=%(id)s): se cifró con una clave que"
+" ya no está en la cadena de claves de cifrado. Vuelva a generar el valor a "
+"mano para resolverlo."
+
+#. module: incubacloud
+#. odoo-python
 #: code:addons/incubacloud/models/cloud_job.py:0
 msgid ""
 "Only Start an empty central, in Settings › Monitoring, may deploy the "
@@ -28060,6 +28353,17 @@ msgstr ""
 #: code:addons/incubacloud/models/cloud_metric_rule.py:0
 msgid " Most attempts: %(sources)s."
 msgstr " Más intentos: %(sources)s."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_metric_rule.py:0
+msgid ""
+"The metrics backend is unreachable, so infrastructure alerts are not being "
+"evaluated. Metric-based alerts shown here may be stale."
+msgstr ""
+"No se puede llegar al servicio de métricas, así que no se están evaluando "
+"las alertas de infraestructura. Las alertas basadas en métricas que se "
+"muestran aquí pueden estar desactualizadas."
 
 #. module: incubacloud
 #. odoo-python
@@ -29570,6 +29874,17 @@ msgstr ""
 
 #. module: incubacloud
 #. odoo-python
+#: code:addons/incubacloud/models/abstract_executor.py:0
+msgid ""
+"'%(name)s' was removed from its host but its record could not be deleted; "
+"see the server log. Delete it again once the cause is fixed."
+msgstr ""
+"«%(name)s» se quitó de su servidor, pero no se pudo borrar su registro; "
+"consulte el log del servidor. Vuelva a eliminarla cuando se corrija la "
+"causa."
+
+#. module: incubacloud
+#. odoo-python
 #: code:addons/incubacloud/models/host_reboot_executor.py:0
 msgid "A job of the panel is starting or runs there."
 msgstr "Hay un trabajo del panel arrancando o en marcha en él."
@@ -29622,6 +29937,26 @@ msgstr ""
 "El servidor %(host)s volvió de su reinicio, pero %(what)s. El panel no "
 "arrancó nada a mano: revise el servidor y después arranque lo que falte "
 "desde las páginas de sus instancias."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/host_reboot_executor.py:0
+msgid ""
+"The server answered with the boot it had before the restart, %(seconds)s s "
+"after the order: it did not restart."
+msgstr ""
+"El servidor respondió con el mismo arranque que tenía antes del reinicio, "
+"%(seconds)s s después de la orden: no se reinició."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/host_reboot_executor.py:0
+msgid ""
+"The server has not answered for %(seconds)s s since the order to restart "
+"(%(error)s)."
+msgstr ""
+"El servidor no responde desde que se ordenó reiniciarlo, hace %(seconds)s s "
+"(%(error)s)."
 
 #. module: incubacloud
 #. odoo-python
@@ -30606,6 +30941,43 @@ msgstr ""
 
 #. module: incubacloud
 #. odoo-python
+#: code:addons/incubacloud/models/cloud_backup_backend.py:0
+msgid "the backup service (Duplicity) / nobody"
+msgstr "el servicio de copias (Duplicity) / nadie"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_backup_backend.py:0
+msgid ""
+"the backup service (Duplicity) / a lifecycle rule on the bucket / nobody"
+msgstr ""
+"el servicio de copias (Duplicity) / una regla de ciclo de vida en el bucket "
+"/ nadie"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_backup_backend.py:0
+msgid ""
+"Backup destination '%(backend)s' has an unconfirmed retention policy — old "
+"backups may never be deleted. Open it and pick who deletes old backups "
+"(%(owners)s)."
+msgstr ""
+"El destino de copias «%(backend)s» tiene la política de retención sin "
+"confirmar: puede que las copias antiguas no se borren nunca. Ábralo e "
+"indique quién borra las copias antiguas (%(owners)s)."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_backup_backend.py:0
+msgid ""
+"Managed backup destination '%(backend)s' is not assigned to any instance, "
+"project or the global default — it's being paid for and unused."
+msgstr ""
+"El destino de copias gestionado «%(backend)s» no está asignado a ninguna "
+"instancia ni proyecto, ni es el predeterminado: se paga y no se usa."
+
+#. module: incubacloud
+#. odoo-python
 #: code:addons/incubacloud/models/cloud_instance.py:0
 msgid ""
 "The SFTP password of the backup destination %(name)s cannot be read. Enter "
@@ -30623,6 +30995,68 @@ msgid ""
 msgstr ""
 "Introduzca de nuevo la contraseña SFTP en el destino de copias %(name)s: no "
 "se ha borrado nada."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/purge_archived_executor.py:0
+msgid ""
+"Could not delete %(name)s's archived copy: the purge stopped before it "
+"started. %(why)s"
+msgstr ""
+"No se pudo borrar la copia archivada de %(name)s: el borrado se detuvo antes"
+" de empezar. %(why)s"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/purge_archived_executor.py:0
+msgid ""
+"The credentials for %(name)s's archived copy never reached the host, so "
+"nothing could be deleted. Check that its backup destination still exists in "
+"the panel."
+msgstr ""
+"Las credenciales de la copia archivada de %(name)s no llegaron al servidor, "
+"así que no se pudo borrar nada. Compruebe que su destino de copias sigue "
+"existiendo en el panel."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/purge_archived_executor.py:0
+msgid ""
+"The storage rejected the credentials while deleting %(name)s's archived "
+"copy. Check or regenerate them on the backup destination, then delete the "
+"instance again."
+msgstr ""
+"El almacenamiento rechazó las credenciales al borrar la copia archivada de "
+"%(name)s. Compruébelas o genérelas de nuevo en el destino de copias y vuelva"
+" a eliminar la instancia."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/purge_archived_executor.py:0
+msgid ""
+"Could not delete %(name)s's archived copy. See the job log; the purge image "
+"failing to pull or to start is the usual cause."
+msgstr ""
+"No se pudo borrar la copia archivada de %(name)s. Consulte el log de la "
+"tarea; la causa habitual es que la imagen que borra las copias no se "
+"descargue o no arranque."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/purge_archived_executor.py:0
+msgid ""
+"%(name)s's archived copy was not deleted: the instance that took its name "
+"continued its backup chain, and deleting the copy would leave that "
+"instance's later backups without the set they build on. Nothing was deleted."
+" Once that instance has a full backup of its own, remove its incremental "
+"sets older than that full and delete again (see the triage runbook)."
+msgstr ""
+"La copia archivada de %(name)s no se borró: la instancia que tomó su nombre "
+"continuó su cadena de copias, y borrar la copia dejaría las copias "
+"posteriores de esa instancia sin aquellas en las que se apoyan. No se borró "
+"nada. Cuando esa instancia tenga una copia completa propia, quite sus copias"
+" incrementales anteriores a esa completa y vuelva a eliminarla (consulte la "
+"guía de resolución de problemas)."
 
 #. module: incubacloud
 #. odoo-python
@@ -31203,6 +31637,16 @@ msgid ""
 msgstr ""
 "El host de la central no tiene puerto directo aplicado. Indique el puerto en"
 " el host y pulse «Preparar servidor»."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/observability_central_executor.py:0
+msgid ""
+"The metrics central could not be deployed. Metric-based alerts will not be "
+"evaluated until it is running."
+msgstr ""
+"No se pudo desplegar la central de métricas. Las alertas basadas en métricas"
+" no se evaluarán hasta que esté en marcha."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -32644,6 +33088,187 @@ msgstr ""
 "este."
 
 #. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/host_key_rotation_executor.py:0
+msgid ""
+"the server still lets it in as %(user)s, from a file or a command the panel "
+"did not change"
+msgstr ""
+"el servidor la sigue aceptando como %(user)s, por un fichero o un comando "
+"que el panel no cambió"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/host_key_rotation_executor.py:0
+msgid ""
+"jobs %(jobs)s started with it and still run after %(hours)s hours. Run "
+"Rotate SSH Key again once they end."
+msgstr ""
+"las tareas %(jobs)s empezaron con ella y siguen en marcha después de "
+"%(hours)s horas. Vuelva a ejecutar «Rotar clave SSH» cuando terminen."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/host_key_rotation_executor.py:0
+msgid ""
+"%(user)s cannot run sudo without a password, so only its own keys could be "
+"changed: nothing was removed. Run Rotate SSH Key again once it can, to "
+"remove it."
+msgstr ""
+"%(user)s no puede usar sudo sin contraseña, así que solo se pudieron cambiar"
+" sus propias claves: no se quitó nada. Cuando pueda, vuelva a ejecutar "
+"«Rotar clave SSH» para quitarla."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/host_key_rotation_executor.py:0
+msgid ""
+"the panel also signs in to this machine with it as %(names)s, so it was not "
+"removed: that access would go with it. Give each server its own key, then "
+"run Rotate SSH Key again to remove it."
+msgstr ""
+"el panel también inicia sesión con ella en esta máquina como %(names)s, así "
+"que no se quitó: ese acceso se perdería con ella. Dé a cada servidor su "
+"propia clave y vuelva a ejecutar «Rotar clave SSH» para quitarla."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/host_key_rotation_executor.py:0
+msgid ""
+"its lines could not be listed before its removal (exit %(status)s, see the "
+"job's log), so nothing was removed. Run Rotate SSH Key again to remove it."
+msgstr ""
+"no se pudieron listar sus líneas antes de quitarla (salida %(status)s, "
+"consulte el log de la tarea), así que no se quitó nada. Vuelva a ejecutar "
+"«Rotar clave SSH» para quitarla."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/host_key_rotation_executor.py:0
+msgid "%(why)s. Remove it by hand."
+msgstr "%(why)s. Quítela a mano."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/host_key_rotation_executor.py:0
+msgid ""
+"the panel no longer held it to check that the server refuses it for %(user)s"
+msgstr ""
+"el panel ya no la tenía para comprobar que el servidor la rechaza para "
+"%(user)s"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/host_key_rotation_executor.py:0
+msgid ""
+"the server could not be reached to check that it refuses it for %(user)s"
+msgstr ""
+"no se pudo conectar con el servidor para comprobar que la rechaza para "
+"%(user)s"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/host_key_rotation_executor.py:0
+msgid ""
+"The panel signs in to %(host)s with its new SSH key, but the old one "
+"(%(key)s) may still sign in there: %(why)s"
+msgstr ""
+"El panel inicia sesión en %(host)s con su clave SSH nueva, pero puede que la"
+" anterior (%(key)s) siga sirviendo allí: %(why)s"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/host_key_rotation_executor.py:0
+msgid ""
+"The panel signs in to %(host)s with its new SSH key, but the old one may "
+"still sign in there: %(why)s"
+msgstr ""
+"El panel inicia sesión en %(host)s con su clave SSH nueva, pero puede que la"
+" anterior siga sirviendo allí: %(why)s"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/host_key_rotation_executor.py:0
+msgid "the job's worker was lost"
+msgstr "se perdió el worker de la tarea"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/host_key_rotation_executor.py:0
+msgid ""
+"the rotation stopped while removing it (%(reason)s). Run Rotate SSH Key "
+"again to remove it."
+msgstr ""
+"la rotación se detuvo mientras la quitaba (%(reason)s). Vuelva a ejecutar "
+"«Rotar clave SSH» para quitarla."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/host_key_rotation_executor.py:0
+msgid ""
+"its removal stopped (%(reason)s). Run Rotate SSH Key again to remove it."
+msgstr ""
+"se detuvo mientras se quitaba (%(reason)s). Vuelva a ejecutar «Rotar clave "
+"SSH» para quitarla."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/host_key_rotation_executor.py:0
+msgid ""
+"the new key is not in the authorized_keys of %(user)s, so the server lets "
+"the panel in some other way: nothing was removed. Remove it where the server"
+" lists it, or run Rotate SSH Key again."
+msgstr ""
+"la clave nueva no está en el authorized_keys de %(user)s, así que el "
+"servidor deja entrar al panel de otra forma: no se quitó nada. Quítela de "
+"donde el servidor la tenga o vuelva a ejecutar «Rotar clave SSH»."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/host_key_rotation_executor.py:0
+msgid ""
+"its removal stopped (exit %(status)s, see the job's log). Run Rotate SSH Key"
+" again to remove it."
+msgstr ""
+"se detuvo mientras se quitaba (salida %(status)s, consulte el log de la "
+"tarea). Vuelva a ejecutar «Rotar clave SSH» para quitarla."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/host_key_rotation_executor.py:0
+msgid ""
+"a file the panel must not change, or an account without the new key beside "
+"it, still lists it (see the job's log)"
+msgstr ""
+"todavía la contiene un fichero que el panel no debe cambiar, o una cuenta "
+"que no tiene al lado la clave nueva (consulte el log de la tarea)"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/host_key_rotation_executor.py:0
+msgid ""
+"Until it is removed, a sign-in with it from the panel's addresses counts as "
+"the panel's."
+msgstr ""
+"Hasta que se quite, un inicio de sesión con ella desde las direcciones del "
+"panel cuenta como del panel."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/host_key_rotation_executor.py:0
+msgid ""
+"The rotation of the SSH key of %(host)s failed at step %(step)s: %(reason)s"
+msgstr ""
+"La rotación de la clave SSH de %(host)s falló en el paso %(step)s: "
+"%(reason)s"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/host_key_rotation_executor.py:0
+msgid "The rotation of the SSH key of %(host)s failed: %(reason)s"
+msgstr "La rotación de la clave SSH de %(host)s falló: %(reason)s"
+
+#. module: incubacloud
 #: model:cloud.job.type,name:incubacloud.host_key_rotation
 msgid "Rotate SSH Key"
 msgstr "Rotar clave SSH"
@@ -32861,6 +33486,34 @@ msgid ""
 msgstr ""
 "El trabajo %(name)s (#%(id)d) lleva %(minutes)d minutos en ejecución; un "
 "trabajo de su tipo suele terminar en %(expected)d minutos."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_job.py:0
+msgid "%(job)s on %(target)s failed"
+msgstr "Falló la tarea «%(job)s» en %(target)s"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_job.py:0
+msgid "Pre-flight: %(count)s pip dependency conflict(s)"
+msgstr "Comprobación previa: %(count)s conflicto(s) de dependencias de pip"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_job.py:0
+msgid ""
+"Host unreachable: %(attempts)s consecutive connection attempts failed. Last "
+"error: %(error)s"
+msgstr ""
+"Servidor inaccesible: fallaron %(attempts)s intentos de conexión seguidos. "
+"Último error: %(error)s"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_job.py:0
+msgid "(×%(count)s since %(since)s UTC)"
+msgstr "(×%(count)s desde el %(since)s UTC)"
 
 #. module: incubacloud
 #. odoo-javascript
@@ -33357,6 +34010,16 @@ msgstr ""
 
 #. module: incubacloud
 #. odoo-python
+#: code:addons/incubacloud/models/cloud_instance.py:0
+msgid ""
+"Production instance '%(name)s' has no backup destination configured — it is "
+"not being backed up."
+msgstr ""
+"La instancia de producción «%(name)s» no tiene configurado un destino de "
+"copias: no se están haciendo copias de ella."
+
+#. module: incubacloud
+#. odoo-python
 #: code:addons/incubacloud/models/rebuild_instance_executor.py:0
 msgid ""
 "'%s' was rebuilt without the boot test: its new image went into service, and"
@@ -33367,3 +34030,542 @@ msgstr ""
 "servicio y los módulos de su base de datos se actualizaron sin probarse "
 "antes en una copia. «Probar la imagen nueva antes de aplicarla» está "
 "desactivado en la instancia."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/_job_server_limits.py:0
+msgid ""
+"with workers = 0 the whole server reloads, and every job running in it dies"
+msgstr ""
+"con workers = 0 se recarga el servidor entero y mueren todas las tareas en "
+"curso"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/_job_server_limits.py:0
+msgid "its worker is killed and the job dies"
+msgstr "se mata su worker y la tarea muere"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/_job_server_limits.py:0
+msgid ""
+"limit_time_real is %(time_real)s s, below the %(minimum)s s the panel's jobs"
+" need: an attempt runs for %(budget)s s before it leaves a long step to the "
+"server, and a step that runs in the request must end within %(step_limit)s "
+"s; past the limit %(consequence)s. Set limit_time_real to %(minimum)s or "
+"more on the server that runs the jobs."
+msgstr ""
+"limit_time_real es %(time_real)s s, por debajo de los %(minimum)s s que "
+"necesitan las tareas del panel: un intento dura %(budget)s s antes de dejar "
+"un paso largo en manos del servidor, y un paso que se ejecuta en la petición"
+" debe terminar en %(step_limit)s s; pasado el límite, %(consequence)s. Ponga"
+" limit_time_real en %(minimum)s o más en el servidor que ejecuta las tareas."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/_job_server_limits.py:0
+msgid ""
+"limit_memory_soft is %(mib)s MiB, a figure for one worker: with workers = 0 "
+"it measures the whole server, which reloads with every running job when it "
+"passes it. Set it to 0 or to what the whole server may use."
+msgstr ""
+"limit_memory_soft es %(mib)s MiB, una cifra pensada para un worker: con "
+"workers = 0 mide el servidor entero, que al superarla se recarga con todas "
+"las tareas en curso. Póngalo a 0 o a lo que pueda usar el servidor entero."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/_job_server_limits.py:0
+msgid ""
+"limit_memory_hard is %(mib)s MiB, a figure for one worker: with workers = 0 "
+"it caps the whole server, whose allocations fail past it. Set it to 0 or to "
+"what the whole server may use."
+msgstr ""
+"limit_memory_hard es %(mib)s MiB, una cifra pensada para un worker: con "
+"workers = 0 limita el servidor entero, que al superarla no puede reservar "
+"más memoria. Póngalo a 0 o a lo que pueda usar el servidor entero."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/_relay_oauth.py:0
+msgid ""
+"Entra ID refuses the client secret: copy the secret's Value, not its Secret "
+"ID, into the relay."
+msgstr ""
+"Entra ID rechaza el secreto de cliente: copie en el relé el valor del "
+"secreto, no su identificador."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/_relay_oauth.py:0
+msgid ""
+"The client secret has expired: create a new one in Entra ID (Certificates & "
+"secrets) and save it in the relay."
+msgstr ""
+"El secreto de cliente ha caducado: cree uno nuevo en Entra ID (Certificados "
+"y secretos) y guárdelo en el relé."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/_relay_oauth.py:0
+msgid ""
+"Entra ID does not find the application (client) ID in that directory: check "
+"both IDs on the app registration's overview."
+msgstr ""
+"Entra ID no encuentra el identificador de aplicación (cliente) en ese "
+"directorio: compruebe ambos identificadores en la página de información "
+"general del registro de la aplicación."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/_relay_oauth.py:0
+msgid ""
+"Entra ID does not find the directory ID: check it on the overview of "
+"Microsoft Entra ID."
+msgstr ""
+"Entra ID no encuentra el identificador de directorio: compruébelo en la "
+"página de información general de Microsoft Entra ID."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/_relay_oauth.py:0
+msgid ""
+"The relay's credentials file is missing on the server: rebuild the instance."
+msgstr ""
+"Falta en el servidor el fichero de credenciales del relé: reconstruya la "
+"instancia."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/_relay_oauth.py:0
+msgid ""
+"The relay's credentials file on the server cannot be read: rebuild the "
+"instance."
+msgstr ""
+"No se puede leer en el servidor el fichero de credenciales del relé: "
+"reconstruya la instancia."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/_relay_oauth.py:0
+msgid "the SMTP server"
+msgstr "el servidor SMTP"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/_relay_oauth.py:0
+msgid ""
+"The relay's content filter (Amavis) does not take the mail inside the "
+"relay's container. Restart the instance; if it goes on, rebuild it."
+msgstr ""
+"El filtro de contenido del relé (Amavis) no acepta el correo dentro del "
+"contenedor del relé. Reinicie la instancia; si continúa, reconstrúyala."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/_relay_oauth.py:0
+msgid ""
+"%(host)s refuses to sign the relay in: SMTP AUTH is disabled in the "
+"Microsoft 365 organisation or for the mailbox (535 5.7.139). Enable it for "
+"the organisation (Set-TransportConfig -SmtpClientAuthenticationDisabled "
+"$false) and for the mailbox (Set-CASMailbox), and turn off Entra ID's "
+"security defaults, which keep it disabled."
+msgstr ""
+"%(host)s no permite que el relé inicie sesión: SMTP AUTH está desactivado en"
+" la organización de Microsoft 365 o en el buzón (535 5.7.139). Actívelo en "
+"la organización (Set-TransportConfig -SmtpClientAuthenticationDisabled "
+"$false) y en el buzón (Set-CASMailbox), y desactive los valores "
+"predeterminados de seguridad de Entra ID, que lo mantienen desactivado."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/_relay_oauth.py:0
+msgid ""
+"%(host)s refuses the sender (5.2.252 SendAsDenied): the From address is not "
+"the relay's mailbox and has no Send As permission on it. Send from the "
+"mailbox, or grant it with Add-RecipientPermission."
+msgstr ""
+"%(host)s rechaza al remitente (5.2.252 SendAsDenied): la dirección del "
+"remitente no es el buzón del relé y no tiene en él el permiso «Enviar como»."
+" Envíe desde el buzón o concédalo con Add-RecipientPermission."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/_relay_oauth.py:0
+msgid ""
+"%(host)s refuses the relay's user or password. Check them in the instance's "
+"mail relay."
+msgstr ""
+"%(host)s rechaza el usuario o la contraseña del relé. Compruébelos en el "
+"relé de correo de la instancia."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/_relay_oauth.py:0
+msgid ""
+"The relay could not sign in to %(host)s: no authentication method both sides"
+" support."
+msgstr ""
+"El relé no pudo iniciar sesión en %(host)s: no hay ningún método de "
+"autenticación que admitan los dos."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/_relay_oauth.py:0
+msgid "%(host)s refuses the relay's connection. Check the SMTP host and port."
+msgstr ""
+"%(host)s rechaza la conexión del relé. Compruebe el host y el puerto SMTP."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/_relay_oauth.py:0
+msgid ""
+"%(host)s does not answer the relay: a firewall drops the connection, or the "
+"SMTP host or port is wrong."
+msgstr ""
+"%(host)s no responde al relé: un cortafuegos corta la conexión, o el host o "
+"el puerto SMTP no son correctos."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/_relay_oauth.py:0
+msgid "The SMTP host %(host)s does not resolve. Check its name."
+msgstr "El host SMTP %(host)s no se resuelve. Compruebe su nombre."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/_relay_oauth.py:0
+msgid ""
+"%(host)s does not offer STARTTLS on that port. Check the port and the "
+"encryption."
+msgstr ""
+"%(host)s no ofrece STARTTLS en ese puerto. Compruebe el puerto y el cifrado."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/_relay_oauth.py:0
+msgid ""
+"The TLS handshake with %(host)s fails. Check the port and the encryption."
+msgstr ""
+"Falla la negociación TLS con %(host)s. Compruebe el puerto y el cifrado."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/_relay_oauth.py:0
+msgid "The relay cannot get a token from Entra ID (%(code)s): %(detail)s"
+msgstr "El relé no puede obtener un token de Entra ID (%(code)s): %(detail)s"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/_relay_oauth.py:0
+msgid "The relay cannot get a token from Entra ID (%(code)s)."
+msgstr "El relé no puede obtener un token de Entra ID (%(code)s)."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/_relay_oauth.py:0
+msgid ""
+"%(host)s refuses the app's token (535 5.7.3): the app's service principal is"
+" not registered in Exchange Online (New-ServicePrincipal, with the Object ID"
+" of the Enterprise application) or has no FullAccess on the mailbox (Add-"
+"MailboxPermission)."
+msgstr ""
+"%(host)s rechaza el token de la aplicación (535 5.7.3): su entidad de "
+"servicio no está registrada en Exchange Online (New-ServicePrincipal, con el"
+" identificador de objeto de la aplicación empresarial) o no tiene FullAccess"
+" en el buzón (Add-MailboxPermission)."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/_relay_oauth.py:0
+msgid ""
+"%(host)s refuses the relay's password: Microsoft no longer takes passwords "
+"for SMTP. Switch the relay to OAuth2 – Microsoft 365."
+msgstr ""
+"%(host)s rechaza la contraseña del relé: Microsoft ya no acepta contraseñas "
+"en SMTP. Cambie el relé a OAuth2 – Microsoft 365."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/_relay_oauth.py:0
+msgid ""
+"The relay has no valid token from Entra ID to sign in with. Check the "
+"relay's credentials, then send a test mail."
+msgstr ""
+"El relé no tiene un token válido de Entra ID con el que iniciar sesión. "
+"Compruebe las credenciales del relé y envíe después un correo de prueba."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/backup_list_executor.py:0
+msgid "the last one is from %(date)s"
+msgstr "la última es del %(date)s"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/backup_list_executor.py:0
+msgid "there is none yet"
+msgstr "todavía no hay ninguna"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/backup_list_executor.py:0
+msgid ""
+"Production instance '%(name)s' has had no new backup for more than %(hours)s"
+" hours: %(last)s."
+msgstr ""
+"La instancia de producción «%(name)s» lleva más de %(hours)s horas sin una "
+"copia nueva: %(last)s."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/capture_secret_key_executor.py:0
+msgid ""
+"The encryption key of '%(name)s' exists on its host only: the panel could "
+"not read it. If that host is lost, the instance's encrypted settings are "
+"lost with it."
+msgstr ""
+"La clave de cifrado de «%(name)s» solo existe en su servidor: el panel no "
+"pudo leerla. Si se pierde ese servidor, se pierden con él los ajustes "
+"cifrados de la instancia."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_instance_certificate.py:0
+msgid ""
+"The HTTPS certificate of '%(name)s' is pending: %(why)s. The panel checks it"
+" every 30 minutes and asks for it again with growing pauses, up to once a "
+"day."
+msgstr ""
+"El certificado HTTPS de «%(name)s» está pendiente: %(why)s. El panel lo "
+"comprueba cada 30 minutos y vuelve a pedirlo con pausas cada vez mayores, "
+"hasta una vez al día."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_instance_certificate.py:0
+msgid "the certificate authority asked to wait before it is ordered again"
+msgstr ""
+"la autoridad de certificación pidió esperar antes de volver a solicitarlo"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_instance_certificate.py:0
+msgid "the certificate authority has not issued it"
+msgstr "la autoridad de certificación no lo ha emitido"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_instance_certificate.py:0
+msgid ""
+"the certificate authority's rate limit refused the order (not a failed "
+"validation)"
+msgstr ""
+"el límite de peticiones de la autoridad de certificación rechazó el pedido "
+"(no es una validación fallida)"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_instance_certificate.py:0
+msgid "the panel could not check the name"
+msgstr "el panel no pudo comprobar el nombre"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_settings_metrics_purge.py:0
+msgid ""
+"The series of removed instances or hosts could not be deleted from the "
+"metrics central. They will expire with the retention period instead; see the"
+" server log."
+msgstr ""
+"No se pudieron borrar de la central de métricas las series de instancias o "
+"servidores eliminados. Caducarán con el período de retención; consulte el "
+"log del servidor."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/delete_instance_executor.py:0
+msgid ""
+"The Docker project of %(name)s on %(host)s also has containers started from "
+"another directory: removing its containers would have removed those too, "
+"with their volumes. Its containers, volumes and directory were left as they "
+"were; the job log names the project and the other directory. Rename one of "
+"the instances, or remove the other's containers by hand, then dismiss this "
+"alert and try again: a delete or a move is asked again, and the cleanup of a"
+" frozen copy, which waits while this alert is active, runs on the next "
+"hourly pass."
+msgstr ""
+"El proyecto de Docker de %(name)s en %(host)s tiene también contenedores "
+"arrancados desde otro directorio: quitar los suyos habría quitado también "
+"esos, con sus volúmenes. Sus contenedores, sus volúmenes y su directorio se "
+"dejaron como estaban; el log de la tarea indica el proyecto y el otro "
+"directorio. Cambie el nombre de una de las instancias, o quite a mano los "
+"contenedores de la otra, descarte después esta alerta y vuelva a intentarlo:"
+" un borrado o un traslado se piden de nuevo, y la limpieza de una copia "
+"congelada, que espera mientras esta alerta está activa, se hace en la "
+"siguiente pasada, que es cada hora."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/delete_instance_executor.py:0
+msgid ""
+"The panel expects a backup container for %(name)s but the host's compose "
+"does not declare one. Rebuild the instance, then delete it again."
+msgstr ""
+"El panel espera un contenedor de copias en %(name)s, pero el compose del "
+"servidor no declara ninguno. Reconstruya la instancia y vuelva a eliminarla."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/delete_instance_executor.py:0
+msgid ""
+"The storage rejected the credentials while clearing %(name)s's backups. "
+"Check or regenerate them on the backup destination, then delete the instance"
+" again."
+msgstr ""
+"El almacenamiento rechazó las credenciales al borrar las copias de %(name)s."
+" Compruébelas o genérelas de nuevo en el destino de copias y vuelva a "
+"eliminar la instancia."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/delete_instance_executor.py:0
+msgid ""
+"Could not clear %(name)s's backups. See the job log for what the backup "
+"container reported; a container that fails to start is the usual cause."
+msgstr ""
+"No se pudieron borrar las copias de %(name)s. Consulte en el log de la tarea"
+" lo que indicó el contenedor de copias; la causa habitual es un contenedor "
+"que no arranca."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/delete_instance_executor.py:0
+msgid ""
+"The host could not read %(name)s's compose file, so its backups were not "
+"cleared and the instance was not deleted. The host's own error is in the job"
+" log. This is usually transient: delete again."
+msgstr ""
+"El servidor no pudo leer el fichero compose de %(name)s, así que no se "
+"borraron sus copias ni se eliminó la instancia. El error del propio servidor"
+" está en el log de la tarea. Suele ser pasajero: vuelva a eliminarla."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/delete_instance_executor.py:0
+msgid ""
+"The panel expects a backup container for %(name)s but the host's compose "
+"does not declare one, so no archive copy could be taken. Rebuild the "
+"instance, then archive it again."
+msgstr ""
+"El panel espera un contenedor de copias en %(name)s, pero el compose del "
+"servidor no declara ninguno, así que no se pudo hacer la copia de archivo. "
+"Reconstruya la instancia y vuelva a archivarla."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/delete_instance_executor.py:0
+msgid ""
+"Could not take the archive copy of %(name)s. See the job log for what the "
+"backup container reported."
+msgstr ""
+"No se pudo hacer la copia de archivo de %(name)s. Consulte en el log de la "
+"tarea lo que indicó el contenedor de copias."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/delete_instance_executor.py:0
+msgid ""
+"The host could not read %(name)s's compose file, so no archive copy could be"
+" taken. The host's own error is in the job log. This is usually transient: "
+"archive again."
+msgstr ""
+"El servidor no pudo leer el fichero compose de %(name)s, así que no se pudo "
+"hacer la copia de archivo. El error del propio servidor está en el log de la"
+" tarea. Suele ser pasajero: vuelva a archivarla."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/delete_instance_executor.py:0
+msgid "%(exc)s The instance '%(name)s' was not deleted."
+msgstr "%(exc)s La instancia «%(name)s» no se eliminó."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/docker_prune_executor.py:0
+msgid ""
+"Docker prune on '%(host)s' left managed container(s) missing: %(names)s. The"
+" protect label should have spared them — a rebuild may be rewriting "
+"overrides without it."
+msgstr ""
+"Tras limpiar Docker en «%(host)s» faltan contenedores gestionados: "
+"%(names)s. La etiqueta de protección debería haberlos conservado; puede que "
+"una reconstrucción esté reescribiendo los overrides sin ella."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/docker_prune_executor.py:0
+msgid ""
+"Docker prune on '%(host)s' left managed network(s) missing: %(names)s. Their"
+" containers cannot attach to anything — the stacks must be recreated, not "
+"merely started."
+msgstr ""
+"Tras limpiar Docker en «%(host)s» faltan redes gestionadas: %(names)s. Sus "
+"contenedores no pueden conectarse a nada: hay que volver a crear las pilas, "
+"no basta con arrancarlas."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/docker_prune_executor.py:0
+msgid ""
+"Host '%(host)s' uses %(used)s of the %(total)s Docker networks its address "
+"pools allow: past them, a new instance cannot be deployed on it."
+msgstr ""
+"El servidor «%(host)s» usa %(used)s de las %(total)s redes de Docker que "
+"permiten sus rangos de direcciones: pasado ese número, no se puede desplegar"
+" en él una instancia nueva."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/encrypted_char.py:0
+msgid ""
+"Cannot decrypt %(field)s (id=%(id)s). The ciphertext was written with a key "
+"that is no longer in the panel's encryption key chain, or it is corrupted. "
+"Any operation reading this secret will keep failing until the value is set "
+"again."
+msgstr ""
+"No se puede descifrar %(field)s (id=%(id)s). Se cifró con una clave que ya "
+"no está en la cadena de claves de cifrado del panel, o está dañado. Toda "
+"operación que lea este secreto seguirá fallando hasta que se vuelva a "
+"introducir el valor."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/host_metrics_executor.py:0
+msgid "Disk at %(pct)s%% — only %(free).1f GB free"
+msgstr "Disco al %(pct)s%%: solo quedan %(free).1f GB libres"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/metrics_acl_sync_executor.py:0
+msgid ""
+"The metrics access-control list could not be synced. Panels whose account is"
+" not on the gateway yet will keep their observability switched off until "
+"this succeeds."
+msgstr ""
+"No se pudo sincronizar la lista de control de acceso de las métricas. Los "
+"paneles cuya cuenta aún no esté en la pasarela seguirán sin observabilidad "
+"hasta que se consiga."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/push_edge_guard_executor.py:0
+msgid ""
+"The proxy on %(host)s does not read its dynamic directory, so the edge guard"
+" that refuses Odoo's /website/info is not applied. Run Prepare server on the"
+" host, whose Full Setup mounts it."
+msgstr ""
+"El proxy de %(host)s no lee su directorio dinámico, así que no se aplica la "
+"guarda del borde que rechaza la página /website/info de Odoo. Ejecute "
+"«Preparar servidor» en él: su configuración completa monta ese directorio."

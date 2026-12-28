@@ -56,12 +56,14 @@ import logging
 from datetime import datetime, timezone
 
 from odoo import fields
+from odoo.tools.translate import LazyTranslate
 
 from .abstract_executor import (
     AbstractSSHExecutor,
     JobParked,
     is_transient_connection_error,
 )
+from .cloud_alert import alert_join
 from .cloud_host_reboot import (
     REBOOT_FAILED_ALERT,
     REBOOT_INCOMPLETE_ALERT,
@@ -76,6 +78,7 @@ from .cloud_host_reboot import (
 )
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__)
 
 #: Seconds the job parks after ``shutdown -r +1``: the minute of the
 #: order, and the half minute the server takes to go down. Measured
@@ -596,10 +599,11 @@ class HostRebootExecutor(AbstractSSHExecutor):
                     return
                 if scheduled and not late:
                     raise self._park_again("its restart is still scheduled")
-                self._verdict = ("failed", (
+                self._verdict = ("failed", _lt(
                     "The server answered with the boot it had before the"
-                    f" restart, {int(elapsed)} s after the order: it did not"
-                    " restart."
+                    " restart, %(seconds)s s after the order: it did not"
+                    " restart.",
+                    seconds=int(elapsed),
                 ))
         except JobParked:
             raise
@@ -608,9 +612,10 @@ class HostRebootExecutor(AbstractSSHExecutor):
                 raise
             if not late:
                 raise self._park_again("it does not answer yet") from exc
-            self._verdict = ("failed", (
-                f"The server has not answered for {int(elapsed)} s since the"
-                f" order to restart ({type(exc).__name__})."
+            self._verdict = ("failed", _lt(
+                "The server has not answered for %(seconds)s s since the order"
+                " to restart (%(error)s).",
+                seconds=int(elapsed), error=type(exc).__name__,
             ))
         await self._dispatch_outcome({}, None)
 
@@ -655,7 +660,7 @@ class HostRebootExecutor(AbstractSSHExecutor):
         :return: list of error strings
         """
         if self._verdict and self._verdict[0] == "failed":
-            return [self._verdict[1]]
+            return [self.env._(self._verdict[1])]
         return []
 
     async def on_success(self, results):
@@ -687,26 +692,28 @@ class HostRebootExecutor(AbstractSSHExecutor):
         missing = marks.get("IC_MISSING", [])
         problems = []
         if verified.get("exit_status") != 0:
-            problems.append(self.env._("what came back could not be checked"))
+            problems.append(_lt("what came back could not be checked"))
         if first_mark(marks, "IC_DOCKER") == "inactive":
-            problems.append(self.env._("Docker is not running"))
+            problems.append(_lt("Docker is not running"))
         if missing:
-            problems.append(self.env._(
+            problems.append(_lt(
                 "these containers did not come back: %(names)s",
                 names=", ".join(missing),
             ))
         if problems:
             self._alert(
                 REBOOT_INCOMPLETE_ALERT,
-                self.env._(
+                _lt(
                     "The server %(host)s came back from its restart, but %(what)s."
                     " The panel started nothing by hand: look at the server, then"
                     " start what is missing from its instances' pages.",
-                    host=host.name, what="; ".join(problems),
+                    host=host.name, what=alert_join("; ", problems),
                 ),
                 level="warning",
             )
-            self._sys("⚠ Restarted, incomplete: " + "; ".join(problems) + ".")
+            self._sys(
+                f"⚠ Restarted, incomplete: {self.env._(alert_join('; ', problems))}."
+            )
         else:
             self._resolve_alert(REBOOT_INCOMPLETE_ALERT)
             self._sys("✓ Restarted: everything that ran is running again.")
@@ -727,13 +734,15 @@ class HostRebootExecutor(AbstractSSHExecutor):
     async def on_failure(self, results, errors):
         """Raise ``host_reboot_failed``: the server did not come back."""
         host = self.job.host_id
+        failed = self._verdict and self._verdict[0] == "failed"
         self._alert(
             REBOOT_FAILED_ALERT,
-            self.env._(
+            _lt(
                 "The server %(host)s did not come back from its restart for its"
                 " updates. %(why)s Look at the server through its provider's"
                 " console; once it answers, the panel's jobs run there again.",
-                host=host.name, why=" ".join(errors),
+                host=host.name,
+                why=self._verdict[1] if failed else " ".join(errors),
             ),
             level="critical",
         )

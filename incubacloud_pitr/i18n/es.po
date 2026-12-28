@@ -827,6 +827,81 @@ msgid "Unknown recovery objective: %s"
 msgstr "Objetivo de recuperación desconocido: %s"
 
 #. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/cloud_instance.py:0
+msgid ""
+"The continuous recovery archive of '%(name)s' is not emptied with its "
+"archived copy: the instance was archived before its recovery prefix was "
+"kept, and its backup path (%(path)s) does not say where the archive is. Look"
+" for a prefix ending in %(prefix)s on its backup destination, empty it by "
+"hand (RB-23 §5), then resolve this alert."
+msgstr ""
+"El archivo de recuperación continua de «%(name)s» no se vacía con su copia "
+"archivada: la instancia se archivó antes de que se guardara su prefijo de "
+"recuperación, y su ruta de copias (%(path)s) no dice dónde está el archivo. "
+"Busque en su destino de copias un prefijo que termine en %(prefix)s, vacíelo"
+" a mano (RB-23 §5) y resuelva después esta alerta."
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/cloud_instance.py:0
+msgid ""
+"The continuous recovery archive of '%(name)s' was left at %(prefix)s: its "
+"host '%(host)s' had no recovery credentials (%(file)s) when the instance was"
+" deleted. Empty that prefix by hand (RB-23 §5), then resolve this alert."
+msgstr ""
+"El archivo de recuperación continua de «%(name)s» se quedó en %(prefix)s: su"
+" servidor «%(host)s» no tenía credenciales de recuperación (%(file)s) cuando"
+" se eliminó la instancia. Vacíe ese prefijo a mano (RB-23 §5) y resuelva "
+"después esta alerta."
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/cloud_instance.py:0
+msgid ""
+"The continuous recovery archive of '%(name)s' was left behind: its host "
+"'%(host)s' had no recovery credentials (%(file)s) when the instance was "
+"deleted, and the instance had no backup destination by then, so where the "
+"archive is is unknown. Look for a prefix ending in %(prefix)s on the "
+"destination it archived to, empty it by hand (RB-23 §5), then resolve this "
+"alert."
+msgstr ""
+"El archivo de recuperación continua de «%(name)s» no se borró: su servidor "
+"«%(host)s» no tenía credenciales de recuperación (%(file)s) cuando se "
+"eliminó la instancia, y esta ya no tenía destino de copias, así que no se "
+"sabe dónde está el archivo. Busque en el destino que usaba un prefijo que "
+"termine en %(prefix)s, vacíelo a mano (RB-23 §5) y resuelva después esta "
+"alerta."
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/cloud_instance.py:0
+msgid "a destination since deleted"
+msgstr "un destino ya eliminado"
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/cloud_instance.py:0
+msgid ""
+"The continuous recovery archive of '%(name)s' now goes to %(prefix)s; what "
+"it archived before stays at %(old_prefix)s on '%(where)s', and nothing "
+"empties it. A restore to a moment before the change may need it until "
+"%(until)s UTC; from then on, empty that prefix by hand (RB-23 §4), then "
+"resolve this alert."
+msgstr ""
+"El archivo de recuperación continua de «%(name)s» va ahora a %(prefix)s; lo "
+"que archivó antes sigue en %(old_prefix)s de «%(where)s» y nada lo vacía. "
+"Una restauración a un momento anterior al cambio puede necesitarlo hasta el "
+"%(until)s UTC; a partir de entonces, vacíe ese prefijo a mano (RB-23 §4) y "
+"resuelva después esta alerta."
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/cloud_instance.py:0
+msgid "none"
+msgstr "ninguna"
+
+#. module: incubacloud_pitr
 #. odoo-javascript
 #: code:addons/incubacloud_pitr/static/src/components/pitr_retention_note/pitr_retention_note.xml:0
 msgid ""
@@ -955,3 +1030,396 @@ msgstr "hace %s h"
 #: code:addons/incubacloud_pitr/static/src/components/pitr_panel/pitr_format.js:0
 msgid "%s d ago"
 msgstr "hace %s d"
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/pitr_executors.py:0
+msgid "its environment never reached the server"
+msgstr "su entorno no llegó al servidor"
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/pitr_executors.py:0
+msgid "the storage rejected the destination's credentials"
+msgstr "el almacenamiento rechazó las credenciales del destino"
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/pitr_executors.py:0
+msgid "the instance has no backup destination to empty it from"
+msgstr "la instancia no tiene un destino de copias desde el que vaciarlo"
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/pitr_executors.py:0
+msgid ""
+"The continuous recovery archive of '%(name)s', switched off on %(before)s "
+"UTC, could not be emptied at %(prefix)s: %(why)s. The panel tries again in a"
+" day (RB-23 §6)."
+msgstr ""
+"El archivo de recuperación continua de «%(name)s», desactivada el %(before)s"
+" UTC, no se pudo vaciar en %(prefix)s: %(why)s. El panel lo intenta de nuevo"
+" en un día (RB-23 §6)."
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/pitr_executors.py:0
+msgid ""
+"Continuous recovery of '%(name)s' cannot reach its archive: the SFTP server "
+"of the backup destination '%(backend)s' presents another key than the one "
+"trusted for it. Nothing is archived meanwhile; the database keeps its log "
+"until it is. Read the server's key on the destination's page, compare it "
+"with the one your provider shows and trust it, then rebuild the instance."
+msgstr ""
+"La recuperación continua de «%(name)s» no puede llegar a su archivo: el "
+"servidor SFTP del destino de copias «%(backend)s» presenta una clave "
+"distinta de la que se dio por buena. Mientras tanto no se archiva nada; la "
+"base de datos conserva su log hasta que se archive. Lea la clave del "
+"servidor en la página del destino, compárela con la que muestra su "
+"proveedor, dé la nueva por buena y reconstruya la instancia."
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/pitr_executors.py:0
+msgid ""
+"'%(name)s' was restored to %(when)s UTC, but not its files: attachments may "
+"be missing. See the job's log."
+msgstr ""
+"«%(name)s» se restauró al %(when)s UTC, pero no sus ficheros: pueden faltar "
+"adjuntos. Consulte el log de la tarea."
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/pitr_executors.py:0
+msgid ""
+"The restore of '%(name)s' was cancelled, but its host could not be asked to "
+"stop it: it may still be running%(followed)s. Check .walg/restore/log there "
+"before touching the instance."
+msgstr ""
+"Se canceló la restauración de «%(name)s», pero no se pudo pedir a su "
+"servidor que la detuviera: puede que siga en marcha%(followed)s. Consulte "
+"allí .walg/restore/log antes de tocar la instancia."
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/pitr_executors.py:0
+msgid ""
+"The job following the restore of '%(name)s' stopped (%(error)s). It may "
+"still be running on the host: check .walg/restore/log there before touching "
+"the instance."
+msgstr ""
+"La tarea que sigue la restauración de «%(name)s» se detuvo (%(error)s). "
+"Puede que la restauración siga en marcha en el servidor: consulte allí "
+".walg/restore/log antes de tocar la instancia."
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/pitr_executors.py:0
+msgid ""
+"Continuous recovery is on for '%(name)s', but its first base copy failed: "
+"nothing can be restored until one is taken (retried within the hour). See "
+"the job's log."
+msgstr ""
+"La recuperación continua de «%(name)s» está activada, pero falló su primera "
+"copia base: no se puede restaurar nada hasta que se haga una (se reintenta "
+"en menos de una hora). Consulte el log de la tarea."
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/pitr_executors.py:0
+msgid ""
+"Continuous recovery could not be switched on for '%(name)s'; the database "
+"keeps no log meanwhile, and it is retried in a day. See the job's log."
+msgstr ""
+"No se pudo activar la recuperación continua de «%(name)s»; mientras tanto la"
+" base de datos no acumula log, y se reintenta en un día. Consulte el log de "
+"la tarea."
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/pitr_executors.py:0
+msgid ""
+"A restore of '%(name)s' (job %(job)s) stopped without finishing: its process"
+" is gone and its lock is left. The instance may be stopped. Check "
+".walg/restore/log on its host, then remove .walg/restore/lock there."
+msgstr ""
+"Una restauración de «%(name)s» (tarea %(job)s) se detuvo sin terminar: su "
+"proceso ya no existe y quedó su bloqueo. Puede que la instancia esté parada."
+" Consulte .walg/restore/log en su servidor y borre después allí "
+".walg/restore/lock."
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/pitr_executors.py:0
+msgid ""
+"'%(name)s' is not archiving its database: continuous recovery has nothing "
+"new since %(since)s."
+msgstr ""
+"«%(name)s» no está archivando su base de datos: la recuperación continua no "
+"tiene nada nuevo desde %(since)s."
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/pitr_executors.py:0
+msgid ""
+"'%(name)s' archives its log but has no base copy yet: nothing can be "
+"restored until one is taken."
+msgstr ""
+"«%(name)s» archiva su log, pero todavía no tiene una copia base: no se puede"
+" restaurar nada hasta que se haga una."
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/pitr_executors.py:0
+msgid ""
+"The restore of '%(name)s' has been running for hours; it is still followed. "
+"Its host's .walg/restore/log names the step it is in: an update of its "
+"modules, the last one, is cut after an hour and the instance started. Do not"
+" touch the instance meanwhile."
+msgstr ""
+"La restauración de «%(name)s» lleva horas en marcha y se sigue vigilando. El"
+" fichero .walg/restore/log de su servidor indica en qué paso está: la "
+"actualización de sus módulos, que es el último, se corta al cabo de una hora"
+" y la instancia arranca. No toque la instancia mientras tanto."
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/pitr_executors.py:0
+msgid ""
+"Restoring '%(name)s' to %(when)s UTC failed at '%(step)s'. Its database is "
+"as it was and it runs again. See the job's log."
+msgstr ""
+"La restauración de «%(name)s» al %(when)s UTC falló en «%(step)s». Su base "
+"de datos está como estaba y la instancia vuelve a funcionar. Consulte el log"
+" de la tarea."
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/pitr_executors.py:0
+msgid ""
+"'%(name)s' was restored, but its modules could not be updated to the code it"
+" runs: Odoo serves that code over the database partly updated, and screens "
+"that read what the code changed may fail. The restore job's log names the "
+"module. Fix it, then rebuild the instance with 'Auto-update modules on "
+"rebuild' on."
+msgstr ""
+"«%(name)s» se restauró, pero sus módulos no se pudieron actualizar al código"
+" que ejecuta: Odoo funciona con ese código sobre una base de datos "
+"actualizada a medias, y pueden fallar las pantallas que leen lo que cambió "
+"el código. El log de la tarea de restauración indica el módulo. Corríjalo y "
+"reconstruya la instancia con «Auto-actualizar módulos al reconstruir» "
+"activado."
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/pitr_executors.py:0
+msgid ""
+"Continuous recovery could not be switched on for '%(name)s': its archiving "
+"is set but uploads nothing, and the database keeps its log until it does; "
+"the watch keeps reading it. See the job's log."
+msgstr ""
+"No se pudo activar la recuperación continua de «%(name)s»: su archivado está"
+" configurado pero no sube nada, y la base de datos conserva su log hasta que"
+" lo haga; el panel lo sigue vigilando. Consulte el log de la tarea."
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/pitr_executors.py:0
+msgid ""
+"The last base copy of '%(name)s' is from %(base)s UTC: a restore replays "
+"more log every day it is missing."
+msgstr ""
+"La última copia base de «%(name)s» es del %(base)s UTC: cada día que falta "
+"una nueva, una restauración tiene que reproducir más log."
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/pitr_executors.py:0
+msgid ""
+"The restore of '%(name)s' to %(when)s UTC could not start; nothing was "
+"changed. See the job's log."
+msgstr ""
+"La restauración de «%(name)s» al %(when)s UTC no pudo empezar; no se cambió "
+"nada. Consulte el log de la tarea."
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/pitr_executors.py:0
+msgid ""
+"Restoring '%(name)s' to %(when)s UTC ended in an unknown state (%(state)s): "
+"check .walg/restore/log on its host. The instance may be stopped."
+msgstr ""
+"La restauración de «%(name)s» al %(when)s UTC terminó en un estado "
+"desconocido (%(state)s): consulte .walg/restore/log en su servidor. Puede "
+"que la instancia esté parada."
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/pitr_executors.py:0
+msgid ""
+"Continuous recovery could not be switched on again for '%(name)s': the "
+"archiving it had goes on as it was, and a new objective was not applied: "
+"retry this job to apply it. See the job's log."
+msgstr ""
+"No se pudo volver a activar la recuperación continua de «%(name)s»: el "
+"archivado que tenía sigue como estaba y el objetivo nuevo no se aplicó; "
+"reintente esta tarea para aplicarlo. Consulte el log de la tarea."
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/pitr_executors.py:0
+msgid "a restore holds the instance"
+msgstr "una restauración tiene ocupada la instancia"
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/pitr_executors.py:0
+msgid ""
+"Continuous recovery could not be switched on for '%(name)s', and the "
+"database may be keeping its log: check the host's disk (%(why)s). See the "
+"job's log."
+msgstr ""
+"No se pudo activar la recuperación continua de «%(name)s», y puede que la "
+"base de datos esté acumulando su log: compruebe el disco del servidor "
+"(%(why)s). Consulte el log de la tarea."
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/pitr_executors.py:0
+msgid ""
+"the archive was emptied, but %(file)s could not be removed from its server"
+msgstr "el archivo se vació, pero no se pudo borrar %(file)s de su servidor"
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/pitr_executors.py:0
+msgid "the job's log says why"
+msgstr "el log de la tarea explica por qué"
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/pitr_executors.py:0
+msgid ""
+"The continuous recovery agent of '%(name)s' is not running: neither its "
+"database's log nor its new files reach the archive."
+msgstr ""
+"El agente de recuperación continua de «%(name)s» no está en marcha: no "
+"llegan al archivo ni el log de su base de datos ni sus ficheros nuevos."
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/pitr_executors.py:0
+msgid ", and the next job follows it"
+msgstr ", y la tarea siguiente la vigila"
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/pitr_executors.py:0
+msgid "it was switched on"
+msgstr "que se activó"
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/pitr_executors.py:0
+msgid ""
+"'%(name)s' cannot upload its database log (%(failed)s failures, %(pending)s "
+"segment(s) waiting). See the pitr container's log."
+msgstr ""
+"«%(name)s» no puede subir el log de su base de datos (%(failed)s fallos, "
+"%(pending)s segmento(s) en espera). Consulte el log del contenedor pitr."
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/pitr_executors.py:0
+msgid ""
+"'%(name)s' was restored to %(when)s UTC before its cancel came, but not its "
+"files: attachments may be missing. See the job's log."
+msgstr ""
+"«%(name)s» se restauró al %(when)s UTC antes de que llegara la cancelación, "
+"pero no sus ficheros: pueden faltar adjuntos. Consulte el log de la tarea."
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/pitr_executors.py:0
+msgid "its database log by %s min"
+msgstr "el log de su base de datos (%s min)"
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/pitr_executors.py:0
+msgid "'%(name)s' is behind archiving %(what)s (objective: %(minutes)s min)."
+msgstr ""
+"«%(name)s» va con retraso al archivar %(what)s (objetivo: %(minutes)s min)."
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/pitr_executors.py:0
+msgid "no answer"
+msgstr "sin respuesta"
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/pitr_executors.py:0
+msgid ""
+"The restore of '%(name)s' was cancelled after its database replaced the "
+"previous one, which cannot be undone: its modules are being updated on its "
+"host, for an hour at most, and the instance starts then. A job follows it to"
+" its end. Do not touch the instance meanwhile."
+msgstr ""
+"La restauración de «%(name)s» se canceló cuando su base de datos ya había "
+"sustituido a la anterior, lo que no se puede deshacer: sus módulos se están "
+"actualizando en su servidor, durante una hora como máximo, y después arranca"
+" la instancia. Una tarea la vigila hasta el final. No toque la instancia "
+"mientras tanto."
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/pitr_executors.py:0
+msgid "its files, none of which was copied yet"
+msgstr "sus ficheros, de los que todavía no se ha copiado ninguno"
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/pitr_executors.py:0
+msgid "its new files by %s min"
+msgstr "sus ficheros nuevos (%s min)"
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/pitr_executors.py:0
+msgid ""
+"The cancelled restore of '%(name)s' is still being undone on its host; a job"
+" follows it to its end. Do not touch the instance meanwhile."
+msgstr ""
+"La restauración cancelada de «%(name)s» todavía se está deshaciendo en su "
+"servidor; una tarea la vigila hasta el final. No toque la instancia mientras"
+" tanto."
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/pitr_executors.py:0
+msgid ""
+"The cancelled restore of '%(name)s' stopped without finishing: its process "
+"is gone and its lock is left. The instance may be stopped. Check "
+".walg/restore/log on its host, then remove .walg/restore/lock there."
+msgstr ""
+"La restauración cancelada de «%(name)s» se detuvo sin terminar: su proceso "
+"ya no existe y quedó su bloqueo. Puede que la instancia esté parada. "
+"Consulte .walg/restore/log en su servidor y borre después allí "
+".walg/restore/lock."
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/pitr_executors.py:0
+msgid ""
+"The cancelled restore of '%(name)s' ended in an unknown state (%(state)s): "
+"the previous data could not be put back. Do not touch the instance: read "
+".walg/restore/log on its host, and look for .pre-pitr-* and .pitr-failed-* "
+"in its database's data directory, which hold the data from before the "
+"restore and the restored copy."
+msgstr ""
+"La restauración cancelada de «%(name)s» terminó en un estado desconocido "
+"(%(state)s): no se pudieron reponer los datos anteriores. No toque la "
+"instancia: lea .walg/restore/log en su servidor y busque .pre-pitr-* y "
+".pitr-failed-* en el directorio de datos de su base de datos, que guardan "
+"los datos de antes de la restauración y la copia restaurada."

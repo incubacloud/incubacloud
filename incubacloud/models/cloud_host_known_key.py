@@ -50,10 +50,13 @@ from typing import NamedTuple
 
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.tools.translate import LazyTranslate
 
 from ._concurrency import is_concurrency_error
+from .cloud_alert import alert_text
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__)
 
 #: The alert an addition raises: critical, one per key, never among the
 #: events' alerts (``cloud_security_events.EVENT_CODES``), whose hourly cap
@@ -562,7 +565,7 @@ class CloudHostKnownKey(models.Model):
             "host": host.name, "user": actor.name or actor.login,
             "label": self.name, "fingerprint": self.fingerprint,
         }
-        text = _(
+        text = _lt(
             "%(host)s: %(user)s added the known SSH key «%(label)s» "
             "(%(fingerprint)s): its sign-ins no longer raise an alert. If you "
             "did not expect it, remove it in Metrics → Security of the server.",
@@ -572,7 +575,9 @@ class CloudHostKnownKey(models.Model):
         # see them, and goes as it is to every channel.
         limited = bool(self.allowed_networks)
         if limited:
-            text += " " + _("It may sign in only from some addresses.")
+            text = alert_text(
+                "%s %s", text, _lt("It may sign in only from some addresses."),
+            )
         alert = self.env["cloud.alert"].sudo().raise_alert(
             CODE_KNOWN_ADDED, text, level="critical", host=host,
             key=f"known_key:{self.id}",

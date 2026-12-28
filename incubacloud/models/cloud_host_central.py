@@ -22,11 +22,14 @@ import ipaddress
 import logging
 from datetime import timedelta
 
-from odoo import _, api, fields, models
+from odoo import api, fields, models
+from odoo.tools.translate import LazyTranslate
 
+from .cloud_alert import alert_text
 from .cloud_host_direct import global_ipv4
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__)
 
 #: A server installed on the single name and quiet this long, while
 #: others write, is said to be outside (as the direct path's silence).
@@ -99,7 +102,7 @@ class CloudHost(models.Model):
         Settings = self.env["cloud.settings"].sudo()
         if self.metrics_central_reach == CERT_REFUSED:
             # The port let it in: its address is not the cause.
-            return _(
+            return _lt(
                 '"%(host)s" cannot write to the metrics central: the central\'s '
                 "server answers its name with a certificate the panel's "
                 "authority did not sign. Look for another certificate of the "
@@ -111,7 +114,7 @@ class CloudHost(models.Model):
         if egress and egress == address:
             # Its address is right: the central's list has not taken it
             # yet (a server just created, before the sync of the list).
-            return _(
+            return _lt(
                 '"%(host)s" cannot write to the metrics central: it leaves '
                 "with %(address)s, the address the panel has for it, and the "
                 "central does not admit that address yet. The panel updates "
@@ -120,7 +123,7 @@ class CloudHost(models.Model):
                 host=self.name, address=address,
             )
         if egress:
-            message = _(
+            message = _lt(
                 '"%(host)s" cannot write to the metrics central: it leaves with '
                 "%(egress)s and the panel has %(address)s for it, and the "
                 "central admits only the panel's servers by their address. "
@@ -128,7 +131,7 @@ class CloudHost(models.Model):
                 host=self.name, egress=egress, address=address or "?",
             )
         else:
-            message = _(
+            message = _lt(
                 '"%(host)s" cannot write to the metrics central, which admits '
                 "only the panel's servers by their address: the panel has "
                 "%(address)s for it and could not learn which address it "
@@ -136,10 +139,10 @@ class CloudHost(models.Model):
                 host=self.name, address=address or "?",
             )
         if not Settings._central_write_access_fixed():
-            message += " " + _(
+            message = alert_text("%s %s", message, _lt(
                 "Or, if its address changes or it is behind NAT, set Who can "
                 "write to the central to Any address in Settings › Monitoring."
-            )
+            ))
         return message
 
     def _central_outside_applies(self):

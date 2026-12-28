@@ -25,6 +25,7 @@ import logging
 import yaml
 
 from odoo import _
+from odoo.tools.translate import LazyTranslate
 
 from ..net.trusted_proxies import parse_ranges
 from .abstract_executor import JobRefused
@@ -32,6 +33,7 @@ from .ansible_executor import AnsibleExecutor
 from .cloud_settings_agents import READ_MAX_CONCURRENT
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__)
 
 #: Compose service names inside the central stack. vmauth resolves these
 #: over the compose network; they are not host ports and not reachable
@@ -900,7 +902,7 @@ class ObservabilityCentralExecutor(AnsibleExecutor):
             or ""
         ).strip().lower()
         if state == "found":
-            message = _(
+            message = _lt(
                 "The certificate store of the proxy on %(host)s holds a "
                 "certificate for %(name)s, obtained when the name was "
                 "published on 443. The proxy serves it or the panel's after "
@@ -908,7 +910,7 @@ class ObservabilityCentralExecutor(AnsibleExecutor):
                 "store as RB-35 says.",
                 host=self._host().name, name=name,
             )
-            self._sys(f"⚠ {message}")
+            self._sys(f"⚠ {self.env._(message)}")
             self._alert(ACME_SAME_NAME_ALERT, message, level="warning")
             return
         if state != "unread":
@@ -927,7 +929,9 @@ class ObservabilityCentralExecutor(AnsibleExecutor):
             self._sys(f"✗ {err}")
         self._alert(
             "metrics_central_failed",
-            "The metrics central could not be deployed. Metric-based "
-            "alerts will not be evaluated until it is running.",
+            _lt(
+                "The metrics central could not be deployed. Metric-based alerts"
+                " will not be evaluated until it is running.",
+            ),
             level="critical",
         )

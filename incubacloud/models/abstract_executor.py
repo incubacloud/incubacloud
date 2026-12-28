@@ -27,6 +27,7 @@ from odoo.exceptions import AccessError, MissingError, UserError
 from odoo.service.model import PG_CONCURRENCY_ERRORS_TO_RETRY
 from odoo.sql_db import Cursor
 from odoo.tools import config, file_path
+from odoo.tools.translate import LazyTranslate
 
 from odoo.addons.queue_job.exception import RetryableJobError
 
@@ -41,6 +42,8 @@ from .transport import (
     DEFAULT_SSH_COMMAND_TIMEOUT,
     CommandResult,
 )
+
+_lt = LazyTranslate(__name__)
 
 # Delay before queue_job re-runs a job that failed to connect to its host.
 # Short enough that a momentary blip recovers quickly, long enough that we
@@ -1019,9 +1022,12 @@ def deferred_instance_unlink(job_env, inst, job_id, host_id, sudo=False):
                 cr.rollback()
                 env["cloud.alert"].sudo().raise_alert(
                     "instance_unlink_failed",
-                    f"'{inst_name}' was removed from its host but its "
-                    "record could not be deleted; see the server log. "
-                    "Delete it again once the cause is fixed.",
+                    _lt(
+                        "'%(name)s' was removed from its host but its record could"
+                        " not be deleted; see the server log. Delete it again once the "
+                        "cause is fixed.",
+                        name=inst_name,
+                    ),
                     level="warning",
                     host=env["cloud.host"].browse(host_id),
                     instance=rec,

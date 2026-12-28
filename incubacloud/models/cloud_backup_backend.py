@@ -18,6 +18,7 @@ from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
 from odoo.tools import email_normalize
 from odoo.tools.misc import hmac as keyed_hmac
+from odoo.tools.translate import LazyTranslate
 
 from ..net.hostname import is_host_address
 from ..net.outbound import OutboundError, _resolve_public
@@ -38,6 +39,7 @@ from .cloud_instance import _GLOBAL_BACKUP_PARAM
 from .encrypted_char import EncryptedChar, EncryptedText
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__)
 
 # Re-alert cadence while a backend stays above its threshold. Daily
 # would feel like spam; weekly is enough for the operator to react
@@ -889,7 +891,7 @@ class CloudBackupBackend(models.Model):
             kind = ssh_host_keys.key_type(line)
             self.env["cloud.alert"].sudo().raise_alert(
                 self._SFTP_HOST_KEY_ALERT_CODE,
-                _(
+                _lt(
                     "The backups to the SFTP server of the backup destination "
                     "%(name)s check its %(type)s key, while the destination "
                     "trusts its RSA key, which the server still presents. Read "
@@ -906,7 +908,7 @@ class CloudBackupBackend(models.Model):
             return ("key_type", presented)
         self.env["cloud.alert"].sudo().raise_alert(
             self._SFTP_HOST_KEY_ALERT_CODE,
-            _(
+            _lt(
                 "The SFTP server of the backup destination %(name)s presents "
                 "the key %(presented)s, not the trusted %(trusted)s. Backups "
                 "to it fail until the key is checked and trusted again.",
@@ -1980,17 +1982,21 @@ class CloudBackupBackend(models.Model):
             # An SFTP server has no bucket for a lifecycle rule
             # (``_check_sftp_fields``): its alert offers the other two.
             owners = (
-                "the backup service (Duplicity) / nobody"
+                _lt("the backup service (Duplicity) / nobody")
                 if backend.backend_type == "sftp"
-                else "the backup service (Duplicity) / a lifecycle "
-                "rule on the bucket / nobody"
+                else _lt(
+                    "the backup service (Duplicity) / a lifecycle rule on the "
+                    "bucket / nobody"
+                )
             )
             Alert.raise_alert(
                 self._RETENTION_ALERT_CODE,
-                f"Backup destination '{backend.display_name}' has an "
-                f"unconfirmed retention policy — old backups may "
-                f"never be deleted. Open it and pick who deletes old "
-                f"backups ({owners}).",
+                _lt(
+                    "Backup destination '%(backend)s' has an unconfirmed retention "
+                    "policy — old backups may never be deleted. Open it and pick "
+                    "who deletes old backups (%(owners)s).",
+                    backend=backend.display_name, owners=owners,
+                ),
                 key=backend._alert_key(),
                 payload={"backup_backend_id": backend.id},
             )
@@ -2060,9 +2066,12 @@ class CloudBackupBackend(models.Model):
             flagged += 1
             Alert.raise_alert(
                 self._MANAGED_UNUSED_ALERT_CODE,
-                f"Managed backup destination '{backend.display_name}' "
-                f"is not assigned to any instance, project or the "
-                f"global default — it's being paid for and unused.",
+                _lt(
+                    "Managed backup destination '%(backend)s' is not assigned to "
+                    "any instance, project or the global default — it's being paid "
+                    "for and unused.",
+                    backend=backend.display_name,
+                ),
                 key=backend._alert_key(),
                 payload={"backup_backend_id": backend.id},
             )

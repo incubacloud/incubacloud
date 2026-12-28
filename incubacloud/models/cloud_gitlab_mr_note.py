@@ -53,6 +53,7 @@ import time
 
 from odoo import _, api, models
 from odoo.exceptions import UserError
+from odoo.tools.translate import LazyTranslate
 
 from odoo.addons.queue_job.exception import RetryableJobError
 
@@ -60,6 +61,7 @@ from ..gitlab.client import NOTES_PER_PAGE, GitLabClient, GitLabError
 from ._concurrency import is_concurrency_error
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__)
 
 PR_PREVIEW_NOTE_FAILED_CODE = "pr_preview_note_failed"
 
@@ -523,7 +525,7 @@ class CloudGitLabMrNote(models.AbstractModel):
         )
         self.env["cloud.alert"].sudo().raise_alert(
             PR_PREVIEW_NOTE_FAILED_CODE,
-            _(
+            _lt(
                 "The panel could not write its note on merge request !%(iid)s "
                 "of %(repo)s on %(server)s: %(reason)s The preview works without "
                 "it; check the credential of the repository under Settings → "

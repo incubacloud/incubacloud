@@ -8,6 +8,7 @@ import asyncssh
 
 from odoo import fields
 from odoo.exceptions import UserError
+from odoo.tools.translate import LazyTranslate
 
 from . import sftp_dst
 from ._backup_dst import dst_key
@@ -15,6 +16,7 @@ from .abstract_executor import AbstractSSHExecutor
 from .cloud_backup_backend import _SFTP_OPERATION_TIMEOUT, SftpUnreachable
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__)
 
 #: Hours without a new backup set before ``backup_stale`` is raised. The
 #: backup container takes one a day and the daily listing checks it some
@@ -395,13 +397,18 @@ class BackupListExecutor(AbstractSSHExecutor):
             )
             return
         if latest:
-            last = f"the last one is from {latest:%Y-%m-%d %H:%M}"
+            last = _lt(
+                "the last one is from %(date)s", date=f"{latest:%Y-%m-%d %H:%M}",
+            )
         else:
-            last = "there is none yet"
+            last = _lt("there is none yet")
         Alert.raise_alert(
             BACKUP_STALE_ALERT_CODE,
-            f"Production instance '{inst.name}' has had no new backup for"
-            f" more than {BACKUP_STALE_HOURS} hours: {last}.",
+            _lt(
+                "Production instance '%(name)s' has had no new backup for more "
+                "than %(hours)s hours: %(last)s.",
+                name=inst.name, hours=BACKUP_STALE_HOURS, last=last,
+            ),
             host=inst.host_id or None,
             instance=inst,
         )

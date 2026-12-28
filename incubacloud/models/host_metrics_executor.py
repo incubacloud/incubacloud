@@ -1,5 +1,9 @@
 from odoo import fields
+from odoo.tools.translate import LazyTranslate
+
 from .abstract_executor import AbstractSSHExecutor
+
+_lt = LazyTranslate(__name__)
 
 DISK_CRITICAL_THRESHOLD = 95  # % — mark host degraded and raise alert above this
 
@@ -117,8 +121,10 @@ class HostMetricsExecutor(AbstractSSHExecutor):
                 host.write({'status': 'degraded'})
             self._alert(
                 'disk_critical',
-                f"Disk at {int(self._disk_usage)}% — "
-                f"only {self._disk_free_gb:.1f} GB free",
+                _lt(
+                    "Disk at %(pct)s%% — only %(free).1f GB free",
+                    pct=int(self._disk_usage), free=self._disk_free_gb,
+                ),
                 level='critical',
             )
             self._sys(

@@ -7,10 +7,14 @@ from datetime import timezone as tz
 from operator import itemgetter
 
 from odoo import fields as odoo_fields
+from odoo.tools.translate import LazyTranslate
 
 from . import _relay_oauth
 from ._odoo_versions import health_probe
 from .abstract_executor import NOT_ONEOFF, AbstractSSHExecutor
+from .cloud_alert import alert_text
+
+_lt = LazyTranslate(__name__)
 
 # Alert thresholds
 # 95 % for 30 min: a panel's Odoo plateaued at 87-92 % of its limit for
@@ -334,6 +338,14 @@ _QUEUE_LIFETIME_RE = re.compile(r"^(\d+)([smhdw]?)$")
 _QUEUE_LIFETIME_UNITS = {
     "s": ("second", 1), "m": ("minute", 60), "h": ("hour", 3600),
     "d": ("day", 86400), "w": ("week", 604800),
+}
+#: How an alert names a time in each of those units, one or several.
+_QUEUE_LIFETIME_NAMES = {
+    ("second", False): _lt("%s second"), ("second", True): _lt("%s seconds"),
+    ("minute", False): _lt("%s minute"), ("minute", True): _lt("%s minutes"),
+    ("hour", False): _lt("%s hour"), ("hour", True): _lt("%s hours"),
+    ("day", False): _lt("%s day"), ("day", True): _lt("%s days"),
+    ("week", False): _lt("%s week"), ("week", True): _lt("%s weeks"),
 }
 
 
@@ -1157,11 +1169,12 @@ class InstanceHealthExecutor(AbstractSSHExecutor):
         if health['stdout'] >= _LOG_STDOUT_LEAK_LINES:
             self._inst_alert(
                 'instance_logs_unhealthy',
-                (
-                    f"Odoo on '{inst.name}' is logging to the container "
-                    f"instead of logs/odoo.log, so nothing is archived and "
-                    f"its next rebuild will discard the history. Check that "
-                    f"logs/ exists and belongs to uid 1000."
+                _lt(
+                    "Odoo on '%(name)s' is logging to the container instead of "
+                    "logs/odoo.log, so nothing is archived and its next rebuild "
+                    "will discard the history. Check that logs/ exists and belongs "
+                    "to uid 1000.",
+                    name=inst.name,
                 ),
                 level='warning',
                 payload={
@@ -1175,11 +1188,11 @@ class InstanceHealthExecutor(AbstractSSHExecutor):
         elif health['size'] > _LOG_MAX_BYTES:
             self._inst_alert(
                 'instance_logs_unhealthy',
-                (
-                    f"logs/odoo.log on '{inst.name}' is "
-                    f"{health['size'] // (1024 * 1024)} MB: nothing is "
-                    f"rotating it. Check logrotate on the host "
-                    f"(/etc/logrotate.d/incubacloud-*)."
+                _lt(
+                    "logs/odoo.log on '%(name)s' is %(size)s MB: nothing is "
+                    "rotating it. Check logrotate on the host "
+                    "(/etc/logrotate.d/incubacloud-*).",
+                    name=inst.name, size=health['size'] // (1024 * 1024),
                 ),
                 level='warning',
                 payload={
@@ -1210,13 +1223,14 @@ class InstanceHealthExecutor(AbstractSSHExecutor):
             return
         self._inst_alert(
             'instance_memory_recycling',
-            (
-                f"Odoo on '{inst.name}' recycled {recycles} worker(s) for "
-                f"memory in the last hour (more than "
-                f"{_RECYCLE_WARN_PER_HOUR}): its workers pass "
-                f"limit_memory_soft soon after they start. Raise the Odoo "
-                f"memory limit in Resources, or set limit_memory_soft in "
-                f"its configuration."
+            _lt(
+                "Odoo on '%(name)s' recycled %(recycles)s worker(s) for memory "
+                "in the last hour (more than %(limit)s): its "
+                "workers pass limit_memory_soft soon after they start. Raise "
+                "the Odoo memory limit in Resources, or set limit_memory_soft "
+                "in its configuration.",
+                name=inst.name, recycles=recycles,
+                limit=_RECYCLE_WARN_PER_HOUR,
             ),
             level='warning',
             payload={'recycles_last_hour': recycles},
@@ -1281,13 +1295,13 @@ class InstanceHealthExecutor(AbstractSSHExecutor):
         ]
         self._inst_alert(
             'instance_concurrency_conflicts',
-            (
-                f"Odoo on '{inst.name}' got past {total} concurrency "
-                f"conflicts in the last {_CONCURRENCY_WINDOW_HOURS} h by "
-                f"trying again (more than {_CONCURRENCY_WARN_PER_DAY}): two "
-                f"writers keep meeting. Most seen: "
-                + ", ".join(f"{source} ×{count}" for source, count in top)
-                + "."
+            _lt(
+                "Odoo on '%(name)s' got past %(total)s concurrency conflicts "
+                "in the last %(hours)s h by trying again (more than "
+                "%(limit)s): two writers keep meeting. Most seen: %(top)s.",
+                name=inst.name, total=total, hours=_CONCURRENCY_WINDOW_HOURS,
+                limit=_CONCURRENCY_WARN_PER_DAY,
+                top=", ".join(f"{source} ×{count}" for source, count in top),
             ),
             level='warning',
             payload={
@@ -1628,15 +1642,19 @@ class InstanceHealthExecutor(AbstractSSHExecutor):
             # descriptions surviving the longest.
             self._resolve_inst_alert('instance_unresponsive')
             if odoo_present:
-                message = f"Container 'odoo' is not running on '{inst.name}'."
+                message = _lt(
+                    "Container 'odoo' is not running on '%(name)s'.",
+                    name=inst.name,
+                )
                 log = f"✗ Container down — '{inst.name}' is not running."
             else:
                 # No container at all — not even a stopped one. This is
                 # how a pruned stack presents itself; say so instead of
                 # the generic "not running" that once cost a log dig.
-                message = (
-                    f"Container 'odoo' is missing on '{inst.name}' "
-                    f"(pruned, or never created)."
+                message = _lt(
+                    "Container 'odoo' is missing on '%(name)s' (pruned, or "
+                    "never created).",
+                    name=inst.name,
                 )
                 log = f"✗ Container missing — '{inst.name}' has no odoo container."
             self._inst_alert('instance_down', message, level='critical')
@@ -1667,9 +1685,13 @@ class InstanceHealthExecutor(AbstractSSHExecutor):
             issues.append(f'mem:{self._mem_current:.0f}%')
             self._inst_alert(
                 'instance_high_memory',
-                f"Memory at {self._mem_current:.0f}% on '{inst.name}' "
-                f"for {new_mem_streak} consecutive checks "
-                f"(threshold {_MEM_WARN_PCT:.0f}%).",
+                _lt(
+                    "Memory at %(pct).0f%% on '%(name)s' for "
+                    "%(checks)s consecutive checks (threshold "
+                    "%(limit).0f%%).",
+                    pct=self._mem_current, name=inst.name,
+                    checks=new_mem_streak, limit=_MEM_WARN_PCT,
+                ),
                 level='warning',
             )
             self._sys(
@@ -1689,9 +1711,13 @@ class InstanceHealthExecutor(AbstractSSHExecutor):
             issues.append(f'cpu:{self._cpu_current:.0f}%')
             self._inst_alert(
                 'instance_high_cpu',
-                f"CPU at {self._cpu_current:.0f}% on '{inst.name}' "
-                f"for {new_cpu_streak} consecutive checks "
-                f"(threshold {_CPU_WARN_PCT:.0f}%).",
+                _lt(
+                    "CPU at %(pct).0f%% on '%(name)s' for "
+                    "%(checks)s consecutive checks (threshold "
+                    "%(limit).0f%%).",
+                    pct=self._cpu_current, name=inst.name,
+                    checks=new_cpu_streak, limit=_CPU_WARN_PCT,
+                ),
                 level='warning',
             )
             self._sys(
@@ -1710,10 +1736,11 @@ class InstanceHealthExecutor(AbstractSSHExecutor):
             top_sample = (top['samples'][0] if top['samples'] else top['fingerprint'])
             self._inst_alert(
                 'instance_error_logs',
-                (
-                    f"{self._error_total} ERROR line(s) in "
-                    f"{len(self._error_groups)} group(s) on '{inst.name}'. "
-                    f"Top: {top_sample[:200]}"
+                _lt(
+                    "%(lines)s ERROR line(s) in %(groups)s group(s) on "
+                    "'%(name)s'. Top: %(sample)s",
+                    lines=self._error_total, groups=len(self._error_groups),
+                    name=inst.name, sample=top_sample[:200],
                 ),
                 level='warning',
                 payload=self._error_groups,
@@ -1827,7 +1854,7 @@ class InstanceHealthExecutor(AbstractSSHExecutor):
         issues.append('unresponsive')
         progress = f"(streak {streak}/{_STREAK_REQUIRED})."
         if network == 'gatekeeper_down':
-            message = self.env._(
+            message = _lt(
                 "Odoo on '%(name)s' cannot be reached: its gatekeeper is not "
                 "running (%(count)s consecutive checks). Restart the "
                 "instance.",
@@ -1838,7 +1865,7 @@ class InstanceHealthExecutor(AbstractSSHExecutor):
                 f"{progress}"
             )
         elif cut_off:
-            message = self.env._(
+            message = _lt(
                 "Odoo on '%(name)s' is not in the network of its current "
                 "gatekeeper, so nothing reaches it and its visitors get an "
                 "error page (%(count)s consecutive checks). Restart the "
@@ -1850,10 +1877,10 @@ class InstanceHealthExecutor(AbstractSSHExecutor):
                 f"now — nothing reaches it {progress}"
             )
         else:
-            message = (
-                f"Odoo HTTP health check failed on '{inst.name}' "
-                f"for {streak} consecutive checks "
-                f"(port 8069 not responding)."
+            message = _lt(
+                "Odoo HTTP health check failed on '%(name)s' for %(count)s "
+                "consecutive checks (port 8069 not responding).",
+                name=inst.name, count=streak,
             )
             line = (
                 f"✗ HTTP health check failed — Odoo not responding {progress}"
@@ -1897,9 +1924,9 @@ class InstanceHealthExecutor(AbstractSSHExecutor):
                 issues.append(f'{svc}:{observed or "missing"}')
                 self._inst_alert(
                     code,
-                    (
-                        f"Container '{svc}' is {observed or 'missing'} "
-                        f"on '{inst.name}'."
+                    _lt(
+                        "Container '%(service)s' is %(state)s on '%(name)s'.",
+                        service=svc, state=observed or _lt("missing"), name=inst.name,
                     ),
                     level='warning',
                     payload={'service': svc, 'state': observed or 'missing'},
@@ -1961,18 +1988,20 @@ class InstanceHealthExecutor(AbstractSSHExecutor):
             Alert = env['cloud.alert']
             if failure:
                 cause, message = failure
-                message += self._relay_queue_lifetime_note(reading)
+                note = self._relay_queue_lifetime_note(reading)
+                if note:
+                    message = alert_text("%s %s", message, note)
                 self._alerted = True
                 alert = Alert.raise_alert(
                     code, message, level='critical', instance=instance,
                     job=env['cloud.job'].browse(self.job.id),
                     payload={'cause': cause},
                 )
-                self._sys(f"✗ Mail relay: {message}")
+                self._sys(f"✗ Mail relay: {self.env._(message)}")
                 if alert:
                     vals.update({
                         'smtp_relay_state': 'failing',
-                        'smtp_relay_error': message[:500],
+                        'smtp_relay_error': Alert._in_panel_language(message)[:500],
                     })
             else:
                 alert = Alert.search(
@@ -2026,10 +2055,11 @@ class InstanceHealthExecutor(AbstractSSHExecutor):
                 if not _relay_oauth.recipient_only(r)
             ]
             if reasons and (message.get('age') or 0) >= stuck_after:
-                return ('stuck', (
-                    f"Mail has waited in the relay's queue for more than "
-                    f"{_relay_oauth.STUCK_MINUTES} minutes without reaching "
-                    f"{host or 'its server'}: {reasons[0][:200]}"
+                return ('stuck', _lt(
+                    "Mail has waited in the relay's queue for more than "
+                    "%(minutes)s minutes without reaching %(host)s: %(reason)s",
+                    minutes=_relay_oauth.STUCK_MINUTES,
+                    host=host or _lt("its server"), reason=reasons[0][:200],
                 ))
         return None
 
@@ -2038,23 +2068,23 @@ class InstanceHealthExecutor(AbstractSSHExecutor):
         """Say how long deferred mail waits, from Postfix's own setting.
 
         :param dict reading: the relay's reading
-        :returns: a sentence starting with a space, or ``""``
-        :rtype: str
+        :returns: a sentence, a lazy text, or None
+        :rtype: odoo.tools.translate.LazyGettext | None
         """
         seconds = reading.get('lifetime')
         if not seconds:
-            return ""
+            return None
         for name, size in sorted(
             _QUEUE_LIFETIME_UNITS.values(), key=itemgetter(1), reverse=True,
         ):
             if seconds % size == 0:
                 count = seconds // size
-                return (
-                    f" Mail waits in the relay's queue for up to {count} "
-                    f"{name}{'s' if count != 1 else ''}, then goes back to "
-                    f"its sender."
+                return _lt(
+                    "Mail waits in the relay's queue for up to %(time)s, then "
+                    "goes back to its sender.",
+                    time=alert_text(_QUEUE_LIFETIME_NAMES[name, count != 1], count),
                 )
-        return ""
+        return None
 
     def _grade_egress_filter(self, inst, issues):
         """Alert, critical, while a staging's egress filter is not in force.
@@ -2089,18 +2119,20 @@ class InstanceHealthExecutor(AbstractSSHExecutor):
             # nothing opens up; an unhealthy gatekeeper (its sync loop
             # gone, its allowed set empty) is a staging that reaches
             # nothing it is allowed to, which its users notice first.
-            message = (
-                f"The egress filter of '{inst.name}' is not working: its "
-                f"'gatekeeper' container is unhealthy, so odoo reaches "
-                f"nothing on the internet, allowed or not. Restart the "
-                f"instance."
+            message = _lt(
+                "The egress filter of '%(name)s' is not working: its "
+                "'gatekeeper' container is unhealthy, so odoo reaches "
+                "nothing on the internet, allowed or not. Restart the "
+                "instance.",
+                name=inst.name,
             )
             self._sys("✗ Egress filter not working: 'gatekeeper' is unhealthy.")
         else:
-            message = (
-                f"The egress filter of '{inst.name}' is not in force: odoo "
-                f"reaches the internet without its allowlist. Restart "
-                f"its 'odoo_net_setup' container."
+            message = _lt(
+                "The egress filter of '%(name)s' is not in force: odoo "
+                "reaches the internet without its allowlist. Restart "
+                "its 'odoo_net_setup' container.",
+                name=inst.name,
             )
             self._sys("✗ Egress filter not in force: 'odoo_net_setup' is unhealthy.")
         self._inst_alert(code, message, level='critical')

@@ -13,6 +13,7 @@ from markupsafe import escape
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, ValidationError
 from odoo.tools import config as odoo_config
+from odoo.tools.translate import LazyGettext
 
 from ..github.http_utils import safe_urlopen
 from ..mail_layout import wrap_in_mail_layout
@@ -62,6 +63,44 @@ PROVIDER_ALERT_CODES = frozenset({
 #: (the review of 5-dec-2026), so only the platform, as the superuser,
 #: writes the rest and raises an alert.
 USER_WRITABLE_FIELDS = frozenset({"state", "resolution"})
+
+
+def alert_text(template, /, *args, **kwargs):
+    """Fill a template of an alert's text, still to be written.
+
+    *template* is an ``_lt`` text kept without its values (a table of
+    messages by exit status), which are given here, or a ``%`` template
+    that only places the pieces ("%s %s"), with nothing to translate. The
+    values are ``_lt`` texts, which ``cloud.alert.raise_alert`` writes
+    with it, all in one language, or technical text (an error, a name),
+    which stays as it is.
+
+    :param template: an ``_lt`` text without values, or a str
+    :param args: its values, or named ones in *kwargs*
+    :return: a text for ``raise_alert``, not written yet
+    :rtype: odoo.tools.translate.LazyGettext
+    """
+    module = "incubacloud"
+    if isinstance(template, LazyGettext):
+        module, template = template._module, template._source
+    return LazyGettext(template, *args, _module=module, **kwargs)
+
+
+def alert_join(separator, texts):
+    """Join several texts of an alert, each still to be written.
+
+    :param str separator: what goes between two of them, nothing to
+        translate in it
+    :param texts: ``_lt`` texts, and technical text that stays as it is
+    :return: a text for ``raise_alert`` or a value of one; ``""`` for none
+    :rtype: odoo.tools.translate.LazyGettext | str
+    """
+    texts = [text for text in texts if text]
+    if not texts:
+        return ""
+    return alert_text(
+        separator.replace("%", "%%").join(["%s"] * len(texts)), *texts,
+    )
 
 
 class CloudAlert(models.Model):
@@ -357,6 +396,58 @@ class CloudAlert(models.Model):
             }
         raise ValueError(f"cloud.alert cannot hang on {link_field!r}")
 
+    @api.model
+    def _panel_people(self):
+        """Return the people who administer this panel, the first one first.
+
+        Its active users in the Administrator group, but the platform's
+        own bot. A layer whose panel has other accounts that are nobody's
+        overrides this.
+
+        :return: ``res.users`` records, by id
+        """
+        Users = self.env["res.users"].sudo()
+        managers = self.env.ref(
+            "incubacloud.group_cloud_manager", raise_if_not_found=False,
+        )
+        if not managers:
+            return Users
+        return Users.search([
+            ("share", "=", False),
+            ("all_group_ids", "in", managers.ids),
+            ("id", "not in", Users._get_cron_bot().ids),
+        ], order="id")
+
+    @api.model
+    def _panel_lang(self):
+        """Return the code of the language this panel's alerts are written in.
+
+        A panel has no language of its own, only its users have one, and an
+        alert is stored once, for all of them. It is the one of the first
+        person who administers the panel (:meth:`_panel_people`) and has a
+        language that is active, or English: on a panel of one person,
+        theirs; on one with more, the same one whoever raises the alert.
+
+        :rtype: str
+        """
+        Lang = self.env["res.lang"]
+        for user in self._panel_people():
+            if user.lang and Lang._get_code(user.lang):
+                return user.lang
+        return "en_US"
+
+    @api.model
+    def _in_panel_language(self, text):
+        """Return *text* written in the panel's language.
+
+        :param text: a lazy translation (``_lt``); anything else is
+            returned as it is
+        :rtype: str
+        """
+        if not isinstance(text, LazyGettext):
+            return text
+        return self.with_context(lang=self._panel_lang()).env._(text)
+
     # Private: the platform raises and resolves its alerts; through
     # ``call_kw`` a user would do it as the platform.
     @api.private
@@ -396,8 +487,20 @@ class CloudAlert(models.Model):
         from poisoning the caller's transaction — without it the whole
         job would roll back over an alert that was already filed.
 
+        The text is written here, in the panel's language
+        (:meth:`_panel_lang`), whoever raises it: a cron and the
+        platform's bot have no language, a job runs in its creator's and a
+        webhook in nobody's. So producers pass it unwritten, as a lazy
+        translation (``_lt``), and never build it with ``_()``, which
+        writes it on the spot in the language of whoever runs. Nothing of
+        the alert's identity comes from the text: raised again after the
+        panel changed its language, it is the same alert, whose text is
+        now in the new one.
+
         :param str code: machine-readable dedup identifier
-        :param str message: human-readable text shown in the panel
+        :param message: human-readable text shown in the panel, as a lazy
+            translation (``_lt``, ``alert_text``); a plain string is kept
+            as it is
         :param str level: ``warning`` or ``critical``
         :param host: ``cloud.host`` this alert is about, if any
         :param instance: ``cloud.instance`` this alert is about, if any
@@ -443,7 +546,7 @@ class CloudAlert(models.Model):
         # stale an alert is need the last sighting, not the first.
         vals = {
             **(extra or {}),
-            "message": message,
+            "message": self._in_panel_language(message),
             "level": level,
             "last_raised_at": fields.Datetime.now(),
         }

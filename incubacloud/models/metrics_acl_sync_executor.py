@@ -24,9 +24,12 @@ for the whole fleet, which is what makes automating it uncontroversial.
 """
 import logging
 
+from odoo.tools.translate import LazyTranslate
+
 from .observability_central_executor import ObservabilityCentralExecutor
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__)
 
 
 class MetricsAclSyncExecutor(ObservabilityCentralExecutor):
@@ -123,8 +126,10 @@ class MetricsAclSyncExecutor(ObservabilityCentralExecutor):
             self._sys(f"✗ {err}")
         self._alert(
             "metrics_acl_sync_failed",
-            "The metrics access-control list could not be synced. Panels "
-            "whose account is not on the gateway yet will keep their "
-            "observability switched off until this succeeds.",
+            _lt(
+                "The metrics access-control list could not be synced. Panels "
+                "whose account is not on the gateway yet will keep their "
+                "observability switched off until this succeeds.",
+            ),
             level="warning",
         )

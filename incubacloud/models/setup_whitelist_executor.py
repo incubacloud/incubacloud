@@ -22,8 +22,12 @@ inline as part of a full host setup.
 
 import re
 
+from odoo.tools.translate import LazyTranslate
+
 from .ansible_executor import AnsibleExecutor
 from .cloud_instance_whitelist import _HOSTNAME_RE
+
+_lt = LazyTranslate(__name__)
 
 _WL_DIR = "~/globalwhitelist"
 _WL_PROJECT = "globalwhitelist"
@@ -154,6 +158,6 @@ class SetupWhitelistExecutor(AnsibleExecutor):
             self._sys(f"✗ {err}")
         self._alert(
             "whitelist_setup_failed",
-            self.env._("Whitelist setup failed. Check the job log for details."),
+            _lt("Whitelist setup failed. Check the job log for details."),
             level="critical",
         )

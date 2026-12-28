@@ -5,8 +5,9 @@ from datetime import datetime, timedelta, timezone
 
 from psycopg2 import errors as pg_errors
 
-from odoo import _, api, fields, models
+from odoo import api, fields, models
 from odoo.exceptions import UserError, ValidationError
+from odoo.tools.translate import LazyTranslate
 
 from ..github.client import GitHubAppClient
 from ._concurrency import is_concurrency_error
@@ -16,6 +17,7 @@ from .cloud_repo_mixin import repo_url_key
 from .res_users_ext import as_platform
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__)
 
 # Alert raised when the GitHub App installation is removed or suspended.
 # Module-level so the webhook handler and any future health check dedup
@@ -189,7 +191,7 @@ class CloudGitHubEvent(models.Model):
         newest = max(missing, key=self._delivered_at)
         return Alert.raise_alert(
             GITHUB_WEBHOOK_SILENT_CODE,
-            _("GitHub attempted %(attempted)s webhook deliveries in the last "
+            _lt("GitHub attempted %(attempted)s webhook deliveries in the last "
               "%(hours)s hours and %(missing)s of %(attempted)s never reached "
               "this panel (last attempt %(when)s, GitHub saw: %(status)s). "
               "Repository pushes are not triggering rebuilds. Check the "
@@ -384,7 +386,7 @@ class CloudGitHubEvent(models.Model):
                 App.search([], limit=1).write({'installation_id': False})
             Alert.raise_alert(
                 GITHUB_APP_REVOKED_CODE,
-                _(
+                _lt(
                     "The GitHub App installation was %(action)s. Auto-rebuild "
                     "on push and PR preview environments are disabled until "
                     "it is reinstalled.",
@@ -736,7 +738,7 @@ class CloudGitHubEvent(models.Model):
                 continue
             Alert.raise_alert(
                 PR_OTHER_INSTALLATION_CODE,
-                _(
+                _lt(
                     "Pull request #%(number)s on %(repo)s came through the "
                     "panel's GitHub App installed on the account %(account)s, "
                     "which is not the installation this panel acts on: no "
@@ -827,7 +829,7 @@ class CloudGitHubEvent(models.Model):
         reason = ' '.join((reason or '').split())
         self.env['cloud.alert'].sudo().raise_alert(
             PR_PREVIEW_FAILED_CODE,
-            _(
+            _lt(
                 "Pull request #%(number)s on %(repo)s asked for a preview "
                 "of %(instance)s and none could be created: %(reason)s",
                 number=pr_number, repo=pr_repo, instance=prod.name,

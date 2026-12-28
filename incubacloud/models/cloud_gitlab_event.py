@@ -31,8 +31,9 @@ from datetime import timedelta
 
 from psycopg2 import errors as pg_errors
 
-from odoo import _, api, fields, models
+from odoo import api, fields, models
 from odoo.exceptions import UserError, ValidationError
+from odoo.tools.translate import LazyTranslate
 
 from ._concurrency import is_concurrency_error
 from ._repo_requirements import is_safe_git_ref
@@ -40,6 +41,7 @@ from .cloud_github_event import PR_PREVIEW_FAILED_CODE
 from .res_users_ext import as_platform
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__)
 
 ZERO_SHA = "0" * 40
 
@@ -266,7 +268,7 @@ class CloudGitLabEvent(models.Model):
             return False
         if summary["project_id"] != hook.gitlab_id or summary["path"] == hook.path:
             return False
-        self.env["cloud.alert"].sudo().raise_alert(GITLAB_REPO_MOVED_CODE, _(
+        self.env["cloud.alert"].sudo().raise_alert(GITLAB_REPO_MOVED_CODE, _lt(
             "The repository %(old)s is now %(new)s in GitLab: update the URL "
             "of its repository lines.", old=hook.path, new=summary["path"],
         ), key=f"gitlab_hook:{hook.id}")
@@ -689,7 +691,7 @@ class CloudGitLabEvent(models.Model):
         reason = " ".join((reason or "").split())
         self.env["cloud.alert"].sudo().raise_alert(
             PR_PREVIEW_FAILED_CODE,
-            _(
+            _lt(
                 "Merge request !%(number)s on %(repo)s asked for a preview "
                 "of %(instance)s and none could be created: %(reason)s",
                 number=review["iid"], repo=review["path"],
