@@ -243,6 +243,25 @@ class TestThePanelsLanguage(_PanelCase):
         self._keep(gone, self._manager("language-kept", "es_ES"))
         self.assertEqual(self.Alert._panel_lang(), "es_ES")
 
+    def test_an_archived_administrator_never_counts(self):
+        """Whatever the context of whoever raises the alert.
+
+        The platform's root user is archived and in the Administrator
+        group, with the lowest id: a caller that looks at archived records
+        too (a daily sweep) must still get the language of the first
+        active administrator.
+        """
+        root = self.env.ref("base.user_root").sudo()
+        self.env.ref("incubacloud.group_cloud_manager").sudo().write(
+            {"user_ids": [(4, root.id)]},
+        )
+        root.with_context(active_test=False).lang = "en_US"
+        self.assertFalse(root.active)
+        self.assertLess(root.id, self.people[:1].id)
+        Alert = self.Alert.with_context(active_test=False)
+        self.assertNotIn(root, Alert._panel_people())
+        self.assertEqual(Alert._panel_lang(), "es_ES")
+
     def test_without_anybody_it_is_english(self):
         self._keep()
         self.assertEqual(self.Alert._panel_lang(), "en_US")
