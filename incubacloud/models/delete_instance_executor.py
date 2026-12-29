@@ -154,9 +154,9 @@ class DeleteInstanceExecutor(HostBuildLockMixin, AbstractSSHExecutor):
     def _enqueue_refusal(cls, env, host_id, instance_id):
         """Refuse the delete of an instance whose server is gone, or None.
 
-        Asked by ``cloud.job.enqueue``. The delete would try to reach a
-        server that no longer exists, time out and fail (QA, 12-dec-2026):
-        the server is restored, or deleted with its instances
+        Asked by ``cloud.job.enqueue`` and ``retry_job``. The delete would
+        try to reach a server that no longer exists, time out and fail (QA,
+        12-dec-2026): the server is restored, or deleted with its instances
         (``cloud.host._gone_server_refusal``). Not for a move's cleanup,
         which leaves the instance where it lives.
 

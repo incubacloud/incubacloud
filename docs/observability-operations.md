@@ -1517,9 +1517,10 @@ everything else such a managed panel shows follows from the settings it
 was pushed. `False` is a refusal, not only a hidden section
 (`cloud.settings._observability_refusal()`): `/cloud/save_general_settings`
 takes none of the monitoring settings and names the field, and
-`deploy_metrics_central` is not queued, by its routes, `enqueue` or
-`enqueue_chain`. Retiring the central is refused by the layer, in
-`_central_retire_refusal()`, and so is a direct write of the fields.
+`deploy_metrics_central` is not queued, by its routes, `enqueue`,
+`enqueue_chain` or the retry of one that failed. Retiring the central is
+refused by the layer, in `_central_retire_refusal()`, and so is a direct
+write of the fields.
 
 **The rule every surface follows:** never offer something whose only
 possible message is an instruction the viewer cannot act on. Concretely:
