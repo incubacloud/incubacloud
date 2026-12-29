@@ -1,5 +1,5 @@
 ---
-translates: 77081fa5a645
+translates: 2a0cba8d9a86
 ---
 # Restaurar a cualquier minuto { #restore-to-any-minute }
 
@@ -79,7 +79,7 @@ sus módulos incluidos, y el registro dice que ya se había aplicado.
 ## Activarla o desactivarla { #switching-it-on-or-off }
 
 **Activar** reconstruye la pila de la instancia y reinicia una vez su base de
-datos; a partir de entonces archiva. La primera copia base tarda unos minutos,
+datos; a partir de entonces archiva. La primera copia base suele tardar unos minutos,
 y la tarjeta dice *Activándose…* hasta que termina.
 
 **Desactivar** detiene el archivado y deja que el archivo caduque con la

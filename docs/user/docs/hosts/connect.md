@@ -159,8 +159,9 @@ off: Full Setup runs alone. Watch the log to follow each step.
 Full Setup runs only where the server needs it: not set up yet, not
 `Compatible`, with saved changes it has not applied yet, or hardened for the
 first time (the hardening moves the panel's login to the operator user, whose
-home lacks the tools). Full Setup restarts the proxy, which cuts every instance
-on the server for a few seconds; the dialog warns when instances are running.
+home lacks the tools). Full Setup restarts the proxy: every instance on the
+server is usually unavailable for a few seconds; the dialog warns when
+instances are running.
 On a server already prepared and hardened before, **Prepare server** re-applies
 the hardening alone, which changes only what differs, and the dialog says so;
 with the box unticked there is nothing to run. So it is also the way to repair
@@ -230,8 +231,8 @@ Before you apply it:
   `sudo`.
 - **Services installed directly on the server, outside Docker, stop being
   reachable from outside**: the firewall only lets SSH, HTTP and HTTPS in.
-- The first run restarts Docker, a 5–10 second interruption for the instances
-  already running there.
+- The first run restarts Docker: the instances already running there are
+  usually unavailable for a few seconds.
 - Hardening runs before Full Setup, so Full Setup installs its tools in the
   new user's home instead of root's. A host set up first and hardened later
   misses them: run **Prepare server** again.

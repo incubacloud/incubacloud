@@ -1,5 +1,5 @@
 ---
-translates: e482bc5ba1a9
+translates: 44d22abb7df7
 ---
 # Relé de correo { #mail-relay }
 
@@ -96,7 +96,7 @@ Conéctese con `Connect-ExchangeOnline` como administrador y después:
       sesión con políticas de Conditional Access, como la autenticación
       multifactor para sus usuarios.
 
-    El cambio puede tardar unos minutos en aplicarse.
+    El cambio suele tardar unos minutos en aplicarse.
 
 Dé a la aplicación solo este buzón: quien tenga su secreto puede enviar como
 él.

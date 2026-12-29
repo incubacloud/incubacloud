@@ -72,7 +72,7 @@ it had already been applied.
 ## Switching it on or off
 
 **Switch on** rebuilds the instance's stack and restarts its database
-once; from then on it archives. The first base copy takes a few minutes,
+once; from then on it archives. The first base copy usually takes a few minutes,
 and the card says *Switching on…* until it is done.
 
 **Switch off** stops archiving and lets the archive expire with the backup
