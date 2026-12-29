@@ -16,7 +16,7 @@ _MODULE = "incubacloud"
 _VERSION = "1.0.260"
 _JOB_TYPE = f"{_MODULE}.push_trusted_proxies"
 #: A job type the migration does not own.
-_OTHER = f"{_MODULE}.sync_direct_path"
+_OTHER = f"{_MODULE}.host_key_rotation"
 _OLD = (
     "Traefik se reiniciará en este host. El panel y todas las instancias "
     "que sirve no estarán accesibles durante unos segundos."
