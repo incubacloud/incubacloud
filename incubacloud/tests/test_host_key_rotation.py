@@ -1371,6 +1371,23 @@ class TestWhereARotationIsOffered(RotationCase):
         twin.write({"key_file": _new_key_file()})
         self.assertIsNone(self.host._key_rotation_refusal())
 
+    def test_a_retry_is_refused_as_a_rotation_is_unless_half_done(self):
+        """A retry asks what queueing asks: a server that signs in with a
+        password now has no key to rotate, but what a rotation left half
+        done on it is always the retry's to finish."""
+        self.job.sudo().write({"state": "failed"})
+        self.host.write({"login_type": "password", "password": "secret-password-1"})
+        with self.assertRaisesRegex(UserError, "signs in with a password"):
+            self.job.retry_job()
+        self.assertFalse(self.env["cloud.job"].search([
+            ("retry_of_id", "=", self.job.id),
+        ]))
+        self.host.sudo().write({
+            "previous_key_public": "ssh-ed25519 AAAAPrevious incubacloud",
+        })
+        retry = self.env["cloud.job"].browse(self.job.retry_job())
+        self.assertEqual(retry.retry_of_id, self.job)
+
     def test_a_server_given_the_old_key_since_the_switch_keeps_it(self):
         """Fable's 4: another server of the panel that signs in to this
         machine with the old key, given it after step 4: the old key is

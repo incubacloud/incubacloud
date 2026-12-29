@@ -307,6 +307,17 @@ class TestAnInstanceOfAGoneServer(_TeardownBase):
         ]))
         self.assertEqual(self.instance.state, 'deployed')
 
+    def test_the_retry_of_a_delete_that_failed_is_refused_too(self):
+        """It would time out again: the way out is the same."""
+        self.gone.return_value = False
+        failed = self.env['cloud.job'].browse(self._enqueue())
+        failed.sudo().write({'state': 'failed'})
+        self.gone.return_value = True
+        with self.assertRaisesRegex(UserError, 'no longer exists'):
+            failed.retry_job()
+        self.gone.return_value = False
+        self.assertTrue(failed.retry_job())
+
     def test_a_server_that_exists_is_not_refused(self):
         self.gone.return_value = False
         self.assertTrue(self._enqueue())
