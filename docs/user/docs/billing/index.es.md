@@ -23,6 +23,8 @@ Los precios no incluyen IVA.
 - Los **servidores** que [contrate con nosotros](../hosts/hire.md) no cuentan
   para su plan. Servidores propios que puede conectar: 1 en Free, 5 en Starter,
   50 en Pro y 100 en Agency.
+- Cuando añade un servidor propio o un Odoo de producción y su plan ya no tiene
+  sitio, el panel le dice antes del formulario cómo ampliarlo.
 - Las **copias del panel** son las copias automáticas que hacemos de
   su panel. Las copias de sus instancias conservan la retención de
   su destino de copias: vea

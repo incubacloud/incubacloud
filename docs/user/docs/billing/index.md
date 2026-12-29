@@ -20,6 +20,8 @@ Prices exclude VAT.
 - **Servers** you [order from us](../hosts/hire.md) do not count towards your
   plan. Servers of your own you can connect: 1 on Free, 5 on Starter, 50 on Pro
   and 100 on Agency.
+- When you add a server of your own or a production Odoo and your plan has no
+  room left, the panel tells you before the form how to expand it.
 - **Control plane backups** are the automatic backups we take of your control
   plane. Your instances' backups keep the retention of their backup destination —
   see [Backups](../backups/index.md#how-long-backups-are-kept).
