@@ -6,6 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.260] — unreleased
+
+### Fixed
+
+- **An import the panel refuses says why.** Importing an Odoo found on a
+  server answered «An internal error occurred. Check server logs.» when a
+  module refused the instance with a `UserError`, as one that limits how
+  many the panel holds does; only a `ValidationError` was shown.
+
 ## [1.0.256] — unreleased
 
 ### Added
