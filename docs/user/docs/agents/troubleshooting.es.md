@@ -1,5 +1,5 @@
 ---
-translates: b645d392df66
+translates: 07adf86ef4d7
 ---
 # Resolución de problemas { #troubleshooting }
 

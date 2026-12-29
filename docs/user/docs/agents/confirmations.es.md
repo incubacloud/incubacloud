@@ -1,5 +1,5 @@
 ---
-translates: 8f2154a8f749
+translates: 7d56d17ff3b5
 ---
 # Aprobaciones { #approvals }
 
@@ -24,6 +24,8 @@ Algunas acciones esperan su aprobación, pida lo que pida el agente:
   uno a un proyecto;
 - un comando en una instancia de **producción**, y todo comando en un
   servidor: ve el comando exacto;
+- en IncubaCloud SaaS, todo lo que cueste dinero, e invitar, quitar o reactivar a
+  un usuario o cambiar su rol;
 - purgar el registro de auditoría y cambiar un ajuste de seguridad: la
   retención de la auditoría, los proxies de confianza (los del panel o los de
   un servidor), un límite de peticiones (también el de los agentes), el emisor

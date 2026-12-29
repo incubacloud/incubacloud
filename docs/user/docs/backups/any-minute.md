@@ -11,9 +11,9 @@ destination, and keeps its archive there, beside the nightly backups (see
 [On an SFTP destination](#on-an-sftp-destination)).
 
 !!! info "IncubaCloud SaaS"
-    On the hosted service it comes with the plan: switched on by the
-    platform with the plan's objective. The card shows the state and lets
-    you restore; the objective is the plan's.
+    On the hosted service it is available on every plan, but it is not
+    switched on for you: switch it on for each production instance, in its
+    **Backups** tab. You choose the objective in **Loses at most**.
 
 ## What the card shows
 

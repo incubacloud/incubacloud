@@ -1,5 +1,5 @@
 ---
-translates: a161b92d06e9
+translates: 8c012ed3e2af
 ---
 # Migraciones { #migrations }
 
@@ -30,8 +30,8 @@ mientras el Odoo antiguo sigue funcionando y cambiar en un momento tranquilo.
 - :material-database-arrow-up:{ .lg .middle } **Importar un proyecto desde
   Git**: su código propio está en un repositorio Git (estructura doodba por
   `.copier-answers.yml` o estructura Odoo.sh por `.gitmodules`) y restaurará los
-  datos después con el flujo Copias de seguridad → Restaurar. Use **Panel →
-  Nuevo proyecto** y pegue la URL del repositorio.
+  datos después con el flujo Copias de seguridad → Restaurar. En **Proyectos**,
+  pulse **Importar desde GitHub** y pegue la URL del repositorio.
 
 ## Lo que no podemos hacer (todavía) { #what-we-cannot-do-yet }
 

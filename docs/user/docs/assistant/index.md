@@ -14,7 +14,7 @@ you rely on them.
 ## Open it
 
 The **Assistant** button is in the top bar, before your user menu. It is there
-only if a manager of the panel turned the assistant on and chose you as one of its
+only if an Administrator of the panel turned the assistant on and chose you as one of its
 users (see [Settings](settings.md)). It opens the chat on the side, over the page
 you are on: the assistant knows which project, instance or server you have open.
 
@@ -25,9 +25,9 @@ shows that you are chatting with an AI and where your messages go.
 
 The top of the panel shows what you have spent this month, approximately, and your
 limit if the panel has one. The **Model** list in a conversation offers the models
-a manager allowed.
+an Administrator allowed.
 
-When a manager turns the assistant off, or takes you out of its users, nothing new
+When an Administrator turns the assistant off, or takes you out of its users, nothing new
 can be asked: the button stays while you have conversations, to read or delete them
 (see below).
 
@@ -39,10 +39,10 @@ can be asked: the button stays while you have conversations, to read or delete t
 - **Diagnose**: read a failed job or an instance's logs and explain what went
   wrong.
 - **Operate**: deploy, rebuild, back up, clone a staging, change settings — what
-  your role allows. Creating instances, deploying and rebuilding need the developer
-  role.
+  your role allows. Creating instances, deploying and rebuilding need at least the
+  Consultant role; backing up and cloning a staging, the Developer role.
 - **Write Odoo modules** in your project's GitHub repository (developers and
-  managers): see below.
+  Administrators): see below.
 
 Long operations are jobs: the conversation waits for them and goes on when they
 end (*Waiting for a job…*). You can close the panel, or the browser: the assistant
@@ -138,13 +138,13 @@ already runs on them.
   as it is: a commit on the branch, a staging. What you wrote meanwhile stays in
   the conversation, and Retry answers it.
 - **Retry** goes on after an error or a stop (the AI provider did not answer, say).
-- A task stops after a number of steps (30 unless a manager changed it) and asks
+- A task stops after a number of steps (30 unless an Administrator changed it) and asks
   whether to go on: **Go on** continues.
 
 ## Your conversations
 
 The panel keeps each conversation 30 days after its last activity, and only you
-can read them in the panel — not a manager either. **New conversation** opens
+can read them in the panel — not an Administrator either. **New conversation** opens
 another; the trash icon deletes one (press **Delete it** to confirm), at any time,
 also while the assistant is off for you. What the assistant does is in the audit log
 under your name, *via agent Assistant (conversation N)*.
@@ -153,15 +153,15 @@ under your name, *via agent Assistant (conversation N)*.
 
 | What you see | What to do |
 |---|---|
-| *The AI provider refused the panel's key.* | A manager changes it in **Settings → Assistant**. |
-| *The AI provider's account has no credit left.* | A manager checks the account on the provider's site. |
+| *The AI provider refused the panel's key.* | An Administrator changes it in **Settings → Assistant**. |
+| *The AI provider's account has no credit left.* | An Administrator checks the account on the provider's site. |
 | *The AI provider is busy.* / *is not answering.* | **Retry** in a moment. |
-| *The panel could not reach the AI provider.* | The server cannot open the provider's address: a manager checks the server's access to the internet. |
-| *You reached your monthly limit.* | It goes on next month, or when a manager raises the limit. |
-| *The model … has no known price, and this panel has a monthly limit.* | Pick another model in the chat. A manager can remove the limit, or allow a model with a known price. |
-| *The AI provider answered with another model than the one allowed.* | **Retry**. If it happens again, tell a manager of the panel. |
+| *The panel could not reach the AI provider.* | The server cannot open the provider's address: an Administrator checks the server's access to the internet. |
+| *You reached your monthly limit.* | It goes on next month, or when an Administrator raises the limit. |
+| *The model … has no known price, and this panel has a monthly limit.* | Pick another model in the chat. An Administrator can remove the limit, or allow a model with a known price. |
+| *The AI provider answered with another model than the one allowed.* | **Retry**. If it happens again, tell an Administrator of the panel. |
 | *This conversation got long: I summarized its first part to go on.* | Nothing: it goes on. |
 | *This conversation is too long, even summarized.* | Start a new conversation. |
 | *The assistant stopped unexpectedly.* | **Retry**. |
-| *The panel's GitHub access cannot write to this repository.* | A manager saves a personal access token that can write to it in **Settings → GitHub**. |
+| *The panel's GitHub access cannot write to this repository.* | An Administrator saves a personal access token that can write to it in **Settings → GitHub**. |
 | *This confirmation expired.* | More than ten minutes passed: ask for the action again. |

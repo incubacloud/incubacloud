@@ -1,5 +1,5 @@
 ---
-translates: 88d585b9e54b
+translates: f569f91d388f
 ---
 # Conectar su propio VPS { #connect-your-own-vps }
 
@@ -373,6 +373,6 @@ dirección, solo con clave) o añada una dirección suya que no cambie.
 
 ## Véase también { #see-also }
 
-- [Contrate un VPS de Hetzner](hire.md) si no quiere traer el suyo.
+- [Contrate un VPS de Hetzner u OVHcloud](hire.md) si no quiere traer el suyo.
 - [Registros de seguridad](security.md) de sus servidores.
 - [Resumen de hosts](index.md).

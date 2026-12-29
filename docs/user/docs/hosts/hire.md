@@ -5,14 +5,15 @@
     (Starter and up). Self-hosted deployments and Free-plan accounts
     [connect their own VPS](connect.md) instead.
 
-Order a Hetzner Cloud VPS without leaving IncubaCloud. The platform creates the
-server, locks SSH down to the platform, installs Docker and the proxy, and
-registers it as a host ready to receive instances.
+Order a Hetzner Cloud or OVHcloud Public Cloud VPS without leaving
+IncubaCloud. The platform creates the server, locks SSH down to the platform,
+installs Docker and the proxy, and registers it as a host ready to receive
+instances.
 
 ## Pricing
 
 The order shows the server's provider, region, size, price and billing before
-you pay. The price is Hetzner's list price excluding VAT, plus a management
+you pay. The price is the provider's list price excluding VAT, plus a management
 margin, the same on every plan; VAT is added on our invoice.
 
 With hourly billing, the server is **paid in advance, by the month**, at the
@@ -44,10 +45,11 @@ In your control plane, go to `/cloud/hosts` and click **Order VPS**.
 
 ### 2. Pick provider, location and size
 
-The form goes in that order. The provider comes first, with Hetzner chosen by
-default; change it if another is listed. The locations and sizes then are
-those the provider has in stock right now, read from it when the form opens
-and each time you change provider, so nothing you pick is already out of stock.
+The form goes in that order. The provider comes first, Hetzner or OVHcloud:
+one comes chosen; change it if you prefer the other. The locations and sizes
+then are those the provider has in stock right now, read from it when the form
+opens and each time you change provider, so nothing you pick is already out of
+stock.
 Choose a location in the region you want, close to your users. Each size shows
 the exact hourly and monthly price for that location, before VAT, and that is
 what you will pay.
@@ -77,9 +79,9 @@ Once the server is ordered, the next window offers the
 tier's price, and none chosen. Choose one and confirm it to order it, and it
 becomes the panel's default destination; **Skip** orders nothing.
 
-Provisioning takes a couple of minutes end to end:
+Provisioning goes through these steps:
 
-1. Create the server at Hetzner.
+1. Create the server at the provider.
 2. Generate an SSH keypair and lock SSH to key-only access, firewalled to the
    platform.
 3. Harden the host, then install Docker and Traefik (Full Setup).

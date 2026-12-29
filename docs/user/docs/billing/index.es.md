@@ -1,5 +1,5 @@
 ---
-translates: a39d80b74dc2
+translates: 53937b65f011
 ---
 # Facturación { #billing }
 
@@ -19,8 +19,10 @@ translates: a39d80b74dc2
 Los precios no incluyen IVA.
 
 - Los **Odoo de producción** son lo que cuenta su plan: las instancias de Odoo
-  que ejecuta en producción. Los servidores que conecta o
-  [contrata a través de la plataforma](../hosts/hire.md) no cuentan.
+  que ejecuta en producción.
+- Los **servidores** que [contrate con nosotros](../hosts/hire.md) no cuentan
+  para su plan. Servidores propios que puede conectar: 1 en Free, 5 en Starter,
+  50 en Pro y 100 en Agency.
 - Las **copias del panel** son las copias automáticas que hacemos de
   su panel. Las copias de sus instancias conservan la retención de
   su destino de copias: vea
@@ -42,8 +44,15 @@ Los precios no incluyen IVA.
 
 La facturación anual se paga una vez al año y cuesta diez pagos mensuales: dos
 meses gratis. Usted elige facturación mensual o anual al pagar. Cambiar de plan
-mantiene ese período de facturación: una suscripción existente no se puede
-pasar de mensual a anual ni al revés.
+mantiene ese período de facturación.
+
+Puede cambiar entre facturación mensual y anual desde su panel o su portal de
+cliente. El cambio a facturación anual surte efecto de inmediato: se le muestra
+el importe y el año se cobra ese día, y el año empieza cuando termina el mes que
+ya ha pagado, así que su día de renovación no cambia. El cambio a facturación
+mensual surte efecto en su siguiente renovación, al final del año que ha
+pagado, y hasta entonces puede cancelarlo. Cuando el cambio a facturación anual
+no está disponible, su panel le dice por qué.
 
 ## Extras { #extras }
 
@@ -76,7 +85,7 @@ Free no tiene extras, ni tampoco Agency: sus 150 Odoo de producción son fijos.
 
 Si [contrata un VPS](../hosts/hire.md) a través de la plataforma con
 facturación por horas, se **paga por adelantado, por meses**, al precio mensual
-que indica el pedido. El precio es el de lista de Hetzner sin IVA, más un margen
+que indica el pedido. El precio es el de lista del proveedor sin IVA, más un margen
 de gestión, el mismo en todos los planes. Su panel muestra el precio exacto por
 hora y por mes antes de contratar. El IVA se añade en nuestra factura.
 
@@ -90,8 +99,8 @@ ninguna (vea [Cancelación](../hosts/hire.md#cancellation)). Un servidor que
 cobramos y no pudimos entregar se devuelve íntegro. Un VPS contratado no cuenta
 en su plan, así que nunca añade una línea de extra.
 
-Si [trae su propio VPS](../hosts/connect.md), no facturamos nada por él: no
-cuenta en su plan.
+Si [trae su propio VPS](../hosts/connect.md), no facturamos nada por él.
+[Su plan](#plans) indica cuántos puede conectar.
 
 ## Pago { #payment }
 
@@ -114,7 +123,7 @@ clientes de fuera de la UE no se les cobra IVA. Introduzca su número de IVA en
 la dirección de facturación al pagar; lo comprobamos en VIES, y mientras la
 comprobación está pendiente se le cobra IVA. Tras su primer pedido solo
 podemos cambiarlo nosotros: contacte con nosotros, y el cambio se aplica desde
-su próxima renovación.
+su próxima factura.
 
 ## Soporte { #support }
 
@@ -196,8 +205,11 @@ conectó usted mismo no se tocan en ningún paso.
 Un panel Free que nadie usa durante 14 días se suspende; le
 escribimos tres días antes. Puede reactivarlo con un clic desde
 `Mi cuenta → IncubaCloud`. Si sigue suspendido 30 días se elimina, con un
-recordatorio una semana antes. Free no hace copias del panel, así
-que no se conserva nada.
+recordatorio una semana antes.
+
+Free no incluye copias que usted pueda recuperar. Guardamos copias diarias de
+recuperación del panel durante 3 días, solo para averías nuestras, y se eliminan
+con él.
 
 ## Cancelación { #cancellation }
 
@@ -234,6 +246,11 @@ que necesite.
   hay período pagado que conservar, así que su cuenta se cierra y se elimina
   al instante. Cualquier factura sin pagar sigue pendiente.
 
+Si contrató como consumidor, puede desistir en los 14 días siguientes. Tras el
+mes gratis de Starter, puede pedir el reembolso completo del primer cobro en los
+7 días siguientes a este. Vea los
+[Términos](https://www.incubacloud.io/es/terms), sección 5.
+
 Los servidores que conectó usted mismo, y las copias que envía a un
 almacenamiento propio, no se tocan. Una eliminación que usted pide no se puede
 deshacer, y no se puede recuperar nada después. Le escribimos cuando termina.
@@ -262,6 +279,6 @@ elegir un plan le ofrece dos caminos:
   subdominio. La copia se elimina, así que esta opción le pide que escriba su
   subdominio para confirmar.
 
-Pasados los 30 días la copia se destruye y no se puede recuperar. Los planes sin
-copias automáticas (Free) no tienen copia que conservar, así que volver
-significa siempre empezar de cero.
+Pasados los 30 días la copia se destruye y no se puede recuperar. Free no tiene
+una copia que usted pueda recuperar, así que volver significa siempre empezar de
+cero.

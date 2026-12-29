@@ -1,5 +1,5 @@
 ---
-translates: e2af5f1ff566
+translates: 130f9adb3930
 ---
 # Instancias { #instances }
 
@@ -43,10 +43,10 @@ base de datos, un filestore. Pertenece a un proyecto y se ejecuta en un host.
   funcionando.
 
 !!! info "IncubaCloud SaaS"
-    Las instancias del servicio alojado se sirven a través de una CDN, que
-    limita una sola petición a **100 MB** y a **100 segundos** hasta el primer
-    byte. Vea [Límites del servicio](../reference/limits.md) para saber qué
-    usar en su lugar cuando alcance cualquiera de los dos.
+    Su panel se sirve a través de una CDN, que limita una sola petición a
+    **100 MB** y a **100 segundos** hasta el primer byte. Sus instancias no
+    pasan por ella: su tráfico va directo a su servidor. Vea
+    [Límites del servicio](../reference/limits.md).
 
 ## Ciclo de vida { #lifecycle }
 

@@ -1,5 +1,5 @@
 ---
-translates: 71322c6cb12f
+translates: e892ebdebcc1
 ---
 # Asistente { #assistant }
 
@@ -46,7 +46,8 @@ para leerlas o eliminarlas (vea más abajo).
   explicar qué salió mal.
 - **Operar**: desplegar, reconstruir, hacer copias de seguridad, clonar un
   staging, cambiar ajustes, lo que permita su rol. Crear instancias, desplegar
-  y reconstruir necesitan el rol de desarrollador.
+  y reconstruir necesitan al menos el rol Consultor; hacer copias de seguridad y
+  clonar a staging, el de Desarrollador.
 - **Escribir módulos de Odoo** en el repositorio de GitHub de su proyecto
   (desarrolladores y administradores): vea más abajo.
 

@@ -40,7 +40,8 @@ Backup downloads** chooses where it comes from.
 1. Open the instance and go to **Backups**.
 2. Pick the backup you want to restore.
 3. Click **Restore**.
-4. On production, you'll be asked to confirm twice. We want to be very sure.
+4. Type the instance's name to confirm. Before restoring, the panel takes a backup
+   of the current state.
 5. Wait for the restore to finish. The instance is briefly unavailable while
    the database is replaced. When the job ends in green, you're back online with the older data.
 
@@ -54,7 +55,7 @@ alert and rebuild the instance.
 
 !!! warning "In-place restore is destructive"
     The current database is replaced by the backup. Anything created or modified after
-    that backup's timestamp is lost. Take a fresh manual backup first if in doubt.
+    that backup's timestamp is lost.
 
 ## Restore from an external ZIP
 
@@ -231,9 +232,9 @@ For in-place restore:
     would be a way to make our hosts read things they should not.
 
 ??? note "I want to restore to a different instance, not the source"
-    Deploy a new instance, configure its backup destination to point to the same
-    bucket or SFTP folder, and the backup list will include the source's backups. Pick the one
-    you want and Restore.
+    Each instance sees only its own backups. On the source, press **Download**
+    on the backup you want and choose **Exact database dump**. Then deploy the
+    new instance and use **Restore Database** on it with that ZIP.
 
 ## See also
 

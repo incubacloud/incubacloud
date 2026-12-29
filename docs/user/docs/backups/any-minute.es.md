@@ -1,5 +1,5 @@
 ---
-translates: ea4313081fc8
+translates: 77081fa5a645
 ---
 # Restaurar a cualquier minuto { #restore-to-any-minute }
 
@@ -15,9 +15,9 @@ copias compatible con S3 o SFTP, y guarda allí su archivo, junto a las copias
 nocturnas (vea [En un destino SFTP](#on-an-sftp-destination)).
 
 !!! info "IncubaCloud SaaS"
-    En el servicio alojado viene con el plan: la activa la plataforma con el
-    objetivo del plan. La tarjeta muestra el estado y le permite restaurar; el
-    objetivo es el del plan.
+    En el servicio alojado está disponible en todos los planes, pero no viene
+    activada: actívela en cada instancia de producción, en su pestaña **Copias
+    de seguridad**. El objetivo lo elige usted en **Pierde como máximo**.
 
 ## Qué muestra la tarjeta { #what-the-card-shows }
 

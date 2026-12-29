@@ -1,5 +1,5 @@
 ---
-translates: c0d8b834b007
+translates: aa32fda27ca7
 ---
 # Configuración del asistente { #assistant-settings }
 

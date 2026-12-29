@@ -81,12 +81,12 @@ of each one's webhook:
   **Maintainer** role in the project (**Owner** for a group), the panel creates
   the webhook in GitLab itself, with push and merge request events and SSL
   verification. Without that role, it says why and you set it up by hand.
-- **Set up by hand**: a manager sees the URL and the secret under **Settings →
+- **Set up by hand**: an Administrator sees the URL and the secret under **Settings →
   Git providers → Webhooks**. In GitLab, open **Settings → Webhooks → Add new
   webhook**, paste both, tick **Push events** and **Merge request events**,
   keep **Enable SSL verification** and save. Then press **Test → Tag push
   events**: never **Push events**, which repeats your last push and rebuilds.
-- A manager can register one webhook for a whole **group**, on GitLab tiers
+- An Administrator can register one webhook for a whole **group**, on GitLab tiers
   that have group webhooks: it covers every project below the group.
 
 **Verify** asks GitLab for a test delivery (a tag push, which rebuilds nothing)

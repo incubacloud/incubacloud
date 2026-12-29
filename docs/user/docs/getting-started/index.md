@@ -11,10 +11,13 @@ Three short guides that take you from zero to a running Odoo instance:
 1. [Create your account](signup.md) — sign up, pick a plan, log in.
 2. [Create your first project](first-project.md) — group instances under a customer
    or product; optionally connect a Git repo.
-3. [Deploy your first instance](first-deploy.md) — pick a host, an Odoo version,
-   the modules; watch it boot.
+3. [Deploy your first instance](first-deploy.md) — pick a host, a PostgreSQL
+   version; watch it boot.
 
 Each step is independent — if you already have an account, jump straight to step 2.
+
+Starter can be tried free for a month, with a server and managed backups:
+[Try Starter free for a month](free-month.md).
 
 ## The first steps list
 
@@ -26,7 +29,7 @@ the screen where you do it and a link to its guide. The button of the step that
 comes next is the green one. A step whose last attempt failed says so, and its
 button opens the page where you see what failed.
 
-Only users with the Manager role see it: the first two steps are theirs.
+Only users with the Administrator role see it: the first two steps are theirs.
 
 - Once the three required steps are done, the list folds to one line; click it
   to see the steps again.

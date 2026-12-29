@@ -5,9 +5,8 @@ its instances, its repositories, its environments. Every Odoo deployment in
 IncubaCloud lives under a project.
 
 !!! info "Why projects?"
-    Projects let you reason about ownership, billing splits per customer, and
-    environment promotion (staging → production). They also scope which team members
-    can see what.
+    A project keeps together what belongs to one customer, and its environments
+    (staging and production). It also sets which team members can see what.
 
 ## 1. Open the dashboard
 
@@ -21,13 +20,17 @@ with the project form.
 
 ## 3. Connect a Git repository (optional, recommended)
 
-Paste an HTTPS or SSH URL. We auto-detect the project layout:
+If your code is already on GitHub, on **Projects** press **Import from GitHub**
+instead of **New Project**, and paste the repository's URL. The panel reads the
+project's layout and creates the project with its repositories and its production
+instance:
 
 - `.copier-answers.yml` → **doodba** layout. We pick up the answers (Odoo version, Postgres version, repos, addons) and fill defaults for you.
 - `.gitmodules` → **Odoo.sh** layout. We register the modules so your custom code is available at deploy time.
 
-If you don't have a repo yet, skip this step. You can add it later from
-`Project detail → Settings → Repository`.
+**New Project** reads no layout: add your repositories by hand in its
+**Repositories** tab. If you don't have a repo yet, skip this step: you can add
+it later in the same tab, in the project's **Settings**.
 
 !!! warning "Private repositories"
     For private GitHub repos, install the platform's **GitHub App**
@@ -70,7 +73,7 @@ You can clone production data to a staging instance at any time
 
 - [x] The new project shows up in your `/cloud` dashboard list.
 - [x] Opening it shows the sidebar and a `Deploy instance` CTA.
-- [x] If you connected a repo, the project detail shows the detected layout.
+- [x] If you imported a repo, the project lists its repositories and its production instance.
 
 ## Troubleshooting
 

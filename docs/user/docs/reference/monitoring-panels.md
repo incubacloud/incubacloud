@@ -30,8 +30,8 @@ The figures at the top:
 | **Root disk over 90 %** | Servers whose root disk is nearly full | `0` |
 | **Memory over 92 %** | Servers nearly out of memory | `0` |
 | **Waiting over 20 % of the time** | Servers whose tasks waited for CPU, memory or disk more than a fifth of the time | `0` |
-| **Instances deployed** | Instances installed on your servers, awake or asleep | Your instance count |
-| **Instances running** | Instances with Odoo up right now | Your instance count, minus any asleep |
+| **Instances deployed** | Instances installed on your servers, running or stopped | Your instance count |
+| **Instances running** | Instances with Odoo up right now | Your instance count, minus any you stopped |
 | **Active alerts** and **Active security alerts** | This panel's open alerts | `0` |
 
 **Busiest servers.** Four charts, the ten servers highest on each: **Load per
@@ -115,11 +115,6 @@ a database that has grown or backups kept locally, see
 instance** at the server's proxy, and **Request time per instance** (p95: 95 %
 of requests finished faster than the line). A p95 climbing while requests stay
 flat is the interesting one: the same load is getting harder to serve.
-
-!!! info "IncubaCloud SaaS"
-    An instance on a plan that sleeps when idle stops its containers on
-    purpose. It disappears from these charts while asleep and does **not**
-    raise an alert for it.
 
 ### Security
 
