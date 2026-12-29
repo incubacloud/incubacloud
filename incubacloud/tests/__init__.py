@@ -376,3 +376,4 @@ from . import test_backup_delivery
 from . import test_backup_file_route
 from . import test_certificate_wait
 from . import test_backup_report_success
+from . import test_times_spanish_migration
