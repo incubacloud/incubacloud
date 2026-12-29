@@ -155,11 +155,11 @@ con cualquier servidor que nos alquile.
 
 El asistente pregunta si **Mantener este servidor** o **Pasar a otro
 servidor**, después el servidor nuevo, y luego muestra **Qué va a pasar**: el
-importe que se cobra ahora, y que sus instancias se mudan de una en una, cada
-una suele estar fuera de servicio unos minutos, con las mismas direcciones. Sus dominios propios
-tendrá que apuntarlos después a la dirección del servidor nuevo. Marque la
-casilla y pulse **Pagar … y cambiar de servidor**. Si algo falla, sus
-instancias siguen funcionando donde están.
+importe que se cobra ahora, y que sus instancias se mudan de una en una, y
+cada una suele estar fuera de servicio unos minutos, con las mismas
+direcciones. Sus dominios propios tendrá que apuntarlos después a la dirección
+del servidor nuevo. Marque la casilla y pulse **Pagar … y cambiar de
+servidor**. Si algo falla, sus instancias siguen funcionando donde están.
 
 - **Durante el mes gratis**, el servidor nuevo se factura por horas, pagado por
   adelantado: cobramos ahora desde hoy hasta el primer cobro. Starter y sus
