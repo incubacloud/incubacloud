@@ -26,12 +26,12 @@ _QUANTITY = (
     r"|(?:a few|a|an|one|two|several)\s+(?:seconds?|minutes?|hours?))\b"
 )
 #: «it takes about a minute», «may take 5 minutes».
-_TAKES = re.compile(r"\b(?:takes?|may take|can take)\s+" + _QUANTITY, re.I)
+_TAKES = re.compile(r"\b(?:takes?|may take|can take)\s+" + _QUANTITY, re.IGNORECASE)
 #: «unavailable for a few seconds», «back in 2 minutes», «ready within an hour».
 _UNAVAILABLE = re.compile(
     r"\b(?:unavailable|unreachable|offline|back|live|ready)\s+"
     r"(?:for|in|within)\s+" + _QUANTITY,
-    re.I,
+    re.IGNORECASE,
 )
 
 #: Sentences that are not a wait the person sees, each with its reason. Extend
