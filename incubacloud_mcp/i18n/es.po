@@ -1473,11 +1473,11 @@ msgstr "Ejecutar %(action)s en el servidor %(name)s (%(ip)s)."
 msgid ""
 "Run the full setup of the server %(name)s (%(ip)s): it checks the system, "
 "reinstalls the panel's tooling and redeploys its proxy. Every instance on it"
-" may be unreachable for a while."
+" is usually unavailable for a few seconds."
 msgstr ""
 "Ejecutar la configuración completa del servidor %(name)s (%(ip)s): comprueba"
 " el sistema, reinstala las herramientas del panel y vuelve a desplegar su "
-"proxy. Todas sus instancias pueden quedar inaccesibles durante un rato."
+"proxy. Todas sus instancias suelen estar fuera de servicio unos segundos."
 
 #. module: incubacloud_mcp
 #. odoo-python

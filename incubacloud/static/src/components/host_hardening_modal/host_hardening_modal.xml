@@ -173,10 +173,10 @@
                                     <div>
                                         <strong>Running instances may be interrupted.</strong>
                                         <t t-if="willHarden">
-                                            Restarting Docker may briefly interrupt
+                                            Restarting Docker usually interrupts
                                             <strong><t t-esc="state.preflight.running_instances"/></strong>
-                                            <t t-if="state.preflight.running_instances === 1"> running instance.</t>
-                                            <t t-else=""> running instances.</t>
+                                            <t t-if="state.preflight.running_instances === 1"> running instance for a few seconds.</t>
+                                            <t t-else=""> running instances for a few seconds.</t>
                                         </t>
                                         <t t-if="fullSetupRuns"> <t t-esc="proxyRestartText"/></t>
                                     </div>
@@ -187,7 +187,7 @@
                                     <span class="rl-si2"><t t-out="env.icon('alert', 18)"/></span>
                                     <div>
                                         <strong>First run.</strong>
-                                        Docker will be restarted (5-10 s outage).
+                                        Docker will be restarted: the instances are usually unavailable for a few seconds.
                                     </div>
                                 </div>
                             </t>

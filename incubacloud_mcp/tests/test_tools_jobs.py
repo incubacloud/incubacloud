@@ -208,7 +208,7 @@ class TestJobTools(PanelFixtureMixin, McpUsersMixin, TransactionCase):
         )
         self.assertIn('"Harden Host" on the server "mcp-host"', message)
         self.assertIn('full setup of the server "mcp-host" (10.0.0.90)', message)
-        self.assertIn("unreachable for a while", message)
+        self.assertIn("usually unavailable for a few seconds", message)
 
     def test_a_full_setup_the_server_does_not_need_is_not_asked_for(self):
         """On a server prepared and hardened before, the route queues the

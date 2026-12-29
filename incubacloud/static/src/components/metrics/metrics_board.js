@@ -75,7 +75,7 @@ export class MetricsBoard extends ChartBoard {
       case "agents_failed":
         return _t("The metrics agents could not be installed on this instance's server. The panel keeps trying on its own.");
       case "agents_waiting":
-        return _t("The agents on this instance's server are installed but have not sent anything yet. The first readings arrive within a few minutes.");
+        return _t("The agents on this instance's server are installed but have not sent anything yet. The first readings usually arrive within a few minutes.");
       case "host_silent":
         return _t("This instance's server stopped sending metrics on %s. Check that the server is on and reachable.", this.fmtAt(silence.since));
       case "stopped":

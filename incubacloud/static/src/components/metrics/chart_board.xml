@@ -48,7 +48,7 @@
          busy (429): the charts stay, and this line says why they do not
          move. Called from a board's template, inside its charts. -->
     <t t-name="incubacloud.ChartBoardBusy">
-        <p t-if="state.reason === 'busy'" class="ic-mb-since ic-mb-busy" role="status">The metrics central is busy: these charts are from the last reading, and ask again shortly.</p>
+        <p t-if="state.reason === 'busy'" class="ic-mb-since ic-mb-busy" role="status">The metrics central is busy: these charts are from the last reading, and ask again by themselves.</p>
     </t>
 
     <!-- The range of a board and the way back from a zoom. -->

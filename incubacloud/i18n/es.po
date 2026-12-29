@@ -4358,11 +4358,10 @@ msgstr "Cancelar tarea"
 #: code:addons/incubacloud/static/src/components/instance_detail/instance_detail_move.js:0
 msgid ""
 "Cancel the in-progress move, clean up the target host, and bring the "
-"instance back up on its source host (%s). This may take several minutes."
+"instance back up on its source host (%s). It usually takes a few minutes."
 msgstr ""
 "Cancelar el traslado en curso, limpiar el host de destino y volver a "
-"levantar la instancia en su host de origen (%s). Esto puede tomar varios "
-"minutos."
+"levantar la instancia en su host de origen (%s). Suele tardar unos minutos."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -7009,8 +7008,12 @@ msgstr "Docker solo se reinicia si cambió la configuración."
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
-msgid "Docker will be restarted (5-10 s outage)."
-msgstr "Docker se reiniciará (corte de 5-10 s)."
+msgid ""
+"Docker will be restarted: the instances are usually unavailable for a few "
+"seconds."
+msgstr ""
+"Docker se reiniciará: las instancias suelen estar fuera de servicio unos "
+"segundos."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -9674,10 +9677,10 @@ msgstr "Probar la imagen nueva antes de aplicarla"
 #: code:addons/incubacloud/static/src/components/metrics/host_board.js:0
 msgid ""
 "The agents on this server are installed but have not sent anything yet. The "
-"first readings arrive within a few minutes."
+"first readings usually arrive within a few minutes."
 msgstr ""
 "Los agentes de este servidor están instalados, pero aún no han enviado nada."
-" Las primeras lecturas llegan en pocos minutos."
+" Las primeras lecturas suelen llegar en unos minutos."
 
 #. module: incubacloud
 #. odoo-python
@@ -9811,10 +9814,10 @@ msgstr "La central de métricas está ocupada."
 #. module: incubacloud
 #. odoo-python
 #: code:addons/incubacloud/models/metrics_charts.py:0
-msgid "The metrics central is busy. The charts will ask again shortly."
+msgid "The metrics central is busy. The charts will ask again by themselves."
 msgstr ""
-"La central de métricas está ocupada. Los gráficos volverán a consultarla en "
-"breve."
+"La central de métricas está ocupada. Los gráficos volverán a consultarla "
+"solos."
 
 #. module: incubacloud
 #. odoo-python
@@ -16404,8 +16407,8 @@ msgstr "Reiniciar instancia"
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
-msgid "Restarting Docker may briefly interrupt"
-msgstr "Reiniciar Docker puede interrumpir brevemente"
+msgid "Restarting Docker usually interrupts"
+msgstr "Reiniciar Docker suele interrumpir"
 
 #. module: incubacloud
 #: model:cloud.job.type,description:incubacloud.restart_instance
@@ -19508,13 +19511,13 @@ msgstr "Este mensaje era demasiado grande para mostrarlo entero."
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/instance_detail/instance_detail_move.js:0
 msgid ""
-"This migrates the instance to the selected host. The instance will be "
-"briefly unavailable (a few minutes) while data is copied; it comes back "
+"This migrates the instance to the selected host. The instance is usually "
+"unavailable for a few minutes while its data is copied; it comes back "
 "automatically."
 msgstr ""
-"Esto traslada la instancia al host seleccionado. La instancia estará "
-"brevemente no disponible (unos minutos) mientras se copian los datos; vuelve"
-" automáticamente."
+"Esto traslada la instancia al host seleccionado. La instancia suele estar "
+"fuera de servicio unos minutos mientras se copian sus datos; vuelve "
+"automáticamente."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -19990,11 +19993,11 @@ msgstr ""
 #: model:cloud.job.type,action_confirm:incubacloud.push_trusted_proxies
 msgid ""
 "Traefik will restart on this host. The panel and every instance it serves "
-"will be unreachable for a few seconds, and this page may report a lost "
+"are usually unavailable for a few seconds, and this page may report a lost "
 "connection while it comes back."
 msgstr ""
 "Traefik se reiniciará en este host. El panel y todas las instancias que "
-"sirve no estarán accesibles durante unos segundos, y esta página puede "
+"sirve suelen estar fuera de servicio unos segundos, y esta página puede "
 "indicar que se perdió la conexión mientras vuelve."
 
 #. module: incubacloud
@@ -22714,14 +22717,14 @@ msgstr "en marcha"
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
-msgid "running instance."
-msgstr "instancia en ejecución."
+msgid "running instance for a few seconds."
+msgstr "instancia en ejecución unos segundos."
 
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.xml:0
-msgid "running instances."
-msgstr "instancias en ejecución."
+msgid "running instances for a few seconds."
+msgstr "instancias en ejecución unos segundos."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -23486,13 +23489,13 @@ msgstr "Un trabajo solo pasa una vez por su punto sin retorno."
 msgid ""
 "Job #%(job)s cannot be stopped any more: it is at '%(step)s', which stores "
 "its changes in the instance's database as it goes. Stopped now, the database"
-" would be left half updated under the image that runs. Let it end; it takes "
-"a few minutes."
+" would be left half updated under the image that runs. Let it end; it "
+"usually takes a few minutes."
 msgstr ""
 "El trabajo n.º %(job)s ya no se puede detener: está en «%(step)s», que "
 "guarda sus cambios en la base de datos de la instancia a medida que avanza. "
 "Si se detuviera ahora, la base de datos quedaría actualizada a medias bajo "
-"la imagen que está en marcha. Deje que termine; tarda unos minutos."
+"la imagen que está en marcha. Deje que termine; suele tardar unos minutos."
 
 #. module: incubacloud
 #. odoo-python
@@ -26373,10 +26376,10 @@ msgstr "Se conservaron las credenciales de la GitHub App."
 #: code:addons/incubacloud/static/src/components/metrics/metrics_board.js:0
 msgid ""
 "The agents on this instance's server are installed but have not sent "
-"anything yet. The first readings arrive within a few minutes."
+"anything yet. The first readings usually arrive within a few minutes."
 msgstr ""
 "Los agentes del servidor de esta instancia están instalados, pero aún no han"
-" enviado nada. Las primeras lecturas llegan en pocos minutos."
+" enviado nada. Las primeras lecturas suelen llegar en unos minutos."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -26795,10 +26798,10 @@ msgstr "La central de métricas está ocupada"
 #: code:addons/incubacloud/static/src/components/metrics/chart_board.xml:0
 msgid ""
 "The metrics central is busy: these charts are from the last reading, and ask"
-" again shortly."
+" again by themselves."
 msgstr ""
 "La central de métricas está ocupada: estos gráficos son de la última lectura"
-" y volverán a consultarla en breve."
+" y volverán a consultarla solos."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -31927,11 +31930,11 @@ msgstr ""
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/host_hardening_modal/host_hardening_modal.js:0
 msgid ""
-"Full Setup restarts the proxy, which cuts every instance on this server for "
-"a few seconds."
+"Full Setup restarts the proxy: every instance on this server is usually "
+"unavailable for a few seconds."
 msgstr ""
-"La configuración completa reinicia el proxy, lo que corta todas las "
-"instancias de este servidor durante unos segundos."
+"La configuración completa reinicia el proxy: todas las instancias de este "
+"servidor suelen estar fuera de servicio unos segundos."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -32180,8 +32183,10 @@ msgstr "Repositorios que el panel no pudo leer: %(names)s"
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/instance_coverage/storage_reading.js:0
-msgid "The reading is taking too long. Try again later."
-msgstr "La lectura está tardando demasiado. Inténtelo de nuevo más tarde."
+msgid "The reading is taking longer than usual. Try again in a few minutes."
+msgstr ""
+"La lectura está tardando más de lo habitual. Inténtelo de nuevo en unos "
+"minutos."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -32716,8 +32721,8 @@ msgstr "Crear mi Odoo"
 #. module: incubacloud
 #. odoo-python
 #: code:addons/incubacloud/models/cloud_first_step.py:0
-msgid "Deploying your Odoo. It takes a few minutes."
-msgstr "Desplegando su Odoo. Tarda unos minutos."
+msgid "Deploying your Odoo. It usually takes a few minutes."
+msgstr "Desplegando su Odoo. Suele tardar unos minutos."
 
 #. module: incubacloud
 #. odoo-python

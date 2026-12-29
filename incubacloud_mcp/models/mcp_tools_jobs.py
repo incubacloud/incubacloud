@@ -473,7 +473,7 @@ class McpToolsJobs(models.AbstractModel):
             return self.env._(
                 "Run the full setup of the server %(name)s (%(ip)s): it checks the "
                 "system, reinstalls the panel's tooling and redeploys its proxy. "
-                "Every instance on it may be unreachable for a while.",
+                "Every instance on it is usually unavailable for a few seconds.",
                 **values,
             )
         job_type = self.env["cloud.job.type"].search([("code", "=", code)], limit=1)

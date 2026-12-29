@@ -378,7 +378,7 @@ class TestQuickState(_QuickCase, TransactionCase):
         self.assertEqual(step["quick"], {"phase": "deploying"})
         self.assertFalse(step["failed"])
         self.assertTrue(step["progress"])
-        self.assertEqual(step["help"], "Deploying your Odoo. It takes a few minutes.")
+        self.assertEqual(step["help"], "Deploying your Odoo. It usually takes a few minutes.")
         self.assertEqual([action["code"] for action in step["actions"]], ["view_log"])
         self.assertEqual(step["actions"][0]["params"]["instance_id"], production.id)
 

@@ -29,6 +29,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [1.0.260] — unreleased
 
+### Changed
+
+- **The panel says how long something takes in one form.** «It usually
+  takes…» and «is usually unavailable for…», with a number only where it has
+  been measured and a round one, and otherwise «a few seconds» or «a few
+  minutes»; past twice the usual it says it is taking longer than usual. The
+  hardening window's «5-10 s outage», the proxy and Docker restarts, the
+  instance move, the first readings of the metrics, the first Odoo deploy and
+  the jobs that cannot be stopped any more now follow it, and the two texts
+  that said «shortly» and «a while» say what the person can expect. The rule is
+  written in `.impeccable.md` («Times in texts») and a test keeps the English
+  texts of the translation files to it, with their placeholders, ranges and
+  numbers in words. A database installed before keeps the Spanish a record
+  already holds, so a post-migration reads again the Spanish of the proxy
+  restart's confirmation (`incubacloud` 1.0.260); a copy of production,
+  updated from 1.0.259, showed no other record of this release with a stale
+  Spanish.
+
 ### Fixed
 
 - **An import the panel refuses says why.** Importing an Odoo found on a

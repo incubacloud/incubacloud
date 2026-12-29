@@ -1142,7 +1142,7 @@ class CloudFirstSteps(models.AbstractModel):
         project, production = self._quick_target()
         phase = quick["phase"]
         if phase == "deploying":
-            step["help"] = _("Deploying your Odoo. It takes a few minutes.")
+            step["help"] = _("Deploying your Odoo. It usually takes a few minutes.")
             step["actions"] = [self._instance_action(
                 "view_log", _("View the log"), _("The instance's page"), production,
             )]
