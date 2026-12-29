@@ -240,7 +240,7 @@ class TestResourceSeries(HttpCase):
         self.assertEqual(res["reason"], "busy")
         self.assertEqual(
             res["error"],
-            "The metrics central is busy. The charts will ask again shortly.",
+            "The metrics central is busy. The charts will ask again by themselves.",
         )
         self.assertIsNone(res["since"])
         # The board asks again on its own: no panel waits for a retry.

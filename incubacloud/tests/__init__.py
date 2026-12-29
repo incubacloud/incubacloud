@@ -120,6 +120,7 @@ from . import (
     test_growth_leaks,
     test_spa_shared_helpers_imported,
     test_spa_theme_i18n_guards,
+    test_times_in_texts,
 )
 from . import test_encrypted_char_alert
 from . import test_access_log

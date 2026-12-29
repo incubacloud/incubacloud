@@ -3470,7 +3470,7 @@ class CloudJob(models.Model):
             " '%(step)s', which stores its changes in the instance's"
             " database as it goes. Stopped now, the database would be"
             " left half updated under the image that runs. Let it end;"
-            " it takes a few minutes.",
+            " it usually takes a few minutes.",
             job=self.id,
             step=step,
         )
