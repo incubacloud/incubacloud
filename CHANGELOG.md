@@ -6,7 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [1.0.259] — unreleased
+## [1.0.261] — unreleased
 
 ### Fixed
 
