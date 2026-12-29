@@ -8,8 +8,7 @@ working, and the switch, follow the same plan as
 !!! info "Honest expectation"
     A full Odoo.sh migration is two steps, not one click.
     We don't do live sync. We don't promise zero downtime during cutover.
-    Restore time depends on dump size — budget 10–30 minutes for a typical
-    customer database.
+    Restore time depends on the size of the dump: time a test restore first.
 
 ## Prerequisites
 
@@ -144,9 +143,9 @@ Your Odoo.sh project can stay until you're confident; then cancel it.
     has it.
 
 ??? note "Restore is slow"
-    Most of the time is spent unzipping the filestore. Large filestores
-    (10+ GB) can take an hour. Time your test restore: the one at the switch
-    takes as long. Do the switch during a maintenance window.
+    Most of the time is spent unzipping the filestore: the larger the
+    filestore, the longer it takes. Time your test restore: the one at the
+    switch takes as long. Do the switch during a maintenance window.
 
 ??? note "Custom modules from Odoo.sh not loading"
     Odoo.sh sometimes pulls modules through submodules from private

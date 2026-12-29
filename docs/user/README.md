@@ -86,6 +86,9 @@ but do not publish.
 - **Length**: most pages should fit in 500–800 words. Use admonitions
   (`!!! info`, `!!! warning`, `!!! note`, `??? note` for collapsible) liberally.
 - **Code blocks**: tag the language so syntax highlighting kicks in.
+- **Times**: say how long something takes as «Times in texts» in the
+  repository's `.impeccable.md` says: «usually», a number only if it is measured,
+  and no time for creating a panel, a server or an instance.
 - **Cross-links**: prefer relative paths (`../backups/restore.md`) over absolute URLs
   for maintainability.
 - **Screenshots**: place in `docs/<section>/img/` (create the folder when needed).

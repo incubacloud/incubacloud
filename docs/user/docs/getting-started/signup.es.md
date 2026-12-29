@@ -1,5 +1,5 @@
 ---
-translates: 52df8812500f
+translates: c249a14bcaa0
 ---
 # Crear su cuenta { #create-your-account }
 
@@ -34,7 +34,7 @@ servidor: vea [Probar Starter gratis un mes](free-month.md).
 !!! note "En Free, el panel se duerme"
     En el plan Free su panel se suspende tras unos 30 minutos sin
     tráfico y se despierta solo con la siguiente petición (la primera después
-    de dormir tarda unos segundos). Las instancias que despliegue siguen
+    de dormir suele tardar unos segundos). Las instancias que despliegue siguen
     funcionando. En los planes de pago el panel funciona de forma
     continua.
 

@@ -1,5 +1,5 @@
 ---
-translates: f9c974a8ed0d
+translates: 29f8f6c8722e
 ---
 # Probar Starter gratis un mes { #try-starter-free-for-a-month }
 
@@ -156,7 +156,7 @@ con cualquier servidor que nos alquile.
 El asistente pregunta si **Mantener este servidor** o **Pasar a otro
 servidor**, después el servidor nuevo, y luego muestra **Qué va a pasar**: el
 importe que se cobra ahora, y que sus instancias se mudan de una en una, cada
-una sin servicio unos minutos, con las mismas direcciones. Sus dominios propios
+una suele estar fuera de servicio unos minutos, con las mismas direcciones. Sus dominios propios
 tendrá que apuntarlos después a la dirección del servidor nuevo. Marque la
 casilla y pulse **Pagar … y cambiar de servidor**. Si algo falla, sus
 instancias siguen funcionando donde están.

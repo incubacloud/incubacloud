@@ -144,7 +144,7 @@ for any server you rent from us.
 
 The assistant asks whether to **Keep this server** or **Move to another
 server**, then the new server, then shows **What will happen**: the amount
-charged now, and that your instances move one at a time, each unavailable for a
+charged now, and that your instances move one at a time, each usually unavailable for a
 few minutes, with the same addresses. Your own domains have to be pointed at the
 new server's address afterwards. Tick the box and click
 **Pay … and change server**. If anything fails, your instances keep running

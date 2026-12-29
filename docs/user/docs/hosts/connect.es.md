@@ -1,5 +1,5 @@
 ---
-translates: f569f91d388f
+translates: 9c819c6f7369
 ---
 # Conectar su propio VPS { #connect-your-own-vps }
 
@@ -169,8 +169,8 @@ Configuración completa se ejecuta solo donde el servidor lo necesita: aún no p
 `Compatible`, con cambios guardados que aún no ha aplicado, o endurecido por
 primera vez (el endurecimiento traslada el inicio de sesión del panel al
 usuario operador, cuyo directorio personal carece de las herramientas). Full
-Setup reinicia el proxy, lo que corta todas las instancias del servidor unos
-segundos; el diálogo avisa cuando hay instancias en marcha. En un servidor ya
+Setup reinicia el proxy: todas las instancias del servidor suelen estar fuera
+de servicio unos segundos; el diálogo avisa cuando hay instancias en marcha. En un servidor ya
 preparado y endurecido antes, **Preparar servidor** vuelve a aplicar solo el
 endurecimiento, que cambia únicamente lo que difiere, y el diálogo lo dice;
 con la casilla desmarcada no hay nada que ejecutar. Así que es también la
@@ -246,8 +246,8 @@ Antes de aplicarlo:
 - **Los servicios instalados directamente en el servidor, fuera de Docker,
   dejan de ser accesibles desde fuera**: el cortafuegos solo deja entrar SSH,
   HTTP y HTTPS.
-- La primera ejecución reinicia Docker, una interrupción de 5 a 10 segundos
-  para las instancias que ya se ejecutan allí.
+- La primera ejecución reinicia Docker: las instancias que ya se ejecutan allí
+  suelen estar fuera de servicio unos segundos.
 - El endurecimiento se ejecuta antes que Configuración completa, así que Configuración completa
   instala sus herramientas en el directorio personal del usuario nuevo en lugar
   del de root. Un host preparado primero y endurecido después no las tiene:

@@ -1,5 +1,5 @@
 ---
-translates: 130f9adb3930
+translates: a90dc23342ff
 ---
 # Instancias { #instances }
 
@@ -39,7 +39,7 @@ base de datos, un filestore. Pertenece a un proyecto y se ejecuta en un host.
 - **Durmiendo** (plan SaaS Free): en Free lo que se suspende tras unos 30
   minutos sin tráfico para ahorrar recursos es su panel, no sus
   instancias. Se despierta con la siguiente petición (la primera después de
-  dormir tarda unos segundos). Las instancias que despliegue siguen
+  dormir suele tardar unos segundos). Las instancias que despliegue siguen
   funcionando.
 
 !!! info "IncubaCloud SaaS"
