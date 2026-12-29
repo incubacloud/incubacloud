@@ -343,8 +343,9 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
     def _enqueue_refusal(env, host_id, instance_id):
         """Return why a rotation of *host_id*'s key cannot be queued, or None.
 
-        Asked by ``cloud.job.enqueue``: a host that cannot rotate is
-        refused there (``cloud.host._key_rotation_refusal``).
+        Asked by ``cloud.job.enqueue`` and ``retry_job``: a host that cannot
+        rotate is refused there (``cloud.host._key_rotation_refusal``), never
+        one whose rotation is half done.
 
         :param env: the caller's environment
         :param int host_id: the job's host

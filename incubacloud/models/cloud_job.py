@@ -6235,6 +6235,7 @@ class CloudJob(models.Model):
         A type whose executor refuses some targets (``_enqueue_refusal``)
         says so before anything is queued: the button that asks for it is
         not offered there, and a call that asks all the same gets the reason.
+        A retry asks too: what it would run was refused, or would be now.
 
         :param job_type_code: code of the ``cloud.job.type`` to enqueue
         :param host_id: the job's host
@@ -7643,6 +7644,11 @@ class CloudJob(models.Model):
         self._check_job_type_allowed(
             self.job_type_id.code,
             self.instance_id.id if self.instance_id else None,
+        )
+        # And the same say of the type's executor: what cannot be queued
+        # against this target now is not queued by a retry either.
+        self._check_executor_refusal(
+            self.job_type_id.code, self.host_id.id, self.instance_id.id or None,
         )
         self._check_retry_of_a_move_step()
         scope = self._scope_of()
