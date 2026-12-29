@@ -1,5 +1,5 @@
 ---
-translates: 53937b65f011
+translates: 7550c172b8a4
 ---
 # Facturación { #billing }
 

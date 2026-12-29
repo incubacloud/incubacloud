@@ -33,6 +33,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   `cloud.job.enqueue_chain`, which now asks each type's executor as
   `enqueue` did (`_enqueue_refusal`). A panel that administers its own
   monitoring, core's default, works as before.
+- **An import the panel refuses says why.** Importing an Odoo found on a
+  server answered «An internal error occurred. Check server logs.» when a
+  module refused the instance with a `UserError`, as one that limits how
+  many the panel holds does; only a `ValidationError` was shown.
 
 ## [1.0.258] — unreleased
 
