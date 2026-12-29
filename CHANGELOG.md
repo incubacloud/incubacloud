@@ -19,7 +19,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   the jobs that cannot be stopped any more now follow it, and the two texts
   that said «shortly» and «a while» say what the person can expect. The rule is
   written in `.impeccable.md` («Times in texts») and a test keeps the English
-  texts of the translation files to it.
+  texts of the translation files to it, with their placeholders, ranges and
+  numbers in words. A database installed before keeps the Spanish a record
+  already holds, so a post-migration reads again the Spanish of the proxy
+  restart's confirmation (`incubacloud` 1.0.259); a copy of production,
+  updated from 1.0.259, showed no other record of this release with a stale
+  Spanish.
 
 ### Fixed
 
