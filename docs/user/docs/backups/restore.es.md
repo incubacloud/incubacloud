@@ -1,5 +1,5 @@
 ---
-translates: 562d953ae764
+translates: 2ba6de3c1da6
 ---
 # Restaurar una copia de seguridad { #restore-a-backup }
 
@@ -47,9 +47,10 @@ tenga, hasta que pasan las dos horas: no la comparta. **Configuración → Gener
 3. Pulse **Restaurar**.
 4. Escriba el nombre de la instancia para confirmar. Antes de restaurar, el panel
    hace una copia del estado actual.
-5. Espere a que termine la restauración. La instancia no está disponible
-   brevemente mientras se sustituye la base de datos. Cuando la tarea termina
-   en verde, vuelve a estar en línea con los datos más antiguos.
+5. Espere a que termine la restauración. La instancia suele estar fuera de
+   servicio unos minutos mientras se sustituye la base de datos; una base
+   grande tarda más. Cuando la tarea termina en verde, vuelve a estar en línea
+   con los datos más antiguos.
 
 Si hay una copia de la instancia en marcha, la restauración se detiene sin
 tocar la base de datos y la tarea lo dice: láncela de nuevo cuando termine la

@@ -1,5 +1,5 @@
 ---
-translates: 25e3a3f9292c
+translates: 07d49e76ee95
 ---
 # Facturación { #billing }
 
@@ -155,7 +155,7 @@ nuestra primera respuesta:
 `Mi cuenta → IncubaCloud → Cambiar plan`, o desde su panel.
 
 - **Subir de plan**: surte efecto de inmediato: los límites se suben en el acto, y su
-  panel puede no estar disponible brevemente mientras se aplica el
+  panel suele estar fuera de servicio unos 2 minutos mientras se aplica el
   plan nuevo. Antes de aplicarlo le mostramos lo que cuesta, y a su tarjeta
   guardada se le cobra la diferencia de precio entre los dos planes por los
   días que quedan de su período de facturación actual: (precio nuevo − precio

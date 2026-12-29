@@ -42,8 +42,9 @@ Backup downloads** chooses where it comes from.
 3. Click **Restore**.
 4. Type the instance's name to confirm. Before restoring, the panel takes a backup
    of the current state.
-5. Wait for the restore to finish. The instance is briefly unavailable while
-   the database is replaced. When the job ends in green, you're back online with the older data.
+5. Wait for the restore to finish. The instance is usually unavailable for a
+   few minutes while the database is replaced; a large database takes longer.
+   When the job ends in green, you're back online with the older data.
 
 If a backup of the instance is running, the restore stops without touching the
 database and the job says so: start it again once the backup ends. If the
