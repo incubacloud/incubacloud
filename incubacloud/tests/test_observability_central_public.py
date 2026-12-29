@@ -28,6 +28,7 @@ from odoo.addons.incubacloud.models.observability_central_executor import (
     CENTRAL_REVISION,
     ObservabilityCentralExecutor,
 )
+from odoo.addons.incubacloud.tests._direct import administers_its_monitoring
 from odoo.addons.incubacloud.tests.test_observability_executors import (
     ObservabilityExecutorCase,
 )
@@ -412,6 +413,7 @@ class TestTheSettingsScreen(TransactionCase):
     def setUp(self):
         """The settings routes, gated as a manager would pass them."""
         super().setUp()
+        administers_its_monitoring(self)
         self.controller = _routes_crud.CrudMixin()
         self.controller._sec = lambda: self.env['cloud.security.mixin']
         self.settings = self.env['cloud.settings'].sudo()._get()

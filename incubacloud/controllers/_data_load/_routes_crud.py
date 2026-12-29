@@ -2322,6 +2322,26 @@ class CrudMixin:
             except (TypeError, ValueError):
                 return default
 
+        # A panel whose monitoring a layer administers takes none of these,
+        # whatever the page or a direct call sends.
+        refusal = request.env['cloud.settings'].sudo()._observability_refusal()
+        for name, value in (
+            ('metrics_enabled', metrics_enabled),
+            ('metrics_central_url', metrics_central_url),
+            ('metrics_remote_write_url', metrics_remote_write_url),
+            ('metrics_remote_write_token', metrics_remote_write_token),
+            ('metrics_retention_days', metrics_retention_days),
+            ('metrics_collect_pg', metrics_collect_pg),
+            ('metrics_central_public_host', metrics_central_public_host),
+            ('metrics_central_operator_sources', metrics_central_operator_sources),
+            ('metrics_central_direct_host', metrics_central_direct_host),
+            ('metrics_central_single_path', metrics_central_single_path),
+            ('metrics_central_write_access', metrics_central_write_access),
+            ('acme_dns_cloudflare_token', acme_dns_cloudflare_token),
+        ) if refusal else ():
+            if value is not None:
+                return {'ok': False, 'error': refusal, 'field': name}
+
         # One savepoint for the whole save: a value refused half-way
         # undoes what was written before it, so an answer of ``ok:
         # False`` never comes with half of the section saved.

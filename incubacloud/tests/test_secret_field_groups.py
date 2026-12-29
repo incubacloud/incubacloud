@@ -22,6 +22,7 @@ from odoo.modules.module import get_module_path
 from odoo.tests.common import TransactionCase, new_test_user, tagged
 
 from odoo.addons.incubacloud.net import outbound
+from odoo.addons.incubacloud.tests._direct import administers_its_monitoring
 
 #: What a public webhook host resolves to, so a URL saved here passes the
 #: check of its address without a DNS lookup.
@@ -704,6 +705,7 @@ class TestMetricsCentralSecrets(_SecretFieldCase):
     def setUp(self):
         """Store a value in each of the three secrets."""
         super().setUp()
+        administers_its_monitoring(self)
         self.settings = self.env["cloud.settings"]._get_system()
         self.settings.write({
             "metrics_account": "acct_secretgroups",
