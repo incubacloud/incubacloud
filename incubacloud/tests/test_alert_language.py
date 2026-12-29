@@ -26,9 +26,9 @@ _PREFLIGHT = "Pre-flight: 2 pip dependency conflict(s)"
 class _PanelCase(_QueueCase):
     """A panel of one person, its owner, who reads Spanish.
 
-    Whoever administers the base the tests run on no longer does: on a
-    tenant's panel its built-in administrator is IncubaCloud's support
-    account, which is nobody of the panel.
+    Whoever administers the base the tests run on no longer does: a module
+    that extends the panel may keep the built-in administrator for itself,
+    and then it is nobody of the panel (``_panel_people``).
     """
 
     def setUp(self):
