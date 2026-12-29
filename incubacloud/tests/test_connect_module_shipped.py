@@ -136,7 +136,7 @@ class TestTheInstanceKeepsWhichModuleItRuns(_RunningCase):
                 subprocess.run(["cp", "-r", module, stage], check=True)
                 step = dict(c[:2] for c in ex.get_commands())[self.LABEL]
                 done = subprocess.run(
-                    ["bash", "-c", step], env={**os.environ, "HOME": home},
+                    ["bash", "-c", step], env=os.environ | {"HOME": home},
                     capture_output=True, text=True, check=True,
                 )
                 self.assertEqual(
