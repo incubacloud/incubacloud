@@ -63,7 +63,7 @@ export async function measureAndWait(instanceId, isAlive = () => true) {
       return {ok: true, error: "", measuredAt: answer.latest?.measured_at || null};
     }
     if (waited >= MEASURE_POLL_CAP_MS) {
-      return {ok: false, error: _t("The reading is taking too long. Try again later.")};
+      return {ok: false, error: _t("The reading is taking longer than usual. Try again in a few minutes.")};
     }
     await new Promise((resolve) => setTimeout(resolve, MEASURE_POLL_MS));
   }
