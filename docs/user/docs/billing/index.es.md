@@ -1,5 +1,5 @@
 ---
-translates: 7550c172b8a4
+translates: 25e3a3f9292c
 ---
 # Facturación { #billing }
 
@@ -58,17 +58,20 @@ no está disponible, su panel le dice por qué.
 
 ## Extras { #extras }
 
-Si necesita más capacidad sin saltar de nivel, añada Odoo de producción extra
-desde `Mi cuenta → IncubaCloud → Extras`. Por unidad y mes:
+Si necesita más capacidad sin saltar de nivel, añada Odoo de producción o
+servidores propios extra desde `Mi cuenta → IncubaCloud → Extras`. Por unidad y
+mes:
 
-| Plan | Odoo extra |
-| --- | --- |
-| Starter | 1,50 € |
-| Pro | 1 € |
+| Plan | Odoo extra | Servidor propio extra |
+| --- | --- | --- |
+| Starter | 1,50 € | 3 € |
+| Pro | 1 € | 2 € |
+| Agency | No se vende | 1,50 € |
 
 Los precios no incluyen IVA.
 
-Free no tiene extras, ni tampoco Agency: sus 150 Odoo de producción son fijos.
+Free no tiene extras. En Agency solo se pueden añadir servidores propios: sus
+150 Odoo de producción son fijos.
 
 - **Añadir uno** cobra de inmediato a su tarjeta guardada los días que quedan
   de su período de facturación actual: el precio por unidad de su período de
@@ -79,7 +82,7 @@ Free no tiene extras, ni tampoco Agency: sus 150 Odoo de producción son fijos.
   renueva con su plan.
 - **Quitar uno** surte efecto en su próxima renovación: lo conserva hasta
   entonces, y no se vuelve a facturar. No se reembolsa nada. Uno que sigue
-  usando no se puede quitar; libere antes el Odoo.
+  usando no se puede quitar; libere antes el Odoo o el servidor.
 - El precio de los extras sigue a su plan: tras un cambio de plan, sus extras
   se renuevan al precio del plan nuevo.
 
@@ -101,8 +104,9 @@ ninguna (vea [Cancelación](../hosts/hire.md#cancellation)). Un servidor que
 cobramos y no pudimos entregar se devuelve íntegro. Un VPS contratado no cuenta
 en su plan, así que nunca añade una línea de extra.
 
-Si [trae su propio VPS](../hosts/connect.md), no facturamos nada por él.
-[Su plan](#plans) indica cuántos puede conectar.
+Si [trae su propio VPS](../hosts/connect.md), no facturamos nada por los que
+incluye su plan. [Su plan](#plans) indica cuántos puede conectar, y
+[Extras](#extras), lo que cuesta cada uno de más.
 
 ## Pago { #payment }
 
