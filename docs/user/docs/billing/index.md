@@ -20,6 +20,8 @@ Prices exclude VAT.
 - **Servers** you [order from us](../hosts/hire.md) do not count towards your
   plan. Servers of your own you can connect: 1 on Free, 5 on Starter, 50 on Pro
   and 100 on Agency.
+- When you add a server of your own or a production Odoo and your plan has no
+  room left, the panel tells you before the form how to expand it.
 - **Control plane backups** are the automatic backups we take of your control
   plane. Your instances' backups keep the retention of their backup destination —
   see [Backups](../backups/index.md#how-long-backups-are-kept).
@@ -50,17 +52,20 @@ billing is not available, your panel tells you why.
 
 ## Extras
 
-If you need more capacity without jumping a tier, add extra production Odoo
-from `My account → IncubaCloud → Extras`. Per unit and month:
+If you need more capacity without jumping a tier, add extra production Odoo or
+servers of your own from `My account → IncubaCloud → Extras`. Per unit and
+month:
 
-| Plan | Extra Odoo |
-| --- | --- |
-| Starter | 1.50 € |
-| Pro | 1 € |
+| Plan | Extra Odoo | Extra server of your own |
+| --- | --- | --- |
+| Starter | 1.50 € | 3 € |
+| Pro | 1 € | 2 € |
+| Agency | Not sold | 1.50 € |
 
 Prices exclude VAT.
 
-Free has no extras, and neither has Agency: its 150 production Odoo are fixed.
+Free has no extras. On Agency you can only add servers of your own: its 150
+production Odoo are fixed.
 
 - **Adding one** charges your saved card right away for the days left in your
   current billing period: the unit price for your billing period × days left ÷
@@ -70,7 +75,7 @@ Free has no extras, and neither has Agency: its 150 production Odoo are fixed.
   renewal invoice. From then on it renews with your plan.
 - **Removing one** takes effect at your next renewal: you keep it until then, and
   it is not billed again. Nothing is refunded. One you are still using cannot be
-  removed; free the Odoo first.
+  removed; free the Odoo or the server first.
 - The price of extras follows your plan: after a plan change, your extras renew
   at the new plan's price.
 
@@ -92,8 +97,9 @@ from your next invoice, or refunded to your card if none follows (see
 could not deliver is refunded in full. An ordered VPS does not count against
 your plan, so it never adds an extra line.
 
-If you [bring your own VPS](../hosts/connect.md), we bill nothing for it.
-[Your plan](#plans) says how many you can connect.
+If you [bring your own VPS](../hosts/connect.md), we bill nothing for the ones
+your plan includes. [Your plan](#plans) says how many you can connect, and
+[Extras](#extras) what each one more costs.
 
 ## Payment
 

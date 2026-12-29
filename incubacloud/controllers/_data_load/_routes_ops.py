@@ -1561,9 +1561,10 @@ class OpsMixin:
             inst_vals["project_id"] = project.id
             try:
                 instance = self._import_create_instance(inst_vals, warnings)
-            except ValidationError as exc:
-                # A value of the host's files the panel does not accept:
-                # its check says which, and nothing is created.
+            except UserError as exc:
+                # A value of the host's files the panel does not accept, or
+                # an instance a module on top refuses (the plan's limit):
+                # the refusal says which, and nothing is created.
                 savepoint.close()
                 return {"ok": False, "error": exc.args[0]}
             except Exception:
