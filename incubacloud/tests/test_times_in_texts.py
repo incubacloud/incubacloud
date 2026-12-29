@@ -20,10 +20,24 @@ from odoo.tests.common import BaseCase
 
 _CORE = pathlib.Path(__file__).resolve().parents[2]
 
+#: Numbers written in words, as ``two`` or ``ten``.
+_WORDS = (
+    "one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|"
+    "twenty|thirty|forty|sixty"
+)
+_UNIT = r"(?:s|secs?|seconds?|minutes?|mins?|hours?)"
+#: A figure: ``2``, a range (``10–30``), a placeholder (``%(n)s``, ``%s``,
+#: ``{n}``) or a number in words (``two``, ``two to three``).
+_AMOUNT = (
+    r"(?:\d+(?:\s*[-–]\s*\d+)?"
+    r"|%\(\w+\)[sd]|%[sd]|\{\w*\}"
+    rf"|(?:{_WORDS})(?:\s*(?:-|–|to)\s*(?:{_WORDS}))?)"
+)
 _QUANTITY = (
-    r"(?:about |around |up to |less than |under |over |at least |almost )?"
-    r"(?:\d+\s*(?:s|seconds?|minutes?|min|hours?)"
-    r"|(?:a few|a|an|one|two|several)\s+(?:seconds?|minutes?|hours?))\b"
+    r"(?:about |around |up to |less than |under |over |at least |almost |"
+    r"nearly |roughly |only |just )?"
+    rf"(?:{_AMOUNT}\s*{_UNIT}"
+    rf"|(?:a few|a couple of|a|an|one|several|some)\s+{_UNIT})\b"
 )
 #: «it takes about a minute», «may take 5 minutes».
 _TAKES = re.compile(r"\b(?:takes?|may take|can take)\s+" + _QUANTITY, re.IGNORECASE)
@@ -45,6 +59,9 @@ _EXCEPTIONS = {
     # A technical fact about the metrics' latency, in a field's help.
     "the job took the container's series away, and the new one takes about a "
     "minute to arrive.",
+    # The diagnosis quotes the measured p95 of the requests; it estimates no
+    # wait.
+    "Requests take %(p95)s s (p95) without using CPU or the database:",
 }
 
 
@@ -93,6 +110,15 @@ class TestTimesInTexts(BaseCase):
             "The panel is back in 2 minutes.",
             "Every instance is unavailable for a few seconds.",
             "Ready within 10 minutes.",
+            # A placeholder for the figure.
+            "It takes about %(n)s minutes.",
+            # A range.
+            "It takes 10–30 minutes.",
+            "The panel is back in 5-10 s.",
+            # «A couple of» and numbers in words.
+            "It takes a couple of minutes.",
+            "Ready within ten minutes.",
+            "It takes two to three minutes.",
         ):
             self.assertTrue(
                 _TAKES.search(bad) or _UNAVAILABLE.search(bad), bad
@@ -100,6 +126,7 @@ class TestTimesInTexts(BaseCase):
         for fine in (
             "It takes as long as loading the backup does.",
             "The link expires in 15 minutes.",
+            "It takes a while to load.",
         ):
             self.assertFalse(
                 _TAKES.search(fine) or _UNAVAILABLE.search(fine), fine
