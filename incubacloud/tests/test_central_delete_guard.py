@@ -581,3 +581,24 @@ class TestAManagedPanel(CentralGuardCase):
                 "job_type_code": "deploy_metrics_central",
             }])
         self.assertFalse(self._jobs("deploy_metrics_central"))
+
+    def _failed(self, code):
+        """Return a failed job of type *code* on the central's host."""
+        return self.env["cloud.job"].sudo().create({
+            "name": code, "host_id": self.host.id, "state": "failed",
+            "job_type_id": self.env["cloud.job.type"].search(
+                [("code", "=", code)], limit=1,
+            ).id,
+        })
+
+    def test_a_deployment_that_failed_is_not_retried(self):
+        """One queued before the layer took the monitoring over."""
+        failed = self._failed("deploy_metrics_central")
+        with self.assertRaisesRegex(UserError, "monitoring is managed"):
+            failed.retry_job()
+        self.assertEqual(self._jobs("deploy_metrics_central"), failed)
+
+    def test_the_other_jobs_are_retried(self):
+        failed = self._failed("host_probe")
+        retry = self.env["cloud.job"].browse(failed.retry_job())
+        self.assertEqual(retry.retry_of_id, failed)
