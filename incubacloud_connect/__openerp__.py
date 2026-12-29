@@ -2,7 +2,7 @@
 # __manifest__.py (incubacloud/tests/test_connect_module_shipped.py).
 {
     'name': 'IncubaCloud Connect',
-    'version': '1.0.3',
+    'version': '1.0.4',
     'summary': 'Magic-link passwordless login for IncubaCloud managed instances',
     'category': 'Hidden',
     'author': 'IncubaCloud',

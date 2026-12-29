@@ -18482,6 +18482,22 @@ msgstr ""
 "guardián de salida de la plantilla v10."
 
 #. module: incubacloud
+#: model:ir.model.fields,field_description:incubacloud.field_cloud_instance__connect_version
+msgid "Connect Module"
+msgstr "Módulo de Conectar"
+
+#. module: incubacloud
+#: model:ir.model.fields,help:incubacloud.field_cloud_instance__connect_version
+msgid ""
+"The version of incubacloud_connect the instance runs, as shipped by its last "
+"deploy or rebuild. Empty for an instance whose last one was before the panel "
+"recorded it."
+msgstr ""
+"La versión de incubacloud_connect que ejecuta la instancia, la que llevó su "
+"último despliegue o reconstrucción. Vacío para una instancia cuyo último fue "
+"anterior a que el panel lo registrara."
+
+#. module: incubacloud
 #. odoo-python
 #: code:addons/incubacloud/controllers/_data_load/_routes_crud.py:0
 #: code:addons/incubacloud/models/cloud_instance.py:0

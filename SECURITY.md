@@ -31,7 +31,10 @@ From 1.0.234 the panel gives the Odoo admin user of each instance a random
 password, which it does not keep, when it creates or loads the instance's
 database, and gives one to the existing instances still using a default
 password. Sign in with Connect and set your own password in Odoo
-(Settings → Users).
+(Settings → Users, or your user's preferences). Entered with Connect as the
+administrator, Odoo does not ask for the current password for ten minutes;
+an instance last deployed or rebuilt before 1.0.259 gets this with its next
+rebuild. Entered as any other user, Odoo asks for their password as always.
 
 An instance that was using a default password gets the alert «The admin
 user still had Odoo's default password». On it, an administrator should

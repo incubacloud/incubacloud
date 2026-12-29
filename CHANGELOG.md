@@ -6,6 +6,39 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.259] — unreleased
+
+`incubacloud_connect` 1.0.4 reaches an existing instance with its next
+rebuild.
+
+### Changed
+
+- **Entering an instance as its administrator lets you set its password.**
+  The panel replaces Odoo's default password of the administrator with a
+  random one nobody knows, and the preferences ask for the current one
+  before a new one, as does Settings → Users on 20.0. A session opened as
+  the administrator (`/ic/login`) now counts as one whose password was just
+  checked: Odoo does not ask for it for ten minutes, at each entry and
+  whatever the password is by then (`identity-check-last`, which Odoo reads
+  from 14.0 on). The administrator is the user the instance's database names
+  (`base.user_admin`, up to 11.0 `base.user_root`), not any user with
+  administration rights: entered as anybody else, Odoo asks as before.
+- **An instance keeps the version of `incubacloud_connect` it runs**
+  (`cloud.instance.connect_version`), which the step «Install
+  incubacloud_connect» of its deploys and rebuilds prints. It is empty until
+  the first one after this version. `_connect_sets_own_password` tells a
+  module that extends the panel whether whoever enters as the administrator
+  can set a password in the preferences: from `incubacloud_connect` 1.0.4 on
+  and Odoo 16.0 on, as up to 15.0 the preferences always ask for the current
+  one.
+
+### Security
+
+- **A session opened with Connect inherits no identity check.** What the
+  browser's previous user had confirmed with a password (`identity-check-*`)
+  stayed in the session of the user entered after, who for up to ten minutes
+  was not asked for theirs.
+
 ## [1.0.258] — unreleased
 
 ### Changed
