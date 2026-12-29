@@ -25,9 +25,8 @@ from odoo.tests.test_cursor import TestCursor
 from odoo.addons.incubacloud_connect.controllers import connect
 
 
-@tagged('-at_install', 'post_install')
-class TestIcLogin(HttpCase):
-    """The link logs its user in on a new sid, with a token for it."""
+class _IcLoginCase(HttpCase):
+    """Two users and the one-time links the panel writes."""
 
     def setUp(self):
         super().setUp()
@@ -63,6 +62,11 @@ class TestIcLogin(HttpCase):
         os.chmod(path, 0o600)
         self.addCleanup(path.unlink, missing_ok=True)
         return f'/ic/login?t={token}'
+
+
+@tagged('-at_install', 'post_install')
+class TestIcLogin(_IcLoginCase):
+    """The link logs its user in on a new sid, with a token for it."""
 
     def _open_link(self):
         """Open a link for B and return the sid the response hands out.
@@ -181,3 +185,116 @@ class TestIcLogin(HttpCase):
         self.assertEqual(
             self.url_open(link, allow_redirects=False).status_code, 400,
         )
+
+
+@tagged('-at_install', 'post_install')
+class TestTheAdministratorIsNotAskedAgain(_IcLoginCase):
+    """Entering as Odoo's administrator counts as its identity just checked.
+
+    Odoo asks for the current password before it changes one, unless it
+    checked it in the last ten minutes (``check_identity``), and nobody
+    knows the administrator's: the platform replaced it with a random one.
+    The mark is the administrator's alone: with it, whoever enters as an
+    employee could take that account over (decision D-291).
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.administrator = self.env.ref('base.user_admin')
+
+    def _enter(self, user):
+        """Open a link for *user* in the same browser.
+
+        :param user: the ``res.users`` the link logs in.
+        :returns: the session the link leaves.
+        """
+        response = self.url_open(self._link(user.id), allow_redirects=False)
+        self.assertEqual(response.status_code, 303)
+        session = http.root.session_store.get(response.cookies['session_id'])
+        self.assertEqual(session.uid, user.id)
+        return session
+
+    def _change_password_opens(self, user):
+        """What «Change password» of *user*'s preferences opens.
+
+        :param user: the ``res.users`` the browser's session is of.
+        :returns: the model of the dialog: Odoo's identity check, or the
+            new password's own.
+        :rtype: str
+        """
+        return self.make_jsonrpc_request(
+            '/web/dataset/call_button/res.users/preference_change_password',
+            {'model': 'res.users', 'method': 'preference_change_password',
+             'args': [[user.id]], 'kwargs': {}},
+        )['res_model']
+
+    def test_the_administrator_sets_a_password_without_the_current_one(self):
+        before = time.time()
+        session = self._enter(self.administrator)
+        self.assertGreaterEqual(session['identity-check-last'], before)
+        self.assertLessEqual(session['identity-check-last'], time.time())
+        self.assertEqual(
+            self._change_password_opens(self.administrator), 'change.password.own',
+        )
+
+    def test_each_entry_starts_the_ten_minutes_again(self):
+        """Whatever the password is by then: there is nothing to check it with."""
+        first = self._enter(self.administrator)['identity-check-last']
+        self.administrator.password = 'one-of-its-own-2026'
+        self.assertGreater(
+            self._enter(self.administrator)['identity-check-last'], first,
+        )
+
+    def test_another_user_is_asked_as_ever(self):
+        self.assertNotIn('identity-check-last', self._enter(self.user_b))
+        self.assertEqual(
+            self._change_password_opens(self.user_b), 'res.users.identitycheck',
+        )
+
+    def test_another_user_with_the_administrator_s_rights_is_asked_too(self):
+        manager = new_test_user(
+            self.env, login='ic_login_system',
+            groups='base.group_user,base.group_system',
+        )
+        self.assertNotIn('identity-check-last', self._enter(manager))
+        self.assertEqual(
+            self._change_password_opens(manager), 'res.users.identitycheck',
+        )
+
+    def test_who_enters_next_in_that_browser_does_not_inherit_it(self):
+        """The administrator first, then an employee, in the same session."""
+        self.assertIn('identity-check-last', self._enter(self.administrator))
+        session = self._enter(self.user_b)
+        self.assertFalse([key for key in session if key.startswith('identity-check-')])
+        self.assertEqual(
+            self._change_password_opens(self.user_b), 'res.users.identitycheck',
+        )
+
+    def test_a_check_someone_else_passed_is_not_inherited(self):
+        """A confirmed their own password by hand: it says nothing of B."""
+        session = self.authenticate('ic_login_a', 'ic_login_a')
+        session['identity-check-last'] = time.time()
+        http.root.session_store.save(session)
+        self.assertNotIn('identity-check-last', self._enter(self.user_b))
+
+    def test_the_administrator_is_the_one_the_database_names(self):
+        """By ``base.user_admin``, not by its id: a migrated database may
+        have an employee as user 2."""
+        cr = self.env.cr
+        self.assertTrue(connect._is_odoo_administrator(cr, self.administrator.id))
+        self.env['ir.model.data'].search([
+            ('module', '=', 'base'), ('name', '=', 'user_admin'),
+        ]).res_id = self.user_a.id
+        self.env.flush_all()
+        self.assertTrue(connect._is_odoo_administrator(cr, self.user_a.id))
+        self.assertFalse(connect._is_odoo_administrator(cr, self.administrator.id))
+
+    def test_up_to_11_the_administrator_is_the_root_user(self):
+        """No ``base.user_admin`` there: ``base.user_root`` is a person's."""
+        self.env['ir.model.data'].search([
+            ('module', '=', 'base'), ('name', '=', 'user_admin'),
+        ]).unlink()
+        self.env.flush_all()
+        cr, root = self.env.cr, self.env.ref('base.user_root')
+        self.assertTrue(connect._is_odoo_administrator(cr, root.id))
+        self.assertFalse(connect._is_odoo_administrator(cr, self.administrator.id))
