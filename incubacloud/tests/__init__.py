@@ -380,3 +380,4 @@ from . import test_file_address_by_role
 from . import test_internal_methods
 from . import test_applied_config_read
 from . import test_ansible_data
+from . import test_times_spanish_migration
