@@ -52,7 +52,7 @@ def central_names_as_new(settings):
 def administers_its_monitoring(case):
     """Give *case* a panel that administers its own monitoring, core's answer.
 
-    A layer installed beside core may answer that it does not (a tenant's
+    A layer installed beside core may answer that it does not (a managed
     panel), and is tested where it does.
 
     :param case: the test case, in its ``setUp``
