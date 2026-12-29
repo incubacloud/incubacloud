@@ -337,6 +337,7 @@ class TestConnectAsScripts(ConnectAsBase):
         script = connect_ctl._GET_USERS_SCRIPT.format(
             db='prod', user='odoo', password='x',
             is_admin_sql=connect_ctl._IS_ADMIN_SQL,
+            is_odoo_admin_sql=connect_ctl._IS_ODOO_ADMIN_SQL,
         )
         self.assertIn('res_groups_users_rel', script)
         self.assertIn('group_system', script)
@@ -360,6 +361,7 @@ class TestConnectAsScripts(ConnectAsBase):
         script = connect_ctl._GET_USERS_SCRIPT.format(
             db='prod', user='odoo', password='x',
             is_admin_sql=connect_ctl._IS_ADMIN_SQL,
+            is_odoo_admin_sql=connect_ctl._IS_ODOO_ADMIN_SQL,
         )
         out = io.StringIO()
         with patch.object(psycopg2, 'connect', return_value=conn), \
@@ -404,6 +406,7 @@ class TestConnectAsScripts(ConnectAsBase):
             connect_ctl._GET_USERS_SCRIPT.format(
                 db='prod', user='odoo', password='x',
                 is_admin_sql=connect_ctl._IS_ADMIN_SQL,
+                is_odoo_admin_sql=connect_ctl._IS_ODOO_ADMIN_SQL,
             ),
             connect_ctl._INJECT_SESSION_SCRIPT.format(
                 db='prod', user='odoo', password='x', uid=7,
@@ -423,6 +426,109 @@ class TestConnectAsScripts(ConnectAsBase):
                 self.assertTrue(script.startswith('# -*- coding: utf-8 -*-\n'))
                 self.assertNotIn('secrets', script)
                 self.assertNotIn('exist_ok', script)
+
+
+class TestOdoosAdministratorIsToldByName(ConnectAsBase):
+    """A database migrated from 11.0 or before may have an employee as user 2.
+
+    Its administrator is the user its database names, ``base.user_admin``
+    or else ``base.user_root``, as ``admin_password.sh`` and
+    ``incubacloud_connect`` tell it (decision D-291). The scripts run here
+    on the test's own database, made to look like that one.
+    """
+
+    def setUp(self):
+        """User 2 without administration rights, and somebody else named."""
+        super().setUp()
+        users = self.env['res.users'].with_context(no_reset_password=True)
+        self.named, self.manager, self.employee = users.create([{
+            'name': name, 'login': f'{name}@connect.example.com',
+            'group_ids': [(6, 0, [self.env.ref('base.group_user').id])],
+        } for name in ('named', 'manager', 'employee')])
+        self.manager.group_ids += self.env.ref('base.group_system')
+        self.env.flush_all()
+        self.env.cr.execute(
+            "DELETE FROM res_groups_users_rel r USING ir_model_data d "
+            "WHERE r.uid = 2 AND d.model = 'res.groups' AND d.res_id = r.gid "
+            "AND d.module = 'base' "
+            "AND d.name IN ('group_system', 'group_erp_manager')",
+        )
+        self._name('user_admin', self.named)
+
+    def _name(self, name, user):
+        """Make ``base.<name>`` be *user*, or nobody when it is None."""
+        self.env.cr.execute(
+            "DELETE FROM ir_model_data WHERE module = 'base' AND name = %s "
+            "AND model = 'res.users'", (name,),
+        )
+        if user:
+            self.env.cr.execute(
+                "INSERT INTO ir_model_data (module, name, model, res_id) "
+                "VALUES ('base', %s, 'res.users', %s)", (name, user.id),
+            )
+
+    def _run(self, script):
+        """Run a remote *script* on the test's database; return its answer."""
+        conn = MagicMock(spec=psycopg2.extensions.connection)
+        conn.cursor.return_value = self.env.cr
+        out = io.StringIO()
+        with patch.object(psycopg2, 'connect', return_value=conn), \
+                contextlib.redirect_stdout(out):
+            exec(compile(script, '<remote>', 'exec'), {})  # nosec B102 — the module's own remote script, on the test's database
+        return json.loads(out.getvalue())
+
+    def _listed(self):
+        """What the panel lists of the instance's users, by id."""
+        answer = self._run(connect_ctl._GET_USERS_SCRIPT.format(
+            db='prod', user='odoo', password='x',
+            is_admin_sql=connect_ctl._IS_ADMIN_SQL,
+            is_odoo_admin_sql=connect_ctl._IS_ODOO_ADMIN_SQL,
+        ))
+        self.assertTrue(answer['ok'], answer)
+        return {user['id']: user for user in answer['users']}
+
+    def _own(self):
+        """The ids listed as Odoo's own administrator."""
+        return [
+            uid for uid, user in self._listed().items()
+            if user.get('is_odoo_admin')
+        ]
+
+    def test_user_2_an_employee_is_not_odoos_administrator(self):
+        self.assertIn(2, self._listed())
+        self.assertEqual(self._own(), [self.named.id])
+
+    def test_up_to_11_it_is_the_one_user_root_names(self):
+        self._name('user_admin', None)
+        self._name('user_root', self.named)
+        self.assertEqual(self._own(), [self.named.id])
+
+    def test_user_admin_goes_before_user_root(self):
+        self._name('user_root', self.manager)
+        self.assertEqual(self._own(), [self.named.id])
+
+    def test_an_archived_or_unnamed_administrator_is_nobody(self):
+        self.named.active = False
+        self.env.flush_all()
+        self.assertEqual(self._own(), [])
+        self._name('user_admin', None)
+        self._name('user_root', None)
+        self.assertEqual(self._own(), [])
+
+    def test_production_asks_the_manager_role_for_all_of_them(self):
+        """User 2 and any administrator as before, and the named one too."""
+        listed = self._listed()
+        for uid in (2, self.manager.id, self.named.id):
+            with self.subTest(uid=uid):
+                self.assertTrue(listed[uid]['is_admin'])
+                answer = self._run(connect_ctl._INJECT_SESSION_SCRIPT.format(
+                    db='prod', user='odoo', password='x', uid=uid,
+                    is_admin_sql=connect_ctl._IS_ADMIN_SQL,
+                    allow_admin=False, by='op',
+                ))
+                self.assertFalse(answer['ok'])
+                self.assertTrue(answer.get('is_admin'), answer)
+        self.assertFalse(listed[self.employee.id]['is_admin'])
 
 
 class TestTheScriptsFindThePythonOfTheImage(ConnectAsBase):
