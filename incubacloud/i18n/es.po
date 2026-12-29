@@ -19305,6 +19305,16 @@ msgstr ""
 "%(fam_host)s, así que permitir esa dirección no le daría acceso."
 
 #. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_settings.py:0
+msgid ""
+"This panel's monitoring is managed for it: neither its settings nor its "
+"central can be changed from here."
+msgstr ""
+"La supervisión de este panel se gestiona desde fuera de él: ni sus ajustes "
+"ni su central se pueden cambiar desde aquí."
+
+#. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/host_detail/host_detail.xml:0
 msgid ""

@@ -10,7 +10,7 @@ from odoo.http import Request
 from odoo.tests.common import TransactionCase
 
 from odoo.addons.incubacloud.controllers._data_load import _routes_crud
-from odoo.addons.incubacloud.tests._direct import make_host
+from odoo.addons.incubacloud.tests._direct import administers_its_monitoring, make_host
 
 _WRITE_URL = "https://metrics.example.test/w/api/v1/write"
 
@@ -19,6 +19,7 @@ class TestTheDirectPathOnScreen(TransactionCase):
 
     def setUp(self):
         super().setUp()
+        administers_its_monitoring(self)
         self.controller = _routes_crud.CrudMixin()
         self.controller._sec = lambda: self.env["cloud.security.mixin"]
         self.settings = self.env["cloud.settings"].sudo()._get()

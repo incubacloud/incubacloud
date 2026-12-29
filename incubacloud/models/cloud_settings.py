@@ -958,6 +958,23 @@ class CloudSettings(models.Model):
             'configure': True,
         }
 
+    @api.model
+    def _observability_refusal(self):
+        """Say why this panel may not change its own monitoring, or ''.
+
+        The ``configure`` axis, enforced where a call arrives: the settings
+        route and the queue of the central's deployment ask here, and so
+        may the layer that administers the monitoring.
+
+        :rtype: str
+        """
+        if self._observability_capabilities()['configure']:
+            return ''
+        return _(
+            "This panel's monitoring is managed for it: neither its settings "
+            "nor its central can be changed from here."
+        )
+
     def _metrics_auth(self, operator=False):
         """Return ``(user, password)`` for talking to the metrics central.
 

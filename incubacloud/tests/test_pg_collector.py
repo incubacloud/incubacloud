@@ -36,6 +36,7 @@ from odoo.addons.incubacloud.models.observability_agents_executor import (
     AGENTS_REVISION,
     ObservabilityAgentsExecutor,
 )
+from odoo.addons.incubacloud.tests._direct import administers_its_monitoring
 from odoo.addons.incubacloud.tests.test_observability_executors import (
     ObservabilityExecutorCase,
 )
@@ -661,6 +662,10 @@ class TestTheFleetConvergesOnTheRevision(TransactionCase):
 
 class TestTheSwitchOnScreen(TransactionCase):
     """Settings → Monitoring reads and saves *Collect database figures*."""
+
+    def setUp(self):
+        super().setUp()
+        administers_its_monitoring(self)
 
     def _call(self, method, **kwargs):
         """Call the controller method *method* with a request on this env."""

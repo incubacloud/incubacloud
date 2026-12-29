@@ -42,7 +42,10 @@ from odoo.addons.incubacloud.models.observability_central_executor import (
     VMAUTH_GENERATION_PARAM,
     ObservabilityCentralExecutor,
 )
-from odoo.addons.incubacloud.tests._direct import central_names_as_new
+from odoo.addons.incubacloud.tests._direct import (
+    administers_its_monitoring,
+    central_names_as_new,
+)
 from odoo.addons.incubacloud.tests.test_executor_durable_writes import (
     JobEndAssertions,
 )
@@ -52,6 +55,7 @@ class ObservabilityExecutorCase(TransactionCase):
 
     def setUp(self):
         super().setUp()
+        administers_its_monitoring(self)
         # The central's credentials are minted on a durable cursor; in
         # test mode that cursor rides on this test's transaction.
         self.registry_enter_test_mode()

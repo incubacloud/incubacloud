@@ -6,6 +6,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.259] — unreleased
+
+### Fixed
+
+- **A panel whose monitoring is managed for it refuses to change it.** Where
+  a module answers that the panel's operator does not configure its
+  monitoring (`configure`, `cloud.settings._observability_capabilities`),
+  the page hid the section but the server still took the values.
+  `/cloud/save_general_settings` now refuses every monitoring setting there,
+  names the field and saves nothing of the request, and the deployment of a
+  metrics central is not queued, by its routes, `cloud.job.enqueue` or
+  `cloud.job.enqueue_chain`, which now asks each type's executor as
+  `enqueue` did (`_enqueue_refusal`). A panel that administers its own
+  monitoring, core's default, works as before.
+
 ## [1.0.255] — unreleased
 
 ### Changed
