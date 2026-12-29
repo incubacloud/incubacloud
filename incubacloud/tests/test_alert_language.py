@@ -24,22 +24,31 @@ _PREFLIGHT = "Pre-flight: 2 pip dependency conflict(s)"
 
 
 class _PanelCase(_QueueCase):
-    """A panel whose people read Spanish."""
+    """A panel of one person, its owner, who reads Spanish.
+
+    Whoever administers the base the tests run on no longer does: on a
+    tenant's panel its built-in administrator is IncubaCloud's support
+    account, which is nobody of the panel.
+    """
 
     def setUp(self):
         super().setUp()
         self.env["res.lang"]._activate_lang("es_ES")
         self.Alert = self.env["cloud.alert"].sudo()
         self.bot = self.env["res.users"]._get_cron_bot()
-        self.people = self.env["res.users"].sudo().search([
-            ("share", "=", False),
-            ("all_group_ids", "in", self.env.ref(
-                "incubacloud.group_cloud_manager",
-            ).ids),
+        managers = self.env.ref("incubacloud.group_cloud_manager")
+        self.env["res.users"].sudo().search([
+            ("all_group_ids", "in", managers.ids),
             ("id", "not in", self.bot.ids),
-        ], order="id")
-        self.assertTrue(self.people)
-        self._speak("es_ES")
+        ]).write({"group_ids": [(3, managers.id)]})
+        self.people = self._manager("panel-owner", "es_ES")
+
+    def _manager(self, login, lang):
+        """A new administrator of the panel who reads *lang*."""
+        return new_test_user(
+            self.env, login=login, lang=lang,
+            groups="base.group_user,incubacloud.group_cloud_manager",
+        )
 
     def _speak(self, lang):
         """Give *lang* to every person who administers the panel."""
@@ -211,17 +220,11 @@ class TestThePanelsLanguage(_PanelCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def _manager(self, login, lang):
-        """A new administrator of the panel who reads *lang*."""
-        return new_test_user(
-            self.env, login=login, lang=lang,
-            groups="base.group_user,incubacloud.group_cloud_manager",
-        )
-
     def test_it_is_the_first_administrators(self):
-        self.assertEqual(self.Alert._panel_people()[:1], self.people[:1])
-        self.people[:1].lang = "en_US"
-        self._manager("later-spanish", "es_ES")
+        self.assertEqual(self.Alert._panel_people(), self.people)
+        self._speak("en_US")
+        later = self._manager("later-spanish", "es_ES")
+        self.assertEqual(self.Alert._panel_people().ids, (self.people + later).ids)
         self.assertEqual(self.Alert._panel_lang(), "en_US")
 
     def test_the_bot_is_nobody(self):
@@ -257,7 +260,7 @@ class TestThePanelsLanguage(_PanelCase):
         )
         root.with_context(active_test=False).lang = "en_US"
         self.assertFalse(root.active)
-        self.assertLess(root.id, self.people[:1].id)
+        self.assertLess(root.id, self.people.id)
         Alert = self.Alert.with_context(active_test=False)
         self.assertNotIn(root, Alert._panel_people())
         self.assertEqual(Alert._panel_lang(), "es_ES")
