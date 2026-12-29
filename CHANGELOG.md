@@ -23,6 +23,12 @@ rebuild.
   from 14.0 on). The administrator is the user the instance's database names
   (`base.user_admin`, up to 11.0 `base.user_root`), not any user with
   administration rights: entered as anybody else, Odoo asks as before.
+- **The list of an instance's users says which one is Odoo's own
+  administrator** (`is_odoo_admin` of `/cloud/get_instance_users`), by that
+  same name and not by being user 2, who may be an employee in a database
+  migrated from 11.0 or before. Entering a production as it takes the
+  Administrator role, as entering as user 2 or as any user with
+  administration rights did and does.
 - **An instance keeps the version of `incubacloud_connect` it runs**
   (`cloud.instance.connect_version`), which the step «Install
   incubacloud_connect» of its deploys and rebuilds prints. It is empty until

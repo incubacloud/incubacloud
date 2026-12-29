@@ -1,5 +1,5 @@
 ---
-translates: f0ba2fdafb45
+translates: 198810c1b664
 ---
 # Instancias { #instances }
 
@@ -171,11 +171,15 @@ contraseña por defecto del administrador de Odoo por una al azar que nadie
 conoce. Para que pueda poner la suya, cuando entra como administrador Odoo no
 le pide la contraseña actual durante los 10 minutos siguientes, como si acabara
 de escribirla. Es así cada vez que entra, con **Conectar** o, en IncubaCloud
-SaaS, con **Entrar en su Odoo**, en la tarjeta de los primeros pasos.
+SaaS, con **Entrar en su Odoo**, en la tarjeta de los primeros pasos, y también
+con un enlace de inicio de sesión que pida el asistente o un agente conectado
+por MCP.
 
 Durante esos 10 minutos Odoo no pide la contraseña para:
 
 - cambiar la contraseña, en las preferencias del usuario;
+- en Odoo 20.0, cambiar la contraseña de cualquier usuario en **Ajustes →
+  Usuarios**;
 - crear o eliminar claves API;
 - activar o desactivar la verificación en dos pasos, y añadir o quitar llaves
   de acceso;

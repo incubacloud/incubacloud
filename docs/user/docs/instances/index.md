@@ -155,11 +155,13 @@ default password of Odoo's administrator with a random one that nobody knows.
 So that you can set your own, when you enter as the administrator Odoo does
 not ask for the current password for the next 10 minutes, as if you had just
 typed it. It is so each time you enter, with **Connect** or, on
-IncubaCloud SaaS, with **Enter your Odoo** on the first steps card.
+IncubaCloud SaaS, with **Enter your Odoo** on the first steps card, and also
+with a sign-in link that the assistant or an agent connected over MCP asks for.
 
 During those 10 minutes Odoo does not ask for the password to:
 
 - change a password, in the user's preferences;
+- on Odoo 20.0, change any user's password in **Settings → Users**;
 - create or delete API keys;
 - turn two-factor authentication on or off, and add or remove passkeys;
 - sign out the user's devices.

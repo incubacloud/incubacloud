@@ -276,7 +276,7 @@ servers on a public address.
 
 | Path | Gate | Description |
 |---|---|---|
-| `/cloud/get_instance_users` | connect as user + read access | List the instance's internal Odoo users (via docker exec). |
+| `/cloud/get_instance_users` | connect as user + read access | List the instance's internal Odoo users (via docker exec); `is_admin` flags its administrators, `is_odoo_admin` Odoo's own, by name (`base.user_admin`, else `base.user_root`). |
 | `/cloud/prepare_instance_connect` | connect as user + read access | Inject a one-time session token, return the `/ic/login` redirect URL. |
 
 ## MCP (`incubacloud_mcp`)

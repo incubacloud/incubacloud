@@ -337,6 +337,7 @@ class TestConnectAsScripts(ConnectAsBase):
         script = connect_ctl._GET_USERS_SCRIPT.format(
             db='prod', user='odoo', password='x',
             is_admin_sql=connect_ctl._IS_ADMIN_SQL,
+            is_odoo_admin_sql=connect_ctl._IS_ODOO_ADMIN_SQL,
         )
         self.assertIn('res_groups_users_rel', script)
         self.assertIn('group_system', script)
@@ -360,6 +361,7 @@ class TestConnectAsScripts(ConnectAsBase):
         script = connect_ctl._GET_USERS_SCRIPT.format(
             db='prod', user='odoo', password='x',
             is_admin_sql=connect_ctl._IS_ADMIN_SQL,
+            is_odoo_admin_sql=connect_ctl._IS_ODOO_ADMIN_SQL,
         )
         out = io.StringIO()
         with patch.object(psycopg2, 'connect', return_value=conn), \
@@ -404,6 +406,7 @@ class TestConnectAsScripts(ConnectAsBase):
             connect_ctl._GET_USERS_SCRIPT.format(
                 db='prod', user='odoo', password='x',
                 is_admin_sql=connect_ctl._IS_ADMIN_SQL,
+                is_odoo_admin_sql=connect_ctl._IS_ODOO_ADMIN_SQL,
             ),
             connect_ctl._INJECT_SESSION_SCRIPT.format(
                 db='prod', user='odoo', password='x', uid=7,
@@ -479,15 +482,10 @@ class TestOdoosAdministratorIsToldByName(ConnectAsBase):
         answer = self._run(connect_ctl._GET_USERS_SCRIPT.format(
             db='prod', user='odoo', password='x',
             is_admin_sql=connect_ctl._IS_ADMIN_SQL,
-            **self._own_admin_sql(),
+            is_odoo_admin_sql=connect_ctl._IS_ODOO_ADMIN_SQL,
         ))
         self.assertTrue(answer['ok'], answer)
         return {user['id']: user for user in answer['users']}
-
-    def _own_admin_sql(self):
-        """The script's second flag, once the controller has it."""
-        sql = getattr(connect_ctl, '_IS_ODOO_ADMIN_SQL', None)
-        return {'is_odoo_admin_sql': sql} if sql else {}
 
     def _own(self):
         """The ids listed as Odoo's own administrator."""

@@ -65,16 +65,30 @@ def _telegram_refused():
 
 # ── Python scripts executed inside the Odoo container via docker exec ─────────
 
+# Flags Odoo's own administrator: the user the database names
+# ``base.user_admin`` (12.0 on), else ``base.user_root`` (up to 11.0), the
+# one admin_password.sh gives a random password and incubacloud_connect
+# asks for none. Not user 2, who may be an employee in a database migrated
+# from 11.0 or before. «user_admin» sorts first.
+# It and the next one are kept on a single line because they are
+# interpolated inside a double-quoted string literal of the generated
+# script.
+_IS_ODOO_ADMIN_SQL = (
+    "COALESCE(u.id = (SELECT d.res_id FROM ir_model_data d "
+    "WHERE d.module = 'base' AND d.model = 'res.users' "
+    "AND d.name IN ('user_admin', 'user_root') "
+    "ORDER BY d.name LIMIT 1), false)"
+)
+
 # Flags a target user as an administrator of the instance's database: uid 2
-# (Odoo's built-in admin) or explicit membership of base.group_system /
-# base.group_erp_manager. The relation table and the ir_model_data rows
-# are stable across Odoo 7 → 20, so the same SQL works on every instance
-# version we support. Over-flagging is harmless: it only raises the
-# required panel role to Manager.
-# It is kept on a single line because it is interpolated inside a
-# double-quoted string literal of the generated script.
+# (Odoo's built-in admin), the one it names or explicit membership of
+# base.group_system / base.group_erp_manager. The relation table and the
+# ir_model_data rows are stable across Odoo 7 → 20, so the same SQL works on
+# every instance version we support. Over-flagging is harmless: it only
+# raises the required panel role to Manager.
 _IS_ADMIN_SQL = (
-    "(u.id = 2 OR EXISTS (SELECT 1 FROM res_groups_users_rel r "
+    f"(u.id = 2 OR {_IS_ODOO_ADMIN_SQL} OR EXISTS ("
+    "SELECT 1 FROM res_groups_users_rel r "
     "JOIN ir_model_data d ON d.model = 'res.groups' AND d.res_id = r.gid "
     "WHERE r.uid = u.id AND d.module = 'base' "
     "AND d.name IN ('group_system', 'group_erp_manager')))"
@@ -107,12 +121,14 @@ try:
             "AND d.module = 'base' AND d.name = 'group_user')"
         )
     cur.execute(
-        "SELECT u.id, p.name, u.login, {is_admin_sql} FROM res_users u "
+        "SELECT u.id, p.name, u.login, {is_admin_sql}, {is_odoo_admin_sql} "
+        "FROM res_users u "
         "JOIN res_partner p ON p.id = u.partner_id "
         "WHERE u.active = true AND " + internal + " ORDER BY p.name"
     )
     print(json.dumps({{'ok': True, 'users': [
-        {{'id': r[0], 'name': r[1], 'login': r[2], 'is_admin': bool(r[3])}}
+        {{'id': r[0], 'name': r[1], 'login': r[2], 'is_admin': bool(r[3]),
+          'is_odoo_admin': bool(r[4])}}
         for r in cur.fetchall()
     ]}}))
     conn.close()
@@ -277,6 +293,9 @@ class InstanceConnectController(http.Controller):
     def get_instance_users(self, instance_id):
         """List the instance's internal users, flagging its administrators.
 
+        ``is_admin`` is any of them, whom a production asks the Manager role
+        for; ``is_odoo_admin`` only Odoo's own (``_IS_ODOO_ADMIN_SQL``).
+
         The instance is resolved before the permission check because the
         required role depends on its environment: listing the users of a
         production instance is already a Developer-level action.
@@ -300,6 +319,7 @@ class InstanceConnectController(http.Controller):
             user=inst.postgres_username or 'odoo',
             password=inst.postgres_password or '',
             is_admin_sql=_IS_ADMIN_SQL,
+            is_odoo_admin_sql=_IS_ODOO_ADMIN_SQL,
         )
 
         async def _run():
