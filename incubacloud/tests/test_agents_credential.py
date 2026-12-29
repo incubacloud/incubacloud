@@ -21,10 +21,13 @@ from odoo import fields
 from odoo.modules.module import get_module_path
 from odoo.tests.common import TransactionCase
 
+from odoo.addons.incubacloud.models.cloud_metric_rule import _QUERY_TIMEOUT
 from odoo.addons.incubacloud.models.cloud_settings_agents import credential_digest
 from odoo.addons.incubacloud.models.host_hardening_executor import (
     HostHardeningExecutor,
 )
+from odoo.addons.incubacloud.models.logs import QUERY_TIMEOUT as LOG_QUERY_TIMEOUT
+from odoo.addons.incubacloud.models.metrics_charts import _CHART_QUERY_TIMEOUT
 from odoo.addons.incubacloud.models.observability_agents_executor import (
     AGENTS_REVISION,
     ObservabilityAgentsExecutor,
@@ -510,6 +513,71 @@ class TestLokiLimits(TransactionCase):
 
     def test_the_central_is_deployed_again(self):
         self.assertGreaterEqual(CENTRAL_REVISION, 3)
+
+    def test_loki_three_adds_no_service_name_label(self):
+        """Loki 3 adds ``service_name`` to every stream that has none.
+
+        Ours never have one, so each stream would start again beside its
+        old self, with ``unknown_service``. An empty list switches it off.
+        """
+        play = self._central_tasks()
+        self.assertRegex(play["vars"]["ic_loki_image"], r"^grafana/loki:3\.")
+        task = next(t for t in play["tasks"] if t.get("name") == "Write the log store configuration")
+        content = yaml.safe_load(playbook.environment().from_string(
+            task["ansible.builtin.copy"]["content"],
+        ).render(**play["vars"]))
+        self.assertEqual(content["limits_config"]["discover_service_name"], [])
+
+    def test_loki_sends_no_usage_data_to_its_maker(self):
+        """Loki reports anonymous usage to Grafana Labs unless told not to (D-287)."""
+        play = self._central_tasks()
+        task = next(t for t in play["tasks"] if t.get("name") == "Write the log store configuration")
+        content = yaml.safe_load(playbook.environment().from_string(
+            task["ansible.builtin.copy"]["content"],
+        ).render(**play["vars"]))
+        self.assertIs(content["analytics"]["reporting_enabled"], False)
+
+    def test_a_busy_central_says_so_before_the_panel_gives_up(self):
+        """vmauth answers 429 within the time the panel waits for a read.
+
+        From v1.133 a request over its user's cap waits up to
+        ``-maxQueueDuration`` (10 s) for a place. The panel stops waiting
+        first, and would take a busy central for one that is down.
+        """
+        play = self._central_tasks()
+        task = next(t for t in play["tasks"] if t.get("name") == "Write the central compose file")
+        found = re.search(
+            r"-maxQueueDuration=(\d+)s'", task["ansible.builtin.copy"]["content"],
+        )
+        self.assertTrue(found, "vmauth keeps its own queue of 10 s")
+        waits = int(found.group(1))
+        self.assertGreater(waits, 0)
+        for timeout in (_CHART_QUERY_TIMEOUT, _QUERY_TIMEOUT, LOG_QUERY_TIMEOUT):
+            self.assertLess(waits, timeout)
+
+    def test_the_central_and_its_agents_pin_one_release_by_digest(self):
+        """VictoriaMetrics, vmauth and vmagent are one release, by digest.
+
+        vmauth and vmagent follow the backend's release train, and a tag
+        can be published again with something else behind it.
+        """
+        central = self._central_tasks()["vars"]
+        path = os.path.join(
+            get_module_path("incubacloud"), "ansible", "playbooks",
+            "host_observability.yml",
+        )
+        with open(path, encoding="utf-8") as fh:
+            agents = yaml.safe_load(fh)[0]["vars"]
+        images = [
+            central["ic_vm_image"], central["ic_vmauth_image"],
+            central["ic_loki_image"], agents["ic_vmagent_image"],
+        ]
+        for image in images:
+            self.assertRegex(image, r":v?[0-9][^@]*@sha256:[0-9a-f]{64}$")
+        releases = {
+            re.search(r":(v[0-9.]+)@", image).group(1) for image in images[:2] + images[3:]
+        }
+        self.assertEqual(len(releases), 1, releases)
 
 
 class TestThePanelsAddresses(AgentsCase):

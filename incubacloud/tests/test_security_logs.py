@@ -409,10 +409,10 @@ class TestTheExecutorAndTheSwitch(CorePermissionMixin, ObservabilityExecutorCase
         )
         self.assertIn("cadvisor, vmagent did not", errors[0])
 
-    def test_the_revision_is_five(self):
-        """Five since node-exporter v1.13.1, cAdvisor v0.61.1 and Fluent
-        Bit 5.2.1 (4-dec-2026); four was the agents' own user (plan #84, C1)."""
-        self.assertEqual(AGENTS_REVISION, 5)
+    def test_the_revision_is_six(self):
+        """Six since vmagent v1.157.0 (28-dec-2026); five was node-exporter
+        v1.13.1, cAdvisor v0.61.1 and Fluent Bit 5.2.1 (4-dec-2026)."""
+        self.assertEqual(AGENTS_REVISION, 6)
 
     def _succeed(self, sent, **facts):
         executor = self._make(ObservabilityAgentsExecutor)

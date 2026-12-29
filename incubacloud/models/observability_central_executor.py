@@ -70,7 +70,11 @@ _LOKI_URL = "http://loki:3100/"
 #: 8. 16-dec-2026: the read route forces ``extra_label``, not
 #:    ``extra_filters[]``, which a reader could widen with its own
 #:    (GHSA-4rq4-m962-f6vc).
-CENTRAL_REVISION = 8
+#: 9. 28-dec-2026: VictoriaMetrics and vmauth v1.157.0, and Loki 3.7.11
+#:    without the ``service_name`` label nor usage data for its maker.
+#:    VictoriaMetrics' storage moves on, with no way back but a copy taken
+#:    before the update that carries this.
+CENTRAL_REVISION = 9
 
 #: Its existence keeps what Grafana left on the central through the
 #: deployments, for an operator who wants it before the update removes it
@@ -117,8 +121,9 @@ _ACCOUNT_LOG_READ_PATHS = f"/lr/loki/api/v1/({_READ_ENDPOINTS})"
 #: ``/r/``, and no credential reads across accounts.
 _OPERATOR_DELETE_PATH = "/admin-d/api/v1/admin/tsdb/delete_series"
 
-#: Requests the operator may have in flight at once; vmauth answers the
-#: next one 429 at once, without a queue. vmauth counts per user, not per
+#: Requests the operator may have in flight at once; vmauth keeps the next
+#: one waiting up to 5 s (``-maxQueueDuration``) and then answers it 429.
+#: vmauth counts per user, not per
 #: route, so a user that writes has no cap: while an account's user was
 #: shared by its agents' writes, its logs and its panel, a cap there
 #: refused writes while reads ran — and after an outage every host empties

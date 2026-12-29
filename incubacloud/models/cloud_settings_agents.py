@@ -43,8 +43,8 @@ _logger = logging.getLogger(__name__)
 AGENT_USER_SUFFIX = "-agent"
 
 #: Requests the account's read user may have in flight once its credential
-#: no longer writes (B3 of the review of 13-nov-2026): vmauth answers the
-#: next one 429 at once. Provisional until step M (M-d) measures the
+#: no longer writes (B3 of the review of 13-nov-2026): vmauth keeps the
+#: next one waiting up to 5 s and then answers it 429. Provisional until step M (M-d) measures the
 #: board's and the cron's LogQL; a board runs up to 16 queries on 4
 #: threads, the cron 3 at a time.
 READ_MAX_CONCURRENT = 8

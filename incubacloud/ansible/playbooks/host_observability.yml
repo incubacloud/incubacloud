@@ -116,7 +116,8 @@
     # The play reads the daemon's API and chooses before writing compose.
     ic_cadvisor_min_docker_api: "1.44"
     ic_cadvisor_image_before_docker_25: "gcr.io/cadvisor/cadvisor:v0.55.1"
-    ic_vmagent_image: "victoriametrics/vmagent:v1.102.0"
+    # The central's release (``observability_central.yml``).
+    ic_vmagent_image: "victoriametrics/vmagent:v1.157.0@sha256:cd0b125ac86821cbd6a020fc048908b2fc138d2ac121485c621a40ee63c93070"
     # The database collector (``collect_pg.sh``), on unless the panel's
     # setting switches it off, which removes it. Root's, outside the
     # connecting user's home: its script, its list of databases and its
