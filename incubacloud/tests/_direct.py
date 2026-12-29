@@ -4,6 +4,9 @@ The direct list keeps a host only by a global IPv4 address, so the
 documentation ranges (203.0.113.0/24 and its kin) cannot stand in for
 one. The tests use 46.4.0.0/24, global and none of production's.
 """
+from unittest.mock import patch
+
+from odoo.addons.incubacloud.models.cloud_settings import CloudSettings
 
 
 def make_host(env, name, ip, **vals):
@@ -44,3 +47,17 @@ def central_names_as_new(settings):
     settings.invalidate_recordset([
         "metrics_central_public_host", "metrics_central_direct_host",
     ])
+
+
+def administers_its_monitoring(case):
+    """Give *case* a panel that administers its own monitoring, core's answer.
+
+    A layer installed beside core may answer that it does not (a managed
+    panel), and is tested where it does.
+
+    :param case: the test case, in its ``setUp``
+    """
+    case.startPatcher(patch.object(
+        type(case.env["cloud.settings"]), "_observability_capabilities",
+        autospec=True, side_effect=CloudSettings._observability_capabilities,
+    ))

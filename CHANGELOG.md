@@ -6,6 +6,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.261] — unreleased
+
+### Fixed
+
+- **A panel whose monitoring is managed for it refuses to change it.** Where
+  a module answers that the panel's operator does not configure its
+  monitoring (`configure`, `cloud.settings._observability_capabilities`),
+  the page hid the section but the server still took the values.
+  `/cloud/save_general_settings` now refuses every monitoring setting there,
+  names the field and saves nothing of the request, and the deployment of a
+  metrics central is not queued, by its routes, `cloud.job.enqueue`,
+  `cloud.job.enqueue_chain` or Retry (`cloud.job.retry_job`): the last two
+  now ask each type's executor as `enqueue` did (`_enqueue_refusal`). A
+  panel that administers its own monitoring, core's default, works as
+  before.
+- **Retry refuses what queueing the same job refuses.** The delete of an
+  instance whose server no longer exists, and the rotation of a server's
+  SSH key where it cannot rotate, were queued again by Retry only to fail
+  again. The refusal now comes at once, with the way out. A rotation half
+  done is retried as before.
+
 ## [1.0.259] — unreleased
 
 `incubacloud_connect` 1.0.4 reaches an existing instance with its next

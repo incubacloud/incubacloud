@@ -1576,7 +1576,13 @@ Core publishes `configure: True` because it has no notion of a panel
 whose settings arrive from elsewhere. A module that extends the panel
 and pushes those settings from another panel sets it to `False`, and
 everything else such a managed panel shows follows from the settings it
-was pushed.
+was pushed. `False` is a refusal, not only a hidden section
+(`cloud.settings._observability_refusal()`): `/cloud/save_general_settings`
+takes none of the monitoring settings and names the field, and
+`deploy_metrics_central` is not queued, by its routes, `enqueue`,
+`enqueue_chain` or the retry of one that failed. Retiring the central is
+refused by the layer, in `_central_retire_refusal()`, and so is a direct
+write of the fields.
 
 **The rule every surface follows:** never offer something whose only
 possible message is an instruction the viewer cannot act on. Concretely:

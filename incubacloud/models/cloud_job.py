@@ -589,6 +589,9 @@ class CloudJob(models.Model):
         for step in steps:
             self._check_target_access(step.get("instance_id"), step["host_id"])
             self._check_step_host(step.get("instance_id"), step["host_id"])
+            self._check_executor_refusal(
+                step["job_type_code"], step["host_id"], step.get("instance_id"),
+            )
         job_types = {}
         for step in steps:
             code = step["job_type_code"]
@@ -779,16 +782,7 @@ class CloudJob(models.Model):
         self._check_job_type_allowed(job_type_code, instance_id)
         self._check_internal_queue_flags(bypass_running_check, [payload])
         self._check_target_access(instance_id, host_id)
-        # A type whose executor refuses some targets says so here, before
-        # anything is queued: the button that asks for it is not offered
-        # there, and a call that asks all the same gets the reason.
-        refusal = getattr(
-            executor_registry.get(job_type_code), "_enqueue_refusal", None,
-        )
-        if refusal:
-            refused = refusal(self.env, host_id, instance_id)
-            if refused:
-                raise UserError(refused)
+        self._check_executor_refusal(job_type_code, host_id, instance_id)
         job_type_id = self.env["cloud.job.type"].search(
             [
                 ("code", "=", job_type_code),
@@ -6262,6 +6256,27 @@ class CloudJob(models.Model):
                 sec._check_can_delete_instance(instance)
 
     @api.model
+    def _check_executor_refusal(self, job_type_code, host_id, instance_id):
+        """Raise what the type's executor says against this target, if anything.
+
+        A type whose executor refuses some targets (``_enqueue_refusal``)
+        says so before anything is queued: the button that asks for it is
+        not offered there, and a call that asks all the same gets the reason.
+        A retry asks too: what it would run was refused, or would be now.
+
+        :param job_type_code: code of the ``cloud.job.type`` to enqueue
+        :param host_id: the job's host
+        :param instance_id: the job's instance, if any
+        :raises UserError: with the executor's reason
+        """
+        refusal = getattr(
+            executor_registry.get(job_type_code), "_enqueue_refusal", None,
+        )
+        refused = refusal and refusal(self.env, host_id, instance_id)
+        if refused:
+            raise UserError(refused)
+
+    @api.model
     def _check_internal_queue_flags(self, bypass_running_check, payloads):
         """Refuse what only the platform may ask of a queue, to anyone else.
 
@@ -7671,6 +7686,11 @@ class CloudJob(models.Model):
         self._check_job_type_allowed(
             self.job_type_id.code,
             self.instance_id.id if self.instance_id else None,
+        )
+        # And the same say of the type's executor: what cannot be queued
+        # against this target now is not queued by a retry either.
+        self._check_executor_refusal(
+            self.job_type_id.code, self.host_id.id, self.instance_id.id or None,
         )
         self._check_retry_of_a_move_step()
         scope = self._scope_of()
