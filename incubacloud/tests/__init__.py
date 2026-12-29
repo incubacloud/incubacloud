@@ -152,6 +152,7 @@ from . import test_instance_health_probe
 from . import test_instance_health_log
 from . import test_export_template_ref
 from . import test_alert_identity
+from . import test_alert_language
 from . import test_template_v10_stack
 from . import test_template_pin_migration
 from . import test_remote_folder_migration

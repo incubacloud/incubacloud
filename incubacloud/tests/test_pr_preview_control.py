@@ -35,6 +35,8 @@ from odoo.addons.incubacloud.models.cloud_gitlab_mr_note import (
 from odoo.addons.incubacloud.models.host_probe_executor import MIN_DISK_GB
 from odoo.addons.queue_job.exception import RetryableJobError
 
+from ._alert_texts import panel_speaks
+
 REPO_URL = 'https://github.com/owner/repo.git'
 #: ``cloud_github_event.PR_OTHER_INSTALLATION_CODE``.
 PR_OTHER_INSTALLATION_CODE = 'github_pr_other_installation'
@@ -650,6 +652,24 @@ class TestPreviewCommentInstallation(_PreviewBase):
         self.assertEqual(len(alert), 1)
         self.assertIn('#7', alert.message)
         self.assertIn('403', alert.message)
+
+    def test_the_reason_of_a_refusal_is_in_the_panel_s_language(self):
+        """It travels inside the alert's text, so it is written there."""
+        self.env['res.lang']._activate_lang('es_ES')
+        panel_speaks(self.env, 'es_ES')
+        preview = self._preview()
+        client, patcher = self._client()
+        client.post_issue_comment.side_effect = GitHubAPIError(403, 'No')
+        with patcher:
+            preview._job_pr_comment()
+        message = self._note_alert(self.prod).message
+        self.assertIn('GitHub respondió 403.', message)
+        self.assertNotIn('GitHub answered', message)
+        client.post_issue_comment.side_effect = RuntimeError('boom')
+        with patcher:
+            preview._job_pr_comment()
+        self.assertIn('El panel falló con RuntimeError.',
+                      self._note_alert(self.prod).message)
 
     def test_github_away_is_tried_again_before_the_alert(self):
         preview = self._preview()

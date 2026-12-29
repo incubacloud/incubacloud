@@ -20,6 +20,8 @@ from odoo.addons.incubacloud.tests.test_host_state_executors import (
     _run,
 )
 
+from ._alert_texts import panel_speaks
+
 _GIB = 1024 ** 3
 
 
@@ -88,9 +90,10 @@ class TestTheHostSaysWhyItIsDegraded(HostStateCase):
             "cause": "missing_tools", "tools": [],
         }])
 
-    def test_the_alerts_are_written_in_the_language_of_the_job(self):
-        """A Spanish user's Check files its operator alerts in Spanish."""
+    def test_the_alerts_are_written_in_the_language_of_the_panel(self):
+        """A Check files its alerts in Spanish on a Spanish panel, whoever ran it."""
         self.env["res.lang"]._activate_lang("es_ES")
+        panel_speaks(self.env, "es_ES")
         ex = self._executor(
             HostProbeExecutor, host=self.host,
             facts=_probe_facts(
@@ -101,7 +104,7 @@ class TestTheHostSaysWhyItIsDegraded(HostStateCase):
         ex._missing_tools = []
         ex.job.env = self.env
         ex.job.id = False
-        ex.env = self.env(context=self.env.context | {"lang": "es_ES"})
+        ex.env = self.env(context=self.env.context | {"lang": "en_US"})
         ex.parse_results({})
         _run(ex.on_success({}))
         self.env.invalidate_all()

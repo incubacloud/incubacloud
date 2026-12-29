@@ -26,6 +26,7 @@ from datetime import datetime, timedelta, timezone
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
+from odoo.tools.translate import LazyTranslate
 
 from odoo.addons.incubacloud.models import _odoo_versions, sftp_dst, ssh_host_keys
 from odoo.addons.incubacloud.models._backup_dst import compose_env_line
@@ -67,6 +68,7 @@ from ._constants import (
 )
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__)
 
 #: Job types of this module that change the stack, in flight one at a time.
 PITR_STACK_JOBS = ("pitr_enable", "pitr_disable", "pitr_restore")
@@ -594,15 +596,15 @@ class CloudInstance(models.Model):
         message = key = backend = None
         if unknown:
             key = self._pitr_unknown_prefix_key()
-            message = (
-                f"The continuous recovery archive of '{self.name}' is not "
+            message = _lt(
+                "The continuous recovery archive of '%(name)s' is not "
                 "emptied with its archived copy: the instance was archived "
                 "before its recovery prefix was kept, and its backup path "
-                f"({self.custom_backup_dst or 'none'}) does not say where "
-                f"the archive is. Look for a prefix ending in "
-                f"{self.name}{self.backup_path_suffix or ''}-pitr on its "
-                "backup destination, empty it by hand (RB-23 §5), then "
-                "resolve this alert."
+                "(%(path)s) does not say where the archive is. Look for a "
+                "prefix ending in %(prefix)s on its backup destination, empty "
+                "it by hand (RB-23 §5), then resolve this alert.",
+                name=self.name, path=self.custom_backup_dst or _lt("none"),
+                prefix=f"{self.name}{self.backup_path_suffix or ''}-pitr",
             )
             backend = self.effective_backup_backend
         result = super().delete_archived(payload=payload, host_id=host_id)
@@ -1173,29 +1175,30 @@ class CloudInstance(models.Model):
         host = self.host_id.name or "?"
         key = self._pitr_prefix_base()
         if key:
-            message = (
-                f"The continuous recovery archive of '{self.name}' was left "
-                f"at {key}: its host '{host}' had no recovery "
-                f"credentials ({ENV_FILE}) when the instance was deleted. "
-                "Empty that prefix by hand (RB-23 §5), then resolve this "
-                "alert."
+            message = _lt(
+                "The continuous recovery archive of '%(name)s' was left at "
+                "%(prefix)s: its host '%(host)s' had no recovery credentials "
+                "(%(file)s) when the instance was deleted. Empty that prefix "
+                "by hand (RB-23 §5), then resolve this alert.",
+                name=self.name, prefix=key, host=host, file=ENV_FILE,
             )
         else:
             key = self._pitr_unknown_prefix_key()
-            message = (
-                f"The continuous recovery archive of '{self.name}' was left "
-                f"behind: its host '{host}' had no recovery credentials "
-                f"({ENV_FILE}) when the instance was deleted, and the "
-                "instance had no backup destination by then, so where the "
-                "archive is is unknown. Look for a prefix ending in "
-                f"{self.name}{self.backup_path_suffix or ''}-pitr on the "
+            message = _lt(
+                "The continuous recovery archive of '%(name)s' was left "
+                "behind: its host '%(host)s' had no recovery credentials "
+                "(%(file)s) when the instance was deleted, and the instance "
+                "had no backup destination by then, so where the archive is "
+                "is unknown. Look for a prefix ending in %(prefix)s on the "
                 "destination it archived to, empty it by hand (RB-23 §5), "
-                "then resolve this alert."
+                "then resolve this alert.",
+                name=self.name, host=host, file=ENV_FILE,
+                prefix=f"{self.name}{self.backup_path_suffix or ''}-pitr",
             )
         self._pitr_alert_prefix_left(
             message, key, self.effective_backup_backend, job=job,
         )
-        return [*left, message]
+        return [*left, self.env._(message)]
 
     def _after_restore_hook(self, kind):
         """A replaced database starts its archive again.
@@ -1539,16 +1542,23 @@ class CloudInstance(models.Model):
         """
         self.ensure_one()
         until = fields.Datetime.now() + timedelta(days=self._pitr_window_days())
-        where = old_backend.name if old_backend else "a destination since deleted"
+        where = (
+            old_backend.name if old_backend
+            else _lt("a destination since deleted")
+        )
         managed = bool(old_backend and old_backend.sudo().managed_reservation_id)
         self.env["cloud.alert"].sudo().raise_alert(
             ALERT_PREFIX_CHANGED,
-            f"The continuous recovery archive of '{self.name}' now goes to "
-            f"{prefix}; what it archived before stays at {old_prefix} on "
-            f"'{where}', and nothing empties it. A restore to a moment "
-            f"before the change may need it until "
-            f"{fields.Datetime.to_string(until)} UTC; from then on, empty "
-            "that prefix by hand (RB-23 §4), then resolve this alert.",
+            _lt(
+                "The continuous recovery archive of '%(name)s' now goes to "
+                "%(prefix)s; what it archived before stays at %(old_prefix)s on"
+                " '%(where)s', and nothing empties it. A restore to a moment "
+                "before the change may need it until %(until)s UTC; from then "
+                "on, empty that prefix by hand (RB-23 §4), then resolve this "
+                "alert.",
+                name=self.name, prefix=prefix, old_prefix=old_prefix, where=where,
+                until=fields.Datetime.to_string(until),
+            ),
             level="warning", instance=self, key=old_prefix,
             audience="provider" if managed else "fleet",
         )

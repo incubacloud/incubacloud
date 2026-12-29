@@ -34,12 +34,14 @@ from packaging.requirements import InvalidRequirement, Requirement
 from packaging.version import InvalidVersion
 
 from odoo.exceptions import UserError
+from odoo.tools.translate import LazyTranslate
 
 from ..github.http_utils import read_json_limited, safe_urlopen
 
 from ..github.client import GitHubAppClient, GitHubAPIError, GitHubPATClient
 from ..net.git_reader import GitReaderError
 from ._git_urls import RepoRef, parse_provider_repo_url
+from .cloud_alert import alert_text
 from .cloud_rate_limit import consume_quota
 
 #: What a read of a GitLab repository needs, resolved from the ORM on
@@ -49,7 +51,7 @@ from .cloud_rate_limit import consume_quota
 GitSource = namedtuple('GitSource', 'reader ref credential')
 
 _logger = logging.getLogger(__name__)
-
+_lt = LazyTranslate(__name__)
 
 # ── Repo helpers ───────────────────────────────────────────────────────────
 
@@ -1380,7 +1382,7 @@ def create_pip_conflict_alert(
     Alert = env['cloud.alert']
     names = ', '.join(c['name'] for c in conflicts[:3])
     if len(conflicts) > 3:
-        names += f' (+{len(conflicts) - 3} more)'
+        names = alert_text("%s %s", names, _lt("(+%s more)", len(conflicts) - 3))
     target = (
         {'instance': env['cloud.instance'].browse(instance_id)}
         if instance_id
@@ -1388,7 +1390,10 @@ def create_pip_conflict_alert(
     )
     alert = Alert.raise_alert(
         'pip_conflict',
-        f"Pip dependency conflicts: {names}",
+        _lt(
+            "Pip dependency conflicts: %(names)s",
+            names=names,
+        ),
         job=env['cloud.job'].browse(job_id) if job_id else None,
         extra={'conflict_data': conflicts},
         **target,

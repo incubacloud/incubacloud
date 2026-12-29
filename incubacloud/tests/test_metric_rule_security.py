@@ -25,6 +25,8 @@ from odoo.addons.incubacloud.models.cloud_metric_rule import (
     top_sources,
 )
 
+from ._alert_texts import panel_speaks
+
 _MODULE = "odoo.addons.incubacloud.models.cloud_metric_rule"
 
 #: The four rules of the cut, by XML id, with their level and scope.
@@ -390,7 +392,7 @@ class TestTopSources(TransactionCase):
 
 
 class TestRuleTexts(_RuleCase):
-    """Name and message translatable; the text in the env's language (M6)."""
+    """Name and message translatable; the text in the panel's language (M6)."""
 
     _SPANISH = "El disco de %(host)s está al %(value)s%% de su capacidad."
 
@@ -406,8 +408,12 @@ class TestRuleTexts(_RuleCase):
         self.labels = {"host_id": str(self.host.id)}
 
     def _message(self, lang):
-        """The alert's message after one breach judged in *lang*."""
-        self.rule.with_context(lang=lang)._sync_alerts([(self.labels, 95.0)])
+        """The alert's message after one breach, on a panel that speaks *lang*.
+
+        Judged by the cron, which has no language.
+        """
+        panel_speaks(self.env, lang)
+        self.rule.with_context(lang=None)._sync_alerts([(self.labels, 95.0)])
         return self._alerts("test_disk_text").message
 
     def test_name_and_message_are_translatable(self):
@@ -417,14 +423,14 @@ class TestRuleTexts(_RuleCase):
         self.assertTrue(fields_["message"].translate)
 
     def test_in_spanish_the_message_comes_out_in_spanish(self):
-        """The cron's language is the alert's."""
+        """The panel's language is the alert's."""
         self.rule.update_field_translations("message", {"es_ES": self._SPANISH})
         self.assertEqual(self._message("es_ES"), "El disco de sec-host está al 95% de su capacidad.")
 
-    def test_without_a_language_the_message_is_english(self):
-        """A cron runs without one: English."""
+    def test_in_english_the_message_is_english(self):
+        """The Spanish text is there, and is not the panel's."""
         self.rule.update_field_translations("message", {"es_ES": self._SPANISH})
-        self.assertEqual(self._message(None), "Disk on sec-host is 95% full.")
+        self.assertEqual(self._message("en_US"), "Disk on sec-host is 95% full.")
 
     def test_a_translation_with_broken_markers_falls_back_to_english(self):
         """An unknown marker, a lone %, a marker without its type."""
@@ -441,7 +447,7 @@ class TestRuleTexts(_RuleCase):
     def test_an_english_text_broken_by_an_edit_still_alerts(self):
         """The markers it knows are filled; the pass is not lost."""
         self.rule.with_context(lang="en_US").message = "Disk on %(host)s: %(what)s"
-        self.assertEqual(self._message(None), "Disk on sec-host: %(what)s")
+        self.assertEqual(self._message("en_US"), "Disk on sec-host: %(what)s")
 
     def test_the_web_login_fragment_is_in_the_env_s_language(self):
         """The addresses' sentence goes through the catalogue too."""

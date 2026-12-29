@@ -28,6 +28,7 @@ from odoo.addons.incubacloud.models.restore_instance_executor import (
     RestoreInstanceExecutor,
 )
 
+from ._alert_texts import panel_speaks
 from ._gitlab_hooks import AFTER, BEFORE, GitLabHookCase, push_body
 
 PROJECT_ID = 101
@@ -798,8 +799,12 @@ class TestNoteJob(_MergeRequestCase):
         """Nothing would ever resolve the alert of a merge request that is closed."""
         self._preview(pr_comment_id=77, pr_state="closed")
         self.api.delete_mr_note.side_effect = GitLabError("forbidden", 403)
-        with self.assertLogs(cloud_gitlab_mr_note._logger.name, "WARNING"):
+        with self.assertLogs(cloud_gitlab_mr_note._logger.name, "WARNING") as logs:
             self._run()
+        self.assertTrue(
+            any("not deleted: GitLab answered 403." in line for line in logs.output),
+            "the reason is plain text in the log",
+        )
         self.assertFalse(self._note_alert())
 
     def test_a_closed_preview_with_no_delete_gets_one(self):
@@ -888,6 +893,18 @@ class TestNoteJob(_MergeRequestCase):
         with patch.object(type(self.Note), "_last_attempt", return_value=False):
             self._run()
         self.assertIn("403", self._note_alert().message)
+
+    def test_the_reason_of_a_refusal_is_in_the_panel_s_language(self):
+        """The reason travels inside the alert's text, so it is unwritten too."""
+        self.env["res.lang"]._activate_lang("es_ES")
+        panel_speaks(self.env, "es_ES")
+        self._preview()
+        self.api.create_mr_note.side_effect = GitLabError("forbidden", 403)
+        with patch.object(type(self.Note), "_last_attempt", return_value=False):
+            self._run()
+        message = self._note_alert().message
+        self.assertIn("GitLab respondió 403.", message)
+        self.assertNotIn("GitLab answered", message)
 
     def test_a_400_or_a_422_is_not_retried_and_a_5xx_is(self):
         self._preview()

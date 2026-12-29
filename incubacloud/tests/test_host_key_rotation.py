@@ -1451,11 +1451,11 @@ class TestTheRemovalIsProven(RotationCase):
                 executor = self._attempt()
                 self.assertEqual(self.script_calls, ["list", "drop"])
                 self.assertTrue(self._state()["previous"])
-                self.assertNotIn("put back", executor._old_key_left)
+                self.assertNotIn("put back", str(executor._old_key_left))
                 if status == 3:
-                    self.assertIn("not in the authorized_keys", executor._old_key_left)
+                    self.assertIn("not in the authorized_keys", str(executor._old_key_left))
                 else:
-                    self.assertIn(f"exit {status}", executor._old_key_left)
+                    self.assertIn(f"exit {status}", str(executor._old_key_left))
 
     def test_a_removal_that_took_the_new_key_too_puts_the_old_one_back(self):
         """Codex's high of round 6: a fault of the removal took the new key
@@ -1555,7 +1555,7 @@ class TestTheRemovalIsProven(RotationCase):
         self.drop_raises = TimeoutError()
         executor = self._attempt()
         self.assertEqual(self.script_calls, ["add", "list", "drop"])
-        self.assertIn("its removal stopped (TimeoutError)", executor._old_key_left)
+        self.assertIn("its removal stopped (TimeoutError)", str(executor._old_key_left))
         state = self._state()
         self.assertEqual(state["key"], new)
         self.assertTrue(state["previous"])
@@ -1611,7 +1611,7 @@ class TestTheRemovalIsProven(RotationCase):
         self.drop_raises = TimeoutError()
         self.dead_after_drop = True
         executor = self._attempt()
-        self.assertIn("its removal stopped (TimeoutError)", executor._old_key_left)
+        self.assertIn("its removal stopped (TimeoutError)", str(executor._old_key_left))
         state = self._state()
         self.assertEqual(state["key"], new)
         self.assertTrue(state["previous"])
@@ -1622,14 +1622,14 @@ class TestTheRemovalIsProven(RotationCase):
         self.elsewhere.add(_body(self.old))
         executor = self._attempt()
         self.assertFalse(self._state()["previous"])
-        self.assertIn("still lets it in as root", executor._old_key_left)
+        self.assertIn("still lets it in as root", str(executor._old_key_left))
 
     def test_an_old_key_let_in_without_a_command_is_not_proven_gone(self):
         """C2: a session that opened and refused ``true`` is a sign-in."""
         self.elsewhere.add(_body(self.old))
         self.no_commands.add(_body(self.old))
         executor = self._attempt()
-        self.assertIn("still lets it in", executor._old_key_left)
+        self.assertIn("still lets it in", str(executor._old_key_left))
 
     def test_a_later_attempt_still_checks_the_old_key_is_refused(self):
         """C2 and Fable's decision of 9-dec: the old key's private half is

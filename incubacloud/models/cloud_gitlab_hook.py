@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
+from odoo.tools.translate import LazyTranslate
 
 from ..gitlab.client import GitLabClient, GitLabError
 from ._concurrency import read_committed_cursor
@@ -23,6 +24,7 @@ from .cloud_gitlab_event import GITLAB_REPO_MOVED_CODE
 from .encrypted_char import EncryptedChar
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__)
 
 #: The receiver's path; a webhook in GitLab whose URL holds it is the panel's.
 WEBHOOK_PATH = "/cloud/gitlab/webhook/"
@@ -501,7 +503,7 @@ class CloudGitLabHook(models.Model):
         if disabled:
             if hook.state != "failing":
                 hook.state = "failing"
-            Alert.raise_alert(GITLAB_HOOK_FAILING_CODE, _(
+            Alert.raise_alert(GITLAB_HOOK_FAILING_CODE, _lt(
                 "GitLab has disabled the webhook of %(path)s after failed "
                 "deliveries: the pushes of that time were lost. Press Verify "
                 "under Settings → Git providers and rebuild by hand the "

@@ -21,6 +21,7 @@ from operator import itemgetter
 import psycopg2
 
 from odoo import fields
+from odoo.tools.translate import LazyTranslate
 
 from odoo.addons.incubacloud.models._admin_password import (
     record_admin_password_answer,
@@ -79,6 +80,7 @@ from ._constants import (
 )
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__)
 
 ALERT_FAILING = "pitr_failing"
 ALERT_LAGGING = "pitr_archive_lagging"
@@ -126,8 +128,8 @@ PURGE_FORGET_LABEL = "Remove the recovery credentials"
 PURGE_IDLE_LABEL = "Nothing to empty"
 #: ``backup_purge_archived.sh``'s exit codes ``pitr_purge`` explains.
 PURGE_FAILURES = {
-    20: "its environment never reached the server",
-    21: "the storage rejected the destination's credentials",
+    20: _lt("its environment never reached the server"),
+    21: _lt("the storage rejected the destination's credentials"),
 }
 #: The steps of ``pitr_base_backup``, in the order they run.
 HOUSEKEEP_LABEL = "Drop what left the window"
@@ -422,12 +424,15 @@ class _PitrExecutor(AbstractSSHExecutor):
             )
             self._pitr_alert(
                 ALERT_MODULES,
-                f"'{inst.name}' was restored, but its modules could not be "
-                f"updated to the code it runs: Odoo serves that code over "
-                f"the database partly updated, and screens that read what "
-                f"the code changed may fail. The restore job's log names "
-                f"the module. Fix it, then rebuild the instance with "
-                f"'Auto-update modules on rebuild' on.",
+                _lt(
+                    "'%(name)s' was restored, but its modules could not be updated "
+                    "to the code it runs: Odoo serves that code over the database "
+                    "partly updated, and screens that read what the code changed "
+                    "may fail. The restore job's log names the module. Fix it, then"
+                    " rebuild the instance with 'Auto-update modules on rebuild' "
+                    "on.",
+                    name=inst.name,
+                ),
             )
 
     def _log_errors(self, errors):
@@ -646,9 +651,12 @@ class PitrEnableExecutor(_PitrExecutor):
             self._record_archiving(results)
             self._pitr_alert(
                 ALERT_BASE_MISSING,
-                f"Continuous recovery is on for '{inst.name}', but its first "
-                f"base copy failed: nothing can be restored until one is "
-                f"taken (retried within the hour). See the job's log.",
+                _lt(
+                    "Continuous recovery is on for '%(name)s', but its first base "
+                    "copy failed: nothing can be restored until one is taken "
+                    "(retried within the hour). See the job's log.",
+                    name=inst.name,
+                ),
             )
             return
         self._record_seen(results)
@@ -700,18 +708,24 @@ class PitrEnableExecutor(_PitrExecutor):
             self._sys("✓ The database keeps no log meanwhile.")
             self._pitr_alert(
                 ALERT_FAILING,
-                f"Continuous recovery could not be switched on for "
-                f"'{inst.name}'; the database keeps no log meanwhile, and it "
-                f"is retried in a day. See the job's log.",
+                _lt(
+                    "Continuous recovery could not be switched on for '%(name)s'; "
+                    "the database keeps no log meanwhile, and it is retried in a "
+                    "day. See the job's log.",
+                    name=inst.name,
+                ),
             )
         elif answer == "kept" and switched:
             inst.sudo().pitr_state = "failed"
             self._pitr_alert(
                 ALERT_FAILING,
-                f"Continuous recovery could not be switched on for "
-                f"'{inst.name}': its archiving is set but uploads nothing, "
-                f"and the database keeps its log until it does; the watch "
-                f"keeps reading it. See the job's log.",
+                _lt(
+                    "Continuous recovery could not be switched on for '%(name)s': "
+                    "its archiving is set but uploads nothing, and the database "
+                    "keeps its log until it does; the watch keeps reading it. See "
+                    "the job's log.",
+                    name=inst.name,
+                ),
                 level="critical",
             )
         elif answer == "kept":
@@ -720,22 +734,28 @@ class PitrEnableExecutor(_PitrExecutor):
             self._sys("The archiving the instance had goes on.")
             self._pitr_alert(
                 ALERT_FAILING,
-                f"Continuous recovery could not be switched on again for "
-                f"'{inst.name}': the archiving it had goes on as it was, and "
-                f"a new objective was not applied: retry this job to apply "
-                f"it. See the job's log.",
+                _lt(
+                    "Continuous recovery could not be switched on again for "
+                    "'%(name)s': the archiving it had goes on as it was, and a new "
+                    "objective was not applied: retry this job to apply it. See the"
+                    " job's log.",
+                    name=inst.name,
+                ),
             )
         else:
             if state == "enabling":
                 inst.sudo().pitr_state = "off"
             if answer == "restoring":
-                why = "a restore holds the instance"
-            self._sys(f"✗ The host could not settle archiving: {why}.")
+                why = _lt("a restore holds the instance")
+            self._sys(f"✗ The host could not settle archiving: {self.env._(why)}.")
             self._pitr_alert(
                 ALERT_FAILING,
-                f"Continuous recovery could not be switched on for "
-                f"'{inst.name}', and the database may be keeping its log: "
-                f"check the host's disk ({why}). See the job's log.",
+                _lt(
+                    "Continuous recovery could not be switched on for '%(name)s', "
+                    "and the database may be keeping its log: check the host's disk"
+                    " (%(why)s). See the job's log.",
+                    name=inst.name, why=why,
+                ),
                 level="critical", even_if_cancelled=True,
             )
 
@@ -994,26 +1014,33 @@ class PitrPurgeExecutor(_PitrExecutor):
         backend, prefix = inst._pitr_purge_target()
         step = results.get(PURGE_STEP_LABEL) or {}
         status = step.get("exit_status")
-        refusal = inst._backup_prefix_refusal(prefix) if prefix else ""
+        lang = self.env["cloud.alert"]._panel_lang()
+        refusal = (
+            inst.with_context(lang=lang)._backup_prefix_refusal(prefix)
+            if prefix else ""
+        )
         if not prefix:
-            why = "the instance has no backup destination to empty it from"
+            why = _lt("the instance has no backup destination to empty it from")
         elif refusal:
             why = refusal
         elif status in PURGE_FAILURES:
             why = PURGE_FAILURES[status]
         elif step and status in (0, PURGE_EMPTY_EXIT):
-            why = (
-                f"the archive was emptied, but {ENV_FILE} could not be "
-                "removed from its server"
+            why = _lt(
+                "the archive was emptied, but %(file)s could not be removed "
+                "from its server", file=ENV_FILE,
             )
         else:
-            why = "the job's log says why"
+            why = _lt("the job's log says why")
         managed = bool(backend and backend.sudo().managed_reservation_id)
         self._pitr_alert(
             ALERT_PURGE_FAILED,
-            f"The continuous recovery archive of '{inst.name}', switched "
-            f"off on {self._before()} UTC, could not be emptied at {prefix or '?'}: "
-            f"{why}. The panel tries again in a day (RB-23 §6).",
+            _lt(
+                "The continuous recovery archive of '%(name)s', switched off on"
+                " %(before)s UTC, could not be emptied at %(prefix)s: %(why)s. "
+                "The panel tries again in a day (RB-23 §6).",
+                name=inst.name, before=self._before(), prefix=prefix or '?', why=why,
+            ),
             audience="provider" if managed else "fleet",
         )
 
@@ -1179,10 +1206,13 @@ class PitrStatusExecutor(_PitrExecutor):
         if status.get("restoring") == "lost":
             self._pitr_alert(
                 ALERT_FAILING,
-                f"A restore of '{inst.name}' (job {status.get('job')}) stopped "
-                f"without finishing: its process is gone and its lock is left. "
-                f"The instance may be stopped. Check .walg/restore/log on its "
-                f"host, then remove .walg/restore/lock there.",
+                _lt(
+                    "A restore of '%(name)s' (job %(job)s) stopped without "
+                    "finishing: its process is gone and its lock is left. The "
+                    "instance may be stopped. Check .walg/restore/log on its host, "
+                    "then remove .walg/restore/lock there.",
+                    name=inst.name, job=status.get('job'),
+                ),
                 level="critical",
             )
             return
@@ -1223,9 +1253,12 @@ class PitrStatusExecutor(_PitrExecutor):
             vals["pitr_state"] = "failed" if inst.pitr_stack_external else "off"
             self._pitr_alert(
                 ALERT_FAILING,
-                f"'{inst.name}' is not archiving its database: continuous "
-                f"recovery has nothing new since "
-                f"{inst.pitr_last_archived_at or 'it was switched on'}.",
+                _lt(
+                    "'%(name)s' is not archiving its database: continuous recovery "
+                    "has nothing new since %(since)s.",
+                    name=inst.name,
+                    since=inst.pitr_last_archived_at or _lt("it was switched on"),
+                ),
                 level="critical",
             )
         elif hostkey == "bad":
@@ -1235,18 +1268,24 @@ class PitrStatusExecutor(_PitrExecutor):
             vals["pitr_state"] = "failed"
             self._pitr_alert(
                 ALERT_FAILING,
-                f"The continuous recovery agent of '{inst.name}' is not "
-                f"running: neither its database's log nor its new files "
-                f"reach the archive.",
+                _lt(
+                    "The continuous recovery agent of '%(name)s' is not running: "
+                    "neither its database's log nor its new files reach the "
+                    "archive.",
+                    name=inst.name,
+                ),
                 level="critical",
             )
         elif pending and last_failed > last:
             vals["pitr_state"] = "failed"
             self._pitr_alert(
                 ALERT_FAILING,
-                f"'{inst.name}' cannot upload its database log "
-                f"({failed} failures, {pending} segment(s) waiting). "
-                f"See the pitr container's log.",
+                _lt(
+                    "'%(name)s' cannot upload its database log (%(failed)s "
+                    "failures, %(pending)s segment(s) waiting). See the pitr "
+                    "container's log.",
+                    name=inst.name, failed=failed, pending=pending,
+                ),
                 level="critical",
             )
         elif (
@@ -1255,15 +1294,18 @@ class PitrStatusExecutor(_PitrExecutor):
         ):
             vals["pitr_state"] = "lagging"
             if oldest > 3 * minutes * 60:
-                what = f"its database log by {oldest // 60} min"
+                what = _lt("its database log by %s min", oldest // 60)
             elif fs_never:
-                what = "its files, none of which was copied yet"
+                what = _lt("its files, none of which was copied yet")
             else:
-                what = f"its new files by {fs_behind // 60} min"
+                what = _lt("its new files by %s min", fs_behind // 60)
             self._pitr_alert(
                 ALERT_LAGGING,
-                f"'{inst.name}' is behind archiving {what} "
-                f"(objective: {minutes} min).",
+                _lt(
+                    "'%(name)s' is behind archiving %(what)s (objective: "
+                    "%(minutes)s min).",
+                    name=inst.name, what=what, minutes=minutes,
+                ),
             )
             self._pitr_resolve(ALERT_FAILING)
         else:
@@ -1273,14 +1315,20 @@ class PitrStatusExecutor(_PitrExecutor):
         if not base:
             self._pitr_alert(
                 ALERT_BASE_MISSING,
-                f"'{inst.name}' archives its log but has no base copy yet: "
-                f"nothing can be restored until one is taken.",
+                _lt(
+                    "'%(name)s' archives its log but has no base copy yet: nothing "
+                    "can be restored until one is taken.",
+                    name=inst.name,
+                ),
             )
         elif base < now - timedelta(hours=36):
             self._pitr_alert(
                 ALERT_BASE_MISSING,
-                f"The last base copy of '{inst.name}' is from {base} UTC: "
-                f"a restore replays more log every day it is missing.",
+                _lt(
+                    "The last base copy of '%(name)s' is from %(base)s UTC: a "
+                    "restore replays more log every day it is missing.",
+                    name=inst.name, base=base,
+                ),
             )
         inst.sudo().write(vals)
 
@@ -1302,13 +1350,16 @@ class PitrStatusExecutor(_PitrExecutor):
         backend = inst.effective_backup_backend
         self.env["cloud.alert"].raise_alert(
             self._host_key_alert_code(),
-            f"Continuous recovery of '{inst.name}' cannot reach its archive: "
-            f"the SFTP server of the backup destination '{backend.name}' "
-            f"presents another key than the one trusted for it. Nothing is "
-            f"archived meanwhile; the database keeps its log until it is. "
-            f"Read the server's key on the destination's page, compare it "
-            f"with the one your provider shows and trust it, then rebuild "
-            f"the instance.",
+            _lt(
+                "Continuous recovery of '%(name)s' cannot reach its archive: "
+                "the SFTP server of the backup destination '%(backend)s' "
+                "presents another key than the one trusted for it. Nothing is "
+                "archived meanwhile; the database keeps its log until it is. "
+                "Read the server's key on the destination's page, compare it "
+                "with the one your provider shows and trust it, then rebuild "
+                "the instance.",
+                name=inst.name, backend=backend.name,
+            ),
             level="critical", instance=inst,
             payload={"backup_backend_id": backend.id},
         )
@@ -1526,11 +1577,14 @@ class PitrRestoreExecutor(_PitrExecutor):
             inst = self._inst()
             self._pitr_alert(
                 ALERT_FAILING,
-                f"The restore of '{inst.name}' has been running for hours; "
-                f"it is still followed. Its host's .walg/restore/log names "
-                f"the step it is in: an update of its modules, the last "
-                f"one, is cut after an hour and the instance started. Do "
-                f"not touch the instance meanwhile.",
+                _lt(
+                    "The restore of '%(name)s' has been running for hours; it is "
+                    "still followed. Its host's .walg/restore/log names the step it"
+                    " is in: an update of its modules, the last one, is cut after "
+                    "an hour and the instance started. Do not touch the instance "
+                    "meanwhile.",
+                    name=inst.name,
+                ),
             )
         payload |= {"follow": self._followed(), "round": rounds, "missed": missed}
         inst = self._inst()
@@ -1581,9 +1635,10 @@ class PitrRestoreExecutor(_PitrExecutor):
             return
         if state == "db-only":
             self._restored(result)
-            message = (
-                f"'{inst.name}' was restored to {when} UTC, but not its "
-                f"files: attachments may be missing. See the job's log."
+            message = _lt(
+                "'%(name)s' was restored to %(when)s UTC, but not its files: "
+                "attachments may be missing. See the job's log.",
+                name=inst.name, when=when,
             )
         elif state == "failed":
             # The script's ``finish`` brings the stack up whatever
@@ -1592,21 +1647,23 @@ class PitrRestoreExecutor(_PitrExecutor):
             # promoted (``admin=``).
             inst.sudo().write(inst._running_confirmed_vals())
             keep_admin_password_answer(inst, result, self.job)
-            message = (
-                f"Restoring '{inst.name}' to {when} UTC failed at "
-                f"'{result.get('stopped_at', '?')}'. Its database is as it "
-                f"was and it runs again. See the job's log."
+            message = _lt(
+                "Restoring '%(name)s' to %(when)s UTC failed at '%(step)s'. Its "
+                "database is as it was and it runs again. See the job's log.",
+                name=inst.name, when=when, step=result.get("stopped_at", "?"),
             )
         elif not result and not _ran(results, "Start the restore"):
-            message = (
-                f"The restore of '{inst.name}' to {when} UTC could not "
-                f"start; nothing was changed. See the job's log."
+            message = _lt(
+                "The restore of '%(name)s' to %(when)s UTC could not start; "
+                "nothing was changed. See the job's log.",
+                name=inst.name, when=when,
             )
         else:
-            message = (
-                f"Restoring '{inst.name}' to {when} UTC ended in an unknown "
-                f"state ({state or 'no answer'}): check .walg/restore/log "
-                f"on its host. The instance may be stopped."
+            message = _lt(
+                "Restoring '%(name)s' to %(when)s UTC ended in an unknown state "
+                "(%(state)s): check .walg/restore/log on its host. The instance "
+                "may be stopped.",
+                name=inst.name, when=when, state=state or _lt("no answer"),
             )
         self._pitr_alert(ALERT_FAILING, message, level="critical")
 
@@ -1710,10 +1767,12 @@ class PitrRestoreExecutor(_PitrExecutor):
         followed = self._follow_on(reached=False)
         self._pitr_alert(
             ALERT_FAILING,
-            f"The restore of '{inst.name}' was cancelled, but its host could "
-            f"not be asked to stop it: it may still be running"
-            f"{', and the next job follows it' if followed else ''}. Check "
-            f".walg/restore/log there before touching the instance.",
+            _lt(
+                "The restore of '%(name)s' was cancelled, but its host could "
+                "not be asked to stop it: it may still be running%(followed)s. "
+                "Check .walg/restore/log there before touching the instance.",
+                name=inst.name, followed=_lt(", and the next job follows it") if followed else "",
+            ),
             level="critical",
         )
 
@@ -1764,9 +1823,12 @@ class PitrRestoreExecutor(_PitrExecutor):
             self._sys("The restore had already been applied when the cancel came.")
             self._pitr_alert(
                 ALERT_FAILING,
-                f"'{inst.name}' was restored to {when} UTC before its cancel "
-                f"came, but not its files: attachments may be missing. See "
-                f"the job's log.",
+                _lt(
+                    "'%(name)s' was restored to %(when)s UTC before its cancel "
+                    "came, but not its files: attachments may be missing. See the "
+                    "job's log.",
+                    name=inst.name, when=when,
+                ),
                 level="critical",
             )
         elif state == "running" and result.get("phase") == "update":
@@ -1780,11 +1842,14 @@ class PitrRestoreExecutor(_PitrExecutor):
             )
             self._pitr_alert(
                 ALERT_FAILING,
-                f"The restore of '{inst.name}' was cancelled after its "
-                f"database replaced the previous one, which cannot be "
-                f"undone: its modules are being updated on its host, for an "
-                f"hour at most, and the instance starts then. A job follows "
-                f"it to its end. Do not touch the instance meanwhile.",
+                _lt(
+                    "The restore of '%(name)s' was cancelled after its database "
+                    "replaced the previous one, which cannot be undone: its modules"
+                    " are being updated on its host, for an hour at most, and the "
+                    "instance starts then. A job follows it to its end. Do not "
+                    "touch the instance meanwhile.",
+                    name=inst.name,
+                ),
             )
         elif state == "running":
             self._follow_on()
@@ -1794,29 +1859,38 @@ class PitrRestoreExecutor(_PitrExecutor):
             )
             self._pitr_alert(
                 ALERT_FAILING,
-                f"The cancelled restore of '{inst.name}' is still being "
-                f"undone on its host; a job follows it to its end. Do not "
-                f"touch the instance meanwhile.",
+                _lt(
+                    "The cancelled restore of '%(name)s' is still being undone on "
+                    "its host; a job follows it to its end. Do not touch the "
+                    "instance meanwhile.",
+                    name=inst.name,
+                ),
             )
         elif state == "lost":
             self._pitr_alert(
                 ALERT_FAILING,
-                f"The cancelled restore of '{inst.name}' stopped without "
-                f"finishing: its process is gone and its lock is left. The "
-                f"instance may be stopped. Check .walg/restore/log on its "
-                f"host, then remove .walg/restore/lock there.",
+                _lt(
+                    "The cancelled restore of '%(name)s' stopped without finishing:"
+                    " its process is gone and its lock is left. The instance may be"
+                    " stopped. Check .walg/restore/log on its host, then remove "
+                    ".walg/restore/lock there.",
+                    name=inst.name,
+                ),
                 level="critical",
             )
         else:
             # ``failed-unknown``: the previous data could not be put back.
             self._pitr_alert(
                 ALERT_FAILING,
-                f"The cancelled restore of '{inst.name}' ended in an unknown "
-                f"state ({state}): the previous data could not be put back. "
-                f"Do not touch the instance: read .walg/restore/log on its "
-                f"host, and look for .pre-pitr-* and .pitr-failed-* in its "
-                f"database's data directory, which hold the data from "
-                f"before the restore and the restored copy.",
+                _lt(
+                    "The cancelled restore of '%(name)s' ended in an unknown state "
+                    "(%(state)s): the previous data could not be put back. Do not "
+                    "touch the instance: read .walg/restore/log on its host, and "
+                    "look for .pre-pitr-* and .pitr-failed-* in its database's data"
+                    " directory, which hold the data from before the restore and "
+                    "the restored copy.",
+                    name=inst.name, state=state,
+                ),
                 level="critical",
             )
 
@@ -1844,9 +1918,12 @@ class PitrRestoreExecutor(_PitrExecutor):
             return
         self._pitr_alert(
             ALERT_FAILING,
-            f"The job following the restore of '{inst.name}' stopped "
-            f"({type(exc).__name__}). It may still be running on the host: "
-            f"check .walg/restore/log there before touching the instance.",
+            _lt(
+                "The job following the restore of '%(name)s' stopped "
+                "(%(error)s). It may still be running on the host: check "
+                ".walg/restore/log there before touching the instance.",
+                name=inst.name, error=type(exc).__name__,
+            ),
             level="critical",
         )
 

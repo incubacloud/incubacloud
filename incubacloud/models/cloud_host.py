@@ -18,6 +18,7 @@ from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
 from odoo.sql_db import Cursor
 from odoo.tools import config, file_open
+from odoo.tools.translate import LazyTranslate
 
 from ..local_path import expanded_path
 from ..net.hostname import (
@@ -47,6 +48,7 @@ from .password_utils import (
 from .transport import SSHTransport
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__)
 
 #: What a generated key is sealed with before it reaches the browser, so
 #: that only a value sealed for this purpose opens as one: a password or a
@@ -1849,7 +1851,7 @@ class CloudHost(models.Model):
         for fingerprint in left:
             Alert.raise_alert(
                 OLD_KEY_LEFT_ALERT,
-                _(
+                _lt(
                     "The SSH login of the server '%(name)s' was changed by hand "
                     "while a rotation of its key was half done: the rotation was "
                     "given up, and its accounts may still list the key "
@@ -2090,7 +2092,7 @@ class CloudHost(models.Model):
         if changed:
             self.env["cloud.alert"].sudo().raise_alert(
                 "host_key_changed",
-                _(
+                _lt(
                     "The machine at %(ip)s:%(port)s ('%(name)s') presents a "
                     "different SSH host key than the one trusted before: "
                     "%(new)s, was %(old)s. Expected after a rebuild or a "
@@ -2294,7 +2296,7 @@ class CloudHost(models.Model):
         for host in self:
             self.env["cloud.alert"].sudo().raise_alert(
                 "host_key_revoked",
-                _(
+                _lt(
                     "SSH host key revoked for '%(name)s': its endpoint changed "
                     "to %(ip)s:%(port)s, so the key trusted for the old "
                     "address (%(fingerprint)s) no longer applies. Jobs on this "
@@ -2306,7 +2308,7 @@ class CloudHost(models.Model):
                     ip=host.ip_address,
                     port=host.port,
                     fingerprint=(
-                        host.revoked_key_fingerprint or _("not recorded")
+                        host.revoked_key_fingerprint or _lt("not recorded")
                     ),
                 ),
                 level="critical",
@@ -2407,7 +2409,7 @@ class CloudHost(models.Model):
         self.ensure_one()
         self.env["cloud.alert"].sudo().raise_alert(
             "host_key_revoked",
-            _(
+            _lt(
                 "SSH host key revoked for '%(name)s': the server at "
                 "%(ip)s:%(port)s did not present the trusted key "
                 "(%(fingerprint)s), so the panel refused to connect. This is "
@@ -2421,7 +2423,7 @@ class CloudHost(models.Model):
                 name=self.name,
                 ip=self.ip_address,
                 port=self.port,
-                fingerprint=self.revoked_key_fingerprint or _("not recorded"),
+                fingerprint=self.revoked_key_fingerprint or _lt("not recorded"),
             ),
             level="critical",
             host=self,

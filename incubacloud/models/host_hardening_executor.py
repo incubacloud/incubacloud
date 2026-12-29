@@ -29,11 +29,13 @@ from datetime import datetime, timezone
 import asyncssh
 
 from odoo.tools import file_path
+from odoo.tools.translate import LazyTranslate
 
 from .ansible_executor import AnsibleExecutor
 from .cloud_host_posture import HARDENING_OUTDATED_ALERT_CODE
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__)
 
 # Default operator user created when starting from root. Hardcoded by
 # design — tooling, scripts and audit-log filters rely on the well-known
@@ -567,7 +569,7 @@ class HostHardeningExecutor(AnsibleExecutor):
         if not await self._finalize_disable_root():
             self._alert(
                 "hardening_failed",
-                self.env._(
+                _lt(
                     "Hardening aborted: could not log in as %(user)s on "
                     "port %(port)s after applying the recipe. Root SSH was "
                     "preserved. Check allowed_ssh_ips and any edge "
@@ -635,10 +637,10 @@ class HostHardeningExecutor(AnsibleExecutor):
             await self._adopt_moved_ssh_port(moved)
         for err in errors:
             self._sys(f"✗ {err}")
-        detail = " ".join(errors) or self.env._("Check the job log for details.")
+        detail = " ".join(errors) or _lt("Check the job log for details.")
         self._alert(
             self._failure_alert_code,
-            self.env._(
+            _lt(
                 "Hardening %(host)s failed: %(detail)s Root SSH was "
                 "preserved so you can recover; re-run to retry.",
                 host=self._host().name, detail=detail,

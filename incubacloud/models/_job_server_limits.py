@@ -30,9 +30,12 @@ is in ``docs/architecture.md`` («Steps run apart on the server»).
 import logging
 import os
 
+from odoo.tools.translate import LazyTranslate
+
 from .password_utils import IncubacloudCryptoError, _read_conf_section
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__)
 
 #: Odoo 19's per-worker memory defaults (``odoo/tools/config.py``).
 ODOO_DEFAULT_MEMORY_SOFT = 2048 * 1024 * 1024
@@ -92,8 +95,8 @@ def job_server_limit_problems(options):
         ``limit_memory_soft`` and ``limit_memory_hard``
     :return: None when this server runs no jobs (no ``queue_job`` among
         its server-wide modules, or a run that stops after init);
-        otherwise one message per problem, an empty list when there is
-        none
+        otherwise one message per problem, lazy texts for the alert and
+        the log, an empty list when there is none
     :rtype: list or None
     """
     modules = options.get("server_wide_modules") or []
@@ -106,38 +109,47 @@ def job_server_limit_problems(options):
     time_real = options.get("limit_time_real") or 0
     if 0 < time_real < MIN_LIMIT_TIME_REAL:
         consequence = (
-            "with workers = 0 the whole server reloads, and every job "
-            "running in it dies"
+            _lt(
+                "with workers = 0 the whole server reloads, and every job "
+                "running in it dies",
+            )
             if threaded
-            else "its worker is killed and the job dies"
+            else _lt(
+                "its worker is killed and the job dies",
+            )
         )
-        problems.append(
-            f"limit_time_real is {time_real} s, below the "
-            f"{MIN_LIMIT_TIME_REAL} s the panel's jobs need: an attempt "
-            f"runs for {attempt_budget_seconds(options)} s before it "
-            f"leaves a long step to the server, and a step that runs in "
-            f"the request must end within "
-            f"{attached_step_limit_seconds(options)} s; past the limit "
-            f"{consequence}. Set limit_time_real to {MIN_LIMIT_TIME_REAL} "
-            f"or more on the server that runs the jobs."
-        )
+        problems.append(_lt(
+            "limit_time_real is %(time_real)s s, below the "
+            "%(minimum)s s the panel's jobs need: an attempt "
+            "runs for %(budget)s s before it leaves a long "
+            "step to the server, and a step that runs in the request must "
+            "end within %(step_limit)s s; past the limit "
+            "%(consequence)s. Set limit_time_real to "
+            "%(minimum)s or more on the server that runs the "
+            "jobs.",
+            time_real=time_real, minimum=MIN_LIMIT_TIME_REAL,
+            budget=attempt_budget_seconds(options),
+            step_limit=attached_step_limit_seconds(options),
+            consequence=consequence,
+        ))
     if threaded:
         soft = options.get("limit_memory_soft") or 0
         if 0 < soft <= ODOO_DEFAULT_MEMORY_SOFT:
-            problems.append(
-                f"limit_memory_soft is {_mib(soft)} MiB, a figure for one "
-                f"worker: with workers = 0 it measures the whole server, "
-                f"which reloads with every running job when it passes it. "
-                f"Set it to 0 or to what the whole server may use."
-            )
+            problems.append(_lt(
+                "limit_memory_soft is %(mib)s MiB, a figure for one worker: "
+                "with workers = 0 it measures the whole server, which reloads "
+                "with every running job when it passes it. Set it to 0 or to "
+                "what the whole server may use.",
+                mib=_mib(soft),
+            ))
         hard = options.get("limit_memory_hard") or 0
         if 0 < hard <= ODOO_DEFAULT_MEMORY_HARD:
-            problems.append(
-                f"limit_memory_hard is {_mib(hard)} MiB, a figure for one "
-                f"worker: with workers = 0 it caps the whole server, whose "
-                f"allocations fail past it. Set it to 0 or to what the "
-                f"whole server may use."
-            )
+            problems.append(_lt(
+                "limit_memory_hard is %(mib)s MiB, a figure for one worker: "
+                "with workers = 0 it caps the whole server, whose allocations "
+                "fail past it. Set it to 0 or to what the whole server may use.",
+                mib=_mib(hard),
+            ))
     return problems
 
 

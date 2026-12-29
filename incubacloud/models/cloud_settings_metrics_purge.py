@@ -40,10 +40,12 @@ from datetime import timedelta
 import requests
 
 from odoo import models
+from odoo.tools.translate import LazyTranslate
 
 from .cloud_metric_rule import central_busy
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__)
 
 #: Minutes between a removal and the deletion of its series. Covers the
 #: disk collector's ten-minute rewrite, the agent's label refresh queued
@@ -260,9 +262,11 @@ class CloudSettings(models.Model):
             )
             Alert.raise_alert(
                 PURGE_FAILED_CODE,
-                "The series of removed instances or hosts could not be "
-                "deleted from the metrics central. They will expire with "
-                "the retention period instead; see the server log.",
+                _lt(
+                    "The series of removed instances or hosts could not be deleted "
+                    "from the metrics central. They will expire with the retention "
+                    "period instead; see the server log.",
+                ),
                 level="warning",
             )
             return

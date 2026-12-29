@@ -15,9 +15,12 @@ Exit 5 is a failure: the proxy answered with a real HTTP status other than
 403, so the guard is not applied (Traefik dropped the file, say).
 """
 from odoo import fields
+from odoo.tools.translate import LazyTranslate
 
 from .abstract_executor import AbstractSSHExecutor, JobRefused
 from .cloud_host_edge_guard import EDGE_GUARD_STAGED, edge_guard_digest
+
+_lt = LazyTranslate(__name__)
 
 #: The one step's label.
 _INSTALL = "Install the edge guard"
@@ -126,10 +129,13 @@ class PushEdgeGuardExecutor(AbstractSSHExecutor):
         if self._status(results) == EDGE_GUARD_NOT_MOUNTED:
             self._alert(
                 EDGE_GUARD_ALERT,
-                f"The proxy on {host.name} does not read its dynamic "
-                "directory, so the edge guard that refuses Odoo's "
-                "/website/info is not applied. Run Prepare server on the host, "
-                "whose Full Setup mounts it.",
+                _lt(
+                    "The proxy on %(host)s does not read its dynamic directory, so "
+                    "the edge guard that refuses Odoo's /website/info is not "
+                    "applied. Run Prepare server on the host, whose Full Setup "
+                    "mounts it.",
+                    host=host.name,
+                ),
                 level="warning",
             )
             return

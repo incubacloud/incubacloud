@@ -37,6 +37,7 @@ import bcrypt as _bcrypt
 
 from odoo import _, fields
 from odoo.tools import config
+from odoo.tools.translate import LazyTranslate
 
 from . import acme_store
 from ._job_server_limits import attached_step_limit_seconds
@@ -71,6 +72,7 @@ from .setup_whitelist_executor import (
 )
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__)
 
 _BIN = 'PATH="$HOME/.local/bin:$PATH"'
 
@@ -875,20 +877,20 @@ class FullSetupExecutor(
             )
             return
         if state == "FAILED":
-            message = self.env._(
+            message = _lt(
                 "The guard on the proxy network did not finish (%(reason)s): "
                 "whether the instances on this host reach each other is not "
                 "known. The step's log says why; see RB-39.",
                 reason=reason,
             )
         else:
-            message = self.env._(
+            message = _lt(
                 "The guard on the proxy network was left open (%(reason)s): "
                 "the instances on this host can reach each other directly. "
                 "Full Setup applies it again; RB-39 says what to check.",
                 reason=reason,
             )
-        self._sys(f"⚠ {message}")
+        self._sys(f"⚠ {self.env._(message)}")
         self._alert(SHARED_GUARD_ALERT, message, level="warning")
 
     def _chain_observability(self):
@@ -990,7 +992,7 @@ class FullSetupExecutor(
             self._sys(f"  ✗ {err}")
         self._alert(
             'setup_failed',
-            self.env._(
+            _lt(
                 "Host setup failed. Check the job log for details."
                 " Re-run Setup to retry."
             ),

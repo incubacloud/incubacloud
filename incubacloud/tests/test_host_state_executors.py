@@ -50,6 +50,8 @@ from odoo.addons.incubacloud.models.setup_whitelist_executor import (
     build_whitelist_compose,
 )
 
+from ._alert_texts import panel_speaks
+
 
 def _run(coro):
     """Drive a coroutine to completion without an event loop fixture."""
@@ -495,9 +497,10 @@ class TestDeleteHostArchive(HostStateCase):
         self.assertIn("the authorized_keys of ubuntu, deploy", message)
         self.assertIn("As root on that server, remove the panel's key", message)
 
-    def test_the_alert_is_written_in_the_language_of_the_job(self):
-        """A Spanish user's deletion files its alert in Spanish."""
+    def test_the_alert_is_written_in_the_language_of_the_panel(self):
+        """A deletion files its alert in Spanish on a Spanish panel, whoever asked."""
         self.env["res.lang"]._activate_lang("es_ES")
+        panel_speaks(self.env, "es_ES")
         for accounts, said in (
             ("ubuntu", "en los authorized_keys de ubuntu en ese servidor"),
             ("", "el registro de su borrado nombra los authorized_keys"),
@@ -507,7 +510,7 @@ class TestDeleteHostArchive(HostStateCase):
                 "ic_panel_key_left": True,
                 "ic_panel_key_left_accounts": accounts,
             })
-            ex.env = self.env(context=self.env.context | {"lang": "es_ES"})
+            ex.env = self.env(context=self.env.context | {"lang": "en_US"})
             _run(ex.on_success({}))
             message = self._key_left_alerts(host).message
             self.assertIn("Se borró el servidor «H»", message)
@@ -529,10 +532,11 @@ class TestDeleteHostArchive(HostStateCase):
             **kw,
         )
 
-    def test_the_alert_of_a_failed_teardown_is_written_in_the_language_of_the_job(self):
-        """A Spanish user's failed deletion of a host with no proxy files
+    def test_the_alert_of_a_failed_teardown_is_written_in_the_language_of_the_panel(self):
+        """On a Spanish panel, the failed deletion of a host with no proxy files
         its alert in Spanish, whatever the server's login or its twins."""
         self.env["res.lang"]._activate_lang("es_ES")
+        panel_speaks(self.env, "es_ES")
         key = asyncssh.generate_private_key("ssh-ed25519")
         stem = "El servidor «H» no tenía proxy desplegado: su registro se archiva de todos modos"
         cases = {
@@ -554,7 +558,7 @@ class TestDeleteHostArchive(HostStateCase):
                 if label == "twin":
                     self._ssh_key_host(key, name="Twin")
                 ex = self._executor(DeleteHostExecutor, host=host)
-                ex.env = self.env(context=self.env.context | {"lang": "es_ES"})
+                ex.env = self.env(context=self.env.context | {"lang": "en_US"})
                 _run(ex.on_failure({}, ["unreachable"]))
                 alert = self._key_left_alerts(host)
                 self.assertFalse(host.active)
@@ -564,14 +568,15 @@ class TestDeleteHostArchive(HostStateCase):
                 self.assertNotIn("had no proxy deployed", alert.message)
 
     def test_the_alert_of_a_failed_teardown_names_the_keys_a_rotation_left(self):
-        """A rotation half done: its keys are named, in the job's language."""
+        """A rotation half done: its keys are named, in the panel's language."""
         self.env["res.lang"]._activate_lang("es_ES")
+        panel_speaks(self.env, "es_ES")
         host = self._host(previous_key_public=(
             asyncssh.generate_private_key("ssh-ed25519")
             .convert_to_public().export_public_key("openssh").decode().strip()
         ))
         ex = self._executor(DeleteHostExecutor, host=host)
-        ex.env = self.env(context=self.env.context | {"lang": "es_ES"})
+        ex.env = self.env(context=self.env.context | {"lang": "en_US"})
         _run(ex.on_failure({}, ["unreachable"]))
         message = self._key_left_alerts(host).message
         self.assertIn("Una rotación de su clave quedó a medias: las claves SHA256:", message)
