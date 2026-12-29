@@ -1,6 +1,6 @@
 {
     'name': 'IncubaCloud Connect',
-    'version': '1.0.3',
+    'version': '1.0.4',
     'summary': 'Magic-link passwordless login for IncubaCloud managed instances',
     'category': 'Hidden',
     'author': 'IncubaCloud',

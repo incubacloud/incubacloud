@@ -35,6 +35,9 @@ ALERT_CODE = "admin_password_replaced"
 #: How long the sweep leaves an instance whose check failed, in hours:
 #: a host that is down would otherwise fail a job every hour.
 FAILED_CHECK_PAUSE_H = 6
+#: The incubacloud_connect from which entering as the administrator counts
+#: as Odoo's identity check just passed (``/ic/login``, decision D-291).
+CONNECT_CHECKS_IDENTITY_FROM = (1, 0, 4)
 
 
 class CloudInstanceAdminPassword(models.Model):
@@ -62,6 +65,23 @@ class CloudInstanceAdminPassword(models.Model):
              "default password. Kept while the instance is to be checked "
              "again.",
     )
+
+    def _connect_sets_own_password(self):
+        """Whether whoever enters as the administrator may set a password.
+
+        In the administrator's own preferences, without the current one,
+        which nobody knows once the platform replaced the default. Those
+        ask for it through Odoo's identity check from 16.0 on; before, their
+        own dialog always asks for it. And the incubacloud_connect the
+        instance runs has to pass that check: one deployed or rebuilt before
+        1.0.4 gets it with its next rebuild.
+
+        :rtype: bool
+        """
+        self.ensure_one()
+        shipped = tuple(int(n) for n in (self.connect_version or "0").split("."))
+        return (shipped >= CONNECT_CHECKS_IDENTITY_FROM
+                and float(self.odoo_version or 0) >= 16)
 
     def _announce_default_admin_password(self, job=None):
         """Tell the instance's people that its admin got a random password.

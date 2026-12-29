@@ -630,6 +630,14 @@ class CloudInstance(models.Model):
              "rendered before the panel recorded it: those predate the "
              "egress gatekeeper of template v10.",
     )
+    connect_version = fields.Char(
+        string="Connect Module",
+        readonly=True,
+        copy=False,
+        help="The version of incubacloud_connect the instance runs, as "
+             "shipped by its last deploy or rebuild. Empty for an instance "
+             "whose last one was before the panel recorded it.",
+    )
     odoo_commit_sha = fields.Char(
         string="Pinned Odoo Commit",
         help=(

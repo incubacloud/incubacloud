@@ -345,14 +345,7 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
             # 6. Copy incubacloud_connect, over no copy of an older one:
             #    ``cp -r`` would leave behind what this one no longer
             #    ships, like the tests/ an instance got before 7-nov-2026.
-            (
-                "Install incubacloud_connect",
-                f"mkdir -p {src}/private"
-                f" && rm -rf {src}/private/incubacloud_connect"
-                f" && cp -r {self._modules_stage_dir()}/incubacloud_connect"
-                f" {src}/private/"
-                f" && rm -rf {self._modules_stage_dir()}",
-            ),
+            self._install_connect_step(src),
             *self._debian_archive_steps(d),
             self._pip_compat_step(d),
             # 7. Write Odoo conf, pip.txt, apt.txt.
@@ -880,6 +873,7 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
         write_vals.update(inst._applied_config_vals())
         # What the restart left running (``_record_running_heads``).
         write_vals.update(self._record_running_heads(results))
+        write_vals.update(self._shipped_connect_vals(results))
         # Its restart step brought the stack up (``docker compose up -d``):
         # it says so, as a deploy does, and the metrics cron gives the
         # recreated odoo's series time to arrive. Not for a stack whose

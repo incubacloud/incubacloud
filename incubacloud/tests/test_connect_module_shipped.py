@@ -129,7 +129,7 @@ class TestTheInstanceKeepsWhichModuleItRuns(_RunningCase):
                 tempfile.TemporaryDirectory() as home,
                 deploy._ic_connect_for_instances() as module,
             ):
-                ex = make()
+                ex = make(move_origin_host_id=False)
                 stage = Path(home, "stage")
                 stage.mkdir()
                 ex._modules_stage_dir = lambda stage=stage: str(stage)

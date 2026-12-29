@@ -192,6 +192,12 @@ _IC_CONNECT_MODULE = os.path.realpath(
 )
 
 
+#: The label of the step that puts the module in an instance's source tree.
+LABEL_INSTALL_CONNECT = "Install incubacloud_connect"
+#: The version that step prints, a line of the module's manifest.
+_CONNECT_VERSION_RE = re.compile(r"^\s*'version': '(\d+(?:\.\d+)*)',$", re.MULTILINE)
+
+
 @contextmanager
 def _ic_connect_for_instances():
     """Yield a copy of incubacloud_connect fit for every series' image.
@@ -989,6 +995,44 @@ class DeployInstanceExecutor(
         :rtype: str
         """
         return self._job_path("modules")
+
+    def _install_connect_step(self, src):
+        """Return the step that puts the staged incubacloud_connect in place.
+
+        It ends printing the version it copied, which the instance keeps
+        once the job goes through (``_shipped_connect_vals``).
+
+        :param str src: the instance's ``odoo/custom/src`` on its host
+        :return: a ``get_commands`` step
+        :rtype: tuple
+        """
+        stage, module = self._modules_stage_dir(), f"{src}/private/incubacloud_connect"
+        return (
+            LABEL_INSTALL_CONNECT,
+            f"mkdir -p {src}/private"
+            f" && rm -rf {module}"
+            f" && cp -r {stage}/incubacloud_connect {src}/private/"
+            f" && rm -rf {stage}"
+            f" && grep \"'version'\" {module}/__manifest__.py",
+        )
+
+    def _shipped_connect_vals(self, results):
+        """Return the value that keeps the incubacloud_connect this job shipped.
+
+        For the write the calling hook already makes on the instance, once
+        the image built with it is in service. Nothing on a move's
+        destination: the origin's image runs until the cutover, and again
+        after a rollback.
+
+        :param dict results: the job's step results
+        :return: ``{"connect_version": ...}`` or ``{}``
+        :rtype: dict
+        """
+        step = (results or {}).get(LABEL_INSTALL_CONNECT) or {}
+        said = _CONNECT_VERSION_RE.search(step.get("stdout") or "")
+        if not said or self._inst().move_origin_host_id:
+            return {}
+        return {"connect_version": said.group(1)}
 
     async def _make_modules_stage_dir(self, transport):
         """Create :meth:`_modules_stage_dir` on the host (idempotent).
@@ -3471,14 +3515,7 @@ class DeployInstanceExecutor(
             #    older one: ``cp -r`` would leave behind what this one no
             #    longer ships, like the tests/ an instance got before
             #    7-nov-2026.
-            (
-                "Install incubacloud_connect",
-                f"mkdir -p {src}/private"
-                f" && rm -rf {src}/private/incubacloud_connect"
-                f" && cp -r {self._modules_stage_dir()}/incubacloud_connect"
-                f" {src}/private/"
-                f" && rm -rf {self._modules_stage_dir()}",
-            ),
+            self._install_connect_step(src),
             *self._debian_archive_steps(d),
             self._pip_compat_step(d),
             # 6. Create conf.d (copier may not) and drop the conf file
@@ -3775,6 +3812,7 @@ class DeployInstanceExecutor(
                 **inst._applied_config_vals(),
                 # What its image runs; nothing for a move's destination.
                 **self._record_running_heads(results),
+                **self._shipped_connect_vals(results),
             }
         )
         # A move deploys the record on its target while it is still live
