@@ -4060,7 +4060,7 @@ class CloudInstance(models.Model):
                 "host_id": host.id,
                 "details": (
                     f"In use by another instance: {', '.join(left)}. "
-                    f"Address now: {inst._served_domain() or 'none'}"
+                    f"Address now: {inst._served_domain()}"
                 ),
             })
         return left
@@ -4077,14 +4077,8 @@ class CloudInstance(models.Model):
             "%(domains)s.",
             name=self.name, domains=", ".join(sorted(hostnames)),
         )
-        address = self._served_domain()
-        return f"{told} " + (
-            _("Its address will be %(address)s.", address=address) if address
-            else _(
-                "It has no domain left: add one under Networking and "
-                "rebuild it."
-            )
-        )
+        address = _("Its address will be %(address)s.", address=self._served_domain())
+        return f"{told} {address}"
 
     def revive(self, host_id=None):
         """Bring an archived instance back: redeploy, then restore.

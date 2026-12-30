@@ -410,21 +410,6 @@ class TestAnArchivedComesBackWithoutTheNamesInUse(_RolesCase):
         self.assertEqual(self._names(self.production), [self.own, self.wild])
         self.assertEqual(self.production._served_domain(), self.wild)
 
-    def test_a_server_without_a_name_to_give_leaves_it_with_none(self):
-        # A server kept from before the panel asked for one.
-        self.env.flush_all()
-        self.env.cr.execute(
-            "UPDATE cloud_host SET wildcard_domain = NULL WHERE id = %s",
-            (self.host.id,),
-        )
-        self.env.invalidate_all()
-        self._hold(self.production, self.taken)
-        self._hold(self.other, self.taken)
-        answer, _payload = self._revive()
-        self.assertTrue(answer["ok"], answer)
-        self.assertFalse(self.production.domain_ids)
-        self.assertIn("Networking", answer["warning"])
-
     def test_a_name_it_holds_twice_stays_once(self):
         """Two spellings the update to 1.0.267 made one do not stop it."""
         self._hold(self.production, self.own, "twice.das.example.com")
