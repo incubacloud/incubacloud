@@ -239,12 +239,34 @@ STUB
     [[ "$(cat "$CALLS")" == *"git config --global init.defaultBranch master"* ]]
 }
 
-@test "set-system-params writes web.base.url and report.url" {
-    run bash "$SCRIPT" set-system-params "$DIR" odoo prod "https://x.io" "http://localhost:8069"
+# The file the executor stages for set-system-params.
+_params_file() {
+    PARAMS="$TMP/system_params.sql"
+    printf '%s\n' "UPDATE t SET v='https://x.io';" > "$PARAMS"
+}
+
+@test "set-system-params feeds psql the file, and no command carries a value" {
+    _params_file
+    cat > "$TMP/bin/docker" <<'STUB'
+#!/usr/bin/env bash
+echo "docker $*" >> "$CALLS"
+case "$*" in
+    *"exec -T db psql"*) cat > "$CALLS.psql" ;;
+esac
+STUB
+    chmod +x "$TMP/bin/docker"
+    run bash "$SCRIPT" set-system-params "$DIR" odoo prod "$PARAMS"
     [ "$status" -eq 0 ]
-    [[ "$(cat "$CALLS")" == *"docker compose exec -T db psql -U odoo -d prod"* ]]
-    [[ "$(cat "$CALLS")" == *"web.base.url"* ]]
-    [[ "$(cat "$CALLS")" == *"https://x.io"* ]]
+    [[ "$(cat "$CALLS")" == *"docker compose exec -T db psql -v ON_ERROR_STOP=1 -U odoo -d prod"* ]]
+    [[ "$(cat "$CALLS")" != *"x.io"* ]]
+    cmp "$PARAMS" "$CALLS.psql"
+}
+
+@test "set-system-params fails without its file, before psql" {
+    run bash "$SCRIPT" set-system-params "$DIR" odoo prod "$TMP/none.sql"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"parameters file not found"* ]]
+    [ "$(grep -c 'exec -T db psql' "$CALLS")" -eq 0 ]
 }
 
 # A docker whose ``pg_isready`` in ``db`` says "rejecting connections"
@@ -273,7 +295,8 @@ STUB
 
 @test "set-system-params waits for a db still starting up before psql" {
     _docker_db_starting 2
-    run bash "$SCRIPT" set-system-params "$DIR" odoo prod "https://x.io" "http://localhost:8069"
+    _params_file
+    run bash "$SCRIPT" set-system-params "$DIR" odoo prod "$PARAMS"
     [ "$status" -eq 0 ]
     [ "$(grep -c 'exec -T db pg_isready' "$CALLS")" -eq 3 ]
     last_ready="$(grep -n 'exec -T db pg_isready' "$CALLS" | tail -1 | cut -d: -f1)"
@@ -284,7 +307,8 @@ STUB
 
 @test "set-system-params fails without psql when db never accepts connections" {
     _docker_db_starting never
-    IC_DB_WAIT_SECONDS=2 run bash "$SCRIPT" set-system-params "$DIR" odoo prod "https://x.io" "http://localhost:8069"
+    _params_file
+    IC_DB_WAIT_SECONDS=2 run bash "$SCRIPT" set-system-params "$DIR" odoo prod "$PARAMS"
     [ "$status" -ne 0 ]
     [[ "$output" == *"db did not accept connections within 2 s"* ]]
     [ "$(grep -c 'exec -T db psql' "$CALLS")" -eq 0 ]

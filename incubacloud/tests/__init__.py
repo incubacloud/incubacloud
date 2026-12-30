@@ -383,3 +383,5 @@ from . import test_untrusted_key_refusal
 from . import test_applied_config_read
 from . import test_domains_and_sessions
 from . import test_domain_names_migration
+from . import test_ansible_private_dir
+from . import test_system_params_file
