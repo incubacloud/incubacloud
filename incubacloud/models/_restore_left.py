@@ -10,6 +10,14 @@ from odoo import _
 
 from .backup_create_executor import backup_taken_first
 
+#: The cap of the step that loads the database, in seconds. Six hours, as
+#: the rebuild's test of a copy of it (``BOOT_TEST_CAP_S``), the longest a
+#: step is given: past the hour a step has by default a large database is
+#: still loading, and cut there the instance is left without one every time.
+#: Well under the day after which a handed-over archive is swept
+#: (``HANDOFF_SWEEP``).
+DATABASE_LOAD_CAP_S = 6 * 3600
+
 #: What the scripts write before the state.
 _LEFT_MARK = "[incubacloud] left: "
 

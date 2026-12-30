@@ -215,8 +215,12 @@ La tarea dice con qué base de datos se ha quedado la instancia:
   reemplazado, y Odoo está parado. Restaure de nuevo: en producción, la tarea
   indica la copia hecha antes de la restauración, que guarda la base de datos
   como estaba. La copia previa de esa nueva restauración dice que no había nada
-  que copiar, y la restauración sigue.
-- **No se ha podido leer.** No inicie la instancia: restaure de nuevo.
+  que copiar, y la restauración sigue. En un staging, desmarque **Tomar un
+  backup de seguridad antes de restaurar** para esa nueva restauración: no hay
+  base de datos que copiar, y la restauración no se ejecuta si esa copia falla.
+- **No se ha podido leer.** No inicie la instancia: restaure de nuevo. En
+  producción, la tarea indica también aquí la copia hecha antes de la
+  restauración.
 
 ## Compruebe que funcionó { #verify-it-worked }
 
