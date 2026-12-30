@@ -30,13 +30,26 @@ which removes it; on a production, the backup its chain took first is the one
 the job names. Until then Start and Restart end well with Odoo unable to open
 its database, a rebuild refuses, and the nightly copy fails.
 
-To start over with a new, empty Odoo instead, remove that database from the
-instance's directory and start the instance, which creates it as its deploy
-did; then set the administrator's password.
+To start over with a new, empty Odoo instead, create it and set the
+administrator's password with Odoo stopped, and start the instance last. From
+the instance's directory on its server, in this order (the database's name and
+user are the instance's own, which the container already has):
 
 ```
-docker compose exec -T db dropdb -U odoo prod
+docker compose stop odoo
+one="docker compose run --rm --label traefik.enable=false --label sablier.enable=false odoo"
+$one sh -c 'dropdb "$PGDATABASE"'
+$one odoo --stop-after-init -i base,incubacloud_connect
+$one odoo shell --no-http
+>>> env.ref("base.user_admin").password = "<a long password of your own>"
+>>> env.cr.commit()
+>>> exit()
 ```
+
+If a command fails, stop there. Once the password is saved, press **Start** in
+the panel. Up to Odoo 11.0 the user is `base.user_root` and the option
+`--no-xmlrpc`. Odoo 8.0 has no `odoo shell`: set the password there with
+`$one psql`, in the `password` column of `res_users`, before the start too.
 
 ## Why the browser route has a ceiling at all
 

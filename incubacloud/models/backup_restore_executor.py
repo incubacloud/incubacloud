@@ -1,7 +1,7 @@
 from odoo import _
 
 from ._admin_password import LABEL_ADMIN_PASSWORD, AdminPasswordMixin
-from ._restore_left import RestoreLeftMixin
+from ._restore_left import DATABASE_LOAD_CAP_S, RestoreLeftMixin
 from .backup_create_executor import failed_backup_note
 from .abstract_executor import (
     COMPOSE_OP_EXIT_UNCHECKED,
@@ -145,7 +145,10 @@ class BackupRestoreExecutor(
                 self.run_script("backup_restore.sh", ["import-sql", d, dbname]),
                 # Apart on the server, past the point of no return: a large
                 # database loads for longer than a request is given.
-                {"stop_on_failure": True, "detached": True},
+                {
+                    "stop_on_failure": True, "detached": True,
+                    "timeout": DATABASE_LOAD_CAP_S,
+                },
             ),
         ]
         # The backup was taken under the code of its day; the instance
@@ -208,7 +211,7 @@ class BackupRestoreExecutor(
         """A restore cut off halfway fails as one whose step failed.
 
         A connection to the host that dropped, or a step out of its time
-        (``DEFAULT_SSH_COMMAND_TIMEOUT``), ends the run with no outcome:
+        (its cap), ends the run with no outcome:
         Odoo stayed stopped, the database as the cut left it, and the
         instance said nothing of it. Once a step ran the restore closes
         as ``on_failure`` closes it, the step that never answered counted
@@ -262,7 +265,7 @@ class BackupRestoreExecutor(
         left = self._left_after(results or {})
         if left:
             self._sys(f"⚠ {self._left_text(left)}")
-        if left == "none":
+        if left in ("none", "unknown"):
             self._say_backup_taken_first()
         self._inst().write({'status': 'error'})
 

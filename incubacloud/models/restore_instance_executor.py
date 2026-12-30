@@ -49,7 +49,7 @@ from .cloud_restore_upload_grant import SAFE_UPLOAD_NAME
 from .move_steps_executor import parse_fingerprint
 from .password_utils import merge_secret_key_lines
 from ._admin_password import LABEL_ADMIN_PASSWORD, AdminPasswordMixin
-from ._restore_left import RestoreLeftMixin
+from ._restore_left import DATABASE_LOAD_CAP_S, RestoreLeftMixin
 from .secret_key_escrow import SecretKeyEscrowMixin
 from .transport import RELAY_CHUNK, CommandResult
 
@@ -1679,7 +1679,7 @@ class RestoreInstanceExecutor(
                     ["restore-db", d, dbname, remote, neutralize, load_as],
                     env=script_env(inst.odoo_version),
                 ),
-                _APART.copy(),
+                {**_APART, "timeout": DATABASE_LOAD_CAP_S},
             ),
             # Right after the restore, before anything writes to the
             # database (the base URL, the connector) and before Odoo
@@ -2119,23 +2119,23 @@ class RestoreInstanceExecutor(
     def _say_what_the_load_left(self, results):
         """Say what the error of a load that failed does not.
 
-        A production left without a database hears which backup holds the
-        one it had. And a load of a copy not neutralized that never ended
-        said nothing: it may have ended well, or it may be half loaded, so
-        what is there is not touched, and nobody is to start it. One to
-        neutralize was dropped (``_drop_copy_left_unfinished``), and a move
-        is undone by its rollback.
+        A load of a copy not neutralized that never ended answered nothing:
+        it may have ended well, or it may be half loaded, so what is there
+        is not touched, and nobody is to start it. One to neutralize was
+        dropped (``_drop_copy_left_unfinished``). And a production left
+        without a database, or with one nobody could read, hears which
+        backup holds the one it had. A move is undone by its rollback.
 
         :param dict results: what the steps answered, by label
         """
         step = (results or {}).get(_LABEL_RESTORE_DB)
-        if step is None:
+        if step is None or self._as_move():
             return
-        if self._left_by(step) == "none":
-            self._say_backup_taken_first()
-        elif step.get("exit_status", 0) is None \
-                and not self._neutralizes() and not self._as_move():
+        never_ended = step.get("exit_status", 0) is None
+        if never_ended and not self._neutralizes():
             self._sys(f"⚠ {self._left_text('unknown')}")
+        if never_ended or self._left_by(step) in ("none", "unknown"):
+            self._say_backup_taken_first()
 
     async def _drop_copy_left_unfinished(self, results):
         """Drop what a load to neutralize left when its step never ended.
@@ -2207,7 +2207,7 @@ class RestoreInstanceExecutor(
         """A restore cut off halfway fails as one whose step failed.
 
         A connection to the host that dropped, or a step out of its time
-        (``DEFAULT_SSH_COMMAND_TIMEOUT``), ends the run with no outcome:
+        (its cap), ends the run with no outcome:
         the instance stayed as the cut left it, Odoo stopped from the
         load on, with nothing saying so. Once a step ran the restore
         closes as ``on_failure`` closes it, the step that never answered

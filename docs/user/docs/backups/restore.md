@@ -198,7 +198,11 @@ The job says which database the instance was left with:
   is stopped. Restore again: on a production, the job names the backup taken
   before the restore, which holds the database as it was. The backup before
   this new restore says there was nothing to copy, and the restore goes on.
-- **It could not be read.** Do not start the instance: restore again.
+  On a staging, untick **Take a safety backup before restoring** for this new
+  restore: there is no database to copy, and the restore does not run when
+  that backup fails.
+- **It could not be read.** Do not start the instance: restore again. On a
+  production, the job names here too the backup taken before the restore.
 
 ## Verify it worked
 
