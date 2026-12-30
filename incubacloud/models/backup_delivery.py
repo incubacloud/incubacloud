@@ -1019,7 +1019,7 @@ class BackupDeliveryMixin:
                     "res_id": job_id,
                 }).id
                 for model, vals in self._delivery_rows(attachment_id, size):
-                    env[model].create(vals)
+                    env[model].sudo().create(vals)
         except BaseException:
             if handed:
                 # Best effort: a failure here must not hide the first; the
@@ -1066,7 +1066,7 @@ class BackupDeliveryMixin:
                     },
                 ).id
                 for model, vals in self._delivery_rows(attachment_id, size):
-                    env[model].create(vals)
+                    env[model].sudo().create(vals)
         await transport.run(f"rm -f {shlex.quote(archive)}")
         return attachment_id
 
@@ -1078,6 +1078,10 @@ class BackupDeliveryMixin:
         committed together, before the archive leaves the server. The
         instance's server's way writes them the same way, with its
         attachment of type ``url``.
+
+        Created as the superuser, as no role may record a backup: the
+        values are the product's own; of the request, a yes or no at
+        most. The rows still name who asked (``create_uid``).
 
         :param int attachment_id: the attachment
         :param int size: the archive's size, measured on the server
