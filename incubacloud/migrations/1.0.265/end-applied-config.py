@@ -36,6 +36,27 @@ def _digest(snapshot):
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
+def _is_rewritten(record, stored):
+    """Tell whether the secrets of ``stored`` are digests already.
+
+    Only their own values are looked at: a free text of the configuration
+    may hold anything.
+
+    :param record: an instance or a host
+    :param dict stored: its ``applied_config_snapshot``
+    :rtype: bool
+    """
+    kept = record._conceal_snapshot(stored)
+    before, after = (
+        values["answers"] if isinstance(values.get("answers"), dict) else values
+        for values in (stored, kept)
+    )
+    return any(
+        str(value).startswith(CONCEALED)
+        for name, value in before.items() if after[name] != value
+    )
+
+
 def _rewritten(record, digest, stored):
     """Return what ``record`` keeps from now on.
 
@@ -80,9 +101,10 @@ def conceal_kept(env, model):
     """)
     count = 0
     for record_id, digest, stored in cr.fetchall():
-        if CONCEALED in json.dumps(stored):
+        record = env[model].browse(record_id)
+        if stored and _is_rewritten(record, stored):
             continue
-        new_digest, kept = _rewritten(env[model].browse(record_id), digest, stored)
+        new_digest, kept = _rewritten(record, digest, stored)
         cr.execute(
             f"UPDATE {table} SET applied_config_hash = %s,"
             " applied_config_snapshot = %s::jsonb WHERE id = %s",
