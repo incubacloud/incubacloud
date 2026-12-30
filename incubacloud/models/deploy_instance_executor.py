@@ -62,7 +62,6 @@ from .abstract_executor import (
     COMPOSE_RUN,
     AbstractSSHExecutor,
     JobRefused,
-    sql_escape_literal,
 )
 from .cloud_host_edge_guard import WEBSITE_INFO_EXCEPTION_PRIORITY, WEBSITE_INFO_RULE
 from .docker_prune_executor import (
@@ -3618,21 +3617,12 @@ class DeployInstanceExecutor(
             self._admin_password_step(d, inst, "stopped", fatal=True, loads=True),
             # 13. Set web.base.url and report.url before the stack starts so
             #     any post-init steps and Odoo itself see the correct public
-            #     URL on first boot. ``base_url`` is sql-escaped as a
-            #     defense-in-depth layer on top of the @api.constrains regex
-            #     on cloud.instance.domain.hostname before it reaches the DO
-            #     block inside the script.
+            #     URL on first boot.
             (
                 "Set system parameters",
-                self.run_script(
-                    "deploy.sh",
-                    [
-                        "set-system-params", d,
-                        inst.postgres_username or "odoo",
-                        inst.postgres_dbname or "prod",
-                        sql_escape_literal(self._base_url()),
-                        "http://localhost:8069",
-                    ],
+                self._system_params_command(
+                    d, inst.postgres_username or "odoo",
+                    inst.postgres_dbname or "prod",
                 ),
             ),
             # 13. Capture service list for on_success.

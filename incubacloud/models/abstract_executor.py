@@ -4806,6 +4806,38 @@ class AbstractExecutor(ABC):
         self._private_queue = {**(self._private_queue or {}), path: content}
         return path
 
+    def _system_params_command(self, directory, pg_user, dbname):
+        """Return the command that writes the instance's own URLs in its database.
+
+        ``web.base.url`` (:meth:`_base_url`) and ``report.url``. The SQL
+        goes in a file of the job's directory (:meth:`_queue_private_file`)
+        that ``deploy.sh set-system-params`` feeds to psql, so the command
+        carries no value. A database without Odoo's tables yet is left as
+        it is.
+
+        :param str directory: the instance's directory on its host
+        :param str pg_user: the database's user
+        :param str dbname: the database
+        :return: the command, for ``get_commands()``
+        :rtype: str
+        """
+        # Drawn for each statement, so its end is never found in a value.
+        tag = f"$ic_{secrets.token_hex(8)}$"
+        url = sql_escape_literal(self._base_url())
+        sql = (
+            f"DO {tag} BEGIN IF EXISTS (SELECT FROM information_schema.tables"
+            " WHERE table_schema='public'"
+            " AND table_name='ir_config_parameter') THEN"
+            " INSERT INTO ir_config_parameter (key,value) VALUES"
+            f" ('web.base.url','{url}'),('report.url','http://localhost:8069')"
+            " ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value;"
+            f" END IF; END {tag};\n"
+        )
+        return self.run_script("deploy.sh", [
+            "set-system-params", directory, pg_user, dbname,
+            self._queue_private_file("system_params.sql", sql),
+        ])
+
     async def _discard_staging(self, transport):
         """Remove the job's directory and the secrets it staged (best effort).
 

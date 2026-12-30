@@ -26,7 +26,7 @@ from odoo.addons.queue_job.exception import RetryableJobError
 from .host_build_lock import HostBuildLockMixin
 
 from ._odoo_versions import headless_flag, script_env
-from .abstract_executor import CANCELLED_WHILE_RUNNING, sql_escape_literal
+from .abstract_executor import CANCELLED_WHILE_RUNNING
 from .deploy_instance_executor import (
     DeployInstanceExecutor,
     _build_retried_once,
@@ -617,19 +617,12 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
                 if not inst.admin_password_state else []
             ),
             # 13. Set web.base.url and report.url in ir.config_parameter
-            #     (shared with deploy via the same script; base_url arrives
-            #     already sql-escaped).
+            #     (shared with deploy).
             (
                 "Set system parameters",
-                self.run_script(
-                    "deploy.sh",
-                    [
-                        "set-system-params", d,
-                        inst.postgres_username or "odoo",
-                        inst.postgres_dbname or "prod",
-                        sql_escape_literal(self._base_url()),
-                        "http://localhost:8069",
-                    ],
+                self._system_params_command(
+                    d, inst.postgres_username or "odoo",
+                    inst.postgres_dbname or "prod",
                 ),
             ),
         ]

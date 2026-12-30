@@ -381,7 +381,16 @@ each with its own review and QA.
   attempt has left of the server's `limit_time_real`
   (`AnsibleExecutor._playbook_timeout`), and the job fails through
   `on_failure` with the run's private directory removed, instead of dying
-  with the request.
+  with the request. The directory of a run whose process was killed is
+  removed by `ansible_private_dir.sweep`, at the start of each run and of
+  each pass of `_cron_reconcile_lost_jobs`: the process of a run holds an
+  exclusive `flock` on `run.lock` in its directory, which the kernel
+  releases when it ends, and a directory whose lock is free and that no
+  process's command line names (a playbook may outlive the process that
+  started it) is of nobody. One without `run.lock` goes after a day. The
+  sweep reaches the temporary directory of the container it runs in:
+  where the workers' containers do not share it, a container cleans its
+  own at its next run.
 - **Playbooks without `/dev/shm`.** ansible-core's controller passes its
   tasks' results through `multiprocessing` queues, whose locks are POSIX
   semaphores in `/dev/shm`. Where a lock cannot be made (Odoo.sh mounts

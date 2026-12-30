@@ -8,7 +8,7 @@
 #   deploy.sh ensure-secret-key  <dir>
 #   deploy.sh inject-secret-env  <dir>
 #   deploy.sh cap-hostnames      <dir>
-#   deploy.sh set-system-params  <dir> <pg_user> <dbname> <base_url_sql> <report_url>
+#   deploy.sh set-system-params  <dir> <pg_user> <dbname> <params_file>
 #   deploy.sh fetch-repos        <dir> <spec_file> <helper_image> <series> [retry_wait] [budget]
 #   deploy.sh debian-archive     <dir>
 #   deploy.sh pip-compat         <dir>
@@ -1130,26 +1130,23 @@ print(f'INCUBACLOUD_SECRET_KEY={Fernet.generate_key().decode()}')" \
         ;;
 
     set-system-params)
-        ic_require_args 4 "$#" \
-            "deploy.sh set-system-params <dir> <pg_user> <dbname> <base_url_sql> <report_url>"
-        pg_user="$1"; dbname="$2"; base_url_sql="$3"; report_url="$4"
+        ic_require_args 3 "$#" \
+            "deploy.sh set-system-params <dir> <pg_user> <dbname> <params_file>"
+        pg_user="$1"; dbname="$2"; params_file="$3"
         # Set web.base.url / report.url before the stack starts so first
-        # boot sees the right public URL. Guarded by a DO block so it is a
-        # no-op if the DB was not initialised. ``base_url_sql`` arrives
-        # already SQL-escaped by the caller (defence in depth on top of the
-        # hostname regex constraint). A rebuild runs it after the stack
-        # is up again, ``db`` perhaps just recreated: it is waited for
-        # first (see DB_WAIT_SECONDS).
+        # boot sees the right public URL. The SQL comes in a file the
+        # executor staged owner-only (AbstractExecutor's
+        # _system_params_command) and reaches psql's standard input:
+        # neither this script's arguments nor psql's carry a value. A
+        # rebuild runs it after the stack is up again, ``db`` perhaps just
+        # recreated: it is waited for first (see DB_WAIT_SECONDS).
+        [ -f "$params_file" ] || ic_die "parameters file not found: $params_file"
         cd "$dir"
         timeout "$DB_WAIT_SECONDS" sh -c \
             'until docker compose exec -T db pg_isready -q; do sleep 1; done' \
             || ic_die "db did not accept connections within ${DB_WAIT_SECONDS} s"
-        docker compose exec -T db psql -U "$pg_user" -d "$dbname" -c \
-"DO \$\$ BEGIN IF EXISTS (SELECT FROM information_schema.tables WHERE \
-table_schema='public' AND table_name='ir_config_parameter') THEN \
-INSERT INTO ir_config_parameter (key,value) VALUES \
-('web.base.url','$base_url_sql'),('report.url','$report_url') \
-ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value; END IF; END \$\$;"
+        docker compose exec -T db psql -v ON_ERROR_STOP=1 \
+            -U "$pg_user" -d "$dbname" < "$params_file"
         ;;
 
     fetch-repos)

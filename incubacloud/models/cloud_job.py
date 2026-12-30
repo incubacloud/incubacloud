@@ -26,6 +26,7 @@ from odoo.tools.translate import LazyTranslate
 from odoo.addons.queue_job.delay import chain as delay_chain
 from odoo.addons.queue_job.exception import JobError, RetryableJobError
 
+from .. import ansible_private_dir
 from ..github.http_utils import safe_urlopen
 from ..mail_layout import wrap_in_mail_layout
 from ..net.outbound import OutboundError, ping, post_json
@@ -4478,7 +4479,9 @@ class CloudJob(models.Model):
 
         A pass that ends, whatever it closed, pings the heartbeat of the
         scheduled actions (``_ping_cron_heartbeat``); one that raises
-        does not.
+        does not. It begins with the private directories, each with a
+        host's key, that a killed worker's Ansible run left on this server
+        (``ansible_private_dir.sweep``).
 
         Assumes the database lets idle transactions be
         (``idle_in_transaction_session_timeout`` off): cut off, a live
@@ -4488,6 +4491,7 @@ class CloudJob(models.Model):
         :return: how many jobs were closed
         :rtype: int
         """
+        ansible_private_dir.sweep()
         began = time.monotonic()
         cleaned = False
         closed = 0
