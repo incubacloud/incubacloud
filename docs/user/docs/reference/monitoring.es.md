@@ -57,8 +57,9 @@ Ambas vistas necesitan el rol de `desarrollador` o superior.
 
 ## Alertas { #alerts }
 
-Las reglas son datos, no código: los umbrales se pueden ajustar sin una
-versión. Las reglas incluidas cubren un host que dejó de informar, un disco
+Las reglas y sus umbrales vienen con el panel, iguales para todos, y una
+versión nueva puede mejorarlos: ninguna página del panel los cambia. Cubren un
+host que dejó de informar, un disco
 casi lleno, memoria casi agotada, saturación sostenida de CPU, un host cuyo
 disco o memoria hace esperar a sus tareas, una instancia que dejó de informar
 de contenedores, una instancia que devuelve errores del servidor, una instancia

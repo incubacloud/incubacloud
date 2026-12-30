@@ -363,7 +363,7 @@ class GitHubMixin:
 
         # PAT stored in cloud.settings (EncryptedChar)
         if github_pat:
-            request.env['cloud.settings']._get().write(
+            request.env['cloud.settings']._get().sudo().write(
                 {'github_pat': github_pat},
             )
             sensitive_changed.append('github_pat')
@@ -383,7 +383,7 @@ class GitHubMixin:
         pat = (pat or '').strip()
         if not pat:
             return {'ok': False, 'error': _('PAT is empty.')}
-        request.env['cloud.settings']._get().write({'github_pat': pat})
+        request.env['cloud.settings']._get().sudo().write({'github_pat': pat})
         return {'ok': True}
 
     @http.route(['/cloud/test_github_connection'], type='jsonrpc', auth='user')

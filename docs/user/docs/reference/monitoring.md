@@ -53,8 +53,9 @@ Both views need the `developer` role or above.
 
 ## Alerts
 
-Rules are data, not code: thresholds can be tuned without a release.
-Shipped rules cover a host that stopped reporting, a disk almost full,
+The rules and their thresholds come with the panel, the same for everyone,
+and a new version may improve them: no page of the panel changes them.
+They cover a host that stopped reporting, a disk almost full,
 memory nearly exhausted, sustained CPU saturation, a host whose disk or
 memory makes its tasks wait, an instance that stopped reporting
 containers, an instance returning server errors, an instance held back by

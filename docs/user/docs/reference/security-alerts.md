@@ -110,8 +110,8 @@ instance's users have strong passwords or two-factor authentication. On a
 server behind a CDN the alert names no address, since the server only sees
 the CDN's.
 
-The thresholds of these three are first values, to be adjusted once real
-traffic is measured; an Administrator can tune them like any metric rule.
+The thresholds of these three are first values, which a new version will
+adjust once real traffic is measured.
 
 ## When the logs do not arrive
 

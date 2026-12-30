@@ -48,11 +48,11 @@ class CloudAuditLog(models.Model):
         """Write each row as whoever acts, when it acts.
 
         The panel writes its rows with ``sudo``, which keeps the user, and
-        a manager may create one too. The defaults of the caller's context
-        (``default_*``) are not applied to a row, and its user and date
-        are written here: code with superuser rights may name another
-        user, or a date, in the values it sends; for anyone else they are
-        the caller and now.
+        Odoo's administrator may create one too. The defaults of the
+        caller's context (``default_*``) are not applied to a row, and its
+        user and date are written here: code with superuser rights may name
+        another user, or a date, in the values it sends; for anyone else
+        they are the caller and now.
         """
         now = fields.Datetime.now()
         for vals in vals_list:

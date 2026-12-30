@@ -33377,3 +33377,13 @@ msgstr ""
 "servicio y los módulos de su base de datos se actualizaron sin probarse "
 "antes en una copia. «Probar la imagen nueva antes de aplicarla» está "
 "desactivado en la instancia."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_host_direct.py:0
+msgid ""
+"The internal traffic of this panel's servers is managed for it: the direct "
+"port and the public path cannot be changed from here."
+msgstr ""
+"El tráfico interno de los servidores de este panel se administra por él: el "
+"puerto directo y el camino público no se pueden cambiar desde aquí."

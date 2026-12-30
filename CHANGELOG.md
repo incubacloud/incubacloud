@@ -6,6 +6,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.262] — unreleased
+
+### Changed
+
+- **No role of the panel may write what only the platform writes.** An
+  Administrator, and in some cases a Developer or a Consultant, had write
+  permissions on records no page, route or tool changes with them: metric
+  rules, alert policies, job types, job logs, the GitHub App, webhook events,
+  terminal routes, the audit log and the panel's settings, besides creating
+  and deleting alerts and changing or deleting tags. They could be used
+  through a direct call only. They are gone; the panel writes those records
+  with superuser rights once it has checked the role, so its pages work as
+  before. Odoo's administrator keeps them. An integration that wrote these
+  models directly as a panel user needs the panel's routes, or Odoo's
+  administrator.
+- **A managed panel does not change the internal traffic of its servers.**
+  Where the panel's monitoring is managed for it, the server's page already
+  hid the direct port and the public path; the server now refuses them too,
+  by the page's route and by a direct call.
+
 ## [1.0.261] — unreleased
 
 ### Fixed
