@@ -1,6 +1,6 @@
 {
     "name": "IncubaCloud MCP",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "summary": (
         "AI agents operate the panel through the Model Context "
         "Protocol, with the signed-in user's role"

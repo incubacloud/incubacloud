@@ -6,6 +6,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.261] — unreleased
+
+### Fixed
+
+- **A database installed before shows again the Spanish its modules ship.** An
+  update loads `i18n/es.po` without overwriting the Spanish a record already
+  holds, so the texts that earlier releases reworded stayed as they were:
+  «backup» where the panel says «copias», «autogestionados» where it says
+  «autoalojados», «doodba» for «Doodba». A post-migration of each module reads
+  again the Spanish of the labels and tooltips of the backup destination and
+  of the Doodba template, the name of the host hardening and of the project
+  manager group, the selection «Autoalojado» and the mail of a backup
+  destination near its quota (`incubacloud` 1.0.261), the recovery's
+  destination and the switch-off of the archiving (`incubacloud_pitr` 1.0.18),
+  the terms of the assistant (`incubacloud_assistant` 1.0.5) and the project
+  manager role of an agent's credential (`incubacloud_mcp` 1.0.1). Only the
+  listed fields of the listed records are reloaded; a test per module ages
+  them and reads that nothing else changes.
+
 ## [1.0.260] — unreleased
 
 ### Changed
