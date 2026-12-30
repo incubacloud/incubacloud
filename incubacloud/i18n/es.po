@@ -11085,6 +11085,16 @@ msgstr ""
 "'%(host)s', ya utilizado por la instancia '%(other)s'."
 
 #. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_instance.py:0
+msgid ""
+"Instance '%(name)s' would use remote directory '%(dir)s' on host '%(host)s',"
+" already used by another instance."
+msgstr ""
+"La instancia '%(name)s' usaría el directorio remoto '%(dir)s' en el host "
+"'%(host)s', ya utilizado por otra instancia."
+
+#. module: incubacloud
 #: model:ir.model,name:incubacloud.model_cloud_instance_backup
 msgid "Instance Backup"
 msgstr "Backup de instancia"
@@ -18568,6 +18578,16 @@ msgstr ""
 "la contraseña se guarda cifrada y no se vuelve a mostrar."
 
 #. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
+msgid ""
+"An ftp:// link is not encrypted: its password and the backup can be read on "
+"the way. Use sftp:// or https:// if the server offers them."
+msgstr ""
+"Un enlace ftp:// no va cifrado: su contraseña y la copia de seguridad se "
+"pueden leer por el camino. Use sftp:// o https:// si el servidor los ofrece."
+
+#. module: incubacloud
 #. odoo-python
 #: code:addons/incubacloud/models/cloud_job.py:0
 msgid "The host has %(count)d jobs waiting in its queue."
@@ -24119,6 +24139,16 @@ msgstr "El servidor Git tardó demasiado en responder."
 msgid "The base URL of %s cannot change while repository lines use it."
 msgstr ""
 "La URL base de %s no puede cambiar mientras la usen líneas de repositorio."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_git_provider.py:0
+msgid ""
+"The base URL of %s cannot change while it has webhooks: delete them first "
+"under Settings → Git providers."
+msgstr ""
+"La URL base de %s no puede cambiar mientras tenga webhooks: elimínelos antes "
+"en Configuración → Proveedores Git."
 
 #. module: incubacloud
 #. odoo-python
@@ -33009,8 +33039,15 @@ msgstr "Odoo congelado en el commit actual de su serie %(sha)s: el que está en 
 #. module: incubacloud
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.js:0
+#: code:addons/incubacloud/static/src/components/project_detail/project_detail.js:0
 msgid "Could not freeze the repositories."
 msgstr "No se pudieron congelar los repositorios."
+
+#. module: incubacloud
+#. odoo-javascript
+#: code:addons/incubacloud/static/src/components/repo_editor/repo_editor.js:0
+msgid "Not frozen: %(repos)s"
+msgstr "Sin congelar: %(repos)s"
 
 #. module: incubacloud
 #. odoo-javascript
