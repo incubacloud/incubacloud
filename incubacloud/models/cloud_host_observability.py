@@ -486,6 +486,7 @@ class CloudHost(models.Model):
 
     # ── Label refresh ─────────────────────────────────────────────────────
 
+    @api.private
     def refresh_observability_labels(self, reason=""):
         """Re-apply the metrics agents so the label map matches reality.
 
