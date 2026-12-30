@@ -250,7 +250,7 @@ class HostRebootCheckExecutor(AbstractSSHExecutor):
                 vals["reboot_required_since"] = now
         else:
             vals |= {"reboot_required_since": False, "reboot_required_pkgs": False}
-        host.write(vals)
+        host.sudo().write(vals)
         if first_mark(marks, "IC_POLICY") == "fixed":
             self._sys(
                 "The server restarted by itself for its updates: turned off,"
@@ -683,7 +683,7 @@ class HostRebootExecutor(AbstractSSHExecutor):
         }
         if first_mark(marks, "IC_REBOOT_REQUIRED") == "0":
             vals |= {"reboot_required_since": False, "reboot_required_pkgs": False}
-        host.write(vals)
+        host.sudo().write(vals)
         for name in marks.get("IC_UNCLEAN", []):
             self._sys(
                 f"⚠ The database {name} started after a stop that was not"

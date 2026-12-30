@@ -10,20 +10,38 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Security
 
-- **Passwords and tokens are read through the panel's pages only.** The
+- **No role of the panel reads a password or a token by a remote call.** The
   fields that hold them (an instance's passwords and keys, a backup
   destination's, the Git providers', the GitHub App's, the settings' tokens
   and the address of a user's webhook) are now Odoo's administrator's alone
-  for a remote call. Nothing changes on the pages: a Developer still sees an
-  instance's passwords with the eye button, an Administrator a destination's
-  key, and the forms save them as before. An integration that read one of
-  these fields as a panel user needs `/cloud/get_secret`, or Odoo's
-  administrator. A test fails when a field that looks like a secret does not
-  say who reads it.
+  for a remote call. Nothing changes on the pages: they still say whether a
+  password is stored, without showing it, and the forms save them as before.
+  An integration that read one of these fields as a panel user needs
+  `/cloud/get_secret`, which answers an instance's passwords to a Developer
+  and a server's passwords and a backup destination's key to an
+  Administrator, or Odoo's administrator for the rest. A test fails when a
+  field that looks like a secret does not say who reads it.
 - **The configuration kept from the last deploy holds no secret.** It keeps a
   digest of each one, enough to say that it changed. The update rewrites what
   was kept; the "Changes not deployed" notices stay as they were.
-- A neutralized copy no longer keeps that configuration.
+- A neutralized copy no longer keeps that configuration, nor the token each
+  user's last sign-in through an OAuth provider left, whichever the provider.
+
+## [1.0.264] — unreleased
+
+### Changed
+
+- **Servers, backup destinations, Git providers, tags and consoles are written
+  only by their routes.** An Administrator, or a Consultant for the tags and
+  an instance's console, could also write these records with a direct call,
+  past the fields their pages let through. The route now checks the role and
+  writes with superuser rights, and the permissions are gone; the pages, the
+  MCP tools and the servers' jobs work as before, for the same roles, and the
+  history still names who made each change. Odoo's administrator keeps the
+  permissions, except that of deleting a server console's session: only the
+  daily cleanup deletes those records. An integration that wrote these
+  models directly as a panel user needs the panel's routes, or Odoo's
+  administrator.
 
 ## [1.0.263] — unreleased
 

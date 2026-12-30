@@ -48,13 +48,13 @@ class _CallProbes(http.Controller):
     @http.route("/cloud/mcp_test/refuse", type="jsonrpc", auth="user")
     def mcp_test_refuse(self, name="", vals=None):
         """Write, then answer the panel's refusal shape."""
-        request.env["cloud.tag"].create({"name": name})
+        request.env["cloud.tag"].sudo().create({"name": name})
         return {"ok": False, "error": "Refused on purpose"}
 
     @http.route("/cloud/mcp_test/write_then_deny", type="jsonrpc", auth="user")
     def mcp_test_write_then_deny(self, name=""):
         """Write, then raise."""
-        request.env["cloud.tag"].create({"name": name})
+        request.env["cloud.tag"].sudo().create({"name": name})
         raise AccessError("Denied on purpose")
 
     @http.route("/cloud/mcp_test/crash", type="jsonrpc", auth="user")
@@ -110,7 +110,7 @@ class _CallProbes(http.Controller):
     @http.route("/cloud/mcp_test/nothing", type="jsonrpc", auth="user")
     def mcp_test_nothing(self):
         """Do its job and answer nothing, as some panel routes do."""
-        request.env["cloud.tag"].create({"name": "mcp-did-it"})
+        request.env["cloud.tag"].sudo().create({"name": "mcp-did-it"})
 
     @http.route("/cloud/mcp_test/queued", type="jsonrpc", auth="user")
     def mcp_test_queued(self, job_id):

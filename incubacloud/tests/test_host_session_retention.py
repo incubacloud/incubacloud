@@ -1,15 +1,17 @@
 """The host-shell audit is kept for its retention window, then deleted.
 
-``cloud.host.session`` rows are immutable and no role below the system
-one may delete them; the daily vacuum is the one exception. It deletes
-closed sessions older than ``host_session_retention_days`` and leaves
-open ones alone whatever their age.
+``cloud.host.session`` rows are immutable and nobody may delete them,
+Odoo's administrator included; the daily vacuum is the one exception. It
+deletes closed sessions older than ``host_session_retention_days`` and
+leaves open ones alone whatever their age.
 """
 from datetime import timedelta
 from unittest.mock import MagicMock, patch
 
 from odoo import fields
+from odoo.exceptions import AccessError
 from odoo.http import Request
+from odoo.tests import new_test_user
 from odoo.tests.common import TransactionCase
 
 from odoo.addons.incubacloud.controllers._data_load import _routes_crud
@@ -56,6 +58,17 @@ class TestHostSessionRetention(TransactionCase):
         """A new panel keeps the console audit for 365 days."""
         field = self.env["cloud.settings"]._fields["host_session_retention_days"]
         self.assertEqual(field.default(self.env["cloud.settings"]), 365)
+
+    def test_odoo_s_administrator_may_not_delete_one(self):
+        """The audit is not deleted by hand, closed or open."""
+        system = new_test_user(
+            self.env, login="retention-system", groups="base.group_system",
+        )
+        sessions = self._session("by-hand", 9, 8) + self._session("by-hand-open", 9)
+        for session in sessions:
+            with self.subTest(state=session.state), self.assertRaises(AccessError):
+                session.with_user(system).unlink()
+        self.assertEqual(sessions.exists(), sessions)
 
     def test_an_old_closed_session_is_deleted(self):
         """Closed past the window: the vacuum deletes it."""

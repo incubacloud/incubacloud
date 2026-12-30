@@ -147,7 +147,7 @@ Two JSON-RPC routes cover the archives that never pass through the panel: `cloud
 
 | Path | Gate | Description |
 |---|---|---|
-| `/cloud/get_secret` | developer + whitelist + write access | Return the plaintext of one encrypted field. |
+| `/cloud/get_secret` | developer + whitelist + who may save the record | Return the plaintext of one encrypted field. |
 
 Allowed `(model, field)` pairs (`_SECRET_FIELDS`):
 
@@ -160,7 +160,7 @@ Allowed `(model, field)` pairs (`_SECRET_FIELDS`):
 
 The OAuth2 relay's `smtp_relay_oauth_client_secret` is deliberately absent: once saved it is never read back, `get_instance` answers only `has_smtp_relay_oauth_client_secret`.
 
-The caller must be in `group_cloud_developer`, the pair must be whitelisted, **and** the caller needs write access to the record. Anything else returns an error. Secrets are stored with `EncryptedChar` (Fernet) — see `docs/architecture.md`.
+The caller must be in `group_cloud_developer`, the pair must be whitelisted, **and** the caller must be able to save the record: an Administrator for a server or a backup destination, whose routes check that role; for an instance or a user, whoever has write access to it. Anything else returns an error. Secrets are stored with `EncryptedChar` (Fernet) — see `docs/architecture.md`.
 
 ## Alerts
 

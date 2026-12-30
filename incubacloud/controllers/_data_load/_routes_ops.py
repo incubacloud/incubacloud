@@ -1702,7 +1702,10 @@ class OpsMixin:
                 limit=1,
             )
             if not backend:
-                backend = request.env["cloud.backup.backend"].create(
+                # sudo: no role writes a destination; the import is of who
+                # manages servers and settings, and names each field here.
+                self._sec()._check_can_manage_settings()
+                backend = request.env["cloud.backup.backend"].sudo().create(
                     {
                         "name": backend_name,
                         "s3_bucket": s3_bucket,

@@ -125,8 +125,9 @@ class HostTerminalController(TerminalProxyMixin, http.Controller):
 
         # Audit row first: if the spawn fails we still have a trace of who
         # tried to open what. It is closed by the client's /close or, when
-        # abandoned, by the route GC's reconciliation.
-        env['cloud.host.session'].create({
+        # abandoned, by the route GC's reconciliation. sudo: the role was
+        # checked above; no role writes a session.
+        env['cloud.host.session'].sudo().create({
             'host_id': host_id,
             'session_id': sid,
             'user_id': uid,
@@ -263,7 +264,8 @@ class HostTerminalController(TerminalProxyMixin, http.Controller):
             limit=1,
         )
         if rec and rec.state == 'open':
-            rec.write({
+            # sudo: the user's own session, found above as the user.
+            rec.sudo().write({
                 'state': 'closed',
                 'closed_at': fields.Datetime.now(),
                 'close_reason': (result or {}).get('close_reason') or 'user',

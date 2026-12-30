@@ -374,7 +374,7 @@ class FullSetupExecutor(
     async def before_execute(self, transport):
         # Mark host as 'checking' so the dashboard updates immediately
         with self._durable_env() as env:
-            env['cloud.host'].browse(
+            env['cloud.host'].sudo().browse(
                 self._host().id
             ).write({'status': 'checking'})
 
@@ -826,7 +826,7 @@ class FullSetupExecutor(
         # Config-drift anchor: this setup just shipped exactly the current
         # snapshot, so the saved host config is applied.
         host.sudo().write(host._applied_config_vals())
-        host.write({
+        host.sudo().write({
             'status': 'compatible',
             'traefik_deployed': True,
             # What the compose file this run started publishes.
@@ -838,7 +838,7 @@ class FullSetupExecutor(
         })
         if not host._edge_guard_leaves_alone():
             # The guard this run wrote before the proxy started.
-            host.write({
+            host.sudo().write({
                 'edge_guard_shipped_hash':
                     edge_guard_digest(host._shipped_edge_guard_yml()),
                 'edge_guard_shipped_at': fields.Datetime.now(),
@@ -1003,6 +1003,6 @@ class FullSetupExecutor(
                 LOW_DISK_ALERT, low_disk_message(self.env, self._low_disk_gb),
                 level='warning',
             )
-            self._host().write({'status': 'degraded'})
+            self._host().sudo().write({'status': 'degraded'})
         else:
-            self._host().write({'status': 'unsupported'})
+            self._host().sudo().write({'status': 'unsupported'})

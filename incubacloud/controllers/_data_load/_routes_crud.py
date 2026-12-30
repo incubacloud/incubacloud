@@ -410,7 +410,8 @@ class CrudMixin:
                 'color': existing.color,
             }
         total = Tag.search_count([])
-        tag = Tag.create({'name': name, 'color': total % 10})
+        # sudo: the role was checked above; no role creates one directly.
+        tag = Tag.sudo().create({'name': name, 'color': total % 10})
         return {'id': tag.id, 'name': tag.name, 'color': tag.color}
 
     @http.route(['/cloud/get_hosts'], type='jsonrpc', auth='user')
@@ -985,8 +986,9 @@ class CrudMixin:
     def cloud_get_secret(self, model, record_id, field):
         """Return the plain-text value of an encrypted password field.
 
-        Only fields explicitly listed in _SECRET_FIELDS are accessible.
-        The user must have write access to the record (same check as saving).
+        Only fields explicitly listed in _SECRET_FIELDS are accessible, to
+        who may save the record: whoever passes the check of the route that
+        writes it, or, of an instance or a user, may write the record.
         """
         self._sec()._check_cloud_group('group_cloud_developer')
         allowed = _SECRET_FIELDS.get(model)
@@ -995,12 +997,19 @@ class CrudMixin:
         record = request.env[model].browse(record_id)
         if not record.exists():
             return {'ok': False, 'error': _('Record not found')}
-        # Require write access as a proxy for "trusted user"
-        record.check_access('write')
-        # They are readable by system administrators only: the write check
-        # above is what lets a Developer reveal an instance's, and a Manager
-        # a host's or a backup destination's. A user writes themselves,
-        # and their own token is not shown back to them.
+        if model == 'cloud.host':
+            self._sec()._check_can_manage_hosts()
+            record.check_access('read')
+        elif model == 'cloud.backup.backend':
+            self._sec()._check_can_manage_settings()
+            record.check_access('read')
+        else:
+            # Require write access as a proxy for "trusted user"
+            record.check_access('write')
+        # They are readable by system administrators only: the checks above
+        # are what lets a Developer reveal an instance's, and a Manager a
+        # host's or a backup destination's. A user writes themselves, and
+        # their own token is not shown back to them.
         if model != 'res.users':
             record = record.sudo()
         value = getattr(record, field, None) or ''
@@ -1184,6 +1193,18 @@ class CrudMixin:
         self._sec()._check_can_manage_hosts()
         return request.env['cloud.host']._generate_ssh_key()
 
+    def _host_tags(self, tag_ids):
+        """Return the command that leaves a host with the tags *tag_ids*.
+
+        :param list tag_ids: ids as the form sends them; one the user does
+            not see, or that is gone, is left out
+        :rtype: list
+        """
+        tags = request.env['cloud.host.tag'].search(
+            [('id', 'in', [int(tag_id) for tag_id in tag_ids or []])],
+        )
+        return [fields.Command.set(tags.ids)]
+
     @http.route(['/cloud/create_host'], type='jsonrpc', auth='user')
     def cloud_create_host(self, vals):
         self._sec()._check_can_manage_hosts()
@@ -1199,8 +1220,13 @@ class CrudMixin:
         if safe.get('port'):
             safe['port'] = int(safe['port'])
         if 'tag_ids' in safe:
-            safe['tag_ids'] = [fields.Command.set(safe['tag_ids'] or [])]
-        host = request.env['cloud.host'].create(safe)
+            safe['tag_ids'] = self._host_tags(safe['tag_ids'])
+        Host = request.env['cloud.host']
+        # Asked as the user: superuser rights pass it.
+        Host._check_internal_traffic(safe)
+        # sudo: no role writes a host; the role was checked above and only
+        # the fields of the form are kept.
+        host = Host.sudo().create(safe)
         return {'id': host.id, 'name': host.name}
 
     @http.route(['/cloud/delete_host'], type='jsonrpc', auth='user')
@@ -1209,6 +1235,7 @@ class CrudMixin:
         host = request.env['cloud.host'].browse(host_id)
         if not host.exists():
             return {'ok': False, 'error': _('Host not found')}
+        host.check_access('read')
         # A server that no longer exists has nothing left on it to tear
         # down, and deleted it can never be restored: its instances go
         # from the panel with it, and no teardown is queued.
@@ -1264,10 +1291,11 @@ class CrudMixin:
                     [('host_id', '=', host.id)],
                 )
             )
+            # sudo: the role was checked above.
             if has_jobs or has_shell_sessions:
-                host.write({'active': False})
+                host.sudo().write({'active': False})
             else:
-                host.unlink()
+                host.sudo().unlink()
             return {'ok': True}
         job_id = request.env['cloud.job'].enqueue(host_id, False, 'delete_host')
         return {'job_id': job_id}
@@ -1530,15 +1558,18 @@ class CrudMixin:
         host = request.env['cloud.host'].browse(host_id)
         if not host.exists():
             return {'ok': False, 'error': _('Host not found')}
+        host.check_access('read')
         safe_vals = {k: v for k, v in vals.items() if k in self._HOST_ALLOWED}
         # Only update key_file if a new one was uploaded
         if not safe_vals.get('key_file'):
             safe_vals.pop('key_file', None)
         if 'tag_ids' in safe_vals:
-            safe_vals['tag_ids'] = [
-                fields.Command.set(safe_vals['tag_ids'] or [])
-            ]
-        host.write(safe_vals)
+            safe_vals['tag_ids'] = self._host_tags(safe_vals['tag_ids'])
+        # Asked as the user: superuser rights pass it.
+        host._check_internal_traffic(safe_vals)
+        # sudo, here and on the whitelist: no role writes them; the role was
+        # checked above and only the fields of the form are kept.
+        host.sudo().write(safe_vals)
 
         # Sync whitelist entries when provided.
         # Use a direct search instead of host.whitelist_ids to avoid
@@ -1548,11 +1579,10 @@ class CrudMixin:
                 h.strip() for h in (vals['whitelist'] or [])
                 if h and h.strip()
             ]
-            request.env['cloud.host.whitelist'].search(
-                [('host_id', '=', host.id)]
-            ).unlink()
+            Whitelist = request.env['cloud.host.whitelist'].sudo()
+            Whitelist.search([('host_id', '=', host.id)]).unlink()
             if hostnames:
-                request.env['cloud.host.whitelist'].create([
+                Whitelist.create([
                     {'host_id': host.id, 'hostname': h, 'sequence': i * 10}
                     for i, h in enumerate(hostnames, 1)
                 ])

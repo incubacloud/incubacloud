@@ -370,11 +370,12 @@ class TestHostSecurity(CloudSecurityBase):
                 self._host_vals()
             )
 
-    def test_manager_can_create_host(self):
-        host = self.env['cloud.host'].with_user(self.manager).create(
-            self._host_vals()
-        )
-        self.assertTrue(host.id)
+    def test_manager_creates_no_host_directly(self):
+        """Their route does (``test_route_writes``), as in the next ones."""
+        with self.assertRaises(AccessError):
+            self.env['cloud.host'].with_user(self.manager).create(
+                self._host_vals()
+            )
 
     def test_stakeholder_cannot_write_host(self):
         host = self.env['cloud.host'].create(self._host_vals())
@@ -386,15 +387,16 @@ class TestHostSecurity(CloudSecurityBase):
         with self.assertRaises(AccessError):
             host.with_user(self.developer).unlink()
 
-    def test_manager_can_write_host(self):
+    def test_manager_writes_no_host_directly(self):
         host = self.env['cloud.host'].create(self._host_vals())
-        host.with_user(self.manager).write({'name': 'Updated'})
-        self.assertEqual(host.name, 'Updated')
+        with self.assertRaises(AccessError):
+            host.with_user(self.manager).write({'name': 'Updated'})
 
-    def test_manager_can_unlink_host(self):
+    def test_manager_deletes_no_host_directly(self):
         host = self.env['cloud.host'].create(self._host_vals())
-        host.with_user(self.manager).unlink()
-        self.assertFalse(host.exists())
+        with self.assertRaises(AccessError):
+            host.with_user(self.manager).unlink()
+        self.assertTrue(host.exists())
 
 
 class TestBackupBackendSecurity(CloudSecurityBase):
@@ -425,11 +427,12 @@ class TestBackupBackendSecurity(CloudSecurityBase):
                 self._backend_vals()
             )
 
-    def test_manager_can_create_backend(self):
-        backend = self.env['cloud.backup.backend'].with_user(self.manager).create(
-            self._backend_vals()
-        )
-        self.assertTrue(backend.id)
+    def test_manager_creates_no_backend_directly(self):
+        """Their route does (``test_route_writes``), as in the next ones."""
+        with self.assertRaises(AccessError):
+            self.env['cloud.backup.backend'].with_user(self.manager).create(
+                self._backend_vals()
+            )
 
     def test_developer_cannot_write_backend(self):
         backend = self.env['cloud.backup.backend'].create(self._backend_vals())
@@ -441,15 +444,16 @@ class TestBackupBackendSecurity(CloudSecurityBase):
         with self.assertRaises(AccessError):
             backend.with_user(self.developer).unlink()
 
-    def test_manager_can_write_backend(self):
+    def test_manager_writes_no_backend_directly(self):
         backend = self.env['cloud.backup.backend'].create(self._backend_vals())
-        backend.with_user(self.manager).write({'name': 'Updated'})
-        self.assertEqual(backend.name, 'Updated')
+        with self.assertRaises(AccessError):
+            backend.with_user(self.manager).write({'name': 'Updated'})
 
-    def test_manager_can_unlink_backend(self):
+    def test_manager_deletes_no_backend_directly(self):
         backend = self.env['cloud.backup.backend'].create(self._backend_vals())
-        backend.with_user(self.manager).unlink()
-        self.assertFalse(backend.exists())
+        with self.assertRaises(AccessError):
+            backend.with_user(self.manager).unlink()
+        self.assertTrue(backend.exists())
 
 
 # ── 3. Record rules (project visibility) ────────────────────────────────

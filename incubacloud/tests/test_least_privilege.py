@@ -44,11 +44,14 @@ PLATFORM_ONLY = {
     "cloud.settings": ("write", "create"),
     "cloud.audit.log": ("create",),
     "cloud.alert": ("create", "unlink"),
-    "cloud.tag": ("write", "unlink"),
-    "cloud.host.tag": ("write", "unlink"),
-    "cloud.instance.tag": ("write", "unlink"),
     "cloud.job": ("unlink",),
-    "cloud.instance.session": ("unlink",),
+    # Written by a route, once it checked the role (test_route_writes).
+    **{model: ("write", "create", "unlink") for model in (
+        "cloud.host", "cloud.host.whitelist", "cloud.host.session",
+        "cloud.instance.session", "cloud.backup.backend",
+        "cloud.git.provider", "cloud.git.credential",
+        "cloud.tag", "cloud.host.tag", "cloud.instance.tag",
+    )},
 }
 
 #: The settings of ``/cloud/save_general_settings`` an Administrator saves in

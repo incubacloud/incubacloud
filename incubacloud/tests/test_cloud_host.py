@@ -1665,7 +1665,7 @@ class TestDefaultCertificateKeyStaysInThePanel(TestSaveHostCertificateRoute):
     def test_a_manager_replaces_and_keeps_the_pair(self):
         """A new pair is checked as one, and an untouched key is kept."""
         cert, key = make_pair(issuer="Other CA")
-        host = self.host.with_user(self.manager)
+        host = self.host.with_user(self.manager).sudo()
         host.write({"tls_default_cert": cert, "tls_default_key": key})
         self.env.flush_all()
         self.assertEqual(self.host._effective_tls_default(), (cert, key))
@@ -1677,7 +1677,7 @@ class TestDefaultCertificateKeyStaysInThePanel(TestSaveHostCertificateRoute):
             self.env.flush_all()
 
     def test_a_manager_creates_a_host_with_its_pair(self):
-        host = self.env["cloud.host"].with_user(self.manager).create({
+        host = self.env["cloud.host"].with_user(self.manager).sudo().create({
             "name": "tls-key-new-host",
             "ip_address": "198.51.100.77",
             "user": "root",

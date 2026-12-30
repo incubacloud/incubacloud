@@ -29,8 +29,6 @@ _SCOPE = "its routes rely on the record rules that keep each user to their proje
 _LINES = "lines of an instance, saved with it under the same record rules"
 _REPOS = "repositories of a project, saved with it under the same record rules"
 _JOB = "enqueue, cancel and retry ask whether the user may create or modify the job"
-_TAG = "a tag is created while typing it, /cloud/create_tag"
-_ROUTE = "its route writes as the user, after checking the role"
 
 #: (model, group) -> (operations: w modify, c create, u delete; why)
 GRANTS = {
@@ -54,16 +52,6 @@ GRANTS = {
     ("cloud.alert", _CONSULTANT): (
         "w", "dismissing one is allowed by the record rule of its project",
     ),
-    ("cloud.tag", _CONSULTANT): ("c", _TAG),
-    ("cloud.host.tag", _CONSULTANT): ("c", _TAG),
-    ("cloud.instance.tag", _CONSULTANT): ("c", _TAG),
-    ("cloud.instance.session", _CONSULTANT): ("wc", _ROUTE),
-    ("cloud.host", _MANAGER): ("wcu", _ROUTE),
-    ("cloud.host.whitelist", _MANAGER): ("wcu", _ROUTE),
-    ("cloud.host.session", _MANAGER): ("wc", _ROUTE),
-    ("cloud.backup.backend", _MANAGER): ("wcu", _ROUTE),
-    ("cloud.git.provider", _MANAGER): ("wcu", _ROUTE),
-    ("cloud.git.credential", _MANAGER): ("wcu", _ROUTE),
 }
 
 _READS = "a page reads the jobs, under the record rules of the caller"

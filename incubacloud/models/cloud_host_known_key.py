@@ -691,10 +691,10 @@ class CloudHost(models.Model):
     def _security_known_keys_check(self):
         """Refuse a change of this server's known keys to whoever may not.
 
-        Whoever manages servers, with write access to this one, on a
-        panel whose servers may send their security logs.
+        Whoever manages servers and sees this one, on a panel whose
+        servers may send their security logs.
 
-        :raise AccessError: for another role or a server it may not write.
+        :raise AccessError: for another role or a server it may not read.
         :raise UserError: where security logs are not available.
         """
         self.ensure_one()
@@ -703,7 +703,7 @@ class CloudHost(models.Model):
             raise UserError(self.env._(
                 "Security logs are not available on this panel yet."
             ))
-        self.check_access("write")
+        self.check_access("read")
 
     def _security_known_key_add(self, key, name, networks=""):
         """Add a known key to this server, as the Security view does.
@@ -766,7 +766,7 @@ class CloudHost(models.Model):
         can_edit = bool(detail)
         if can_edit:
             try:
-                self.check_access("write")
+                self.check_access("read")
             except AccessError:
                 can_edit = False
         return {
