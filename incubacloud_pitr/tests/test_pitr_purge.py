@@ -239,7 +239,7 @@ class TestThePurge(_SwitchedOffCase):
     def test_it_empties_the_prefix_rendered_not_the_one_computed_now(self):
         before = self._switched_off(15)
         self.inst._pitr_record_rendered()
-        self.project.remote_folder = "elsewhere"
+        self._folder_renamed_before("elsewhere")
         self.inst.invalidate_recordset()
         self.assertIn(f"DST={PREFIX}\n", self._purge(before)._env_content())
 
@@ -824,7 +824,7 @@ class TestARebuildThatMovesThePrefix(_PitrCase):
 
     def test_another_folder_alerts_naming_the_prefix_left(self):
         self._rebuilt()
-        self.project.remote_folder = "moved"
+        self._folder_renamed_before("moved")
         self.inst.invalidate_recordset()
         self._rebuilt()
         alert = self._alerts(ALERT_PREFIX_CHANGED)
@@ -863,7 +863,7 @@ class TestARebuildWhileSwitchedOff(_SwitchedOffCase):
     def test_another_folder_keeps_the_prefix_and_says_nothing(self):
         before = self._switched_off(3, purge_in=11)
         self.inst._pitr_record_rendered()
-        self.project.remote_folder = "moved"
+        self._folder_renamed_before("moved")
         self.inst.invalidate_recordset()
         self._rebuilt()
         self.assertFalse(self._alerts(ALERT_PREFIX_CHANGED))
@@ -874,7 +874,7 @@ class TestARebuildWhileSwitchedOff(_SwitchedOffCase):
     def test_switched_on_again_the_rebuild_says_it(self):
         self._switched_off(3, purge_in=11)
         self.inst._pitr_record_rendered()
-        self.project.remote_folder = "moved"
+        self._folder_renamed_before("moved")
         self.inst.write({"pitr_enabled": True, "pitr_state": "enabling"})
         self.inst.invalidate_recordset()
         self._rebuilt()
@@ -888,7 +888,7 @@ class TestArchivingFreezesTheRenderedPrefix(_SwitchedOffCase):
 
     def test_the_prefix_its_server_archived_to_not_the_one_computed_now(self):
         self.inst._pitr_record_rendered()
-        self.project.remote_folder = "moved"
+        self._folder_renamed_before("moved")
         self.inst.invalidate_recordset()
         self.inst._freeze_backup_dst()
         self.assertEqual(self.inst.pitr_archived_prefix, PREFIX)

@@ -2552,6 +2552,8 @@ class CloudInstance(models.Model):
         :return: the refusal, in the user's language, or None
         :rtype: str | None
         """
+        if not {"name", "custom_remote_dir", "project_id"} & set(vals):
+            return None
         for inst in self.filtered(lambda i: i.state != "draft"):
             renamed = "name" in vals and (vals["name"] or "") != inst.name
             redirected = "custom_remote_dir" in vals and (

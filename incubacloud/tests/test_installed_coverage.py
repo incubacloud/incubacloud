@@ -623,15 +623,16 @@ class TestSaveInstanceKeepsTheInstalled(_CoverageCase):
 
     def test_removing_a_repository_is_refused_and_nothing_is_written(self):
         before = self._lines()
+        rebuilds = self.inst.auto_rebuild
         answer = self._route("cloud_save_instance", self.inst.id, {
-            "name": "renamed",
+            "auto_rebuild": not rebuilds,
             "repos": self._form(self._as_form(self.sale), self._as_form(self.ux)),
         })
         self.assertFalse(answer["ok"])
         self.assertIn("web_responsive (web)", answer["error"])
         self.assertEqual(answer["coverage"]["reason"], "left_out")
         self.assertEqual(self._lines(), before)
-        self.assertEqual(self.inst.name, "cov-inst")
+        self.assertEqual(self.inst.auto_rebuild, rebuilds)
 
     def test_moving_a_module_between_lines_in_one_save_goes_through(self):
         """Written line by line, the states in between are not refused."""
@@ -648,7 +649,7 @@ class TestSaveInstanceKeepsTheInstalled(_CoverageCase):
 
     def test_a_save_without_repositories_is_not_checked(self):
         self._read([_mod("web_x", "gone-repo")])
-        answer = self._route("cloud_save_instance", self.inst.id, {"name": "kept"})
+        answer = self._route("cloud_save_instance", self.inst.id, {"name": "cov-inst"})
         self.assertTrue(answer["ok"], answer)
 
     def test_what_was_already_out_does_not_block_another_change(self):

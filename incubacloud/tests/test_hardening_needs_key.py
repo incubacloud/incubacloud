@@ -7,13 +7,14 @@ anything is queued, by whatever queues one, and again as the job starts.
 """
 from unittest.mock import MagicMock, patch
 
+from odoo import http
 from odoo.exceptions import UserError
 from odoo.http import Request
 from odoo.tests.common import TransactionCase, tagged
 
 from odoo.addons.incubacloud.controllers import data_load
 from odoo.addons.incubacloud.controllers._data_load import _routes_crud
-from odoo.addons.incubacloud.models.abstract_executor import JobRefused
+from odoo.addons.incubacloud.models.abstract_executor import AbstractExecutor, JobRefused
 from odoo.addons.incubacloud.models.cloud_host import CloudHost
 from odoo.addons.incubacloud.models.cloud_job import CloudJob
 from odoo.addons.incubacloud.models.host_hardening_executor import (
@@ -53,6 +54,8 @@ class TestHardeningNeedsAKey(TransactionCase):
         with (
             patch.object(data_load, "request", request),
             patch.object(_routes_crud, "request", request),
+            # What the controller's own ``env`` reads.
+            patch.object(http, "request", request),
             patch.object(
                 _routes_crud, "client_ip", autospec=True, return_value="",
             ),
@@ -132,11 +135,16 @@ class TestHardeningNeedsAKey(TransactionCase):
         executor.job.host_id = self.by_password
         with patch.object(
             HostHardeningExecutor, "_write_system_direct", autospec=True,
-        ) as said, self.assertRaisesRegex(JobRefused, _REFUSED):
+        ) as said, patch.object(
+            AbstractExecutor, "pre_run_checks", autospec=True,
+        ) as others:
+            with self.assertRaisesRegex(JobRefused, _REFUSED):
+                executor.pre_run_checks()
+            said.assert_called_once()
+            others.assert_not_called()
+            executor.job.host_id = self.by_key
             executor.pre_run_checks()
-        said.assert_called_once()
-        executor.job.host_id = self.by_key
-        executor.pre_run_checks()
+            others.assert_called_once()
 
     def test_a_server_with_a_key_is_hardened_as_before(self):
         answer = self._route(

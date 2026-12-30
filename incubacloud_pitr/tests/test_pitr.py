@@ -195,6 +195,21 @@ class _PitrCase(TransactionCase):
         self.sys_log = sys_log.start()
         self.addCleanup(sys_log.stop)
 
+    def _folder_renamed_before(self, folder):
+        """Give the project *folder* past its guard.
+
+        A version before 1.0.270 let a project's folder change with its
+        instances deployed, and what a rebuild rendered then is still read.
+
+        :param str folder: the folder
+        """
+        self.env.flush_all()
+        self.env.cr.execute(
+            "UPDATE cloud_project SET remote_folder = %s WHERE id = %s",
+            (folder, self.project.id),
+        )
+        self.env.invalidate_all()
+
     def _executor(self, cls, code, payload=None, state=None):
         job_type = self.env["cloud.job.type"].search([("code", "=", code)], limit=1)
         job = self.env["cloud.job"].create({

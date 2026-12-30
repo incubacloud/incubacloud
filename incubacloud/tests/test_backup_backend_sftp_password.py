@@ -458,6 +458,8 @@ class TestSftpPasswordDeploy(_PasswordDeployCase):
 @tagged("post_install", "-at_install")
 class TestSftpPasswordArchivedPurge(_ArchivedPurgeBase):
 
+    _remote_folder = "proj"
+
     def setUp(self):
         super().setUp()
         self.sftp = self.env["cloud.backup.backend"].create({
@@ -471,7 +473,6 @@ class TestSftpPasswordArchivedPurge(_ArchivedPurgeBase):
         })
         self.sftp.sudo().write({"sftp_known_hosts": _known_hosts()})
         self.instance.backup_backend_id = self.sftp
-        self.instance.project_id.remote_folder = "proj"
 
     def _job_executor(self):
         inst = self._archive()

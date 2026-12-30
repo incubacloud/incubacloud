@@ -263,7 +263,7 @@ class TestAStoppedNeutralizedDownloadDropsItsDatabase(_BackupCase):
         self.assertEqual(len(ran), 1, ran)
         self.assertIn(f"dropdb --if-exists __ic_neutral_{executor.job.id}", ran[0])
         self.assertIn(
-            f"rm -rf {_JOB_DIR}/bkneu {_JOB_DIR}/neutralized.zip", ran[0],
+            f"rm -rf {_JOB_DIR}/bkneu {_JOB_DIR}/bkneu-src.zip {_JOB_DIR}/neutralized.zip", ran[0],
         )
 
 

@@ -322,11 +322,11 @@ class HostHardeningExecutor(AnsibleExecutor):
 
         :raises JobRefused: saying what to do.
         """
-        super().pre_run_checks()
         problem = self._host()._hardening_refusal()
         if problem:
             self._write_system_direct(f"⚠ {problem}")
             raise JobRefused(problem)
+        super().pre_run_checks()
 
     def _host(self):
         """Return the host record this job targets."""

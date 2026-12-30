@@ -57,13 +57,14 @@ class TestADeployedInstanceKeepsItsDirectory(TransactionCase):
             )
 
     def test_the_route_refuses_another_name_and_writes_nothing(self):
+        before = self.deployed.odoo_conf
         answer = self._save(
             self.deployed, {"name": "kd-renamed", "odoo_conf": "[options]"},
         )
         self.assertFalse(answer["ok"])
         self.assertIn(_REFUSED, answer["error"])
         self.assertEqual(self.deployed.name, "kd-live")
-        self.assertFalse(self.deployed.odoo_conf)
+        self.assertEqual(self.deployed.odoo_conf, before)
 
     def test_a_save_that_sends_the_name_back_is_a_save(self):
         answer = self._save(
