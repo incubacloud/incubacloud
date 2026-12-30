@@ -213,3 +213,16 @@ DO $$ BEGIN
         applied_config_hash = NULL;
 EXCEPTION WHEN undefined_column THEN NULL;
 END $$;
+
+-- 14. The token each user's last sign-in through an OAuth provider left: it
+-- answers for them at that provider, whichever it is. The column is
+-- auth_oauth's, which this module does not depend on.
+DO $$ BEGIN
+    IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+         WHERE table_schema = current_schema()
+           AND table_name = 'res_users' AND column_name = 'oauth_access_token'
+    ) THEN
+        UPDATE res_users SET oauth_access_token = NULL;
+    END IF;
+END $$;
