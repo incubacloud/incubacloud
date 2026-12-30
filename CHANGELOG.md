@@ -36,6 +36,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **A restore stopped, out of time or failed before it stops Odoo leaves the
   instance's status as it was**: while it downloads the archive, brings it from
   another server or reads it. It was put in error with nothing touched.
+- **A rebuild whose copier fails half way on a full disk still puts back what it
+  can.** Failing to write the mark, or the compose link, ended the script there;
+  each step is now tried, and the one that fails is said in the log.
 - **A `pg_dump -Ft` file cut between two of its members is refused** before
   anything is replaced, and one of a newer PostgreSQL is called so.
 

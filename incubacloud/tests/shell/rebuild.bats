@@ -1981,6 +1981,70 @@ STUB
     [[ "$output" == *"WARNING"* ]]
 }
 
+# A <tool> that fails, as on a full disk, when its arguments hold <text>.
+#   _tool_that_fails_on <tool> <text>
+_tool_that_fails_on() {
+    local real
+    real="$(command -v "$1")"
+    cat > "$TMP/bin/$1" <<STUB
+#!/usr/bin/env bash
+case "\$*" in *"$2"*) echo "$1: No space left on device" >&2; exit 4 ;; esac
+exec "$real" "\$@"
+STUB
+    chmod +x "$TMP/bin/$1"
+}
+
+@test "a mark that cannot be made a build's is said, and the link and the files are put back all the same" {
+    _instance_repo_for_the_mark
+    _ignored_files
+    _copier_that_fails_half_way
+    _tool_that_fails_on sed 'kind=build'
+    run bash "$SCRIPT" copier-update "$DIR" "$TMP/answers.yml" v10.0.8 512 files
+    [ "$status" -eq 4 ]
+    [[ "$output" == *"WARNING"*"do not start the instance"* ]]
+    [ "$(readlink "$DIR/docker-compose.yml")" = prod.yaml ]
+    [ "$(cat "$DIR/prod.yaml")" = template ]
+    [ ! -e "$DIR/new" ]
+    grep -qx 'job=512' "$DIR/.incubacloud-unapplied"
+}
+
+@test "a link that cannot be put back is said, and the files are put back all the same" {
+    _instance_repo_for_the_mark
+    _ignored_files
+    _copier_that_fails_half_way
+    _tool_that_fails_on ln prod.yaml
+    run bash "$SCRIPT" copier-update "$DIR" "$TMP/answers.yml" v10.0.8 512 files
+    [ "$status" -eq 4 ]
+    [[ "$output" == *"WARNING"*"docker-compose.yml"*"prod.yaml"* ]]
+    [[ "$output" != *"files are back as they were"* ]]
+    [ "$(cat "$DIR/prod.yaml")" = template ]
+    [ ! -e "$DIR/new" ]
+    grep -qx 'job=512' "$DIR/.incubacloud-unapplied"
+    grep -qx 'kind=build' "$DIR/.incubacloud-unapplied"
+}
+
+@test "after a rebuild that stopped before it asked, the next one lifts its mark on the locked empty database, and a restore may run" {
+    _instance_repo_for_the_mark
+    # The first one stopped at its image: a restore is told to rebuild.
+    run bash "$SCRIPT" copier-update "$DIR" "$TMP/answers.yml" v10.0.8 512 build
+    [ "$status" -eq 0 ]
+    run bash "$SCRIPT" check-unapplied "$DIR"
+    [ "$status" -eq 26 ]
+    [[ "$output" == *"job=512 kind=build"* ]]
+    # The next one reaches the question, whose error says to restore again.
+    run bash "$SCRIPT" commit-dirty "$DIR" 20261230T230000Z
+    [ "$status" -eq 0 ]
+    run bash "$SCRIPT" copier-update "$DIR" "$TMP/answers.yml" v10.0.8 513 build
+    [ "$status" -eq 0 ]
+    printf '#!/usr/bin/env bash\necho f\n' > "$TMP/bin/docker"
+    chmod +x "$TMP/bin/docker"
+    run bash "${SCRIPT%/*}/restore.sh" refuse-empty "$DIR" odoo prod 513
+    [ "$status" -eq 77 ]
+    [[ "$output" == *"Restore it again"* ]]
+    run bash "$SCRIPT" check-unapplied "$DIR"
+    [ "$status" -eq 0 ]
+}
+
 @test "copier-update refuses a kind it does not know" {
     _instance_repo_for_the_mark
     run bash "$SCRIPT" copier-update "$DIR" "$TMP/answers.yml" v10.0.8 512 image

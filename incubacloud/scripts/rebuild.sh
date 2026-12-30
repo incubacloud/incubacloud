@@ -268,8 +268,10 @@ case "$op" in
             # of. The env files have no copy to go back to: the mark stays,
             # and as a build's whatever the job, for a plan change's holds
             # nothing back and Start would recreate the containers from
-            # them. Without a job (the warm claim) it is left to that flow,
-            # as before.
+            # them. Each step is tried whatever became of the one before (a
+            # full disk fails the first), and says it when it fails.
+            # Without a job (the warm claim) it is left to that flow, as
+            # before.
             if [ -n "$job" ] && [ -d "$dir/.git" ]; then
                 if dirty="$(git status --porcelain --untracked-files=all)" \
                     && [ -z "$dirty" ] && [ "$(ignored_by_git)" = "$ignored" ]; then
@@ -280,9 +282,14 @@ case "$op" in
                     fi
                     ic_log "copier failed before it wrote anything: the project is as it was before copier, and the instance runs its previous build"
                 else
-                    sed -i 's/^kind=files$/kind=build/' "$dir/$IC_UNAPPLIED_FILE"
-                    [ -z "$link" ] || ln -sfn "$link" docker-compose.yml
-                    if git reset --hard --quiet && git clean -fd --quiet; then
+                    [ "$kind" = build ] \
+                        || sed -i 's/^kind=files$/kind=build/' "$dir/$IC_UNAPPLIED_FILE" \
+                        || ic_warn "could not write in $dir/$IC_UNAPPLIED_FILE that nothing may be recreated from the env files copier wrote: do not start the instance before a rebuild passes"
+                    relinked=1
+                    [ -z "$link" ] || ln -sfn "$link" docker-compose.yml \
+                        || { relinked=0; ic_warn "could not point docker-compose.yml back at $link"; }
+                    if git reset --hard --quiet && git clean -fd --quiet \
+                        && [ "$relinked" = 1 ]; then
                         ic_warn "copier failed after it had begun to write: the project's files are back as they were, but its env files (.docker) may not be, so the instance stays marked as rewritten and not applied. It runs its previous build; rebuild the instance to finish"
                     else
                         ic_warn "copier failed and the project could not be put back as it was: it stays marked as rewritten and not applied. The instance runs its previous build; rebuild the instance to finish"
