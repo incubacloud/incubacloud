@@ -117,7 +117,8 @@ class CloudGitLabEvent(models.Model):
     )
     event_type = fields.Char(help="X-Gitlab-Event")
     delivery_key = fields.Char(help="Idempotency-Key; empty when GitLab sends none.")
-    semantic_key = fields.Char(help="push:<path>:<ref>:<before>:<after>, only of pushes without an Idempotency-Key.")
+    # Only of the pushes that come without an Idempotency-Key.
+    semantic_key = fields.Char(help="push:<path>:<ref>:<before>:<after>, pushes only.")
     summary = fields.Text(help="What is kept of the body, as compact JSON.")
     processed = fields.Boolean(default=False, index=True)
     error = fields.Text()

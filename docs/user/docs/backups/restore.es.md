@@ -1,5 +1,5 @@
 ---
-translates: bb71f5f654ae
+translates: d97a83a9333f
 ---
 # Restaurar una copia de seguridad { #restore-a-backup }
 
@@ -31,6 +31,9 @@ Si necesita una copia forense con las credenciales y los crons originales,
    (`dump.sql + filestore/`), el mismo en toda versión de Odoo de la 8.0 a la
    20.0, restaurable en cualquier Odoo de la misma versión.
 
+La **Neutralizada** lleva también los archivos, incluidos los de una
+producción.
+
 El enlace vale dos horas; después, vuelva a pedir la copia. Una copia grande, o
 cualquier copia si el panel corre en Odoo.sh, sale directamente del servidor de
 la instancia, bajo el propio dominio de la instancia, cuando la instancia tiene
@@ -50,6 +53,10 @@ tenga, hasta que pasan las dos horas: no la comparta. **Configuración → Gener
 5. Espere a que termine la restauración. La instancia no está disponible
    brevemente mientras se sustituye la base de datos. Cuando la tarea termina
    en verde, vuelve a estar en línea con los datos más antiguos.
+
+Si hay una copia de la instancia en marcha, la restauración se detiene sin
+tocar la base de datos y la tarea lo dice: láncela de nuevo cuando termine la
+copia.
 
 Antes de que arranque Odoo, la base de datos restaurada tiene sus módulos
 actualizados al código que ejecuta ahora la instancia, como hace una

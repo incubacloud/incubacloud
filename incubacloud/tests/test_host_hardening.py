@@ -200,8 +200,13 @@ class TestHardeningPreflight(TransactionCase):
         self.assertEqual(update["retries"], 3)
         self.assertEqual(update["until"], "ic_apt_cache is succeeded")
         self.assertGreater(update["timeout"], 4 * (180 + update["delay"]))
-        # Nothing privileged may come before the first of them.
-        self.assertEqual(names.index(config["name"]), 0)
+        # Nothing may come before the first of them but a check that
+        # changes nothing.
+        before = tasks[:names.index(config["name"])]
+        self.assertEqual(
+            [task["name"] for task in before
+             if not task["name"].startswith("Preflight:")], [],
+        )
 
     def test_apt_waits_for_the_first_boot(self):
         """cloud-init holds apt's lock on a server just bought: the update

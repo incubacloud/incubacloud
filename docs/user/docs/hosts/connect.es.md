@@ -1,5 +1,5 @@
 ---
-translates: f569f91d388f
+translates: 6c1c77606f09
 ---
 # Conectar su propio VPS { #connect-your-own-vps }
 
@@ -74,10 +74,12 @@ Vaya a `/cloud/hosts`. Pulse **Agregar Host**.
 - **Puerto**: el puerto SSH, normalmente `22`.
 - **Usuario**: `root` está bien; un usuario con `sudo` sin contraseña también.
 - **Tipo de acceso**: **Clave SSH** (recomendado) o **Contraseña**. El
-  endurecimiento necesita una clave. Añade las claves autorizadas de root a las
-  del usuario operador, conservando las que ese usuario ya tiene, y deja fuera
-  una clave de root con un comando forzado (`command=`), como la línea «Please
-  login as the user …» que algunas imágenes de nube ponen en root.
+  endurecimiento necesita una clave, porque desactiva el acceso con contraseña:
+  el panel no endurece un host en el que entra con contraseña. Añade las claves
+  autorizadas de root a las del usuario operador, conservando las que ese
+  usuario ya tiene, y deja fuera una clave de root con un comando forzado
+  (`command=`), como la línea «Please login as the user …» que algunas imágenes
+  de nube ponen en root.
 - **Dominio comodín**: el dominio bajo el que sus instancias reciben su nombre
   (`example.com` o `*.example.com`): cada instancia responde en un nombre como
   `miproyecto-prod.example.com`. Apunte un registro DNS comodín
@@ -161,9 +163,13 @@ abre un diálogo que dice qué va a hacer, en este orden:
 **Endurecer el servidor (recomendado)** está marcado por defecto, y ambos
 pasos se ejecutan uno tras otro. Desmárquelo para ejecutar solo Configuración completa.
 Cuando el servidor no admite el endurecimiento (un sistema distinto de
-Ubuntu 22.04+ o Debian 12+, o un usuario sin root ni `sudo` sin contraseña), el
-diálogo dice por qué y la casilla se queda desmarcada: Configuración completa se ejecuta
-solo. Siga el registro para ver cada paso.
+Ubuntu 22.04+ o Debian 12+, un usuario sin root ni `sudo` sin contraseña, o un
+host en el que el panel entra con contraseña), el diálogo dice por qué y la
+casilla se queda desmarcada: Configuración completa se ejecuta sola. Siga el
+registro para ver cada paso.
+
+Configuración completa se detiene antes de cambiar nada cuando el sistema no es
+de los admitidos o el disco libre no alcanza, y la tarea dice cuál de los dos.
 
 Configuración completa se ejecuta solo donde el servidor lo necesita: aún no preparado, no
 `Compatible`, con cambios guardados que aún no ha aplicado, o endurecido por
@@ -230,8 +236,10 @@ El endurecimiento aplica una receta de seguridad en el host:
 - endurecimiento del kernel con `sysctl`, actualizaciones de seguridad
   automáticas (cuando una necesita reinicio, el panel reinicia el servidor
   dentro de su ventana de reinicio, desde las 04:00 UTC por defecto, cuando
-  nada del panel se ejecuta allí), un demonio de Docker endurecido, límites de
-  journald y reglas de auditd, con el registro de auditoría conservado durante
+  nada del panel se ejecuta allí), un demonio de Docker endurecido (sus ajustes
+  se añaden al `/etc/docker/daemon.json` del host y los demás que haya se
+  conservan; un archivo que no se puede leer detiene el endurecimiento antes de
+  cambiar nada), límites de journald y reglas de auditd, con el registro de auditoría conservado durante
   semanas.
 
 Toda instancia recibe además un límite más estricto en sus puntos de inicio de
@@ -243,6 +251,9 @@ Antes de aplicarlo:
 
 - Necesita Ubuntu 22.04+ o Debian 12+, y `root` o un usuario con `sudo` sin
   contraseña.
+- Necesita que el panel entre con una clave SSH. Si el tipo de acceso del host
+  es **Contraseña**, añada una clave al servidor, elija **Clave SSH** con su
+  clave privada en la pestaña **Conexión** del host, y endurézcalo entonces.
 - **Los servicios instalados directamente en el servidor, fuera de Docker,
   dejan de ser accesibles desde fuera**: el cortafuegos solo deja entrar SSH,
   HTTP y HTTPS.

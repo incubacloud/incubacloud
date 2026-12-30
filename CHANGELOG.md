@@ -6,6 +6,59 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.270] — unreleased
+
+### Changed
+
+- **A deployed instance keeps what its stack was made with.** Its name, its
+  project, its folder and its database's PostgreSQL version, name, user and
+  password are refused, whoever writes and by whichever way: nothing changed
+  them on the server, so the panel looked for the instance where it was not,
+  and its next rebuild for a database that is not there. One list and one rule
+  (`cloud.instance._DEPLOYED_FIELDS`, `_deployed_change_refusal`), and a
+  project's remote folder with an instance deployed in it. The form locks the
+  password as it did the other three, and the agents' `update_instance` no
+  longer takes the version, the name and the user, which `create_instance`
+  sets. A setting of the database saved otherwise by an earlier version can
+  only go back to the last deploy's.
+- **A server the panel signs in to with a password is not hardened.** Hardening
+  turns password logins off, which left the panel out. The dialog, the route,
+  the job, Full Setup's chain, a retry and the agents refuse it before anything
+  is changed and say to add a key first.
+- **An S3 destination keeps its storage address while instances keep their
+  only copy there.**
+
+### Fixed
+
+- **A monthly or yearly copy is taken only of a complete dump.** Without a
+  fresh dump of the database, or with half of one, `backup_archive.sh` copies
+  nothing and prunes nothing, as the daily and the weekly copies already did.
+- **The neutralized database dump carries the files** of a production's backup.
+  Its ZIP was named `full` and held none.
+- **A restore loads the dump of the backup it restores**, never one a daily
+  copy made meanwhile, and does not start while a copy runs. A backup with no
+  dump of the database leaves the database as it was.
+- **Hardening keeps the server's own Docker settings.** `daemon.json` was
+  replaced whole; the panel's settings go into the one there is now, and one
+  that cannot be read stops the hardening before anything is changed.
+- **A rebuild stops when «Commit dirty files» or «Update with copier» fails**,
+  with the instance on its previous build and its directory as it was, ready
+  for another try.
+- **Full Setup stops before it changes anything** on a system it does not
+  support or without the free disk it needs.
+- **An instance's secret key file is readable by its owner alone** from the
+  moment `deploy.sh` writes it, and one already there is closed too.
+- **A push of GitLab is told from a repeated one by its `Idempotency-Key`.** The
+  key made of its commits is used only for a delivery without that header: a
+  branch put back where it was is deployed.
+- **The size of an SFTP destination counts every file.** Past the limit of the
+  listing of backups it was stored short, as if it were the real use.
+- **The daily Docker cleanup keeps what was built within the hour**, which a
+  deploy may be about to start.
+- **A console opens a second shell after `exit`** instead of failing, and an
+  attempt to open a server's console that fails stays in its record of
+  sessions.
+
 ## [1.0.267] — unreleased
 
 ### Changed

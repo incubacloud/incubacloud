@@ -403,6 +403,12 @@ may connect the repository to the project).
   that Trust SSH Key on its page is the way, and queue no job, raise no alert and ask
   nothing. The key is still accepted only through `trust_host_key`, which shows its
   fingerprint to the person.
+- **A server signed in to with a password is not hardened (1.0.270).** `harden_host`
+  with `apply` and `retry_job` of a hardening answer that password logins would be turned
+  off, and to add a key first; they queue nothing and ask nothing.
+- **What a deployed instance was made with stays (1.0.270).** `update_instance` answers
+  that its name cannot change, and does not take its database's version, name and user,
+  which `create_instance` sets.
 - **What a commit may hold.** Never a path under `.git/` or `.github/` in any case (a
   workflow runs with the repository's secrets), never a file with a panel secret in it
   (`git+ssh://git@` is not one), at most 50 files and 180,000 characters in all (they
