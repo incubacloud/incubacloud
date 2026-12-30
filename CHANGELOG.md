@@ -10,9 +10,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Security
 
-- **The address of a user's webhook is stored encrypted**, as its signing
-  secret is: many services put the credential in the address. The update
-  encrypts the ones stored, and nothing changes in the preferences.
+- **The address of a user's webhook is encrypted when it is saved**, as its
+  signing secret is: many services put the credential in the address. One
+  saved before this version stays as it is, and works, until it is saved
+  again; a later release encrypts those.
 - **A sign-in with GitHub no longer stores GitHub's token**
   (`auth_oauth_github` 19.0.1.0.2). Odoo keeps a credential of each OAuth
   sign-in and checks the session against it; it is now a random value.

@@ -54,8 +54,6 @@ import secrets
 import stat
 import time
 
-from psycopg2 import sql
-
 from odoo.tools import config
 
 _logger = logging.getLogger(__name__)
@@ -417,45 +415,6 @@ def encrypt_value(value, env=None):
         raise IncubacloudCryptoError(_key_error_message())
     token = f.encrypt(value.encode()).decode()
     return f"{_ENCRYPTED_PREFIX}{token}"
-
-
-def encrypt_stored_column(cr, table, column):
-    """Encrypt the values *column* of *table* holds as they are.
-
-    For the update that turns a ``Char`` into an ``EncryptedChar``. With SQL
-    and not through the field, which reads such a value unchanged: the ORM
-    would find nothing to write. A value already encrypted is left alone.
-    Without a usable key nothing is written and the update goes on: the
-    field still reads the values as they are.
-
-    :param cr: database cursor
-    :param str table: the table, a name of the code's
-    :param str column: the column, a name of the code's
-    :return: how many values it encrypted
-    :rtype: int
-    """
-    names = {"t": sql.Identifier(table), "c": sql.Identifier(column)}
-    cr.execute(
-        sql.SQL(
-            "SELECT id, {c} FROM {t} WHERE {c} <> '' AND {c} NOT LIKE %s"
-        ).format(**names),
-        (_ENCRYPTED_PREFIX + "%",),
-    )
-    rows = cr.fetchall()
-    try:
-        ciphers = [(encrypt_value(value), row_id) for row_id, value in rows]
-    except IncubacloudCryptoError:
-        _logger.error(
-            "%s.%s: %d value(s) stay unencrypted, as there is no usable key",
-            table, column, len(rows),
-        )
-        return 0
-    for cipher, row_id in ciphers:
-        cr.execute(
-            sql.SQL("UPDATE {t} SET {c} = %s WHERE id = %s").format(**names),
-            (cipher, row_id),
-        )
-    return len(ciphers)
 
 
 def decrypt_value(value, env=None, ttl=None):
