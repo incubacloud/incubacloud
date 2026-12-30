@@ -66,8 +66,7 @@ class _Deployed:
             "environment": "production", "host_id": self.host.id,
             "backup_backend_id": backend.id,
             "smtp_relay_host": "smtp.example.com",
-            **INSTANCE_SECRETS,
-        })
+        } | INSTANCE_SECRETS)
 
     def _anchor(self):
         """Record both configurations as applied, as a deploy does."""
