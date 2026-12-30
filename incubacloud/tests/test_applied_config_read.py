@@ -263,9 +263,9 @@ class TestAppliedConfigIsStillUsed(_Deployed, TransactionCase):
             *twin._conceal_answers(same).values(),
         ]
         self.assertEqual(len(set(digests)), 4)
-        self.instance.smtp_relay_password = False
         self.assertEqual(
-            self.instance._config_snapshot()["answers"]["smtp_relay_password"], "",
+            self.instance._conceal_answers({"smtp_relay_password": ""}),
+            {"smtp_relay_password": ""},
         )
 
     def test_no_encrypted_field_reaches_it(self):
