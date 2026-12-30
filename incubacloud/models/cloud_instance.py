@@ -1390,7 +1390,7 @@ class CloudInstance(models.Model):
         :rtype: str
         """
         self.ensure_one()
-        applied = (self.applied_config_snapshot or {}).get("answers")
+        applied = (self.sudo().applied_config_snapshot or {}).get("answers")
         if (
             isinstance(applied, dict)
             and isinstance(applied.get("domains_prod"), list)
@@ -1430,7 +1430,7 @@ class CloudInstance(models.Model):
         :rtype: list
         """
         self.ensure_one()
-        applied = (self.applied_config_snapshot or {}).get("answers")
+        applied = (self.sudo().applied_config_snapshot or {}).get("answers")
         applied = applied if isinstance(applied, dict) else {}
         groups = [
             *self._copier_domain_entries(cert_resolver=False),
@@ -1463,7 +1463,7 @@ class CloudInstance(models.Model):
         :rtype: bool
         """
         self.ensure_one()
-        applied = (self.applied_config_snapshot or {}).get("answers")
+        applied = (self.sudo().applied_config_snapshot or {}).get("answers")
         if not isinstance(applied, dict):
             return False
         server = applied.get("backup_dst") or ""
@@ -1763,9 +1763,14 @@ class CloudInstance(models.Model):
     # copier answers counts automatically; only the extras tuple needs
     # maintaining for inputs shipped outside the answers file.
 
+    # For system administrators only: the snapshot holds every answer of the
+    # template, passwords and backup keys included, and its hash is computed
+    # over them. The panel's code reads and writes both elevated; what the
+    # pages show is ``config_dirty``.
     applied_config_hash = fields.Char(
         copy=False,
         readonly=True,
+        groups="base.group_system",
         help="Hash of the config snapshot the last successful deploy or "
              "rebuild shipped. Compared against the current snapshot to "
              "surface unapplied changes.",
@@ -1773,6 +1778,7 @@ class CloudInstance(models.Model):
     applied_config_snapshot = fields.Json(
         copy=False,
         readonly=True,
+        groups="base.group_system",
         help="The snapshot behind applied_config_hash. Kept so the drift "
              "pill can say which keys moved instead of just that "
              "something did.",
@@ -2177,7 +2183,8 @@ class CloudInstance(models.Model):
         Every successful deploy / rebuild (a layer's own builds too) stamps
         through here so the hash and the snapshot behind it can never drift
         apart — a stamp that recorded only one of them would leave the
-        pill unable to explain itself.
+        pill unable to explain itself. Written with ``sudo``: no role
+        reads or writes them.
         """
         self.ensure_one()
         return {
@@ -2413,7 +2420,7 @@ class CloudInstance(models.Model):
         this field existed: the hash alone cannot name what changed.
         """
         self.ensure_one()
-        stored = self.applied_config_snapshot
+        stored = self.sudo().applied_config_snapshot
         if not stored:
             return []
         return _snapshot_diff.diff_keys(stored, self._render_config_snapshot())
@@ -2430,7 +2437,7 @@ class CloudInstance(models.Model):
         — their whole config is pending by definition and the UI already
         shows the deploy call-to-action."""
         for inst in self:
-            applied = inst.applied_config_hash
+            applied = inst.sudo().applied_config_hash
             if not applied:
                 inst.config_dirty = False
                 continue
@@ -3002,7 +3009,7 @@ class CloudInstance(models.Model):
         from .deploy_instance_executor import DeployInstanceExecutor
 
         self.ensure_one()
-        stored = self.applied_config_snapshot
+        stored = self.sudo().applied_config_snapshot
         if not stored or not isinstance(stored.get("answers"), dict):
             return False
         if answers is None:
@@ -3036,7 +3043,7 @@ class CloudInstance(models.Model):
         from .deploy_instance_executor import DeployInstanceExecutor
 
         self.ensure_one()
-        applied = (self.applied_config_snapshot or {}).get("answers")
+        applied = (self.sudo().applied_config_snapshot or {}).get("answers")
         if not isinstance(applied, dict):
             return False
         if answers is None:

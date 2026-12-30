@@ -821,6 +821,9 @@ class FullSetupExecutor(
         # is resolved too.
         host._close_missing_tools_dismissed_by_hand()
         self._sys("✓ Host is fully configured and ready for deployments.")
+        # Config-drift anchor: this setup just shipped exactly the current
+        # snapshot, so the saved host config is applied.
+        host.sudo().write(host._applied_config_vals())
         host.write({
             'status': 'compatible',
             'traefik_deployed': True,
@@ -830,9 +833,6 @@ class FullSetupExecutor(
             # host is now running the proxy posture the panel intends.
             'trusted_proxies_shipped':
                 '\n'.join(host._effective_trusted_proxy_ranges()),
-            # Config-drift anchor: this setup just shipped exactly the
-            # current snapshot, so the saved host config is applied.
-            **host._applied_config_vals(),
         })
         if not host._edge_guard_leaves_alone():
             # The guard this run wrote before the proxy started.
