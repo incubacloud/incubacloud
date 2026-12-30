@@ -1,9 +1,9 @@
 """Who reads each password and token the panel keeps, asked over HTTP.
 
 Nobody by a remote call to a model: the fields are Odoo's administrator's
-alone. A Developer sees an instance's passwords, and a Manager the others
-the panel shows, through ``/cloud/get_secret``, which checks the role and
-the record. Every value here is made up.
+alone. ``/cloud/get_secret`` answers an instance's passwords to a Developer,
+and a server's and a backup destination's to a Manager, once it checked the
+role and the record; no page shows a stored one. Every value here is made up.
 """
 import json
 import re

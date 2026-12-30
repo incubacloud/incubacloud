@@ -37,7 +37,7 @@ from lxml import etree
 
 from odoo.modules.module import get_manifest, get_module_path
 from odoo.modules.neutralize import neutralize_database
-from odoo.tests.common import TransactionCase, tagged
+from odoo.tests.common import TransactionCase, new_test_user, tagged
 from odoo.tools.misc import file_open, hmac
 
 from odoo.addons.incubacloud.models.encrypted_char import EncryptedFieldMixin
@@ -347,6 +347,28 @@ class TestNeutralize(NeutralizeInventory, TransactionCase):
             for column in ("applied_config_snapshot", "applied_config_hash"):
                 with self.subTest(column=f"{table}.{column}"):
                     self.assertTrue(self._clears(statements, table, column))
+
+    def test_a_copy_keeps_no_token_of_a_sign_in(self):
+        """Of no provider, whichever module of ours is installed."""
+        if "oauth_access_token" not in self.env["res.users"]._fields:
+            self.skipTest("auth_oauth is not installed")
+        provider = self.env["auth.oauth.provider"].create({
+            "name": "Some provider", "client_id": "made-up", "body": "Sign in",
+            "auth_endpoint": "https://idp.example.test/auth",
+            "validation_endpoint": "https://idp.example.test/me",
+        })
+        user = new_test_user(self.env, "neutralize-sign-in")
+        user.write({"oauth_provider_id": provider.id, "oauth_uid": "made-up"})
+        self.env.flush_all()
+        self.env.cr.execute(
+            "UPDATE res_users SET oauth_access_token = 'made-up' WHERE id = %s",
+            (user.id,),
+        )
+        neutralize_database(self.env.cr)
+        self.env.cr.execute(
+            "SELECT count(*) FROM res_users WHERE oauth_access_token IS NOT NULL",
+        )
+        self.assertEqual(self.env.cr.fetchone(), (0,))
 
     def test_a_neutralized_copy_reaches_nothing_outside(self):
         """No webhook, no metrics, no job of production's, no open console.
