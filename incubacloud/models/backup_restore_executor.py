@@ -5,6 +5,7 @@ from .backup_create_executor import failed_backup_note
 from .abstract_executor import (
     COMPOSE_OP_EXIT_UNCHECKED,
     AbstractSSHExecutor,
+    JobRefused,
     UnappliedRebuild,
     dup_time_arg,
     validate_dup_time,
@@ -19,7 +20,8 @@ class BackupRestoreExecutor(AdminPasswordMixin, AbstractSSHExecutor):
     2. duplicity restore --time TIME --force
     3. dropdb
     4. createdb
-    5. psql -f $SRC/$PGDATABASE.sql
+    5. psql -f of the backup's dump, set apart in 2 from the file the
+       container's own daily copy writes
     6. click-odoo-update, unless the instance's ``auto_update`` is off
     7. Odoo's default admin password, if the backup still has it,
        replaced with a random one (``_admin_password``)
@@ -37,8 +39,31 @@ class BackupRestoreExecutor(AdminPasswordMixin, AbstractSSHExecutor):
     #: in the container (``cloud.job._no_return_refusal``).
     _no_return_from = "Drop database"
 
+    #: ``backup_restore.sh``'s exit while a copy of the instance runs.
+    _EXIT_BUSY = 28
+
     def _inst(self):
         return self.job.instance_id
+
+    async def _refuse_running_backup(self, transport, d):
+        """Refuse the restore while a copy runs in the backup container.
+
+        Its own cron's, above all: it dumps the database into the file the
+        restore is about to load (``backup_restore.sh``). Asked before
+        Odoo stops; the restore's step asks again.
+
+        :param transport: the open transport
+        :param str d: the instance's directory on the server
+        :raises JobRefused: while one runs
+        """
+        command = self.run_script("backup_restore.sh", ["refuse-busy", d])
+        await self._upload_scripts(transport)
+        result = await transport.run(command, timeout=120)
+        if result.exit_status == self._EXIT_BUSY:
+            raise JobRefused(_(
+                "A backup of this instance is running on its server."
+                " Nothing was restored: wait until it ends."
+            ))
 
     async def before_execute(self, transport):
         inst = self._inst()
@@ -64,6 +89,7 @@ class BackupRestoreExecutor(AdminPasswordMixin, AbstractSSHExecutor):
         await self._refuse_unapplied_rebuild(
             transport, self._inst_dir(inst), "restoring it",
         )
+        await self._refuse_running_backup(transport, self._inst_dir(inst))
         if inst.auto_update:
             self._say_update_target(inst)
 
@@ -89,7 +115,7 @@ class BackupRestoreExecutor(AdminPasswordMixin, AbstractSSHExecutor):
             ),
             (
                 "Restore from backup",
-                self.run_script("backup_restore.sh", ["restore", d, time]),
+                self.run_script("backup_restore.sh", ["restore", d, dbname, time]),
                 # Abort before dropdb/createdb: a failed restore must never
                 # fall through to destroying the production database and
                 # then importing a stale/absent SQL dump. Apart on the
