@@ -745,6 +745,7 @@ export class HostDetail extends Component {
     // ── Actions ──────────────────────────────────────────────────────────
 
     async runCheck() {
+        if (this._askForKeyFirst()) return;
         try {
             const jobId = await this.orm.call(
                 'cloud.job', 'enqueue', [this.props.host_id, false, 'host_probe'],
@@ -967,6 +968,32 @@ export class HostDetail extends Component {
     }
 
     /**
+     * Open the dialog that trusts the SSH key in place of a job that
+     * could not connect.
+     *
+     * Every job opens an SSH connection, and without a trusted key it
+     * fails at once. Check and Apply Whitelist call this first: with no
+     * key trusted, and for someone who may trust one, the dialog that
+     * shows the server's key opens (``trustHostKey``) and the action
+     * waits for a second press. Otherwise nothing happens here and the
+     * action goes on as before: the server refuses whoever may not
+     * manage hosts with its own message.
+     *
+     * @returns {boolean} whether the dialog opened, so the caller stops
+     */
+    _askForKeyFirst() {
+        if (
+            this.state.has_known_hosts_key
+            || !this.state.host
+            || !this.env.permissions?.can_manage_hosts
+        ) {
+            return false;
+        }
+        this.trustHostKey();
+        return true;
+    }
+
+    /**
      * Open an interactive login shell on this host in a new tab.
      *
      * Asks first, in red: it is root on the whole machine, not a shell
@@ -1123,6 +1150,7 @@ export class HostDetail extends Component {
 
     async applyWhitelist() {
         if (!this.props.host_id) return;
+        if (this._askForKeyFirst()) return;
         await this.save();
         try {
             const res = await rpc("/cloud/setup_whitelist", { host_id: this.props.host_id });
