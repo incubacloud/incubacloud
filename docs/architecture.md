@@ -329,7 +329,12 @@ each with its own review and QA.
   once, in `before_execute` (`_relay_measure`, carried as
   `_relay_expected`); what arrived is checked against them, and renamed,
   ahead of `restore.sh verify-file` in «Verify backup file», apart on the
-  server (`_arrived_check`, exit 72 for a copy that differs). A relay that
+  server (`_arrived_check`, exit 72 for a copy that differs). `verify-file`
+  then reads the archive to its end as the loader will, in the instance's
+  `odoo` container and before Odoo stops, because the loader drops the
+  database before it opens the archive (`scripts/lib/check_archive.sh`; exit
+  71 with the reason, worded by `_archive_refusal`; not for a move,
+  30-dec-2026). A relay that
   fails, or a stop during it, keeps the instance's status (the restore's
   `on_abort` and `on_cancelled_running`). Each attempt writes what it
   sent, its MiB/s and the panel's CPU it took. A test

@@ -21,6 +21,7 @@ import importlib.util
 import ipaddress
 import json
 import os
+import re
 import shlex
 import shutil
 import socket
@@ -31,6 +32,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 from urllib.parse import urlsplit
 
+import polib
 import psycopg2
 
 from odoo import fields
@@ -38,6 +40,7 @@ from odoo.exceptions import UserError
 from odoo.modules.module import get_module_path
 from odoo.tests.common import BaseCase, TransactionCase, new_test_user, tagged
 from odoo.tools import mute_logger
+from odoo.tools.misc import file_path
 
 from odoo.addons.incubacloud.models import (
     cloud_restore_upload_grant,
@@ -956,6 +959,128 @@ class TestARestoreTakesNoMoreDiskThanIsFree(RestoreFixture, TransactionCase):
         transport = _transport(free=room_needed(GIB) - 1, size=GIB)
         with self.assertRaisesRegex(RuntimeError, "Not enough free disk"):
             asyncio.run(executor.before_execute(transport))
+
+
+class TestAnArchiveThatCannotLoadIsRefused(RestoreFixture, TransactionCase):
+    """An archive the loader could not read never costs the database.
+
+    The loader drops the database before it opens the archive: a link that
+    had expired and answered with a web page left the instance stopped and
+    without one (30-dec-2026). «Verify backup file» reads it whole first
+    (``scripts/lib/check_archive.sh``, whose cases are in
+    ``tests/shell/check_archive.bats``); here, what the panel does with it.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self._restore_fixture("198.51.100.47")
+
+    def _restore(self, instance=None, **payload):
+        """Return the executor of a restore of *instance* by rsync."""
+        job = self.env["cloud.job"].create({
+            "name": "restore", "host_id": self.host.id,
+            "instance_id": (instance or self.instance).id,
+            "job_type_id": self.env.ref("incubacloud.restore_instance").id,
+            "payload": {"mode": "rsync"} | payload,
+        })
+        return RestoreInstanceExecutor(job, self.host)
+
+    def _refused(self, reason, status=71):
+        """Return the results of a check that refused for *reason*."""
+        return {"Verify backup file": {
+            "exit_status": status,
+            "stdout": f"[incubacloud] reading\n[incubacloud] archive refused: {reason}\n",
+        }}
+
+    def _verify(self, executor):
+        """Return the words of the check's command, and the steps' labels."""
+        steps = executor.get_commands()
+        command = next(s[1] for s in steps if s[0] == "Verify backup file")
+        return shlex.split(command), [s[0] for s in steps]
+
+    def _fail(self, results):
+        """Run ``on_failure`` with *results*, on this test's cursor."""
+        executor = self._restore()
+        with patch.object(type(executor), "_sys", autospec=True):
+            asyncio.run(executor.on_failure(results, executor.parse_results(results)))
+
+    def test_every_reason_of_the_check_is_worded_in_both_languages(self):
+        program = Path(
+            get_module_path("incubacloud"), "scripts", "lib", "check_archive.sh",
+        ).read_text(encoding="utf-8")
+        reasons = set(re.findall(
+            r'(?:verdict\(|return |else |if newer )"([a-z-]+)"', program,
+        )) - {"ok"}
+        self.assertEqual(reasons, {
+            "empty", "web-page", "not-archive", "needs-zip", "damaged",
+            "unreadable", "no-dump", "no-database", "cut-dump", "newer-dump",
+        })
+        catalogue = {
+            entry.msgid: entry.msgstr
+            for entry in polib.pofile(file_path("incubacloud/i18n/es.po"))
+        }
+        executor = self._restore()
+        kept = " Nothing was restored: the instance goes on with the database it had."
+        self.assertTrue(catalogue["%(reason)s" + kept])
+        said = set()
+        for reason in reasons:
+            with self.subTest(reason=reason):
+                error, = executor.parse_results(self._refused(reason))
+                self.assertTrue(error.endswith(kept))
+                text = error.removesuffix(kept)
+                self.assertTrue(catalogue[text])
+                said.add(text)
+        self.assertEqual(len(said), len(reasons), "each says its own")
+        error, = executor.parse_results(self._refused("of another version"))
+        self.assertEqual(error, "The backup cannot be loaded." + kept)
+        self.assertTrue(catalogue["The backup cannot be loaded."])
+
+    def test_a_web_page_is_called_one(self):
+        error, = self._restore().parse_results(self._refused("web-page"))
+        self.assertIn("is a web page, not a backup", error)
+        self.assertIn("Get a new link", error)
+
+    def test_a_check_that_was_not_made_says_its_status(self):
+        for status in (1, None):
+            self.assertEqual(
+                self._restore().parse_results(self._refused("web-page", status)),
+                [f"'Verify backup file' exited with status {status}"],
+            )
+
+    def test_a_refused_archive_leaves_the_instance_as_it_was(self):
+        self.assertEqual(self.instance.status, "ok")
+        self._fail(self._refused("web-page"))
+        self.assertEqual(self.instance.status, "ok")
+        self._fail({
+            "Verify backup file": {"exit_status": 0, "stdout": ""},
+            "Restore database": {"exit_status": 1, "stdout": ""},
+        })
+        self.assertEqual(self.instance.status, "error")
+
+    def test_every_way_in_is_checked_before_odoo_stops(self):
+        download = patch.object(
+            RestoreInstanceExecutor, "_download_command", autospec=True,
+            return_value=("Download the archive", "curl", {}),
+        )
+        for mode in ("browser", "from_job", "rsync", "ssh_upload", "from_url"):
+            with self.subTest(mode=mode), download:
+                words, labels = self._verify(self._restore(mode=mode))
+                self.assertEqual(words[-1], "copy")
+                self.assertIn("IC_DB_TOOL=click-odoo", words)
+                self.assertLess(
+                    labels.index("Verify backup file"),
+                    labels.index("Stop Odoo service"),
+                )
+
+    def test_the_check_knows_the_tool_of_the_series(self):
+        latest = self._instance("inst-twenty", odoo_version="20.0")
+        words, _labels = self._verify(self._restore(latest))
+        self.assertIn("IC_DB_TOOL=odoo-db", words)
+
+    def test_a_move_s_archive_is_not_read_twice(self):
+        self.instance.sudo().move_target_host_id = self.host
+        words, _labels = self._verify(self._restore(as_move=True))
+        self.assertEqual(words[-1], "move")
 
 
 class TestACheckOffersNothingTheDiskCannotRestore(TransactionCase):

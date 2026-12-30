@@ -21,11 +21,20 @@ setup() {
     # OID_AFTER on the next ones; ALLOWCONN is what ensure-connect's probe
     # reads, PROBE_FAILS fails it; LOAD_OUTPUT and LOAD_STATUS are what the
     # load prints and ends with, SQL_FAILS fails the panel's SQL
-    # neutralization, DROP_FAILS the removal of a database.
+    # neutralization, DROP_FAILS the removal of a database. CHECK_OUTPUT
+    # and CHECK_STATUS are what the check of the archive answers (the
+    # program itself: check_archive.bats), CHECK_STARTED makes it last.
     cat > "$TMP/bin/docker" <<'STUB'
 #!/usr/bin/env bash
 echo "docker $*" >> "$CALLS"
 case "$*" in
+    *" odoo python -c "*)
+        if [ -n "${CHECK_STARTED:-}" ]; then
+            : > "$CHECK_STARTED"
+            /bin/sleep 30
+        fi
+        printf '%b\n' "${CHECK_OUTPUT-archive-check: ok}"
+        exit "${CHECK_STATUS:-0}" ;;
     *"SELECT datallowconn FROM pg_database"*)
         [ -z "${PROBE_FAILS:-}" ] || { echo 'psql: error: connection refused' >&2; exit 2; }
         [ -z "${ALLOWCONN:-}" ] || echo "$ALLOWCONN" ;;
@@ -100,6 +109,71 @@ teardown() {
     [ "$status" -ne 0 ]
     [[ "$(cat "$CALLS")" != *"sudo chown"* ]]
     [[ "$(cat "$CALLS")" != *"sudo chmod"* ]]
+}
+
+@test "verify-file reads the archive in the odoo container once it is readable there" {
+    run bash "$SCRIPT" verify-file "$DIR" "$ZIP"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"the archive can be loaded"* ]]
+    calls="$(cat "$CALLS")"
+    [[ "$calls" == *"--entrypoint= -v $ZIP:/mnt/restore.zip:ro odoo python -c "* ]]
+    chmod_line="$(grep -n 'sudo chmod' "$CALLS" | head -1 | cut -d: -f1)"
+    check_line="$(grep -n 'odoo python -c' "$CALLS" | head -1 | cut -d: -f1)"
+    [ "$chmod_line" -lt "$check_line" ]
+}
+
+@test "verify-file hands the check the tool that will load the archive" {
+    run bash "$SCRIPT" verify-file "$DIR" "$ZIP"
+    [ "$(grep -c '^PY$' "$CALLS")" -eq 0 ]
+    grep -q '^verdict("ok") click-odoo$' "$CALLS"
+    : > "$CALLS"
+    IC_DB_TOOL=odoo-db run bash "$SCRIPT" verify-file "$DIR" "$ZIP"
+    [ "$status" -eq 0 ]
+    grep -q '^verdict("ok") odoo-db$' "$CALLS"
+}
+
+@test "verify-file exits 71 naming why the archive cannot be loaded" {
+    CHECK_OUTPUT='archive-check: web-page\r' CHECK_STATUS=3 \
+        run bash "$SCRIPT" verify-file "$DIR" "$ZIP"
+    [ "$status" -eq 71 ]
+    [ "${lines[-1]}" = "[incubacloud] archive refused: web-page" ]
+    CHECK_OUTPUT="the archive: 'Bad CRC-32'\\narchive-check: damaged" CHECK_STATUS=3 \
+        run bash "$SCRIPT" verify-file "$DIR" "$ZIP"
+    [ "$status" -eq 71 ]
+    [[ "$output" == *"the archive: 'Bad CRC-32'"* ]]
+    [ "${lines[-1]}" = "[incubacloud] archive refused: damaged" ]
+}
+
+@test "verify-file does not take a check that failed for a good archive" {
+    for said in "" "archive-check: ok"; do
+        CHECK_OUTPUT="$said" CHECK_STATUS=1 run bash "$SCRIPT" verify-file "$DIR" "$ZIP"
+        [ "$status" -eq 1 ]
+        [[ "$output" == *"could not be checked: nothing was restored"* ]]
+    done
+    CHECK_OUTPUT="" CHECK_STATUS=0 run bash "$SCRIPT" verify-file "$DIR" "$ZIP"
+    [ "$status" -eq 1 ]
+}
+
+@test "verify-file does not read the archive of a move" {
+    run bash "$SCRIPT" verify-file "$DIR" "$ZIP" move
+    [ "$status" -eq 0 ]
+    [[ "$(cat "$CALLS")" == *"sudo chmod 600 $ZIP"* ]]
+    [[ "$(cat "$CALLS")" != *"odoo python -c"* ]]
+    run bash "$SCRIPT" verify-file "$DIR" "$ZIP" copy
+    [[ "$(cat "$CALLS")" == *"odoo python -c"* ]]
+}
+
+@test "verify-file stopped while it reads the archive removes the check's container" {
+    export CHECK_STARTED="$TMP/check.started"
+    setsid bash "$SCRIPT" verify-file "$DIR" "$ZIP" >"$TMP/out" 2>&1 </dev/null &
+    pid=$!
+    _wait_for "$CHECK_STARTED"
+    pkill -TERM -s "$pid"
+    status=0
+    wait "$pid" || status=$?
+    [ "$status" -eq 143 ]
+    grep -q 'docker rm -f incubacloud-check-' "$CALLS"
+    ! grep -q 'can be loaded' "$TMP/out"
 }
 
 @test "verify-file aborts if the container UID cannot be discovered" {
