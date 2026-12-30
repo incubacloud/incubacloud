@@ -70,7 +70,7 @@ class TestSecretReads(HttpCase):
         })
         self.app = env["cloud.github.app"].search([], limit=1) or env[
             "cloud.github.app"
-        ].create({"app_id": "424242"})
+        ].create({"app_id": "424242", "private_key": "made-up"})
         self.app.webhook_secret = "synthetic-read-github"
         self.host = env["cloud.host"].create({
             "name": "secret-reads", "ip_address": "198.51.100.91",
