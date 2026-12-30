@@ -273,7 +273,7 @@ class TestTheSeedingOf1243(_PassphraseCase):
         # Its last build wrote the destination's passphrase.
         inst.sudo().backup_passphrase = "pp-own-destination"
         inst.sudo().applied_config_snapshot = {
-            "answers": inst._render_copier_answers(),
+            "answers": inst._conceal_answers(inst._render_copier_answers()),
         }
         content = inst._backup_env_content()
         _clear(self.env, inst)
