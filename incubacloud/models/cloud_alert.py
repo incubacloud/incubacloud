@@ -560,6 +560,7 @@ class CloudAlert(models.Model):
             fresh = alerts.with_env(alerts.env(cr=cr)).sudo().exists()
             return any(state == "active" for state in fresh.mapped("state"))
 
+    @api.private
     @api.model
     def resolve_instance_alerts(self, instance):
         """Dismiss every active alert about *instance*, whatever its code.

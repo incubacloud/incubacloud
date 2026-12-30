@@ -2999,6 +2999,7 @@ class CloudHost(models.Model):
         )
         return match.group(1)
 
+    @api.private
     @asynccontextmanager
     async def get_transport(self):
         """Open a connection and yield a ``BaseTransport`` for this host.
