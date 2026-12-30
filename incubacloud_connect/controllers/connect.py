@@ -268,9 +268,14 @@ class IncubaCloudConnectController(http.Controller):
 
         try:
             data = _take_token(token_path)
-        except Exception:
-            # Removed already by ``_take_token``, if that could be done.
-            _logger.warning('/ic/login: error reading token %s', token_path)
+        except Exception as exc:
+            # Removed already by ``_take_token``, if that could be done;
+            # if not, its name still opens the link: only the kind of
+            # error is written, since an OSError's text names the file.
+            _logger.warning(
+                '/ic/login: the token could not be read (%s)',
+                type(exc).__name__,
+            )
             return Response('Invalid or expired token.', status=400)
         if data is None:
             return Response('Invalid or expired token.', status=400)
