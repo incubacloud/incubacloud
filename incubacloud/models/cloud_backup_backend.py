@@ -1256,12 +1256,12 @@ class CloudBackupBackend(models.Model):
                 fields=", ".join(refused),
             ))
 
-    def _sftp_frozen_instances(self):
+    def _pinned_instances(self):
         """Return the instances whose copy is pinned on this destination.
 
         An archived instance, or an imported one, carries its copy's
         place in ``custom_backup_dst``: a path on this destination's
-        server, read with its key and its trusted server key. Archived
+        server or storage, read with its credentials. Archived
         ones included (``active_test``), as ``_deletion_blockers`` counts
         them.
 
@@ -1275,6 +1275,35 @@ class CloudBackupBackend(models.Model):
             .search([("custom_backup_dst", "!=", False)])
             .filtered(lambda i: i.effective_backup_backend == self)
         )
+
+    def _check_s3_endpoint(self, vals):
+        """Refuse moving to another storage an S3 destination that holds pinned copies.
+
+        As ``_check_sftp_identity`` does for SFTP. A pinned DST carries its
+        bucket and its path, never the endpoint, which is the destination's:
+        under another one the copy cannot be read, and its purge takes the
+        bucket it does not find there for one already gone. A destination
+        a module manages is that module's to move.
+
+        :param dict vals: values of a ``write``, the endpoint normalized
+        :raise UserError: when it changes and such an instance exists
+        """
+        if "s3_endpoint_url" not in vals:
+            return
+        for rec in self.filtered(
+            lambda r: r.backend_type == "s3" and not r.managed_reservation_id
+        ):
+            if (vals["s3_endpoint_url"] or "") == (rec.s3_endpoint_url or ""):
+                continue
+            pinned = rec._pinned_instances()
+            if pinned:
+                raise UserError(_(
+                    "The storage address of %(name)s cannot change: "
+                    "%(instances)s keep their copy on the current storage. "
+                    "Create a new destination for the other storage.",
+                    name=rec.name,
+                    instances=", ".join(pinned.mapped("name")),
+                ))
 
     def _check_sftp_identity(self, vals):
         """Refuse moving an SFTP destination that holds pinned copies.
@@ -1295,7 +1324,7 @@ class CloudBackupBackend(models.Model):
             ]
             if not moved:
                 continue
-            pinned = rec._sftp_frozen_instances()
+            pinned = rec._pinned_instances()
             if pinned:
                 raise UserError(_(
                     "The server, port and user of %(name)s cannot change: "
@@ -1353,6 +1382,7 @@ class CloudBackupBackend(models.Model):
                 "destination for the other type."
             ))
         self._check_sftp_identity(vals)
+        self._check_s3_endpoint(vals)
         endpoint_moved = self.filtered(
             lambda r: r.backend_type == "sftp" and any(
                 f in vals and vals[f] != r[f] for f in ("sftp_host", "sftp_port")
