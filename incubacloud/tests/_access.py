@@ -273,6 +273,7 @@ class DeclaredAccess:
 
     #: Without it Odoo runs only the methods a class defines itself: none here.
     allow_inherited_tests_method = True
+    maxDiff = None
 
     def test_every_write_permission_is_declared(self):
         """One more or one less than declared fails, with its module."""

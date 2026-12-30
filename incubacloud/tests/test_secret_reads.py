@@ -61,6 +61,7 @@ class TestSecretReads(HttpCase):
         })
         self.credential = env["cloud.git.credential"].create({
             "provider_id": self.provider.id, "kind": "deploy",
+            "username": "gitlab+deploy-token-1",
             "token": "synthetic-read-git",
         })
         self.hook = env["cloud.gitlab.hook"].create({
@@ -260,8 +261,10 @@ class TestSecretReads(HttpCase):
             "base_url": self.provider.base_url,
             "credentials": [
                 {"id": self.credential.id, "kind": "deploy", "namespace": "",
+                 "username": "gitlab+deploy-token-1",
                  "token": "synthetic-read-token"},
                 {"kind": "deploy", "namespace": "reads",
+                 "username": "gitlab+deploy-token-2",
                  "token": "synthetic-read-second"},
             ],
         }})
