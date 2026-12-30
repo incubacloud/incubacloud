@@ -13,6 +13,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Housekeeping of internal methods.** Two more methods only the server's
   code calls, of the mail templates, are marked `@api.private`, as the rest
   already were. The mails the panel sends are the same.
+- **The user of a server is the name of an account.** Adding a server, or
+  changing its user, takes up to 32 letters without accents, digits, dots,
+  hyphens and underscores, starting with a letter, a digit or an
+  underscore. A server saved before with another name keeps it: its other
+  fields are saved and its jobs run as before.
+- **What a playbook is given goes through one place.** The inventory and the
+  variables, whichever executor builds them, are written by
+  `ansible_executor.as_data`, so a password or a name reaches the server's
+  jobs as it was typed, whatever characters it has. An executor has nothing
+  to mark; the one of the monitoring agents still marks its free-text
+  labels, which `as_data` leaves as they are.
+- **The address of a server names no network interface.** An IPv6 address
+  with a zone (`fe80::1%eth0`) only means something on the machine it was
+  written on, so a new one is not taken, as the SSH allowlist already did. A
+  server saved before with another address keeps it, and its other fields
+  are saved.
+- **The SSH command to copy is quoted for the shell.** Each part of the
+  command that opens a tunnel to a server reaches `ssh` as it is stored.
 
 ## [1.0.260] — unreleased
 
