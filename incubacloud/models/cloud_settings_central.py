@@ -368,7 +368,8 @@ class CloudSettings(models.Model):
         """
         settings = self._get_system()
         if not (settings.metrics_ca_cert and settings.metrics_ca_key):
-            dbname = self.env.cr.dbname or "panel"
+            # A certificate's name holds 64 characters, 33 of them its own.
+            dbname = (self.env.cr.dbname or "panel")[:31]
             cert, key = mint_authority(f"IncubaCloud metrics central CA ({dbname})")
             settings.sudo().write({"metrics_ca_cert": cert, "metrics_ca_key": key})
             _logger.info("[metrics] minted the central's certificate authority")
