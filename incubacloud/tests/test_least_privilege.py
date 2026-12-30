@@ -54,6 +54,10 @@ PLATFORM_ONLY = {
     )},
 }
 
+#: What not even Odoo's administrator does: the audit of who opened a server's
+#: console is deleted by the daily cleanup alone.
+NOBODY = {("cloud.host.session", "unlink")}
+
 #: The settings of ``/cloud/save_general_settings`` an Administrator saves in
 #: every panel.
 ADMINISTRATOR_SETTINGS = {
@@ -175,8 +179,9 @@ class TestWhatOnlyThePlatformWrites(_RolesCase):
         for model, operations in PLATFORM_ONLY.items():
             for operation in ("read", *operations):
                 with self.subTest(model=model, operation=operation):
-                    self.assertTrue(
+                    self.assertIs(
                         self.env[model].with_user(system).has_access(operation),
+                        (model, operation) not in NOBODY,
                     )
 
     def test_a_rule_s_threshold_is_not_changed_by_a_direct_call(self):
