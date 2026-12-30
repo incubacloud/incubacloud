@@ -421,11 +421,11 @@ def _render_welcome_banner(instance, service, limited=False):
     elif service == 'backup':
         cmds = [
             (
-                'status' if limited else 'duplicity collection-status "$DST"',
+                'status' if limited else 'dup collection-status "$DST"',
                 _('List available backup chains on the remote destination'),
             ),
             (
-                'files' if limited else 'duplicity list-current-files "$DST"',
+                'files' if limited else 'dup list-current-files "$DST"',
                 _('List files in the most recent backup'),
             ),
         ]

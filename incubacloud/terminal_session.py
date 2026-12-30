@@ -35,8 +35,8 @@ while :; do
         continue
     fi
     case $line in
-        status) duplicity collection-status "$DST" ;;
-        files) duplicity list-current-files "$DST" ;;
+        status) dup collection-status "$DST" ;;
+        files) dup list-current-files "$DST" ;;
         exit) exit 0 ;;
         '') ;;
         *) printf '%s\\n' "$1" ;;
