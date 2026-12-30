@@ -62,6 +62,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   manager role of an agent's credential (`incubacloud_mcp` 1.0.1). Only the
   listed fields of the listed records are reloaded; a test per module ages
   them and reads that nothing else changes.
+- **Check and Apply Whitelist ask for the SSH key first.** On a server whose
+  key was not trusted yet, both queued a job that failed at once with «Host
+  has no trusted SSH key» in English and left an alert. For whoever manages
+  hosts they now open the dialog that shows the server's fingerprint (the
+  one of Trust SSH Key) and queue nothing until the key is trusted; the key
+  is never trusted without being shown. A server with its key trusted, and
+  whoever may not manage hosts, work as before.
 
 ## [1.0.258] — unreleased
 
