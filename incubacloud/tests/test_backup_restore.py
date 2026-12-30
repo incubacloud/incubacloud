@@ -64,6 +64,31 @@ class TestBackupRestoreCommands(BaseCase):
         self.assertNotIn('latest', step)
         self.assertIn('now', step)
 
+    def test_the_base_url_is_written_only_when_asked(self):
+        """An archived instance back without a domain another one uses: its
+        copy still names it, and its mails would link to the other one."""
+        ex = _make_executor(time='latest')
+        self.assertNotIn("Reset base URL", [tup[0] for tup in ex.get_commands()])
+        ex.job.payload['reset_base_url'] = True
+        for url, told in (("https://own.example.com", True), ("", False)):
+            with self.subTest(url=url), patch.object(
+                type(ex), "_base_url", autospec=True, return_value=url,
+            ):
+                cmds = ex.get_commands()
+                labels = [tup[0] for tup in cmds]
+                self.assertEqual("Reset base URL" in labels, told)
+                if told:
+                    self.assertEqual(
+                        shlex.split(_find(cmds, "Reset base URL")[1])[2:],
+                        [
+                            "set-base-url", "~/projects/inst", "odoo", "prod",
+                            url, "http://localhost:8069",
+                        ],
+                    )
+                    at = labels.index("Reset base URL")
+                    self.assertEqual(labels[at - 1], "Import SQL")
+                    self.assertEqual(labels[at + 1], "Update changed modules")
+
     def test_the_health_probe_waits_for_a_restore(self):
         # It stops Odoo; graded then, an instance being revived goes to draft.
         from odoo.addons.incubacloud.models.instance_health_executor import (
