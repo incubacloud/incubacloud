@@ -223,6 +223,229 @@ describe("HostDetail — trusting the SSH key", () => {
 });
 
 /**
+ * The actions of a server whose SSH key is not trusted yet
+ * (30-dec-2026): every job opens an SSH connection, and so does the host
+ * shell, so each one failed at once, a job with an English message and
+ * an alert. They open the dialog that shows the server's key instead,
+ * and queue nothing until it is trusted.
+ */
+describe("HostDetail — the actions of a server without a trusted key", () => {
+    beforeEach(() => allowTranslations());
+
+    /**
+     * A host page stand-in; the calls to the server are recorded.
+     *
+     * @param {object} [options]
+     * @param {boolean} [options.trusted=false] the key is trusted
+     * @param {boolean} [options.manager=true] may manage hosts
+     * @param {string} [options.ip] the server's address
+     * @param {object} [options.served] what ``/cloud/get_host`` answers
+     * @returns {{comp: object, calls: string[], toasts: Array}}
+     */
+    function page({ trusted = false, manager = true, ip = "203.0.113.7", served = {} } = {}) {
+        const calls = [];
+        const toasts = [];
+        patchWithCleanup(rpc, {
+            _rpc(url, params) {
+                calls.push(url);
+                return Promise.resolve(
+                    url === "/cloud/get_host"
+                        ? served
+                        : { ok: true, job_id: 9, state: "pending" },
+                );
+            },
+        });
+        const comp = Object.create(HostDetail.prototype);
+        comp.props = { host_id: 7 };
+        comp.isNew = false;
+        comp._silentRefresh = () => {};
+        comp._confirm = (opts) => {
+            calls.push(`confirm:${opts.title}`);
+            return Promise.resolve(true);
+        };
+        comp.env = {
+            permissions: { can_manage_hosts: manager },
+            toast: {
+                success: (msg) => toasts.push(["success", msg]),
+                error: (msg) => toasts.push(["error", msg]),
+                warning: (msg) => toasts.push(["warning", msg]),
+            },
+        };
+        comp.orm = {
+            call: (model, method, args) => {
+                calls.push(`${model}.${method}:${args[2]}`);
+                return Promise.resolve(9);
+            },
+        };
+        comp.state = {
+            host: { id: 7, name: "pool-1", ip_address: ip, has_known_hosts_key: trusted },
+            has_known_hosts_key: trusted,
+            actionBusy: "",
+            form: {},
+        };
+        comp.hardeningState = { open: false, offer: false, trust: false };
+        comp.save = () => {
+            calls.push("save");
+            return Promise.resolve();
+        };
+        return { comp, calls, toasts };
+    }
+
+    test("Check opens the dialog at its trust step and queues no job", async () => {
+        const { comp, calls, toasts } = page();
+        await comp.runCheck();
+        expect(comp.hardeningState).toEqual({ open: true, offer: false, trust: true });
+        expect(calls).toEqual([]);
+        expect(toasts).toEqual([]);
+    });
+
+    test("Apply Whitelist opens the dialog at its trust step and queues no job", async () => {
+        const { comp, calls, toasts } = page();
+        await comp.applyWhitelist();
+        expect(comp.hardeningState).toEqual({ open: true, offer: false, trust: true });
+        expect(calls).toEqual([]);
+        expect(toasts).toEqual([]);
+    });
+
+    test("with the key trusted, Check queues its job as before", async () => {
+        const { comp, calls } = page({ trusted: true });
+        await comp.runCheck();
+        expect(comp.hardeningState.open).toBe(false);
+        expect(calls[0]).toBe("cloud.job.enqueue:host_probe");
+    });
+
+    test("with the key trusted, Apply Whitelist saves and queues its job as before", async () => {
+        const { comp, calls } = page({ trusted: true });
+        await comp.applyWhitelist();
+        expect(comp.hardeningState.open).toBe(false);
+        expect(calls[0]).toBe("save");
+        expect(calls[1]).toBe("/cloud/setup_whitelist");
+    });
+
+    test("whoever may not manage hosts gets no dialog that would fail", async () => {
+        const { comp, calls } = page({ manager: false });
+        await comp.applyWhitelist();
+        expect(comp.hardeningState.open).toBe(false);
+        expect(calls[0]).toBe("save");
+        expect(calls[1]).toBe("/cloud/setup_whitelist");
+    });
+
+    test("the key is trusted only once the person confirms what the dialog shows", async () => {
+        const { comp, calls } = page();
+        await comp.runCheck();
+        await comp.applyWhitelist();
+        await comp.runDockerPrune();
+        await comp.openHostShell();
+        expect(calls.includes("/cloud/trust_host_key")).toBe(false);
+    });
+
+    const PROXIES = {
+        code: "push_trusted_proxies", name: "Push Trusted Proxy Settings",
+        action_confirm: "Traefik will restart on this host.",
+    };
+
+    test("an action under More opens the dialog before its own confirmation", async () => {
+        const { comp, calls, toasts } = page();
+        await comp.hostAction(PROXIES);
+        expect(comp.hardeningState).toEqual({ open: true, offer: false, trust: true });
+        expect(comp.state.actionBusy).toBe("");
+        expect(calls).toEqual([]);
+        expect(toasts).toEqual([]);
+    });
+
+    test("Docker Prune of the degraded band opens the dialog and queues no job", async () => {
+        const { comp, calls } = page();
+        await comp.runDockerPrune();
+        expect(comp.hardeningState.trust).toBe(true);
+        expect(calls).toEqual([]);
+    });
+
+    test("Host Shell opens the dialog and asks for no session", async () => {
+        const { comp, calls, toasts } = page();
+        await comp.openHostShell();
+        expect(comp.hardeningState).toEqual({ open: true, offer: false, trust: true });
+        expect(calls).toEqual([]);
+        expect(toasts).toEqual([]);
+    });
+
+    test("Import Instance opens the dialog and browses nothing", () => {
+        const { comp, calls } = page();
+        comp.openImportBrowser();
+        expect(comp.hardeningState).toEqual({ open: true, offer: false, trust: true });
+        expect(Boolean(comp.state.showImportBrowser)).toBe(false);
+        expect(calls).toEqual([]);
+    });
+
+    test("with the key trusted, Import Instance opens its browser as before", () => {
+        const { comp } = page({ trusted: true });
+        comp.openImportBrowser();
+        expect(comp.hardeningState.open).toBe(false);
+        expect(comp.state.showImportBrowser).toBe(true);
+    });
+
+    test("with the key trusted, an action under More confirms and queues as before", async () => {
+        const { comp, calls } = page({ trusted: true });
+        await comp.hostAction(PROXIES);
+        expect(comp.hardeningState.open).toBe(false);
+        expect(calls.slice(0, 2)).toEqual([
+            "confirm:Push Trusted Proxy Settings",
+            "cloud.job.enqueue:push_trusted_proxies",
+        ]);
+    });
+
+    test("with the key trusted, Host Shell asks its own confirmation as before", async () => {
+        const { comp, calls } = page({ trusted: true });
+        comp._confirm = (opts) => {
+            calls.push(`confirm:${opts.title}`);
+            return Promise.resolve(false);
+        };
+        await comp.openHostShell();
+        expect(comp.hardeningState.open).toBe(false);
+        expect(calls).toEqual(["confirm:Open host shell"]);
+    });
+
+    test("a server with no address yet has no key to show: its jobs queue as before", async () => {
+        const { comp, calls } = page({ ip: "0.0.0.0" });
+        await comp.applyWhitelist();
+        await comp.hostAction({ code: "a", name: "A" });
+        expect(comp.hardeningState.open).toBe(false);
+        expect(calls.slice(0, 2)).toEqual(["save", "/cloud/setup_whitelist"]);
+        expect(calls.includes("cloud.job.enqueue:a")).toBe(true);
+    });
+
+    test("a save that changes the address says the key is no longer trusted", async () => {
+        const { comp, calls } = page({
+            trusted: true,
+            served: {
+                ip_address: "203.0.113.8", port: 2222, has_known_hosts_key: false,
+                known_hosts_fingerprint: "", revoked_key_fingerprint: "SHA256:old",
+            },
+        });
+        comp.state.host.known_hosts_fingerprint = "SHA256:old";
+        await comp._refreshDefaultCertificate();
+        expect(comp.state.has_known_hosts_key).toBe(false);
+        expect(comp.state.host.ip_address).toBe("203.0.113.8");
+        expect(comp.state.host.port).toBe(2222);
+        expect(comp.state.host.known_hosts_fingerprint).toBe("");
+        expect(comp.state.host.revoked_key_fingerprint).toBe("SHA256:old");
+        await comp.runCheck();
+        expect(comp.hardeningState.trust).toBe(true);
+        expect(calls).toEqual(["/cloud/get_host"]);
+    });
+
+    test("Apply Whitelist whose save revokes the key opens the dialog and queues no job", async () => {
+        const { comp, calls } = page({
+            trusted: true,
+            served: { ip_address: "203.0.113.8", port: 22, has_known_hosts_key: false },
+        });
+        comp.save = () => comp._refreshDefaultCertificate();
+        await comp.applyWhitelist();
+        expect(comp.hardeningState).toEqual({ open: true, offer: false, trust: true });
+        expect(calls).toEqual(["/cloud/get_host"]);
+    });
+});
+
+/**
  * A host page opened before the panel captured the server's SSH host key
  * (QA walk 47, 2-dec-2026) kept saying "Not trusted" and offering
  * "Trust SSH Key" after the capture: the silent refresh renewed the host
@@ -902,6 +1125,7 @@ describe("HostDetail — hostAction", () => {
                 calls.refresh += 1;
             },
             hostAction: HostDetail.prototype.hostAction,
+            _askForKeyFirst: HostDetail.prototype._askForKeyFirst,
         };
     }
 
