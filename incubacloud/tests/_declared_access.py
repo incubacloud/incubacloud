@@ -31,10 +31,6 @@ GRANTS = {
     ("cloud.project.repo", _MANAGER): ("wcu", _REPOS),
     ("cloud.instance", _CONSULTANT): ("wcu", _SCOPE),
     ("cloud.instance", _DEVELOPER): ("wcu", _SCOPE),
-    ("cloud.instance.backup", _DEVELOPER): (
-        "c", "the job that delivers a staging's copy records it with the "
-        "rights of who asked for it (models/backup_delivery.py)",
-    ),
     ("cloud.instance.repo", _CONSULTANT): ("w", _LINES),
     ("cloud.instance.repo", _PM): ("wu", _LINES),
     ("cloud.instance.repo", _DEVELOPER): ("wcu", _LINES),

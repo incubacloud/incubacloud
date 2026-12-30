@@ -46,7 +46,8 @@ def installed_grants(env):
     Those of the product's modules, whatever their group, and those any
     module gives to a role of the panel. Without Odoo's administrator, and
     without the ones an administrator added by hand, which belong to no
-    module.
+    module. Several lines of a module for the same model and group add up,
+    as Odoo adds them.
 
     :return: ``{module: {(model, group): operations}}``; the group is ``''``
         for a permission given to everyone
@@ -66,12 +67,14 @@ def installed_grants(env):
             continue
         if not module.startswith("incubacloud") and group not in ROLE_GROUPS:
             continue
-        operations = "".join(
+        grants = found.setdefault(module, {})
+        key = (row.model_id.model, group)
+        before = grants.get(key, "")
+        grants[key] = "".join(
             letter for letter, given in (
                 ("w", row.perm_write), ("c", row.perm_create), ("u", row.perm_unlink),
-            ) if given
+            ) if given or letter in before
         )
-        found.setdefault(module, {})[(row.model_id.model, group)] = operations
     return found
 
 

@@ -22,7 +22,11 @@ from odoo.addons.incubacloud.controllers._data_load import (
     _routes_crud,
     _routes_github,
 )
-from odoo.addons.incubacloud.tests._access import ROLE_GROUPS, DeclaredAccess
+from odoo.addons.incubacloud.tests._access import (
+    ROLE_GROUPS,
+    DeclaredAccess,
+    installed_grants,
+)
 from odoo.addons.incubacloud.tests._direct import (
     administers_its_monitoring,
     make_host,
@@ -35,10 +39,9 @@ PLATFORM_ONLY = {
         "cloud.metric.rule", "cloud.alert.policy", "cloud.job.type",
         "cloud.job.log.chunk", "cloud.github.app",
         "cloud.github.event", "cloud.gitlab.event", "cloud.gitlab.hook",
-        "cloud.host.terminal.route",
+        "cloud.host.terminal.route", "cloud.instance.backup",
     )},
     "cloud.settings": ("write", "create"),
-    "cloud.instance.backup": ("write", "unlink"),
     "cloud.audit.log": ("create",),
     "cloud.alert": ("create", "unlink"),
     "cloud.tag": ("write", "unlink"),
@@ -94,6 +97,26 @@ def is_managed(case):
 @tagged("post_install", "-at_install")
 class TestDeclaredAccess(DeclaredAccess, TransactionCase):
     """Every module installed gives the write permissions it declares."""
+
+    def test_two_lines_of_a_model_and_group_add_up(self):
+        """As Odoo adds them: neither line hides what the other gives."""
+        group = self.env.ref("incubacloud.group_cloud_user")
+        model = self.env["ir.model"]._get("cloud.tag")
+        for name, permission in (("a", "perm_unlink"), ("b", "perm_write")):
+            line = self.env["ir.model.access"].create({
+                "name": f"lp twice {name}", "model_id": model.id,
+                "group_id": group.id, permission: True,
+            })
+            self.env["ir.model.data"].create({
+                "module": "incubacloud", "name": f"lp_twice_{name}",
+                "model": line._name, "res_id": line.id,
+            })
+        self.assertEqual(
+            installed_grants(self.env)["incubacloud"][
+                "cloud.tag", "incubacloud.group_cloud_user"
+            ],
+            "wu",
+        )
 
 
 class _RolesCase(TransactionCase):

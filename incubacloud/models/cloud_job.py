@@ -7707,7 +7707,8 @@ class CloudJob(models.Model):
 
         * **A — `cloud.instance.backup` rows with attachments**:
           rows older than the cutoff are unlinked together with
-          their attachment.  Without this pass the row would survive
+          their attachment, when it is a job's; a row naming any other
+          goes without it.  Without this pass the row would survive
           (`attachment_id ondelete='set null'`) and the SPA would
           show a download button that no longer resolves.
 
@@ -7748,17 +7749,20 @@ class CloudJob(models.Model):
         )
         removed = False
         if expired_rows:
-            attachments = expired_rows.mapped("attachment_id")
-            _logger.info(
-                "Cleaning up %d expired backup row(s) + attachment(s)",
-                len(expired_rows),
-            )
-            self._discard_served(attachments.exists())
-            expired_rows.unlink()
             # Some attachments may already be gone (manual cleanup);
-            # ``exists`` filters those out without raising.
-            attachments.exists().unlink()
-            removed = True
+            # ``exists`` filters those out without raising. Every backup's
+            # file is stored on its job: no other attachment is deleted.
+            attachments = expired_rows.attachment_id.exists().filtered(
+                lambda a: a.res_model == "cloud.job",
+            )
+            _logger.info(
+                "Cleaning up %d expired backup row(s) and %d attachment(s)",
+                len(expired_rows), len(attachments),
+            )
+            self._discard_served(attachments)
+            expired_rows.unlink()
+            attachments.unlink()
+            removed = bool(attachments)
 
         # Pass B — orphan attachments from one-shot download jobs. As
         # the superuser: the file of a job not done is not read otherwise.
