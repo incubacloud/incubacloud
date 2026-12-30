@@ -72,13 +72,15 @@ case "$op" in
         refuse_busy
         ic_log "restoring the backup store into the container ($when)"
         # duplicity gives each file back with the date it had, so a dump
-        # younger than the mark is the cron's, not the backup's.
+        # younger than the mark is the cron's, not the backup's. The one
+        # the container had goes first: a backup without this database's
+        # dump would leave it there to be loaded as if it were its own.
         # shellcheck disable=SC2016  # expanded by the container's shell
         docker compose exec -T backup sh -c '
 set -eu
 dump="$SRC/$1.sql"
 mark=/tmp/ic-restore-mark
-rm -f "$dump.restored"
+rm -f "$dump" "$dump.restored"
 touch "$mark"
 dup restore --time "$2" --force "$DST" "$SRC"
 if pgrep -x duplicity >/dev/null || pgrep -x pg_dump >/dev/null \
