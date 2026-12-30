@@ -6,7 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [1.0.261] — unreleased
+## [1.0.262] — unreleased
 
 ### Fixed
 
@@ -34,7 +34,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   again the Spanish of the labels and tooltips of the backup destination and
   of the Doodba template, the name of the host hardening and of the project
   manager group, the selection «Autoalojado» and the mail of a backup
-  destination near its quota (`incubacloud` 1.0.261), the recovery's
+  destination near its quota (`incubacloud` 1.0.262), the recovery's
   destination and the switch-off of the archiving (`incubacloud_pitr` 1.0.18),
   the terms of the assistant (`incubacloud_assistant` 1.0.5) and the project
   manager role of an agent's credential (`incubacloud_mcp` 1.0.1). Only the
@@ -70,9 +70,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   fingerprint to the person. The queue, the executors, the routes and the
   panel's own buttons are not changed, so the chains that create a server
   still queue on one with no key yet; a layer that does so overrides
-  `cloud.host._untrusted_key_refusal` (`incubacloud` 1.0.261).
+  `cloud.host._untrusted_key_refusal` (`incubacloud` 1.0.262).
 
-## [1.0.260] — unreleased
+## [1.0.261] — unreleased
 
 ### Changed
 
@@ -88,7 +88,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   texts of the translation files to it, with their placeholders, ranges and
   numbers in words. A database installed before keeps the Spanish a record
   already holds, so a post-migration reads again the Spanish of the proxy
-  restart's confirmation (`incubacloud` 1.0.260); a copy of production,
+  restart's confirmation (`incubacloud` 1.0.261); a copy of production,
   updated from 1.0.259, showed no other record of this release with a stale
   Spanish.
 
@@ -98,6 +98,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   server answered «An internal error occurred. Check server logs.» when a
   module refused the instance with a `UserError`, as one that limits how
   many the panel holds does; only a `ValidationError` was shown.
+
+## [1.0.260] — unreleased
+
+### Changed
+
+- **Housekeeping of internal methods.** A few methods only the panel's own
+  code calls are now marked `@api.private`, as the convention asks and the
+  rest already were. Nothing changes in the panel.
 
 ## [1.0.259] — unreleased
 

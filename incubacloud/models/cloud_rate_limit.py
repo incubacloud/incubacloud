@@ -228,6 +228,7 @@ class CloudRateLimit(models.Model):
 
     # ── Hit / check ─────────────────────────────────────────────────────────
 
+    @api.private
     @api.model
     def hit(self, bucket, cap_key=None,
             max_per_window=None, window_seconds=60):
