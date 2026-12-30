@@ -7219,6 +7219,11 @@ msgid "Email Notifications Enabled"
 msgstr "Notificaciones por correo activadas"
 
 #. module: incubacloud
+#: model:ir.model,name:incubacloud.model_mail_template
+msgid "Email Templates"
+msgstr "Plantillas de correo electrónico"
+
+#. module: incubacloud
 #: model:cloud.job.type,description:incubacloud.purge_archived_backups
 msgid ""
 "Empties an archived instance's backup prefix from a throwaway container, "
