@@ -2180,7 +2180,7 @@ class TestOnlyThePlatform(_QueueCase):
             "instance_id": other.id, "hostname": "shop.queue-example.com",
         })
         self.env.invalidate_all()
-        with self.assertRaisesRegex(ValidationError, "already used"):
+        with self.assertRaisesRegex(ValidationError, "already in use"):
             self.env["cloud.instance.domain"].with_user(consultant).create({
                 "instance_id": self.inst.id, "hostname": "shop.queue-example.com",
             })
