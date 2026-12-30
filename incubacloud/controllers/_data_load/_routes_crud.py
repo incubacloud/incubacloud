@@ -3252,6 +3252,13 @@ class CrudMixin:
                 "and cannot be changed. For another staging or production, "
                 "create a new instance."
             )}
+        # Nor its name once deployed, said the same way: it is its
+        # directory on the server.
+        renamed = inst._directory_change_refusal(
+            {'name': vals['name']} if 'name' in vals else {},
+        )
+        if renamed:
+            return {'ok': False, 'error': renamed}
         safe = {
             k: v for k, v in vals.items()
             if k in self._SAVE_INSTANCE_ALLOWED

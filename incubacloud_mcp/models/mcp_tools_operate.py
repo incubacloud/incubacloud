@@ -361,7 +361,7 @@ TOOLS = (
         confirm="conditional",
         requires=(
             "an instance the user can see; the environment chosen at creation "
-            "cannot change."
+            "cannot change, nor the name once it is deployed."
         ),
     ),
     ToolSpec(

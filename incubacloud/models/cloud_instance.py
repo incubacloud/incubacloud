@@ -2531,8 +2531,52 @@ class CloudInstance(models.Model):
             {"state": to_state},
         )
 
+    def _directory_change_refusal(self, vals):
+        """Return why *vals* cannot be written on an instance past draft, or None.
+
+        Its directory on the server is made of its project's folder and its
+        name (``get_remote_dir``), and so are its Docker project and, in the
+        computed ones, its backup path. Nothing moves them there: with
+        another name, or in another project, the panel would look for the
+        instance where it is not, and its delete would find nothing to stop
+        and still drop the record, the stack left running. From the deploy
+        on they stay as they are, for whoever writes. A form sends them back
+        on every save: only a change counts.
+
+        One exception, the platform's: a layer that builds instances ahead
+        and hands them over moves one to its new project, which keeps its
+        directory pinned (``custom_remote_dir``). A move to another server
+        and an import write neither.
+
+        :param dict vals: the values of a ``write`` on ``self``
+        :return: the refusal, in the user's language, or None
+        :rtype: str | None
+        """
+        for inst in self.filtered(lambda i: i.state != "draft"):
+            renamed = "name" in vals and (vals["name"] or "") != inst.name
+            redirected = "custom_remote_dir" in vals and (
+                (vals["custom_remote_dir"] or "") != (inst.custom_remote_dir or "")
+            )
+            moved = (
+                "project_id" in vals
+                and (vals["project_id"] or False) != inst.project_id.id
+                and not (self.env.su and inst.custom_remote_dir)
+            )
+            if renamed or redirected or moved:
+                return _(
+                    "The name, the project and the folder of '%(name)s' cannot "
+                    "change once it is deployed: its directory and its "
+                    "containers on the server carry them. For other ones, "
+                    "create a new instance.",
+                    name=inst.name,
+                )
+        return None
+
     def write(self, vals):
         self._check_guarded_vals(vals)
+        refusal = self._directory_change_refusal(vals)
+        if refusal:
+            raise UserError(refusal)
         if "backup_hostname" in vals:
             self._check_backup_hostname_kept(vals["backup_hostname"])
         # The lifecycle is a state machine, so ``state`` is written by
