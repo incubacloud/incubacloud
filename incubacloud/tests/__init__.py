@@ -364,6 +364,7 @@ from . import test_backup_image_pinned
 from . import test_apply_backup_credentials
 from . import test_names_one_text
 from . import test_terminal_labels
+from . import test_internal_methods
 from . import test_hidden_jobs_wait_for_instance
 from . import test_db_host_label
 from . import test_compose_project_check
@@ -380,3 +381,4 @@ from . import test_least_privilege
 from . import test_times_spanish_migration
 from . import test_stale_spanish_migration
 from . import test_untrusted_key_refusal
+from . import test_applied_config_read

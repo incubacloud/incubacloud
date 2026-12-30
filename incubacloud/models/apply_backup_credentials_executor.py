@@ -55,7 +55,7 @@ class ApplyBackupCredentialsExecutor(AbstractSSHExecutor):
                 f"Instance '{inst.name}' backs up to an SFTP destination, "
                 "whose keys reach its server with a rebuild: rebuild it."
             )
-        applied = (inst.applied_config_snapshot or {}).get("answers") or {}
+        applied = (inst.sudo().applied_config_snapshot or {}).get("answers") or {}
         if "backup_dst" in applied and applied["backup_dst"] != answers.get(
             "backup_dst", "",
         ):

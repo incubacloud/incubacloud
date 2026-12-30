@@ -3803,6 +3803,9 @@ class DeployInstanceExecutor(
         inst = self._inst()
         services_out = results.get("List services", {}).get("stdout") or ""
         services = [s.strip() for s in services_out.splitlines() if s.strip()]
+        # Config-drift anchor: this deploy just shipped exactly the current
+        # snapshot, so the saved config is applied.
+        inst.sudo().write(inst._applied_config_vals())
         inst.write(
             {
                 "status": "ok",
@@ -3810,9 +3813,6 @@ class DeployInstanceExecutor(
                 "stack_template_ref": self._copier_template()[1] or False,
                 "compose_services": ",".join(services) if services else "odoo,db",
                 "last_rebuild_fingerprint": inst.rebuild_fingerprint,
-                # Config-drift anchor: this deploy just shipped exactly
-                # the current snapshot, so the saved config is applied.
-                **inst._applied_config_vals(),
                 # What its image runs; nothing for a move's destination.
                 **self._record_running_heads(results),
                 **self._shipped_connect_vals(results),

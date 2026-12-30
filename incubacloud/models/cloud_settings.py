@@ -1484,6 +1484,7 @@ class CloudSettings(models.Model):
         )
         return stats
 
+    @api.private
     def rotation_pending_count(self):
         """Return how many stored secrets are not on the primary key yet.
 
