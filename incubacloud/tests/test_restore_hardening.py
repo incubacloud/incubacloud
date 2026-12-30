@@ -1186,7 +1186,9 @@ class TestAFailedRestoreSaysWhatIsLeft(RestoreFixture, TransactionCase):
                 self.assertTrue(catalogue.get(text))
         self.env["res.lang"]._activate_lang("es_ES")
         executor = self._executor()
-        executor.env = executor.env(context=dict(executor.env.context, lang="es_ES"))
+        executor.env = executor.env(
+            context=executor.env.context | {"lang": "es_ES"},
+        )
         self.assertIn("Restaure de nuevo.", executor._left_text("none"))
 
     def test_a_production_is_told_the_backup_its_chain_took(self):
