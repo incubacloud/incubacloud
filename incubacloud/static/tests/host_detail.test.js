@@ -368,6 +368,21 @@ describe("HostDetail — the actions of a server without a trusted key", () => {
         expect(toasts).toEqual([]);
     });
 
+    test("Import Instance opens the dialog and browses nothing", () => {
+        const { comp, calls } = page();
+        comp.openImportBrowser();
+        expect(comp.hardeningState).toEqual({ open: true, offer: false, trust: true });
+        expect(Boolean(comp.state.showImportBrowser)).toBe(false);
+        expect(calls).toEqual([]);
+    });
+
+    test("with the key trusted, Import Instance opens its browser as before", () => {
+        const { comp } = page({ trusted: true });
+        comp.openImportBrowser();
+        expect(comp.hardeningState.open).toBe(false);
+        expect(comp.state.showImportBrowser).toBe(true);
+    });
+
     test("with the key trusted, an action under More confirms and queues as before", async () => {
         const { comp, calls } = page({ trusted: true });
         await comp.hostAction(PROXIES);
