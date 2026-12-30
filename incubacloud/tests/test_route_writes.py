@@ -692,6 +692,7 @@ class TestTheServersJobsRecordTheirResult(TransactionCase):
 
     def test_the_full_setup(self):
         for host, executor in self._each_asker(FullSetupExecutor, "full_setup"):
+            executor._job_dir_created = True
             with patch.object(
                 FullSetupExecutor, "_queue_first_measure", autospec=True,
             ), patch.object(FullSetupExecutor, "_upload_files", autospec=True):
