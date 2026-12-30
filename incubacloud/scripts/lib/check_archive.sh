@@ -26,7 +26,7 @@
 # is the database tool (``ic_db_tool``); the archive is at
 # ``/mnt/restore.zip``. Its last line is ``archive-check: ok`` (exit 0) or
 # ``archive-check: <reason>`` (exit 3); any other exit is a check that could
-# not be made. The reasons are those ``_archive_refusals`` words for the user
+# not be made. The reasons are those ``_archive_refusal`` words for the user
 # (models/restore_instance_executor.py). A quoted heredoc: nothing here is
 # expanded by the host's shell.
 ic_check_archive_program() {
