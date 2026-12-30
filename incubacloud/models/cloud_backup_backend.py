@@ -3,6 +3,7 @@ import contextlib
 import hashlib
 import ipaddress
 import logging
+import math
 import secrets
 import stat
 from collections import namedtuple
@@ -719,12 +720,16 @@ class CloudBackupBackend(models.Model):
     def _sftp_scan(self, path):
         """Synchronous :meth:`_sftp_walk` of *path* on this destination.
 
+        Every file, without the cap of a listing: its callers take the sum
+        for what the folder holds. The operation's time limit bounds it,
+        and past that it raises, so the last measure stays.
+
         :param str path: the folder (``''`` for the home)
         :rtype: list
         :raise SftpUnreachable: when the server cannot be reached
         """
         self.ensure_one()
-        return self._sftp_run(lambda sftp: self._sftp_walk(sftp, path))
+        return self._sftp_run(lambda sftp: self._sftp_walk(sftp, path, cap=math.inf))
 
     def _sftp_measure_prefix(self, dst):
         """Return ``(bytes, files)`` of an instance's folder on this server.
