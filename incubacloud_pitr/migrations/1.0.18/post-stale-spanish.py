@@ -27,11 +27,15 @@ _MODULE = "incubacloud_pitr"
 RELOAD = {
     "cloud.job.type": {
         "description": (
+            "pitr_base_backup",
             "pitr_disable",
+            "pitr_purge",
         ),
     },
     "ir.model.fields": {
         "help": (
+            "field_cloud_instance__pitr_enabled",
+            "field_cloud_instance__pitr_purge_at",
             "field_cloud_instance__pitr_rendered_backend_id",
         ),
     },

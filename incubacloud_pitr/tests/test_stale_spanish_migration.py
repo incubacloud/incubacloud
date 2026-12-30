@@ -25,6 +25,18 @@ CASES = (
         "El destino de copias del prefijo de recuperación aplicado.",
     ),
     (
+        "ir.model.fields", "help",
+        "field_cloud_instance__pitr_purge_at",
+        "el momento en que se desactivó más la ventana de backups que tenía",
+        "el momento en que se desactivó más la ventana de copias que tenía",
+    ),
+    (
+        "cloud.job.type", "description",
+        "pitr_base_backup",
+        "es más antiguo que la ventana de backups.",
+        "es más antiguo que la ventana de copias.",
+    ),
+    (
         "cloud.job.type", "description",
         "pitr_disable",
         (
@@ -35,7 +47,7 @@ CASES = (
         (
             "Desactiva el archivado de la base de datos (un reinicio de la "
             "base de datos) y detiene la copia del filestore. El archivo se "
-            "queda en el destino de copias durante la ventana de backups y "
+            "queda en el destino de copias durante la ventana de copias y "
             "después se vacía; si se vuelve a activar antes, se conserva."
         ),
     ),
