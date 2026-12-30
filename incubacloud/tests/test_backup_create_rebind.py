@@ -599,6 +599,8 @@ class TestARestoreLeftBehindSaysWhy(_QueueCase):
     def test_the_restore_after_a_copy_of_no_database_runs(self):
         """The copy ends well with nothing copied, so its chain goes on: the
         restore is given to the runner, and names no copy as its own."""
+        from odoo.addons.queue_job.job import Job
+
         from ..models.backup_create_executor import backup_taken_first
 
         prod = self._instance("queue-prod", environment="production")
@@ -619,6 +621,9 @@ class TestARestoreLeftBehindSaysWhy(_QueueCase):
                 asyncio.run(executor.on_success(results))
                 backup.queue_job_id.write({"state": "started"})
                 backup.queue_job_id.write({"state": "done"})
+                self.env.flush_all()
+                # What the runner does once a job ended well.
+                Job.load(self.env, backup.queue_job_id.uuid).enqueue_waiting()
                 _run_after_commit(self.env)
                 self.assertEqual(backup.state, "done")
                 self.assertEqual(restore.queue_job_id.state, "pending")
