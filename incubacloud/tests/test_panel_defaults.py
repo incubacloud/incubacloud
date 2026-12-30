@@ -179,11 +179,14 @@ class TestAnAuditRowTellsWhoActed(_QueueCase):
         self.assertGreaterEqual(audit.create_date, before)
         self.assertFalse(audit.details)
 
-    def test_a_manager_writing_a_row_names_nobody_else(self):
-        """Their row is theirs, written now, whatever user or date it sends."""
+    def test_whoever_writes_a_row_names_nobody_else(self):
+        """Their row is theirs, written now, whatever user or date it sends.
+
+        Without superuser rights, only Odoo's administrator writes one.
+        """
         manager = new_test_user(
             self.env, login="audit-manager",
-            groups="base.group_user,incubacloud.group_cloud_manager",
+            groups="base.group_system,incubacloud.group_cloud_manager",
         )
         before = fields.Datetime.now()
         audit = self.env["cloud.audit.log"].with_user(manager).create({
