@@ -295,8 +295,8 @@ class TestSecretReads(HttpCase):
     def test_a_destination_is_tested_with_its_secret(self):
         """The Manager's test signs in with what the panel keeps."""
         self._sign_in(MANAGER)
-        client = patch.object(boto3, "client", autospec=True).start()
-        self.addCleanup(patch.stopall)
+        # Not ``patch.stopall``: it would stop Odoo's own test cursor too.
+        client = self.enterContext(patch.object(boto3, "client", autospec=True))
         client.return_value.mock_add_spec(BaseClient)
         client.return_value.head_bucket = lambda **_kwargs: {}
         self._post("/cloud/test_backup_backend", {"backend_id": self.s3.id})
