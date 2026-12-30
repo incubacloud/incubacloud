@@ -274,7 +274,7 @@ class TestADeployedInstanceKeepsItsDatabase(TransactionCase):
         self.env.flush_all()
         self.env.cr.execute(
             "UPDATE cloud_instance SET postgres_password = %s WHERE id = %s",
-            ("gAAAAAnot-readable", self.deployed.id),
+            ("enc:not-readable", self.deployed.id),
         )
         self.env.invalidate_all()
         with patch.object(encrypted_char, "_alert_unreadable", autospec=True):
