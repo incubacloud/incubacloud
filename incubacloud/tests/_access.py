@@ -1,7 +1,8 @@
-"""What the panel's roles may write and call, compared with what is declared.
+"""What the panel's roles may write, call and read, compared with what is declared.
 
-Every module that gives a write permission, or has a method that a page, a
-view or a client calls, lists it in its ``tests/_declared_access.py``. The
+Every module that gives a write permission, has a method that a page, a
+view or a client calls, or a field that looks like a secret and is not Odoo's
+administrator's alone, lists it in its ``tests/_declared_access.py``. The
 tests run in core and in the modules built on it, over every module
 installed, so what any of them opens without declaring it fails wherever the
 suites run.
@@ -21,6 +22,8 @@ from odoo.modules.module import get_module_path
 from odoo.service.model import get_public_method
 from odoo.tests import new_test_user
 
+from odoo.addons.incubacloud.models.encrypted_char import EncryptedFieldMixin
+
 from ._direct import make_host
 
 #: The panel's roles, from the least to the most.
@@ -38,6 +41,18 @@ NOBODY = 2 ** 31 - 1
 
 #: ``orm.call("model", "method"``, as the pages write it.
 _JS_CALL = re.compile(r"""\.call\(\s*["']([\w.]+)["']\s*,\s*["'](\w+)["']""")
+
+
+#: What a secret, or a copy that may hold one, is called.
+_SECRET_NAME = re.compile(
+    r"(^|_)(password|passwd|passphrase|secret|token|key|pat|pem|auth|cred"
+    r"|creds|credential|credentials|payload|snapshot|webhook|heartbeat)(_|$)",
+)
+#: A digest, an identifier or a label of one, which is not the secret.
+_NOT_THE_SECRET = re.compile(r"_(hash|fingerprint|id|type|label)$")
+
+#: The group of what no role of the panel reads.
+SYSTEM = "base.group_system"
 
 
 @functools.cache
@@ -94,6 +109,45 @@ def declared_calls(env):
         key: value
         for module in product_modules(env)
         for key, value in getattr(_declared_file(module), "CALLABLE", {}).items()
+    }
+
+
+def declared_readable(env):
+    """Return who reads the secret-looking fields that are not the system's.
+
+    :return: ``{(model, field): (group, why)}``; the group is ``""`` for
+        whoever reads the record
+    :rtype: dict
+    """
+    return {
+        key: value
+        for module in product_modules(env)
+        for key, value in getattr(_declared_file(module), "READABLE", {}).items()
+    }
+
+
+def secret_fields(env):
+    """Return the fields of the product's modules that look like a secret.
+
+    Every encrypted one, and those whose name says so.
+
+    :return: ``{(model, field): group}``; the group is ``""`` for a field
+        whoever reads the record reads
+    :rtype: dict
+    """
+    modules = set(product_modules(env))
+    return {
+        (name, field.name): field.groups or ""
+        for name, model in env.registry.items()
+        if not model._abstract
+        for field in model._fields.values()
+        if field._module in modules
+        and (
+            isinstance(field, EncryptedFieldMixin)
+            or field.type in ("char", "text", "html", "json", "binary")
+            and _SECRET_NAME.search(field.name)
+            and not _NOT_THE_SECRET.search(field.name)
+        )
     }
 
 
@@ -251,6 +305,21 @@ class DeclaredAccess:
         )
         self.assertTrue(all(why for _group, why in declared.values()))
 
+    def test_every_secret_says_who_reads_it(self):
+        """A field that looks like a secret is the system's, or is declared."""
+        fields = secret_fields(self.env)
+        self.assertEqual(fields.get(("cloud.host", "password")), SYSTEM)
+        declared = declared_readable(self.env)
+        self.assertEqual(
+            {key: group for key, group in fields.items() if group != SYSTEM},
+            {key: group for key, (group, _why) in declared.items()},
+            f"give the field groups={SYSTEM!r} and read it with sudo after "
+            f"checking the role; or, if it is no secret or a page needs it, "
+            f"declare who reads it in the READABLE of its module's "
+            f"tests/_declared_access.py",
+        )
+        self.assertTrue(all(why for _group, why in declared.values()))
+
     def test_the_pages_and_the_views_call_what_is_callable(self):
         """No script and no button calls a method that is refused."""
         found = set()
@@ -369,3 +438,26 @@ class AskedByEachRole:
                         answer.get("error", {}).get("data", {}).get("name"),
                         "odoo.exceptions.AccessError", answer,
                     )
+
+    def test_a_secret_is_read_by_no_one_else(self):
+        """Neither read, nor guessed by a filter, an order or a grouping."""
+        secrets = secret_fields(self.env)
+        for user in self._each_role():
+            for (model, field), group in sorted(secrets.items()):
+                if not group or user.has_group(group):
+                    continue
+                for method, args in (
+                    ("read", [[NOBODY], [field]]),
+                    ("search_read", [[], [field], 0, 1]),
+                    ("search_read", [[(field, "!=", False)], ["id"], 0, 1]),
+                    ("search_read", [[], ["id"], 0, 1, field]),
+                    ("formatted_read_group", [[], [field], ["__count"]]),
+                ):
+                    with self.subTest(
+                        user=user.login, field=f"{model}.{field}", args=args,
+                    ):
+                        answer = self._answer(model, method, args)
+                        self.assertEqual(
+                            answer.get("error", {}).get("data", {}).get("name"),
+                            "odoo.exceptions.AccessError", answer,
+                        )
