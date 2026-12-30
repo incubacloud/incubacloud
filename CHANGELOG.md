@@ -59,9 +59,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   listing of backups it was stored short, as if it were the real use.
 - **The daily Docker cleanup keeps what was built within the hour**, which a
   deploy may be about to start.
-- **A console opens a second shell after `exit`** instead of failing, and an
-  attempt to open a server's console that fails stays in its record of
-  sessions.
+- **Leaving an instance's console with `exit` ends it.** It opened a second
+  shell when the last command had failed. And an attempt to open a server's
+  console that fails stays in its record of sessions, with who asked for it.
 
 ## [1.0.267] — unreleased
 
