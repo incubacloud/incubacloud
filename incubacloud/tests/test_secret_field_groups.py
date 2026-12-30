@@ -566,11 +566,15 @@ class TestChannelOffDeletesItsSecret(_SecretFieldCase):
         developer.write({
             "cloud_telegram_bot_token": "555:orphan-bot-token",
             "cloud_telegram_chat_id": False,
-            "cloud_webhook_url": " ",
             "cloud_webhook_secret": "orphan-signing-secret",
         })
         consultant.write({"cloud_webhook_secret": "orphan-signing-secret"})
         self.env.flush_all()
+        # As that version stored it: encrypted since 1.0.269.
+        self.env.cr.execute(
+            "UPDATE res_users SET cloud_webhook_url = ' ' WHERE id = %s",
+            (developer.id,),
+        )
         _load_channel_off_migration().migrate(self.env.cr, "1.0.228")
         self.env.invalidate_all()
         self.assertFalse(developer._get_cloud_telegram_bot_token())
