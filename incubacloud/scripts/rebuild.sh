@@ -182,6 +182,7 @@ case "$op" in
         # Without them (the warm claim, a rebuild planned before the mark
         # existed and resumed after) none is laid or read, as before.
         job="${3:-}"; kind="${4:-}"
+        previous_mark=""; copied=0
         if [ -n "$job" ] || [ -n "$kind" ]; then
             [[ "$job" =~ ^[0-9]+$ ]] || ic_die "copier-update: not a job id: $job"
             case "$kind" in
@@ -221,6 +222,8 @@ case "$op" in
                 printf '[incubacloud] ERROR: %s\n' "$(ic_unapplied_message)" >&2
                 exit "$IC_EXIT_UNAPPLIED"
             fi
+            # The mark of an earlier rebuild, to give it back if copier fails.
+            previous_mark="$(cat "$dir/$IC_UNAPPLIED_FILE" 2>/dev/null || true)"
             # Written inside .git, where no commit-dirty can take it in
             # when the script dies between the write and the rename; the
             # same filesystem, so the rename stays atomic.
@@ -237,11 +240,31 @@ case "$op" in
         if [ -n "$vcs_ref" ]; then
             ic_log "running copier update in $dir (template @ $vcs_ref)"
             ic_copier update --defaults --trust \
-                --vcs-ref "$vcs_ref" --data-file "$answers" "$dir"
+                --vcs-ref "$vcs_ref" --data-file "$answers" "$dir" || copied=$?
         else
             ic_log "running copier update in $dir (template @ latest — unpinned)"
             ic_copier update --defaults --trust \
-                --data-file "$answers" "$dir"
+                --data-file "$answers" "$dir" || copied=$?
+        fi
+        if [ "$copied" -ne 0 ]; then
+            # The rebuild stops here: what copier left half written goes
+            # back to the commit made right before it, which held everything
+            # git sees (checked above), so the next rebuild starts as this
+            # one did and nothing is left unapplied. Without a job (the warm
+            # claim) it is left to that flow, as before.
+            if [ -n "$job" ] && [ -d "$dir/.git" ]; then
+                if git reset --hard --quiet && git clean -fd --quiet; then
+                    if [ -n "$previous_mark" ]; then
+                        printf '%s\n' "$previous_mark" > "$dir/$IC_UNAPPLIED_FILE"
+                    else
+                        ic_unapplied_clear "$dir" "$job"
+                    fi
+                    ic_log "copier failed: the project is as it was before copier, and the instance runs its previous build"
+                else
+                    ic_warn "copier failed and the project could not be put back as it was: it stays marked as rewritten and not applied"
+                fi
+            fi
+            exit "$copied"
         fi
         ;;
 
