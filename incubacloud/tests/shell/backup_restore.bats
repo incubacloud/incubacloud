@@ -101,7 +101,8 @@ BACKUP='echo of-the-backup > "$SRC/prod.sql"; touch -d "3 days ago" "$SRC/prod.s
 @test "a backup without the database's dump is refused before the drop" {
     container true
     run bash "$SCRIPT" restore "$DIR" prod now
-    [ "$status" -ne 0 ]
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"the backup holds no dump of the database prod"* ]]
 }
 
 @test "dropdb tolerates an absent database" {

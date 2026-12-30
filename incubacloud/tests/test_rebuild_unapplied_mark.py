@@ -89,6 +89,8 @@ class TestTheRebuildLaysAndLiftsItsMark(BaseCase):
 
                 transport.execute = AsyncMock(side_effect=execute)
                 ex = _make_rebuild_executor()
+                # Its point of no return is written through a real cursor.
+                ex._no_return_from = None
                 steps = [
                     (label, command, {
                         k: v for k, v in (opts[0] if opts else {}).items()
