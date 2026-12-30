@@ -1962,6 +1962,30 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#connect-as-user" class="md-nav__link">
+    <span class="md-ellipsis">
+      Conectar como usuario
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Conectar como usuario">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#entering-as-the-administrator" class="md-nav__link">
+    <span class="md-ellipsis">
+      Entrar como administrador
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#custom-domains-and-certificates" class="md-nav__link">
     <span class="md-ellipsis">
       Dominios y certificados propios
@@ -2249,6 +2273,7 @@ confirme por escrito.</p>
 <li><a href="../getting-started/first-deploy/">Desplegar su primera instancia</a></li>
 <li>Reconstruir tras hacer push de cambios a su repositorio (Detalle de la instancia → Reconstruir)</li>
 <li><a href="logs/">Ver los registros</a> (Detalle de la instancia → Registros). El registro de Odoo se guarda en un archivo por día y sobrevive a las reconstrucciones: elija un día, busque en todos los días a la vez o descargue uno</li>
+<li><a href="#connect-as-user">Entrar en su Odoo como uno de sus usuarios</a> (Detalle de la instancia → Conectar)</li>
 <li>Abrir una terminal en el contenedor (Detalle de la instancia → Terminal)</li>
 <li><a href="resources/">Dimensionar su memoria y su CPU</a> (Detalle de la instancia → Más → Recursos), y lo que el panel deriva de ellas</li>
 <li><a href="../backups/restore/">Restaurar desde una copia de seguridad</a></li>
@@ -2258,6 +2283,44 @@ confirme por escrito.</p>
 <li><a href="#stagings-expire-when-nobody-uses-them">Conservar un staging a punto de caducar</a></li>
 <li><a href="#custom-domains-and-certificates">Añadir un dominio propio</a> (Detalle de la instancia → Red → Dominios)</li>
 </ul>
+<h2 id="connect-as-user">Conectar como usuario<a class="headerlink" href="#connect-as-user" title="Permanent link">&para;</a></h2>
+<p><strong>Conectar</strong>, en la barra de la instancia, lista los usuarios internos de su
+Odoo. Elija uno y el Odoo se abre en una pestaña nueva con la sesión de ese
+usuario, sin su contraseña. En una instancia de producción hace falta el rol de
+Desarrollador, y el de Administrador para entrar como un usuario con permisos
+de administración en Odoo. Cada entrada queda en el registro de auditoría:
+quién entró, cuándo y como qué usuario.</p>
+<h3 id="entering-as-the-administrator">Entrar como administrador<a class="headerlink" href="#entering-as-the-administrator" title="Permanent link">&para;</a></h3>
+<p>Cuando el panel crea o carga la base de datos de una instancia, sustituye la
+contraseña por defecto del administrador de Odoo por una al azar que nadie
+conoce. Para que pueda poner la suya, cuando entra como administrador Odoo no
+le pide la contraseña actual durante los 10 minutos siguientes, como si acabara
+de escribirla. Es así cada vez que entra, con <strong>Conectar</strong> o, en IncubaCloud
+SaaS, con <strong>Entrar en su Odoo</strong>, en la tarjeta de los primeros pasos, y también
+con un enlace de inicio de sesión que pida el asistente o un agente conectado
+por MCP.</p>
+<p>Durante esos 10 minutos Odoo no pide la contraseña para:</p>
+<ul>
+<li>cambiar la contraseña, en las preferencias del usuario;</li>
+<li>en Odoo 20.0, cambiar la contraseña de cualquier usuario en <strong>Ajustes →
+  Usuarios</strong>;</li>
+<li>crear o eliminar claves API;</li>
+<li>activar o desactivar la verificación en dos pasos, y añadir o quitar llaves
+  de acceso;</li>
+<li>cerrar la sesión de los dispositivos del usuario.</li>
+</ul>
+<p>Pasados los 10 minutos, vuelve a pedirla. Esto vale solo para el administrador
+propio de Odoo: cuando entra como cualquier otro usuario, aunque tenga permisos
+de administración, Odoo pide la contraseña de ese usuario como siempre.</p>
+<div class="admonition note">
+<p class="admonition-title">Instancias anteriores</p>
+<ul>
+<li>Una instancia cuyo último despliegue o reconstrucción es anterior a esta
+  versión del panel lo recibe con su próxima reconstrucción.</li>
+<li>Hasta Odoo 15.0, las preferencias piden siempre la contraseña actual:
+  ponga la nueva en <strong>Ajustes → Usuarios → Acción → Cambiar contraseña</strong>.</li>
+</ul>
+</div>
 <h2 id="custom-domains-and-certificates">Dominios y certificados propios<a class="headerlink" href="#custom-domains-and-certificates" title="Permanent link">&para;</a></h2>
 <p><strong>Detalle de la instancia → Red → Dominios</strong> lista los nombres a los que
 responde la instancia. Si lo deja vacío, la plataforma genera uno bajo el

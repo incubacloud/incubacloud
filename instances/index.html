@@ -1962,6 +1962,30 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#connect-as-user" class="md-nav__link">
+    <span class="md-ellipsis">
+      Connect as user
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Connect as user">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#entering-as-the-administrator" class="md-nav__link">
+    <span class="md-ellipsis">
+      Entering as the administrator
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#custom-domains-and-certificates" class="md-nav__link">
     <span class="md-ellipsis">
       Custom domains and certificates
@@ -2237,6 +2261,7 @@ writing.</p>
 <li><a href="../getting-started/first-deploy/">Deploy your first instance</a></li>
 <li>Rebuild after pushing changes to your repo (Instance detail → Rebuild)</li>
 <li><a href="logs/">View logs</a> (Instance detail → Logs). Odoo's log is kept one file per day and survives rebuilds: pick a day, search every day at once, or download one</li>
+<li><a href="#connect-as-user">Enter its Odoo as one of its users</a> (Instance detail → Connect)</li>
 <li>Open a shell on the container (Instance detail → Shell)</li>
 <li><a href="resources/">Size its memory and CPU</a> (Instance detail → More → Resources), and what the panel derives from them</li>
 <li><a href="../backups/restore/">Restore from a backup</a></li>
@@ -2246,6 +2271,40 @@ writing.</p>
 <li><a href="#stagings-expire-when-nobody-uses-them">Keep a staging that is about to expire</a></li>
 <li><a href="#custom-domains-and-certificates">Add a custom domain</a> (Instance detail → Networking → Domains)</li>
 </ul>
+<h2 id="connect-as-user">Connect as user<a class="headerlink" href="#connect-as-user" title="Permanent link">&para;</a></h2>
+<p><strong>Connect</strong>, in the instance's toolbar, lists the internal users of its Odoo.
+Choose one and the Odoo opens in a new tab signed in as that user, without
+their password. On a production instance it takes the Developer role, and the
+Administrator role to enter as a user with administration rights in Odoo.
+Each entry is in the audit log: who entered, when and as whom.</p>
+<h3 id="entering-as-the-administrator">Entering as the administrator<a class="headerlink" href="#entering-as-the-administrator" title="Permanent link">&para;</a></h3>
+<p>When the panel creates or loads an instance's database, it replaces the
+default password of Odoo's administrator with a random one that nobody knows.
+So that you can set your own, when you enter as the administrator Odoo does
+not ask for the current password for the next 10 minutes, as if you had just
+typed it. It is so each time you enter, with <strong>Connect</strong> or, on
+IncubaCloud SaaS, with <strong>Enter your Odoo</strong> on the first steps card, and also
+with a sign-in link that the assistant or an agent connected over MCP asks for.</p>
+<p>During those 10 minutes Odoo does not ask for the password to:</p>
+<ul>
+<li>change a password, in the user's preferences;</li>
+<li>on Odoo 20.0, change any user's password in <strong>Settings → Users</strong>;</li>
+<li>create or delete API keys;</li>
+<li>turn two-factor authentication on or off, and add or remove passkeys;</li>
+<li>sign out the user's devices.</li>
+</ul>
+<p>After them it asks again. This is only for Odoo's own administrator: when you
+enter as any other user, even one with administration rights, Odoo asks for
+that user's password as always.</p>
+<div class="admonition note">
+<p class="admonition-title">Older instances</p>
+<ul>
+<li>An instance last deployed or rebuilt before this version of the panel
+  gets it with its next rebuild.</li>
+<li>Up to Odoo 15.0, the preferences always ask for the current password:
+  set the new one in <strong>Settings → Users → Action → Change Password</strong>.</li>
+</ul>
+</div>
 <h2 id="custom-domains-and-certificates">Custom domains and certificates<a class="headerlink" href="#custom-domains-and-certificates" title="Permanent link">&para;</a></h2>
 <p><strong>Instance detail → Networking → Domains</strong> lists the names the instance answers
 to. Leave it empty and the platform generates one under the host's wildcard
