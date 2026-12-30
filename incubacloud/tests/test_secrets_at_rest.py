@@ -33,8 +33,7 @@ class TestTheWebhookAddressAtRest(TransactionCase):
         self.assertEqual(self.user._get_cloud_webhook_url(), _URL)
 
     def test_one_stored_before_still_reads_and_is_left_as_it_is(self):
-        """Until it is saved again: the previous version still reads it, so
-        a release can be left without the database's copy."""
+        """Until it is saved again: the previous version still reads it."""
         self.env.flush_all()
         self.env.cr.execute(
             "UPDATE res_users SET cloud_webhook_url = %s WHERE id = %s",
