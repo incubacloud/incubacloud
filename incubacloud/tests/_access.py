@@ -76,7 +76,12 @@ def installed_grants(env):
 
 
 class DeclaredAccess:
-    """The test itself, for a ``TransactionCase`` of each module."""
+    """The test itself, for a ``TransactionCase`` of each module.
+
+    Tag that class ``post_install``: an upgrade deletes the permissions a
+    module no longer gives once every module is loaded, after the
+    ``at_install`` tests.
+    """
 
     #: Without it Odoo runs only the methods a class defines itself: none here.
     allow_inherited_tests_method = True

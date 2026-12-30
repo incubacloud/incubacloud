@@ -3,6 +3,9 @@
 Every role is a user without Odoo's administration, as a panel's own users
 are; most suites run as the superuser and would not notice a permission
 that is missing. The routes save with ``sudo`` once they checked the role.
+
+Run ``post_install``: an upgrade deletes the permissions a module no longer
+gives once every module is loaded, after the ``at_install`` tests.
 """
 import inspect
 from datetime import timedelta
@@ -12,7 +15,7 @@ from odoo import fields
 from odoo.exceptions import AccessError
 from odoo.http import Request
 from odoo.service.model import call_kw
-from odoo.tests import new_test_user
+from odoo.tests import new_test_user, tagged
 from odoo.tests.common import TransactionCase
 
 from odoo.addons.incubacloud.controllers._data_load import (
@@ -88,6 +91,7 @@ def is_managed(case):
     ))
 
 
+@tagged("post_install", "-at_install")
 class TestDeclaredAccess(DeclaredAccess, TransactionCase):
     """Every module installed gives the write permissions it declares."""
 
@@ -121,6 +125,7 @@ class _RolesCase(TransactionCase):
             return getattr(controller, method)(**values)
 
 
+@tagged("post_install", "-at_install")
 class TestWhatOnlyThePlatformWrites(_RolesCase):
 
     def test_no_role_writes_it(self):
@@ -183,6 +188,7 @@ class TestWhatOnlyThePlatformWrites(_RolesCase):
         self.assertEqual(host.whitelist_ids.mapped("hostname"), ["pypi.org"])
 
 
+@tagged("post_install", "-at_install")
 class TestTheSettingsAreSavedByTheirRoutes(_RolesCase):
 
     def test_the_first_reader_finds_the_settings_created(self):
@@ -256,6 +262,7 @@ class TestTheSettingsAreSavedByTheirRoutes(_RolesCase):
                 self.assertEqual(answer["field"], name)
 
 
+@tagged("post_install", "-at_install")
 class TestTheInternalTrafficOfAHost(_RolesCase):
     """The direct port and the public path, which a managed panel hides."""
 
@@ -321,6 +328,7 @@ class TestTheInternalTrafficOfAHost(_RolesCase):
         self.assertEqual(self.host.direct_port, 9444)
 
 
+@tagged("post_install", "-at_install")
 class TestTheScheduledActions(_RolesCase):
     """They run as an Administrator who does not administer Odoo."""
 
