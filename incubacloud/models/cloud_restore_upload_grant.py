@@ -344,8 +344,12 @@ class CloudRestoreUploadGrant(models.Model):
                 "was done."
             )
 
-    def _authorized_keys_line(self):
+    def _authorized_keys_line(self, stamp=None):
         """Return the restricted ``authorized_keys`` line to install.
+
+        OpenSSH reads ``expiry-time`` in the server's own time, so the
+        step that installs the line has the server write the moment
+        (``GrantRestoreUploadKeyExecutor.get_commands``).
 
         Every restriction is load-bearing and none of them is the only
         one: the forced command confines the session to one directory in
@@ -366,6 +370,8 @@ class CloudRestoreUploadGrant(models.Model):
         each door of a host fills the disk the host's instances share. A
         door whose limit was not measured has no line.
 
+        :param str stamp: the deadline as the server writes it; by default
+            in UTC
         :raise ValueError: when the door has no limit
         """
         self.ensure_one()
@@ -375,7 +381,7 @@ class CloudRestoreUploadGrant(models.Model):
                 "installed."
             )
         limit_bytes = int(self.upload_limit_bytes)
-        stamp = fields.Datetime.to_string(
+        stamp = stamp or fields.Datetime.to_string(
             self.expires_at,
         ).replace("-", "").replace(":", "").replace(" ", "")
         command = forced_command(self._directory(), limit_bytes)

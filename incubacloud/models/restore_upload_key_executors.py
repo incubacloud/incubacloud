@@ -14,6 +14,8 @@ import re
 import shlex
 import time
 
+from odoo import fields
+
 from ..restore_space import (
     RESERVE_BYTES,
     STAGING_ROOT,
@@ -489,7 +491,8 @@ class GrantRestoreUploadKeyExecutor(AbstractSSHExecutor):
                 {"stop_on_failure": True},
             )]
         keys = authorized_keys_path()
-        line = grant._authorized_keys_line()
+        head, tail = grant._authorized_keys_line(stamp="@@").split("@@")
+        deadline = f"{fields.Datetime.to_string(grant.expires_at)} UTC"
         return [
             (
                 # Below a root this account owns, 0700: a root another
@@ -544,7 +547,13 @@ class GrantRestoreUploadKeyExecutor(AbstractSSHExecutor):
             ),
             (
                 "Install the one-use key",
-                f"set -e; mkdir -p $HOME/.ssh; touch {keys};"
+                # The deadline as this server's clock writes it, which is
+                # how its sshd reads it; without it, no key goes in.
+                f"set -e; stamp=$(env -u TZ date -d {shlex.quote(deadline)}"
+                " +%Y%m%d%H%M%S);"
+                " echo \"$stamp\" | grep -Eqx '[0-9]{14}' || { echo 'this"
+                " server did not say the time the key ends at' >&2; exit 1; };"
+                f" mkdir -p $HOME/.ssh; touch {keys};"
                 f" chmod 600 {keys};"
                 # Remove any previous line for this grant first, so a
                 # retry cannot leave two.
@@ -552,7 +561,8 @@ class GrantRestoreUploadKeyExecutor(AbstractSSHExecutor):
                 # One quoted word: the line holds double quotes of its
                 # own, and between double quotes the shell split it into
                 # several lines, none a key sshd accepts (28-oct-2026).
-                f" printf '%s\\n' {shlex.quote(line)} >> {keys}",
+                f" printf '%s\\n' {shlex.quote(head)}\"$stamp\""
+                f"{shlex.quote(tail)} >> {keys}",
             ),
         ]
 
