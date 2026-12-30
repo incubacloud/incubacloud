@@ -190,21 +190,25 @@ class McpToolsManager(models.AbstractModel):
 
     @api.model
     def _prepare_harden_host(self, args):
-        """Refuse to apply the hardening of a server whose SSH key is not trusted.
+        """Refuse to apply a hardening the server cannot take, before asking.
+
+        A server whose SSH key is not trusted, or one the panel signs in to
+        with a password (``cloud.host._hardening_refusal``).
 
         Checking what it would change (``apply`` false) is left as it is:
-        it already says whether the server has a trusted key.
+        it already says whether the server has a trusted key and whether it
+        can be hardened.
 
         :param dict args: the validated arguments
         :return: *args*
-        :raises UserError: when the server's SSH key is not trusted
+        :raises UserError: with the refusal, in the user's language
         """
         if args.get("apply"):
-            self._refuse_untrusted_key(
-                self._record(
-                    "cloud.host", args["host_id"], self.env._("Host not found")
-                )
+            host = self._record(
+                "cloud.host", args["host_id"], self.env._("Host not found")
             )
+            self._refuse_untrusted_key(host)
+            self._refuse_hardening(host)
         return args
 
     @api.model

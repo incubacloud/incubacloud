@@ -1344,7 +1344,9 @@ class CrudMixin:
         every job opens: a server that presents another key than the
         trusted one is refused and its trust revoked, as any job's
         connection would (``cloud.host.get_transport``) — the exception —
-        and the answer then says the key is not trusted.
+        and the answer then says the key is not trusted. A server this
+        panel refuses to harden whatever it runs
+        (``cloud.host._hardening_refusal``) answers so always, unasked.
 
         With the key not trusted, or with ``peek_key`` whatever the host
         holds, ``presented_key`` is what the dialog shows instead, for the
@@ -1414,7 +1416,10 @@ class CrudMixin:
                 else host._hardening_before_full_setup_reason()
             ),
         }
-        if check_system and has_key and not peek_key:
+        if host._hardening_refusal():
+            # Known without asking the server: said to every caller.
+            result['hardening_support'] = host._hardening_support()
+        elif check_system and has_key and not peek_key:
             support = host._hardening_support()
             if support['state'] == 'key_refused':
                 # The probe met another key and revoked the trusted one
