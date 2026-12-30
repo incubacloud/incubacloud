@@ -4,9 +4,12 @@ As the token and the signing secret beside it; the update rewrites the ones
 stored before.
 """
 import importlib.util
+from unittest.mock import patch
 
 from odoo.modules.module import get_module_path
 from odoo.tests.common import TransactionCase, new_test_user, tagged
+
+from odoo.addons.incubacloud.models import password_utils
 
 _URL = "https://hooks.example.com/services/made-up-credential"
 
@@ -66,3 +69,19 @@ class TestTheWebhookAddressAtRest(TransactionCase):
         self._update()
         self.assertFalse(self._stored())
         self.assertFalse(self.user._get_cloud_webhook_url())
+
+    def test_the_update_goes_on_without_a_key(self):
+        """It leaves the address as it was, which still reads."""
+        self.env.flush_all()
+        self.env.cr.execute(
+            "UPDATE res_users SET cloud_webhook_url = %s WHERE id = %s",
+            (_URL, self.user.id),
+        )
+        self.env.invalidate_all()
+        with patch.object(
+            password_utils, "_get_fernet", autospec=True, return_value=None,
+        ), self.assertLogs(password_utils._logger, "ERROR") as logs:
+            self._update()
+        self.assertFalse(_URL in "".join(logs.output), "the log shows it")
+        self.assertTrue(self._stored() == _URL)
+        self.assertEqual(self.user._get_cloud_webhook_url(), _URL)
