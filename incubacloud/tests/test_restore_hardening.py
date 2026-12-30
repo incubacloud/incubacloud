@@ -49,6 +49,7 @@ from odoo.addons.incubacloud.models import (
 from odoo.addons.incubacloud.models.abstract_executor import (
     JOB_DIR_PREFIX,
     STAGING_JOB_DIR_PREFIX,
+    JobCancelled,
 )
 from odoo.addons.incubacloud.models.backup_download_executor import (
     BackupDownloadExecutor,
@@ -1080,6 +1081,245 @@ class TestAnArchiveThatCannotLoadIsRefused(RestoreFixture, TransactionCase):
         self.instance.sudo().move_target_host_id = self.host
         words, _labels = self._verify(self._restore(as_move=True))
         self.assertEqual(words[-1], "move")
+
+
+class TestAFailedRestoreSaysWhatIsLeft(RestoreFixture, TransactionCase):
+    """A restore that failed says which database is there, and what to do.
+
+    ``restore.sh restore-db`` leaves the empty database that takes no
+    connections where the load of a copy failed (its cases are in
+    ``tests/shell/restore.bats``) and says which one is there; here, what
+    the panel does with it, and what it does when only the archive was
+    brought or read (30-dec-2026).
+    """
+
+    def setUp(self):
+        """The instance, a production."""
+        super().setUp()
+        self._restore_fixture("198.51.100.48")
+        self.production = self._instance(
+            "inst-left-prod", environment="production", state="deployed",
+        )
+
+    def _executor(self, instance=None, chain=None, **payload):
+        """The executor of a restore of *instance*, the production's by default.
+
+        :param str chain: the key of the chain the job is in
+        """
+        job = self.env["cloud.job"].create({
+            "name": "restore", "host_id": self.host.id,
+            "instance_id": (instance or self.production).id,
+            "job_type_id": self.env.ref("incubacloud.restore_instance").id,
+            "queue_chain_key": chain,
+            "payload": {"mode": "rsync"} | payload,
+        })
+        return RestoreInstanceExecutor(job, self.host)
+
+    def _backup(self, chain, state="done", result=None):
+        """A ``backup_create`` of the production in *chain*."""
+        return self.env["cloud.job"].create({
+            "name": "backup", "host_id": self.host.id,
+            "instance_id": self.production.id,
+            "job_type_id": self.env.ref("incubacloud.backup_create").id,
+            "queue_chain_key": chain, "state": state, "result": result,
+        })
+
+    def _loaded(self, left, status=76):
+        """The results of a load that failed and said *left*."""
+        said = f"[incubacloud] left: {left}\n" if left else ""
+        return {
+            "Stop Odoo service": {"exit_status": 0, "stdout": ""},
+            "Restore database": {
+                "exit_status": status,
+                "stdout": f"noise\n{said}[incubacloud] ERROR: the cause\n",
+            },
+        }
+
+    def _say(self, executor, results):
+        """Close *executor* with *results*; return the job's log."""
+        lines = []
+        with patch.object(
+            RestoreInstanceExecutor, "_sys", autospec=True,
+            side_effect=lambda _self, line: lines.append(line),
+        ):
+            asyncio.run(executor.on_failure(results, executor.parse_results(results)))
+        return lines
+
+    _TEXTS = {
+        "none": "The restore failed once the instance's database had been"
+                " replaced: the instance was left without a database, with Odoo"
+                " stopped. Restore again.",
+        "intact": "The restore failed before the instance's database was"
+                  " replaced: the instance keeps the database it had. Odoo was"
+                  " left stopped: start the instance.",
+        "unknown": "The restore failed, and what it left in the database's"
+                   " place could not be read. Odoo was left stopped: do not"
+                   " start the instance; restore again.",
+    }
+
+    def test_each_state_has_its_text(self):
+        for instance in (self.production, self.instance):
+            for left, text in self._TEXTS.items():
+                with self.subTest(left=left, instance=instance.name):
+                    lines = self._say(self._executor(instance), self._loaded(left))
+                    self.assertEqual(lines, [f"✗ {text}"])
+                    self.assertEqual(instance.status, "error")
+
+    def test_the_texts_are_in_spanish(self):
+        catalogue = {
+            entry.msgid: entry.msgstr
+            for entry in polib.pofile(file_path("incubacloud/i18n/es.po"))
+            if not entry.fuzzy
+        }
+        for text in (
+            *self._TEXTS.values(),
+            "The backup taken before this restore (job %(job)s) holds the"
+            " database as it was: restore it from the Backups tab.",
+            "No backup was taken: the instance has no database, because its"
+            " last restore failed. The earlier backups are as they were.",
+            "The backup of that date holds no complete dump of the database."
+            " Nothing was restored: the instance keeps the database it had."
+            " Odoo was left stopped: start the instance, and restore the"
+            " backup of another date.",
+        ):
+            with self.subTest(text=text):
+                self.assertTrue(catalogue.get(text))
+        self.env["res.lang"]._activate_lang("es_ES")
+        executor = self._executor()
+        executor.env = executor.env(context=dict(executor.env.context, lang="es_ES"))
+        self.assertIn("Restaure de nuevo.", executor._left_text("none"))
+
+    def test_a_production_is_told_the_backup_its_chain_took(self):
+        self._backup("chain:other")
+        backup = self._backup("chain:left")
+        self._backup("chain:left", state="failed")
+        lines = self._say(
+            self._executor(chain="chain:left"), self._loaded("none"),
+        )
+        self.assertEqual(lines[1:], [
+            f"The backup taken before this restore (job {backup.id}) holds the"
+            " database as it was: restore it from the Backups tab.",
+        ])
+        for left in ("intact", "unknown"):
+            lines = self._say(
+                self._executor(chain="chain:left"), self._loaded(left),
+            )
+            self.assertEqual(len(lines), 1)
+
+    def test_a_backup_that_copied_nothing_is_not_named(self):
+        self._backup("chain:left", result={"nothing_copied": True})
+        lines = self._say(
+            self._executor(chain="chain:left"), self._loaded("none"),
+        )
+        self.assertEqual(lines, [f"✗ {self._TEXTS['none']}"])
+
+    def test_a_production_s_load_that_never_ended_is_not_to_be_started(self):
+        lines = self._say(self._executor(), self._loaded(None, status=None))
+        self.assertEqual(lines[1:], [f"⚠ {self._TEXTS['unknown']}"])
+
+    def test_a_move_s_load_says_what_it_said(self):
+        self.production.sudo().move_target_host_id = self.host
+        for status in (1, None):
+            lines = self._say(
+                self._executor(as_move=True), self._loaded(None, status=status),
+            )
+            self.assertEqual(lines, [
+                f"✗ 'Restore database' exited with status {status}",
+            ])
+
+    def _cut(self, ran, running, cancelled=False, **payload):
+        """End a restore whose *running* step was cut, *ran* done before.
+
+        :param bool cancelled: whether a person stopped it
+        :return: the instance's status
+        """
+        self.production.sudo().status = "ok"
+        executor = self._executor(**payload)
+        executor._step_results = {
+            label: {"exit_status": 0, "stdout": ""} for label in ran
+        }
+        executor._running_step = running
+        with patch.object(RestoreInstanceExecutor, "_sys", autospec=True):
+            if cancelled:
+                asyncio.run(executor.on_cancelled_running(
+                    executor._step_results, JobCancelled("stopped"),
+                ))
+            else:
+                asyncio.run(executor.on_abort(TimeoutError("3600 s")))
+        return self.production.status
+
+    def test_until_odoo_stops_the_instance_keeps_its_status(self):
+        before = ["Download the archive", "Verify backup file"]
+        for cancelled in (False, True):
+            for ran, running, status in (
+                ([], before[0], "ok"),
+                (before[:1], before[1], "ok"),
+                (before, None, "ok"),
+                (before, "Stop Odoo service", "error"),
+                ([*before, "Stop Odoo service"], "Restore database", "error"),
+            ):
+                with self.subTest(running=running, cancelled=cancelled):
+                    self.assertEqual(self._cut(ran, running, cancelled), status)
+
+    def test_an_archive_that_did_not_arrive_or_could_not_be_checked(self):
+        for label, status in (
+            ("Download the archive", 22), ("Verify backup file", 1),
+        ):
+            self.production.sudo().status = "ok"
+            lines = self._say(self._executor(), {
+                label: {"exit_status": status, "stdout": ""},
+            })
+            self.assertEqual(lines, [f"✗ '{label}' exited with status {status}"])
+            self.assertEqual(self.production.status, "ok")
+
+    def test_a_move_cut_while_its_archive_is_made_readable_is_in_error(self):
+        self.production.sudo().move_target_host_id = self.host
+        self.assertEqual(
+            self._cut([], "Verify backup file", as_move=True), "error",
+        )
+
+    def test_the_steps_of_earlier_attempts_count(self):
+        """An attempt that takes the job up from its checkpoint, cut at the
+        update of the modules: the steps before it ran in others."""
+        self.registry_enter_test_mode()
+        self.production.sudo().status = "ok"
+        plan = [
+            [label, "true", {"stop_on_failure": True, "detached": True}]
+            for label in (
+                "Verify backup file", "Stop Odoo service", "Restore database",
+                "Update changed modules",
+            )
+        ]
+        executor = self._executor()
+        executor._checkpoint_data = {
+            "plan": plan, "job_dir": None, "private_uploads": [],
+            "results": {
+                label: {"exit_status": 0, "stdout": ""}
+                for label, _command, _opts in plan[:3]
+            },
+            "carried": executor._carried_state(),
+        }
+        executor._write_checkpoint({
+            "host_id": self.host.id, "next_index": 3, "parked": True,
+            "data": json.dumps(executor._checkpoint_data),
+        })
+        self.env.invalidate_all()
+        row = self.env["cloud.job.checkpoint"].sudo().search(
+            [("job_id", "=", executor.job.id)],
+        )
+        again = RestoreInstanceExecutor(executor.job, self.host)
+        again._resume(row)
+        with patch.object(
+            RestoreInstanceExecutor, "_run_detached", autospec=True,
+            side_effect=TimeoutError("3600 s"),
+        ), patch.object(
+            RestoreInstanceExecutor, "_clean_ended_steps", autospec=True,
+        ), patch.object(RestoreInstanceExecutor, "_sys", autospec=True):
+            with self.assertRaises(TimeoutError) as cut:
+                asyncio.run(again._run_steps(MagicMock(spec=SSHTransport), plan))
+            self.assertIn("Restore database", again._step_results)
+            asyncio.run(again.on_abort(cut.exception))
+        self.assertEqual(self.production.status, "error")
 
 
 class TestACheckOffersNothingTheDiskCannotRestore(TransactionCase):

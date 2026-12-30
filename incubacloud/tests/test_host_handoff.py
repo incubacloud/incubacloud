@@ -1518,10 +1518,10 @@ class TestTheRelayParks(_HandoffBase):
         self.staging.invalidate_recordset(["status"])
         self.assertEqual(self.staging.status, "ok")
 
-    def test_a_step_after_the_relay_that_fails_puts_the_instance_in_error(self):
-        """«Verify backup file» found the copy different: a failure of the
-        plan as any other, with its message; the part goes with the job's
-        directory."""
+    def test_an_archive_that_arrived_different_leaves_the_instance_as_it_was(self):
+        """«Verify backup file» found the copy different, Odoo still up: the
+        job fails with its message, the instance keeps its status, and the
+        part goes with the job's directory."""
         ex = self._first()
         self.relay.corrupt = True
         exc = self._attempt(ex, closing=False)
@@ -1532,7 +1532,7 @@ class TestTheRelayParks(_HandoffBase):
         )
         # Written by the hook, on a cursor of its own.
         self.staging.invalidate_recordset(["status"])
-        self.assertEqual(self.staging.status, "error")
+        self.assertEqual(self.staging.status, "ok")
         self.assertIn(("run", False, f"rm -rf {ex._job_dir()}"), self.relay.events)
 
     def test_what_the_job_left_reads_the_step_without_a_command(self):

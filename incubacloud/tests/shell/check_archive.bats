@@ -14,12 +14,14 @@ setup() {
 #!/usr/bin/env bash
 case "$1" in
     --list) printf '%s\n' "${LIST_SAID-215; 1259 16408 TABLE public ir_module_module odoo}"; exit "${LIST_STATUS:-0}" ;;
-    --file=/dev/null) printf '%s\n' "${READ_SAID:-}"; exit "${READ_STATUS:-0}" ;;
+    --file=/dev/null) : > "$READ"; printf '%s\n' "${READ_SAID:-}"; exit "${READ_STATUS:-0}" ;;
 esac
 exit 9
 STUB
     chmod +x "$TMP/bin/pg_restore"
     export PATH="$TMP/bin:$PATH"
+    # Made when pg_restore is given the whole file to read.
+    export READ="$TMP/read"
     # What pg_dump writes, with the table every Odoo has.
     OPENS='--\n-- PostgreSQL database dump\n--\n'
     TABLE='CREATE TABLE public.ir_module_module (\n    id integer NOT NULL\n);\n'
@@ -179,6 +181,53 @@ PY
     READ_STATUS=1 READ_SAID='could not read from input file: end of file' _check
     _refused damaged
     LIST_STATUS=1 LIST_SAID='unsupported version (1.16) in file header' _check
+    _refused newer-dump
+}
+
+# _tar: make $TMP/a.zip as pg_dump -Ft does: toc.dat, the data of a table
+# and restore.sql last, which begins at $LAST.
+_tar() {
+    python3 - "$TMP/a.zip" "$TMP/last" <<'PY'
+import io
+import sys
+import tarfile
+with tarfile.open(sys.argv[1], "w:") as archive:
+    for name, size in (("toc.dat", 900), ("3001.dat", 5000), ("restore.sql", 700)):
+        last = archive.offset
+        member = tarfile.TarInfo(name)
+        member.size = size
+        archive.addfile(member, io.BytesIO(b"x" * size))
+open(sys.argv[2], "w").write(str(last))
+PY
+    LAST="$(cat "$TMP/last")"
+}
+
+@test "a pg_dump tar is read whole before pg_restore is asked" {
+    _tar
+    _check; _loads
+    [ -e "$READ" ]
+    _check odoo-db; _refused needs-zip
+}
+
+@test "a pg_dump tar cut anywhere is refused without asking pg_restore to read it" {
+    # In a member, between two, and in the last one: pg_restore reads a
+    # tar without its last members as a whole one.
+    for cut in member between last; do
+        _tar
+        case "$cut" in
+            member) size=3000 ;;
+            between) size="$LAST" ;;
+            last) size="$((LAST + 600))" ;;
+        esac
+        truncate -s "$size" "$TMP/a.zip"
+        _check; _refused damaged
+        [ ! -e "$READ" ]
+    done
+}
+
+@test "a pg_dump tar of a newer PostgreSQL is called one" {
+    _tar
+    LIST_STATUS=1 LIST_SAID='pg_restore: error: unsupported version (1.16) in file header' _check
     _refused newer-dump
 }
 
