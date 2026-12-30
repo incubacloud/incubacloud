@@ -336,9 +336,11 @@ class TestTheScheduledActions(_RolesCase):
         super().setUp()
         self.old = fields.Datetime.now() - timedelta(days=900)
         self.host = make_host(self.env, "lp-crons", "46.4.0.96")
+        # Only what the test ages is older: on a copy of a real panel, its own
+        # history would fill the batches of a run.
         self.settings.write({
-            "job_retention_days": 30, "job_log_retention_days": 30,
-            "github_event_retention_days": 30,
+            "job_retention_days": 800, "job_log_retention_days": 800,
+            "github_event_retention_days": 800, "gitlab_event_retention_days": 800,
         })
 
     def _aged(self, record, column="create_date"):
