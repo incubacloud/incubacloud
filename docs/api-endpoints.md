@@ -264,7 +264,7 @@ servers on a public address.
 
 | Path | Gate | Description |
 |---|---|---|
-| `/cloud/terminal/open` | terminal + rate limits | Spawn a PTY subprocess for an instance shell; returns session id. |
+| `/cloud/terminal/open` | terminal + rate limits | Spawn a PTY subprocess for an instance shell; returns session id. The `backup` service's is a shell for an Administrator; a Developer gets a console with its commands only (`status`, `files`, `exit`). |
 | `/cloud/terminal/<sid>/output` | session owner | Poll output chunks. |
 | `/cloud/terminal/<sid>/input` | session owner | Send base64 keystrokes. |
 | `/cloud/terminal/<sid>/resize` | session owner | Resize the PTY. |

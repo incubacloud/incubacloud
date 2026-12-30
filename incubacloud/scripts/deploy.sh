@@ -1058,10 +1058,16 @@ case "$op" in
             ic_log "incubacloud.env already present, keeping its key."
         else
             ic_log "generating a Fernet key in incubacloud.env"
-            python3 -c "from cryptography.fernet import Fernet; \
+            (umask 077 && python3 -c "from cryptography.fernet import Fernet; \
 print(f'INCUBACLOUD_SECRET_KEY={Fernet.generate_key().decode()}')" \
-                > "$env_file"
+                > "$env_file")
         fi
+        # And every environment file, its owner's alone: copier leaves the
+        # ones it writes with the permissions of its template's, on every
+        # deploy, rebuild and plan change, and this runs after it in all.
+        # Only compose reads them, as this same user.
+        chmod 600 "$dir"/.docker/*.env \
+            || ic_warn "could not close the environment files of $dir/.docker to other users"
         ;;
 
     inject-secret-env)

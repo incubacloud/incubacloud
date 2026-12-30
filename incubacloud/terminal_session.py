@@ -18,13 +18,43 @@ import shlex
 
 from terminal_session_base import SESSION_TIMEOUT, BaseTerminalSession
 
-__all__ = ['TerminalSession', 'SESSION_TIMEOUT']
+__all__ = ['LIMITED_CONSOLE', 'TerminalSession', 'SESSION_TIMEOUT']
+
+#: What a limited console runs in the container instead of a shell, with
+#: ``sh -c`` and its help as ``$1``. It compares each line with the names of
+#: its commands and runs nothing that is typed. Ctrl+C stops the command
+#: under way, or clears the line, and does not end it.
+LIMITED_CONSOLE = '''\
+trap 'stopped=1' INT
+while :; do
+    stopped=
+    printf 'backup> '
+    if ! IFS= read -r line; then
+        [ -n "$stopped" ] || exit 0
+        echo
+        continue
+    fi
+    case $line in
+        status) duplicity collection-status "$DST" ;;
+        files) duplicity list-current-files "$DST" ;;
+        exit) exit 0 ;;
+        '') ;;
+        *) printf '%s\\n' "$1" ;;
+    esac
+done
+'''
 
 
 class TerminalSession(BaseTerminalSession):
-    """Interactive SSH terminal into a compose service's container."""
+    """Interactive SSH terminal into a compose service's container.
+
+    With ``limited_help`` it is the limited console (``LIMITED_CONSOLE``)
+    and not a shell; the text is what it answers to anything that is not
+    one of its commands.
+    """
 
     _THREAD_PREFIX = 'terminal'
+    limited_help = ''
 
     def __init__(
         self,
@@ -36,6 +66,7 @@ class TerminalSession(BaseTerminalSession):
         environment='',
         user_id=None,
         welcome_banner='',
+        limited_help='',
     ):
         """Store instance-scoped params, then start the worker thread."""
         super().__init__(
@@ -48,6 +79,7 @@ class TerminalSession(BaseTerminalSession):
         self.service = service
         self.instance_name = instance_name
         self.environment = environment
+        self.limited_help = limited_help
         self.start()
 
     async def _open_process(self, conn):
@@ -57,7 +89,8 @@ class TerminalSession(BaseTerminalSession):
         container id for ``self.service`` and exec a shell there, falling
         back to ``docker compose exec`` when no id is resolvable. A shell
         command is ALWAYS passed to ``create_process`` — this subclass
-        never opens a host login shell.
+        never opens a host login shell. The limited console is one command
+        with nothing to fall back to: when it ends, so does the session.
         """
         # Quote inst_dir preserving the ~/ prefix (shlex.quote would
         # prevent tilde expansion by wrapping the whole string in quotes).
@@ -73,7 +106,15 @@ class TerminalSession(BaseTerminalSession):
         )
         container_id = (result.stdout or '').strip()
 
-        if container_id:
+        if self.limited_help:
+            program = shlex.join(
+                ['sh', '-c', LIMITED_CONSOLE, 'sh', self.limited_help],
+            )
+            cmd = (
+                f"docker exec -it {container_id} {program}" if container_id
+                else f"cd {safe_dir} && docker compose exec -T {svc} {program}"
+            )
+        elif container_id:
             cmd = (
                 f"docker exec -it {container_id} bash 2>/dev/null"
                 f" || docker exec -it {container_id} sh"

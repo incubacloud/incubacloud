@@ -29,14 +29,14 @@ class TestTheWebhookAddressAtRest(TransactionCase):
         return self.env.cr.fetchone()[0]
 
     def _update(self):
-        """Run the step of the update, as an upgrade from 1.0.267 does."""
+        """Run the step of the update, as an upgrade from 1.0.268 does."""
         path = (
-            f"{get_module_path('incubacloud')}/migrations/1.0.268/post-migrate.py"
+            f"{get_module_path('incubacloud')}/migrations/1.0.269/post-migrate.py"
         )
-        spec = importlib.util.spec_from_file_location("ic_post_1_0_268", path)
+        spec = importlib.util.spec_from_file_location("ic_post_1_0_269", path)
         step = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(step)
-        step.migrate(self.env.cr, "1.0.267")
+        step.migrate(self.env.cr, "1.0.268")
         self.env.invalidate_all()
 
     def test_it_is_stored_encrypted(self):
