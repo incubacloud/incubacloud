@@ -277,8 +277,9 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
                      "build" if self._builds_image else "files"],
                     env=self._copier_settings_env(),
                 ),
-                # It puts the project back as it was when copier fails, so
-                # the instance keeps its build and another rebuild can run.
+                # When copier fails it puts the project's files back, so
+                # the instance keeps its build and another rebuild can run;
+                # the mark stays if copier had begun to write.
                 {"stop_on_failure": True},
             ),
             # 2b. Resolve copier merge conflicts: keep new version (after =======)

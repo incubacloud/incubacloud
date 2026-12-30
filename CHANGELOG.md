@@ -47,7 +47,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   that cannot be read stops the hardening before anything is changed.
 - **A rebuild stops when «Commit dirty files» or «Update with copier» fails**,
   with the instance on its previous build and its directory as it was, ready
-  for another try.
+  for another try. When copier had begun to write, its env files may not be as
+  they were: the instance keeps the mark of a rebuild left unapplied, so Start
+  brings back the containers there are, and the next rebuild finishes the work.
 - **Full Setup stops before it changes anything** on a system it does not
   support or without the free disk it needs.
 - **An instance's secret key file is readable by its owner alone** from the

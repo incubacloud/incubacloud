@@ -690,7 +690,8 @@ ic_db_load_args() {
 # odoo from the files and the image there now (16-dec-2026). The mark
 # holds three lines, ``job=<id>``,
 # ``kind=build|files`` and ``at=<UTC>``: ``build`` from a job that builds
-# the image, ``files`` from one that only rewrites files (a plan change).
+# the image, ``files`` from one that only rewrites files (a plan change),
+# which becomes ``build`` when its copier fails half way.
 # Only a ``build`` mark holds anything back: what recreates containers
 # (compose_op.sh), a script that boots the image apart, and, from
 # the panel, restores and moves. ``rebuild.sh clear-unapplied <dir>``

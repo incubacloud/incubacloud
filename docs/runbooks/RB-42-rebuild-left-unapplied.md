@@ -25,8 +25,14 @@ kind=build
 at=<UTC>
 ```
 
+A rebuild whose copier fails before it writes anything removes the mark, or
+gives back the one there was. If copier had begun to write, the files of the
+project and the `docker-compose.yml` link go back to what they were, and the
+mark stays: the env files (`.docker/*.env`) may be the new ones.
+
 `kind=files` comes from a job that rewrites files and builds no image (a
-layer's plan change): it holds nothing back. A `build` mark:
+layer's plan change): it holds nothing back. When its copier fails half way
+the mark becomes `build`. A `build` mark:
 
 | What | With the mark |
 |---|---|

@@ -85,6 +85,16 @@ fi
 [ -d "$dir" ] || ic_die "instance directory not found: $dir"
 cd "$dir"
 
+# Print what copier writes in the project and git leaves out of it: where
+# docker-compose.yml points, which the template's ``develop`` task moves to
+# devel.yaml, and the sums of the env files. For copier-update to tell
+# whether a copier that failed had written them.
+ignored_by_git() {
+    readlink docker-compose.yml || true
+    find .docker -maxdepth 1 -type f -name '*.env' -exec sha256sum {} + \
+        2>/dev/null | sort || true
+}
+
 case "$op" in
     commit-dirty)
         ic_require_args 1 "$#" "rebuild.sh commit-dirty <dir> <timestamp>"
@@ -233,6 +243,8 @@ case "$op" in
             mv -f "$mark_tmp" "$dir/$IC_UNAPPLIED_FILE"
             ic_log "marked the instance as rewritten and not applied yet (job $job, $kind)"
         fi
+        link="$(readlink docker-compose.yml || true)"
+        ignored="$(ignored_by_git)"
         # Unpinned, ``copier update`` moves the project to the template's
         # latest revision — and rebuild runs on every push, so upstream
         # changes land continuously and invisibly. Log the effective ref
@@ -247,21 +259,34 @@ case "$op" in
                 --data-file "$answers" "$dir" || copied=$?
         fi
         if [ "$copied" -ne 0 ]; then
-            # The rebuild stops here: what copier left half written goes
-            # back to the commit made right before it, which held everything
-            # git sees (checked above), so the next rebuild starts as this
-            # one did and nothing is left unapplied. Without a job (the warm
-            # claim) it is left to that flow, as before.
+            # The rebuild stops here. A copier that had written nothing (the
+            # template could not be downloaded) leaves nothing unapplied.
+            # One that had goes back to the commit made right before it,
+            # which held everything git sees (checked above), and to the
+            # compose link there was, so that the next rebuild starts as
+            # this one did and Start finds the services the containers are
+            # of. The env files have no copy to go back to: the mark stays,
+            # and as a build's whatever the job, for a plan change's holds
+            # nothing back and Start would recreate the containers from
+            # them. Without a job (the warm claim) it is left to that flow,
+            # as before.
             if [ -n "$job" ] && [ -d "$dir/.git" ]; then
-                if git reset --hard --quiet && git clean -fd --quiet; then
+                if dirty="$(git status --porcelain --untracked-files=all)" \
+                    && [ -z "$dirty" ] && [ "$(ignored_by_git)" = "$ignored" ]; then
                     if [ -n "$previous_mark" ]; then
                         printf '%s\n' "$previous_mark" > "$dir/$IC_UNAPPLIED_FILE"
                     else
                         ic_unapplied_clear "$dir" "$job"
                     fi
-                    ic_log "copier failed: the project is as it was before copier, and the instance runs its previous build"
+                    ic_log "copier failed before it wrote anything: the project is as it was before copier, and the instance runs its previous build"
                 else
-                    ic_warn "copier failed and the project could not be put back as it was: it stays marked as rewritten and not applied"
+                    sed -i 's/^kind=files$/kind=build/' "$dir/$IC_UNAPPLIED_FILE"
+                    [ -z "$link" ] || ln -sfn "$link" docker-compose.yml
+                    if git reset --hard --quiet && git clean -fd --quiet; then
+                        ic_warn "copier failed after it had begun to write: the project's files are back as they were, but its env files (.docker) may not be, so the instance stays marked as rewritten and not applied. It runs its previous build; rebuild the instance to finish"
+                    else
+                        ic_warn "copier failed and the project could not be put back as it was: it stays marked as rewritten and not applied. The instance runs its previous build; rebuild the instance to finish"
+                    fi
                 fi
             fi
             exit "$copied"
