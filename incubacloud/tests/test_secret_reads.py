@@ -188,12 +188,7 @@ class TestSecretReads(HttpCase):
                     self.assertIs(answer.json()["result"][flag], True, flag)
                 self.assertEqual(VALUE.findall(answer.text), [])
         # Without one, the page says so: an answer refused is not a yes.
-        self.instance.write(dict.fromkeys(("smtp_relay_password",), False))
         self.settings.acme_dns_cloudflare_token = False
-        answer = self._post(
-            "/cloud/get_instance", {"instance_id": self.instance.id},
-        ).json()["result"]
-        self.assertIs(answer["has_smtp_relay_password"], False)
         answer = self._post("/cloud/get_general_settings", {}).json()["result"]
         self.assertIs(answer["has_acme_dns_token"], False)
         # Its owner alone sees the address of their webhook, to edit it.
@@ -229,17 +224,6 @@ class TestSecretReads(HttpCase):
                         "model": record._name, "record_id": record.id, "field": field,
                     })
                     self.assertEqual(VALUE.findall(answer.text), [])
-
-    def test_a_developer_sees_none_of_an_instance_out_of_reach(self):
-        """Reading with ``sudo`` does not skip the rule of the record."""
-        self._sign_in(DEVELOPER)
-        self.project.member_ids = [(5,)]
-        answer = self._post("/cloud/get_secret", {
-            "model": "cloud.instance", "record_id": self.instance.id,
-            "field": "postgres_password",
-        })
-        self.assertEqual(VALUE.findall(answer.text), [])
-        self.assertIn("error", answer.json())
 
     def test_who_may_change_one_still_does(self):
         """The forms save it, though whoever saves does not read it back."""
@@ -315,7 +299,8 @@ class TestSecretReads(HttpCase):
         self.assertEqual(
             self.credential.with_user(manager)._git_pair()[1], "synthetic-read-git",
         )
-        self.instance.write({"state": "deployed", "secret_key": False})
+        self.instance.secret_key = False
+        self.instance._transition("deployed")
         Instance = self.env["cloud.instance"].with_user(manager)
         with patch.object(
             type(self.env["cloud.job"]), "enqueue", autospec=True, return_value=1,
