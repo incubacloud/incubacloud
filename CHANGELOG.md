@@ -43,12 +43,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **The actions of a server's page ask for the SSH key first.** On a server
   whose key was not trusted yet, Check, Apply Whitelist, Docker Prune and the
   actions under More queued a job that failed at once with «Host has no
-  trusted SSH key» in English and left an alert, and Host Shell only said it
-  had failed. For whoever manages hosts they now open the dialog that shows
-  the server's fingerprint (the one of Trust SSH Key), before any confirmation
-  of their own, and queue nothing until the key is trusted; the key is never
-  trusted without being shown. A server with its key trusted, one still being
-  created (no address yet) and whoever may not manage hosts work as before.
+  trusted SSH key» in English and left an alert, Host Shell only said it had
+  failed, and Import Instance showed an internal error. For whoever manages
+  hosts they now open the dialog that shows the server's fingerprint (the one
+  of Trust SSH Key), before any confirmation of their own, and queue nothing
+  until the key is trusted; the key is never trusted without being shown. A
+  server with its key trusted, one still being created (no address yet) and
+  whoever may not manage hosts work as before.
 - **Changing a server's address or port shows its key as not trusted at
   once.** The save revokes the key, but the page went on saying «Trusted»,
   with the address and fingerprint from before, until it was refreshed, and

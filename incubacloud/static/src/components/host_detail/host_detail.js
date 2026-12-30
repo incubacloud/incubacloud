@@ -727,6 +727,7 @@ export class HostDetail extends Component {
     // ── Import instance ─────────────────────────────────────────────────
 
     openImportBrowser() {
+        if (this._askForKeyFirst()) return;
         this.state.showImportBrowser = true;
     }
 
@@ -975,13 +976,13 @@ export class HostDetail extends Component {
      *
      * Every job of a server, and its shell, opens an SSH connection, and
      * without a trusted key it fails at once. Check, Apply Whitelist, the
-     * other host actions and Host Shell call this first: with no key
-     * trusted, and for someone who may trust one, the dialog that shows
-     * the server's key opens (``trustHostKey``) and the action waits for
-     * a second press. Otherwise nothing happens here and the action goes
-     * on as before: the server refuses whoever may not manage hosts with
-     * its own message, and a job of a server still being created
-     * (``0.0.0.0``, no key to show yet) waits in its queue.
+     * other host actions, Import Instance and Host Shell call this first:
+     * with no key trusted, and for someone who may trust one, the dialog
+     * that shows the server's key opens (``trustHostKey``) and the action
+     * waits for a second press. Otherwise nothing happens here and the
+     * action goes on as before: the server refuses whoever may not manage
+     * hosts with its own message, and a job of a server still being
+     * created (``0.0.0.0``, no key to show yet) waits in its queue.
      *
      * @returns {boolean} whether the dialog opened, so the caller stops
      */
