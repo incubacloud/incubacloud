@@ -75,6 +75,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   once.** The save revokes the key, but the page went on saying «Trusted»,
   with the address and fingerprint from before, until it was refreshed, and
   Check failed. The page now reads them back with the save.
+- **No role records, changes or deletes a backup directly.** A Developer and
+  an Administrator may read the backups of their instances, as before; the
+  panel records a staging's copy with superuser rights, and it still names
+  who asked. The hourly cleanup of expired backups deletes only the files of
+  jobs.
 
 ## [1.0.258] — unreleased
 
