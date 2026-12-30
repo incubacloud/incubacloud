@@ -71,16 +71,19 @@ class TestToolVals(PanelFixtureMixin, McpUsersMixin, McpHttpMixin, HttpCase):
         self.assertIn("cannot change once it is deployed", text)
         self.assertEqual(self.staging.name, "mcp-acme-staging")
 
-    def test_the_database_is_chosen_only_on_the_create(self):
-        """``update_instance`` does not offer it: a deployed one keeps it."""
-        database = {"postgres_version", "postgres_dbname", "postgres_username"}
+    def test_the_series_and_the_database_are_chosen_only_on_the_create(self):
+        """``update_instance`` does not offer them: a deployed one keeps them."""
+        kept = {
+            "odoo_version", "postgres_version", "postgres_dbname",
+            "postgres_username",
+        }
         Catalog = self.env["incubacloud.mcp.catalog"]
         fields_of = {
             name: set(Catalog._spec(name).input_schema["properties"]["vals"]["properties"])
             for name in ("create_instance", "update_instance")
         }
-        self.assertEqual(database - fields_of["create_instance"], set())
-        self.assertEqual(database & fields_of["update_instance"], set())
+        self.assertEqual(kept - fields_of["create_instance"], set())
+        self.assertEqual(kept & fields_of["update_instance"], set())
         text = self._error(
             "update_instance",
             {"instance_id": self.staging.id, "vals": {"postgres_version": "16"}},
@@ -167,8 +170,8 @@ class TestToolVals(PanelFixtureMixin, McpUsersMixin, McpHttpMixin, HttpCase):
                 {"instance_id": self.staging.id, "vals": {"odoo_initial_lang": True}},
             ),
             (
-                "update_instance",
-                {"instance_id": self.staging.id, "vals": {"odoo_version": True}},
+                "update_project",
+                {"project_id": self.project.id, "vals": {"odoo_version": True}},
             ),
         ):
             with self.subTest(args=args):
@@ -192,7 +195,8 @@ class TestToolVals(PanelFixtureMixin, McpUsersMixin, McpHttpMixin, HttpCase):
         #: chosen when the instance is created.
         kept = {
             "update_instance": {
-                "postgres_version", "postgres_dbname", "postgres_username",
+                "odoo_version", "postgres_version", "postgres_dbname",
+                "postgres_username",
             },
         }
         #: What each route reads itself, besides the fields it writes.
@@ -306,24 +310,17 @@ class TestToolValsRoundTrip(PanelFixtureMixin, McpUsersMixin, McpHttpMixin, Http
     def test_a_version_given_as_a_number_is_the_series(self):
         """19 and 19.0 are the series 19.0, as the panel's form sends them;
         a number no series has is refused."""
-        series = self.staging.odoo_version
-        project_series = self.project.odoo_version
+        series = self.project.odoo_version
         for number in (float(series), int(float(series))):
             with self.subTest(number=number):
                 self._ok(
-                    "update_instance",
-                    {"instance_id": self.staging.id, "vals": {"odoo_version": number}},
-                )
-                self.assertEqual(self.staging.odoo_version, series)
-                self._ok(
                     "update_project",
-                    {"project_id": self.project.id,
-                     "vals": {"odoo_version": float(project_series)}},
+                    {"project_id": self.project.id, "vals": {"odoo_version": number}},
                 )
-                self.assertEqual(self.project.odoo_version, project_series)
+                self.assertEqual(self.project.odoo_version, series)
         result = self._call_tool(
-            self.key, "update_instance",
-            {"instance_id": self.staging.id, "vals": {"odoo_version": 3.5}},
+            self.key, "update_project",
+            {"project_id": self.project.id, "vals": {"odoo_version": 3.5}},
         )
         self.assertTrue(result["isError"])
         self.assertIn("must be one of", result["content"][0]["text"])

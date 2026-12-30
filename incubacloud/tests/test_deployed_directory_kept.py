@@ -6,8 +6,8 @@ moves it there. The form locks the name, but the route and the agents'
 it was not, and its delete, finding nothing to stop, dropped the record
 with the stack still running (review of 30-dec-2026).
 
-Nor does its database change: the major, the name, the user and the
-password its data was made with. Another one saved in the panel changed
+Nor does its database change: Odoo's series, the major, the name, the user
+and the password its data was made with. Another one saved in the panel changed
 nothing on the server, and the next rebuild asked for a database that is
 not there.
 """
@@ -160,8 +160,9 @@ class TestADeployedInstanceKeepsItsDirectory(TransactionCase):
             self.project.write({"name": "Renamed"})
 
 
-#: Another value for each setting of the database.
+#: Another value for the series and for each setting of the database.
 _OTHER_DATABASE = {
+    "odoo_version": "18.0",
     "postgres_version": "16",
     "postgres_dbname": "other",
     "postgres_username": "other",
@@ -197,7 +198,7 @@ class TestADeployedInstanceKeepsItsDatabase(TransactionCase):
     _save = TestADeployedInstanceKeepsItsDirectory._save
 
     def _database(self, instance):
-        """Return the instance's four settings, by name."""
+        """Return the instance's series and database settings, by name."""
         return {name: instance[name] for name in _OTHER_DATABASE}
 
     def _saved_before(self, **values):
@@ -232,10 +233,11 @@ class TestADeployedInstanceKeepsItsDatabase(TransactionCase):
         self.assertEqual(self.deployed.odoo_conf, conf)
 
     def test_a_form_that_sends_it_back_is_saved(self):
-        """The password travels empty, which keeps the stored one."""
+        """The password travels empty, which keeps the stored one, and the
+        series may come as a number."""
         before = self._database(self.deployed)
-        answer = self._save(self.deployed, {
-            **before, "postgres_password": "", "auto_rebuild": True,
+        answer = self._save(self.deployed, before | {
+            "odoo_version": 19, "postgres_password": "", "auto_rebuild": True,
         })
         self.assertTrue(answer["ok"], answer)
         self.assertTrue(self.deployed.auto_rebuild)

@@ -2344,7 +2344,13 @@ class TestARestoreUpdatesItsModules(_PitrCase):
     def test_the_log_names_the_code_it_is_updated_to(self):
         """Restoring to undo a deployment without reverting its code
         migrates the database again."""
-        self.inst.odoo_version = "17.0"
+        # As if deployed so: a deployed instance keeps its series.
+        self.env.flush_all()
+        self.env.cr.execute(
+            "UPDATE cloud_instance SET odoo_version = '17.0' WHERE id = %s",
+            (self.inst.id,),
+        )
+        self.env.invalidate_all()
         self._planned()
         said = self._said()
         self.assertIn("updated to the code this instance was last built from", said)
