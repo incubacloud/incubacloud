@@ -8,8 +8,9 @@ how a host kept serving a container long after the file dropped it.
 """
 import asyncio
 import re
+import subprocess
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from odoo.tests.common import TransactionCase
 
@@ -333,6 +334,56 @@ class TestFullSetupGivesTheChecksVerdict(TransactionCase):
         self._fail_with(check_disk='not-a-number')
         self.assertEqual(self.host.status, 'unsupported')
         self.assertFalse(self._active('host_low_disk'))
+
+    def _first_phase(self, system, free):
+        """Run the real first phase in a shell, on a server that answers so.
+
+        :param str system: what its ``uname -s`` prints
+        :param str free: what its ``df`` prints as free, in bytes
+        :return: ``(results, skipped)`` as ``_run_steps`` returns them
+        """
+        async def execute(command, *_args, **_kwargs):
+            """Run the two checks; anything else is a step that changes it."""
+            if "uname" not in command and "df -B1" not in command:
+                return CommandResult("", 0)
+            done = subprocess.run(
+                ["sh", "-c", f"uname() {{ echo {system}; }};"
+                 f" df() {{ echo Avail; echo '  {free}'; }}; {command}"],
+                capture_output=True, text=True, check=False,
+            )
+            return CommandResult(done.stdout, done.returncode)
+
+        transport = MagicMock(spec=SSHTransport)
+        transport.execute = AsyncMock(side_effect=execute)
+        steps = [
+            (label, command, {
+                k: v for k, v in (opts[0] if opts else {}).items()
+                if k != "detached"
+            })
+            for label, command, *opts in self.executor.get_commands()
+        ]
+        return asyncio.run(self.executor._run_steps(transport, steps))
+
+    def test_a_server_it_cannot_set_up_is_left_as_it_was(self):
+        """Nothing is installed on a system or a disk it then refuses."""
+        gb = 1024 ** 3
+        for system, free, said in (
+            ("Linux", 7 * gb, "Insufficient disk: 7.0 GB free"),
+            ("Darwin", 100 * gb, "Unsupported OS: 'Darwin'"),
+            ("Linux", "unknown", "Could not parse disk output: 'unknown'"),
+        ):
+            with self.subTest(system=system, free=free):
+                results, skipped = self._first_phase(system, free)
+                self.assertLessEqual(set(results), {"check:os", "check:disk"})
+                self.assertIn("Install host tools", skipped)
+                errors = self.executor.parse_results(results)
+                self.assertEqual(len(errors), 1, errors)
+                self.assertIn(said, errors[0])
+
+    def test_a_server_with_the_system_and_the_disk_goes_on(self):
+        """Exactly the least disk is enough, as the verdict says."""
+        _results, skipped = self._first_phase("Linux", 10 * 1024 ** 3)
+        self.assertEqual(skipped, [])
 
     def test_success_resolves_the_checks_verdict(self):
         """It found Linux, the disk and every tool: the Check's alerts

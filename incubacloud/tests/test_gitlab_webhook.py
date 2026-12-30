@@ -90,19 +90,32 @@ class TestGitLabWebhookReceiver(GitLabHookCase):
         self.assertEqual(resp.status_code, 200)
         self.assertFalse(self._rebuilds())
 
-    def test_a_resend_and_the_same_push_are_duplicates(self):
-        """A «Resend» keeps its Idempotency-Key; the same before/after is the same push."""
+    def test_a_resend_is_a_duplicate(self):
+        """A «Resend» keeps its Idempotency-Key, which alone tells it."""
         self._call(self._headers(), dumps(push_body()))
         with mute_logger("odoo.sql_db"):
             resp, _g = self._call(self._headers(), dumps(push_body()))
-            self.assertEqual(resp.status_code, 200)
-            self.assertIn(b"Duplicate", resp.get_data())
-            resp, _g = self._call(self._headers(key="other"), dumps(push_body()))
-            self.assertIn(b"Duplicate", resp.get_data())
-            resp, _g = self._call(self._headers(key=""), dumps(push_body()))
-            self.assertIn(b"Duplicate", resp.get_data())
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn(b"Duplicate", resp.get_data())
         self.assertEqual(self.Event.search_count([("hook_id", "=", self.hook.id)]), 1)
         self.assertEqual(len(self._rebuilds()), 1)
+
+    def test_an_equal_push_of_another_delivery_is_not_a_duplicate(self):
+        """A branch put back and forward again pushes the same before and
+        after: each delivery with its own key is taken."""
+        for key in ("idem-1", "idem-2"):
+            resp, _g = self._call(self._headers(key=key), dumps(push_body()))
+            self.assertEqual(resp.status_code, 200)
+            self.assertNotIn(b"Duplicate", resp.get_data())
+        self.assertEqual(self.Event.search_count([("hook_id", "=", self.hook.id)]), 2)
+
+    def test_without_a_key_the_same_push_is_a_duplicate(self):
+        """A GitLab that sends no key: the before and after tell it."""
+        self._call(self._headers(key=""), dumps(push_body()))
+        with mute_logger("odoo.sql_db"):
+            resp, _g = self._call(self._headers(key=""), dumps(push_body()))
+        self.assertIn(b"Duplicate", resp.get_data())
+        self.assertEqual(self.Event.search_count([("hook_id", "=", self.hook.id)]), 1)
 
     def test_a_dispatch_that_raises_answers_200_and_keeps_the_error(self):
         with patch.object(

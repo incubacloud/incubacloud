@@ -153,6 +153,26 @@ class TestSftpSession(_SftpUseCase):
             self.backend._measure_usage()
         self.assertAlmostEqual(self.backend.last_measured_gb, 1.0)
 
+    def test_a_measure_counts_every_file_past_the_listing_s_cap(self):
+        """The cap bounds a listing: a usage cut at it was shown, and
+        compared with the quota, as the real one."""
+        entries = [_name(f"f{n}", _FILE, 1024**3) for n in range(5)]
+        tree = {
+            "backups": [*entries, _name("p", _DIR)],
+            "backups/p": [_name("i", _DIR)],
+            "backups/p/i": entries,
+        }
+        with patch(
+            "odoo.addons.incubacloud.models.cloud_backup_backend"
+            "._SFTP_LISTING_CAP", 3,
+        ), self._server(tree):
+            self.backend._measure_usage()
+            measured = self.backend._measure_prefix(
+                "sftp://u1@backup.example.com/backups/p/i",
+            )
+        self.assertAlmostEqual(self.backend.last_measured_gb, 10.0)
+        self.assertEqual(measured, (5.0 * 1024**3, 5))
+
     def test_the_cron_measures_sftp_and_alerts_on_another_key(self):
         other = asyncssh.generate_private_key("ssh-ed25519").convert_to_public()
         with self._server(connect_error=asyncssh.HostKeyNotVerifiable("no")), \

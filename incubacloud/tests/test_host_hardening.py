@@ -1765,6 +1765,57 @@ class TestAuditRetention(TransactionCase):
         self.assertIn("\nAudit=yes\n", content)
 
 
+class TestDockersOwnConfigurationIsKept(TransactionCase):
+    """The hardening wrote its own ``daemon.json`` over the server's: the
+    data directory, the registry mirrors and whatever else its owner had
+    set went with it. The script that adds the panel's settings to it is
+    tested in docker_daemon_json.bats."""
+
+    _script = "docker_daemon_json.py"
+
+    def _tasks(self):
+        """Return the hardening playbook's tasks, in order."""
+        import yaml
+
+        path = os.path.join(
+            get_module_path("incubacloud"), "ansible", "playbooks",
+            "host_hardening.yml",
+        )
+        with open(path, encoding="utf-8") as fh:
+            return yaml.safe_load(fh)[0]["tasks"]
+
+    def _runs(self, operation):
+        """Return the positions of the tasks that run the script so.
+
+        :param str operation: ``check`` or ``apply``
+        :rtype: list
+        """
+        return [
+            index for index, task in enumerate(self._tasks())
+            if self._script in str(task.get("ansible.builtin.command", ""))
+            and task["ansible.builtin.command"]["argv"][-1] == operation
+        ]
+
+    def test_a_file_it_cannot_read_stops_it_before_anything_changes(self):
+        """The first task of the play asks, and the second refuses."""
+        self.assertEqual(self._runs("check"), [0])
+        asked, refused = self._tasks()[:2]
+        self.assertIs(asked["changed_when"], False)
+        self.assertIn(asked["register"], str(refused["ansible.builtin.assert"]))
+
+    def test_the_file_is_written_by_the_script_alone(self):
+        tasks = self._tasks()
+        (written,) = self._runs("apply")
+        self.assertEqual(tasks[written]["notify"], "Restart Docker")
+        self.assertIn("changed", tasks[written]["changed_when"])
+        for task in tasks:
+            for module in ("copy", "template", "lineinfile", "blockinfile"):
+                self.assertNotEqual(
+                    (task.get(f"ansible.builtin.{module}") or {}).get("dest"),
+                    "/etc/docker/daemon.json", task.get("name"),
+                )
+
+
 class TestDockerStartRestartsTheSocketProxies(TransactionCase):
     """With live-restore, a stop of Docker and its socket left Traefik's
     and Sablier's socket proxies on the old socket file: Traefik dropped

@@ -73,6 +73,35 @@ class TestTheRebuildLaysAndLiftsItsMark(BaseCase):
         cmds = dict(c[:2] for c in ex.get_commands())
         self.assertEqual(shlex.split(cmds["Update with copier"])[-1], "files")
 
+    def test_a_rebuild_whose_files_were_not_updated_applies_nothing(self):
+        """A failed commit or copier stops there: no image, no update, no
+        restart over files that are not the ones this rebuild wrote."""
+        commands = _make_rebuild_executor().get_commands()
+        labels = [c[0] for c in commands]
+        for failing in ("Commit dirty files", "Update with copier"):
+            with self.subTest(failing=failing):
+                transport = MagicMock(spec=SSHTransport)
+                failed = dict(c[:2] for c in commands)[failing]
+
+                async def execute(command, *_args, _failed=failed, **_kwargs):
+                    """Fail that step's command alone."""
+                    return CommandResult("", 1 if command == _failed else 0)
+
+                transport.execute = AsyncMock(side_effect=execute)
+                ex = _make_rebuild_executor()
+                steps = [
+                    (label, command, {
+                        k: v for k, v in (opts[0] if opts else {}).items()
+                        if k != "detached"
+                    })
+                    for label, command, *opts in commands
+                ]
+                results, skipped = asyncio.run(ex._run_steps(transport, steps))
+                self.assertEqual(list(results)[-1], failing)
+                self.assertEqual(skipped, labels[labels.index(failing) + 1:])
+                for label in ("Rebuild Odoo image", "Restart instance"):
+                    self.assertIn(label, skipped)
+
     def test_the_restart_lifts_its_own_mark_once_it_worked(self):
         cmds = _make_rebuild_executor().get_commands()
         restart = dict(c[:2] for c in cmds)["Restart instance"]

@@ -1809,6 +1809,68 @@ STUB
     grep -qx 'job=400' "$TMP/mark-at-copier"
 }
 
+# A copier that rewrites a file, adds another, leaves one in conflict in
+# the index and then fails.
+_copier_that_fails_half_way() {
+    cat > "$HOME/.local/bin/copier" <<'STUB'
+#!/usr/bin/env bash
+dir="${!#}"
+printf 'half written\n' > "$dir/prod.yaml"
+mkdir -p "$dir/new" && printf 'new\n' > "$dir/new/file.yaml"
+git -C "$dir" add prod.yaml
+echo "copier: a task of the template failed" >&2
+exit 4
+STUB
+    chmod +x "$HOME/.local/bin/copier"
+}
+
+@test "a copier that fails half way leaves the project as it was, and no mark" {
+    _instance_repo_for_the_mark
+    printf '/.docker/\n' >> "$DIR/.git/info/exclude"
+    mkdir -p "$DIR/.docker" && printf 'KEY=1\n' > "$DIR/.docker/odoo.env"
+    _copier_that_fails_half_way
+    run bash "$SCRIPT" copier-update "$DIR" "$TMP/answers.yml" v10.0.8 512 build
+    [ "$status" -eq 4 ]
+    [ "$(cat "$DIR/prod.yaml")" = template ]
+    [ ! -e "$DIR/new" ]
+    [ -z "$(git -C "$DIR" status --porcelain --untracked-files=all)" ]
+    # What the repository leaves out is not touched.
+    [ "$(cat "$DIR/.docker/odoo.env")" = "KEY=1" ]
+    [ ! -e "$DIR/.incubacloud-unapplied" ]
+    [[ "$output" == *"the project is as it was before copier"* ]]
+    # And the next rebuild starts as this one did.
+    run bash "$SCRIPT" commit-dirty "$DIR" 20261230T200000Z
+    [ "$status" -eq 0 ]
+}
+
+@test "a copier that fails gives an earlier rebuild's mark back" {
+    _instance_repo_for_the_mark
+    _mark 400 build
+    _copier_that_fails_half_way
+    run bash "$SCRIPT" copier-update "$DIR" "$TMP/answers.yml" v10.0.8 512 build
+    [ "$status" -eq 4 ]
+    # The files are that rebuild's still: rewritten and not applied.
+    grep -qx 'job=400' "$DIR/.incubacloud-unapplied"
+    grep -qx 'kind=build' "$DIR/.incubacloud-unapplied"
+}
+
+@test "a project that could not be put back keeps the mark of the job" {
+    _instance_repo_for_the_mark
+    _copier_that_fails_half_way
+    local real_git
+    real_git="$(command -v git)"
+    cat > "$TMP/bin/git" <<STUB
+#!/usr/bin/env bash
+case "\$*" in *"reset --hard"*) exit 1 ;; esac
+exec "$real_git" "\$@"
+STUB
+    chmod +x "$TMP/bin/git"
+    run bash "$SCRIPT" copier-update "$DIR" "$TMP/answers.yml" v10.0.8 512 build
+    [ "$status" -eq 4 ]
+    grep -qx 'job=512' "$DIR/.incubacloud-unapplied"
+    [[ "$output" == *"WARNING"* ]]
+}
+
 @test "copier-update refuses a kind it does not know" {
     _instance_repo_for_the_mark
     run bash "$SCRIPT" copier-update "$DIR" "$TMP/answers.yml" v10.0.8 512 image

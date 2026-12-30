@@ -105,21 +105,30 @@ class TestGitLabPush(GitLabHookCase):
         self.assertEqual(summary["last_commit"], {"id": AFTER, "title": "fix: the thing"})
 
     def test_the_semantic_key_of_a_push(self):
-        event = self._event(push_body())
+        """Only of one without an Idempotency-Key, which has no other."""
+        self.assertFalse(self._event(push_body()).semantic_key)
+        event = self._event(push_body(), key="")
         self.assertEqual(
             event.semantic_key, f"push:acme/web:refs/heads/main:{BEFORE}:{AFTER}",
         )
         tag = self._event(push_body(ref="refs/tags/v1"), "Tag Push Hook", key="t")
         self.assertFalse(tag.semantic_key)
 
-    def test_the_same_delivery_or_push_twice_is_refused(self):
+    def test_the_same_delivery_twice_is_refused(self):
         self._event(push_body())
-        for key, body in (("idem-1", push_body(after="e" * 40)),
-                          ("idem-2", push_body())):
-            with self.subTest(key=key), mute_logger("odoo.sql_db"), \
-                    self.assertRaises(pg_errors.UniqueViolation), \
-                    self.env.cr.savepoint():
-                self._event(body, key=key)
+        with mute_logger("odoo.sql_db"), \
+                self.assertRaises(pg_errors.UniqueViolation), \
+                self.env.cr.savepoint():
+            self._event(push_body(after="e" * 40))
+
+    def test_a_branch_put_back_and_forward_again_rebuilds_again(self):
+        """The same before and after, in two deliveries: two pushes."""
+        first = self._event(push_body(), key="idem-1")
+        second = self._event(push_body(), key="idem-2")
+        self.assertNotEqual(first, second)
+        second._dispatch_safely()
+        self.assertTrue(second.processed)
+        self.assertEqual(len(self._rebuilds()), 1)
 
     def test_deliveries_without_an_idempotency_key(self):
         self._event(push_body(), key="")

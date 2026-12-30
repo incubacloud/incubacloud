@@ -140,6 +140,18 @@ STUB
     [ "$(cat "$DIR/.docker/incubacloud.env")" = "INCUBACLOUD_SECRET_KEY=existing" ]
 }
 
+@test "ensure-secret-key leaves the key readable by its owner alone" {
+    umask 022
+    run bash "$SCRIPT" ensure-secret-key "$DIR"
+    [ "$status" -eq 0 ]
+    [ "$(stat -c %a "$DIR/.docker/incubacloud.env")" = 600 ]
+    # One an earlier deploy left open to every user of the server too.
+    chmod 644 "$DIR/.docker/incubacloud.env"
+    run bash "$SCRIPT" ensure-secret-key "$DIR"
+    [ "$status" -eq 0 ]
+    [ "$(stat -c %a "$DIR/.docker/incubacloud.env")" = 600 ]
+}
+
 @test "inject-secret-env targets prod.yaml and test.yaml, not common.yaml" {
     for f in prod.yaml test.yaml common.yaml; do
         printf 'services:\n  odoo:\n    env_file:\n      - .docker/odoo.env\n' \
