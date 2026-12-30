@@ -29,6 +29,7 @@ from unittest.mock import MagicMock, patch
 from odoo.exceptions import AccessError, UserError
 from odoo.tests.common import BaseCase, TransactionCase
 
+from ..models import _restore_left
 from ..models.transport import CommandResult, SSHTransport
 from .test_cloud_job import _run_after_commit
 from .test_cloud_security import CloudSecurityBase
@@ -1259,6 +1260,9 @@ class TestRestoreNeutralizationFails(BaseCase):
         ), patch.object(
             RestoreInstanceExecutor, "_discard_staging", autospec=True,
             side_effect=discard,
+        ), patch.object(
+            _restore_left, "backup_taken_first", autospec=True,
+            return_value=None,
         ):
             asyncio.run(ex.on_abort(RuntimeError(
                 "'Restore database' neither ended nor runs on the server",
