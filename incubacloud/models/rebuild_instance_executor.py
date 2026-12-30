@@ -873,7 +873,7 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
         # current snapshot, so the saved config is applied. Without this
         # only full deploys re-anchored, and a drift-curing rebuild left
         # the config_dirty pill lit forever.
-        write_vals.update(inst._applied_config_vals())
+        inst.sudo().write(inst._applied_config_vals())
         # What the restart left running (``_record_running_heads``).
         write_vals.update(self._record_running_heads(results))
         write_vals.update(self._shipped_connect_vals(results))
