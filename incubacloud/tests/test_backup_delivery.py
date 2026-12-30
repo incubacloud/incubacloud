@@ -1751,6 +1751,61 @@ class TestTheServerServesIt(_ServerCase):
         self.assertTrue(executor._outcome_needs_room)
 
 
+@tagged("post_install", "-at_install")
+class TestAStagingsCopyIsRecordedForWhoAsked(_ServerCase):
+    """The job runs with a Developer's rights, which do not reach the
+    backup's row: the product writes it, and it still names who asked.
+
+    ``post_install``: a user made ``at_install`` on the master trips over a
+    column of ``account``, which loads later."""
+
+    def _copy(self, delivery):
+        """Deliver by *delivery* the copy a Developer asked for.
+
+        :param str delivery: the setting Backup downloads
+        :return: the copy's attachment
+        """
+        self.settings.backup_download_delivery = delivery
+        dev = new_test_user(
+            self.env, login="delivery_copy_dev",
+            groups="base.group_user,incubacloud.group_cloud_developer",
+        )
+        self.staging.project_id.member_ids = [(4, dev.id)]
+        job = self._executor(BackupCreateExecutor, {}).job.with_user(dev)
+        self.assertFalse(job.env.su)
+        self.assertFalse(job.env["cloud.instance.backup"].has_access("create"))
+        executor = self._executor(BackupCreateExecutor, job=job)
+        asyncio.run(executor._download_backup(self._transport(b"PK\x03\x04")))
+        row = self.env["cloud.instance.backup"].search([
+            ("instance_id", "=", self.staging.id),
+        ])
+        attachment = self._attachments(job)
+        self.assertEqual(len(attachment), 1)
+        self.assertEqual(
+            (row.create_uid, attachment.create_uid, row.attachment_id, row.size),
+            (dev, dev, attachment, 4),
+        )
+        return attachment
+
+    def test_kept_by_the_panel(self):
+        self.assertEqual(self._copy("panel").type, "binary")
+
+    def test_served_by_the_server(self):
+        self.assertEqual(self._copy("server").type, "url")
+
+    def test_no_role_records_changes_or_deletes_a_copy_directly(self):
+        """Developer and Administrator read the copies, no more."""
+        for group in ("developer", "manager"):
+            user = new_test_user(
+                self.env, login=f"delivery_copy_{group}",
+                groups=f"base.group_user,incubacloud.group_cloud_{group}",
+            )
+            model = self.env["cloud.instance.backup"].with_user(user)
+            self.assertTrue(model.has_access("read"), group)
+            for operation in ("write", "create", "unlink"):
+                self.assertFalse(model.has_access(operation), (group, operation))
+
+
 class TestTheServedLabels(_ServerCase):
     """``download_labels`` and ``download_token`` (part B §4 and §5)."""
 
