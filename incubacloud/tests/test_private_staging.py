@@ -1853,13 +1853,69 @@ class TestTheKeyLineReachesTheFileWhole(_StagingCase):
         )
         return dict(item[:2] for item in executor.get_commands())[label]
 
-    def _sh(self, command):
-        """Run *command* with bash, its ``$HOME`` the test's own."""
-        done = subprocess.run(
+    def _ran(self, command, **programs):
+        """Return what *command* did, run with bash, its ``$HOME`` the test's own.
+
+        :param str programs: shell scripts that stand in for the host's
+            programs, by name
+        :rtype: subprocess.CompletedProcess
+        """
+        path = "/usr/bin:/bin"
+        if programs:
+            bindir = Path(tempfile.mkdtemp(dir=self.home))
+            for name, body in programs.items():
+                program = bindir / name
+                program.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+                program.chmod(0o755)
+            path = f"{bindir}:{path}"
+        return subprocess.run(
             ["bash", "-c", command], capture_output=True, text=True,
-            check=False, env={"HOME": str(self.home), "PATH": "/usr/bin:/bin"},
+            check=False, env={"HOME": str(self.home), "PATH": path},
         )
+
+    def _sh(self, command, **programs):
+        """Run *command* as :meth:`_ran` does, and expect it to succeed."""
+        done = self._ran(command, **programs)
         self.assertEqual(done.returncode, 0, done.stderr)
+
+    def test_lab_the_deadline_is_written_in_the_servers_time(self):
+        """OpenSSH reads it so: on a server five hours behind UTC the same
+        moment is written five hours earlier."""
+        self.grant.sudo().expires_at = "2026-12-31 03:30:00"
+        self._sh(self._step(
+            GrantRestoreUploadKeyExecutor, "grant_restore_upload_key",
+            "Install the one-use key",
+        ), date='TZ=UTC+5 exec /usr/bin/date "$@"')
+        self.assertIn(
+            'expiry-time="20261230223000"', self.keys.read_text(encoding="utf-8"),
+        )
+
+    def test_lab_without_the_servers_time_no_key_goes_in(self):
+        """And the keys that were there stay as they were."""
+        self.keys.parent.mkdir(mode=0o700)
+        self.keys.write_text(self.OPERATOR[0] + "\n", encoding="utf-8")
+        install = self._step(
+            GrantRestoreUploadKeyExecutor, "grant_restore_upload_key",
+            "Install the one-use key",
+        )
+        for date in ("exit 1", "echo unknown"):
+            with self.subTest(date=date):
+                self.assertNotEqual(self._ran(install, date=date).returncode, 0)
+                self.assertEqual(
+                    self.keys.read_text(encoding="utf-8"), self.OPERATOR[0] + "\n",
+                )
+
+    def test_lab_a_key_that_could_not_be_removed_is_said(self):
+        """The step fails when the line could not be taken out; an account
+        with no file of keys has none to remove."""
+        remove = self._step(
+            RevokeRestoreUploadKeyExecutor, "revoke_restore_upload_key",
+            "Remove the one-use key",
+        )
+        self._sh(remove)
+        self.keys.parent.mkdir(mode=0o700)
+        self.keys.write_text(self.OPERATOR[0] + "\n", encoding="utf-8")
+        self.assertNotEqual(self._ran(remove, sed="exit 4").returncode, 0)
 
     def test_lab_the_line_is_written_exactly_once(self):
         """Quotes included, beside the account's own keys; a retry leaves

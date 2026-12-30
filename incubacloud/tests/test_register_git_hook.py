@@ -13,6 +13,7 @@ from odoo.addons.incubacloud.gitlab.client import GitLabClient, GitLabError
 from odoo.addons.incubacloud.models import cloud_gitlab_hook
 from odoo.addons.incubacloud.models._concurrency import read_committed_cursor
 from odoo.exceptions import AccessError
+from odoo.http import Request
 from odoo.tests import tagged
 
 from .test_git_provider_routes import _RoutesCase
@@ -458,6 +459,58 @@ class TestGitHookCron(_RoutesCase):
         self.api.delete_hook.side_effect = GitLabError("not_found", 404)
         self.env["cloud.git.provider"]._cron_check_git_providers()
         self.assertFalse(self.hook.exists())
+
+    def _renamed(self):
+        """acme/web renamed acme/site: its line and a webhook of its own follow.
+
+        That webhook adopts the one the old path registered in GitLab.
+
+        :return: the webhook of the new path
+        """
+        self.env["cloud.project.repo"].search([
+            ("repo_path", "=", "acme/web"),
+        ]).url = "https://gitlab.com/acme/site.git"
+        renamed = self.env["cloud.gitlab.hook"].create({
+            "provider_id": self.provider.id, "path": "acme/site",
+        })
+        self.api.get_project.return_value = {"id": 55}
+        self.api.list_hooks.return_value = [{"id": 9, "url": self.hook._url()}]
+        self.assertIsNone(renamed._register_remote())
+        self.assertEqual(renamed.remote_hook_id, 9)
+        return renamed
+
+    def test_the_old_path_of_a_renamed_repository_leaves_gitlabs_webhook(self):
+        """The old path's row goes after its grace; the webhook in GitLab,
+        which the new path's row uses, stays."""
+        renamed = self._renamed()
+        self.api.get_hook.return_value = {"id": 9, "alert_status": "executable"}
+        self.env["cloud.git.provider"]._cron_check_git_providers()
+        self.assertEqual(self.hook.state, "orphan")
+        self.hook.orphan_since = fields.Datetime.now() - timedelta(days=8)
+        self.env["cloud.git.provider"]._cron_check_git_providers()
+        self.api.delete_hook.assert_not_called()
+        self.assertFalse(self.hook.exists())
+        self.assertTrue(renamed.exists())
+        # The last row of that webhook deletes it, as any other does.
+        self.env["cloud.project.repo"].search([("repo_path", "=", "acme/site")]).unlink()
+        renamed.write({
+            "state": "orphan", "orphan_since": fields.Datetime.now() - timedelta(days=8),
+        })
+        self.env["cloud.git.provider"]._cron_check_git_providers()
+        self.api.delete_hook.assert_called_once_with("projects", 55, 9)
+        self.assertFalse(renamed.exists())
+
+    def test_the_old_path_deleted_by_hand_leaves_gitlabs_webhook(self):
+        renamed = self._renamed()
+        self.env.flush_all()
+        with patch.object(
+            _routes_git_hooks, "request", MagicMock(spec=Request, env=self.env),
+        ):
+            answer = self._serve("cloud_delete_git_hook", hook_id=self.hook.id)
+        self.assertEqual(answer, {"ok": True, "warning": ""})
+        self.api.delete_hook.assert_not_called()
+        self.assertFalse(self.hook.exists())
+        self.assertTrue(renamed.exists())
 
     def test_one_failing_webhook_does_not_stop_the_others(self):
         self.hook.copy({"path": "acme/web2", "remote_hook_id": 10})

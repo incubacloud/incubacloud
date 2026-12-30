@@ -5,7 +5,7 @@ Tier 2 — ORM integration tests for cloud.instance.
 from unittest.mock import patch
 
 from odoo.exceptions import UserError, ValidationError
-from odoo.tests.common import TransactionCase
+from odoo.tests.common import TransactionCase, new_test_user, tagged
 
 from ._template import pin_template
 
@@ -783,6 +783,96 @@ class TestCloudInstanceRemoteDirUniquePerHost(TransactionCase):
                 "custom_remote_dir": "~/imported/shared-dir",
             }
         )
+
+
+@tagged("post_install", "-at_install")
+class TestTheDirectoryRefusalNamesWhatIsSeen(TransactionCase):
+    """The instance that holds the directory is named to whoever may see it."""
+
+    def setUp(self):
+        """An instance of each project on one host, and a member of the second."""
+        super().setUp()
+        self.host = self.env["cloud.host"].create({
+            "name": "Shared Host", "ip_address": "10.0.0.33", "user": "ubuntu",
+            "wildcard_domain": "example.com",
+        })
+        self.theirs, self.mine = (
+            self.env["cloud.instance"].create({
+                "name": name, "host_id": self.host.id,
+                "project_id": self.env["cloud.project"].create({"name": project}).id,
+            })
+            for name, project in (("app1", "Project A"), ("app2", "Project B"))
+        )
+        self.theirs.custom_remote_dir = "~/imported/shared-dir"
+        self.member = new_test_user(
+            self.env, login="dir_consultant",
+            groups="base.group_user,incubacloud.group_cloud_consultant",
+        )
+        self.mine.project_id.member_ids = self.member
+
+    def _refusal(self):
+        """Return why the member may not take the other's directory."""
+        with self.assertRaises(ValidationError) as refused:
+            self.mine.with_user(self.member).sudo().write({
+                "custom_remote_dir": "~/imported/shared-dir",
+            })
+        self.mine.invalidate_recordset()
+        return str(refused.exception)
+
+    def test_one_who_does_not_see_it_is_told_of_the_clash_alone(self):
+        refusal = self._refusal()
+        self.assertNotIn("app1", refusal)
+        self.assertIn("shared-dir", refusal)
+        self.assertIn("app2", refusal)
+
+    def test_one_who_sees_it_is_told_which(self):
+        self.theirs.project_id.member_ids = self.member
+        self.assertIn("app1", self._refusal())
+
+
+class TestOdoosPinIsACommit(TransactionCase):
+    """Odoo's pin is a commit, on an instance and on a project, as a line's."""
+
+    def setUp(self):
+        """A project and a draft instance of it, neither pinned."""
+        super().setUp()
+        self.project = self.env["cloud.project"].create({"name": "Pinned"})
+        self.instance = self.env["cloud.instance"].create({
+            "name": "pinned", "project_id": self.project.id,
+        })
+
+    def test_what_is_no_commit_is_refused(self):
+        for record in (self.project, self.instance):
+            for value in ("19.0", "--all", "a" * 6, "g" * 40, "A" * 40):
+                with self.subTest(model=record._name, value=value):
+                    with self.assertRaisesRegex(ValidationError, "git SHA"):
+                        record.write({"odoo_commit_sha": value})
+                    record.invalidate_recordset()
+
+    def test_a_commit_and_no_pin_are_kept(self):
+        for record in (self.project, self.instance):
+            for value in ("a" * 40, "abc1234", "", False):
+                with self.subTest(model=record._name, value=value):
+                    record.write({"odoo_commit_sha": value})
+                    self.assertEqual(record.odoo_commit_sha or "", value or "")
+
+    def test_one_stored_before_does_not_stop_the_rest(self):
+        """A form sends the pin back with every save."""
+        for record in (self.project, self.instance):
+            with self.subTest(model=record._name):
+                record.flush_recordset()
+                self.env.cr.execute(
+                    f"UPDATE {record._table} SET odoo_commit_sha = '19.0'"  # noqa: S608
+                    " WHERE id = %s", (record.id,),
+                )
+                record.invalidate_recordset()
+                record.write({
+                    "odoo_commit_sha": "19.0", "apt_dependencies": "curl",
+                })
+                self.assertEqual(record.apt_dependencies, "curl")
+                self.assertEqual(record.odoo_commit_sha, "19.0")
+                record.write({"odoo_commit_sha": ""})
+                self.assertFalse(record.odoo_commit_sha)
 
 
 class TestCloudInstanceUnlinkGuard(TransactionCase):

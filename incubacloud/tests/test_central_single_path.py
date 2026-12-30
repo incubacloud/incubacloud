@@ -236,6 +236,17 @@ class TestTheSettings(SinglePathCase):
         self.assertEqual(self.settings._ensure_metrics_ca(), first)
         self.assertIn("BEGIN CERTIFICATE", first[0])
 
+    def test_a_panel_with_a_long_database_name_has_one_too(self):
+        """A certificate's name takes 64 characters."""
+        with patch.object(
+            central, "mint_authority", autospec=True, side_effect=central.mint_authority,
+        ) as mint, patch.object(self.env.cr, "dbname", "d" * 63, create=True):
+            cert, _key = self.settings._ensure_metrics_ca()
+        self.assertIn("BEGIN CERTIFICATE", cert)
+        [name] = mint.call_args.args
+        self.assertEqual(len(name), 64)
+        self.assertTrue(name.startswith("IncubaCloud metrics central CA (ddd"))
+
     def test_its_key_is_for_system_administrators_only(self):
         field = self.env["cloud.settings"]._fields["metrics_ca_key"]
         self.assertEqual(field.groups, "base.group_system")
