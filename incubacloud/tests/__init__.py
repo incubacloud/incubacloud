@@ -380,3 +380,4 @@ from . import test_backup_report_success
 from . import test_times_spanish_migration
 from . import test_stale_spanish_migration
 from . import test_untrusted_key_refusal
+from . import test_applied_config_read
