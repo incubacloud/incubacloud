@@ -381,3 +381,5 @@ from . import test_times_spanish_migration
 from . import test_stale_spanish_migration
 from . import test_untrusted_key_refusal
 from . import test_applied_config_read
+from . import test_domains_and_sessions
+from . import test_domain_names_migration
