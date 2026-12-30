@@ -1346,27 +1346,6 @@ class CloudHost(models.Model):
                 for path in paths
             )
 
-    @api.constrains("ip_address")
-    def _check_ip_address(self):
-        """Refuse an address no SSH connection could ever reach.
-
-        The panel took any text: a customer registered a server at
-        ``232.123.321.22``, and its setup then failed asking to trust an
-        SSH key that host could never have. Hosts bought on demand carry
-        ``0.0.0.0`` until the provider answers, which is an IP address.
-
-        :raises ValidationError: when the address is neither an IP
-            address nor a host name.
-        """
-        for host in self.sudo():
-            if not is_host_address(host.ip_address):
-                raise ValidationError(
-                    _(
-                        "'%(address)s' is not an IP address or a host name.",
-                        address=host.ip_address,
-                    )
-                )
-
     @api.constrains("allowed_ssh_ips")
     def _check_allowed_ssh_ips(self):
         """Refuse an SSH allowlist entry that is not an address or network.
@@ -2500,7 +2479,8 @@ class CloudHost(models.Model):
         ``local_port`` to ``remote_host:remote_port`` on this host — used
         for panels pinned to loopback (e.g. the Traefik dashboard). Odoo
         never runs it; it is a UX convenience, so this only assembles the
-        string from the host's connection fields.
+        string from the host's connection fields, each part quoted for the
+        shell it is pasted in.
 
         :param int local_port: local port to bind on the operator's machine
         :param str remote_host: address to reach *on the host* (default
@@ -2524,7 +2504,7 @@ class CloudHost(models.Model):
         if self.port and self.port != 22:
             parts += ["-p", str(self.port)]
         parts.append(f"{self.user}@{self.ip_address}")
-        return " ".join(parts)
+        return shlex.join(parts)
 
     # ── Who can open SSH once the host is hardened ─────────────────────
 
@@ -3163,6 +3143,33 @@ class CloudHost(models.Model):
             user=name,
         ))
 
+    def _check_ip_address(self, vals):
+        """Refuse an address no SSH connection could ever reach.
+
+        The panel took any text: a customer registered a server at
+        ``232.123.321.22``, and its setup then failed asking to trust an
+        SSH key that host could never have. Hosts bought on demand carry
+        ``0.0.0.0`` until the provider answers, which is an IP address.
+
+        Run by ``create`` and ``write`` as ``_check_user_name`` is: a host
+        stored with another address before this check keeps it.
+
+        :param dict vals: the values being written
+        :raise ValidationError: when *vals* give a host a new address that
+            is neither an IP address nor a host name
+        """
+        if "ip_address" not in vals:
+            return
+        address = str(vals["ip_address"] or "")
+        if is_host_address(address):
+            return
+        if self and all(host.ip_address == address for host in self.sudo()):
+            return
+        raise ValidationError(_(
+            "'%(address)s' is not an IP address or a host name.",
+            address=address,
+        ))
+
     @api.model_create_multi
     def create(self, vals_list):
         self._check_can_manage_hosts()
@@ -3174,6 +3181,7 @@ class CloudHost(models.Model):
         for vals in vals_list:
             self.browse()._check_password_login(vals)
             self.browse()._check_user_name(vals)
+            self.browse()._check_ip_address(vals)
             for field in self._GENERATED_PASSWORD_FIELDS:
                 if not vals.get(field):
                     vals[field] = generate_password()
@@ -3419,6 +3427,7 @@ class CloudHost(models.Model):
         self._check_no_key_rotation_half_done(vals)
         self._check_password_login(vals)
         self._check_user_name(vals)
+        self._check_ip_address(vals)
         retiring = []
         if vals.get("active") is False:
             self._check_no_instances()
