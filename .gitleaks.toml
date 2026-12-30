@@ -81,6 +81,10 @@ regexes = [
     # for one test. Counting digits, as no derived key is.
     '''^pitr0123456789abcdef$''',
     '''^00112233445566778899aabbccddeeff00112233445566$''',
+    # The test of who reads the configuration a deploy keeps
+    # (incubacloud/tests/test_applied_config_read.py): a made-up relay
+    # password.
+    '''^synthetic-relay-3$''',
 ]
 commits = [
     # password_utils.py historically contained a base64 dev fallback
