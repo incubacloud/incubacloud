@@ -47,8 +47,8 @@ class TestADeployedInstanceKeepsItsDirectory(TransactionCase):
         """Create a staging instance of the project on the first server."""
         return self.env["cloud.instance"].create({
             "name": name, "project_id": self.project.id,
-            "host_id": self.host.id, "environment": "staging", **vals,
-        })
+            "host_id": self.host.id, "environment": "staging",
+        } | vals)
 
     def _save(self, instance, vals):
         """Save *vals* as the instance's form and the agents do."""
@@ -254,7 +254,7 @@ class TestADeployedInstanceKeepsItsDatabase(TransactionCase):
             self.deployed.write({"postgres_version": "16"})
 
     def test_a_draft_chooses_it(self):
-        self.draft.write(dict(_OTHER_DATABASE))
+        self.draft.write(_OTHER_DATABASE.copy())
         self.assertEqual(self._database(self.draft), _OTHER_DATABASE)
 
     def test_one_changed_before_the_rule_goes_back_to_what_is_deployed(self):

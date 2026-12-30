@@ -14,8 +14,9 @@ import json
 import os
 import sys
 import tempfile
+from pathlib import Path
 
-PATH = os.environ.get("IC_DOCKER_DAEMON_JSON", "/etc/docker/daemon.json")
+PATH = Path(os.environ.get("IC_DOCKER_DAEMON_JSON", "/etc/docker/daemon.json"))
 SETTINGS = json.loads(os.environ["IC_DOCKER_SETTINGS"])
 #: They describe another bridge than ``bip``'s, and Docker does not start
 #: with both.
@@ -28,8 +29,7 @@ def read():
     :raise ValueError: when the file does not hold a JSON object
     """
     try:
-        with open(PATH, encoding="utf-8-sig") as fh:
-            text = fh.read()
+        text = PATH.read_text(encoding="utf-8-sig")
     except FileNotFoundError:
         return {}
     if not text.strip():
@@ -63,20 +63,21 @@ def write(config):
 
     :param dict config: the settings to write
     """
-    target = os.path.realpath(PATH)
+    target = PATH.resolve()
     try:
-        mode = os.stat(target).st_mode & 0o777
+        mode = target.stat().st_mode & 0o777
     except FileNotFoundError:
         mode = 0o644
-    fd, staged = tempfile.mkstemp(dir=os.path.dirname(target))
+    fd, name = tempfile.mkstemp(dir=target.parent)
+    staged = Path(name)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             json.dump(config, fh, indent=2)
             fh.write("\n")
-        os.chmod(staged, mode)
-        os.replace(staged, target)
+        staged.chmod(mode)
+        staged.replace(target)
     except BaseException:
-        os.unlink(staged)
+        staged.unlink()
         raise
 
 
