@@ -340,6 +340,14 @@ class TestNeutralize(NeutralizeInventory, TransactionCase):
             hmac(self.env(su=True), "neutralize-test", "message"), signed,
         )
 
+    def test_a_copy_keeps_no_configuration_of_the_last_deploy(self):
+        """Until 1.0.265 it held passwords and backup keys as they were."""
+        statements = self._scripts()
+        for table in ("cloud_instance", "cloud_host"):
+            for column in ("applied_config_snapshot", "applied_config_hash"):
+                with self.subTest(column=f"{table}.{column}"):
+                    self.assertTrue(self._clears(statements, table, column))
+
     def test_a_neutralized_copy_reaches_nothing_outside(self):
         """No webhook, no metrics, no job of production's, no open console.
 
