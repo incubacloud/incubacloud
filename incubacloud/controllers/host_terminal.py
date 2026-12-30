@@ -268,8 +268,10 @@ class HostTerminalController(TerminalProxyMixin, http.Controller):
                 'closed_at': fields.Datetime.now(),
                 'close_reason': (result or {}).get('close_reason') or 'user',
             })
+        # The caller's own: another user's session goes on.
         env['cloud.host.terminal.route'].sudo().search(
-            [('session_id', '=', session_id)]
+            [('session_id', '=', session_id),
+             ('user_id', '=', env.user.id)],
         ).unlink()
         return result
 

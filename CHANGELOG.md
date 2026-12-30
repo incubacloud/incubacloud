@@ -6,6 +6,34 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.267] — unreleased
+
+### Changed
+
+- **Archiving a production asks for the role its delete asks for.** An
+  Administrator archives one, as only they delete it; a staging is archived
+  by whoever could. A delete that keeps the copy, the scheduled actions and
+  the panel's own jobs archive as before.
+- **The audit log names the user of the instance an entry was made as.**
+  «Connect as user» kept the label the page sent; it keeps now the name and
+  login the instance gives, and the user's id: «Marc Demo (demo, id 5)
+  [production]».
+
+### Fixed
+
+- **A domain is one name, however it is typed.** A domain, and where it
+  redirects, is kept in lowercase and without spaces around, and one in use
+  is refused in any spelling. The update normalises what is stored
+  (`cloud.instance.domain._normalize_stored_names`), and an instance whose
+  domain changes shows «Changes not deployed» until its next rebuild. Two
+  active instances left with one name both keep it: the update goes on,
+  deletes nothing and raises an alert that names them (`domain_shared`), for
+  Project Managers and Administrators, to be dismissed by hand once settled.
+  Meanwhile both save their other settings.
+- **Closing a console ends the caller's own.** The close of a session opened
+  by another user, of an instance or of a server, drops nothing. The panel
+  still ends the ones that expire.
+
 ## [1.0.262] — unreleased
 
 ### Fixed

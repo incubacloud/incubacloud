@@ -2558,12 +2558,14 @@ class CloudInstance(models.Model):
                     "_transition() instead of writing it."
                 )
             )
-        # Archived, an instance has what waits on it cancelled when its
-        # turn comes (``cloud.job._entry_verdict``): held to what its
-        # delete would be held to for what waits there.
+        # Archived, an instance leaves the lists and the checks, and has
+        # what waits on it cancelled when its turn comes
+        # (``cloud.job._entry_verdict``): held to who may delete it, and to
+        # what its delete would be held to for what waits there.
         if "active" in vals and not vals["active"] and not self.env.su:
             Job = self.env["cloud.job"]
             for inst in self.filtered("active"):
+                self._check_can_delete_instance(inst)
                 Job._check_may_end_waiting(
                     Job._queued_on((inst.id, None)).filtered(
                         lambda job: not Job._runs_on_archived(job),

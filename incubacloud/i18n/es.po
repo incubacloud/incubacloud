@@ -18439,6 +18439,18 @@ msgid "The delivery was processed."
 msgstr "La entrega se procesó."
 
 #. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_instance_domain.py:0
+msgid ""
+"The domain %(hostname)s is set on more than one instance: %(instances)s. Its"
+" requests may reach any of them. Remove it, under Networking, from those that"
+" should not have it, and rebuild them."
+msgstr ""
+"El dominio %(hostname)s está puesto en más de una instancia: %(instances)s. "
+"Sus peticiones pueden llegar a cualquiera de ellas. Quítelo, en Red, de las "
+"que no deban tenerlo y reconstrúyalas."
+
+#. module: incubacloud
 #: model:ir.model.fields,help:incubacloud.field_cloud_host__direct_reach_urls
 msgid "The direct URLs this host's last agents install reached, one per line."
 msgstr ""

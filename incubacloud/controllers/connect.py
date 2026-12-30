@@ -144,7 +144,8 @@ try:
     conn = psycopg2.connect(host='db', dbname={db!r}, user={user!r}, password={password!r})
     cur = conn.cursor()
     cur.execute(
-        "SELECT u.id, {is_admin_sql} FROM res_users u "
+        "SELECT u.id, {is_admin_sql}, p.name, u.login FROM res_users u "
+        "JOIN res_partner p ON p.id = u.partner_id "
         "WHERE u.id = %s AND u.active = true",
         ({uid},)
     )
@@ -170,7 +171,8 @@ try:
         with os.fdopen(fd, 'w') as tf:
             json.dump({{'uid': {uid}, 'db': {db!r}, 'ts': time.time(),
                         'by': {by!r}}}, tf)
-        print(json.dumps({{'ok': True, 'token': ic_token}}))
+        print(json.dumps({{'ok': True, 'token': ic_token,
+                          'name': row[2], 'login': row[3]}}))
 except Exception as e:
     print(json.dumps({{'ok': False, 'error': str(e)}}))
 """
@@ -367,8 +369,11 @@ class InstanceConnectController(http.Controller):
         Whether the target user is an administrator of the instance is
         decided inside the instance's database, not by the caller: the panel
         passes ``allow_admin`` and the script refuses to mint a token for
-        an admin when it is False. A client that lies about ``user_name``
-        (a display label only) therefore cannot widen its own access.
+        an admin when it is False.
+
+        The audit log keeps the user the entry was made as, by its id and
+        by the name and login the instance gives. ``user_name``, which the
+        page and the agents' tool send, is not used.
         """
         sec = request.env['cloud.security.mixin']
 
@@ -441,7 +446,10 @@ class InstanceConnectController(http.Controller):
             return {'ok': False, 'error': _('No token returned from instance')}
 
         # Audit trail: record the connect-as action
-        label = user_name or str(user_id)
+        label = f'id {user_id}'
+        if result.get('login'):
+            name = result.get('name') or result['login']
+            label = f"{name} ({result['login']}, {label})"
         request.env['cloud.audit.log'].sudo().create({
             'action': 'Connect as user',
             'instance_id': inst.id,
