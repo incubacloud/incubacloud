@@ -30,7 +30,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   server saved before with another address keeps it, and its other fields
   are saved.
 - **The SSH command to copy is quoted for the shell.** Each part of the
-  command that opens a tunnel to a server reaches `ssh` as it is stored.
+  command that opens a tunnel to a server reaches `ssh` as it is stored,
+  and its options end (`--`) before the server's address.
 
 ## [1.0.260] — unreleased
 
