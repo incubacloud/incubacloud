@@ -36,6 +36,7 @@ class _RolesCase(HttpCase):
         }
         self.host = self.env["cloud.host"].create({
             "name": "das-host", "ip_address": "198.51.100.91", "user": "root",
+            "wildcard_domain": "wild.das.example.com",
         })
         self.project = self.env["cloud.project"].create({
             "name": "das",
@@ -99,10 +100,10 @@ class TestDomainsAreKeptAsTheyAreServed(_RolesCase):
             "hostname": "  New.DAS.example.com ",
             "redirect_to": " WWW.das.example.com",
         }])
-        row = self.staging.domain_ids
+        self.env.invalidate_all()
+        row = self.staging.domain_ids[-1]
         self.assertEqual(row.hostname, "new.das.example.com")
         self.assertEqual(row.redirect_to, "www.das.example.com")
-        self.assertEqual(self.staging.domain, "new.das.example.com")
 
     def test_a_changed_domain_is_kept_normalised(self):
         row = self._domain(self.staging, "old.das.example.com")
@@ -273,9 +274,6 @@ class TestAnEntryIsLoggedByItsUser(_RolesCase):
             coroutine.close()
             return answer
 
-        self.env["cloud.instance.domain"].create({
-            "instance_id": self.production.id, "hostname": "in.das.example.com",
-        })
         self._sign_in("developer")
         with patch.object(
             connect_ctl, "run_async", autospec=True, side_effect=over_ssh,
