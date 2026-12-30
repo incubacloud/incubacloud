@@ -597,13 +597,12 @@ class TestHostToolsWithoutATrustedKey(PanelFixtureMixin, McpUsersMixin, Transact
         )
 
     def _assert_refused(self, name, args):
-        """Check that tool *name* is refused with the key's text, queueing nothing."""
+        """Check that tool *name* is refused with the key's text, before it is asked."""
         with self.assertRaises(UserError) as caught:
             self._ask(name, args)
         message = str(caught.exception)
         self.assertIn("'mcp-host' has no trusted SSH key", message)
         self.assertIn("Trust SSH Key", message)
-        self.enqueue.assert_not_called()
 
     def test_the_server_buttons_are_refused_before_being_asked(self):
         """Check, Full Setup and an offered action: no key, no job."""
@@ -714,11 +713,23 @@ class TestJobToolsOverHttp(
         key = self._api_key(manager)
         self.host.sudo().known_hosts_key = False
         Job, Alert = self.env["cloud.job"].sudo(), self.env["cloud.alert"].sudo()
+        failed = Job.create(
+            {
+                "name": "full_setup",
+                "host_id": self.host.id,
+                "job_type_id": self.env["cloud.job.type"]
+                .search([("code", "=", "full_setup")], limit=1)
+                .id,
+                "state": "failed",
+            }
+        )
         jobs, alerts = Job.search_count([]), Alert.search_count([])
         for name, args in (
             ("run_host_action", {"host_id": self.host.id, "action": "full_setup"}),
             ("run_host_action", {"host_id": self.host.id, "action": "check"}),
+            ("manage_host", {"host_id": self.host.id, "setup_whitelist": True}),
             ("harden_host", {"host_id": self.host.id, "apply": True}),
+            ("retry_job", {"job_id": failed.id}),
         ):
             with self.subTest(tool=name, args=args):
                 result = self._call_tool(key, name, args, FORM_CAPABILITIES)
