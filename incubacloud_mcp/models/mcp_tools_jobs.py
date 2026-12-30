@@ -436,14 +436,31 @@ class McpToolsJobs(models.AbstractModel):
         return result
 
     @api.model
+    def _refuse_untrusted_key(self, host):
+        """Refuse a job on a server whose SSH key is not trusted yet.
+
+        The tools that queue a job which connects to a server read this
+        before they ask for approval and before they queue, so nothing is
+        queued, alerted or audited (``cloud.host._untrusted_key_refusal``).
+
+        :param host: the ``cloud.host``
+        :raises UserError: with the refusal, in the user's language
+        """
+        refusal = host._untrusted_key_refusal()
+        if refusal:
+            raise UserError(refusal)
+
+    @api.model
     def _prepare_run_host_action(self, args):
         """Resolve the action to the job type the button queues, and check it.
 
-        :raises UserError: for an action the server's page does not offer
+        :raises UserError: for an action the server's page does not offer,
+            or a server whose SSH key is not trusted
         :raises AccessError: below manager, or the type's role
         """
         self.env["cloud.security.mixin"]._check_can_manage_hosts()
         host = self._record("cloud.host", args["host_id"], self.env._("Host not found"))
+        self._refuse_untrusted_key(host)
         action = args["action"]
         code = HOST_BUTTONS.get(action)
         if not code:
@@ -585,11 +602,32 @@ class McpToolsJobs(models.AbstractModel):
         return set(RETRY_ASKS)
 
     @api.model
+    def _host_job_codes(self):
+        """Return the codes of the server's own jobs, which connect to it.
+
+        The server's buttons, the whitelist and the hardening, and every
+        type a server's page offers as an action. A retry of one of them on
+        a server whose SSH key is not trusted is refused
+        (:meth:`_refuse_untrusted_key`).
+
+        :rtype: set
+        """
+        offered = self.env["cloud.job.type"].search(
+            [("show_as_action", "=", True), ("apply_to", "=", "host")]
+        )
+        return (
+            set(HOST_BUTTONS.values())
+            | {"setup_whitelist", "host_hardening"}
+            | set(offered.mapped("code"))
+        )
+
+    @api.model
     def _confirm_retry_job(self, args):
         """Ask for the retry of what destroys, cuts a service or rewrites a server.
 
         Refused before anyone is asked when the job did not fail, waits for
-        an alert, or is of a type the user may not queue.
+        an alert, is of a type the user may not queue, or is one of a
+        server's own jobs on a server whose SSH key is not trusted.
         """
         job = self._job(args["job_id"])
         if job.blocked_alert_id:
@@ -604,6 +642,8 @@ class McpToolsJobs(models.AbstractModel):
         self.env["cloud.job"]._check_job_type_allowed(
             job.job_type_id.code, job.instance_id.id or None
         )
+        if job.host_id and job.job_type_id.code in self._host_job_codes():
+            self._refuse_untrusted_key(job.host_id)
         if job.job_type_id.code not in self._retry_asks_types():
             return None
         return self.env._(

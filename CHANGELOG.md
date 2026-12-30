@@ -59,6 +59,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   panel records a staging's copy with superuser rights, and it still names
   who asked. The hourly cleanup of expired backups deletes only the files of
   jobs.
+- **The agents' and the assistant's tools refuse a server whose SSH key is not
+  trusted, before asking and before queueing.** `run_host_action` (Check,
+  Full Setup and the actions a server's page offers), `manage_host` with
+  `setup_whitelist`, `harden_host` with `apply` and the retry (`retry_job`) of
+  a server's job queued a job that failed at once with an English error and
+  left an alert. They now answer, translated, that the server has no trusted
+  SSH key and that Trust SSH Key on its page is the way, and create no job and
+  no alert. Nothing trusts the key by itself: `trust_host_key` still shows its
+  fingerprint to the person. The queue, the executors, the routes and the
+  panel's own buttons are not changed, so the chains that create a server
+  still queue on one with no key yet; a layer that does so overrides
+  `cloud.host._untrusted_key_refusal` (`incubacloud` 1.0.261).
 
 ## [1.0.260] — unreleased
 
