@@ -1549,6 +1549,35 @@ class CloudHost(models.Model):
         self.write({"key_file": self._unseal_ssh_key(pair["sealed_key"])})
         return pair["public_key"]
 
+    def _untrusted_key_refusal(self):
+        """Return why a job that connects to this server is not queued, or None.
+
+        Read by the agents' and the assistant's tools before they ask for
+        approval and before they queue (``run_host_action``,
+        ``manage_host`` with ``setup_whitelist``, ``harden_host`` with
+        ``apply`` and ``retry_job`` of a server's job). A server whose host
+        key was never trusted cannot be connected to, so the job would only
+        fail and leave an alert; the text names the way out. Nothing is
+        trusted here: the key is accepted only by Trust SSH Key, which shows
+        its fingerprint. Layers whose servers are queued while they are
+        created override this to return None for them. The queue itself is
+        not asked: the creation chains queue jobs on a server with no key
+        yet.
+
+        :return: the refusal, in the user's language, or None
+        :rtype: str | None
+        """
+        self.ensure_one()
+        if self.sudo().known_hosts_key:
+            return None
+        return _(
+            "The server '%(name)s' has no trusted SSH key, so the panel cannot "
+            "connect to it and no job was queued. Use Trust SSH Key on the "
+            "server's page, comparing the fingerprint it shows, and then run "
+            "this again.",
+            name=self.name,
+        )
+
     def _key_rotation_refusal(self):
         """Return why this host's SSH key cannot be rotated, or None.
 

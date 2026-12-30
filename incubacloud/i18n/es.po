@@ -32591,6 +32591,19 @@ msgstr "El servidor '%(name)s' aún no tiene clave SSH: dele una primero."
 #. module: incubacloud
 #. odoo-python
 #: code:addons/incubacloud/models/cloud_host.py:0
+msgid ""
+"The server '%(name)s' has no trusted SSH key, so the panel cannot connect to "
+"it and no job was queued. Use Trust SSH Key on the server's page, comparing "
+"the fingerprint it shows, and then run this again."
+msgstr ""
+"El servidor '%(name)s' no tiene una clave SSH de confianza, así que el panel "
+"no puede conectarse a él y no se ha puesto ningún trabajo en cola. Use "
+"Confiar clave SSH en la página del servidor, compare la huella que muestra y "
+"vuelva a lanzarlo."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_host.py:0
 msgid "The server '%(name)s' has no trusted SSH host key: trust it first."
 msgstr ""
 "El servidor '%(name)s' no tiene una clave de host SSH de confianza: confíe "
