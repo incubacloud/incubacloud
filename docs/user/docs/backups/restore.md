@@ -70,6 +70,11 @@ production it is restored as the ZIP holds it. If neutralizing a copy fails on a
 staging, restoring the same ZIP again fails the same way: download the
 neutralized copy at its source, or import it into a production.
 
+Before it stops Odoo, the job reads the whole archive and checks that it can be
+loaded: that it is not cut or damaged, and that `dump.sql` is at its top and
+holds an Odoo database. If it cannot be loaded, the job ends in red saying why,
+and the instance goes on with the database it had.
+
 ### From your browser
 
 Open the instance → **Restore Database** → **Through your browser**, and pick the
@@ -206,9 +211,16 @@ For in-place restore:
     `.docker/backup.env` the server had: an administrator of the panel writes it
     back on the instance from Odoo's shell.
 
-??? note "The restore of an archive from elsewhere fails while loading it"
+??? note "The restore says the file is a web page"
+    The link did not answer with the backup: it has expired, asks to sign in, or
+    opens a page with a download button. Get a new link that downloads the file
+    directly. A link that redirects to another address is not followed: use the
+    final one.
+
+??? note "The restore says the backup cannot be loaded"
     Check the archive's layout first: `dump.sql`, in plain SQL, at the top of
-    the ZIP, with `filestore/` beside it (`unzip -l`).
+    the ZIP, with `filestore/` beside it (`unzip -l`). If the job says it is cut
+    or damaged, download it or send it again.
 
 ??? note "The instance starts but Odoo fails on a module"
     A module installed in the database is not available to the instance: its

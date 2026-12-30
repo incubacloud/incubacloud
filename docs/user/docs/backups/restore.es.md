@@ -79,6 +79,11 @@ como la trae el ZIP. Si la neutralización de una copia falla en un staging,
 volver a restaurar el mismo ZIP fallará igual: descargue la copia neutralizada
 en el origen, o impórtela en una producción.
 
+Antes de parar Odoo, el trabajo lee el archivo entero y comprueba que se puede
+cargar: que no está cortado ni dañado, y que `dump.sql` está en su raíz y
+contiene una base de datos de Odoo. Si no se puede cargar, el trabajo termina en
+rojo y dice por qué, y la instancia sigue con la base de datos que tenía.
+
 ### Desde su navegador { #from-your-browser }
 
 Abra la instancia → **Restaurar base de datos** → **A través de su navegador**,
@@ -221,9 +226,16 @@ Para la restauración en el sitio:
     un administrador del panel la vuelve a escribir en la instancia desde el
     shell de Odoo.
 
-??? note "La restauración de un archivo de otro sitio falla al cargarlo"
+??? note "La restauración dice que el archivo es una página web"
+    El enlace no respondió con la copia: ha caducado, pide iniciar sesión o abre
+    una página con un botón de descarga. Consiga un enlace nuevo que descargue
+    el archivo directamente. Un enlace que redirige a otra dirección no se
+    sigue: use la dirección final.
+
+??? note "La restauración dice que la copia no se puede cargar"
     Compruebe primero la estructura del archivo: `dump.sql`, en SQL plano, en
-    la raíz del ZIP, con `filestore/` a su lado (`unzip -l`).
+    la raíz del ZIP, con `filestore/` a su lado (`unzip -l`). Si el trabajo dice
+    que está cortada o dañada, descárguela o envíela de nuevo.
 
 ??? note "La instancia arranca pero Odoo falla en un módulo"
     Un módulo instalado en la base de datos no está disponible para la

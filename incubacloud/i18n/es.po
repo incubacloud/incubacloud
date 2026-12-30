@@ -34602,3 +34602,133 @@ msgstr ""
 "El proxy de %(host)s no lee su directorio dinámico, así que no se aplica la "
 "guarda del borde que rechaza la página /website/info de Odoo. Ejecute "
 "«Preparar servidor» en él: su configuración completa monta ese directorio."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/restore_instance_executor.py:0
+msgid ""
+"%(reason)s Nothing was restored: the instance goes on with the database it "
+"had."
+msgstr ""
+"%(reason)s No se ha restaurado nada: la instancia sigue con la base de "
+"datos que tenía."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/restore_instance_executor.py:0
+msgid ""
+"The ZIP has a password or a compression Odoo does not read. Make it again "
+"as an ordinary ZIP without a password."
+msgstr ""
+"El ZIP tiene contraseña o una compresión que Odoo no lee. Hágalo de nuevo "
+"como un ZIP normal y sin contraseña."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/restore_instance_executor.py:0
+msgid ""
+"The ZIP has no dump.sql at its top. It must be there, not inside another "
+"folder, with the filestore folder beside it."
+msgstr ""
+"El ZIP no tiene dump.sql en su raíz. Debe estar ahí, no dentro de otra "
+"carpeta, con la carpeta filestore a su lado."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/restore_instance_executor.py:0
+msgid "The backup cannot be loaded."
+msgstr "La copia no se puede cargar."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/restore_instance_executor.py:0
+msgid ""
+"The backup file is empty. If it came from a link, the link may have expired"
+" or lead to another address: get a new one that downloads the file "
+"directly. If you sent it, send it again."
+msgstr ""
+"El archivo de la copia está vacío. Si viene de un enlace, puede que el "
+"enlace haya caducado o que lleve a otra dirección: consiga uno nuevo que "
+"descargue el archivo directamente. Si lo ha enviado usted, envíelo de "
+"nuevo."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/restore_instance_executor.py:0
+msgid ""
+"The backup holds no Odoo database in plain SQL. Make it again with Odoo's "
+"database manager, in the zip format, or with pg_dump in its plain format."
+msgstr ""
+"La copia no contiene una base de datos de Odoo en SQL plano. Hágala de "
+"nuevo con el gestor de bases de datos de Odoo, en formato zip, o con "
+"pg_dump en su formato plano."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/restore_instance_executor.py:0
+msgid ""
+"The backup is cut or damaged: it could not be read to its end. Download it "
+"or send it again; if it is refused again, make a new backup at its source."
+msgstr ""
+"La copia está cortada o dañada: no se ha podido leer hasta el final. "
+"Descárguela o envíela de nuevo; si se vuelve a rechazar, haga una copia "
+"nueva en su origen."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/restore_instance_executor.py:0
+msgid ""
+"The backup was made by a version of PostgreSQL newer than this instance "
+"reads. Restore a ZIP with dump.sql, in plain SQL, at its top and the "
+"filestore folder beside it."
+msgstr ""
+"La copia se hizo con una versión de PostgreSQL más nueva que las que lee "
+"esta instancia. Restaure un ZIP con dump.sql, en SQL plano, en su raíz y la"
+" carpeta filestore a su lado."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/restore_instance_executor.py:0
+msgid ""
+"The database in the backup is cut: dump.sql does not reach its end. Make a "
+"new backup at its source, and check there that the disk is not full."
+msgstr ""
+"La base de datos de la copia está cortada: dump.sql no llega a su final. "
+"Haga una copia nueva en su origen y compruebe allí que el disco no esté "
+"lleno."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/restore_instance_executor.py:0
+msgid ""
+"The file is a pg_dump archive, and this version of Odoo only loads a ZIP. "
+"Restore a ZIP with dump.sql, in plain SQL, at its top and the filestore "
+"folder beside it."
+msgstr ""
+"El archivo es una copia de pg_dump y esta versión de Odoo solo carga un "
+"ZIP. Restaure un ZIP con dump.sql, en SQL plano, en su raíz y la carpeta "
+"filestore a su lado."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/restore_instance_executor.py:0
+msgid ""
+"The file is not a backup Odoo can load. Restore a ZIP with dump.sql at its "
+"top and the filestore folder beside it, as Odoo's database manager makes it"
+" in the zip format."
+msgstr ""
+"El archivo no es una copia que Odoo pueda cargar. Restaure un ZIP con "
+"dump.sql en su raíz y la carpeta filestore a su lado, como el que hace el "
+"gestor de bases de datos de Odoo en formato zip."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/restore_instance_executor.py:0
+msgid ""
+"What arrived is a web page, not a backup: the link has probably expired, "
+"asks to sign in or opens a download page. Get a new link that downloads "
+"the file directly, and restore from it."
+msgstr ""
+"Lo que ha llegado es una página web, no una copia: probablemente el enlace "
+"ha caducado, pide iniciar sesión o abre una página de descarga. Consiga un "
+"enlace nuevo que descargue el archivo directamente y restaure desde él."

@@ -1197,11 +1197,16 @@ class TestRestoreInstanceVerifyBackupFile(BaseCase):
         label, cmd, opts = cmds[0]
         self.assertEqual(label, "Verify backup file")
         argv = shlex.split(cmd)
+        # The tool that will load the archive says what it can be.
+        self.assertIn("IC_DB_TOOL=click-odoo", argv)
+        argv = argv[argv.index("bash"):]
         self.assertTrue(argv[1].endswith("/restore.sh"), argv[1])
         self.assertEqual(argv[2], "verify-file")
         self.assertEqual(argv[3], "/home/myinst")
         # The archive this job brings lands in its own directory.
         self.assertEqual(argv[4], executor._job_path("restore.zip"))
+        # Read to its end, as only a move's is not.
+        self.assertEqual(argv[5], "copy")
         # Stop the chain on failure: skipping the rest avoids destroying
         # the live DB when we already know the upload is missing. Apart
         # on the server (12-nov-2026): an archive of several GB takes

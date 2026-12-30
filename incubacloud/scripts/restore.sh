@@ -2,7 +2,7 @@
 # Restore a doodba instance's database from an uploaded .zip backup.
 #
 # Usage:
-#   restore.sh verify-file    <dir> <remote_zip>
+#   restore.sh verify-file    <dir> <remote_zip> [copy|move]
 #   restore.sh restore-db     <dir> <dbname> <remote_zip> [neutralize] [copy|move]
 #   restore.sh neutralize     <dir> <dbname>
 #   restore.sh set-base-url   <dir> <pg_user> <dbname> <base_url_sql> <report_url>
@@ -84,6 +84,19 @@
 # use ``sudo`` so it works when the SSH user is a non-root sudoer, which
 # every hardened host is.
 #
+# Then it reads the archive to its end, as the loader will, in the odoo
+# container (``lib/check_archive.sh``), while the instance still runs: the
+# loader drops the database before it opens the archive, and a web page
+# saved as the backup, by a link that had expired, left the instance
+# without one (30-dec-2026). An archive that cannot be loaded exits 71,
+# after a line on stdout that names why
+# (``[incubacloud] archive refused: <reason>``). Nothing is written, and
+# a stop removes the check's container. Not for a move
+# (its 3rd argument, copy by default): its archive was made by the job
+# before it, its customer waits meanwhile, and what it loads over is the
+# empty database of a new stack, whose tables and files are then counted
+# against the source's, which stays as it was.
+#
 # ``ensure-connect`` installs incubacloud_connect when the database lacks
 # it, with an Odoo that serves nothing. On the locked empty database a
 # failed restore of a copy leaves (``datallowconn`` false) it installs
@@ -100,6 +113,8 @@
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=lib/common.sh
 source "$(dirname "$0")/lib/common.sh"
+# shellcheck source-path=SCRIPTDIR source=lib/check_archive.sh
+source "$(dirname "$0")/lib/check_archive.sh"
 
 ic_require_args 3 "$#" "restore.sh <operation> <dir> ..."
 
@@ -150,6 +165,41 @@ EXIT_DATABASE_EMPTY=77
 #: what the instance was left with (``_EXIT_NEUTRALIZED_LOAD_FAILED`` in
 #: models/restore_instance_executor.py).
 EXIT_NEUTRALIZED_LOAD_FAILED=76
+
+#: The exit of ``verify-file`` on an archive the loader could not load
+#: (``_EXIT_ARCHIVE_REFUSED`` in models/restore_instance_executor.py).
+EXIT_ARCHIVE_REFUSED=71
+
+# Read <remote> to its end as the loader will, and exit 71 after naming why
+# when it could not be loaded (see the header). Dies when the check itself
+# could not be made, which is not taken for a good archive.
+#   $1  the archive on the host, readable by the container's user
+check_archive() {
+    local said status=0 tool
+    tool="$(ic_db_tool)" || exit 1
+    check_container="incubacloud-check-$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')"
+    # compose run leaves on a stop's TERM, and the check would read on in
+    # its container.
+    trap 'trap "" TERM INT HUP; _apart docker rm -f "$check_container" >/dev/null 2>&1 || true; exit 143' TERM INT HUP
+    said="$(ic_compose_run --rm --name "$check_container" --entrypoint="" \
+        -v "$1:/mnt/restore.zip:ro" \
+        odoo python -c "$(ic_check_archive_program)" "$tool" </dev/null)" || status=$?
+    trap - TERM INT HUP
+    said="$(printf '%s' "$said" | tr -d '\r')"
+    case "$status:${said##*$'\n'}" in
+        "0:archive-check: ok") return 0 ;;
+        "3:archive-check: "*) ;;
+        *)
+            [ -z "$said" ] || printf '%s\n' "$said"
+            ic_die "the archive could not be checked: nothing was restored"
+            ;;
+    esac
+    case "$said" in
+        *$'\n'*) printf '%s\n' "${said%$'\n'*}" ;;
+    esac
+    ic_log "archive refused: ${said##*archive-check: }"
+    exit "$EXIT_ARCHIVE_REFUSED"
+}
 
 # Print database <db>'s row of the server's catalogue as ``<oid>|<t|f>``,
 # the second field whether it takes connections, or nothing when there is
@@ -323,8 +373,8 @@ restore_stopped() {
 
 case "$op" in
     verify-file)
-        ic_require_args 1 "$#" "restore.sh verify-file <dir> <remote_zip>"
-        remote="$1"
+        ic_require_args 1 "$#" "restore.sh verify-file <dir> <remote_zip> [copy|move]"
+        remote="$1"; load_as="${2:-copy}"
         # Its path is not printed: a handoff restored in place is named
         # with the panel's secret, and the job log has more readers than
         # the host's account.
@@ -340,6 +390,11 @@ case "$op" in
         [ -n "$odoo_uid" ] || ic_die "could not discover the odoo container UID"
         sudo chown "$odoo_uid":"$odoo_uid" "$remote"
         sudo chmod 600 "$remote"
+        if [ "$load_as" != "move" ]; then
+            ic_log "reading the whole archive before anything is replaced"
+            check_archive "$remote"
+            ic_log "the archive can be loaded"
+        fi
         ;;
     restore-db)
         ic_require_args 2 "$#" \

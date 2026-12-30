@@ -168,6 +168,12 @@ _MIB = 1024 * 1024
 #: could not read the file exits 1.
 _EXIT_RELAYED_DIFFERS = 72
 
+#: The exit of ``restore.sh verify-file`` on an archive the loader could not
+#: load, read to its end before Odoo stops and the database is dropped. The
+#: script names why (``_archive_refusal``) after ``_ARCHIVE_REFUSED_MARK``.
+_EXIT_ARCHIVE_REFUSED = 71
+_ARCHIVE_REFUSED_MARK = "[incubacloud] archive refused: "
+
 
 def _relay_gave_up(name):
     """Return why a relay from *name* failed: its cuts used up the resumes.
@@ -1646,8 +1652,12 @@ class RestoreInstanceExecutor(
         # Apart on the server (12-nov-2026): the check of the archive, its
         # load, the update and the connector's install, each of which may
         # outlast a request with a large archive or a database from
-        # elsewhere. The other steps take seconds.
-        verify = self.run_script("restore.sh", ["verify-file", d, remote])
+        # elsewhere. The other steps take seconds. The check is told the
+        # tool that will load the archive: ``odoo db`` takes ZIPs alone.
+        verify = self.run_script(
+            "restore.sh", ["verify-file", d, remote, load_as],
+            env=script_env(inst.odoo_version),
+        )
         if relays:
             verify = f"{self._arrived_check_of(remote)}; {verify}"
         cmds += [
@@ -1887,6 +1897,10 @@ class RestoreInstanceExecutor(
                     " again."
                 )
                 continue
+            if label == _LABEL_VERIFY_FILE \
+                    and data.get('exit_status') == _EXIT_ARCHIVE_REFUSED:
+                errors.append(self._archive_refusal(data.get('stdout')))
+                continue
             if label == "Download the archive" \
                     and data.get('exit_status') in _DOWNLOAD_TOO_LARGE:
                 errors.append(
@@ -1903,6 +1917,77 @@ class RestoreInstanceExecutor(
                     f" {data.get('exit_status')}"
                 )
         return errors
+
+    def _archive_refusal(self, output):
+        """Return why «Verify backup file» refused the archive, and what to do.
+
+        :param str output: what the step printed; the line that begins with
+            ``_ARCHIVE_REFUSED_MARK`` ends with one of the reasons of
+            ``scripts/lib/check_archive.sh``
+        :return: the translated error
+        :rtype: str
+        """
+        _ = self.env._
+        reason = ""
+        for line in (output or "").splitlines():
+            if line.strip().startswith(_ARCHIVE_REFUSED_MARK):
+                reason = line.strip()[len(_ARCHIVE_REFUSED_MARK):]
+        said = {
+            "empty": _(
+                "The backup file is empty. If it came from a link, the link may"
+                " have expired or lead to another address: get a new one that"
+                " downloads the file directly. If you sent it, send it again."
+            ),
+            "web-page": _(
+                "What arrived is a web page, not a backup: the link has"
+                " probably expired, asks to sign in or opens a download page."
+                " Get a new link that downloads the file directly, and restore"
+                " from it."
+            ),
+            "not-archive": _(
+                "The file is not a backup Odoo can load. Restore a ZIP with"
+                " dump.sql at its top and the filestore folder beside it, as"
+                " Odoo's database manager makes it in the zip format."
+            ),
+            "needs-zip": _(
+                "The file is a pg_dump archive, and this version of Odoo only"
+                " loads a ZIP. Restore a ZIP with dump.sql, in plain SQL, at"
+                " its top and the filestore folder beside it."
+            ),
+            "damaged": _(
+                "The backup is cut or damaged: it could not be read to its"
+                " end. Download it or send it again; if it is refused again,"
+                " make a new backup at its source."
+            ),
+            "unreadable": _(
+                "The ZIP has a password or a compression Odoo does not read."
+                " Make it again as an ordinary ZIP without a password."
+            ),
+            "no-dump": _(
+                "The ZIP has no dump.sql at its top. It must be there, not"
+                " inside another folder, with the filestore folder beside it."
+            ),
+            "no-database": _(
+                "The backup holds no Odoo database in plain SQL. Make it again"
+                " with Odoo's database manager, in the zip format, or with"
+                " pg_dump in its plain format."
+            ),
+            "cut-dump": _(
+                "The database in the backup is cut: dump.sql does not reach its"
+                " end. Make a new backup at its source, and check there that"
+                " the disk is not full."
+            ),
+            "newer-dump": _(
+                "The backup was made by a version of PostgreSQL newer than this"
+                " instance reads. Restore a ZIP with dump.sql, in plain SQL, at"
+                " its top and the filestore folder beside it."
+            ),
+        }.get(reason) or _("The backup cannot be loaded.")
+        return _(
+            "%(reason)s Nothing was restored: the instance goes on with the"
+            " database it had.",
+            reason=said,
+        )
 
     async def on_success(self, results):
         self._sys("✓ Database restored successfully.")
@@ -1984,6 +2069,11 @@ class RestoreInstanceExecutor(
     async def on_failure(self, results, errors):
         for err in errors:
             self._sys(f"✗ {err}")
+        # Refused before Odoo stopped: the instance still runs on its own
+        # database, and keeps its status.
+        checked = (results or {}).get(_LABEL_VERIFY_FILE) or {}
+        if checked.get("exit_status") == _EXIT_ARCHIVE_REFUSED:
+            return
         await self._drop_copy_left_unfinished(results)
         reason = self._report_failed_module_update(results)
         self._record_admin_password(results, loaded=self._loaded_unchecked(results))

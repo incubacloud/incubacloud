@@ -6,6 +6,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.262] — unreleased
+
+### Fixed
+
+- **A restore checks its archive before it replaces anything.** «Verify
+  backup file» only looked at whether there was a file, and the loader drops
+  the database before it opens the archive: a link that had expired and
+  answered with a web page, or a ZIP that arrived cut, left the instance
+  stopped and without its database. The step now reads the whole archive
+  with the instance's own tools while Odoo still runs, writing nothing: the
+  ZIP's checksums, `dump.sql` at its top, an Odoo database in it, and
+  `pg_dump`'s closing line when it has the opening one; a `pg_dump -Fc` or
+  `-Ft` file is read whole by `pg_restore`, where `click-odoo` loads it. What
+  loaded before still does. An archive that cannot be loaded is refused
+  (`restore.sh verify-file` exits 71), the job says why and what to do, and
+  the instance goes on with its database and keeps its status. Every restore
+  passes through it (browser, link, upload key, `rsync`, a download of the
+  panel, a refresh or a clone from production, the MCP tools) but a move's,
+  whose archive was made by the job before it and is loaded on a new stack.
+
 ## [1.0.261] — unreleased
 
 ### Changed
