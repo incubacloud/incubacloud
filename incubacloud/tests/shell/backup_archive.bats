@@ -198,6 +198,54 @@ teardown() {
     grep -q 'pg_isready -q -t 5' "$INNER"
 }
 
+# Run the program the container would run, its database and duplicity
+# stubbed: $1 is what its JOB_200 does, with $SRC and $PGDATABASE set. What
+# duplicity is asked goes to $TMP/dup.
+run_inner() {
+    bash "$SCRIPT" "$HOME/project/inst" >/dev/null 2>&1
+    mkdir -p "$TMP/inner-bin" "$TMP/src"
+    printf '#!/bin/sh\nexit 0\n' > "$TMP/inner-bin/pg_isready"
+    printf '#!/bin/sh\necho "$*" >> "%s"\n' "$TMP/dup" > "$TMP/inner-bin/dup"
+    chmod +x "$TMP/inner-bin/pg_isready" "$TMP/inner-bin/dup"
+    : > "$TMP/dup"
+    run env PATH="$TMP/inner-bin:$PATH" SRC="$TMP/src" DST=file:///store \
+        PGDATABASE=prod JOB_200_WHAT="$1" sh -c "$(cat "$INNER")"
+}
+
+@test "with a dump that ended, the copy is taken and the older ones go" {
+    run_inner 'printf "%s\n" "-- PostgreSQL database dump complete" > "$SRC/prod.sql"'
+    [ "$status" -eq 0 ]
+    [ "$(sed -n 1p "$TMP/dup")" = "full $TMP/src file:///store" ]
+    [ "$(sed -n 2p "$TMP/dup")" = "--force remove-all-but-n-full 1 file:///store" ]
+}
+
+@test "without a dump nothing is copied nor pruned" {
+    # The dump failed and its command ended well all the same: the prune
+    # that follows would leave this empty copy as the only one.
+    run_inner 'true'
+    [ "$status" -eq 22 ]
+    [ ! -s "$TMP/dup" ]
+    [[ "$output" == *"no fresh complete dump of the database: nothing was copied and the earlier copies stay"* ]]
+}
+
+@test "with a dump cut half way nothing is copied nor pruned" {
+    run_inner 'echo "CREATE TABLE half (" > "$SRC/prod.sql"'
+    [ "$status" -eq 22 ]
+    [ ! -s "$TMP/dup" ]
+}
+
+@test "with the dump of another day nothing is copied nor pruned" {
+    run_inner 'echo "-- PostgreSQL database dump complete" > "$SRC/prod.sql"; touch -d "2 hours ago" "$SRC/prod.sql"'
+    [ "$status" -eq 22 ]
+    [ ! -s "$TMP/dup" ]
+}
+
+@test "with the dump of another database alone nothing is copied nor pruned" {
+    run_inner 'echo "-- PostgreSQL database dump complete" > "$SRC/other.sql"'
+    [ "$status" -eq 22 ]
+    [ ! -s "$TMP/dup" ]
+}
+
 @test "the copy uploads what was just dumped" {
     run bash "$SCRIPT" "$HOME/project/inst"
     grep -q 'dup full "\$SRC" "\$DST"' "$INNER"

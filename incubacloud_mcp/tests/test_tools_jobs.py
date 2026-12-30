@@ -199,6 +199,7 @@ class TestJobTools(PanelFixtureMixin, McpUsersMixin, TransactionCase):
     def test_hardening_a_server_asks_as_its_job_does(self):
         """Applying the hardening asks with what the job changes on the
         server; checking what it would change asks nothing."""
+        self.host.sudo().login_type = "ssh_key"
         _args, message = self._ask(
             self.manager, "harden_host", {"host_id": self.host.id}
         )
@@ -212,6 +213,7 @@ class TestJobTools(PanelFixtureMixin, McpUsersMixin, TransactionCase):
 
     def test_a_full_setup_after_the_hardening_is_in_its_approval(self):
         """The full setup it chains asks as run_host_action's does."""
+        self.host.sudo().login_type = "ssh_key"
         _args, message = self._ask(
             self.manager,
             "harden_host",
@@ -225,7 +227,14 @@ class TestJobTools(PanelFixtureMixin, McpUsersMixin, TransactionCase):
         """On a server prepared and hardened before, the route queues the
         hardening alone: the approval names no full setup."""
         host = self.host.sudo()
-        host.write({"status": "compatible", "traefik_deployed": True, "hardened": True})
+        host.write(
+            {
+                "login_type": "ssh_key",
+                "status": "compatible",
+                "traefik_deployed": True,
+                "hardened": True,
+            }
+        )
         host.applied_config_hash = host._config_snapshot_hash()
         _args, message = self._ask(
             self.manager,
@@ -655,9 +664,33 @@ class TestHostToolsWithoutATrustedKey(PanelFixtureMixin, McpUsersMixin, Transact
         with self.assertRaisesRegex(UserError, "signs in with a password"):
             self._ask("manage_host", {"host_id": self.host.id, "rotate_key": True})
 
+    def test_a_server_with_a_password_is_not_hardened(self):
+        """Refused before anyone is asked, with what to do: the hardening
+        turns password logins off, the panel's own among them (review of
+        30-dec-2026). Checking says it too."""
+        self.host.sudo().known_hosts_key = TRUSTED_KEY
+        job = self._failed_job("host_hardening")
+        for name, args in (
+            ("harden_host", {"host_id": self.host.id, "apply": True}),
+            (
+                "harden_host",
+                {"host_id": self.host.id, "apply": True, "chain_full_setup": True},
+            ),
+            ("retry_job", {"job_id": job.id}),
+        ):
+            with (
+                self.subTest(tool=name, args=args),
+                self.assertRaisesRegex(UserError, "turns password logins off"),
+            ):
+                self._ask(name, args)
+        _args, message = self._ask("harden_host", {"host_id": self.host.id})
+        self.assertIsNone(message)
+
     def test_a_server_with_a_trusted_key_is_asked_as_before(self):
         """The same calls on a trusted server reach their approval."""
-        self.host.sudo().known_hosts_key = TRUSTED_KEY
+        self.host.sudo().write(
+            {"known_hosts_key": TRUSTED_KEY, "login_type": "ssh_key"}
+        )
         _args, message = self._ask(
             "run_host_action", {"host_id": self.host.id, "action": "check"}
         )

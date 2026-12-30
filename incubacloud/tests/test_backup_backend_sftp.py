@@ -206,6 +206,36 @@ class TestSftpBackendModel(_SftpBase):
         # The folder is not an identity: it is the DST's to say.
         self.backend.write({"sftp_path": "other"})
 
+    def test_a_storage_is_locked_by_a_pinned_copy(self):
+        """Under another endpoint the copy's bucket is not found, and its
+        purge took that for a bucket already gone (review of 30-dec-2026)."""
+        backend = self.env["cloud.backup.backend"].create({
+            "name": "pinned-s3", "backend_type": "s3", "s3_bucket": "b",
+            "s3_endpoint_url": "https://s3.one.example.com",
+            "s3_access_key_id": "id", "s3_secret_access_key": "secret",
+        })
+        backend.write({"s3_endpoint_url": "https://s3.two.example.com"})
+        project = self.env["cloud.project"].create({"name": "s3-proj"})
+        self.env["cloud.instance"].create({
+            "name": "pinned", "project_id": project.id,
+            "environment": "production", "backup_backend_id": backend.id,
+            "custom_backup_dst": backend.backup_dst + "/p/pinned",
+            "active": False,
+        })
+        for url in ("https://s3.one.example.com", False):
+            with self.subTest(url=url), \
+                    self.assertRaisesRegex(UserError, "pinned keep their copy"):
+                backend.write({"s3_endpoint_url": url})
+        # The rest is saved as before, the endpoint sent back with it.
+        backend.write({
+            "s3_endpoint_url": "https://s3.two.example.com",
+            "s3_access_key_id": "id2", "s3_path": "other",
+        })
+        self.assertEqual(backend.s3_access_key_id, "id2")
+        # One a module manages is that module's to move.
+        backend.sudo().managed_reservation_id = "res-1"
+        backend.write({"s3_endpoint_url": "https://s3.one.example.com"})
+
     def test_a_manager_who_is_not_an_odoo_admin_creates_one(self):
         """A panel's manager is no Odoo administrator: the key is the server's."""
         manager = self._create_user("sftp_mgr_create", "group_cloud_manager")

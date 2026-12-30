@@ -139,8 +139,16 @@ class TestTheStepsApart(_BackupCase):
                     {"time": time_, "with_filestore": with_filestore},
                 )
                 apart = {"stop_on_failure": True, "detached": True}
+                sources = {source: apart}
+                if inst == self.prod and with_filestore:
+                    # The whole backup, its files with it.
+                    sources = {
+                        "Restore source backup from the backup destination": apart,
+                        "Package source backup": apart,
+                        "Load source backup": apart,
+                    }
                 self.assertEqual(self._apart(executor.get_commands()), {
-                    source: apart,
+                    **sources,
                     "Restore and neutralize in temp DB": apart,
                     dump: apart,
                 }, (inst.environment, with_filestore))

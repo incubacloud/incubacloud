@@ -60,6 +60,17 @@ class TestToolVals(PanelFixtureMixin, McpUsersMixin, McpHttpMixin, HttpCase):
         self.assertTrue(result["isError"], result)
         return result["content"][0]["text"]
 
+    def test_a_deployed_instance_is_not_renamed(self):
+        """The tool answers why, and the name stays: it is the instance's
+        directory on its server (review of 30-dec-2026)."""
+        self.staging.sudo()._transition("deployed")
+        text = self._error(
+            "update_instance",
+            {"instance_id": self.staging.id, "vals": {"name": "changed"}},
+        )
+        self.assertIn("cannot change once it is deployed", text)
+        self.assertEqual(self.staging.name, "mcp-acme-staging")
+
     def test_an_unknown_field_is_refused_naming_the_accepted_ones(self):
         """A field the tool does not take is an error listing those it does,
         in the four tools; nothing is written."""

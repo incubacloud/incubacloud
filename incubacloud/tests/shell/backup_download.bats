@@ -606,6 +606,25 @@ room_stubs() {
     [[ "$(cat "$CALLS")" != *"dup restore"* ]]
 }
 
+@test "a restore from the store counts the copies its caller makes after it" {
+    # The neutralized copy loads and dumps the backup on Docker's disk: four
+    # copies there, two where the package lands, and the reserve.
+    mkdir -p "$TMP/job"
+    printf '#!/usr/bin/env bash\necho Avail\necho %s\n' $(( 35 << 30 )) > "$TMP/bin/df"
+    chmod +x "$TMP/bin/df"
+    DU_KB=0 IC_DOCKER_COPIES=4 DB_SIZE=$(( 5 << 30 )) IC_RESERVE_BYTES=$(( 5 << 30 )) \
+        run bash "$SCRIPT" restore-full "$DIR" prod latest "$TMP/job/backup.zip"
+    [ "$status" -eq 0 ]
+    : > "$CALLS"
+    DU_KB=0 IC_DOCKER_COPIES=4 DB_SIZE=$(( (5 << 30) + 1 )) IC_RESERVE_BYTES=$(( 5 << 30 )) \
+        run bash "$SCRIPT" restore-full "$DIR" prod latest "$TMP/job/backup.zip"
+    [ "$status" -eq 26 ]
+    [[ "$output" == *"the download needs 35.0 GiB free"* ]]
+    [[ "$(cat "$CALLS")" != *"dup restore"* ]]
+    IC_DOCKER_COPIES=many run bash "$SCRIPT" restore-full "$DIR" prod latest "$TMP/job/backup.zip"
+    [ "$status" -eq 1 ]
+}
+
 @test "a restore whose database cannot be measured restores nothing" {
     mkdir -p "$TMP/job"
     : > "$DB_SIZE_FAIL"

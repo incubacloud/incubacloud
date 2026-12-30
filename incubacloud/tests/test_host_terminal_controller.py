@@ -21,7 +21,7 @@ from werkzeug.user_agent import UserAgent
 from werkzeug.wrappers import Request as WerkzeugRequest
 
 from odoo import http
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, UserError
 from odoo.http import Request
 from odoo.tests.common import BaseCase, TransactionCase, new_test_user, tagged
 
@@ -147,6 +147,34 @@ class TestHostShellOpen(_HostShellCase):
             kwargs["subprocess_path"].endswith("host_terminal_subprocess.py"),
         )
         self.assertEqual(kwargs["config"]["host_label"], "shell-host")
+
+    def test_a_console_that_does_not_start_leaves_who_asked_for_it(self):
+        """The trace stays, closed: an exception let out of the route rolled
+        it back with the request (review of 30-dec-2026)."""
+        for error, said in (
+            (RuntimeError("host terminal subprocess failed to start"),
+             "could not be opened"),
+            (OSError("no memory"), "could not be opened"),
+            (UserError("No key stored."), "No key stored."),
+        ):
+            with self.subTest(error=error):
+                self.spawn.side_effect = error
+                with self._as(self.manager), self.assertLogs(
+                    host_terminal._logger, "WARNING",
+                ):
+                    res = self.controller.host_terminal_open(self.host.id)
+                self.assertFalse(res["ok"])
+                self.assertIn(said, res["error"])
+                session = self.env["cloud.host.session"].search(
+                    [("host_id", "=", self.host.id)], order="id desc", limit=1,
+                )
+                self.assertEqual(session.user_id, self.manager)
+                self.assertEqual(session.client_ip, "203.0.113.7")
+                self.assertEqual(session.state, "closed")
+                self.assertEqual(session.close_reason, "not started")
+        self.assertFalse(self.env["cloud.host.terminal.route"].sudo().search(
+            [("user_id", "=", self.manager.id)],
+        ))
 
     def test_a_second_open_session_on_the_host_is_refused(self):
         """An open row for (user, host) blocks another shell."""

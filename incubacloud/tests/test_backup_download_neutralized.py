@@ -14,6 +14,8 @@ from types import SimpleNamespace
 
 from odoo.tests.common import BaseCase
 
+from odoo.addons.incubacloud.restore_space import RESERVE_BYTES
+
 SCRIPT = "backup_neutralized.sh"
 JOB_ID = 99
 INSTANCE_DIR = "~/projects/demo-inst"
@@ -204,6 +206,47 @@ class TestNeutralizedProdWithFilestore(NeutralizedCase):
         step = _find(self.cmds, "Create neutralized backup (DB + filestore)")
         self.assertScriptCall(step, "redump-full", [NEUTRAL_DB, ARCHIVE])
         self.assertToldTheTool(step)
+
+    def test_the_source_is_the_whole_backup(self):
+        """The dump alone was restored, and the ZIP named «full» held no
+        file of the production's (review of 30-dec-2026)."""
+        self.assertEqual([c[0] for c in self.cmds], [
+            "Restore source backup from the backup destination",
+            "Package source backup",
+            "Load source backup",
+            "Restore and neutralize in temp DB",
+            "Create neutralized backup (DB + filestore)",
+            "Drop temp DB and cleanup",
+        ])
+        source = f"{JOB_DIR}/bkneu-src.zip"
+        (env, restore), (_env, package) = map(_env_and_argv, self.cmds[:2])
+        self.assertTrue(restore[1].endswith("/backup_download.sh"), restore)
+        self.assertEqual(
+            restore[2:],
+            ["restore-full", INSTANCE_DIR, "prod", "latest", source],
+        )
+        self.assertEqual(
+            package[2:],
+            ["package-full", INSTANCE_DIR, "prod", HOST_TMP, source],
+        )
+        # Refused when the disk cannot take the copies it makes.
+        self.assertEqual(env["IC_RESERVE_BYTES"], str(RESERVE_BYTES))
+        self.assertEqual(env["IC_DOCKER_COPIES"], "4")
+        self.assertScriptCall(self.cmds[2], "load-src", [source])
+        for step in self.cmds[:5]:
+            self.assertEqual(
+                step[2], {"stop_on_failure": True, "detached": True},
+            )
+
+    def test_no_room_is_said_as_the_script_said_it(self):
+        ex = _make_executor(with_filestore=True)
+        label = "Restore source backup from the backup destination"
+        ex._running_step = label
+        ex._keep_error("[incubacloud] ERROR: Not enough free disk on the server")
+        self.assertEqual(
+            ex.parse_results({label: {"exit_status": 26}}),
+            ["Not enough free disk on the server"],
+        )
 
     def test_no_sql_only_branch(self):
         self.assertIsNone(
