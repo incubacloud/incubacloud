@@ -13,7 +13,6 @@ from unittest.mock import patch
 from odoo.modules.module import get_module_path
 from odoo.tests import HttpCase, TransactionCase, new_test_user, tagged
 
-from odoo.addons.incubacloud.models._config_snapshot_diff import CONCEALED
 from odoo.addons.incubacloud.models.cloud_job import CloudJob
 from odoo.addons.incubacloud.models.deploy_instance_executor import (
     DeployInstanceExecutor,
@@ -249,7 +248,7 @@ class TestAppliedConfigIsStillUsed(_Deployed, TransactionCase):
         answers = self.instance.applied_config_snapshot["answers"]
         for name in self.instance._SECRET_ANSWERS:
             with self.subTest(answer=name):
-                self.assertTrue(answers[name].startswith(CONCEALED))
+                self.assertTrue(answers[name].startswith("hmac:"))
         self.assertEqual(answers["backup_dst"], self.instance.instance_backup_dst)
         # The same password on another instance, or elsewhere in this one,
         # does not show as the same.
