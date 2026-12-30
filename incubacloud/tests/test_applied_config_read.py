@@ -325,6 +325,15 @@ class TestAppliedConfigIsStillUsed(_Deployed, TransactionCase):
         self._migrate()
         self.assertEqual(self._kept(), before)
 
+    def test_the_update_rewrites_whatever_a_free_text_says(self):
+        """A text with the digest's mark in it hides no secret."""
+        self.instance.odoo_conf = "[options]\n; hmac: on"
+        self.host.traefik_yml = f"{self.host.traefik_yml or ''}\n# hmac: on"
+        self._anchor_as_before()
+        self._migrate()
+        kept = self._kept()
+        self.assertEqual([value for value in SECRETS if value in kept], [])
+
     def test_the_update_rewrites_a_hash_without_its_snapshot(self):
         """Anchored before snapshots were kept: clean stays clean."""
         self._anchor_as_before()
