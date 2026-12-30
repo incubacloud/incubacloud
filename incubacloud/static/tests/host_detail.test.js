@@ -223,6 +223,110 @@ describe("HostDetail — trusting the SSH key", () => {
 });
 
 /**
+ * Check and Apply Whitelist on a server whose SSH key is not trusted
+ * yet (30-dec-2026): every job opens an SSH connection, so each one
+ * failed at once with an English message and left an alert. They open
+ * the dialog that shows the server's key instead, and queue nothing
+ * until it is trusted.
+ */
+describe("HostDetail — Check and Apply Whitelist without a trusted key", () => {
+    beforeEach(() => allowTranslations());
+
+    /**
+     * A host page stand-in; the calls to the server are recorded.
+     *
+     * @param {object} [options]
+     * @param {boolean} [options.trusted=false] the key is trusted
+     * @param {boolean} [options.manager=true] may manage hosts
+     * @returns {{comp: object, calls: string[], toasts: Array}}
+     */
+    function page({ trusted = false, manager = true } = {}) {
+        const calls = [];
+        const toasts = [];
+        patchWithCleanup(rpc, {
+            _rpc(url, params) {
+                calls.push(url);
+                return Promise.resolve({ ok: true, job_id: 9, state: "pending" });
+            },
+        });
+        const comp = Object.create(HostDetail.prototype);
+        comp.props = { host_id: 7 };
+        comp.isNew = false;
+        comp.env = {
+            permissions: { can_manage_hosts: manager },
+            toast: {
+                success: (msg) => toasts.push(["success", msg]),
+                error: (msg) => toasts.push(["error", msg]),
+                warning: (msg) => toasts.push(["warning", msg]),
+            },
+        };
+        comp.orm = {
+            call: (model, method, args) => {
+                calls.push(`${model}.${method}:${args[2]}`);
+                return Promise.resolve(9);
+            },
+        };
+        comp.state = {
+            host: { id: 7, name: "pool-1", has_known_hosts_key: trusted },
+            has_known_hosts_key: trusted,
+            form: {},
+        };
+        comp.hardeningState = { open: false, offer: false, trust: false };
+        comp.save = () => {
+            calls.push("save");
+            return Promise.resolve();
+        };
+        return { comp, calls, toasts };
+    }
+
+    test("Check opens the dialog at its trust step and queues no job", async () => {
+        const { comp, calls, toasts } = page();
+        await comp.runCheck();
+        expect(comp.hardeningState).toEqual({ open: true, offer: false, trust: true });
+        expect(calls).toEqual([]);
+        expect(toasts).toEqual([]);
+    });
+
+    test("Apply Whitelist opens the dialog at its trust step and queues no job", async () => {
+        const { comp, calls, toasts } = page();
+        await comp.applyWhitelist();
+        expect(comp.hardeningState).toEqual({ open: true, offer: false, trust: true });
+        expect(calls).toEqual([]);
+        expect(toasts).toEqual([]);
+    });
+
+    test("with the key trusted, Check queues its job as before", async () => {
+        const { comp, calls } = page({ trusted: true });
+        await comp.runCheck();
+        expect(comp.hardeningState.open).toBe(false);
+        expect(calls[0]).toBe("cloud.job.enqueue:host_probe");
+    });
+
+    test("with the key trusted, Apply Whitelist saves and queues its job as before", async () => {
+        const { comp, calls } = page({ trusted: true });
+        await comp.applyWhitelist();
+        expect(comp.hardeningState.open).toBe(false);
+        expect(calls[0]).toBe("save");
+        expect(calls[1]).toBe("/cloud/setup_whitelist");
+    });
+
+    test("whoever may not manage hosts gets no dialog that would fail", async () => {
+        const { comp, calls } = page({ manager: false });
+        await comp.applyWhitelist();
+        expect(comp.hardeningState.open).toBe(false);
+        expect(calls[0]).toBe("save");
+        expect(calls[1]).toBe("/cloud/setup_whitelist");
+    });
+
+    test("the key is trusted only once the person confirms what the dialog shows", async () => {
+        const { comp, calls } = page();
+        await comp.runCheck();
+        await comp.applyWhitelist();
+        expect(calls.includes("/cloud/trust_host_key")).toBe(false);
+    });
+});
+
+/**
  * A host page opened before the panel captured the server's SSH host key
  * (QA walk 47, 2-dec-2026) kept saying "Not trusted" and offering
  * "Trust SSH Key" after the capture: the silent refresh renewed the host
