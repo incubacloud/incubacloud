@@ -164,7 +164,7 @@ there.
    db$ COMMIT;
    ```
 
-   A step those jobs left on a server ended at its cap, an hour at most;
+   A step those jobs left on a server ended at its cap, six hours at most;
    its directory, `/tmp/.incubacloud-detached-*`, stays on the server and
    can be removed by hand. Ask again for what was cancelled once the panel
    is up.

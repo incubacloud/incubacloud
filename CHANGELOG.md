@@ -22,8 +22,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **A failed restore says which database is there and what to do**, in the
   user's language: that the instance has none and to restore again, naming on a
   production the job of the backup taken first; that it keeps the one it had and
-  to start it; or that it is not known, and not to start it. It no longer says
-  to try starting the instance by hand.
+  to start it; or that it is not known, and not to start it, naming that backup
+  too. It no longer says to try starting the instance by hand.
+- **The load of a restored database may take up to six hours**, of an archive or
+  of one of the instance's backups. It was cut after one, which a large database
+  does not end in.
 - **The backup taken before a restore has nothing to copy where the last restore
   failed**, says so and ends well, so the instance can be restored again. It is
   not taken for a copy.
