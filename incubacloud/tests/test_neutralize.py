@@ -341,7 +341,7 @@ class TestNeutralize(NeutralizeInventory, TransactionCase):
         )
 
     def test_a_copy_keeps_no_configuration_of_the_last_deploy(self):
-        """Until 1.0.265 it held passwords and backup keys as they were."""
+        """Until 1.0.266 it held passwords and backup keys as they were."""
         statements = self._scripts()
         for table in ("cloud_instance", "cloud_host"):
             for column in ("applied_config_snapshot", "applied_config_hash"):

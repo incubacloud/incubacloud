@@ -634,7 +634,7 @@ class TestTraefikPanelPassword(_SecretFieldCase):
         self.assertEqual(build.call_args.args[2], "dashboard-pass-6271")
 
     def test_the_manager_reveals_it_and_the_developer_does_not(self):
-        """``/cloud/get_secret`` keeps its rule: write access to the host."""
+        """``/cloud/get_secret`` asks for the Administrator's role and reading the host."""
         answer = self._call(
             self._controller(), "cloud_get_secret", self.roles["manager"],
             model="cloud.host", record_id=self.host.id,

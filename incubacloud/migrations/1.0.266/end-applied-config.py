@@ -1,4 +1,4 @@
-"""End-migrate for 1.0.265 — the kept configuration holds digests of its secrets.
+"""End-migrate for 1.0.266 — the kept configuration holds digests of its secrets.
 
 ``applied_config_snapshot`` of an instance and of a host kept the last
 deploy's answers as they were. From this version a deploy keeps a digest of
@@ -74,7 +74,7 @@ def _rewritten(record, digest, stored):
     except Exception:
         # A secret that cannot be read must not stop the update.
         _logger.warning(
-            "1.0.265: the configuration of %s cannot be compared", record,
+            "1.0.266: the configuration of %s cannot be compared", record,
             exc_info=True,
         )
         clean = False
@@ -125,4 +125,4 @@ def migrate(cr, version):
         return
     env = api.Environment(cr, SUPERUSER_ID, {})
     for model in ("cloud.instance", "cloud.host"):
-        _logger.info("1.0.265: %s %s record(s) rewritten", conceal_kept(env, model), model)
+        _logger.info("1.0.266: %s %s record(s) rewritten", conceal_kept(env, model), model)

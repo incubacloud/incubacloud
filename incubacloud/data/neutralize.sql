@@ -203,7 +203,7 @@ EXCEPTION WHEN undefined_column THEN NULL;
 END $$;
 
 -- 13. The configuration each instance and server kept from its last deploy
--- (1.0.128): until 1.0.265 with its passwords and backup keys as they were.
+-- (1.0.128): until 1.0.266 with its passwords and backup keys as they were.
 -- Without it the copy says that nothing is left to apply, which is right:
 -- its servers are not its own. Newer than older copies.
 DO $$ BEGIN

@@ -78,7 +78,7 @@ class _Deployed:
             record.sudo().write(record._applied_config_vals())
 
     def _anchor_as_before(self):
-        """Record both as a deploy did until 1.0.265, with the values."""
+        """Record both as a deploy did until 1.0.266, with the values."""
         for record in (self.instance, self.host):
             snapshot = json.loads(json.dumps(
                 record._render_config_snapshot(), sort_keys=True, default=str,
@@ -290,14 +290,14 @@ class TestAppliedConfigIsStillUsed(_Deployed, TransactionCase):
     def _migrate(self):
         """Run the update's step that rewrites what was kept."""
         path = (
-            f"{get_module_path('incubacloud')}/migrations/1.0.265/"
+            f"{get_module_path('incubacloud')}/migrations/1.0.266/"
             "end-applied-config.py"
         )
-        spec = importlib.util.spec_from_file_location("ic_end_1_0_265", path)
+        spec = importlib.util.spec_from_file_location("ic_end_1_0_266", path)
         step = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(step)
         self.env.flush_all()
-        step.migrate(self.env.cr, "1.0.263")
+        step.migrate(self.env.cr, "1.0.265")
         self.env.invalidate_all()
 
     def test_the_update_rewrites_what_was_kept(self):

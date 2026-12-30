@@ -1,4 +1,4 @@
-"""Post-migrate for 1.0.260 — the Spanish of the proxy restart's confirmation.
+"""Post-migrate for 1.0.261 — the Spanish of the proxy restart's confirmation.
 
 The confirmation of «Push trusted proxies» says the panel and its instances
 are «usually unavailable for a few seconds». The job type is data of the
