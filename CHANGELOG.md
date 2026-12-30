@@ -6,6 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.254] — unreleased
+
+### Changed
+
+- **A file's address and its read check ask only what they need.**
+  `/web/content` and `/web/image` find out with one count in the database
+  whether a file is a job's backup or export, and leave every other file to
+  Odoo; the read check of the attachments finds the files of jobs not done
+  with one search. The files of jobs pass the same checks as before, and
+  links with a token work the same.
+
 ## [1.0.253] — unreleased
 
 ### Added

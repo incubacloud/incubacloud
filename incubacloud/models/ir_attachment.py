@@ -222,11 +222,19 @@ class IrAttachment(models.Model):
         storing it is refused as the panel's own addresses refuse it
         (``ir_binary.py``). The superuser is not checked.
 
+        For the rules (``rule_attachment_job_files_hidden``) it reads
+        ``res_model`` alone, and leaves the cache as it was.
+
         :param str operation: ``read``, ``write``, ``create`` or ``unlink``
         :return: as Odoo's: ``None``, or the forbidden attachments and a
             function that makes their error
         """
-        result = super()._check_access(operation)
+        cache, res_model = self.env.cache, self._fields["res_model"]
+        unread = list(cache.get_missing_ids(self, res_model))
+        result = super(
+            IrAttachment, self.with_context(prefetch_fields=False),
+        )._check_access(operation)
+        cache.invalidate([(res_model, unread)])
         if operation != "read" or self.env.su or not self:
             return result
         forbidden = self._ic_unfinished_job_files()
@@ -268,21 +276,20 @@ class IrAttachment(models.Model):
     def _ic_unfinished_job_files(self):
         """Return those of these attachments whose job, of a file, is not done.
 
-        The jobs of :data:`JOB_FILE_JOBS` only; read as the superuser.
+        The jobs of :data:`JOB_FILE_JOBS` only; searched for in the
+        database as the superuser.
 
         :rtype: ir.attachment recordset
         """
-        files = self.sudo().filtered(
-            lambda att: att.id and att.res_model == "cloud.job" and att.res_id,
-        )
-        if not files:
-            return self.browse()
-        jobs = self.env["cloud.job"].sudo().browse(set(files.mapped("res_id")))
-        unfinished = {
-            job.id for job in jobs.exists()
-            if job.job_type_id.code in JOB_FILE_JOBS and job.state != "done"
-        }
-        return self.browse([att.id for att in files if att.res_id in unfinished])
+        unfinished = self.env["cloud.job"].sudo()._search([
+            ("job_type_id.code", "in", list(JOB_FILE_JOBS)),
+            ("state", "!=", "done"),
+        ])
+        return self.browse(self.sudo().search([
+            ("id", "in", self.ids),
+            ("res_model", "=", "cloud.job"),
+            ("res_id", "in", unfinished),
+        ]).ids)
 
     @api.model
     def _ic_parts_dir(self):

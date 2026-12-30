@@ -47,14 +47,14 @@ class IrBinary(models.AbstractModel):
             xmlid=xmlid, res_model=res_model, res_id=res_id,
             access_token=access_token, field=field,
         )
-        if self.env.su or record._name != "ir.attachment":
+        if (
+            self.env.su
+            or record._name != "ir.attachment"
+            or not self._ic_is_job_file(record.id)
+        ):
             return record
         attachment = record.sudo()
-        if attachment.res_model != "cloud.job" or not attachment.res_id:
-            return record
-        job = self.env["cloud.job"].sudo().browse(attachment.res_id).exists()
-        if job.job_type_id.code not in JOB_FILE_JOBS:
-            return record
+        job = self.env["cloud.job"].sudo().browse(attachment.res_id)
         try:
             authorized_backup_file(
                 self.env, job.id, attachment_id=attachment.id,
@@ -65,3 +65,20 @@ class IrBinary(models.AbstractModel):
                 return record
             raise MissingError(self.env._("This file does not exist.")) from None
         return record
+
+    def _ic_is_job_file(self, attachment_id):
+        """Return whether an attachment is of a job of :data:`JOB_FILE_JOBS`.
+
+        Asked to the database with one count.
+
+        :param int attachment_id: the attachment
+        :rtype: bool
+        """
+        jobs = self.env["cloud.job"].sudo()._search([
+            ("job_type_id.code", "in", list(JOB_FILE_JOBS)),
+        ])
+        return bool(self.env["ir.attachment"].sudo().search_count([
+            ("id", "=", attachment_id),
+            ("res_model", "=", "cloud.job"),
+            ("res_id", "in", jobs),
+        ]))
