@@ -56,7 +56,8 @@ tenga, hasta que pasan las dos horas: no la comparta. **Configuración → Gener
 
 Si hay una copia de la instancia en marcha, la restauración se detiene sin
 tocar la base de datos y la tarea lo dice: láncela de nuevo cuando termine la
-copia.
+copia. Si la copia elegida no trae la base de datos completa, la restauración
+también se detiene sin tocarla: inicie la instancia y restaure la de otra fecha.
 
 Antes de que arranque Odoo, la base de datos restaurada tiene sus módulos
 actualizados al código que ejecuta ahora la instancia, como hace una
@@ -203,6 +204,19 @@ esté desactivado. Si esa actualización falla, Odoo se queda parado y la tarea
 nombra el módulo: corríjalo, descarte la alerta de la tarea y reconstruya la
 instancia. Inicie sesión con los usuarios y contraseñas de la base de datos de
 origen.
+
+## Si una restauración falla { #if-a-restore-fails }
+
+La tarea dice con qué base de datos se ha quedado la instancia:
+
+- **La que tenía.** La restauración falló antes de reemplazarla. Si la tarea
+  dice que Odoo ha quedado parado, inicie la instancia.
+- **Ninguna.** La restauración falló cuando la base de datos ya se había
+  reemplazado, y Odoo está parado. Restaure de nuevo: en producción, la tarea
+  indica la copia hecha antes de la restauración, que guarda la base de datos
+  como estaba. La copia previa de esa nueva restauración dice que no había nada
+  que copiar, y la restauración sigue.
+- **No se ha podido leer.** No inicie la instancia: restaure de nuevo.
 
 ## Compruebe que funcionó { #verify-it-worked }
 

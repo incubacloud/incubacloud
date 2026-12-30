@@ -39,6 +39,12 @@
 # duplicity or a pg_dump runs there, nothing is run and the script exits
 # EXIT_BUSY. A container that cannot answer goes on, and fails as before.
 #
+# Not of the empty database a failed restore leaves, which takes no
+# connections (``restore.sh``, ``backup_restore.sh``): there is nothing to
+# dump, and a restore, whose backup taken first this is, is the way out of
+# it. The script writes "[incubacloud] NO-DATABASE" and exits 0 with nothing
+# copied. A server that cannot say goes on, and fails as before.
+#
 # Not without a dump of this run: the override puts a guard in front of
 # the copy (``cloud.instance._backup_copy_jobs``), which copies nothing
 # when the dump is older than 60 minutes, cut short or missing, and writes
@@ -100,6 +106,16 @@ case "$op" in
             printf '[incubacloud] ERROR: %s\n' \
                 "another backup of this instance is running: nothing was copied" >&2
             exit "$EXIT_BUSY"
+        fi
+        # shellcheck disable=SC2016  # expanded by the container's shell
+        if allows="$(docker compose exec -T backup sh -c '
+echo "SELECT datallowconn FROM pg_database WHERE datname = :'"'db'"'" \
+    | psql -v ON_ERROR_STOP=1 -v db="$PGDATABASE" -d postgres -tA' \
+            </dev/null 2>/dev/null)" \
+            && [ "$(printf '%s' "$allows" | tr -d '[:space:]')" = f ]; then
+            ic_log "the database is the empty one a failed restore left: nothing was copied"
+            ic_log "NO-DATABASE"
+            exit 0
         fi
         out="$(mktemp)"
         trap 'rm -f "$out"' EXIT

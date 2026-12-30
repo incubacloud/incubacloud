@@ -1,6 +1,7 @@
 from odoo import _
 
 from ._admin_password import LABEL_ADMIN_PASSWORD, AdminPasswordMixin
+from ._restore_left import RestoreLeftMixin
 from .backup_create_executor import failed_backup_note
 from .abstract_executor import (
     COMPOSE_OP_EXIT_UNCHECKED,
@@ -12,7 +13,9 @@ from .abstract_executor import (
 )
 
 
-class BackupRestoreExecutor(AdminPasswordMixin, AbstractSSHExecutor):
+class BackupRestoreExecutor(
+    AdminPasswordMixin, RestoreLeftMixin, AbstractSSHExecutor,
+):
     """Restore a production instance from a duplicity backup.
 
     Follows the documented doodba restore flow:
@@ -41,6 +44,10 @@ class BackupRestoreExecutor(AdminPasswordMixin, AbstractSSHExecutor):
 
     #: ``backup_restore.sh``'s exit while a copy of the instance runs.
     _EXIT_BUSY = 28
+
+    #: Its exit on a backup without a complete dump of the database, before
+    #: the drop.
+    _EXIT_NO_DUMP = 30
 
     def _inst(self):
         return self.job.instance_id
@@ -163,11 +170,27 @@ class BackupRestoreExecutor(AdminPasswordMixin, AbstractSSHExecutor):
         # after ``up`` failed: a warning, not a failed restore.
         results = self._accept_unchecked_compose_op(results, "Start instance")
         return [
-            f"'{label}' exited with status {data.get('exit_status')}"
+            _(
+                "The backup of that date holds no complete dump of the"
+                " database. Nothing was restored: the instance keeps the"
+                " database it had. Odoo was left stopped: start the instance,"
+                " and restore the backup of another date."
+            ) if self._had_no_dump(label, data)
+            else f"'{label}' exited with status {data.get('exit_status')}"
             for label, data in results.items()
             if data.get('exit_status', 1) != 0
             and label != LABEL_ADMIN_PASSWORD
         ]
+
+    def _had_no_dump(self, label, step):
+        """Whether a step is the one that refused a backup without its dump.
+
+        :param str label: the step's label
+        :param dict step: what it answered
+        :rtype: bool
+        """
+        return label == "Restore from backup" \
+            and step.get('exit_status') == self._EXIT_NO_DUMP
 
     async def on_success(self, results):
         self._sys(
@@ -236,9 +259,39 @@ class BackupRestoreExecutor(AdminPasswordMixin, AbstractSSHExecutor):
         if self._report_failed_module_update(results):
             self._inst().write({'status': 'error'})
             return
-        self._sys(
-            "⚠ Restore failed. The instance may be in an"
-            " inconsistent state. Check the logs and try"
-            " starting the instance manually."
-        )
+        left = self._left_after(results or {})
+        if left:
+            self._sys(f"⚠ {self._left_text(left)}")
+        if left == "none":
+            self._say_backup_taken_first()
         self._inst().write({'status': 'error'})
+
+    def _left_after(self, results):
+        """Return what the steps left in the database's place.
+
+        The script says it when the creation or the import fails; a step
+        that never ended, or was cut, said nothing, and the import may go on
+        in its container: not known.
+
+        :param dict results: what the steps answered, by label
+        :return: a state of ``_left_text``, or None when there is nothing to
+            add: the database was loaded and a later step failed, or the
+            error says it already (``_had_no_dump``)
+        :rtype: str | None
+        """
+        for label, step in results.items():
+            if self._had_no_dump(label, step):
+                return None
+        if "Drop database" not in results:
+            return "intact"
+        for label in ("Import SQL", "Create database"):
+            step = results.get(label)
+            if step is None:
+                continue
+            if label == "Import SQL" and step.get("exit_status") == 0:
+                return None
+            return self._left_by(step) or "unknown"
+        # Dropped, or cut as it was; a drop that failed dropped nothing.
+        if results["Drop database"].get("exit_status") in (0, None):
+            return "unknown"
+        return "intact"

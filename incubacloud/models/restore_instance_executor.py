@@ -49,6 +49,7 @@ from .cloud_restore_upload_grant import SAFE_UPLOAD_NAME
 from .move_steps_executor import parse_fingerprint
 from .password_utils import merge_secret_key_lines
 from ._admin_password import LABEL_ADMIN_PASSWORD, AdminPasswordMixin
+from ._restore_left import RestoreLeftMixin
 from .secret_key_escrow import SecretKeyEscrowMixin
 from .transport import RELAY_CHUNK, CommandResult
 
@@ -114,11 +115,11 @@ _LABEL_RESTORE_DB = "Restore database"
 #: The step that neutralizes a copy again after its modules were updated.
 LABEL_NEUTRALIZE_AGAIN = "Neutralize again after the update"
 
-#: The exit of ``restore.sh restore-db`` when a copy to neutralize failed
-#: to load or to neutralize: the script dropped what the load put in the
-#: database's place, or says why it could not, in its last line
-#: (``_SCRIPT_ERROR_MARK``), which is the job's error.
-_EXIT_NEUTRALIZED_LOAD_FAILED = 76
+#: The exit of ``restore.sh restore-db`` when a copy failed to load or to
+#: neutralize: the script dropped what the load put in the database's place,
+#: or could not, and says which database is there (``_left_by``), which is
+#: the job's error, and why in its last line (``_SCRIPT_ERROR_MARK``).
+_EXIT_COPY_LOAD_FAILED = 76
 
 #: What a script's error line begins with (``lib/common.sh``).
 _SCRIPT_ERROR_MARK = "[incubacloud] ERROR: "
@@ -147,6 +148,9 @@ RELAY_RESUMES = 2
 #: refused the connection, its ``sshd`` restarting, had every resume spent
 #: within milliseconds).
 RELAY_RESUME_WAIT_S = 5
+
+#: The step that brings the archive of a restore from a link.
+_LABEL_DOWNLOAD = "Download the archive"
 
 #: The step that checks the archive on this host before anything is done
 #: with it: between two servers, what arrived first (``_arrived_check``).
@@ -353,7 +357,8 @@ def _take_upload(granted, received, local):
 
 
 class RestoreInstanceExecutor(
-    AdminPasswordMixin, SecretKeyEscrowMixin, AbstractSSHExecutor,
+    AdminPasswordMixin, RestoreLeftMixin, SecretKeyEscrowMixin,
+    AbstractSSHExecutor,
 ):
     """Restore a doodba instance database from a .zip backup.
 
@@ -395,11 +400,11 @@ class RestoreInstanceExecutor(
             staging, the placeholder server the neutralization inserts is
             then removed, so mail falls back to the stack's MailHog
             instead of failing; the real servers stay archived. A copy
-            that fails to load or to neutralize is not left under the
-            instance's name: the script drops it and its last line is the
-            job's error, and a load that never ended has it dropped from
-            here (``_drop_copy_left_unfinished``). The instance is then
-            left stopped without a database.
+            that fails to load or to neutralize, neutralized or not, is not
+            left under the instance's name: the script drops it and says so
+            (``_left_by``), and one to neutralize whose load never ended is
+            dropped from here (``_drop_copy_left_unfinished``). The instance
+            is then left stopped without a database.
         reset_base_url: write this instance's own domain as
             ``web.base.url`` (a copy comes up with Odoo's localhost one:
             the address does not travel in the dump), and drop
@@ -977,7 +982,7 @@ class RestoreInstanceExecutor(
         # Apart on the server: an archive of several GB downloads past the
         # time a request is given. Its command names the config file, never
         # the link nor its credential (12-nov-2026).
-        return ("Download the archive", command, _APART.copy())
+        return (_LABEL_DOWNLOAD, command, _APART.copy())
 
     def _grant(self):
         """Return the upload grant this job consumes, if it names one."""
@@ -1877,7 +1882,11 @@ class RestoreInstanceExecutor(
                 ])
                 continue
             if label == _LABEL_RESTORE_DB \
-                    and data.get('exit_status') == _EXIT_NEUTRALIZED_LOAD_FAILED:
+                    and data.get('exit_status') == _EXIT_COPY_LOAD_FAILED:
+                left = self._left_by(data)
+                if left:
+                    errors.append(self._left_text(left))
+                    continue
                 said = [
                     line.strip()[len(_SCRIPT_ERROR_MARK):]
                     for line in (data.get('stdout') or '').splitlines()
@@ -1901,7 +1910,7 @@ class RestoreInstanceExecutor(
                     and data.get('exit_status') == _EXIT_ARCHIVE_REFUSED:
                 errors.append(self._archive_refusal(data.get('stdout')))
                 continue
-            if label == "Download the archive" \
+            if label == _LABEL_DOWNLOAD \
                     and data.get('exit_status') in _DOWNLOAD_TOO_LARGE:
                 errors.append(
                     "The download stopped at the largest archive the free "
@@ -2069,12 +2078,11 @@ class RestoreInstanceExecutor(
     async def on_failure(self, results, errors):
         for err in errors:
             self._sys(f"✗ {err}")
-        # Refused before Odoo stopped: the instance still runs on its own
-        # database, and keeps its status.
-        checked = (results or {}).get(_LABEL_VERIFY_FILE) or {}
-        if checked.get("exit_status") == _EXIT_ARCHIVE_REFUSED:
+        # The instance still runs on its own database, and keeps its status.
+        if not self._as_move() and self._touched_nothing(results):
             return
         await self._drop_copy_left_unfinished(results)
+        self._say_what_the_load_left(results)
         reason = self._report_failed_module_update(results)
         self._record_admin_password(results, loaded=self._loaded_unchecked(results))
         inst = self._inst()
@@ -2108,10 +2116,31 @@ class RestoreInstanceExecutor(
             )
             self._follow_preview_restore(inst)
 
+    def _say_what_the_load_left(self, results):
+        """Say what the error of a load that failed does not.
+
+        A production left without a database hears which backup holds the
+        one it had. And a load of a copy not neutralized that never ended
+        said nothing: it may have ended well, or it may be half loaded, so
+        what is there is not touched, and nobody is to start it. One to
+        neutralize was dropped (``_drop_copy_left_unfinished``), and a move
+        is undone by its rollback.
+
+        :param dict results: what the steps answered, by label
+        """
+        step = (results or {}).get(_LABEL_RESTORE_DB)
+        if step is None:
+            return
+        if self._left_by(step) == "none":
+            self._say_backup_taken_first()
+        elif step.get("exit_status", 0) is None \
+                and not self._neutralizes() and not self._as_move():
+            self._sys(f"⚠ {self._left_text('unknown')}")
+
     async def _drop_copy_left_unfinished(self, results):
         """Drop what a load to neutralize left when its step never ended.
 
-        ``restore.sh restore-db`` drops the copy itself when its load or
+        ``restore.sh restore-db`` drops a copy itself when its load or
         its neutralization fails, or when it is stopped. A step that died
         with its process (a KILL, the server restarting) or that the panel
         lost sight of said nothing: what is in the database's place may be
@@ -2185,47 +2214,52 @@ class RestoreInstanceExecutor(
         counted as failed. Before its steps nothing changed on the host
         and the instance keeps its status.
 
-        Nor when only the relay from another server ran, or was cut
-        (``_only_the_relay_ran``): it wrote into the job's directory alone,
-        and the restore closes as one that failed before its steps.
+        Nor when only the steps before Odoo's stop ran, or were cut
+        (``_touched_nothing``): the restore closes as one that failed before
+        its steps.
 
         :param Exception exc: what stopped the run
         """
-        if self._only_the_relay_ran(self._step_results):
+        if self._touched_nothing(self._step_results):
             self._sys(f"✗ {type(exc).__name__}: {exc}")
             return
         await self._fail_cut_off_run(exc)
 
     async def on_cancelled_running(self, results, exc):
-        """A restore stopped while only its relay ran keeps the instance's status.
+        """A restore stopped before it stopped Odoo keeps the instance's status.
 
-        Closed as one stopped before its steps (``on_abort``): the relay
-        touched nothing of the instance. Otherwise as any job's stop.
+        Closed as one stopped before its steps (``on_abort``): what ran
+        touched nothing of the instance (``_touched_nothing``). Otherwise as
+        any job's stop.
 
         :param results: what the steps answered, or None before them
         :param JobCancelled exc: the stop
         """
-        if results is not None and self._only_the_relay_ran(results):
+        if results is not None and self._touched_nothing(results):
             results = None
         await super().on_cancelled_running(results, exc)
 
-    def _only_the_relay_ran(self, results):
-        """Whether the relay is all of the plan that ran or was cut.
+    def _touched_nothing(self, results):
+        """Whether nothing of the instance was touched when the restore ended.
 
-        The plan as it was materialised (the checkpoint's), whose first
-        step is the relay (``LABEL_RELAY``); the steps that answered and
-        the one that ran last (``_running_step``), the relay alone.
+        The steps that bring the archive and read it write into the job's
+        directory alone, Odoo running meanwhile; «Stop Odoo service» comes
+        after them. Of a move, whose Odoo is down already on its old server,
+        only the relay that begins its plan counts.
 
-        :param dict results: what the steps answered, or None
+        :param dict results: what the steps answered, those of the job's
+            earlier attempts among them, or None before them
+        :return: whether no other step ran or was cut (``_running_step``)
         :rtype: bool
         """
-        plan = (self._checkpoint_data or {}).get("plan") or []
-        if not plan or plan[0][0] != LABEL_RELAY:
-            return False
         ran = set(results or ())
         if self._running_step:
             ran.add(self._running_step)
-        return ran <= {LABEL_RELAY}
+        if self._as_move():
+            plan = (self._checkpoint_data or {}).get("plan") or []
+            return bool(plan) and plan[0][0] == LABEL_RELAY \
+                and ran <= {LABEL_RELAY}
+        return ran <= {_LABEL_DOWNLOAD, LABEL_RELAY, _LABEL_VERIFY_FILE}
 
 
 class DiscardHandoffExecutor(AbstractSSHExecutor):
