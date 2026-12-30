@@ -1,8 +1,9 @@
 """Deliveries of GitLab webhooks.
 
 The receiver records each delivery with two partial unique indexes: one
-on the delivery (``Idempotency-Key``, which «Resend» keeps) and one on a
-push's content (``push:<path>:<ref>:<before>:<after>``). A repeated
+on the delivery (``Idempotency-Key``, which «Resend» keeps) and, for a
+GitLab that sends no key, one on a push's content
+(``push:<path>:<ref>:<before>:<after>``). A repeated
 delivery fails on one of them and is answered 200 without dispatching.
 The raw body is not stored: ``summary`` keeps only what is used, and no
 e-mail address.
@@ -116,7 +117,7 @@ class CloudGitLabEvent(models.Model):
     )
     event_type = fields.Char(help="X-Gitlab-Event")
     delivery_key = fields.Char(help="Idempotency-Key; empty when GitLab sends none.")
-    semantic_key = fields.Char(help="push:<path>:<ref>:<before>:<after>, pushes only.")
+    semantic_key = fields.Char(help="push:<path>:<ref>:<before>:<after>, only of pushes without an Idempotency-Key.")
     summary = fields.Text(help="What is kept of the body, as compact JSON.")
     processed = fields.Boolean(default=False, index=True)
     error = fields.Text()
@@ -150,7 +151,9 @@ class CloudGitLabEvent(models.Model):
         """
         summary = summarize(body)
         semantic = ""
-        if event_type == "Push Hook":
+        # Only when GitLab sends no key: with one, the same before and after
+        # in two deliveries are two pushes (a branch put back and forward).
+        if event_type == "Push Hook" and not delivery_key:
             semantic = ":".join((
                 "push", summary["path"], summary["ref"],
                 summary["before"], summary["after"],
