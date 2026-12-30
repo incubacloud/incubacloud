@@ -1717,7 +1717,7 @@ class TestWhatArrivedIsChecked(_HandoffBase):
         archive = ex._job_path("restore.zip")
         plain = ex.run_script(
             "restore.sh", ["verify-file", "~/projects/ho-staging", archive, "copy"],
-            env=script_env("19.0"),
+            env=script_env(ex._inst().odoo_version),
         )
         self.assertEqual(verify[1], "; ".join((
             restore_instance_executor._arrived_check(
@@ -1740,7 +1740,7 @@ class TestWhatArrivedIsChecked(_HandoffBase):
         self.assertEqual(verify[1], ex.run_script("restore.sh", [
             "verify-file", "~/projects/ho-staging",
             handoff_archive_path(self.env, source.id), "copy",
-        ], env=script_env("19.0")))
+        ], env=script_env(ex._inst().odoo_version)))
 
     def test_the_relay_is_the_first_step_between_servers_only(self):
         """The panel's own step, before «Verify backup file»; on the same
