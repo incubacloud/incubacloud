@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.256] — unreleased
+
+### Changed
+
+- **Housekeeping of internal methods.** A few methods only the panel's own
+  code calls are now marked `@api.private`, as the convention asks and the
+  rest already were. Nothing changes in the panel.
+
 ## [1.0.255] — unreleased
 
 ### Changed
