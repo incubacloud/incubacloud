@@ -907,9 +907,11 @@ def _revoke_commands(grant, keep_directory=False, label=""):
         return [(f"Refusing to edit keys{label}", "false")]
     commands = [(
         f"Remove the one-use key{label}",
-        f"sed -i -e '/{comment}/d'"
+        # Fails when the line could not be taken out, so that the panel does
+        # not count as removed a key that is still there (``key_removed``).
+        f"[ ! -e {authorized_keys_path()} ] || sed -i -e '/{comment}/d'"
         + "".join(f" -e '/^{stray}$/d'" for stray in _STRAY_LINES)
-        + f" {authorized_keys_path()} || true",
+        + f" {authorized_keys_path()}",
     ), (
         f"End the door's sessions{label}",
         end_door_sessions_command(grant._directory()),
