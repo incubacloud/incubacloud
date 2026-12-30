@@ -30,9 +30,18 @@
 #     refuses when a copy ran meanwhile;
 #   * ``import-sql`` loads the dump set apart, and removes it.
 #
+# ``restore`` also refuses a backup whose dump of the database is missing
+# or cut, before the drop. After it, a ``createdb`` or an ``import-sql``
+# that fails leaves an empty database that takes no connections in the
+# database's place, as a failed load of ``restore.sh`` does (its header
+# says why), and says on stdout what is there:
+# ``[incubacloud] left: none``, or ``left: unknown`` when it could not.
+#
 # Exit codes:
 #   28  a copy of this instance runs, or ran during the restore: the
 #       database is as it was
+#   30  the backup holds no complete dump of the database, which is as it
+#       was
 #   *   anything else failed; the job log says what
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=lib/common.sh
@@ -49,6 +58,21 @@ readonly EXIT_BUSY=28
 
 [ -d "$dir" ] || ic_die "instance directory not found: $dir"
 cd "$dir"
+
+# Leave an empty database that takes no connections in <db>'s place, and
+# say on stdout what is there (see the header). Never fails.
+#   $1  database
+lock_empty() {
+    # shellcheck disable=SC2016  # expanded by the container's shell
+    if docker compose exec -T backup sh -c '
+dropdb --if-exists "$1" && createdb "$1" \
+    && psql -v ON_ERROR_STOP=1 -d postgres -c "ALTER DATABASE \"$1\" ALLOW_CONNECTIONS false"
+' lock "$1" </dev/null >/dev/null; then
+        ic_log "left: none"
+    else
+        ic_log "left: unknown"
+    fi
+}
 
 # refuse_busy: end with EXIT_BUSY while a copy runs in the backup
 # container, the panel's or its own cron's (as backup_create.sh does).
@@ -88,9 +112,9 @@ if pgrep -x duplicity >/dev/null || pgrep -x pg_dump >/dev/null \
     echo "[incubacloud] ERROR: a backup of this instance ran during the restore: the database was not touched" >&2
     exit 28
 fi
-if [ ! -f "$dump" ]; then
-    echo "[incubacloud] ERROR: the backup holds no dump of the database $1: the database was not touched" >&2
-    exit 1
+if ! tail -c 300 "$dump" 2>/dev/null | grep -q "dump complete"; then
+    echo "[incubacloud] ERROR: the backup holds no complete dump of the database $1: the database was not touched" >&2
+    exit 30
 fi
 mv "$dump" "$dump.restored"
 ' restore "$dbname" "$when" </dev/null
@@ -105,12 +129,16 @@ mv "$dump" "$dump.restored"
         ic_require_args 1 "$#" "backup_restore.sh createdb <dir> <dbname>"
         dbname="$1"
         ic_log "creating database $dbname"
-        docker compose exec -T backup createdb "$dbname"
+        status=0
+        docker compose exec -T backup createdb "$dbname" || status=$?
+        [ "$status" -eq 0 ] || lock_empty "$dbname"
+        exit "$status"
         ;;
     import-sql)
         ic_require_args 1 "$#" "backup_restore.sh import-sql <dir> <dbname>"
         dbname="$1"
         ic_log "importing the restored SQL into $dbname"
+        failed=0
         # shellcheck disable=SC2016  # expanded by the container's shell
         docker compose exec -T backup sh -c '
 dump="$SRC/$1.sql.restored"
@@ -118,7 +146,9 @@ status=0
 psql -v ON_ERROR_STOP=1 -d "$1" -f "$dump" || status=$?
 rm -f "$dump"
 exit "$status"
-' import "$dbname"
+' import "$dbname" || failed=$?
+        [ "$failed" -eq 0 ] || lock_empty "$dbname"
+        exit "$failed"
         ;;
     *)
         ic_die "unknown operation: $op"

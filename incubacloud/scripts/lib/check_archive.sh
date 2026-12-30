@@ -35,6 +35,7 @@ import re
 import struct
 import subprocess
 import sys
+import tarfile
 import zipfile
 import zlib
 
@@ -107,6 +108,32 @@ def check_zip():
         verdict("damaged", exc)
 
 
+def tar_is_whole():
+    """Read a tar of ``pg_dump -Ft`` to its end and return whether it is whole.
+
+    pg_restore reads one cut between two members as a whole one, and Python
+    2.7 gives a member cut short as if it ended there: its bytes are counted.
+    pg_dump writes ``restore.sql`` last.
+    """
+    last = ""
+    try:
+        with tarfile.open(ARCHIVE, "r:") as archive:
+            for member in archive:
+                last = member.name
+                held = archive.extractfile(member)
+                size = 0
+                while held:
+                    chunk = held.read(CHUNK)
+                    if not chunk:
+                        break
+                    size += len(chunk)
+                if size != member.size:
+                    return False
+    except (tarfile.TarError, EOFError, IOError, ValueError):
+        return False
+    return last == "restore.sql"
+
+
 def pg_restore(*args):
     """Run pg_restore on the archive; return its exit and what it printed."""
     run = subprocess.Popen(
@@ -120,13 +147,17 @@ def pg_restore(*args):
 def check_raw(tool, head):
     """Check a file that is not a ZIP: one of pg_dump's, or nothing we load."""
     status, said = pg_restore("--list")
-    if status and not head.startswith(b"PGDMP"):
+    custom = head.startswith(b"PGDMP")
+    newer = b"unsupported version" in said
+    if status and not custom and not newer:
         verdict("not-archive")
     if tool != "click-odoo":
         verdict("needs-zip")
     if not status:
         if TABLE not in said:
             verdict("no-database")
+        if not custom and not tar_is_whole():
+            verdict("damaged", "a tar that does not reach its end")
         # The whole of it, turned into SQL that goes nowhere.
         status, said = pg_restore("--file=/dev/null")
     if status:

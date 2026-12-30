@@ -45,6 +45,11 @@ Backup downloads** chooses where it comes from.
 5. Wait for the restore to finish. The instance is briefly unavailable while
    the database is replaced. When the job ends in green, you're back online with the older data.
 
+If a backup of the instance is running, the restore stops without touching the
+database and the job says so: start it again once the backup ends. If the
+backup you picked holds no complete copy of the database, the restore stops
+without touching it too: start the instance and restore another date.
+
 Before Odoo starts, the restored database has its modules updated to the code
 the instance runs now, as a rebuild does (unless **Auto-update modules on
 rebuild** is off); the job's log names the branches and pinned commits. A
@@ -182,6 +187,18 @@ ran are updated to the instance's code, as a rebuild does, unless **Auto-update
 modules on rebuild** is off. If that update fails, Odoo stays stopped and the
 job names the module: fix it, dismiss the job's alert and rebuild the instance.
 Sign in with the users and passwords of the source database.
+
+## If a restore fails
+
+The job says which database the instance was left with:
+
+- **The one it had.** The restore failed before replacing it. If the job says
+  Odoo was left stopped, start the instance.
+- **None.** The restore failed once the database had been replaced, and Odoo
+  is stopped. Restore again: on a production, the job names the backup taken
+  before the restore, which holds the database as it was. The backup before
+  this new restore says there was nothing to copy, and the restore goes on.
+- **It could not be read.** Do not start the instance: restore again.
 
 ## Verify it worked
 
