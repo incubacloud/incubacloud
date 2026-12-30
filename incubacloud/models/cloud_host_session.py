@@ -3,7 +3,8 @@
 Every shell opened against a ``cloud.host`` leaves a row here. The row is
 created ``state='open'`` and may transition to ``closed`` exactly once
 (with ``closed_at`` and ``close_reason``). The ``write`` override refuses
-any other mutation; the ACL denies ``unlink`` below ``base.group_system``.
+any other mutation; the ACL denies ``unlink`` to everyone, Odoo's
+administrator included.
 
 The one exception is retention: the daily vacuum, which runs as the
 superuser, deletes closed rows older than

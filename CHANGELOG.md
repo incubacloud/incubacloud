@@ -17,8 +17,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   writes with superuser rights, and the permissions are gone; the pages, the
   MCP tools and the servers' jobs work as before, for the same roles, and the
   history still names who made each change. Odoo's administrator keeps the
-  permissions. An integration that wrote these models directly as a panel
-  user needs the panel's routes, or Odoo's administrator.
+  permissions, except that of deleting a server console's session: only the
+  daily cleanup deletes those records. An integration that wrote these
+  models directly as a panel user needs the panel's routes, or Odoo's
+  administrator.
 
 ## [1.0.263] — unreleased
 
