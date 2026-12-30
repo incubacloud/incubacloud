@@ -173,9 +173,11 @@ class TestAppliedConfigIsNotRead(_Deployed, HttpCase):
                             self.assertEqual(
                                 [value for value in SECRETS if value in answer.text], [],
                             )
-                            self.assertEqual(
+                            # An export without its permission is a UserError.
+                            self.assertIn(
                                 answer.json().get("error", {}).get("data", {}).get("name"),
-                                "odoo.exceptions.AccessError",
+                                ("odoo.exceptions.AccessError",
+                                 "odoo.exceptions.UserError"),
                             )
 
     def test_the_pages_say_what_is_pending_and_no_value(self):
@@ -205,7 +207,11 @@ class TestAppliedConfigIsStillUsed(_Deployed, TransactionCase):
     """What the panel does with it works for who is not Odoo's administrator."""
 
     def setUp(self):
-        """Create the records and one user of each role."""
+        """Create the records and one user of each role.
+
+        The jobs open cursors of their own: they share the test's.
+        """
+        self.registry_enter_test_mode()
         super().setUp()
         self._make_records()
         self.users = {group: self._user(group) for group in ROLES}
