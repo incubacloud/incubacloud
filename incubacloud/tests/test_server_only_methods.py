@@ -140,12 +140,6 @@ class TestServerOnlyMethods(CloudSecurityBase):
             for role in ("stakeholder", "consultant", "pm", "developer"):
                 with self.subTest(role=role):
                     with self.assertRaises(AccessError):
-                        call_kw(
-                            app.with_user(self.users[role]),
-                            "action_test_connection", [app.ids], {},
-                        )
-            result = call_kw(
-                app.with_user(self.users["manager"]),
-                "action_test_connection", [app.ids], {},
-            )
+                        app.with_user(self.users[role]).action_test_connection()
+            result = app.with_user(self.users["manager"]).action_test_connection()
         self.assertEqual(result["params"]["type"], "success")

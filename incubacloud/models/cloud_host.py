@@ -820,6 +820,7 @@ class CloudHost(models.Model):
         )
         return alerts.mapped("host_id") & self
 
+    @api.private
     @api.model
     def select_best_host(
         self, required_cpus=3.75, required_ram_gb=3.75, additional_domain=None
@@ -2508,6 +2509,7 @@ class CloudHost(models.Model):
         kwargs["login_timeout"] = 30
         return kwargs
 
+    @api.private
     def build_port_forward_cmd(
         self, local_port, remote_host="127.0.0.1", remote_port=None,
     ):
@@ -5409,6 +5411,7 @@ class CloudHost(models.Model):
             flags=re.MULTILINE,
         )
 
+    @api.private
     @api.model
     def init_traefik_templates(self):
         """

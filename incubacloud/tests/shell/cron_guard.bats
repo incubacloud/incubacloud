@@ -436,7 +436,7 @@ NOCRON=/opt/odoo/custom/conf.d/zzz-incubacloud-nocron.conf
 }
 
 @test "an odoo whose command sets its cron threads is stopped instead" {
-    # A staging deployed before 16-dec-2026, until its next rebuild
+    # A staging deployed before core 1.0.255, until its next rebuild
     # recreates its odoo: the command would win over the file.
     NEUTRALIZED=1 ODOO_RUNS=1 run bash "$SCRIPT" update-copy "${TMP}/inst" prod odoo 3 1
     [ "$status" -eq 0 ]

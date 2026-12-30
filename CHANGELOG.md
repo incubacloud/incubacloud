@@ -6,6 +6,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.263] — unreleased
+
+### Changed
+
+- **The models' internal methods are internal.** What only the panel's own
+  code calls is marked `@api.private`, as Odoo provides for, and each method
+  that stays callable is declared in the tests with the group it asks for
+  and the page that calls it. The pages, the routes and the MCP tools work
+  as before. An integration that called one of the others remotely needs the
+  panel's route for it: `cloud.job.enqueue` still queues any job its user's
+  role may queue.
+
+### Housekeeping
+
+- Three comments about a staging whose command still sets its cron threads
+  name the version that changed it instead of a date.
+
 ## [1.0.262] — unreleased
 
 ### Changed
