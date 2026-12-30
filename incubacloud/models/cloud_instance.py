@@ -53,8 +53,10 @@ from ._repo_requirements import (
     GitReadBudget,
     _normalize_url,
     _repo_alias,
+    check_odoo_pins,
     detect_addon_conflicts,
     detect_pip_conflicts,
+    without_unchanged_pin,
 )
 from .big_integer import BigInteger
 from .cloud_alert import alert_text
@@ -2665,7 +2667,9 @@ class CloudInstance(models.Model):
         vals = self._relay_server_vals(vals)
         # A form sends the series back on every save: unchanged, it is
         # not a choice for ``_check_series_may_be_chosen`` to judge.
-        vals = _odoo_versions.without_unchanged_series(self, vals)
+        vals = without_unchanged_pin(
+            self, _odoo_versions.without_unchanged_series(self, vals),
+        )
         changed, old_snap = self._audit_snapshot(vals)
         relay_moved = self.filtered(lambda inst: any(
             name in vals and (inst[name] or False) != (vals[name] or False)
@@ -7815,6 +7819,11 @@ class CloudInstance(models.Model):
                     "Odoo %(version)s is not offered yet.",
                     version=inst.odoo_version,
                 ) + " " + offered)
+
+    @api.constrains("odoo_commit_sha")
+    def _check_odoo_commit_sha(self):
+        """Odoo's pin is a commit (``check_odoo_pins``)."""
+        check_odoo_pins(self)
 
     @api.constrains("odoo_version", "postgres_version")
     def _check_postgres_version_for_series(self):

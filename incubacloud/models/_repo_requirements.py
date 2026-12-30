@@ -33,7 +33,7 @@ from contextlib import suppress
 from packaging.requirements import InvalidRequirement, Requirement
 from packaging.version import InvalidVersion
 
-from odoo.exceptions import UserError
+from odoo.exceptions import UserError, ValidationError
 from odoo.tools.translate import LazyTranslate
 
 from ..github.http_utils import read_json_limited, safe_urlopen
@@ -317,6 +317,40 @@ def is_safe_git_ref(value):
 def is_safe_git_sha(value):
     """Return True if ``value`` is a syntactically safe git commit SHA."""
     return isinstance(value, str) and bool(_GIT_SHA_RE.fullmatch(value))
+
+
+def check_odoo_pins(records):
+    """Refuse a pin of Odoo that is not a commit, as a repository line's is.
+
+    :param records: ``cloud.instance`` or ``cloud.project`` records
+    :raises ValidationError: when a pin is set and is not a commit
+    """
+    for record in records:
+        pin = record.odoo_commit_sha
+        if pin and not is_safe_git_sha(pin):
+            raise ValidationError(record.env._(
+                "Pinned commit '%s' is not a valid git SHA "
+                "(7-64 lowercase hex characters).", pin,
+            ))
+
+
+def without_unchanged_pin(records, vals):
+    """Return the values of a write, without a pin of Odoo the records hold.
+
+    A form sends ``odoo_commit_sha`` back with every save: unchanged, one
+    stored before pins were checked does not stop the rest of the save.
+
+    :param records: the records being written
+    :param dict vals: the values of the write; not modified
+    :return: *vals* itself, or a copy without ``odoo_commit_sha``
+    :rtype: dict
+    """
+    if "odoo_commit_sha" in vals and all(
+        (record.odoo_commit_sha or "") == (vals["odoo_commit_sha"] or "")
+        for record in records
+    ):
+        return {k: v for k, v in vals.items() if k != "odoo_commit_sha"}
+    return vals
 
 
 def is_safe_repo_url(value):
