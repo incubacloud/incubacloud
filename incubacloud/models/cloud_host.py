@@ -2501,7 +2501,7 @@ class CloudHost(models.Model):
         ]
         if self.port and self.port != 22:
             parts += ["-p", str(self.port)]
-        parts.append(f"{self.user}@{self.ip_address}")
+        parts += ["--", f"{self.user}@{self.ip_address}"]
         return shlex.join(parts)
 
     # ── Who can open SSH once the host is hardened ─────────────────────
