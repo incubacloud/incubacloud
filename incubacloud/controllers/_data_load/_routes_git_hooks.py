@@ -273,7 +273,8 @@ class GitHooksMixin:
 
         Without a credential that may delete it in GitLab, or with one
         GitLab refuses (401, 403), it is deleted in the panel only, and
-        ``warning`` says it is left in GitLab.
+        ``warning`` says it is left in GitLab. One another row uses too
+        stays there for it (``_shares_remote``).
 
         :return: ``{ok, warning}`` or ``{ok: False, error}``
         :rtype: dict
@@ -283,7 +284,7 @@ class GitHooksMixin:
         if not hook:
             return {'ok': False, 'error': _("Webhook not found.")}
         reason = ''
-        if hook.remote_hook_id:
+        if hook.remote_hook_id and not hook._shares_remote():
             try:
                 client = hook._client('api_write')
             except UserError as exc:

@@ -472,6 +472,24 @@ class CloudGitLabHook(models.Model):
             )}
         return {"ok": True, "verify_requested_at": fields.Datetime.to_string(now)}
 
+    def _shares_remote(self):
+        """Return whether another row uses this one's webhook in GitLab.
+
+        The new path of a renamed repository has a row of its own, which
+        adopts the webhook the old path registered (``_register_remote``):
+        the old row then goes from the panel alone, and the last one that
+        uses the webhook deletes it in GitLab, where its id is unique.
+
+        :rtype: bool
+        """
+        self.ensure_one()
+        hook = self.sudo()
+        return bool(hook.remote_hook_id and hook.search_count([
+            ("provider_id", "=", hook.provider_id.id),
+            ("remote_hook_id", "=", hook.remote_hook_id),
+            ("id", "!=", hook.id),
+        ], limit=1))
+
     # ── Daily check ────────────────────────────────────────────────────
 
     def _check_remote_state(self):
@@ -517,7 +535,8 @@ class CloudGitLabHook(models.Model):
     def _sweep_orphan(self):
         """Mark a webhook no line uses, and delete the panel's after 7 days.
 
-        A 404 from GitLab is taken as done.
+        A 404 from GitLab is taken as done. One another row uses too stays
+        in GitLab (``_shares_remote``).
         """
         self.ensure_one()
         hook = self.sudo()
@@ -534,11 +553,12 @@ class CloudGitLabHook(models.Model):
             return
         if not hook.remote_hook_id or now - hook.orphan_since < timedelta(days=ORPHAN_GRACE_DAYS):
             return
-        try:
-            hook._client("api_write").delete_hook(
-                hook._kind(), hook.gitlab_id or hook.path, hook.remote_hook_id,
-            )
-        except GitLabError as exc:
-            if exc.code != "not_found":
-                raise
+        if not hook._shares_remote():
+            try:
+                hook._client("api_write").delete_hook(
+                    hook._kind(), hook.gitlab_id or hook.path, hook.remote_hook_id,
+                )
+            except GitLabError as exc:
+                if exc.code != "not_found":
+                    raise
         hook.unlink()
