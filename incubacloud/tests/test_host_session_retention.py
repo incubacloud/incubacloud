@@ -11,14 +11,14 @@ from unittest.mock import MagicMock, patch
 from odoo import fields
 from odoo.exceptions import AccessError
 from odoo.http import Request
-from odoo.tests import new_test_user
+from odoo.tests import new_test_user, tagged
 from odoo.tests.common import TransactionCase
 
 from odoo.addons.incubacloud.controllers._data_load import _routes_crud
 
 
-class TestHostSessionRetention(TransactionCase):
-    """What the vacuum deletes, and what it keeps."""
+class HostSessionCase(TransactionCase):
+    """A server whose console's sessions a test creates."""
 
     def setUp(self):
         super().setUp()
@@ -54,21 +54,14 @@ class TestHostSessionRetention(TransactionCase):
             })
         return self.Session.create(vals)
 
+
+class TestHostSessionRetention(HostSessionCase):
+    """What the vacuum deletes, and what it keeps."""
+
     def test_the_default_is_a_year(self):
         """A new panel keeps the console audit for 365 days."""
         field = self.env["cloud.settings"]._fields["host_session_retention_days"]
         self.assertEqual(field.default(self.env["cloud.settings"]), 365)
-
-    def test_odoo_s_administrator_may_not_delete_one(self):
-        """The audit is not deleted by hand, closed or open."""
-        system = new_test_user(
-            self.env, login="retention-system", groups="base.group_system",
-        )
-        sessions = self._session("by-hand", 9, 8) + self._session("by-hand-open", 9)
-        for session in sessions:
-            with self.subTest(state=session.state), self.assertRaises(AccessError):
-                session.with_user(system).unlink()
-        self.assertEqual(sessions.exists(), sessions)
 
     def test_an_old_closed_session_is_deleted(self):
         """Closed past the window: the vacuum deletes it."""
@@ -109,6 +102,22 @@ class TestHostSessionRetention(TransactionCase):
         """The daily vacuum calls the purge."""
         method = type(self.Session)._gc_expired_sessions
         self.assertTrue(getattr(method, "_autovacuum", False))
+
+
+@tagged("post_install", "-at_install")
+class TestNobodyDeletesAHostSession(HostSessionCase):
+    """Run post_install: it creates a user, whose fields other modules add."""
+
+    def test_odoo_s_administrator_may_not_delete_one(self):
+        """The audit is not deleted by hand, closed or open."""
+        system = new_test_user(
+            self.env, login="retention-system", groups="base.group_system",
+        )
+        sessions = self._session("by-hand", 9, 8) + self._session("by-hand-open", 9)
+        for session in sessions:
+            with self.subTest(state=session.state), self.assertRaises(AccessError):
+                session.with_user(system).unlink()
+        self.assertEqual(sessions.exists(), sessions)
 
 
 class TestHostSessionRetentionSetting(TransactionCase):
