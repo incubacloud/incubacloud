@@ -1043,9 +1043,12 @@ class CloudHost(models.Model):
     # current snapshot so an edited traefik.yml (or wildcard, panel
     # password, whitelist) stops reading as "applied" when it is not.
 
+    # For system administrators only, as on ``cloud.instance``: the snapshot
+    # holds the dashboard's password, and its hash is computed over it.
     applied_config_hash = fields.Char(
         copy=False,
         readonly=True,
+        groups="base.group_system",
         help="Hash of the host config snapshot the last successful "
              "full setup shipped. Compared against the current snapshot "
              "to surface unapplied changes.",
@@ -1053,6 +1056,7 @@ class CloudHost(models.Model):
     applied_config_snapshot = fields.Json(
         copy=False,
         readonly=True,
+        groups="base.group_system",
         help="The snapshot behind applied_config_hash, kept so drift can "
              "name the keys that moved.",
     )
@@ -1126,7 +1130,10 @@ class CloudHost(models.Model):
     # Same dependency stance as cloud.instance: anchor-only on purpose;
     # HTTP requests read through a fresh cache, tests invalidate.
     def _applied_config_vals(self):
-        """Write values anchoring this host's config to right now."""
+        """Return the values anchoring this host's config to right now.
+
+        Written with ``sudo``: no role reads or writes them.
+        """
         self.ensure_one()
         return {
             "applied_config_hash": self._config_snapshot_hash(),
@@ -1142,7 +1149,7 @@ class CloudHost(models.Model):
         snapshot was stored.
         """
         self.ensure_one()
-        stored = self.applied_config_snapshot
+        stored = self.sudo().applied_config_snapshot
         if not stored:
             return []
         return _snapshot_diff.diff_keys(stored, self._render_config_snapshot())
@@ -1152,7 +1159,7 @@ class CloudHost(models.Model):
         """Dirty only when a full_setup recorded a hash and it no longer
         matches; hosts that never completed a setup are not flagged."""
         for host in self:
-            applied = host.applied_config_hash
+            applied = host.sudo().applied_config_hash
             if not applied:
                 host.config_dirty = False
                 continue

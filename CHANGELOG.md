@@ -6,7 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [1.0.263] — unreleased
+## [1.0.264] — unreleased
 
 ### Changed
 
@@ -23,7 +23,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Three comments about a staging whose command still sets its cron threads
   name the version that changed it instead of a date.
 
-## [1.0.262] — unreleased
+## [1.0.263] — unreleased
 
 ### Changed
 
@@ -31,9 +31,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   Administrator, and in some cases a Developer or a Consultant, had write
   permissions on records no page, route or tool changes with them: metric
   rules, alert policies, job types, job logs, the GitHub App, webhook events,
-  terminal routes, backup records, the audit log and the panel's settings,
-  besides creating and deleting alerts and changing or deleting tags. They
-  could be used through a direct call only. They are gone; the panel writes
+  terminal routes, the audit log and the panel's settings, besides creating
+  and deleting alerts and changing or deleting tags. They could be used
+  through a direct call only. They are gone; the panel writes
   those records with superuser rights once it has checked the role, so its
   pages work as before. Odoo's administrator keeps them. An integration that
   wrote these models directly as a panel user needs the panel's routes, or
@@ -43,13 +43,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   hid the direct port and the public path; the server now refuses them too,
   by the page's route and by a direct call.
 
-### Fixed
-
-- **The hourly cleanup of expired backups deletes only backup files.** It
-  now checks that the file of an expired backup is a job's, as every
-  backup's file is, before deleting it.
-
-## [1.0.261] — unreleased
+## [1.0.262] — unreleased
 
 ### Fixed
 
@@ -77,7 +71,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   again the Spanish of the labels and tooltips of the backup destination and
   of the Doodba template, the name of the host hardening and of the project
   manager group, the selection «Autoalojado» and the mail of a backup
-  destination near its quota (`incubacloud` 1.0.261), the recovery's
+  destination near its quota (`incubacloud` 1.0.262), the recovery's
   destination and the switch-off of the archiving (`incubacloud_pitr` 1.0.18),
   the terms of the assistant (`incubacloud_assistant` 1.0.5) and the project
   manager role of an agent's credential (`incubacloud_mcp` 1.0.1). Only the
@@ -113,9 +107,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   fingerprint to the person. The queue, the executors, the routes and the
   panel's own buttons are not changed, so the chains that create a server
   still queue on one with no key yet; a layer that does so overrides
-  `cloud.host._untrusted_key_refusal` (`incubacloud` 1.0.261).
+  `cloud.host._untrusted_key_refusal` (`incubacloud` 1.0.262).
 
-## [1.0.260] — unreleased
+## [1.0.261] — unreleased
 
 ### Changed
 
@@ -134,7 +128,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   texts of the translation files to it, with their placeholders, ranges and
   numbers in words. A database installed before keeps the Spanish a record
   already holds, so a post-migration reads again the Spanish of the proxy
-  restart's confirmation (`incubacloud` 1.0.260); a copy of production,
+  restart's confirmation (`incubacloud` 1.0.261); a copy of production,
   updated from 1.0.259, showed no other record of this release with a stale
   Spanish.
 
@@ -144,6 +138,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   server answered «An internal error occurred. Check server logs.» when a
   module refused the instance with a `UserError`, as one that limits how
   many the panel holds does; only a `ValidationError` was shown.
+
+## [1.0.260] — unreleased
+
+### Changed
+
+- **Housekeeping of internal methods.** A few methods only the panel's own
+  code calls are now marked `@api.private`, as the convention asks and the
+  rest already were. Nothing changes in the panel.
+- **The copy of the configuration a deploy keeps is internal.**
+  `applied_config_snapshot` and `applied_config_hash`, of instances and of
+  servers, are for Odoo's administrator only, as only the panel's own code
+  uses them. The pages say as before whether there are changes not applied
+  (`config_dirty`).
 
 ## [1.0.259] — unreleased
 
