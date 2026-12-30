@@ -1809,8 +1809,18 @@ STUB
     grep -qx 'job=400' "$TMP/mark-at-copier"
 }
 
+# What git leaves out of the project and copier writes: the compose link,
+# as the panel leaves it, and the env files.
+_ignored_files() {
+    printf '/.docker/\n/docker-compose.yml\n' >> "$DIR/.git/info/exclude"
+    ln -sfn prod.yaml "$DIR/docker-compose.yml"
+    mkdir -p "$DIR/.docker"
+    printf 'AWS_ENDPOINT_URL=https://s3.example.com\n' > "$DIR/.docker/backup.env"
+}
+
 # A copier that rewrites a file, adds another, leaves one in conflict in
-# the index and then fails.
+# the index, renders an env file, points the compose link at devel.yaml (the
+# template's ``develop`` task) and then fails.
 _copier_that_fails_half_way() {
     cat > "$HOME/.local/bin/copier" <<'STUB'
 #!/usr/bin/env bash
@@ -1818,35 +1828,134 @@ dir="${!#}"
 printf 'half written\n' > "$dir/prod.yaml"
 mkdir -p "$dir/new" && printf 'new\n' > "$dir/new/file.yaml"
 git -C "$dir" add prod.yaml
+printf 'half=1\n' > "$dir/.docker/backup.env"
+ln -sfn devel.yaml "$dir/docker-compose.yml"
 echo "copier: a task of the template failed" >&2
 exit 4
 STUB
     chmod +x "$HOME/.local/bin/copier"
 }
 
-@test "a copier that fails half way leaves the project as it was, and no mark" {
+# A copier that fails after running COMMAND in the project, which may be
+# nothing (the template could not be downloaded).
+#   _copier_that_fails_after [<command>]
+_copier_that_fails_after() {
+    cat > "$HOME/.local/bin/copier" <<STUB
+#!/usr/bin/env bash
+cd "\${!#}"
+${1:-:}
+exit 4
+STUB
+    chmod +x "$HOME/.local/bin/copier"
+}
+
+# A docker whose compose declares devel's services or production's, by
+# where the link points, over production's containers.
+_docker_of_the_link() {
+    cat > "$TMP/bin/docker" <<'STUB'
+#!/usr/bin/env bash
+case "$*" in
+    "compose config --services")
+        case "$(readlink docker-compose.yml)" in
+            prod.yaml) printf 'odoo\ndb\n' ;;
+            *)         printf 'odoo\ndb\nmailhog\n' ;;
+        esac
+        exit 0 ;;
+    "compose ps -q --status running") printf 'odoo\ndb\n'; exit 0 ;;
+    "ps -a --filter label=com.docker.compose.project.working_dir="*)
+        printf 'odoo|False\ndb|False\n'; exit 0 ;;
+    "inspect -f "*) shift 3; printf '%s\n' "$@"; exit 0 ;;
+esac
+echo "docker $*" >> "$CALLS"
+STUB
+    chmod +x "$TMP/bin/docker"
+}
+
+@test "a copier that fails having written nothing leaves no mark" {
     _instance_repo_for_the_mark
-    printf '/.docker/\n' >> "$DIR/.git/info/exclude"
-    mkdir -p "$DIR/.docker" && printf 'KEY=1\n' > "$DIR/.docker/odoo.env"
+    _ignored_files
+    _copier_that_fails_after
+    run bash "$SCRIPT" copier-update "$DIR" "$TMP/answers.yml" v10.0.8 512 build
+    [ "$status" -eq 4 ]
+    [ "$(readlink "$DIR/docker-compose.yml")" = prod.yaml ]
+    [ ! -e "$DIR/.incubacloud-unapplied" ]
+    [[ "$output" == *"the project is as it was before copier"* ]]
+}
+
+@test "a copier that fails half way puts back the files and the link, and keeps the mark" {
+    _instance_repo_for_the_mark
+    _ignored_files
     _copier_that_fails_half_way
     run bash "$SCRIPT" copier-update "$DIR" "$TMP/answers.yml" v10.0.8 512 build
     [ "$status" -eq 4 ]
     [ "$(cat "$DIR/prod.yaml")" = template ]
     [ ! -e "$DIR/new" ]
     [ -z "$(git -C "$DIR" status --porcelain --untracked-files=all)" ]
-    # What the repository leaves out is not touched.
-    [ "$(cat "$DIR/.docker/odoo.env")" = "KEY=1" ]
-    [ ! -e "$DIR/.incubacloud-unapplied" ]
-    [[ "$output" == *"the project is as it was before copier"* ]]
-    # And the next rebuild starts as this one did.
-    run bash "$SCRIPT" commit-dirty "$DIR" 20261230T200000Z
-    [ "$status" -eq 0 ]
+    [ "$(readlink "$DIR/docker-compose.yml")" = prod.yaml ]
+    # The env files are still copier's: nothing may be recreated from them.
+    grep -qx 'job=512' "$DIR/.incubacloud-unapplied"
+    grep -qx 'kind=build' "$DIR/.incubacloud-unapplied"
+    [[ "$output" == *"WARNING"*"rebuild the instance"* ]]
+    [[ "$output" != *"the project is as it was before copier"* ]]
 }
 
-@test "a copier that fails gives an earlier rebuild's mark back" {
+@test "a copier that fails having written only what git leaves out keeps the mark" {
+    local wrote
     _instance_repo_for_the_mark
-    _mark 400 build
+    _ignored_files
+    for wrote in 'ln -sfn devel.yaml docker-compose.yml' \
+        'printf "half=1\n" > .docker/backup.env' \
+        'printf "half=1\n" > .docker/smtp.env'; do
+        rm -f "$DIR/.incubacloud-unapplied"
+        _copier_that_fails_after "$wrote"
+        run bash "$SCRIPT" copier-update "$DIR" "$TMP/answers.yml" v10.0.8 512 build
+        [ "$status" -eq 4 ]
+        [ "$(readlink "$DIR/docker-compose.yml")" = prod.yaml ]
+        grep -qx 'job=512' "$DIR/.incubacloud-unapplied"
+    done
+}
+
+@test "Start after a copier that failed half way starts the containers there are" {
+    local kind
+    _instance_repo_for_the_mark
+    _ignored_files
+    _docker_of_the_link
+    # A plan change's too, whose mark holds nothing back once it finished.
+    for kind in build files; do
+        rm -f "$DIR/.incubacloud-unapplied"
+        _copier_that_fails_half_way
+        run bash "$SCRIPT" copier-update "$DIR" "$TMP/answers.yml" v10.0.8 512 "$kind"
+        [ "$status" -eq 4 ]
+        : > "$CALLS"
+        run bash "${SCRIPT%/*}/compose_op.sh" "$DIR" up
+        [ "$status" -eq 27 ]
+        grep -qx 'docker compose start' "$CALLS"
+        ! grep -q 'compose up' "$CALLS" || false
+    done
+}
+
+@test "the rebuild after a copier that failed half way runs, and its restart lifts the mark" {
+    _instance_repo_for_the_mark
+    _ignored_files
     _copier_that_fails_half_way
+    run bash "$SCRIPT" copier-update "$DIR" "$TMP/answers.yml" v10.0.8 512 build
+    [ "$status" -eq 4 ]
+    run bash "$SCRIPT" commit-dirty "$DIR" 20261230T200000Z
+    [ "$status" -eq 0 ]
+    printf '#!/usr/bin/env bash\n' > "$HOME/.local/bin/copier"
+    run bash "$SCRIPT" copier-update "$DIR" "$TMP/answers.yml" v10.0.8 513 build
+    [ "$status" -eq 0 ]
+    grep -qx 'job=513' "$DIR/.incubacloud-unapplied"
+    run bash "$SCRIPT" clear-unapplied "$DIR" 513
+    [ "$status" -eq 0 ]
+    [ ! -e "$DIR/.incubacloud-unapplied" ]
+}
+
+@test "a copier that fails having written nothing gives an earlier rebuild's mark back" {
+    _instance_repo_for_the_mark
+    _ignored_files
+    _mark 400 build
+    _copier_that_fails_after
     run bash "$SCRIPT" copier-update "$DIR" "$TMP/answers.yml" v10.0.8 512 build
     [ "$status" -eq 4 ]
     # The files are that rebuild's still: rewritten and not applied.
@@ -1856,6 +1965,7 @@ STUB
 
 @test "a project that could not be put back keeps the mark of the job" {
     _instance_repo_for_the_mark
+    _ignored_files
     _copier_that_fails_half_way
     local real_git
     real_git="$(command -v git)"
