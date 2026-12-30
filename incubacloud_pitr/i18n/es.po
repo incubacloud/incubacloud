@@ -100,7 +100,7 @@ msgid ""
 msgstr ""
 "Archiva de forma continua la base de datos de esta instancia de producción y"
 " copia su filestore a medida que cambia, para poder restaurarla a cualquier "
-"minuto de su ventana de backups. Necesita un destino de copias. Activarla o "
+"minuto de su ventana de copias. Necesita un destino de copias. Activarla o "
 "desactivarla reconstruye la instancia y reinicia su base de datos una vez."
 
 #. module: incubacloud_pitr
@@ -312,7 +312,7 @@ msgid ""
 "server. Only what was archived before it was switched off."
 msgstr ""
 "Vacía el archivo de recuperación continua de una instancia con la "
-"recuperación desactivada cuando ha pasado su ventana de backups, y elimina "
+"recuperación desactivada cuando ha pasado su ventana de copias, y elimina "
 "las credenciales de recuperación de su servidor. Solo lo archivado antes de "
 "desactivarla."
 
@@ -438,7 +438,7 @@ msgid ""
 "minute of its backup window."
 msgstr ""
 "Necesita un destino de copias: con él, esta instancia podría restaurarse a "
-"cualquier minuto de su ventana de backups."
+"cualquier minuto de su ventana de copias."
 
 #. module: incubacloud_pitr
 #. odoo-javascript
@@ -675,7 +675,7 @@ msgid ""
 "is older than the backup window."
 msgstr ""
 "Toma la copia base diaria de la base de datos y elimina del archivo lo que "
-"es más antiguo que la ventana de backups."
+"es más antiguo que la ventana de copias."
 
 #. module: incubacloud_pitr
 #. odoo-python
@@ -805,7 +805,7 @@ msgid ""
 msgstr ""
 "Desactiva el archivado de la base de datos (un reinicio de la base de datos)"
 " y detiene la copia del filestore. El archivo se queda en el destino de "
-"copias durante la ventana de backups y después se vacía; si se vuelve a "
+"copias durante la ventana de copias y después se vacía; si se vuelve a "
 "activar antes, se conserva."
 
 #. module: incubacloud_pitr
@@ -857,7 +857,7 @@ msgid ""
 "before then keeps the archive."
 msgstr ""
 "Cuándo se vacía el archivo de una instancia con la recuperación desactivada:"
-" el momento en que se desactivó más la ventana de backups que tenía "
+" el momento en que se desactivó más la ventana de copias que tenía "
 "entonces. Si se vuelve a activar antes, el archivo se conserva."
 
 #. module: incubacloud_pitr
