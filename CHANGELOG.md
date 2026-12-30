@@ -8,14 +8,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [1.0.254] — unreleased
 
-### Changed
+### Security
 
-- **A file's address and its read check ask only what they need.**
-  `/web/content` and `/web/image` find out with one count in the database
-  whether a file is a job's backup or export, and leave every other file to
-  Odoo; the read check of the attachments finds the files of jobs not done
-  with one search. The files of jobs pass the same checks as before, and
-  links with a token work the same.
+- **Security update for Odoo 18: private files could be downloaded without
+  signing in.**
+  Affected: the `18.0` branch, module `incubacloud` 1.0.253. Odoo 19 is not
+  affected.
+  What happened: private attachments in the database of the Odoo where the
+  panel is installed could be downloaded by someone without permission, even
+  without signing in. The panel's backup files were not exposed.
+  What to do: update to 1.0.254 and restart Odoo. If that database held
+  sensitive attachments while it ran 1.0.253, treat them as possibly seen,
+  and change any password or key they contained.
 
 ## [1.0.253] — unreleased
 
