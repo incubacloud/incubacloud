@@ -2607,7 +2607,14 @@ class CloudInstance(models.Model):
             writer = self.with_context(**{_DB_HOST_LABEL_BEFORE: {
                 inst.id: inst._db_host_label() for inst in self
             }})
+        # An archived instance holds no domain: one that comes back is
+        # judged by its own as they are now. One already active is not, so
+        # two that share a name since before 1.0.267 save the rest.
+        back = self.browse()
+        if vals.get("active"):
+            back = self.filtered(lambda inst: not inst.active)
         result = super(CloudInstance, writer).write(vals)
+        back.sudo().domain_ids._check_hostname_unique()
         relay_moved._forget_relay_state()
         # Odoo checks the record rules on the instance as it was: one moved
         # to another project is checked again as it is now, so it goes

@@ -98,9 +98,9 @@ class CloudInstanceDomain(models.Model):
     def write(self, vals):
         """Write the names normalised, then check a moved row where it landed.
 
-        The form sends every domain back on every save: a name that does
-        not change is not written, so an instance whose domain another one
-        holds since before the update to 1.0.267
+        The form sends every domain back on every save: a name, or an
+        instance, that does not change is not written, so an instance whose
+        domain another one holds since before the update to 1.0.267
         (``_normalize_stored_names``) still saves the rest.
 
         Odoo checks the record rules on the row as it was: one moved to
@@ -112,6 +112,10 @@ class CloudInstanceDomain(models.Model):
             rec.hostname == vals['hostname'] for rec in self
         ):
             del vals['hostname']
+        if 'instance_id' in vals and all(
+            rec.instance_id.id == vals['instance_id'] for rec in self
+        ):
+            del vals['instance_id']
         result = super().write(vals)
         if 'instance_id' in vals:
             self.check_access('write')
@@ -167,15 +171,22 @@ class CloudInstanceDomain(models.Model):
                         "start and end with an alphanumeric character.",
                     ) % {'field': field, 'value': value})
 
-    @api.constrains('hostname')
+    @api.constrains('hostname', 'instance_id')
     def _check_hostname_unique(self):
+        """Refuse a name that another domain of an active instance holds.
+
+        ``cloud.instance.write`` asks it too of the domains of an instance
+        that comes back from the archive.
+
+        :raises ValidationError: naming the domain and who holds it
+        """
         hostnames = [r.hostname for r in self if r.hostname]
         if not hostnames:
             return
         # Only active instances reserve a domain. A deployed instance that
         # is deleted gets archived (active=False) rather than unlinked, so
         # its domain rows survive; those must not block a new instance from
-        # reusing the same hostname.
+        # reusing the same hostname. They are judged when it comes back.
         all_with_same = self.search([
             ('hostname', 'in', hostnames),
             ('instance_id.active', '=', True),

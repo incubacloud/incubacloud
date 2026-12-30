@@ -23,7 +23,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - **A domain is one name, however it is typed.** A domain, and where it
   redirects, is kept in lowercase and without spaces around, and one in use
-  is refused in any spelling. The update normalises what is stored
+  is refused in any spelling, also when an archived instance that has it is
+  brought back and when a domain moves to another instance. The update
+  normalises what is stored
   (`cloud.instance.domain._normalize_stored_names`), and an instance whose
   domain changes shows «Changes not deployed» until its next rebuild. Two
   active instances left with one name both keep it: the update goes on,
