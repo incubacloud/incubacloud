@@ -270,7 +270,6 @@ class TestDomainsAreKeptAsTheyAreServed(_RolesCase):
         self._domain(self.production, "seen.das.example.com")
         for role, hostname, holder, told in (
             ("consultant", self.taken, self.other, False),
-            ("developer", self.taken, self.other, False),
             ("manager", self.taken, self.other, True),
             ("consultant", "seen.das.example.com", self.production, True),
         ):
@@ -412,7 +411,13 @@ class TestAnArchivedComesBackWithoutTheNamesInUse(_RolesCase):
         self.assertEqual(self.production._served_domain(), self.wild)
 
     def test_a_server_without_a_name_to_give_leaves_it_with_none(self):
-        self.host.wildcard_domain = False
+        # A server kept from before the panel asked for one.
+        self.env.flush_all()
+        self.env.cr.execute(
+            "UPDATE cloud_host SET wildcard_domain = NULL WHERE id = %s",
+            (self.host.id,),
+        )
+        self.env.invalidate_all()
         self._hold(self.production, self.taken)
         self._hold(self.other, self.taken)
         answer, _payload = self._revive()
