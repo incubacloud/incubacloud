@@ -676,7 +676,7 @@ class TestTraefikPanelPassword(_SecretFieldCase):
 
     def test_a_manager_creates_a_host_with_its_own_password(self):
         """``create`` stores it elevated, as the SSH password."""
-        host = self.env["cloud.host"].with_user(self.roles["manager"]).create({
+        host = self.env["cloud.host"].with_user(self.roles["manager"]).sudo().create({
             "name": "secret-groups-traefik-new",
             "ip_address": "198.51.100.63",
             "user": "root",

@@ -162,8 +162,9 @@ class TestTheRoutesWrite(HttpCase):
         self.assertEqual(set(values), set(ROUTE_WRITTEN))
         return {
             model: (
-                self.host if model == "cloud.host"
-                else self.env[model].create(vals),
+                # Without an instance, which would keep it by itself.
+                make_host(self.env, "rw-empty", "46.4.0.80")
+                if model == "cloud.host" else self.env[model].create(vals),
                 vals,
             )
             for model, vals in values.items()
@@ -599,7 +600,9 @@ class TestTheModelsOwnWrites(TransactionCase):
         fake = MagicMock(spec=Request)
         fake.env = env
         with patch.object(_routes_ops, "request", fake):
-            _routes_ops.OpsMixin()._import_backup_backend(
+            controller = _routes_ops.OpsMixin()
+            controller._sec = lambda: env["cloud.security.mixin"]
+            controller._import_backup_backend(
                 instance.with_env(env),
                 {"backup_dst": "boto3+s3://rw-bucket/path", "project_name": "rw-import"},
                 {"AWS_ACCESS_KEY_ID": "id", "AWS_SECRET_ACCESS_KEY": "secret"},

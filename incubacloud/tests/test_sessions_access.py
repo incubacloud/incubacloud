@@ -572,7 +572,7 @@ class TestNewWaysInAreTold(_GuardedRequests, HttpCase):
             })
         Notice = type(self.env["cloud.session.notice"])
         with patch.object(Notice, "_session_notice_holders", lambda self: holder):
-            self.env["cloud.git.credential"].with_user(manager).create({
+            self.env["cloud.git.credential"].with_user(manager).sudo().create({
                 "provider_id": provider.id, "namespace": "acme",
                 "token": "glpat-0123456789abcdef",
             })
@@ -666,7 +666,7 @@ class TestNewWaysInAreTold(_GuardedRequests, HttpCase):
             ),
             mute_logger(NOTICE_LOGGER, "odoo.sql_db"),
         ):
-            self.env["cloud.git.credential"].with_user(manager).create({
+            self.env["cloud.git.credential"].with_user(manager).sudo().create({
                 "provider_id": provider.id, "namespace": "acme",
                 "token": "glpat-0123456789abcdef",
             })

@@ -194,7 +194,7 @@ class TestANewRecordTakesRowsOfItsOwn(CloudSecurityBase):
         self.assertEqual(line.repo_path, "example/mine")
 
     def test_a_manager_sends_a_host_rows_that_exist(self):
-        """A new host is held to rows of its own too."""
+        """Refused: no role creates a host directly, whatever rows it takes."""
         other = self.env["cloud.host"].create({
             "name": "own-rows-host", "ip_address": "192.0.2.92",
             "user": "ubuntu", "wildcard_domain": "own-rows.example.com",
@@ -210,7 +210,7 @@ class TestANewRecordTakesRowsOfItsOwn(CloudSecurityBase):
             (Host.with_context(default_whitelist_ids=[(4, row.id)]), {}),
         ):
             with self.subTest(context=chosen.env.context), \
-                    self.assertRaisesRegex(AccessError, _OWN_ROWS), \
+                    self.assertRaises(AccessError), \
                     self.env.cr.savepoint():
                 chosen.create(new_host | vals)
         self.assertEqual(row.host_id, other)
