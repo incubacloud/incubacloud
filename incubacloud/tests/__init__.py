@@ -378,3 +378,4 @@ from . import test_backup_report_success
 from . import test_file_address_by_role
 from . import test_internal_methods
 from . import test_applied_config_read
+from . import test_ansible_data

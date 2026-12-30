@@ -6,6 +6,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.256] — unreleased
+
+### Changed
+
+- **The user of a server is the name of an account.** Adding a server, or
+  changing its user, takes up to 32 letters without accents, digits, dots,
+  hyphens and underscores, starting with a letter, a digit or an
+  underscore. A server saved before with another name keeps it: its other
+  fields are saved and its jobs run as before.
+- **What a playbook is given goes through one place.** The inventory and the
+  variables, whichever executor builds them, are written by
+  `ansible_executor.as_data`, so a password or a name reaches the server's
+  jobs as it was typed, whatever characters it has, and an executor marks
+  nothing itself.
+
 ## [1.0.255] — unreleased
 
 ### Changed
