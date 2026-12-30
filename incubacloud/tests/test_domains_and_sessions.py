@@ -165,6 +165,105 @@ class TestDomainsAreKeptAsTheyAreServed(_RolesCase):
             )
         self.assertEqual(self._rows(), self.other)
 
+    def test_an_archived_instance_comes_back_without_a_name_in_use(self):
+        """Archived it holds no name: its domains are judged as it comes back."""
+        self._sign_in("consultant")
+        self._call(
+            "cloud.instance", "write", [self.staging.id], {"active": False},
+        )
+        [row_id] = self._call("cloud.instance.domain", "create", [{
+            "instance_id": self.staging.id, "hostname": self.taken,
+        }])
+        for method, args in (
+            ("write", ({"active": True},)), ("action_unarchive", ()),
+        ):
+            with self.subTest(method=method):
+                with self.assertRaisesRegex(
+                    JsonRpcException, "ValidationError",
+                ):
+                    self._call(
+                        "cloud.instance", method, [self.staging.id], *args,
+                    )
+                self.env.invalidate_all()
+                self.assertFalse(self.staging.active)
+        self._call(
+            "cloud.instance.domain", "write", [row_id],
+            {"hostname": "own.das.example.com"},
+        )
+        self._call("cloud.instance", "action_unarchive", [self.staging.id])
+        self.env.invalidate_all()
+        self.assertTrue(self.staging.active)
+
+    def test_two_archived_with_one_name_do_not_come_back_together(self):
+        second = self._instance(self.project, "das-staging-2", "staging")
+        both = self.staging | second
+        both.active = False
+        for instance in both:
+            self._domain(instance, "twice.das.example.com")
+        self._sign_in("consultant")
+        with self.assertRaisesRegex(JsonRpcException, "ValidationError"):
+            self._call("cloud.instance", "action_unarchive", both.ids)
+        self._call("cloud.instance", "action_unarchive", [second.id])
+        self.env.invalidate_all()
+        self.assertEqual(both.filtered("active"), second)
+
+    def test_a_moved_domain_is_judged_where_it_lands(self):
+        second = self._instance(self.project, "das-staging-2", "staging")
+        second.active = False
+        taken = self._domain(second, self.taken)
+        free = self._domain(second, "free.das.example.com")
+        self._sign_in("consultant")
+        with self.assertRaisesRegex(JsonRpcException, "ValidationError"):
+            self._call(
+                "cloud.instance.domain", "write", [taken.id],
+                {"instance_id": self.staging.id},
+            )
+        self._call(
+            "cloud.instance.domain", "write", [free.id],
+            {"instance_id": self.staging.id},
+        )
+        self.env.invalidate_all()
+        self.assertEqual(taken.instance_id, second)
+        self.assertEqual(free.instance_id, self.staging)
+
+    def test_two_that_share_a_name_still_save_the_rest(self):
+        """What an update left on two instances stops neither's other settings."""
+        row = self._domain(self.staging, "own.das.example.com")
+        self.env.flush_all()
+        self.env.cr.execute(
+            "UPDATE cloud_instance_domain SET hostname = %s WHERE id = %s",
+            (self.taken, row.id),
+        )
+        self.env.invalidate_all()
+        self._sign_in("manager")
+        for shared in self.env["cloud.instance.domain"].search([
+            ("hostname", "=", self.taken),
+        ]):
+            instance = shared.instance_id
+            with self.subTest(instance=instance.name):
+                self._call("cloud.instance", "write", [instance.id], {
+                    "active": True, "pip_dependencies": "phonenumbers",
+                })
+                self._call("cloud.instance.domain", "write", [shared.id], {
+                    "instance_id": instance.id, "hostname": self.taken,
+                    "redirect_to": "www.das.example.com",
+                })
+                answer = self.make_jsonrpc_request("/cloud/save_instance", {
+                    "instance_id": instance.id,
+                    "vals": {
+                        "apt_dependencies": "jq",
+                        "domains": [
+                            {"id": kept.id, "hostname": kept.hostname}
+                            for kept in instance.domain_ids
+                        ],
+                    },
+                })
+                self.assertTrue(answer["ok"], answer)
+                self.env.invalidate_all()
+                self.assertEqual(instance.pip_dependencies, "phonenumbers")
+                self.assertEqual(instance.apt_dependencies, "jq")
+        self.assertEqual(self._rows(), self.staging | self.other)
+
 
 @tagged("post_install", "-at_install")
 class TestAConsoleIsClosedByWhoOpenedIt(_RolesCase):
