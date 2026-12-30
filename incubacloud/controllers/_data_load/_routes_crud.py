@@ -1953,6 +1953,8 @@ class CrudMixin:
         from lists, it does not make it anyone's to revive. ``revive``
         un-archives the record before it queues the jobs: a refusal after
         that rolls back to the savepoint, so the record stays archived.
+        ``warning`` tells the domains it comes back without, those another
+        instance uses.
         """
         self._sec()._check_can_deploy()
         self._sec()._check_can_manage_backups()
@@ -1961,12 +1963,17 @@ class CrudMixin:
         ).browse(instance_id)
         if not inst.exists():
             return {'ok': False, 'error': _('Instance not found')}
+        held = set(inst.domain_ids.mapped('hostname'))
         try:
             with request.env.cr.savepoint():
                 job_ids = inst.revive(host_id=host_id)
         except UserError as exc:
             return {'ok': False, 'error': str(exc)}
-        return {'ok': True, 'job_ids': job_ids}
+        answer = {'ok': True, 'job_ids': job_ids}
+        left = held.difference(inst.domain_ids.mapped('hostname'))
+        if left:
+            answer['warning'] = inst._left_domains_notice(left)
+        return answer
 
     @http.route(['/cloud/delete_archived_instance'], type='jsonrpc',
                 auth='user')

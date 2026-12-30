@@ -1005,6 +1005,10 @@ export class ProjectDetail extends Component {
                 _t("Reviving %s: deploying, then restoring its copy.")
                     .replace("%s", modal.instance.name)
             );
+            // The domains it comes back without, in use by another instance.
+            if (res.warning) {
+                this.env.toast?.warning(res.warning);
+            }
             await this.refreshArchived();
             this.env.navigate("instance_detail", {
                 project_id: this.props.project_id,

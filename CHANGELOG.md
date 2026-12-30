@@ -31,7 +31,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   active instances left with one name both keep it: the update goes on,
   deletes nothing and raises an alert that names them (`domain_shared`), for
   Project Managers and Administrators, to be dismissed by hand once settled.
-  Meanwhile both save their other settings.
+  Meanwhile both save their other settings. The refusal names the instance
+  that holds the domain only to a user who may see it.
+- **An archived instance comes back when another one uses its domain.**
+  Revive leaves that domain with the instance that serves it, and tells which
+  ones in the answer (`warning`) and in the instance's audit log. Left with
+  none, the instance takes its name under the server's wildcard domain,
+  numbered if that one is in use too; the restore of its copy then writes its
+  new address (`web.base.url`) over the one the copy had
+  (`reset_base_url`, `backup_restore`).
 - **Closing a console ends the caller's own.** The close of a session opened
   by another user, of an instance or of a server, drops nothing. The panel
   still ends the ones that expire.

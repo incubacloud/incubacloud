@@ -7025,6 +7025,32 @@ msgstr "Dominio"
 #. module: incubacloud
 #. odoo-python
 #: code:addons/incubacloud/models/cloud_instance_domain.py:0
+msgid "Domain '%(hostname)s' is already in use."
+msgstr "El dominio '%(hostname)s' ya está en uso."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_instance.py:0
+msgid ""
+"%(name)s comes back without the domains another instance uses: %(domains)s."
+msgstr ""
+"%(name)s vuelve sin los dominios que usa otra instancia: %(domains)s."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_instance.py:0
+msgid "Its address will be %(address)s."
+msgstr "Su dirección será %(address)s."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_instance.py:0
+msgid "It has no domain left: add one under Networking and rebuild it."
+msgstr "Se queda sin dominio: añada uno en Red y reconstrúyala."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_instance_domain.py:0
 msgid "Domain '%(hostname)s' is already used by instance '%(instance)s'."
 msgstr ""
 "El dominio '%(hostname)s' ya está usado por la instancia '%(instance)s'."

@@ -11,7 +11,9 @@ An instance whose domain changes shows «Changes not deployed» until its
 next rebuild, which writes the name as it is kept now.
 
 ``end`` and not ``post``: an alert is raised with every module loaded, as
-the layers have their say on it. Idempotent.
+the layers have their say on it. Idempotent:
+``env["cloud.instance.domain"]._normalize_stored_names()`` can be run again
+by hand, from an Odoo shell, followed by ``env.cr.commit()``.
 """
 import logging
 

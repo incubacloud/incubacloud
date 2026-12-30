@@ -2630,15 +2630,9 @@ class CloudInstance(models.Model):
             for inst in self:
                 if inst.domain_ids:
                     continue
-                host = inst.host_id
-                if not host.wildcard_domain:
+                hostname = inst._wildcard_hostname(inst.host_id)
+                if not hostname:
                     continue
-                project = inst.project_id
-                if project and project.remote_folder:
-                    subdomain = f"{project.remote_folder}-{inst.name}"
-                else:
-                    subdomain = inst.name
-                hostname = f"{subdomain}.{host._subdomain_suffix()}"
                 self.env["cloud.instance.domain"].create(
                     {
                         "instance_id": inst.id,
@@ -4001,6 +3995,97 @@ class CloudInstance(models.Model):
             payload=payload,
         )
 
+    def _wildcard_hostname(self, host):
+        """Return the name this instance takes under *host*'s wildcard domain.
+
+        :param host: a ``cloud.host``
+        :return: a hostname, or ``''`` when *host* has no wildcard domain
+        :rtype: str
+        """
+        self.ensure_one()
+        if not host.wildcard_domain:
+            return ""
+        folder = self.project_id.remote_folder
+        subdomain = f"{folder}-{self.name}" if folder else self.name
+        return f"{subdomain}.{host._subdomain_suffix()}"
+
+    def _leave_domains_in_use(self, host):
+        """Drop from this archived instance the domains it cannot come back with.
+
+        Archived, it held no name: those another active instance took since
+        stay with that one, which is serving them, and a name it holds
+        twice stays once. Left with none that serves it, a redirect aside,
+        it takes its name under *host*'s wildcard domain, numbered when
+        that one is in use too.
+
+        As the platform: the other instance may be one the caller cannot
+        see. The audit log keeps what was left, without naming who has it.
+
+        :param host: the ``cloud.host`` it comes back on
+        :return: the names left to another instance
+        :rtype: list
+        """
+        self.ensure_one()
+        inst = self.sudo()
+        Domain = inst.env["cloud.instance.domain"]
+
+        def in_use(hostnames):
+            """Those of *hostnames* that an active instance holds."""
+            return set(Domain.search([
+                ("hostname", "in", hostnames),
+                ("instance_id.active", "=", True),
+            ]).mapped("hostname"))
+
+        rows = inst.domain_ids.sorted(lambda row: (row.sequence, row.id))
+        taken = in_use(rows.mapped("hostname"))
+        kept = Domain.browse()
+        for row in rows:
+            if row.hostname not in taken and row.hostname not in kept.mapped("hostname"):
+                kept |= row
+        left = [name for name in dict.fromkeys(rows.mapped("hostname")) if name in taken]
+        (rows - kept).unlink()
+        if not kept or (left and all(row.redirect_to for row in kept)):
+            hostname = free = inst._wildcard_hostname(host)
+            number = 1
+            while free and in_use([free]):
+                number += 1
+                label, _dot, suffix = hostname.partition(".")
+                free = f"{label}-{number}.{suffix}"
+            if free:
+                Domain.create({"instance_id": inst.id, "hostname": free})
+        if left:
+            inst.env["cloud.audit.log"].create({
+                "action": "Domains left out on revive",
+                "instance_id": inst.id,
+                "host_id": host.id,
+                "details": (
+                    f"In use by another instance: {', '.join(left)}. "
+                    f"Address now: {inst._served_domain() or 'none'}"
+                ),
+            })
+        return left
+
+    def _left_domains_notice(self, hostnames):
+        """Return what to tell who revived it about the domains it left.
+
+        :param hostnames: the names left to another instance
+        :rtype: str
+        """
+        self.ensure_one()
+        told = _(
+            "%(name)s comes back without the domains another instance uses: "
+            "%(domains)s.",
+            name=self.name, domains=", ".join(sorted(hostnames)),
+        )
+        address = self._served_domain()
+        return f"{told} " + (
+            _("Its address will be %(address)s.", address=address) if address
+            else _(
+                "It has no domain left: add one under Networking and "
+                "rebuild it."
+            )
+        )
+
     def revive(self, host_id=None):
         """Bring an archived instance back: redeploy, then restore.
 
@@ -4023,6 +4108,10 @@ class CloudInstance(models.Model):
         wrong costs something: a deploy that succeeds and a restore that
         finds nothing leaves an empty instance where the operator
         expected their data.
+
+        The domains another active instance took since stay with it
+        (``_leave_domains_in_use``). The copy still names them as the
+        database's address, so its restore writes the one it has now.
 
         :param host_id: host to redeploy on; defaults to the archived
             ``host_id``.
@@ -4076,6 +4165,7 @@ class CloudInstance(models.Model):
                     host=target_host.name,
                 )
             )
+        left = self._leave_domains_in_use(target_host)
         # Un-archive before enqueuing: the jobs address the instance by
         # id and every downstream query filters on ``active``, so a
         # still-archived record would have its own deploy skip it.
@@ -4106,7 +4196,10 @@ class CloudInstance(models.Model):
                 # ``restore_backup``: the instance was just built empty,
                 # so there is nothing to protect and a snapshot of an
                 # empty database would only add a chain to pay for.
-                "payload": {"time": "latest"},
+                "payload": {
+                    "time": "latest",
+                    **({"reset_base_url": True} if left else {}),
+                },
             },
         ])
 
