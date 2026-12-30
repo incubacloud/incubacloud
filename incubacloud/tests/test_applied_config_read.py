@@ -1,9 +1,8 @@
 """The configuration a deploy keeps is read by Odoo's administrator alone.
 
-``applied_config_snapshot`` keeps every answer of the last deploy, so that
-the panel can tell which ones changed since: passwords and backup keys
-among them. It carried no group, so whoever could read the instance or the
-server read them. Every value here is made up.
+``applied_config_snapshot`` keeps the answers of the last deploy, so that
+the panel can tell which ones changed since. Only the panel's code uses it,
+elevated. Every value here is made up.
 """
 import asyncio
 import json
