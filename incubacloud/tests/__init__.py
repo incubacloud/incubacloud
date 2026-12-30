@@ -119,6 +119,7 @@ from . import (
     test_growth_leaks,
     test_spa_shared_helpers_imported,
     test_spa_theme_i18n_guards,
+    test_times_in_texts,
 )
 from . import test_encrypted_char_alert
 from . import test_access_log
@@ -376,5 +377,12 @@ from . import test_backup_delivery
 from . import test_backup_file_route
 from . import test_certificate_wait
 from . import test_backup_report_success
+from . import test_times_spanish_migration
+from . import test_stale_spanish_migration
+from . import test_untrusted_key_refusal
 from . import test_applied_config_read
 from . import test_ansible_data
+from . import test_domains_and_sessions
+from . import test_domain_names_migration
+from . import test_hardening_needs_key
+from . import test_deployed_directory_kept

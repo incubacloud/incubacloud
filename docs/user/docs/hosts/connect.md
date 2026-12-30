@@ -69,7 +69,8 @@ Go to `/cloud/hosts`. Click **Add Host**.
 - **Port** — the SSH port, usually `22`.
 - **User** — `root` is fine; a user with passwordless `sudo` is also fine.
 - **Login type** — **SSH Key** (recommended) or **Password**. Hardening
-  needs a key. It adds root's authorized keys to the operator user's, keeping
+  needs a key, since it turns password logins off: the panel refuses to harden
+  a host it signs in to with a password. It adds root's authorized keys to the operator user's, keeping
   the keys that user already has, and leaves out a key of root's with a forced
   command (`command=`), such as the «Please login as the user …» line some
   cloud images put on root.
@@ -152,9 +153,13 @@ that says what it will do, in this order:
 
 **Harden the server (recommended)** is ticked by default, and both steps run
 one after the other. Untick it to run Full Setup alone. When the server cannot
-take the hardening (a system other than Ubuntu 22.04+ or Debian 12+, or a user
-without root or passwordless `sudo`), the dialog says why and the box stays
+take the hardening (a system other than Ubuntu 22.04+ or Debian 12+, a user
+without root or passwordless `sudo`, or a host the panel signs in to with a
+password), the dialog says why and the box stays
 off: Full Setup runs alone. Watch the log to follow each step.
+
+Full Setup stops before it changes anything when the system is not one it
+supports or the free disk is not enough, and the job says which.
 
 Full Setup runs only where the server needs it: not set up yet, not
 `Compatible`, with saved changes it has not applied yet, or hardened for the
@@ -218,7 +223,9 @@ Hardening applies a security recipe on the host:
 - kernel `sysctl` hardening, automatic security updates (when one needs a
   restart, the panel restarts the server inside its restart window, from 04:00
   UTC by default, once nothing of the panel runs there), a hardened Docker
-  daemon, journald limits and auditd rules, with the audit log kept for weeks.
+  daemon (its settings go into the host's `/etc/docker/daemon.json` and the
+  others there are kept; a file that cannot be read stops the hardening before
+  it changes anything), journald limits and auditd rules, with the audit log kept for weeks.
 
 Every instance also gets a stricter limit on its login endpoints (20 attempts
 a minute per address) on top of the general one, from its next deploy or
@@ -228,6 +235,9 @@ Before you apply it:
 
 - It needs Ubuntu 22.04+ or Debian 12+, and `root` or a user with passwordless
   `sudo`.
+- It needs the panel to sign in with an SSH key. If the host's login type is
+  **Password**, add a key to the server, choose **SSH Key** with its private
+  key in the host's **Connection** tab, and harden it then.
 - **Services installed directly on the server, outside Docker, stop being
   reachable from outside**: the firewall only lets SSH, HTTP and HTTPS in.
 - The first run restarts Docker, a 5–10 second interruption for the instances

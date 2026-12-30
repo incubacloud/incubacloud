@@ -803,6 +803,41 @@ class TestProductionConfigAndFreezeAsk(
         message = self._ask_tool("freeze_repos", {**args, "freeze": False})
         self.assertIn('"odoo/odoo"', message)
 
+    def test_another_commit_of_productions_odoo_asks_as_its_freeze(self):
+        """By ``update_instance`` too: pinned at a commit it does not run, or
+        released from one."""
+        for running in (False, True):
+            if running:
+                self._running()
+            with self.subTest(running=running):
+                message = self._ask_tool("update_instance", {
+                    "instance_id": self.production.id,
+                    "vals": {"odoo_commit_sha": "b" * 40},
+                })
+                self.assertIn('"odoo/odoo"', message)
+                self.assertIn("b" * 40, message)
+        self.production.odoo_commit_sha = "a" * 40
+        message = self._ask_tool("update_instance", {
+            "instance_id": self.production.id, "vals": {"odoo_commit_sha": ""},
+        })
+        self.assertIn('"odoo/odoo"', message)
+
+    def test_a_commit_of_odoo_that_brings_no_code_asks_nothing(self):
+        """The one production runs, the one it is pinned at, none where it is
+        not pinned, and any of a staging."""
+        self._running()
+        for instance, pinned, sha in (
+            (self.production, False, "a" * 40),
+            (self.production, "c" * 40, " " + "C" * 40),
+            (self.production, False, ""),
+            (self.staging, False, "b" * 40),
+        ):
+            instance.odoo_commit_sha = pinned
+            with self.subTest(instance=instance.name, pinned=pinned, sha=sha):
+                self.assertIsNone(self._ask_tool("update_instance", {
+                    "instance_id": instance.id, "vals": {"odoo_commit_sha": sha},
+                }))
+
     def test_odoo_alone_goes_by_its_route_and_with_lines_by_freeze_all(self):
         tools = self.env["incubacloud.mcp.tools"]
         with patch.object(

@@ -544,11 +544,17 @@ class TestHardeningCurrent(PostureCase):
         )
 
         self.assertEqual(
-            self.recipe, "65645d21a37f",
+            self.recipe, "d238ac434668",
             "the recipe changed: decide whether _EQUIVALENT_RECIPES keeps an "
             "entry for it, and update this test",
         )
-        self.assertNotIn(self.recipe, _EQUIVALENT_RECIPES)
+        # Since 30-dec-2026 Docker's settings go into the server's own file:
+        # a host hardened with the recipe before has them already.
+        self.assertEqual(
+            _EQUIVALENT_RECIPES[self.recipe], frozenset({"65645d21a37f"}),
+        )
+        self.host.hardening_recipe = "65645d21a37f"
+        self.assertFalse(self._run())
         for earlier in (
             "e9de212eb581", "261515794a0b", "0b5a14aa18f2", "3ab1139825de",
             "8adacaf2c002", "3cd478950f3c", "40c2a81e770d", "69b9d96e10cf",

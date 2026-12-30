@@ -9,9 +9,12 @@ from .abstract_executor import (
     validate_dup_time,
 )
 from .backup_delivery import BackupDeliveryMixin
+from .backup_download_executor import RoomRefusalMixin
 
 
-class BackupDownloadNeutralizedExecutor(BackupDeliveryMixin, AbstractSSHExecutor):
+class BackupDownloadNeutralizedExecutor(
+    BackupDeliveryMixin, RoomRefusalMixin, AbstractSSHExecutor,
+):
     """Download a neutralized copy of a backup.
 
     A neutralized dump is safe for testing / troubleshooting: crons are
@@ -29,7 +32,8 @@ class BackupDownloadNeutralizedExecutor(BackupDeliveryMixin, AbstractSSHExecutor
         time: duplicity timestamp (e.g. '2026-03-19T02:00:00'),
               'latest' for the most recent S3 backup, or
               'live' to dump the current non-prod DB on the fly
-        with_filestore: include filestore/ in the final ZIP (bool)
+        with_filestore: include filestore/ in the final ZIP (bool); in
+            production, the files of the backup asked for
 
     The ZIP is delivered as the setting Backup downloads says
     (``BackupDeliveryMixin``).
@@ -72,6 +76,62 @@ class BackupDownloadNeutralizedExecutor(BackupDeliveryMixin, AbstractSSHExecutor
         :rtype: str
         """
         return self._job_path("bkneu")
+
+    #: The copies of the database and its files a neutralized copy of
+    #: production with them takes at once on Docker's disk: the source ZIP,
+    #: the throwaway database with its files, what Odoo's dump gathers and
+    #: the ZIP it makes. Refused before the store sends anything when they
+    #: do not fit (``backup_download.sh``).
+    _DOCKER_COPIES = 4
+
+    def _host_src_archive(self):
+        """Return where a production backup with its files is packaged.
+
+        :rtype: str
+        """
+        return self._job_path("bkneu-src.zip")
+
+    def _prepare_full_src_steps(self, d, dbname, when):
+        """Return the steps that load a whole production backup to neutralize.
+
+        The dump and the files as an exact download packages them
+        (``backup_download.sh``), then into the odoo container, where
+        ``restore-neutralize`` takes them.
+
+        :param str d: the instance's directory on the server
+        :param str dbname: the production database
+        :param str when: the backup's time, from ``dup_time_arg``
+        :rtype: list
+        """
+        src = self._host_src_archive()
+        opts = {"stop_on_failure": True, "detached": True}
+        return [
+            (
+                "Restore source backup from the backup destination",
+                self.run_script(
+                    "backup_download.sh",
+                    ["restore-full", d, dbname, when, src],
+                    env=self._ROOM_ENV | {"IC_DOCKER_COPIES": self._DOCKER_COPIES},
+                ),
+                opts,
+            ),
+            (
+                "Package source backup",
+                self.run_script(
+                    "backup_download.sh",
+                    ["package-full", d, dbname, self._host_tmp_dir(), src],
+                    env=self._ROOM_ENV,
+                ),
+                opts,
+            ),
+            (
+                "Load source backup",
+                self.run_script(
+                    "backup_neutralized.sh", ["load-src", d, self.job.id, src],
+                ),
+                opts,
+            ),
+        ]
 
     def _host_tmp_archive(self):
         """Return where the neutralized archive is built.
@@ -119,9 +179,14 @@ class BackupDownloadNeutralizedExecutor(BackupDeliveryMixin, AbstractSSHExecutor
         #
         # Step 1: produce a source dump on the host, landing at
         # {host_tmp}/src.zip (non-prod live, or prod packaged from the
-        # backup destination).
-        if is_prod:
-            step_prepare_src = (
+        # backup destination). The filestore of production's backup comes
+        # with it only when asked for: the whole backup is then restored.
+        if is_prod and with_filestore:
+            steps_prepare_src = self._prepare_full_src_steps(
+                d, source_dbname, dup_time_arg(raw_time),
+            )
+        elif is_prod:
+            steps_prepare_src = [(
                 "Restore source dump from the backup destination",
                 self.run_script(
                     "backup_neutralized.sh",
@@ -131,10 +196,10 @@ class BackupDownloadNeutralizedExecutor(BackupDeliveryMixin, AbstractSSHExecutor
                     ],
                 ),
                 {"stop_on_failure": True, "detached": True},
-            )
+            )]
         else:
             # Non-prod: dump the live DB inside the odoo container.
-            step_prepare_src = (
+            steps_prepare_src = [(
                 "Dump live database",
                 self.run_script(
                     "backup_neutralized.sh",
@@ -143,7 +208,7 @@ class BackupDownloadNeutralizedExecutor(BackupDeliveryMixin, AbstractSSHExecutor
                     env=script_env(inst.odoo_version),
                 ),
                 {"stop_on_failure": True, "detached": True},
-            )
+            )]
 
         # Step 2: restore into a throwaway DB with --neutralize.
         # click-odoo-restoredb runs `odoo neutralize` which executes every
@@ -194,7 +259,7 @@ class BackupDownloadNeutralizedExecutor(BackupDeliveryMixin, AbstractSSHExecutor
         )
 
         return [
-            step_prepare_src,
+            *steps_prepare_src,
             step_restore_neutralize,
             step_redump,
             step_cleanup,
@@ -203,7 +268,7 @@ class BackupDownloadNeutralizedExecutor(BackupDeliveryMixin, AbstractSSHExecutor
     def parse_results(self, results):
         # Cleanup step is best-effort — do not fail the job if it errors.
         return [
-            f"'{label}' exited with status {data.get('exit_status')}"
+            self._room_error(label, data.get('exit_status'))
             for label, data in results.items()
             if label != "Drop temp DB and cleanup"
             and data.get('exit_status', 1) != 0
@@ -240,7 +305,7 @@ class BackupDownloadNeutralizedExecutor(BackupDeliveryMixin, AbstractSSHExecutor
         d = self._inst_dir(inst)
         neutral_db = self._tmp_neutral_db()
         host_tmp = self._host_tmp_dir()
-        archive = self._host_tmp_archive()
+        archive = f"{self._host_src_archive()} {self._host_tmp_archive()}"
         # Don't mask the original failure with a cleanup error.
         with suppress(Exception):
             async with self._host_record.get_transport() as transport:

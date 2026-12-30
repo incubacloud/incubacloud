@@ -15,7 +15,7 @@ In this order, without reading the body until the token matched:
    which is why GitLab needs no edge allowlist;
 5. the event type: one not recorded is answered 200 and dropped;
 6. the delivery recorded in a savepoint: a repeated one (same
-   ``Idempotency-Key``, or same push) answers 200 «Duplicate delivery»;
+   ``Idempotency-Key``, or same push without one) answers 200 «Duplicate delivery»;
 7. ``_dispatch_safely`` in the request: database work and enqueues only;
    a dispatch that fails keeps its error on the event and still answers
    200, since an error answer counts towards GitLab disabling the

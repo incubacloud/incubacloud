@@ -26,6 +26,7 @@ import secrets
 import uuid
 
 from odoo import _, fields, http
+from odoo.exceptions import UserError
 from odoo.http import request
 
 from ._client_ip import client_ip
@@ -123,10 +124,11 @@ class HostTerminalController(TerminalProxyMixin, http.Controller):
         sid = uuid.uuid4().hex
         auth_token = secrets.token_urlsafe(32)
 
-        # Audit row first: if the spawn fails we still have a trace of who
-        # tried to open what. It is closed by the client's /close or, when
-        # abandoned, by the route GC's reconciliation.
-        env['cloud.host.session'].create({
+        # Audit row first: if the console does not start we still have a
+        # trace of who tried to open what, closed below. An open one is
+        # closed by the client's /close or, when abandoned, by the route
+        # GC's reconciliation.
+        session = env['cloud.host.session'].create({
             'host_id': host_id,
             'session_id': sid,
             'user_id': uid,
@@ -134,33 +136,49 @@ class HostTerminalController(TerminalProxyMixin, http.Controller):
             'user_agent': (request.httprequest.user_agent.string or '')[:255],
         })
 
-        # ``ssh_connect_kwargs()`` returns an ``SSHKnownHosts`` object and
-        # (for key auth) raw key bytes — neither JSON-serialisable. Strip
-        # them and pass JSON-safe side channels; the subprocess re-injects
-        # them before connecting.
-        ssh_kwargs = dict(host.ssh_connect_kwargs())
-        ssh_kwargs.pop('known_hosts', None)
-        client_keys_b64 = [
-            base64.b64encode(k).decode('ascii')
-            for k in (ssh_kwargs.pop('client_keys', None) or [])
-            if isinstance(k, (bytes, bytearray))
-        ]
-        port, pid = spawn_subprocess(
-            session_id=sid,
-            auth_token=auth_token,
-            config={
-                'ssh_connect_kwargs': ssh_kwargs,
-                'client_keys_b64': client_keys_b64,
-                'known_hosts_text': host.known_hosts_key or '',
-                'host_label': host.name or host.ip_address,
-                'user_id': uid,
-                'welcome_banner': _render_host_welcome_banner(host),
-            },
-            subprocess_path=_SUBPROCESS_PATH,
-            core_dir=_ADDON_DIR,
-            tmp_prefix=f'ic-host-term-{sid[:8]}-',
-            fail_label='host terminal subprocess',
-        )
+        # A refusal caught here, not let out: an exception would roll the
+        # request back, and the audit row with it.
+        try:
+            # ``ssh_connect_kwargs()`` returns an ``SSHKnownHosts`` object and
+            # (for key auth) raw key bytes — neither JSON-serialisable. Strip
+            # them and pass JSON-safe side channels; the subprocess re-injects
+            # them before connecting.
+            ssh_kwargs = dict(host.ssh_connect_kwargs())
+            ssh_kwargs.pop('known_hosts', None)
+            client_keys_b64 = [
+                base64.b64encode(k).decode('ascii')
+                for k in (ssh_kwargs.pop('client_keys', None) or [])
+                if isinstance(k, (bytes, bytearray))
+            ]
+            port, pid = spawn_subprocess(
+                session_id=sid,
+                auth_token=auth_token,
+                config={
+                    'ssh_connect_kwargs': ssh_kwargs,
+                    'client_keys_b64': client_keys_b64,
+                    'known_hosts_text': host.known_hosts_key or '',
+                    'host_label': host.name or host.ip_address,
+                    'user_id': uid,
+                    'welcome_banner': _render_host_welcome_banner(host),
+                },
+                subprocess_path=_SUBPROCESS_PATH,
+                core_dir=_ADDON_DIR,
+                tmp_prefix=f'ic-host-term-{sid[:8]}-',
+                fail_label='host terminal subprocess',
+            )
+        except (UserError, RuntimeError, OSError) as exc:
+            _logger.warning('host console on %s did not start: %s', host_id, exc)
+            session.write({
+                'state': 'closed',
+                'closed_at': fields.Datetime.now(),
+                'close_reason': 'not started',
+            })
+            return {
+                'ok': False,
+                'error': str(exc) if isinstance(exc, UserError) else _(
+                    'The console could not be opened. Try again in a minute.'
+                ),
+            }
 
         env['cloud.host.terminal.route'].sudo().create({
             'session_id': sid,
@@ -268,8 +286,10 @@ class HostTerminalController(TerminalProxyMixin, http.Controller):
                 'closed_at': fields.Datetime.now(),
                 'close_reason': (result or {}).get('close_reason') or 'user',
             })
+        # The caller's own: another user's session goes on.
         env['cloud.host.terminal.route'].sudo().search(
-            [('session_id', '=', session_id)]
+            [('session_id', '=', session_id),
+             ('user_id', '=', env.user.id)],
         ).unlink()
         return result
 

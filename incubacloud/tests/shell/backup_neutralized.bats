@@ -61,6 +61,15 @@ teardown() {
     [[ "$(cat "$CALLS")" == *"odoo:/tmp/bkneu-src-42.zip"* ]]
 }
 
+@test "a whole backup already packaged is handed to the odoo container" {
+    # Its files with it: the dump alone gave a ZIP named full without them.
+    : > "$TMP/src.zip"
+    run bash "$SCRIPT" load-src "$DIR" 42 "$TMP/src.zip"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$CALLS")" = "docker compose cp $TMP/src.zip odoo:/tmp/bkneu-src-42.zip" ]
+    [ ! -e "$TMP/src.zip" ]
+}
+
 @test "non-prod dumps the live database instead" {
     run bash "$SCRIPT" prepare-src-live "$DIR" 42 prod "$HOST_TMP"
     [ "$status" -eq 0 ]

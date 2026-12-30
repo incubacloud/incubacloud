@@ -28,7 +28,6 @@ from odoo import fields
 from odoo.exceptions import AccessError, UserError
 from odoo.tests.common import BaseCase, TransactionCase, new_test_user, tagged
 
-from odoo.addons.incubacloud.models import _odoo_versions
 from odoo.addons.incubacloud.models._backup_dst import LABEL_BACKUP_KEY_WAIT
 from odoo.addons.incubacloud.models.abstract_executor import (
     JobCancelled,
@@ -194,6 +193,21 @@ class _PitrCase(TransactionCase):
         sys_log = patch.object(ex._PitrExecutor, "_sys", autospec=True)
         self.sys_log = sys_log.start()
         self.addCleanup(sys_log.stop)
+
+    def _folder_renamed_before(self, folder):
+        """Give the project *folder* past its guard.
+
+        A version before 1.0.270 let a project's folder change with its
+        instances deployed, and what a rebuild rendered then is still read.
+
+        :param str folder: the folder
+        """
+        self.env.flush_all()
+        self.env.cr.execute(
+            "UPDATE cloud_project SET remote_folder = %s WHERE id = %s",
+            (folder, self.project.id),
+        )
+        self.env.invalidate_all()
 
     def _executor(self, cls, code, payload=None, state=None):
         job_type = self.env["cloud.job.type"].search([("code", "=", code)], limit=1)
@@ -973,11 +987,14 @@ class TestTheActions(_PitrCase):
 
     def test_a_postgres_before_twelve_cannot_be_switched_on(self):
         """``pitr.sh`` recovers with ``recovery.signal``, from 12 on. No
-        series runs below 12 any more, so a card that did stands in for a
-        record stored on an older one."""
-        older = _odoo_versions.VERSIONS["13.0"] | {"postgres": ("10", "16", "16")}
-        with patch.dict(_odoo_versions.VERSIONS, {"13.0": older}):
-            self.inst.write({"odoo_version": "13.0", "postgres_version": "10"})
+        series runs below 12 any more: a record stored on an older one."""
+        self.env.flush_all()
+        self.env.cr.execute(
+            "UPDATE cloud_instance SET odoo_version = '13.0',"
+            " postgres_version = '10' WHERE id = %s",
+            (self.inst.id,),
+        )
+        self.env.invalidate_all()
         self.assertFalse(self.inst._pitr_applicable())
         with self.assertRaisesRegex(UserError, "PostgreSQL 12"):
             self.inst.action_pitr_enable()
@@ -2327,7 +2344,13 @@ class TestARestoreUpdatesItsModules(_PitrCase):
     def test_the_log_names_the_code_it_is_updated_to(self):
         """Restoring to undo a deployment without reverting its code
         migrates the database again."""
-        self.inst.odoo_version = "17.0"
+        # As if deployed so: a deployed instance keeps its series.
+        self.env.flush_all()
+        self.env.cr.execute(
+            "UPDATE cloud_instance SET odoo_version = '17.0' WHERE id = %s",
+            (self.inst.id,),
+        )
+        self.env.invalidate_all()
         self._planned()
         said = self._said()
         self.assertIn("updated to the code this instance was last built from", said)

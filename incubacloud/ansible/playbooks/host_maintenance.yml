@@ -175,13 +175,18 @@
     #
     # Pruning only what actually occupies disk sidesteps the choice.
     # Networks reclaim no space, so never touching them costs nothing.
+    #
+    # What a build made within the hour stays, as the jobs' own cleanup
+    # keeps it (``BUILD_CACHE_KEEP`` in docker_prune_executor.py): this
+    # play does not wait for the host's builds, and the image a rebuild
+    # has just built and not started yet is one no container uses.
     - name: Prune stopped containers, unused images and build cache
       ansible.builtin.command:
         cmd: "{{ item }}"
       loop:
         - docker container prune -f --filter "label!={{ ic_protect_label }}"
-        - docker image prune -af --filter "label!={{ ic_protect_label }}"
-        - docker builder prune -af
+        - docker image prune -af --filter "label!={{ ic_protect_label }}" --filter "until=1h"
+        - docker builder prune -af --filter "until=1h"
       register: ic_prune
       changed_when: true
 

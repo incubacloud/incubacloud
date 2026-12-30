@@ -26,6 +26,8 @@ If you need a forensic copy with original credentials and crons, **download exac
    (`dump.sql + filestore/`), the same on every Odoo version from 8.0 to 20.0 —
    restorable on any Odoo of the same version.
 
+**Neutralized** carries the files too, a production's included.
+
 The link works for two hours; after that, ask for the backup again. A large
 backup, or any backup when the panel runs on Odoo.sh, comes straight from the
 instance's server under the instance's own domain, when the instance has a
@@ -44,6 +46,9 @@ Backup downloads** chooses where it comes from.
    of the current state.
 5. Wait for the restore to finish. The instance is briefly unavailable while
    the database is replaced. When the job ends in green, you're back online with the older data.
+
+If a backup of the instance is running, the restore stops without touching the
+database and the job says so: start it again once the backup ends.
 
 Before Odoo starts, the restored database has its modules updated to the code
 the instance runs now, as a rebuild does (unless **Auto-update modules on

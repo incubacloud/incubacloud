@@ -1344,7 +1344,9 @@ class CrudMixin:
         every job opens: a server that presents another key than the
         trusted one is refused and its trust revoked, as any job's
         connection would (``cloud.host.get_transport``) — the exception —
-        and the answer then says the key is not trusted.
+        and the answer then says the key is not trusted. A server this
+        panel refuses to harden whatever it runs
+        (``cloud.host._hardening_refusal``) answers so always, unasked.
 
         With the key not trusted, or with ``peek_key`` whatever the host
         holds, ``presented_key`` is what the dialog shows instead, for the
@@ -1414,7 +1416,10 @@ class CrudMixin:
                 else host._hardening_before_full_setup_reason()
             ),
         }
-        if check_system and has_key and not peek_key:
+        if host._hardening_refusal():
+            # Known without asking the server: said to every caller.
+            result['hardening_support'] = host._hardening_support()
+        elif check_system and has_key and not peek_key:
             support = host._hardening_support()
             if support['state'] == 'key_refused':
                 # The probe met another key and revoked the trusted one
@@ -2321,6 +2326,26 @@ class CrudMixin:
                 return int(value)
             except (TypeError, ValueError):
                 return default
+
+        # A panel whose monitoring a layer administers takes none of these,
+        # whatever the page or a direct call sends.
+        refusal = request.env['cloud.settings'].sudo()._observability_refusal()
+        for name, value in (
+            ('metrics_enabled', metrics_enabled),
+            ('metrics_central_url', metrics_central_url),
+            ('metrics_remote_write_url', metrics_remote_write_url),
+            ('metrics_remote_write_token', metrics_remote_write_token),
+            ('metrics_retention_days', metrics_retention_days),
+            ('metrics_collect_pg', metrics_collect_pg),
+            ('metrics_central_public_host', metrics_central_public_host),
+            ('metrics_central_operator_sources', metrics_central_operator_sources),
+            ('metrics_central_direct_host', metrics_central_direct_host),
+            ('metrics_central_single_path', metrics_central_single_path),
+            ('metrics_central_write_access', metrics_central_write_access),
+            ('acme_dns_cloudflare_token', acme_dns_cloudflare_token),
+        ) if refusal else ():
+            if value is not None:
+                return {'ok': False, 'error': refusal, 'field': name}
 
         # One savepoint for the whole save: a value refused half-way
         # undoes what was written before it, so an answer of ``ok:
@@ -3235,6 +3260,11 @@ class CrudMixin:
             v = safe['odoo_version']
             if isinstance(v, (int, float)):
                 safe['odoo_version'] = f"{float(v):.1f}"
+        # Nor its name, its series and its database's settings once
+        # deployed, said the same way: the server has it made with them.
+        refusal = inst._deployed_change_refusal(safe)
+        if refusal:
+            return {'ok': False, 'error': refusal}
         if 'tag_ids' in safe:
             safe['tag_ids'] = [fields.Command.set(safe['tag_ids'] or [])]
         # The repository lines as they would be must still serve the

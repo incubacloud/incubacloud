@@ -1448,6 +1448,22 @@ class TestCronCleanupBackupAttachments(TransactionCase):
         self.env['cloud.job'].cron_cleanup_backup_attachments()
         self.assertTrue(row.exists())
 
+    def test_passA_deletes_only_the_files_of_jobs(self):
+        """A row naming any other attachment goes without it."""
+        others = self.env['ir.attachment'].create([
+            {'name': 'cron-inst-backup-other.zip', 'raw': b'kept',
+             'res_model': 'cloud.project', 'res_id': self.project.id},
+            {'name': 'cron-inst-backup-loose.zip', 'raw': b'kept'},
+        ])
+        own = self._attachment()
+        rows = self.env['cloud.instance.backup']
+        for attachment in (*others, own):
+            rows += self._row(attachment, self.expired)
+        self.env['cloud.job'].cron_cleanup_backup_attachments()
+        self.assertFalse(rows.exists())
+        self.assertFalse(own.exists())
+        self.assertEqual(others.exists(), others)
+
     # ── Pass B ────────────────────────────────────────────────────
 
     def test_passB_purges_orphan_backup_attachment(self):

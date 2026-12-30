@@ -170,6 +170,48 @@ class McpToolsManager(models.AbstractModel):
     _inherit = "incubacloud.mcp.tools"
 
     @api.model
+    def _prepare_manage_host(self, args):
+        """Refuse the whitelist of a server whose SSH key is not trusted.
+
+        Only ``setup_whitelist`` queues a job that connects to the server;
+        every other use of the tool is left as it is.
+
+        :param dict args: the validated arguments
+        :return: *args*
+        :raises UserError: when the server's SSH key is not trusted
+        """
+        if args.get("setup_whitelist") and args.get("host_id"):
+            self._refuse_untrusted_key(
+                self._record(
+                    "cloud.host", args["host_id"], self.env._("Host not found")
+                )
+            )
+        return args
+
+    @api.model
+    def _prepare_harden_host(self, args):
+        """Refuse to apply a hardening the server cannot take, before asking.
+
+        A server whose SSH key is not trusted, or one the panel signs in to
+        with a password (``cloud.host._hardening_refusal``).
+
+        Checking what it would change (``apply`` false) is left as it is:
+        it already says whether the server has a trusted key and whether it
+        can be hardened.
+
+        :param dict args: the validated arguments
+        :return: *args*
+        :raises UserError: with the refusal, in the user's language
+        """
+        if args.get("apply"):
+            host = self._record(
+                "cloud.host", args["host_id"], self.env._("Host not found")
+            )
+            self._refuse_untrusted_key(host)
+            self._refuse_hardening(host)
+        return args
+
+    @api.model
     def _tool_manage_host(self, args):
         """Create, change, give a key to or set up the whitelist of a server."""
         host_id = args.get("host_id")

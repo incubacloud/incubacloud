@@ -538,8 +538,20 @@ class FullSetupExecutor(
             )]
         commands = [
             # ── Phase 1: compatibility ────────────────────────────────
-            ("check:os",   "uname -s"),
-            ("check:disk", "df -B1 --output=avail / | tail -n 1"),
+            # Each stops the run: nothing is installed on a server the
+            # verdict refuses. They print what they read either way, for
+            # ``parse_results`` to say it.
+            (
+                "check:os",
+                'os="$(uname -s)"; echo "$os"; [ "$os" = Linux ]',
+                {"stop_on_failure": True},
+            ),
+            (
+                "check:disk",
+                'free="$(df -B1 --output=avail / | tail -n 1 | tr -d " ")";'
+                f' echo "$free"; [ "$free" -ge {MIN_DISK_GB * 1024 ** 3} ]',
+                {"stop_on_failure": True},
+            ),
             # ── Phase 2: tools (versioned script) + per-tool verify ────
             (
                 # Docker and the packages on a new server: minutes, apart
@@ -704,24 +716,9 @@ class FullSetupExecutor(
             )
 
         # ── Phase 1: Disk ─────────────────────────────────────────────
-        disk_out = (
-            results.get("check:disk", {}).get('stdout', '').strip()
-        )
-        try:
-            free_gb = int(disk_out) / (1024 ** 3)
-            if free_gb >= MIN_DISK_GB:
-                self._sys(f"✓ Disk: {free_gb:.1f} GB free")
-            else:
-                errors.append(
-                    f"Insufficient disk: {free_gb:.1f} GB free"
-                    f" ({MIN_DISK_GB} GB required)"
-                )
-                if is_linux:
-                    self._low_disk_gb = free_gb
-        except (ValueError, TypeError):
-            errors.append(
-                f"Could not parse disk output: '{disk_out}'"
-            )
+        # Not measured when the system already stopped the run.
+        if "check:disk" in results:
+            errors += self._disk_errors(results["check:disk"], is_linux)
 
         if errors:
             return errors  # OS/disk failed — skip remaining checks
@@ -807,6 +804,30 @@ class FullSetupExecutor(
             self._sys("⚠ The direct path's firewall rules could not be removed.")
 
         return errors
+
+    def _disk_errors(self, check, is_linux):
+        """Judge the free disk of the first phase, and note a low one.
+
+        :param dict check: what "check:disk" answered
+        :param bool is_linux: whether the system is one it can set up; a
+            low disk is noted for the host's state only there
+        :return: the error, or an empty list
+        :rtype: list
+        """
+        disk_out = check.get('stdout', '').strip()
+        try:
+            free_gb = int(disk_out) / (1024 ** 3)
+        except (ValueError, TypeError):
+            return [f"Could not parse disk output: '{disk_out}'"]
+        if free_gb >= MIN_DISK_GB:
+            self._sys(f"✓ Disk: {free_gb:.1f} GB free")
+            return []
+        if is_linux:
+            self._low_disk_gb = free_gb
+        return [
+            f"Insufficient disk: {free_gb:.1f} GB free"
+            f" ({MIN_DISK_GB} GB required)"
+        ]
 
     async def on_success(self, results):
         for code in (

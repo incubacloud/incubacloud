@@ -1517,7 +1517,14 @@ class TestTheDestinationsBackupWaitsForTheCut(_MoveCase):
         every move of those series was undone."""
         for version, probe in (("14.0", "version-info"), ("19.0", "web-health")):
             with self.subTest(version=version):
-                self.inst.write({"odoo_version": version, "postgres_version": "16"})
+                # As if created so: neither changes on a deployed one.
+                self.env.flush_all()
+                self.env.cr.execute(
+                    "UPDATE cloud_instance SET odoo_version = %s,"
+                    " postgres_version = '16' WHERE id = %s",
+                    (version, self.inst.id),
+                )
+                self.env.invalidate_all()
                 _executor, commands = self._cutover(False)
                 argv = shlex.split(commands[1][1])
                 self.assertEqual(argv[:2], [f"IC_HEALTH={probe}", "bash"])

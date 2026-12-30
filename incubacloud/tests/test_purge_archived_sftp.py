@@ -24,6 +24,8 @@ from .test_purge_archived import _ArchivedPurgeBase
 
 class TestArchivedSftpPurge(_ArchivedPurgeBase):
 
+    _remote_folder = "proj"
+
     def setUp(self):
         super().setUp()
         self.sftp = self.env["cloud.backup.backend"].create({
@@ -40,7 +42,6 @@ class TestArchivedSftpPurge(_ArchivedPurgeBase):
             ),
         })
         self.instance.backup_backend_id = self.sftp
-        self.instance.project_id.remote_folder = "proj"
 
     def _job_executor(self):
         inst = self._archive()

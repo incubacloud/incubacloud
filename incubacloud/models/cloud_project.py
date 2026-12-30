@@ -491,6 +491,41 @@ class CloudProject(models.Model):
         self.ensure_one()
         return {'project_id': self.id}
 
+    def _check_remote_folder_kept(self, folder):
+        """Refuse another folder while a deployed instance's directory is in it.
+
+        ``cloud.instance.get_remote_dir`` is computed from the folder and
+        nothing moves the directory on the server: the panel would look for
+        the instance where it is not
+        (``cloud.instance._deployed_change_refusal``). An instance with a
+        directory of its own (``custom_remote_dir``), one still a draft and
+        one archived have nothing there. A project without a folder counts
+        too: its instances are in the default one, and its rename would
+        choose another.
+
+        :param folder: the folder to be written
+        :raises UserError: naming the project and the instances
+        """
+        for project in self:
+            if (folder or '') == (project.remote_folder or ''):
+                continue
+            # sudo: every instance there counts, the caller's or not.
+            deployed = self.env['cloud.instance'].sudo().with_context(
+                active_test=False,
+            ).search([
+                ('project_id', '=', project.id),
+                ('state', '!=', 'draft'),
+                ('custom_remote_dir', 'in', (False, '')),
+            ])
+            if deployed:
+                raise UserError(_(
+                    "The remote folder of the project %(project)s cannot change "
+                    "while it has deployed instances, whose directories on "
+                    "their servers are in it: %(instances)s.",
+                    project=project.name,
+                    instances=", ".join(deployed.mapped('name')),
+                ))
+
     def write(self, vals):
         # A project without a folder takes one from its new name
         # (``_compute_remote_folder``): that rename chooses the folder,
@@ -528,6 +563,8 @@ class CloudProject(models.Model):
                 "folder: the directories of its instances on their hosts "
                 "are named after it.",
             ))
+        if 'remote_folder' in vals:
+            self._check_remote_folder_kept(vals['remote_folder'])
         # After the Administrator's gate: a caller refused that does not
         # learn which folders are taken.
         if derived:

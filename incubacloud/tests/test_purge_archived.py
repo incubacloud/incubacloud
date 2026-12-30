@@ -28,10 +28,17 @@ from odoo.addons.incubacloud.models.purge_archived_executor import (
 
 class _ArchivedPurgeBase(TransactionCase):
 
+    #: The project's folder: set before its instance, whose directory is in
+    #: it, is deployed.
+    _remote_folder = False
+
     def setUp(self):
         self.registry_enter_test_mode()
         super().setUp()
-        self.project = self.env["cloud.project"].create({"name": "pa-proj"})
+        self.project = self.env["cloud.project"].create({
+            "name": "pa-proj",
+            **({"remote_folder": self._remote_folder} if self._remote_folder else {}),
+        })
         self.host = self.env["cloud.host"].create({
             "name": "pa-host", "ip_address": "10.0.12.1", "port": 22,
             "user": "root", "login_type": "ssh_key",

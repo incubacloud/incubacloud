@@ -12,7 +12,17 @@ from odoo.tests.common import HttpCase, TransactionCase
 
 from odoo.addons.incubacloud.models.host_key_rotation_executor import _new_key_file
 
-from .common import ConfirmMixin, McpHttpMixin, McpUsersMixin, PanelFixtureMixin
+from .common import (
+    FORM_CAPABILITIES,
+    ConfirmMixin,
+    McpHttpMixin,
+    McpUsersMixin,
+    PanelFixtureMixin,
+)
+
+
+#: A host key line, as ``Trust SSH Key`` stores it.
+TRUSTED_KEY = "10.0.0.90 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMcpJobsTestHostKey"
 
 
 def _job_state(_tools, result):
@@ -29,6 +39,7 @@ class TestJobTools(PanelFixtureMixin, McpUsersMixin, TransactionCase):
         outsider consultant."""
         super().setUp()
         self._panel_fixture()
+        self.host.sudo().known_hosts_key = TRUSTED_KEY
         self.manager = self._cloud_user("mcp-jobs-mgr", group="group_cloud_manager")
         self.consultant = self._cloud_user(
             "mcp-jobs-consultant", group="group_cloud_consultant"
@@ -188,6 +199,7 @@ class TestJobTools(PanelFixtureMixin, McpUsersMixin, TransactionCase):
     def test_hardening_a_server_asks_as_its_job_does(self):
         """Applying the hardening asks with what the job changes on the
         server; checking what it would change asks nothing."""
+        self.host.sudo().login_type = "ssh_key"
         _args, message = self._ask(
             self.manager, "harden_host", {"host_id": self.host.id}
         )
@@ -201,6 +213,7 @@ class TestJobTools(PanelFixtureMixin, McpUsersMixin, TransactionCase):
 
     def test_a_full_setup_after_the_hardening_is_in_its_approval(self):
         """The full setup it chains asks as run_host_action's does."""
+        self.host.sudo().login_type = "ssh_key"
         _args, message = self._ask(
             self.manager,
             "harden_host",
@@ -208,13 +221,20 @@ class TestJobTools(PanelFixtureMixin, McpUsersMixin, TransactionCase):
         )
         self.assertIn('"Harden Host" on the server "mcp-host"', message)
         self.assertIn('full setup of the server "mcp-host" (10.0.0.90)', message)
-        self.assertIn("unreachable for a while", message)
+        self.assertIn("usually unavailable for a few seconds", message)
 
     def test_a_full_setup_the_server_does_not_need_is_not_asked_for(self):
         """On a server prepared and hardened before, the route queues the
         hardening alone: the approval names no full setup."""
         host = self.host.sudo()
-        host.write({"status": "compatible", "traefik_deployed": True, "hardened": True})
+        host.write(
+            {
+                "login_type": "ssh_key",
+                "status": "compatible",
+                "traefik_deployed": True,
+                "hardened": True,
+            }
+        )
         host.applied_config_hash = host._config_snapshot_hash()
         _args, message = self._ask(
             self.manager,
@@ -547,6 +567,149 @@ class TestJobTools(PanelFixtureMixin, McpUsersMixin, TransactionCase):
 
 
 @tagged("post_install", "-at_install")
+class TestHostToolsWithoutATrustedKey(PanelFixtureMixin, McpUsersMixin, TransactionCase):
+    """The tools that connect to a server refuse one with no trusted key."""
+
+    def setUp(self):
+        """The fixture's server has no trusted SSH key; a manager asks."""
+        super().setUp()
+        self._panel_fixture()
+        self.manager = self._cloud_user("mcp-nokey-mgr", group="group_cloud_manager")
+        Job = type(self.env["cloud.job"])
+        self.enqueue = self.startPatcher(
+            patch.object(Job, "enqueue", autospec=True, return_value=4242)
+        )
+
+    def _ask(self, name, args):
+        """Return ``(prepared args, what the manager is asked)`` for tool *name*."""
+        tools = self.env["incubacloud.mcp.tools"].with_user(self.manager)
+        prepare = getattr(tools, f"_prepare_{name}", None)
+        if prepare:
+            args = prepare(args)
+        spec = self.env["incubacloud.mcp.catalog"]._spec(name)
+        return args, tools._confirmation(spec, args)
+
+    def _failed_job(self, code):
+        """Create a failed job of type *code* on the server."""
+        job_type = self.env["cloud.job.type"].search([("code", "=", code)], limit=1)
+        return (
+            self.env["cloud.job"]
+            .sudo()
+            .create(
+                {
+                    "name": code,
+                    "host_id": self.host.id,
+                    "job_type_id": job_type.id,
+                    "state": "failed",
+                }
+            )
+        )
+
+    def _assert_refused(self, name, args):
+        """Check that tool *name* is refused with the key's text, before it is asked."""
+        with self.assertRaises(UserError) as caught:
+            self._ask(name, args)
+        message = str(caught.exception)
+        self.assertIn("'mcp-host' has no trusted SSH key", message)
+        self.assertIn("Trust SSH Key", message)
+
+    def test_the_server_buttons_are_refused_before_being_asked(self):
+        """Check, Full Setup and an offered action: no key, no job."""
+        offered = self.host._offered_actions().mapped("code")
+        self.assertIn("push_trusted_proxies", offered)
+        for action in ("check", "full_setup", "push_trusted_proxies"):
+            with self.subTest(action=action):
+                self._assert_refused(
+                    "run_host_action", {"host_id": self.host.id, "action": action}
+                )
+
+    def test_the_whitelist_and_the_hardening_are_refused_before_being_asked(self):
+        """Setup whitelist and Harden Host applied, with and without the full
+        setup it chains."""
+        self._assert_refused(
+            "manage_host", {"host_id": self.host.id, "setup_whitelist": True}
+        )
+        self._assert_refused("harden_host", {"host_id": self.host.id, "apply": True})
+        self._assert_refused(
+            "harden_host",
+            {"host_id": self.host.id, "apply": True, "chain_full_setup": True},
+        )
+
+    def test_retrying_a_server_job_is_refused_before_being_asked(self):
+        """The retry of a failed check, full setup, hardening or whitelist."""
+        for code in ("host_probe", "full_setup", "host_hardening", "setup_whitelist"):
+            with self.subTest(job=code):
+                job = self._failed_job(code)
+                self._assert_refused("retry_job", {"job_id": job.id})
+
+    def test_what_does_not_connect_or_has_its_own_text_is_left_as_it_is(self):
+        """Checking the hardening asks nothing and answers; the retry of an
+        instance's job is not refused for the server's key; rotating a key
+        says its own words."""
+        _args, message = self._ask("harden_host", {"host_id": self.host.id})
+        self.assertIsNone(message)
+        deploy = self.env["cloud.job"].sudo().create(
+            {
+                "name": "deploy_instance",
+                "instance_id": self.staging.id,
+                "host_id": self.host.id,
+                "job_type_id": self.env["cloud.job.type"]
+                .search([("code", "=", "deploy_instance")], limit=1)
+                .id,
+                "state": "failed",
+            }
+        )
+        _args, message = self._ask("retry_job", {"job_id": deploy.id})
+        self.assertIsNone(message)
+        with self.assertRaisesRegex(UserError, "signs in with a password"):
+            self._ask("manage_host", {"host_id": self.host.id, "rotate_key": True})
+
+    def test_a_server_with_a_password_is_not_hardened(self):
+        """Refused before anyone is asked, with what to do: the hardening
+        turns password logins off, the panel's own among them (review of
+        30-dec-2026). Checking says it too."""
+        self.host.sudo().known_hosts_key = TRUSTED_KEY
+        job = self._failed_job("host_hardening")
+        for name, args in (
+            ("harden_host", {"host_id": self.host.id, "apply": True}),
+            (
+                "harden_host",
+                {"host_id": self.host.id, "apply": True, "chain_full_setup": True},
+            ),
+            ("retry_job", {"job_id": job.id}),
+        ):
+            with (
+                self.subTest(tool=name, args=args),
+                self.assertRaisesRegex(UserError, "turns password logins off"),
+            ):
+                self._ask(name, args)
+        _args, message = self._ask("harden_host", {"host_id": self.host.id})
+        self.assertIsNone(message)
+
+    def test_a_server_with_a_trusted_key_is_asked_as_before(self):
+        """The same calls on a trusted server reach their approval."""
+        self.host.sudo().write(
+            {"known_hosts_key": TRUSTED_KEY, "login_type": "ssh_key"}
+        )
+        _args, message = self._ask(
+            "run_host_action", {"host_id": self.host.id, "action": "check"}
+        )
+        self.assertIsNone(message)
+        _args, message = self._ask(
+            "run_host_action", {"host_id": self.host.id, "action": "full_setup"}
+        )
+        self.assertIn("full setup of the server", message)
+        self._ask("manage_host", {"host_id": self.host.id, "setup_whitelist": True})
+        _args, message = self._ask(
+            "harden_host", {"host_id": self.host.id, "apply": True}
+        )
+        self.assertIn("Harden Host", message)
+        job = self._failed_job("full_setup")
+        _args, message = self._ask("retry_job", {"job_id": job.id})
+        self.assertIn("Retry the failed job", message)
+
+
+@tagged("post_install", "-at_install")
 class TestJobToolsOverHttp(
     PanelFixtureMixin, McpUsersMixin, McpHttpMixin, ConfirmMixin, HttpCase
 ):
@@ -557,6 +720,7 @@ class TestJobToolsOverHttp(
         super().setUp()
         self._resource_here()
         self._panel_fixture()
+        self.host.sudo().known_hosts_key = TRUSTED_KEY
         self.consultant = self._cloud_user(
             "mcp-jobs-http-consultant", group="group_cloud_consultant"
         )
@@ -573,6 +737,42 @@ class TestJobToolsOverHttp(
         ):
             with self.subTest(tool=name):
                 self._assert_refused_by_role(self.key, name, args)
+
+    def test_a_server_without_a_trusted_key_is_refused_with_its_text(self):
+        """Over the wire the refusal is the tool's error: no approval is
+        asked, and no job or alert is created. The assistant calls the same
+        ``_tools_call``."""
+        manager = self._cloud_user("mcp-jobs-http-nokey", group="group_cloud_manager")
+        key = self._api_key(manager)
+        self.host.sudo().known_hosts_key = False
+        Job, Alert = self.env["cloud.job"].sudo(), self.env["cloud.alert"].sudo()
+        failed = Job.create(
+            {
+                "name": "full_setup",
+                "host_id": self.host.id,
+                "job_type_id": self.env["cloud.job.type"]
+                .search([("code", "=", "full_setup")], limit=1)
+                .id,
+                "state": "failed",
+            }
+        )
+        jobs, alerts = Job.search_count([]), Alert.search_count([])
+        for name, args in (
+            ("run_host_action", {"host_id": self.host.id, "action": "full_setup"}),
+            ("run_host_action", {"host_id": self.host.id, "action": "check"}),
+            ("manage_host", {"host_id": self.host.id, "setup_whitelist": True}),
+            ("harden_host", {"host_id": self.host.id, "apply": True}),
+            ("retry_job", {"job_id": failed.id}),
+        ):
+            with self.subTest(tool=name, args=args):
+                result = self._call_tool(key, name, args, FORM_CAPABILITIES)
+                self.assertTrue(result["isError"], result)
+                self.assertNotEqual(result.get("resultType"), "input_required")
+                self.assertIn(
+                    "has no trusted SSH key", result["content"][0]["text"]
+                )
+        self.assertEqual(Job.search_count([]), jobs)
+        self.assertEqual(Alert.search_count([]), alerts)
 
     def test_the_overview_lists_languages_and_backup_destinations(self):
         """What odoo_initial_lang and backup_backend_id take, by name."""

@@ -24,6 +24,7 @@ import yaml
 from odoo import fields
 from odoo.tests.common import BaseCase, TransactionCase
 
+from odoo.addons.incubacloud.tests._direct import administers_its_monitoring
 
 _ROOT = pathlib.Path(__file__).resolve().parent.parent
 _CENTRAL_PLAYBOOK = _ROOT / "ansible" / "playbooks" / "observability_central.yml"
@@ -1145,6 +1146,7 @@ class TestObservabilityCapabilities(TransactionCase):
 
     def setUp(self):
         super().setUp()
+        administers_its_monitoring(self)
         self.settings = self.env["cloud.settings"].sudo()._get_system()
 
     def _caps(self):

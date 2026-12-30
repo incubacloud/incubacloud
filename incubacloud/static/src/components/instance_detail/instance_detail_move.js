@@ -197,7 +197,7 @@ export const MoveMixin = (Base) =>
       const ok = await this._confirm({
         title: _t("Move instance"),
         message: _t(
-          "This migrates the instance to the selected host. The instance will be briefly unavailable (a few minutes) while data is copied; it comes back automatically."
+          "This migrates the instance to the selected host. The instance is usually unavailable for a few minutes while its data is copied; it comes back automatically."
         ),
         confirmLabel: _t("Move"),
         isDanger: false,
@@ -238,7 +238,7 @@ export const MoveMixin = (Base) =>
       const ok = await this._confirm({
         title: _t("Roll back move"),
         message: _t(
-          "Cancel the in-progress move, clean up the target host, and bring the instance back up on its source host (%s). This may take several minutes."
+          "Cancel the in-progress move, clean up the target host, and bring the instance back up on its source host (%s). It usually takes a few minutes."
         ).replace("%s", this.state.inst.move_origin_host || _t("source")),
         confirmLabel: _t("Roll back"),
         isDanger: true,

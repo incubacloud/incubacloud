@@ -1551,6 +1551,35 @@ class CloudHost(models.Model):
         self.write({"key_file": self._unseal_ssh_key(pair["sealed_key"])})
         return pair["public_key"]
 
+    def _untrusted_key_refusal(self):
+        """Return why a job that connects to this server is not queued, or None.
+
+        Read by the agents' and the assistant's tools before they ask for
+        approval and before they queue (``run_host_action``,
+        ``manage_host`` with ``setup_whitelist``, ``harden_host`` with
+        ``apply`` and ``retry_job`` of a server's job). A server whose host
+        key was never trusted cannot be connected to, so the job would only
+        fail and leave an alert; the text names the way out. Nothing is
+        trusted here: the key is accepted only by Trust SSH Key, which shows
+        its fingerprint. Layers whose servers are queued while they are
+        created override this to return None for them. The queue itself is
+        not asked: the creation chains queue jobs on a server with no key
+        yet.
+
+        :return: the refusal, in the user's language, or None
+        :rtype: str | None
+        """
+        self.ensure_one()
+        if self.sudo().known_hosts_key:
+            return None
+        return _(
+            "The server '%(name)s' has no trusted SSH key, so the panel cannot "
+            "connect to it and no job was queued. Use Trust SSH Key on the "
+            "server's page, comparing the fingerprint it shows, and then run "
+            "this again.",
+            name=self.name,
+        )
+
     def _key_rotation_refusal(self):
         """Return why this host's SSH key cannot be rotated, or None.
 
@@ -2699,12 +2728,40 @@ class CloudHost(models.Model):
             preview["person"] = "offer"
         return preview
 
+    def _hardening_refusal(self):
+        """Return why this server cannot be hardened from here, or None.
+
+        The recipe turns password logins off in sshd, for every account:
+        a panel that signs in with a password would be left out of a server
+        nobody else has a key of. Read before a hardening is queued or tried
+        again (``HostHardeningExecutor``, through ``cloud.job.enqueue``), as
+        it starts, by the dialog that prepares the server and by the agents'
+        tools.
+
+        :return: the refusal, in the user's language, or None
+        :rtype: str | None
+        """
+        self.ensure_one()
+        if self.login_type == "ssh_key":
+            return None
+        return _(
+            "The server '%(name)s' cannot be hardened yet: hardening turns "
+            "password logins off, and this panel signs in to it with a "
+            "password, so it would be left without access. Add an SSH key to "
+            "the server, choose SSH Key as its Login type in the Connection "
+            "tab with that private key, and then harden it.",
+            name=self.name,
+        )
+
     #: Seconds the preparation dialog waits for the server's answer about
     #: its system before saying it could not tell.
     _HARDENING_SUPPORT_TIMEOUT = 20
 
     def _hardening_support(self):
         """Ask the server whether the hardening can run on it.
+
+        Not asked where the panel refuses it whatever the server runs
+        (``_hardening_refusal``): that is the answer.
 
         The two questions the hardening's preflight asks before it touches
         anything (``ansible/playbooks/host_hardening.yml``): a system it
@@ -2725,6 +2782,9 @@ class CloudHost(models.Model):
         :rtype: dict
         """
         self.ensure_one()
+        refusal = self._hardening_refusal()
+        if refusal:
+            return {"state": "unsupported", "system": "", "reason": refusal}
         with file_open("incubacloud/ansible/playbooks/host_hardening.yml") as f:
             ubuntu, debian_min = _support.admitted_systems(f.read())
 

@@ -40,6 +40,7 @@ from odoo.addons.incubacloud.models.abstract_executor import (
     detached_dir,
 )
 from odoo.addons.incubacloud.models.docker_prune_executor import (
+    BUILD_CACHE_KEEP,
     NETWORK_ALERT_CODE,
     PROTECT_LABEL,
     SWEPT_ALERT_CODE,
@@ -101,6 +102,14 @@ class TestDockerPruneProtectFilter(TransactionCase):
         self.assertIn("docker container prune", joined)
         self.assertIn("docker image prune", joined)
         self.assertIn("docker builder prune", joined)
+
+    def test_the_daily_prune_leaves_what_a_build_just_made(self):
+        """It waits for no build: the image a rebuild has built and not
+        started yet is one no container uses, and it went with the prune
+        before the rebuild could start it (review of 30-dec-2026)."""
+        for cmd in self._prune_cmds():
+            if "container prune" not in cmd:
+                self.assertIn(f'--filter "until={BUILD_CACHE_KEEP}"', cmd)
 
     def test_the_daily_prune_empties_the_record_of_past_builds(self):
         """It kept each build's output, with the URLs and their token while

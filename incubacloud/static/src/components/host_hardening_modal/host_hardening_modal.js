@@ -258,7 +258,7 @@ export class HostHardeningModal extends Component {
     /** What Full Setup does to the instances on the server. */
     get proxyRestartText() {
         return _t(
-            "Full Setup restarts the proxy, which cuts every instance on this server for a few seconds."
+            "Full Setup restarts the proxy: every instance on this server is usually unavailable for a few seconds."
         );
     }
 

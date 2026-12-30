@@ -28,7 +28,7 @@ import yaml
 
 from odoo import fields
 from odoo import http as odoo_http
-from odoo.exceptions import AccessError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.http import Request
 from odoo.tests.common import BaseCase, TransactionCase, new_test_user, tagged
 from odoo.tools import SQL
@@ -1106,6 +1106,20 @@ class TestAnImportWithABackupValueRefused(_BackupDstCase):
             self.env["cloud.instance"].browse(answer["instance_id"]).custom_backup_dst,
         )
         self.assertIn("bd-inst", answer["warnings"][0])
+
+    def test_an_instance_the_panel_refuses_says_why(self):
+        """A refusal of a module on top (the plan's limit) reaches the person."""
+        with patch.object(
+            type(self.env["cloud.instance"]), "create", autospec=True,
+            side_effect=UserError("No room left in the plan."),
+        ):
+            answer = self._import({})
+        self.assertEqual(
+            answer, {"ok": False, "error": "No room left in the plan."},
+        )
+        self.assertFalse(
+            self.env["cloud.project"].search([("name", "=", "bd-imp")]),
+        )
 
     def test_a_destination_answer_that_adds_yaml_is_not_imported(self):
         answer = self._import(

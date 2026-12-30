@@ -162,6 +162,24 @@ class ObservabilityCentralExecutor(AnsibleExecutor):
     _job_type = "deploy_metrics_central"
     _playbook = "playbooks/observability_central.yml"
 
+    @staticmethod
+    def _enqueue_refusal(env, host_id, instance_id):
+        """Return why this panel deploys no central, or None.
+
+        Asked by ``cloud.job.enqueue``, ``enqueue_chain`` and ``retry_job``:
+        a panel whose monitoring a layer administers has none of its own.
+        The account sync (``sync_metrics_accounts``) inherits it, to no
+        effect: only the scheduled action queues it, on the central the
+        panel deployed (``metrics_central_host_id``), and such a panel has
+        none.
+
+        :param env: the caller's environment
+        :param host_id: unused, the refusal is the panel's
+        :param instance_id: unused, the job is the host's
+        :rtype: str | None
+        """
+        return env["cloud.settings"]._observability_refusal() or None
+
     def _host(self):
         """Return the host this job targets."""
         return self.job.host_id

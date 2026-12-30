@@ -99,7 +99,10 @@
 # Docker's disk, and packaging it needs twice that where the <archive> the
 # package step will build lands, so a download the disk cannot take is
 # refused before the store sends anything rather than after. A package
-# refused for want of room removes what the store gave back.
+# refused for want of room removes what the store gave back. A caller that
+# goes on working on Docker's disk with what the store gives back (the
+# neutralized copy) says how many copies it takes there with
+# IC_DOCKER_COPIES (1).
 #
 # Exit codes:
 #   0   done
@@ -451,6 +454,12 @@ case "$reserve" in
     *[!0-9]*) ic_die "IC_RESERVE_BYTES is not a number of bytes: $reserve" ;;
 esac
 
+# The copies of the backup a restore from the store counts on Docker's disk.
+docker_copies="${IC_DOCKER_COPIES:-1}"
+case "$docker_copies" in
+    ''|*[!0-9]*) ic_die "IC_DOCKER_COPIES is not a number of copies: $docker_copies" ;;
+esac
+
 # package_room <archive> <what>: refuse what the store gave back when
 # packaging it would not leave the reserve free (see above), and remove it.
 package_room() {
@@ -492,7 +501,7 @@ store_room() {
     disks="$(bkdl_disks "$(dirname "$3")")" \
         || ic_die "could not measure the free disk on the server: nothing was restored"
     # shellcheck disable=SC2086  # four numbers, one word each
-    bkdl_fits $disks "$reserve" 2 1 $(( size + kib * 1024 )) "the backup of $1" \
+    bkdl_fits $disks "$reserve" 2 "$docker_copies" $(( size + kib * 1024 )) "the backup of $1" \
         || exit "$EXIT_NO_ROOM"
 }
 

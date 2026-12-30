@@ -30,6 +30,7 @@ from ...models._repo_requirements import (
     resolve_repo_ref,
     split_addons_yaml,
 )
+from ...models.cloud_instance_domain import normalize_hostname
 from ...models.cloud_instance_slow_routes import parse_slow_routes
 from ...models.cloud_repo_mixin import _url_host
 from .._rate_limit import Rule, rate_gate_json
@@ -1437,7 +1438,7 @@ class OpsMixin:
         # creates the project and its lines: the answer is a refusal, and
         # the request's transaction would keep what was created.
         hostnames = [
-            (d.get("hostname") or "").strip()
+            normalize_hostname(d["hostname"])
             for d in copier.get("domains") or []
             if (d.get("hostname") or "").strip()
         ]
@@ -1561,9 +1562,10 @@ class OpsMixin:
             inst_vals["project_id"] = project.id
             try:
                 instance = self._import_create_instance(inst_vals, warnings)
-            except ValidationError as exc:
-                # A value of the host's files the panel does not accept:
-                # its check says which, and nothing is created.
+            except UserError as exc:
+                # A value of the host's files the panel does not accept, or
+                # an instance a module on top refuses (the plan's limit):
+                # the refusal says which, and nothing is created.
                 savepoint.close()
                 return {"ok": False, "error": exc.args[0]}
             except Exception:

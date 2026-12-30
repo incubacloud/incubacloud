@@ -27,6 +27,7 @@ import base64
 import contextlib
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import threading
@@ -155,6 +156,53 @@ class TestCoreOpenProcess(BaseCase):
         args, _kwargs = self._run_open(self._make(service='db'), '')
         cmd = args[0]
         self.assertIn('docker compose exec', cmd)
+
+    def test_leaving_the_shell_opens_no_second_one(self):
+        """The shell is chosen before it starts: with ``sh`` as what runs
+        when ``bash`` ends badly, an ``exit`` after a command that failed
+        opened another prompt (review of 30-dec-2026). The command runs in a
+        real shell, docker running what it is given on this machine."""
+        for resolved in ('cid123\n', ''):
+            for has_bash in (True, False):
+                with self.subTest(resolved=resolved, has_bash=has_bash), \
+                        tempfile.TemporaryDirectory() as tmp:
+                    self.assertEqual(
+                        self._shells_opened(tmp, resolved, has_bash),
+                        ['bash' if has_bash else 'sh'],
+                    )
+
+    def _shells_opened(self, tmp, resolved, has_bash):
+        """Run the session's command; return the shells a person met, in order.
+
+        :param str tmp: a directory for the stand-ins: a ``docker`` that
+            runs what it is given with the container's own tools, and its
+            shells, which end as after a command that failed
+        :param str resolved: what the look-up of the container prints
+        :param bool has_bash: whether the container has bash
+        """
+        calls, inside = Path(tmp, 'calls'), Path(tmp, 'container')
+        inside.mkdir()
+        tools = {
+            Path(tmp, 'docker'): (
+                'while [ "$1" != sh ] && [ "$1" != bash ]; do shift; done\n'
+                f'PATH={inside}\nexec "$@"\n'
+            ),
+            inside / 'sh': (
+                'if [ "$1" = -c ]; then exec /bin/sh "$@"; fi\n'
+                f'echo sh >> {calls}\nexit 1\n'
+            ),
+        }
+        if has_bash:
+            tools[inside / 'bash'] = f'echo bash >> {calls}\nexit 1\n'
+        for path, program in tools.items():
+            path.write_text('#!/bin/sh\n' + program)
+            path.chmod(0o755)
+        args, _kwargs = self._run_open(self._make(inst_dir=tmp), resolved)
+        subprocess.run(
+            ['/bin/sh', '-c', args[0]], check=False, timeout=30,
+            env=os.environ | {'PATH': f"{tmp}:{os.environ['PATH']}"},
+        )
+        return calls.read_text().split()
 
     def test_always_passes_a_nonempty_command(self):
         """The instance session never opens a command-less shell."""

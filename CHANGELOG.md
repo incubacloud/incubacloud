@@ -6,6 +6,95 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.270] — unreleased
+
+### Changed
+
+- **A deployed instance keeps what its stack was made with.** Its name, its
+  project, its folder, its Odoo version and its database's PostgreSQL version,
+  name, user and password are refused, whoever writes and by whichever way:
+  nothing changed them on the server, so the panel looked for the instance
+  where it was not, and its next rebuild for a database that is not there, or
+  took another series of Odoo to the one there is. One list and one rule
+  (`cloud.instance._DEPLOYED_FIELDS`, `_deployed_change_refusal`), and a
+  project's remote folder with an instance deployed in it. The form locks the
+  password as it did the other three, and the agents' `update_instance` no
+  longer takes the Odoo version and the database's version, name and user,
+  which `create_instance` sets. A series or a setting of the database saved
+  otherwise by an earlier version can only go back to the last deploy's.
+- **Another commit of a production's Odoo asks, by `update_instance` too.**
+  Pinned at a commit it does not run, or released from one, it needs the
+  approval `freeze_repos` asks for.
+- **A server the panel signs in to with a password is not hardened.** Hardening
+  turns password logins off, which left the panel out. The dialog, the route,
+  the job, Full Setup's chain, a retry and the agents refuse it before anything
+  is changed and say to add a key first.
+- **An S3 destination keeps its storage address while instances keep their
+  only copy there.**
+
+### Fixed
+
+- **A monthly or yearly copy is taken only of a complete dump.** Without a
+  fresh dump of the database, or with half of one, `backup_archive.sh` copies
+  nothing and prunes nothing, as the daily and the weekly copies already did.
+- **The neutralized database dump carries the files** of a production's backup.
+  Its ZIP was named `full` and held none.
+- **A restore loads the dump of the backup it restores**, never one a daily
+  copy made meanwhile, and does not start while a copy runs. A backup with no
+  dump of the database leaves the database as it was.
+- **Hardening keeps the server's own Docker settings.** `daemon.json` was
+  replaced whole; the panel's settings go into the one there is now, and one
+  that cannot be read stops the hardening before anything is changed.
+- **A rebuild stops when «Commit dirty files» or «Update with copier» fails**,
+  with the instance on its previous build and its directory as it was, ready
+  for another try. When copier had begun to write, its env files may not be as
+  they were: the instance keeps the mark of a rebuild left unapplied, so Start
+  brings back the containers there are, and the next rebuild finishes the work.
+- **Full Setup stops before it changes anything** on a system it does not
+  support or without the free disk it needs.
+- **An instance's secret key file is readable by its owner alone** from the
+  moment `deploy.sh` writes it, and one already there is closed too.
+- **A push of GitLab is told from a repeated one by its `Idempotency-Key`.** The
+  key made of its commits is used only for a delivery without that header: a
+  branch put back where it was is deployed.
+- **The size of an SFTP destination counts every file.** Past the limit of the
+  listing of backups it was stored short, as if it were the real use.
+- **The daily Docker cleanup keeps what was built within the hour**, which a
+  deploy may be about to start.
+- **Leaving an instance's console with `exit` ends it.** It opened a second
+  shell when the last command had failed. And an attempt to open a server's
+  console that fails stays in its record of sessions, with who asked for it.
+
+## [1.0.267] — unreleased
+
+### Changed
+
+- **Archiving a production asks for the role its delete asks for.** An
+  Administrator archives one, as only they delete it; a staging is archived
+  by whoever could. A delete that keeps the copy, the scheduled actions and
+  the panel's own jobs archive as before.
+- **The audit log names the user of the instance an entry was made as.**
+  «Connect as user» kept the label the page sent; it keeps now the name and
+  login the instance gives, and the user's id: «Marc Demo (demo, id 5)
+  [production]».
+
+### Fixed
+
+- **A domain is one name, however it is typed.** A domain, and where it
+  redirects, is kept in lowercase and without spaces around, and one in use
+  is refused in any spelling, also when an archived instance that has it is
+  brought back and when a domain moves to another instance. The update
+  normalises what is stored
+  (`cloud.instance.domain._normalize_stored_names`), and an instance whose
+  domain changes shows «Changes not deployed» until its next rebuild. Two
+  active instances left with one name both keep it: the update goes on,
+  deletes nothing and raises an alert that names them (`domain_shared`), for
+  Project Managers and Administrators, to be dismissed by hand once settled.
+  Meanwhile both save their other settings.
+- **Closing a console ends the caller's own.** The close of a session opened
+  by another user, of an instance or of a server, drops nothing. The panel
+  still ends the ones that expire.
+
 ## [1.0.262] — unreleased
 
 ### Fixed
@@ -25,6 +114,67 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   passes through it (browser, link, upload key, `rsync`, a download of the
   panel, a refresh or a clone from production, the MCP tools) but a move's,
   whose archive was made by the job before it and is loaded on a new stack.
+- **A panel whose monitoring is managed for it refuses to change it.** Where
+  a module answers that the panel's operator does not configure its
+  monitoring (`configure`, `cloud.settings._observability_capabilities`),
+  the page hid the section but the server still took the values.
+  `/cloud/save_general_settings` now refuses every monitoring setting there,
+  names the field and saves nothing of the request, and the deployment of a
+  metrics central is not queued, by its routes, `cloud.job.enqueue`,
+  `cloud.job.enqueue_chain` or Retry (`cloud.job.retry_job`): the last two
+  now ask each type's executor as `enqueue` did (`_enqueue_refusal`). A
+  panel that administers its own monitoring, core's default, works as
+  before.
+- **Retry refuses what queueing the same job refuses.** The delete of an
+  instance whose server no longer exists, and the rotation of a server's
+  SSH key where it cannot rotate, were queued again by Retry only to fail
+  again. The refusal now comes at once, with the way out. A rotation half
+  done is retried as before.
+- **A database installed before shows again the Spanish its modules ship.** An
+  update loads `i18n/es.po` without overwriting the Spanish a record already
+  holds, so the texts that earlier releases reworded stayed as they were:
+  «backup» where the panel says «copias», «autogestionados» where it says
+  «autoalojados», «doodba» for «Doodba». A post-migration of each module reads
+  again the Spanish of the labels and tooltips of the backup destination and
+  of the Doodba template, the name of the host hardening and of the project
+  manager group, the selection «Autoalojado» and the mail of a backup
+  destination near its quota (`incubacloud` 1.0.262), the recovery's
+  destination and the switch-off of the archiving (`incubacloud_pitr` 1.0.18),
+  the terms of the assistant (`incubacloud_assistant` 1.0.5) and the project
+  manager role of an agent's credential (`incubacloud_mcp` 1.0.1). Only the
+  listed fields of the listed records are reloaded; a test per module ages
+  them and reads that nothing else changes.
+- **The actions of a server's page ask for the SSH key first.** On a server
+  whose key was not trusted yet, Check, Apply Whitelist, Docker Prune and the
+  actions under More queued a job that failed at once with «Host has no
+  trusted SSH key» in English and left an alert, Host Shell only said it had
+  failed, and Import Instance showed an internal error. For whoever manages
+  hosts they now open the dialog that shows the server's fingerprint (the one
+  of Trust SSH Key), before any confirmation of their own, and queue nothing
+  until the key is trusted; the key is never trusted without being shown. A
+  server with its key trusted, one still being created (no address yet) and
+  whoever may not manage hosts work as before.
+- **Changing a server's address or port shows its key as not trusted at
+  once.** The save revokes the key, but the page went on saying «Trusted»,
+  with the address and fingerprint from before, until it was refreshed, and
+  Check failed. The page now reads them back with the save.
+- **No role records, changes or deletes a backup directly.** A Developer and
+  an Administrator may read the backups of their instances, as before; the
+  panel records a staging's copy with superuser rights, and it still names
+  who asked. The hourly cleanup of expired backups deletes only the files of
+  jobs.
+- **The agents' and the assistant's tools refuse a server whose SSH key is not
+  trusted, before asking and before queueing.** `run_host_action` (Check,
+  Full Setup and the actions a server's page offers), `manage_host` with
+  `setup_whitelist`, `harden_host` with `apply` and the retry (`retry_job`) of
+  a server's job queued a job that failed at once with an English error and
+  left an alert. They now answer, translated, that the server has no trusted
+  SSH key and that Trust SSH Key on its page is the way, and create no job and
+  no alert. Nothing trusts the key by itself: `trust_host_key` still shows its
+  fingerprint to the person. The queue, the executors, the routes and the
+  panel's own buttons are not changed, so the chains that create a server
+  still queue on one with no key yet; a layer that does so overrides
+  `cloud.host._untrusted_key_refusal` (`incubacloud` 1.0.262).
 
 ## [1.0.261] — unreleased
 
@@ -52,6 +202,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **The SSH command to copy is quoted for the shell.** Each part of the
   command that opens a tunnel to a server reaches `ssh` as it is stored,
   and its options end (`--`) before the server's address.
+- **The panel says how long something takes in one form.** «It usually
+  takes…» and «is usually unavailable for…», with a number only where it has
+  been measured and a round one, and otherwise «a few seconds» or «a few
+  minutes»; past twice the usual it says it is taking longer than usual. The
+  hardening window's «5-10 s outage», the proxy and Docker restarts, the
+  instance move, the first readings of the metrics, the first Odoo deploy and
+  the jobs that cannot be stopped any more now follow it, and the two texts
+  that said «shortly» and «a while» say what the person can expect. The rule is
+  written in `.impeccable.md` («Times in texts») and a test keeps the English
+  texts of the translation files to it, with their placeholders, ranges and
+  numbers in words. A database installed before keeps the Spanish a record
+  already holds, so a post-migration reads again the Spanish of the proxy
+  restart's confirmation (`incubacloud` 1.0.261); a copy of production,
+  updated from 1.0.259, showed no other record of this release with a stale
+  Spanish.
+
+### Fixed
+
+- **An import the panel refuses says why.** Importing an Odoo found on a
+  server answered «An internal error occurred. Check server logs.» when a
+  module refused the instance with a `UserError`, as one that limits how
+  many the panel holds does; only a `ValidationError` was shown.
 
 ## [1.0.260] — unreleased
 

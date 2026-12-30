@@ -9,6 +9,7 @@ central* on another host, asked for with a payload flag only the panel may
 set, and *Retire the central*. Nothing here touches how the metrics travel.
 """
 import asyncio
+from inspect import signature
 from unittest.mock import MagicMock, patch
 
 from odoo.exceptions import AccessError, UserError
@@ -23,6 +24,7 @@ from odoo.addons.incubacloud.models._central_sizing import (
     central_sizing,
 )
 from odoo.addons.incubacloud.models.abstract_executor import JobRefused
+from odoo.addons.incubacloud.models.cloud_settings import CloudSettings
 from odoo.addons.incubacloud.models.delete_host_executor import (
     DeleteHostExecutor,
 )
@@ -514,3 +516,89 @@ class TestTheSizingNote(CentralGuardCase):
         self.assertEqual(data["metrics_central_host"], {"id": self.host.id, "name": "HX"})
         self.settings.metrics_central_host_id = False
         self.assertIs(self._call("cloud_get_general_settings")["metrics_central_host"], False)
+
+
+class TestAManagedPanel(CentralGuardCase):
+    """Where a layer administers the monitoring (``configure`` false)."""
+
+    def setUp(self):
+        super().setUp()
+        self.startPatcher(patch.object(
+            type(self.env["cloud.settings"]), "_observability_capabilities",
+            lambda rec: {
+                **CloudSettings._observability_capabilities(rec),
+                "configure": False,
+            },
+        ))
+
+    def _refused_field(self, **values):
+        """Return the field a refused save of *values* names."""
+        answer = self._call("cloud_save_general_settings", **values)
+        self.assertIs(answer["ok"], False)
+        self.assertTrue(answer["error"])
+        return answer["field"]
+
+    def test_the_settings_route_refuses_every_monitoring_setting(self):
+        """All those it takes: one added later cannot be left out."""
+        names = [
+            name for name in signature(
+                _routes_crud.CrudMixin.cloud_save_general_settings,
+            ).parameters if name.startswith(("metrics_", "acme_dns_"))
+        ]
+        self.assertGreaterEqual(len(names), 12)
+        for name in names:
+            with self.subTest(name=name):
+                self.assertEqual(self._refused_field(**{name: ""}), name)
+
+    def test_nothing_of_a_refused_save_is_kept(self):
+        self.settings.write({"job_retention_days": 180, "metrics_enabled": True})
+        self.assertEqual(
+            self._refused_field(job_retention_days=77, metrics_enabled=False),
+            "metrics_enabled",
+        )
+        self.assertEqual(self.settings.job_retention_days, 180)
+        self.assertTrue(self.settings.metrics_enabled)
+
+    def test_the_other_settings_are_saved(self):
+        answer = self._call("cloud_save_general_settings", job_retention_days=77)
+        self.assertEqual(answer, {"ok": True})
+        self.assertEqual(self.settings.job_retention_days, 77)
+
+    def test_the_central_is_not_deployed_by_any_entry_of_the_queue(self):
+        """The two routes, ``enqueue`` and a chain."""
+        Job = self.env["cloud.job"]
+        for method, host in (
+            ("cloud_monitoring_deploy_central", self.host),
+            ("cloud_monitoring_empty_central", self.other),
+        ):
+            with self.subTest(method=method):
+                self.assertIs(self._call(method, host_id=host.id)["ok"], False)
+        with self.assertRaises(UserError):
+            Job.enqueue(self.host.id, False, "deploy_metrics_central")
+        with self.assertRaises(UserError):
+            Job.enqueue_chain([{
+                "host_id": self.host.id, "instance_id": False,
+                "job_type_code": "deploy_metrics_central",
+            }])
+        self.assertFalse(self._jobs("deploy_metrics_central"))
+
+    def _failed(self, code):
+        """Return a failed job of type *code* on the central's host."""
+        return self.env["cloud.job"].sudo().create({
+            "name": code, "host_id": self.host.id, "state": "failed",
+            "job_type_id": self.env["cloud.job.type"].search(
+                [("code", "=", code)], limit=1,
+            ).id,
+        })
+
+    def test_a_deployment_that_failed_is_not_retried(self):
+        """One queued before the layer took the monitoring over."""
+        failed = self._failed("deploy_metrics_central")
+        with self.assertRaisesRegex(UserError, "monitoring is managed"):
+            failed.retry_job()
+        self.assertEqual(self._jobs("deploy_metrics_central"), failed)
+
+    def test_the_other_jobs_are_retried(self):
+        failed = self._failed("host_probe")
+        retry = self.env["cloud.job"].browse(failed.retry_job())
+        self.assertEqual(retry.retry_of_id, failed)

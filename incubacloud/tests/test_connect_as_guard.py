@@ -21,6 +21,7 @@ import contextlib
 import io
 import json
 import shlex
+import tempfile
 from contextlib import ExitStack, contextmanager
 from unittest.mock import MagicMock, patch
 
@@ -258,7 +259,10 @@ class TestConnectAsRoutes(ConnectAsBase):
         with self._as(user), \
              patch.object(
                  connect_ctl, 'run_async', autospec=True,
-                 return_value={'ok': True, 'token': 'b' * 32},
+                 return_value={
+                     'ok': True, 'token': 'b' * 32,
+                     'name': 'Marc Demo', 'login': 'demo',
+                 },
              ):
             self.controller.prepare_instance_connect(
                 self.production.id, 5, user_name='Mitchell',
@@ -268,7 +272,7 @@ class TestConnectAsRoutes(ConnectAsBase):
             ('instance_id', '=', self.production.id),
         ], limit=1)
         self.assertTrue(log)
-        self.assertEqual(log.details, 'Mitchell [production]')
+        self.assertEqual(log.details, 'Marc Demo (demo, id 5) [production]')
 
 
 # ── 3. Rate limiting ────────────────────────────────────────────────────
@@ -529,6 +533,20 @@ class TestOdoosAdministratorIsToldByName(ConnectAsBase):
                 self.assertFalse(answer['ok'])
                 self.assertTrue(answer.get('is_admin'), answer)
         self.assertFalse(listed[self.employee.id]['is_admin'])
+
+    def test_the_answer_names_the_user_entered_as(self):
+        """The panel's audit log keeps this name, not the request's."""
+        # The script leaves its token in a file: written in a folder of the
+        # test's own.
+        with tempfile.TemporaryDirectory() as folder:
+            answer = self._run(connect_ctl._INJECT_SESSION_SCRIPT.format(
+                db='prod', user='odoo', password='x', uid=self.employee.id,
+                is_admin_sql=connect_ctl._IS_ADMIN_SQL,
+                allow_admin=False, by='op',
+            ).replace('/tmp/ic_tokens', f'{folder}/tokens'))
+        self.assertTrue(answer['ok'], answer)
+        self.assertEqual(answer['name'], 'employee')
+        self.assertEqual(answer['login'], 'employee@connect.example.com')
 
 
 class TestTheScriptsFindThePythonOfTheImage(ConnectAsBase):
