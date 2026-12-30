@@ -7845,6 +7845,7 @@ class CloudInstance(models.Model):
         filestore. ``remote_folder`` is only unique within its own
         project, so a collision is possible across different projects
         sharing a host — catch it here instead of on the remote disk.
+        The other instance is named only to a user who can read it.
         """
         for inst in self:
             if not inst.host_id:
@@ -7858,6 +7859,13 @@ class CloudInstance(models.Model):
             )
             for sibling in siblings:
                 if sibling.get_remote_dir() == target:
+                    if not sibling.sudo(False).has_access("read"):
+                        raise ValidationError(_(
+                            "Instance '%(name)s' would use remote directory "
+                            "'%(dir)s' on host '%(host)s', already used by "
+                            "another instance.",
+                            name=inst.name, dir=target, host=inst.host_id.name,
+                        ))
                     raise ValidationError(
                         _(
                             "Instance '%(name)s' would use remote directory "
