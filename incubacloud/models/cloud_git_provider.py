@@ -523,6 +523,7 @@ class CloudGitProvider(models.Model):
 
 class CloudGitCredential(models.Model):
     _name = "cloud.git.credential"
+    _inherit = ["cloud.security.mixin"]
     _description = "Git provider credential"
     _order = "provider_id, namespace, id"
 
@@ -548,7 +549,8 @@ class CloudGitCredential(models.Model):
         "token's own user name (gitlab+deploy-token-N).",
     )
     # Never copied: a token is entered for its credential alone.
-    token = EncryptedChar(groups="incubacloud.group_cloud_manager", copy=False)
+    token = EncryptedChar(groups="base.group_system", copy=False)
+    _WRITE_ONLY_FIELDS = {"token": "incubacloud.group_cloud_manager"}
     scopes = fields.Char(
         readonly=True,
         help="Read from GitLab when the token is tested or saved, and "

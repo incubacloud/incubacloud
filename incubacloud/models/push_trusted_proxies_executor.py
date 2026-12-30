@@ -281,7 +281,7 @@ class PushTrustedProxiesExecutor(
         # all of it was applied would hide a real pending change.
         moved = set(_snapshot_diff.diff_keys(
             host.sudo().applied_config_snapshot or {},
-            host._render_config_snapshot(),
+            host._config_snapshot(),
         ))
         if moved and not moved - _PROXY_KEYS:
             host.sudo().write(host._applied_config_vals())

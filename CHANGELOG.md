@@ -6,6 +6,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.265] — unreleased
+
+### Security
+
+- **Passwords and tokens are read through the panel's pages only.** The
+  fields that hold them (an instance's passwords and keys, a backup
+  destination's, the Git providers', the GitHub App's, the settings' tokens
+  and the address of a user's webhook) are now Odoo's administrator's alone
+  for a remote call. Nothing changes on the pages: a Developer still sees an
+  instance's passwords with the eye button, an Administrator a destination's
+  key, and the forms save them as before. An integration that read one of
+  these fields as a panel user needs `/cloud/get_secret`, or Odoo's
+  administrator. A test fails when a field that looks like a secret does not
+  say who reads it.
+- **The configuration kept from the last deploy holds no secret.** It keeps a
+  digest of each one, enough to say that it changed. The update rewrites what
+  was kept; the "Changes not deployed" notices stay as they were.
+- A neutralized copy no longer keeps that configuration.
+
 ## [1.0.263] — unreleased
 
 ### Changed

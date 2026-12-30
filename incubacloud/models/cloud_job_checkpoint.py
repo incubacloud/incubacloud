@@ -128,6 +128,7 @@ class CloudJobCheckpoint(models.Model):
         help="The host whose build lock the parked job keeps.",
     )
     data = EncryptedText(
+        groups="base.group_system",
         help="JSON: the materialised plan ([label, command, opts]), the"
              " results of the steps that ended, the job's working"
              " directory, the secrets it staged and the executor's"

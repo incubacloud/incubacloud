@@ -997,10 +997,11 @@ class CrudMixin:
             return {'ok': False, 'error': _('Record not found')}
         # Require write access as a proxy for "trusted user"
         record.check_access('write')
-        # A host's SSH and dashboard passwords are readable by system
-        # administrators only: the write check above is what lets a
-        # Manager reveal them.
-        if model == 'cloud.host':
+        # They are readable by system administrators only: the write check
+        # above is what lets a Developer reveal an instance's, and a Manager
+        # a host's or a backup destination's. A user writes themselves,
+        # and their own token is not shown back to them.
+        if model != 'res.users':
             record = record.sudo()
         value = getattr(record, field, None) or ''
         return {'value': value}
@@ -2234,7 +2235,7 @@ class CrudMixin:
                     settings.metrics_central_direct_cert_expires or '',
             },
             # Write-only, as the remote-write token above.
-            'has_acme_dns_token': bool(settings.acme_dns_cloudflare_token),
+            'has_acme_dns_token': _has_encrypted(settings, 'acme_dns_cloudflare_token'),
             # The single path: its switch, who may write, and what the
             # central's name answered from its server.
             'metrics_central_single_path': bool(

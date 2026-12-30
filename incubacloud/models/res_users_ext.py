@@ -155,13 +155,14 @@ class ResUsers(models.Model):
         ),
     )
 
-    # The bot token and the signing secret are for system administrators
-    # only: ``res.users`` is readable by every internal user, so without a
-    # group anyone read anyone's through ``/web/dataset/call_kw`` (read,
-    # search_read) and the export. Their owner sets them in the panel's
-    # notification preferences, which store them elevated and only say
-    # whether each is set; the senders of jobs and alerts read them
-    # elevated (``_get_cloud_telegram_bot_token``,
+    # The bot token, the webhook's address and its signing secret are for
+    # system administrators only: ``res.users`` is readable by every
+    # internal user, so without a group anyone read anyone's through
+    # ``/web/dataset/call_kw`` (read, search_read) and the export. Their
+    # owner sets them in the panel's notification preferences, which store
+    # them elevated, say whether each is set and show the owner the
+    # address; the senders of jobs and alerts read them elevated
+    # (``_get_cloud_telegram_bot_token``, ``_get_cloud_webhook_url``,
     # ``_get_cloud_webhook_secret``).
     cloud_telegram_bot_token = EncryptedChar(
         string='Telegram Bot Token',
@@ -172,8 +173,10 @@ class ResUsers(models.Model):
         string='Telegram Chat ID',
         help='Numeric chat or channel ID where the bot sends messages.',
     )
+    # Many services put the credential in the address itself.
     cloud_webhook_url = fields.Char(
         string='External Webhook URL',
+        groups='base.group_system',
         help='HTTPS endpoint that receives POST notifications on job '
              'state changes. Payloads are signed with HMAC-SHA256 '
              'when a signing secret is configured.',
@@ -197,6 +200,14 @@ class ResUsers(models.Model):
         """
         self.ensure_one()
         return self.sudo().cloud_telegram_bot_token
+
+    def _get_cloud_webhook_url(self):
+        """Return where this user's notifications are posted, read elevated.
+
+        :return: the address, or ``False`` when none is stored
+        """
+        self.ensure_one()
+        return self.sudo().cloud_webhook_url
 
     def _get_cloud_webhook_secret(self):
         """Return this user's webhook signing secret, read elevated.

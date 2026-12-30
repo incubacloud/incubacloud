@@ -317,7 +317,7 @@ class InstanceConnectController(http.Controller):
         script = _GET_USERS_SCRIPT.format(
             db=inst.postgres_dbname or 'prod',
             user=inst.postgres_username or 'odoo',
-            password=inst.postgres_password or '',
+            password=inst.sudo().postgres_password or '',
             is_admin_sql=_IS_ADMIN_SQL,
             is_odoo_admin_sql=_IS_ODOO_ADMIN_SQL,
         )
@@ -400,7 +400,7 @@ class InstanceConnectController(http.Controller):
         script = _INJECT_SESSION_SCRIPT.format(
             db=inst.postgres_dbname or 'prod',
             user=inst.postgres_username or 'odoo',
-            password=inst.postgres_password or '',
+            password=inst.sudo().postgres_password or '',
             uid=user_id,
             is_admin_sql=_IS_ADMIN_SQL,
             allow_admin=allow_admin,
@@ -512,7 +512,7 @@ class InstanceConnectController(http.Controller):
             ),
             'cloud_telegram_chat_id': user.cloud_telegram_chat_id or '',
             'cloud_webhook_configured': bool(user._get_cloud_webhook_secret()),
-            'cloud_webhook_url': user.cloud_webhook_url or '',
+            'cloud_webhook_url': user._get_cloud_webhook_url() or '',
         }
 
     @http.route('/cloud/save_user_preferences', type='jsonrpc', auth='user',
@@ -621,7 +621,7 @@ class InstanceConnectController(http.Controller):
                         user.cloud_telegram_chat_id):
             vals['cloud_telegram_bot_token'] = False
             vals['cloud_telegram_chat_id'] = False
-        if not vals.get('cloud_webhook_url', user.cloud_webhook_url):
+        if not vals.get('cloud_webhook_url', user._get_cloud_webhook_url()):
             vals['cloud_webhook_secret'] = False
             vals['cloud_webhook_url'] = False
         user.sudo().write(vals)

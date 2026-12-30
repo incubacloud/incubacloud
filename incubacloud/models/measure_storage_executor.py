@@ -107,7 +107,7 @@ class MeasureStorageExecutor(AbstractSSHExecutor):
         """
         inst = self._inst()
         password_file = self._queue_private_file(
-            "db_password", inst.postgres_password or "",
+            "db_password", inst.sudo().postgres_password or "",
         )
         return [
             (

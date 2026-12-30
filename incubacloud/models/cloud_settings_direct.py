@@ -42,7 +42,7 @@ class CloudSettings(models.Model):
 
     acme_dns_cloudflare_token = EncryptedChar(
         string="DNS token for direct certificates (Cloudflare)",
-        groups="incubacloud.group_cloud_manager",
+        groups="base.group_system",
         help="Cloudflare API token that may only read the zone and edit its "
              "DNS. Traefik asks Let's Encrypt for the direct names' "
              "certificates with it (DNS-01). Written to each host that needs "

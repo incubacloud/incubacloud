@@ -8285,7 +8285,7 @@ class CloudJob(models.Model):
                         "telegram send failed for user %s",
                         user.id,
                     )
-            if user.cloud_webhook_url:
+            if user._get_cloud_webhook_url():
                 try:
                     self._send_webhook(user, job, state, severe)
                 except Exception:
@@ -8383,7 +8383,7 @@ class CloudJob(models.Model):
         # loopback and the internal database. ``post_json`` re-resolves
         # and pins the address; see :mod:`..net.outbound` for why the
         # https check at save time was never enough on its own.
-        post_json(user.cloud_webhook_url, payload, headers=headers)
+        post_json(user._get_cloud_webhook_url(), payload, headers=headers)
 
     # ── Audit trail ───────────────────────────────────────────────────────
 

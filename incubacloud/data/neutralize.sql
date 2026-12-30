@@ -157,9 +157,10 @@ END $$;
 -- links, portal and unsubscribe links, and names the panel's handoffs: the
 -- copy gets one of its own, a uuid4 as Odoo creates it. A session or a link
 -- of production's does not open the copy, nor one of the copy's
--- production; whoever is signed in to the copy signs in again. Nothing the
--- panel stores is derived from it: a handoff is named from it only while its
--- chain runs, and section 3 cancels the chains. A restore as a copy
+-- production; whoever is signed in to the copy signs in again. What the
+-- panel derives from it goes too: a handoff is named from it only while its
+-- chain runs, and section 3 cancels the chains; the digests in the
+-- configuration kept from the last deploy, in section 13. A restore as a copy
 -- (click-odoo-restoredb's default) already gives a new one, with
 -- database.uuid; odoo neutralize after a pg_restore did not.
 UPDATE ir_config_parameter SET value = gen_random_uuid()::text
@@ -198,5 +199,17 @@ DO $$ BEGIN
     UPDATE cloud_host SET key_file_pending = NULL, previous_key_public = NULL,
         previous_key_records = NULL, discarded_key_public = NULL,
         key_file_previous = NULL, key_switch_undated = NULL;
+EXCEPTION WHEN undefined_column THEN NULL;
+END $$;
+
+-- 13. The configuration each instance and server kept from its last deploy
+-- (1.0.128): until 1.0.265 with its passwords and backup keys as they were.
+-- Without it the copy says that nothing is left to apply, which is right:
+-- its servers are not its own. Newer than older copies.
+DO $$ BEGIN
+    UPDATE cloud_instance SET applied_config_snapshot = NULL,
+        applied_config_hash = NULL;
+    UPDATE cloud_host SET applied_config_snapshot = NULL,
+        applied_config_hash = NULL;
 EXCEPTION WHEN undefined_column THEN NULL;
 END $$;
