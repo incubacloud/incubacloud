@@ -787,10 +787,19 @@ class TestAutoApprovalRules(AutoApprovalMixin, McpUsersMixin, TransactionCase):
 class TestAutoApprovalMarks(McpUsersMixin, TransactionCase):
     """The approval's mark cannot be forged on audit rows nor jobs."""
 
+    def _administrator(self, login):
+        """An Administrator who also administers Odoo.
+
+        Nobody else writes an audit row without superuser rights.
+        """
+        user = self._cloud_user(login, group="group_cloud_manager")
+        user.sudo().group_ids = [(4, self.env.ref("base.group_system").id)]
+        return user
+
     def test_a_forged_mark_is_dropped_and_cannot_be_written(self):
         """A mark sent by a user is dropped; writing it is refused; the
         context's mark counts only without a request."""
-        manager = self._cloud_user("am-mgr", group="group_cloud_manager")
+        manager = self._administrator("am-mgr")
         Log = self.env["cloud.audit.log"].with_user(manager)
         row = Log.create({"action": "Config changed", "approval": "auto"})
         self.assertFalse(row.approval)
@@ -826,7 +835,7 @@ class TestAutoApprovalMarks(McpUsersMixin, TransactionCase):
         """The row of a grant or a revocation names its rule, also while the
         call that writes it was approved by another rule or by the person;
         a rule named by a user is still dropped."""
-        manager = self._cloud_user("am-rules", group="group_cloud_manager")
+        manager = self._administrator("am-rules")
         Rule = self.env["incubacloud.mcp.auto.approval"].with_context(
             **{_INTERNAL: True}
         )
