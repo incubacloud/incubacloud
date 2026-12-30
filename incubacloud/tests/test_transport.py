@@ -1232,9 +1232,9 @@ class TestRestoreInstanceVerifyBackupFile(BaseCase):
             "Ensure incubacloud_connect",
         ])
         opts = {label: rest[0] if rest else {} for label, _cmd, *rest in cmds}
-        self.assertEqual(
-            opts["Restore database"], {"stop_on_failure": True, "detached": True},
-        )
+        self.assertEqual(opts["Restore database"], {
+            "stop_on_failure": True, "detached": True, "timeout": 21600,
+        })
         self.assertEqual(
             opts["Update changed modules"],
             {"stop_on_failure": True, "detached": True},

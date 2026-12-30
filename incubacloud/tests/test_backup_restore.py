@@ -108,7 +108,9 @@ class TestBackupRestoreCommands(BaseCase):
         }
         self.assertEqual(apart, {
             "Restore from backup": {"stop_on_failure": True, "detached": True},
-            "Import SQL": {"stop_on_failure": True, "detached": True},
+            "Import SQL": {
+                "stop_on_failure": True, "detached": True, "timeout": 21600,
+            },
             "Update changed modules": {"stop_on_failure": True, "detached": True},
         })
 
@@ -347,7 +349,8 @@ class TestBackupRestoreSaysWhatIsLeft(BaseCase):
                 "Import SQL": step,
             })
             self.assertIn("do not start the instance; restore again", lines[1])
-            self.assertFalse(taken)
+            self.assertIn("(job 41) holds the database as it was", lines[2])
+            self.assertTrue(taken)
         lines, _taken = self._fail({"Drop database": {
             "exit_status": None, "stdout": "",
         }})
