@@ -280,10 +280,11 @@ class PushTrustedProxiesExecutor(
         # compose file, the panel password and the whitelist, so claiming
         # all of it was applied would hide a real pending change.
         moved = set(_snapshot_diff.diff_keys(
-            host.applied_config_snapshot or {}, host._render_config_snapshot(),
+            host.sudo().applied_config_snapshot or {},
+            host._render_config_snapshot(),
         ))
         if moved and not moved - _PROXY_KEYS:
-            vals.update(host._applied_config_vals())
+            host.sudo().write(host._applied_config_vals())
         host.write(vals)
         self._sys('✓ Traefik restarted with the new proxy trust settings.')
 
