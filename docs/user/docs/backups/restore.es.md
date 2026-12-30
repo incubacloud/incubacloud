@@ -8,8 +8,9 @@ Tres modalidades:
 - **Descargar exacta**: base de datos completa con los usuarios, crons,
   servidores de correo y credenciales originales. Para recuperación forense.
 - **Descargar neutralizada**: los mismos datos, pero con los crons apagados,
-  los servidores de correo archivados, las credenciales borradas y una cinta
-  roja encima. Segura para cargarla en un portátil de desarrollo.
+  los servidores de correo archivados, las credenciales de los servidores de
+  correo y de los proveedores de pago vacías y una cinta roja encima. Pensada
+  para un portátil de desarrollo.
 - **Restaurar en el sitio**: sustituye la base de datos en servicio de una
   instancia por la copia elegida. Sirve para deshacer una actualización mala.
 
