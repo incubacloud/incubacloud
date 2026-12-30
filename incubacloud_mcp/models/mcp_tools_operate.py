@@ -143,9 +143,6 @@ _INSTANCE_FIELDS = (
     | {
         "host_id": record_id("The server (list_hosts)."),
         "odoo_proxy": string("The proxy in front of Odoo.", enum=("traefik", "none")),
-        "postgres_version": string("The PostgreSQL major.", enum=POSTGRES_MAJORS),
-        "postgres_dbname": string("The database's name."),
-        "postgres_username": string("The database user."),
         "smtp_relay_host": string("The outgoing mail relay's host."),
         "smtp_relay_port": integer("The relay's port.", minimum=1, maximum=65535),
         "smtp_relay_security": string(
@@ -196,6 +193,11 @@ _UPDATE_PROJECT = obj(
 _CREATE_INSTANCE = obj(
     _INSTANCE_FIELDS
     | {
+        # Here alone: a deployed instance keeps the database it was made with
+        # (cloud.instance._deployed_change_refusal).
+        "postgres_version": string("The PostgreSQL major.", enum=POSTGRES_MAJORS),
+        "postgres_dbname": string("The database's name."),
+        "postgres_username": string("The database user."),
         "project_id": record_id("The project."),
         "environment": _ENVIRONMENT,
         "domain": string("One domain, instead of domains."),
@@ -360,8 +362,9 @@ TOOLS = (
         # production deploys from does (_confirm_update_instance).
         confirm="conditional",
         requires=(
-            "an instance the user can see; the environment chosen at creation "
-            "cannot change, nor the name once it is deployed."
+            "an instance the user can see; the environment and the database's "
+            "settings chosen at creation cannot change, nor the name once it "
+            "is deployed."
         ),
     ),
     ToolSpec(

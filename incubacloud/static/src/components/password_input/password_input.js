@@ -23,6 +23,8 @@ let nextId = 0;
  *                     password when the field is left blank, which the hint
  *                     then says («Leave blank to auto-generate a strong
  *                     password»); without it and without emptyHint, no hint
+ *   disabled  — bool (default false): the value cannot change here: Replace
+ *                     and the input are disabled, and no hint shows
  *   id        — str:  the input's id, for the form's ``<label for>``.
  *                     While «Stored» shows there is no input, so pressing
  *                     the label does nothing, as in Settings; Replace takes
@@ -55,6 +57,7 @@ export class PasswordInput extends Component {
         required:  { type: Boolean, optional: true },
         emptyHint: { type: String, optional: true },
         autoGenerate: { type: Boolean, optional: true },
+        disabled:  { type: Boolean, optional: true },
         id:        { type: String, optional: true },
         ariaInvalid:     { type: Boolean, optional: true },
         ariaDescribedby: { type: String, optional: true },
@@ -164,7 +167,7 @@ export class PasswordInput extends Component {
         if (this.value) {
             return _t("New value entered — will be saved");
         }
-        if (this.props.hasValue) {
+        if (this.props.hasValue || this.props.disabled) {
             return "";
         }
         if (this.props.emptyHint) {

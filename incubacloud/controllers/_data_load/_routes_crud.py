@@ -3252,17 +3252,15 @@ class CrudMixin:
                 "and cannot be changed. For another staging or production, "
                 "create a new instance."
             )}
-        # Nor its name once deployed, said the same way: it is its
-        # directory on the server.
-        renamed = inst._deployed_change_refusal(
-            {'name': vals['name']} if 'name' in vals else {},
-        )
-        if renamed:
-            return {'ok': False, 'error': renamed}
         safe = {
             k: v for k, v in vals.items()
             if k in self._SAVE_INSTANCE_ALLOWED
         }
+        # Nor its name and its database's settings once deployed, said the
+        # same way: the server has it made with them.
+        refusal = inst._deployed_change_refusal(safe)
+        if refusal:
+            return {'ok': False, 'error': refusal}
         if 'odoo_version' in safe:
             v = safe['odoo_version']
             if isinstance(v, (int, float)):

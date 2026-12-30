@@ -2411,6 +2411,7 @@
                   autoGenerate="true"
                   hasValue="state.has_postgres_password"
                   required="true"
+                  disabled="(!isCreate and state.inst.deployed) || false"
                   onChange="(val) => this.onPasswordChange('postgres_password', val)"
                 />
                             </div>
