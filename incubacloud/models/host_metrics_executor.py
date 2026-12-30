@@ -107,7 +107,7 @@ class HostMetricsExecutor(AbstractSSHExecutor):
         # We just ran commands over SSH, so the host is reachable: clear any
         # stale host-unreachable alert left by a previous outage.
         self._resolve_alert('host_unreachable')
-        host.write({
+        host.sudo().write({
             'cpu_cores':    self._cpu_cores,
             'ram_total_gb': self._ram_total_gb,
             'disk_usage':   self._disk_usage,
@@ -118,7 +118,7 @@ class HostMetricsExecutor(AbstractSSHExecutor):
         if self._disk_usage >= DISK_CRITICAL_THRESHOLD:
             # Escalate to degraded only if currently compatible
             if host.status == 'compatible':
-                host.write({'status': 'degraded'})
+                host.sudo().write({'status': 'degraded'})
             self._alert(
                 'disk_critical',
                 _lt(
@@ -141,7 +141,7 @@ class HostMetricsExecutor(AbstractSSHExecutor):
             # Restore to compatible only if we were the ones who degraded
             # it: not while the Check's own reason for it is open.
             if host.status == 'degraded' and not host._check_keeps_degraded():
-                host.write({'status': 'compatible'})
+                host.sudo().write({'status': 'compatible'})
             self._sys(
                 f"✓ {self._cpu_cores} cores · "
                 f"{self._ram_total_gb:.1f} GB RAM · "

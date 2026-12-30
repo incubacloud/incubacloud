@@ -140,7 +140,7 @@ class PushEdgeGuardExecutor(AbstractSSHExecutor):
             )
             return
         # 0 and 4 both found the directory mounted.
-        host.write({
+        host.sudo().write({
             "edge_guard_shipped_hash": edge_guard_digest(self._document),
             "edge_guard_shipped_at": fields.Datetime.now(),
         })

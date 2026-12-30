@@ -284,7 +284,7 @@ class PushTrustedProxiesExecutor(
         ))
         if moved and not moved - _PROXY_KEYS:
             vals.update(host._applied_config_vals())
-        host.write(vals)
+        host.sudo().write(vals)
         self._sys('✓ Traefik restarted with the new proxy trust settings.')
 
     async def on_failure(self, results, errors):

@@ -117,8 +117,10 @@ class TerminalController(TerminalProxyMixin, http.Controller):
         auth_token = secrets.token_urlsafe(32)
 
         # Persist the user-facing audit row first so that even if
-        # the subprocess spawn fails we still have a trace.
-        env['cloud.instance.session'].create({
+        # the subprocess spawn fails we still have a trace. sudo: the role
+        # was checked above and the instance read as the user; no role
+        # writes a session.
+        env['cloud.instance.session'].sudo().create({
             'instance_id': instance_id,
             'service': service,
             'session_id': sid,
@@ -271,7 +273,10 @@ class TerminalController(TerminalProxyMixin, http.Controller):
             limit=1,
         )
         if rec and rec.state == 'open':
-            rec.write({'state': 'closed', 'closed_at': fields.Datetime.now()})
+            # sudo: the user's own session, found above as the user.
+            rec.sudo().write({
+                'state': 'closed', 'closed_at': fields.Datetime.now(),
+            })
         # Aggressive cleanup: drop the routing row (and its bearer
         # token) right now instead of waiting for the cleanup cron
         # or the next _resolve() call. Reduces the window during

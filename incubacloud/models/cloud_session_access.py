@@ -915,7 +915,8 @@ class ResUsers(models.Model):
             ).exists()
             if not credential:
                 return False
-            credential.unlink()
+            # sudo: the role was checked above; no role writes one.
+            credential.sudo().unlink()
             return True
         return False
 

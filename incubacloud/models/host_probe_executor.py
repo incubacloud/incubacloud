@@ -248,10 +248,10 @@ class HostProbeExecutor(AnsibleExecutor):
             host._close_missing_tools_dismissed_by_hand()
 
         if self._unsupported_os:
-            host.write({"status": "unsupported"})
+            host.sudo().write({"status": "unsupported"})
             self._sys("Host marked as unsupported: it does not run Linux.")
         elif self._low_disk_gb is not None or self._missing_tools:
-            host.write({"status": "degraded"})
+            host.sudo().write({"status": "degraded"})
             if self._low_disk_gb is not None:
                 self._sys(
                     "Host marked as degraded: low on disk. Its instances "
@@ -263,7 +263,7 @@ class HostProbeExecutor(AnsibleExecutor):
                     "missing tools."
                 )
         else:
-            host.write({"status": "compatible"})
+            host.sudo().write({"status": "compatible"})
             self._sys("✓ Host is compatible and ready for deployments.")
         self._check_edge_guard()
         self._check_shared_guard()
@@ -344,5 +344,5 @@ class HostProbeExecutor(AnsibleExecutor):
         self._sys(f"Host probe could not check the host ({len(errors)} issue(s)):")
         for err in errors:
             self._sys(f"  ✗ {err}")
-        self.job.host_id.write({"status": "unsupported"})
+        self.job.host_id.sudo().write({"status": "unsupported"})
         self._sys("Host marked as unsupported.")

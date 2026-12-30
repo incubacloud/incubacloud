@@ -188,7 +188,7 @@ class SyncDirectPathExecutor(AbstractSSHExecutor):
         """Record the list in force, say what moved, and feed the probes."""
         host = self._host()
         before = (host.direct_allowlist_shipped or "").split()
-        host.write({
+        host.sudo().write({
             "direct_allowlist_shipped": "\n".join(self._peers),
             "direct_allowlist_synced_at": fields.Datetime.now(),
             "direct_allowlist_stale_since": False,

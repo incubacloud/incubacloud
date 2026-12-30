@@ -183,7 +183,7 @@ class DeleteHostExecutor(AnsibleExecutor):
         self._sys(f"✓ Host '{name}' cleaned up. Archiving record.")
         if host:
             host._forget_key_rotation()
-            host.write({'active': False})
+            host.sudo().write({'active': False})
             if left:
                 self._alert_key_left(host, self._key_left_message(
                     name, facts.get("ic_panel_key_left_accounts"),
@@ -291,7 +291,7 @@ class DeleteHostExecutor(AnsibleExecutor):
                 message = alert_text("%s %s", message, note)
             self._sys(f"⚠ {self.env._(message)}")
             host._forget_key_rotation()
-            host.write({'active': False})
+            host.sudo().write({'active': False})
             self._alert_key_left(host, message)
 
     async def on_cancelled_running(self, results, exc):
