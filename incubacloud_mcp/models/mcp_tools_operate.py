@@ -39,17 +39,19 @@ _DEVELOPER = "group_cloud_developer"
 _INSTANCE = record_id("The instance.")
 _REPO_MODELS = ("cloud.project.repo", "cloud.instance.repo")
 
-#: The fields a project's and an instance's ``vals`` share.
 _SERIES = [version for version, _label in ODOO_VERSION_SELECTION]
-_COMMON_FIELDS = {
-    "name": string("The name."),
-    # As text, or as the number the panel's form sends (19 or 19.0): the
-    # routes write it as text.
+#: The series, of a project and of an instance to create. As text, or as the
+#: number the panel's form sends (19 or 19.0): the routes write it as text.
+_ODOO_VERSION = {
     "odoo_version": {
         **string("The Odoo series, as text (19.0) or as a number.", enum=_SERIES),
         "type": ["string", "number"],
         "enum": [*_SERIES, *(float(version) for version in _SERIES)],
     },
+}
+#: The fields a project's and an instance's ``vals`` share.
+_COMMON_FIELDS = {
+    "name": string("The name."),
     "odoo_commit_sha": string(
         "Pin Odoo's core to this commit; empty follows the branch."
     ),
@@ -107,7 +109,7 @@ _REPOS = array(
     "The repositories, all of them, in order: the list replaces the current one.",
     _REPO,
 )
-_PROJECT_FIELDS = _COMMON_FIELDS | {
+_PROJECT_FIELDS = _COMMON_FIELDS | _ODOO_VERSION | {
     "description": string("A description."),
     "project_author": string("The author the modules' manifests name."),
     "project_license": string(
@@ -192,9 +194,10 @@ _UPDATE_PROJECT = obj(
 )
 _CREATE_INSTANCE = obj(
     _INSTANCE_FIELDS
+    | _ODOO_VERSION
     | {
-        # Here alone: a deployed instance keeps the database it was made with
-        # (cloud.instance._deployed_change_refusal).
+        # Here alone: a deployed instance keeps the series and the database
+        # it was made with (cloud.instance._deployed_change_refusal).
         "postgres_version": string("The PostgreSQL major.", enum=POSTGRES_MAJORS),
         "postgres_dbname": string("The database's name."),
         "postgres_username": string("The database user."),
@@ -362,9 +365,9 @@ TOOLS = (
         # production deploys from does (_confirm_update_instance).
         confirm="conditional",
         requires=(
-            "an instance the user can see; the environment and the database's "
-            "settings chosen at creation cannot change, nor the name once it "
-            "is deployed."
+            "an instance the user can see; the environment, the Odoo version "
+            "and the database's settings chosen at creation cannot change, nor "
+            "the name once it is deployed."
         ),
     ),
     ToolSpec(
@@ -679,28 +682,34 @@ class McpToolsOperate(models.AbstractModel):
         write to a branch it deploys from asks for (repo_write_files).
         Another spelling of the same address, other modules of the same
         repository, or a line taken out bring no new code and ask nothing,
-        and neither does a staging.
+        and neither does a staging. Odoo's own pinned commit, or its release,
+        is asked as :meth:`_confirm_freeze_repos` does.
 
         :param dict args: the validated arguments: ``instance_id`` and ``vals``
         :return: what the user approves, or None
         """
-        repos = args["vals"].get("repos")
-        if repos is None:
+        vals = args["vals"]
+        if vals.get("repos") is None and "odoo_commit_sha" not in vals:
             return None
         instance = self.env["cloud.instance"].browse(args["instance_id"]).exists()
-        return self._ask_production_code(
-            instance,
-            [
-                _deployed_code(
-                    self.env,
-                    repo["url"],
-                    repo.get("branch"),
-                    repo.get("commit_sha"),
-                )
-                for repo in repos
-                if (repo.get("url") or "").strip()
-            ],
-        )
+        codes = [
+            _deployed_code(
+                self.env,
+                repo["url"],
+                repo.get("branch"),
+                repo.get("commit_sha"),
+            )
+            for repo in vals.get("repos") or ()
+            if (repo.get("url") or "").strip()
+        ]
+        if instance and "odoo_commit_sha" in vals:
+            pin = (vals["odoo_commit_sha"] or "").strip().lower()
+            running = instance._running_odoo_commit()
+            if pin != (instance.odoo_commit_sha or "").strip().lower() and not (
+                pin and running["state"] == "running" and pin == running["sha"]
+            ):
+                codes.append(("odoo/odoo", instance.odoo_version or "", pin))
+        return self._ask_production_code(instance, codes)
 
     @api.model
     def _confirm_apply_config(self, args):

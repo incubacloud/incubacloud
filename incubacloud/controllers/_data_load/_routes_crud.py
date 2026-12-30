@@ -3256,15 +3256,15 @@ class CrudMixin:
             k: v for k, v in vals.items()
             if k in self._SAVE_INSTANCE_ALLOWED
         }
-        # Nor its name and its database's settings once deployed, said the
-        # same way: the server has it made with them.
-        refusal = inst._deployed_change_refusal(safe)
-        if refusal:
-            return {'ok': False, 'error': refusal}
         if 'odoo_version' in safe:
             v = safe['odoo_version']
             if isinstance(v, (int, float)):
                 safe['odoo_version'] = f"{float(v):.1f}"
+        # Nor its name, its series and its database's settings once
+        # deployed, said the same way: the server has it made with them.
+        refusal = inst._deployed_change_refusal(safe)
+        if refusal:
+            return {'ok': False, 'error': refusal}
         if 'tag_ids' in safe:
             safe['tag_ids'] = [fields.Command.set(safe['tag_ids'] or [])]
         # The repository lines as they would be must still serve the

@@ -245,7 +245,7 @@ N+1 starts where page N ended.
 | `measure_instance_storage` | consultant (queues one hidden reading, like Measure now) | | |
 | `update_project`, `create_instance`, `keep_staging`, `deploy_instance`, `rebuild_instance`, `resolve_conflict`, `dismiss_alerts`, `manage_tags` | consultant (a repository line's URL: project manager). `dismiss_alerts` with `all` leaves `vps_orphan_vm` alerts, which a manager closes one by one, by `alert_id`, after checking the server at the provider | | |
 | `send_relay_test_mail` | consultant (one mail to the user's own address, five an hour per instance) | | |
-| `update_instance` | consultant (a repository line's URL: project manager) | | a repository, branch or pinned commit a production does not deploy from yet |
+| `update_instance` | consultant (a repository line's URL: project manager) | | a repository, branch or pinned commit a production does not deploy from yet, or another pinned commit of its Odoo |
 | `apply_config` | consultant | | a repository, branch or pinned commit of the project's that a production does not deploy from yet |
 | `freeze_repos` | consultant | | pinning or releasing the commit of a production's line, or its Odoo's, unless pinned at the commit it runs |
 | `delete_instance` | consultant (production: manager) | yes | always |
@@ -382,7 +382,9 @@ may connect the repository to the project).
   request (it creates a staging with a copy of production).
 - **Pointing production at other code asks too (1.0.223).** `update_instance` asks
   when its `repos` give a production a repository, branch or pinned commit none of its
-  lines holds yet, and the approval lists them (`_confirm_update_instance`).
+  lines holds yet, and the approval lists them (`_confirm_update_instance`); from
+  1.0.270 also when its `odoo_commit_sha` pins Odoo at a commit the production does not
+  run, or releases it.
   `apply_config` asks the same when the actions take a repository from the project
   (`pull`) or let the project's line win a conflict, giving a production the project's
   branch and pinned commit (`_confirm_apply_config`). `freeze_repos` asks before it
@@ -407,8 +409,8 @@ may connect the repository to the project).
   with `apply` and `retry_job` of a hardening answer that password logins would be turned
   off, and to add a key first; they queue nothing and ask nothing.
 - **What a deployed instance was made with stays (1.0.270).** `update_instance` answers
-  that its name cannot change, and does not take its database's version, name and user,
-  which `create_instance` sets.
+  that its name cannot change, and does not take its Odoo version nor its database's
+  version, name and user, which `create_instance` sets.
 - **What a commit may hold.** Never a path under `.git/` or `.github/` in any case (a
   workflow runs with the repository's secrets), never a file with a panel secret in it
   (`git+ssh://git@` is not one), at most 50 files and 180,000 characters in all (they

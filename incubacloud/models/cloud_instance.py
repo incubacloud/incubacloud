@@ -2535,7 +2535,8 @@ class CloudInstance(models.Model):
     #: for where it is read. Its directory on the server is made of its
     #: project's folder and its name (``get_remote_dir``), and so are its
     #: Docker project and, in the computed ones, its backup path; the data of
-    #: its database was made by that major, with that name, user and password.
+    #: its database was made by that series of Odoo and that major, with that
+    #: name, user and password.
     #: Nothing changes them there: written here alone, the panel would look
     #: for the instance where it is not, and the next rebuild for a database
     #: that is not there.
@@ -2543,6 +2544,7 @@ class CloudInstance(models.Model):
         "name": "",
         "project_id": False,
         "custom_remote_dir": "",
+        "odoo_version": "",
         "postgres_version": "17",
         "postgres_dbname": "prod",
         "postgres_username": "odoo",
@@ -2571,9 +2573,9 @@ class CloudInstance(models.Model):
         for inst in self.filtered(lambda i: i.state != "draft"):
             if any(inst._changes_deployed(name, vals[name]) for name in names):
                 return _(
-                    "The name, the project, the folder and the database "
-                    "settings (PostgreSQL version, database name, user and "
-                    "password) of '%(name)s' cannot change once it is "
+                    "The name, the project, the folder, the Odoo version and "
+                    "the database settings (PostgreSQL version, database name, "
+                    "user and password) of '%(name)s' cannot change once it is "
                     "deployed: what is on the server was made with them. For "
                     "other ones, create a new instance.",
                     name=inst.name,
@@ -2583,8 +2585,8 @@ class CloudInstance(models.Model):
     def _changes_deployed(self, name, value):
         """Whether *value* moves a field away from what is deployed.
 
-        An empty password keeps the stored one. A setting of the database
-        changed here before this rule goes back to the one of the last
+        An empty password keeps the stored one. A series or a setting of the
+        database changed here before this rule goes back to the one of the last
         deploy (``applied_config_snapshot``), and a password whose key was
         lost is set again: neither leaves the panel saying other than the
         server.
@@ -2607,10 +2609,10 @@ class CloudInstance(models.Model):
             return False
         if name == "project_id":
             return not (self.env.su and self.custom_remote_dir)
-        if name.startswith("postgres_"):
-            answers = (inst.applied_config_snapshot or {}).get("answers") or {}
-            return (value or empty) != answers.get(name)
-        return True
+        # The answers of the last deploy name the series, as a number, and
+        # the database's settings; the rest is not among them.
+        answers = (inst.applied_config_snapshot or {}).get("answers") or {}
+        return name not in answers or str(value or empty) != str(answers[name])
 
     def write(self, vals):
         self._check_guarded_vals(vals)

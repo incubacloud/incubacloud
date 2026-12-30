@@ -11,16 +11,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Changed
 
 - **A deployed instance keeps what its stack was made with.** Its name, its
-  project, its folder and its database's PostgreSQL version, name, user and
-  password are refused, whoever writes and by whichever way: nothing changed
-  them on the server, so the panel looked for the instance where it was not,
-  and its next rebuild for a database that is not there. One list and one rule
+  project, its folder, its Odoo version and its database's PostgreSQL version,
+  name, user and password are refused, whoever writes and by whichever way:
+  nothing changed them on the server, so the panel looked for the instance
+  where it was not, and its next rebuild for a database that is not there, or
+  took another series of Odoo to the one there is. One list and one rule
   (`cloud.instance._DEPLOYED_FIELDS`, `_deployed_change_refusal`), and a
   project's remote folder with an instance deployed in it. The form locks the
   password as it did the other three, and the agents' `update_instance` no
-  longer takes the version, the name and the user, which `create_instance`
-  sets. A setting of the database saved otherwise by an earlier version can
-  only go back to the last deploy's.
+  longer takes the Odoo version and the database's version, name and user,
+  which `create_instance` sets. A series or a setting of the database saved
+  otherwise by an earlier version can only go back to the last deploy's.
+- **Another commit of a production's Odoo asks, by `update_instance` too.**
+  Pinned at a commit it does not run, or released from one, it needs the
+  approval `freeze_repos` asks for.
 - **A server the panel signs in to with a password is not hardened.** Hardening
   turns password logins off, which left the panel out. The dialog, the route,
   the job, Full Setup's chain, a retry and the agents refuse it before anything

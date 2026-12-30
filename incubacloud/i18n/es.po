@@ -34645,15 +34645,15 @@ msgstr ""
 #. odoo-python
 #: code:addons/incubacloud/models/cloud_instance.py:0
 msgid ""
-"The name, the project, the folder and the database settings (PostgreSQL "
-"version, database name, user and password) of '%(name)s' cannot change once "
-"it is deployed: what is on the server was made with them. For other ones, "
-"create a new instance."
+"The name, the project, the folder, the Odoo version and the database "
+"settings (PostgreSQL version, database name, user and password) of "
+"'%(name)s' cannot change once it is deployed: what is on the server was made"
+" with them. For other ones, create a new instance."
 msgstr ""
-"El nombre, el proyecto, la carpeta y los ajustes de la base de datos "
-"(versión de PostgreSQL, nombre de la base de datos, usuario y contraseña) "
-"de '%(name)s' no pueden cambiar una vez desplegada: lo que hay en el "
-"servidor se creó con ellos. Para usar otros, cree una instancia nueva."
+"El nombre, el proyecto, la carpeta, la versión de Odoo y los ajustes de la "
+"base de datos (versión de PostgreSQL, nombre de la base de datos, usuario y "
+"contraseña) de '%(name)s' no pueden cambiar una vez desplegada: lo que hay "
+"en el servidor se creó con ellos. Para usar otros, cree una instancia nueva."
 
 #. module: incubacloud
 #. odoo-python
