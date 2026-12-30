@@ -128,7 +128,8 @@ almacenamiento de objetos), use **Desde un enlace** y pegue la dirección. El
 propio host la descarga, así que nada pasa por su conexión ni por el panel, y
 no hay límite de tamaño. Se aceptan `https://`, `sftp://` y `ftp://`, y también
 funciona un enlace que lleve usuario y contraseña; la contraseña se guarda
-cifrada y no se vuelve a mostrar.
+cifrada y no se vuelve a mostrar. Un enlace `ftp://` viaja sin cifrar, con su
+contraseña y la copia: use `sftp://` o `https://` si el servidor los ofrece.
 
 ### Traiga un Odoo que ejecuta en otro sitio { #bring-an-odoo-you-run-elsewhere }
 
