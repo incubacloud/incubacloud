@@ -1202,11 +1202,17 @@ class TestAFailedRestoreSaysWhatIsLeft(RestoreFixture, TransactionCase):
             f"The backup taken before this restore (job {backup.id}) holds the"
             " database as it was: restore it from the Backups tab.",
         ])
-        for left in ("intact", "unknown"):
-            lines = self._say(
-                self._executor(chain="chain:left"), self._loaded(left),
-            )
-            self.assertEqual(len(lines), 1)
+        for left, status, named in (
+            ("unknown", 76, True), (None, None, True), ("intact", 76, False),
+        ):
+            with self.subTest(left=left, status=status):
+                lines = self._say(
+                    self._executor(chain="chain:left"),
+                    self._loaded(left, status=status),
+                )
+                self.assertEqual(
+                    f"(job {backup.id}) holds the database" in lines[-1], named,
+                )
 
     def test_a_backup_that_copied_nothing_is_not_named(self):
         self._backup("chain:left", result={"nothing_copied": True})
@@ -1220,10 +1226,12 @@ class TestAFailedRestoreSaysWhatIsLeft(RestoreFixture, TransactionCase):
         self.assertEqual(lines[1:], [f"⚠ {self._TEXTS['unknown']}"])
 
     def test_a_move_s_load_says_what_it_said(self):
+        self._backup("chain:left")
         self.production.sudo().move_target_host_id = self.host
         for status in (1, None):
             lines = self._say(
-                self._executor(as_move=True), self._loaded(None, status=status),
+                self._executor(chain="chain:left", as_move=True),
+                self._loaded(None, status=status),
             )
             self.assertEqual(lines, [
                 f"✗ 'Restore database' exited with status {status}",
