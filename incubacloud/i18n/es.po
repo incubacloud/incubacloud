@@ -33498,3 +33498,78 @@ msgstr ""
 "Lo que ha llegado es una página web, no una copia: probablemente el enlace "
 "ha caducado, pide iniciar sesión o abre una página de descarga. Consiga un "
 "enlace nuevo que descargue el archivo directamente y restaure desde él."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/backup_restore_executor.py:0
+msgid ""
+"A backup of this instance is running on its server. Nothing was restored: "
+"wait until it ends."
+msgstr ""
+"Hay una copia de esta instancia en marcha en su servidor. No se ha "
+"restaurado nada: espere a que termine."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/_restore_left.py:0
+msgid ""
+"The restore failed once the instance's database had been replaced: the "
+"instance was left without a database, with Odoo stopped. Restore again."
+msgstr ""
+"La restauración ha fallado cuando la base de datos de la instancia ya se "
+"había reemplazado: la instancia se ha quedado sin base de datos, con Odoo "
+"parado. Restaure de nuevo."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/_restore_left.py:0
+msgid ""
+"The restore failed before the instance's database was replaced: the instance"
+" keeps the database it had. Odoo was left stopped: start the instance."
+msgstr ""
+"La restauración ha fallado antes de reemplazar la base de datos de la "
+"instancia: la instancia sigue con la base de datos que tenía. Odoo ha "
+"quedado parado: inicie la instancia."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/_restore_left.py:0
+msgid ""
+"The restore failed, and what it left in the database's place could not be "
+"read. Odoo was left stopped: do not start the instance; restore again."
+msgstr ""
+"La restauración ha fallado, y no se ha podido leer qué ha dejado en el lugar"
+" de la base de datos. Odoo ha quedado parado: no inicie la instancia; "
+"restaure de nuevo."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/_restore_left.py:0
+msgid ""
+"The backup taken before this restore (job %(job)s) holds the database as it "
+"was: restore it from the Backups tab."
+msgstr ""
+"La copia hecha antes de esta restauración (trabajo %(job)s) guarda la base "
+"de datos como estaba: restáurela desde la pestaña Copias de seguridad."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/backup_create_executor.py:0
+msgid ""
+"No backup was taken: the instance has no database, because its last restore "
+"failed. The earlier backups are as they were."
+msgstr ""
+"No se ha hecho copia: la instancia no tiene base de datos, porque su última "
+"restauración falló. Las copias anteriores siguen como estaban."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/backup_restore_executor.py:0
+msgid ""
+"The backup of that date holds no complete dump of the database. Nothing was "
+"restored: the instance keeps the database it had. Odoo was left stopped: "
+"start the instance, and restore the backup of another date."
+msgstr ""
+"La copia de esa fecha no trae un volcado completo de la base de datos. No se"
+" ha restaurado nada: la instancia sigue con la base de datos que tenía. Odoo"
+" ha quedado parado: inicie la instancia y restaure la copia de otra fecha."

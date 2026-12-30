@@ -41,6 +41,28 @@ def failed_backup_note(job):
         error=error or job.env._("no cause was recorded"),
     )
 
+
+def backup_taken_first(job):
+    """Return the backup the chain of a restore took before it, if any.
+
+    :param job: the ``cloud.job`` of the restore
+    :return: its chain's ``backup_create`` that ended well and copied
+        something, or an empty recordset
+    """
+    job = job.sudo()
+    if not job.queue_chain_key:
+        return job.browse()
+    backup = job.search([
+        ("queue_chain_key", "=", job.queue_chain_key),
+        ("id", "<", job.id),
+        ("state", "=", "done"),
+        ("job_type_id.code", "=", "backup_create"),
+    ], order="id desc", limit=1)
+    if (backup.result or {}).get("nothing_copied"):
+        return job.browse()
+    return backup
+
+
 class BackupCreateExecutor(
     BackupDeliveryMixin, RoomRefusalMixin, AbstractSSHExecutor,
 ):
@@ -81,6 +103,13 @@ class BackupCreateExecutor(
     _REBIND_MARK = "[incubacloud] REBIND "
     _FOREIGN_MARK = "[incubacloud] FOREIGN "
 
+    #: What ``backup_create.sh`` writes, exiting 0, when the database is the
+    #: empty one a failed restore leaves: nothing was copied.
+    _NO_DATABASE_MARK = "[incubacloud] NO-DATABASE"
+
+    #: Whether it wrote it.
+    _no_database = False
+
     #: ``(current, previous)`` of a copy taken again (``REBIND``).
     _rebound = None
 
@@ -97,7 +126,9 @@ class BackupCreateExecutor(
     #: ``parse_results`` and ``on_success``: the step runs apart, and an
     #: attempt that resumes the job neither builds its commands again nor
     #: reads the lines before the point it parked at.
-    _carried = ("_rebound", "_foreign_source", "_rebind_refusal")
+    _carried = (
+        "_rebound", "_foreign_source", "_rebind_refusal", "_no_database",
+    )
 
     def _inst(self):
         return self.job.instance_id
@@ -228,6 +259,8 @@ class BackupCreateExecutor(
                 self._fatal_of.pop(getattr(self, "_running_step", None), None)
         elif text.startswith(self._FOREIGN_MARK):
             self._foreign_source = text[len(self._FOREIGN_MARK):].strip() or "?"
+        elif text == self._NO_DATABASE_MARK:
+            self._no_database = True
 
     def parse_results(self, results):
         """Return an error for each step that failed.
@@ -320,9 +353,21 @@ class BackupCreateExecutor(
 
         A copy ``backup_create.sh`` took again accepting the source's new
         name (``REBIND``) is said in the log and kept in the audit trail.
+        A production without a database (``NO-DATABASE``) had nothing to
+        copy: said too, and kept in the job's ``result``, so that nobody
+        takes it for a copy (``backup_taken_first``). It is no failure: the
+        restore that follows in its chain is what gives it one.
 
         :param dict results: the steps that ran, by label
         """
+        if self._no_database:
+            self._write_own_job({"result": {"nothing_copied": True}})
+            self._sys(_(
+                "No backup was taken: the instance has no database, because"
+                " its last restore failed. The earlier backups are as they"
+                " were."
+            ))
+            return
         if self._is_production():
             if self._rebound:
                 current, previous = self._rebound

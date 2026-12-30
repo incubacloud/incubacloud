@@ -8,6 +8,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [1.0.258] — unreleased
 
+### Changed
+
+- **A restore that fails after it replaced the database leaves the instance
+  without one, on a production too.** The load of a copy that failed left what
+  it had loaded, or nothing, under the database's name. It now leaves what a
+  staging's neutralized copy already left: an empty database that takes no
+  connections, which no Odoo serves nor initializes and the next restore
+  removes (`restore.sh restore-db`, `backup_restore.sh createdb` and
+  `import-sql`). A load that failed before replacing the database leaves it as
+  it was, and so does one after which the database server cannot say which
+  database is there. A move fails as before.
+- **A failed restore says which database is there and what to do**, in the
+  user's language: that the instance has none and to restore again, naming on a
+  production the job of the backup taken first; that it keeps the one it had and
+  to start it; or that it is not known, and not to start it. It no longer says
+  to try starting the instance by hand.
+- **The backup taken before a restore has nothing to copy where the last restore
+  failed**, says so and ends well, so the instance can be restored again. It is
+  not taken for a copy.
+
 ### Fixed
 
 - **A restore checks its archive before it replaces anything.** «Verify
@@ -25,6 +45,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   passes through it (browser, link, upload key, `rsync`, a download of the
   panel, a refresh or a clone from production, the MCP tools) but a move's,
   whose archive was made by the job before it and is loaded on a new stack.
+- **A restore loads the dump of the backup it restores**, never one a daily
+  copy made meanwhile, and does not start while a copy runs. A backup with no
+  dump of the database leaves the database as it was.
+- **Restoring one of the instance's backups checks its dump is whole before it
+  drops the database.** One missing or cut leaves the database as it was, and
+  the job says to restore another date.
+- **A restore stopped, out of time or failed before it stops Odoo leaves the
+  instance's status as it was**: while it downloads the archive, brings it from
+  another server or reads it. It was put in error with nothing touched.
+- **A `pg_dump -Ft` file cut between two of its members is refused** before
+  anything is replaced, and one of a newer PostgreSQL is called so.
 
 ## [1.0.257] — unreleased
 

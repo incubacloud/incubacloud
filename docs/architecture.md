@@ -334,9 +334,10 @@ each with its own review and QA.
   `odoo` container and before Odoo stops, because the loader drops the
   database before it opens the archive (`scripts/lib/check_archive.sh`; exit
   71 with the reason, worded by `_archive_refusal`; not for a move,
-  30-dec-2026). A relay that
-  fails, or a stop during it, keeps the instance's status (the restore's
-  `on_abort` and `on_cancelled_running`). Each attempt writes what it
+  30-dec-2026). Until «Stop Odoo service» begins, a step that fails, is cut
+  or is stopped leaves the instance's status as it was (`_touched_nothing`,
+  read by the restore's `on_failure`, `on_abort` and `on_cancelled_running`;
+  of a move, the relay's alone). Each attempt writes what it
   sent, its MiB/s and the panel's CPU it took. A test
   (`test_detached_step`) names the executors with such a step.
 - **What still runs in the request.** Everything that is not a step on the
