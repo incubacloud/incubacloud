@@ -27,6 +27,7 @@ import base64
 import contextlib
 import json
 import os
+import shlex
 import sys
 import tempfile
 import threading
@@ -155,6 +156,24 @@ class TestCoreOpenProcess(BaseCase):
         args, _kwargs = self._run_open(self._make(service='db'), '')
         cmd = args[0]
         self.assertIn('docker compose exec', cmd)
+
+    def test_a_limited_console_never_falls_back_to_a_shell(self):
+        """One command, the limited program, with a container or without."""
+        for stdout, start in (
+            ('cid123\n', 'docker exec -it cid123 sh -c '),
+            ('', "cd ~/inst && docker compose exec -T backup sh -c "),
+        ):
+            with self.subTest(container=stdout):
+                session = self._make(service='backup')
+                session.limited_help = "it's this; $(only)"
+                cmd = self._run_open(session, stdout)[0][0]
+                self.assertTrue(cmd.startswith(start), cmd)
+                self.assertEqual(
+                    shlex.split(cmd)[-4:],
+                    ['-c', core_session.LIMITED_CONSOLE, 'sh', "it's this; $(only)"],
+                )
+                self.assertNotIn('bash', cmd)
+                self.assertNotIn('||', cmd.split(' sh -c ')[0])
 
     def test_always_passes_a_nonempty_command(self):
         """The instance session never opens a command-less shell."""

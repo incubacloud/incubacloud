@@ -384,3 +384,5 @@ from . import test_stale_spanish_migration
 from . import test_untrusted_key_refusal
 from . import test_applied_config_read
 from . import test_secret_reads
+from . import test_secrets_at_rest
+from . import test_backup_console
