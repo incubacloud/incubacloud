@@ -397,6 +397,12 @@ may connect the repository to the project).
   and adds the full setup's warning when `chain_full_setup` chains it, as
   `run_host_action` and a retry already asked for those jobs. Checking what it would
   change (`apply` false) asks nothing.
+- **A server with no trusted SSH key is refused before anything is asked (1.0.261).**
+  `run_host_action`, `manage_host` with `setup_whitelist`, `harden_host` with `apply`
+  and `retry_job` of a server's job answer that the server has no trusted SSH key and
+  that Trust SSH Key on its page is the way, and queue no job, raise no alert and ask
+  nothing. The key is still accepted only through `trust_host_key`, which shows its
+  fingerprint to the person.
 - **What a commit may hold.** Never a path under `.git/` or `.github/` in any case (a
   workflow runs with the repository's secrets), never a file with a panel secret in it
   (`git+ssh://git@` is not one), at most 50 files and 180,000 characters in all (they
