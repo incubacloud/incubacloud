@@ -126,7 +126,7 @@ class TerminalProxyMixin:
         :return: as :meth:`_proxy`
         :rtype: dict
         """
-        url =f"http://127.0.0.1:{route.port}{sub_path}"
+        url = f"http://127.0.0.1:{route.port}{sub_path}"
         if params:
             url += "?" + "&".join(f"{k}={v}" for k, v in params.items())
         req = urllib.request.Request(
