@@ -56,6 +56,14 @@ class TerminalController(TerminalProxyMixin, http.Controller):
 
     _ROUTE_MODEL = 'cloud.terminal.route'
 
+    def _check_can_open(self, env):
+        """Refuse a user who may not use an instance's terminal.
+
+        :param env: the environment of the user who asks
+        :raises AccessError: without that role
+        """
+        env['cloud.security.mixin']._check_can_use_terminal()
+
     # ── Open session ───────────────────────────────────────────────────────
 
     @http.route(
@@ -66,7 +74,7 @@ class TerminalController(TerminalProxyMixin, http.Controller):
 
         Returns ``{ok, session_id, instance_name, service}`` on success.
         """
-        request.env['cloud.security.mixin']._check_can_use_terminal()
+        self._check_can_open(request.env)
         if not _VALID_SERVICE_RE.fullmatch(service):
             return {'ok': False, 'error': _('Invalid service name')}
 

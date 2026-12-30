@@ -10,7 +10,8 @@ through every host job (setup, hardening, teardown), with the same key
 stored on the same ``cloud.host``. What the shell adds is interactivity,
 and it adds it with more controls than a job has:
 
-  * server-side guard ``_check_can_manage_hosts`` before any side effect;
+  * server-side guard ``_check_can_manage_hosts`` before any side effect,
+    asked again by each request to an open one;
   * the ``cloud.host`` is browsed WITHOUT sudo, so record rules apply;
   * at most one open session per (user, host);
   * its own rate limit, stricter than the instance terminal's;
@@ -61,6 +62,14 @@ class HostTerminalController(TerminalProxyMixin, http.Controller):
 
     _ROUTE_MODEL = 'cloud.host.terminal.route'
 
+    def _check_can_open(self, env):
+        """Refuse a user who does not manage hosts.
+
+        :param env: the environment of the user who asks
+        :raises AccessError: without that role
+        """
+        env['cloud.security.mixin']._check_can_manage_hosts()
+
     # ── Open ───────────────────────────────────────────────────────────────
 
     @http.route(
@@ -75,7 +84,7 @@ class HostTerminalController(TerminalProxyMixin, http.Controller):
         """
         env = request.env
         # The same gate that shows the host action bar in the SPA.
-        env['cloud.security.mixin']._check_can_manage_hosts()
+        self._check_can_open(env)
 
         uid = env.user.id
         limited = rate_gate_json(
