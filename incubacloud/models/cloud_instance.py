@@ -12,6 +12,7 @@ from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tools import SQL
 from odoo.tools.misc import formatLang
+from odoo.tools.translate import LazyTranslate
 
 from odoo.addons.queue_job.exception import RetryableJobError
 
@@ -56,6 +57,7 @@ from ._repo_requirements import (
     detect_pip_conflicts,
 )
 from .big_integer import BigInteger
+from .cloud_alert import alert_text
 from .cloud_host import parse_memory_to_gb
 from .cloud_host_whitelist import DEFAULT_WHITELIST
 from .host_probe_executor import MIN_DISK_GB
@@ -71,6 +73,8 @@ from .password_utils import generate_password, generate_secret_key
 from .res_users_ext import as_platform
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__)
+
 _GLOBAL_BACKUP_PARAM = "incubacloud.backup_backend_id"
 # What the GitHub trees of an addon check may read in all: each answer
 # is parsed whole, so this guards memory, not time.
@@ -629,6 +633,14 @@ class CloudInstance(models.Model):
              "rendered with (copier's --vcs-ref). Empty for a stack "
              "rendered before the panel recorded it: those predate the "
              "egress gatekeeper of template v10.",
+    )
+    connect_version = fields.Char(
+        string="Connect Module",
+        readonly=True,
+        copy=False,
+        help="The version of incubacloud_connect the instance runs, as "
+             "shipped by its last deploy or rebuild. Empty for an instance "
+             "whose last one was before the panel recorded it.",
     )
     odoo_commit_sha = fields.Char(
         string="Pinned Odoo Commit",
@@ -3857,11 +3869,11 @@ class CloudInstance(models.Model):
         self.ensure_one()
         names = ", ".join(c["addon"] for c in conflicts[:3])
         if len(conflicts) > 3:
-            names += " " + _("(+%s more)", len(conflicts) - 3)
+            names = alert_text("%s %s", names, _lt("(+%s more)", len(conflicts) - 3))
         Alert = self.env["cloud.alert"]
         alert = Alert.raise_alert(
             "addon_conflict",
-            _(
+            _lt(
                 "Addon conflict: %s defined in multiple repos — resolve "
                 "them in Alerts; a deploy waiting on them then starts by "
                 "itself",
@@ -5395,7 +5407,7 @@ class CloudInstance(models.Model):
                     seconds=Note._retry_seconds(),
                 ) from exc
             inst._report_pr_comment_failure(
-                _("GitHub answered %(code)s.", code=status or type(exc).__name__),
+                _lt("GitHub answered %(code)s.", code=status or type(exc).__name__),
             )
             return
         except UserError as exc:
@@ -5409,7 +5421,7 @@ class CloudInstance(models.Model):
                 inst.pr_number, inst.pr_repo, exc_info=True,
             )
             inst._report_pr_comment_failure(
-                _("The panel failed with %(error)s.", error=type(exc).__name__),
+                _lt("The panel failed with %(error)s.", error=type(exc).__name__),
             )
             return
         Alert = self.env["cloud.alert"].sudo()
@@ -5543,7 +5555,8 @@ class CloudInstance(models.Model):
         else on the preview, keyed by the pull request
         (:meth:`_pr_comment_alert_key`).
 
-        :param str reason: what failed
+        :param reason: what failed: a lazy translation (``_lt``), written in
+            the alert with the rest of its text, or a plain string
         """
         _logger.warning(
             "The comment of pull request #%s of %s was not written: %s",
@@ -5551,7 +5564,7 @@ class CloudInstance(models.Model):
         )
         self.env["cloud.alert"].sudo().raise_alert(
             PR_PREVIEW_NOTE_FAILED_CODE,
-            _(
+            _lt(
                 "The panel could not write its comment on pull request "
                 "#%(number)s of %(repo)s for the preview %(preview)s: "
                 "%(reason)s The preview works without it; check that the "
@@ -5842,7 +5855,7 @@ class CloudInstance(models.Model):
             if state == "missing":
                 Alert.raise_alert(
                     "archive_copy_lost",
-                    _(
+                    _lt(
                         "The archived copy of %(name)s is gone from "
                         "%(path)s. Nothing can be revived from it; the "
                         "record no longer has anything behind it.",
@@ -6602,8 +6615,11 @@ class CloudInstance(models.Model):
             flagged += 1
             Alert.raise_alert(
                 self._NO_BACKUP_ALERT_CODE,
-                f"Production instance '{inst.name}' has no backup "
-                f"destination configured — it is not being backed up.",
+                _lt(
+                    "Production instance '%(name)s' has no backup destination "
+                    "configured — it is not being backed up.",
+                    name=inst.name,
+                ),
                 host=inst.host_id or None,
                 instance=inst,
             )
@@ -6763,7 +6779,7 @@ class CloudInstance(models.Model):
                 return False
             Alert.raise_alert(
                 AUTOPURGE_WARN_ALERT_CODE,
-                _(
+                _lt(
                     "Staging '%(name)s' has had no activity for a while "
                     "and is scheduled for deletion on %(date)s. Open it, "
                     "or press Keep on it, and the %(window)s-day window "
@@ -6782,7 +6798,7 @@ class CloudInstance(models.Model):
                 return False
             Alert.raise_alert(
                 AUTOPURGE_FINAL_ALERT_CODE,
-                _(
+                _lt(
                     "Last call: staging '%(name)s' is deleted on "
                     "%(date)s, with everything in it. Press Keep to "
                     "stop that, or mark it as never purged if it should "
@@ -6861,7 +6877,7 @@ class CloudInstance(models.Model):
             # deadline indefinitely with nothing saying so.
             self.env["cloud.alert"].sudo().raise_alert(
                 "staging_autopurge_stuck",
-                _(
+                _lt(
                     "Staging '%(name)s' is past its autopurge deadline "
                     "but its deletion could not be started: %(reason)s. "
                     "It will be retried daily.",
@@ -7092,7 +7108,7 @@ class CloudInstance(models.Model):
                 # target could not be cleaned.
                 inst._on_move_rolled_back(target_host=target, outcome=outcome)
                 if outcome.get("kind") == "postponed":
-                    message = _(
+                    message = _lt(
                         "Cleanup of the postponed move of '%(name)s' failed "
                         "on target host '%(target)s'; the instance kept "
                         "running on '%(origin)s'. Manual cleanup of the "
@@ -7102,7 +7118,7 @@ class CloudInstance(models.Model):
                         target=target.name or "?",
                     )
                 else:
-                    message = _(
+                    message = _lt(
                         "Rollback cleanup of '%(name)s' failed on "
                         "target host '%(target)s'; source host "
                         "'%(origin)s' was restarted. Manual cleanup "
@@ -7137,7 +7153,7 @@ class CloudInstance(models.Model):
                 continue
             Alert.raise_alert(
                 "move_stuck",
-                _(
+                _lt(
                     "Move of '%(name)s' failed before cutover; "
                     "source host '%(host)s' was restarted "
                     "automatically.",

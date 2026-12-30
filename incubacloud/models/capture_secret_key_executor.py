@@ -9,9 +9,13 @@ Nothing on the host changes: the file is only read (see
 ``SecretKeyEscrowMixin._read_host_secret_key``, which keeps it out of the
 job log).
 """
+from odoo.tools.translate import LazyTranslate
+
 from .abstract_executor import AbstractSSHExecutor, InstanceNoLongerFits
 from .password_utils import merge_secret_key_lines
 from .secret_key_escrow import SECRET_KEY_ENV, SecretKeyEscrowMixin
+
+_lt = LazyTranslate(__name__)
 
 #: Raised when an instance's key still exists on its host only.
 ALERT_CODE_NOT_ESCROWED = "secret_key_not_escrowed"
@@ -70,10 +74,11 @@ class CaptureSecretKeyExecutor(SecretKeyEscrowMixin, AbstractSSHExecutor):
         inst = self._inst()
         self.env["cloud.alert"].raise_alert(
             ALERT_CODE_NOT_ESCROWED,
-            (
-                f"The encryption key of '{inst.name}' exists on its host "
-                f"only: the panel could not read it. If that host is "
-                f"lost, the instance's encrypted settings are lost with it."
+            _lt(
+                "The encryption key of '%(name)s' exists on its host only: the "
+                "panel could not read it. If that host is lost, the instance's "
+                "encrypted settings are lost with it.",
+                name=inst.name,
             ),
             level="warning",
             instance=inst,

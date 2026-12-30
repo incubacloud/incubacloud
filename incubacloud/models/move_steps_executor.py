@@ -10,6 +10,7 @@ import json
 from datetime import timedelta
 
 from odoo import fields
+from odoo.tools.translate import LazyTranslate
 
 from .abstract_executor import (
     CANCELLED_WHILE_RUNNING,
@@ -19,6 +20,8 @@ from .abstract_executor import (
     JobRefused,
     parse_unapplied_mark,
 )
+
+_lt = LazyTranslate(__name__)
 
 #: Label of the count of what runs inside the instance.
 QUIET_LABEL = "Count what runs inside the instance"
@@ -410,7 +413,7 @@ class MoveFreezeSourceExecutor(AbstractSSHExecutor):
         )
         self.env["cloud.alert"].sudo().raise_alert(
             "move_freeze_failed",
-            self.env._(
+            _lt(
                 "The old copy of %(name)s on %(host)s could not be stopped "
                 "after its move and may still be running. It is removed on "
                 "%(until)s UTC, or now with «Clean frozen copy now».",

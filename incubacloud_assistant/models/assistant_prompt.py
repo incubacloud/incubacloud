@@ -86,9 +86,17 @@ AUTO_APPROVAL_RULE = (
 AUTO_APPROVAL_CHARGES = (
     "The rule does not include charges: actions that charge money still show a card."
 )
+#: Added after them while the model sees a tool only a person approves
+#: (``ToolSpec.person_only``).
+AUTO_APPROVAL_PERSON = (
+    "Some actions show a card whatever the rule: those whose description says "
+    "that no auto-approval rule covers them."
+)
 
 
-def system_prompt(language, auto_approved=False, charges_ask=False):
+def system_prompt(
+    language, auto_approved=False, charges_ask=False, person_asks=False
+):
     """Return the rules for a conversation whose panel is in *language*.
 
     The panel's language is not the person's: one who writes in Spanish
@@ -100,6 +108,8 @@ def system_prompt(language, auto_approved=False, charges_ask=False):
         without a card (:data:`AUTO_APPROVAL_RULE` is added)
     :param bool charges_ask: that rule leaves the actions that charge money
         asking (:data:`AUTO_APPROVAL_CHARGES` is added too)
+    :param bool person_asks: some tool it sees is only a person's to approve,
+        whatever the rule (:data:`AUTO_APPROVAL_PERSON` is added too)
     :rtype: str
     """
     rules = SYSTEM
@@ -107,6 +117,8 @@ def system_prompt(language, auto_approved=False, charges_ask=False):
         rules += f"\n\n{AUTO_APPROVAL_RULE}"
         if charges_ask:
             rules += f" {AUTO_APPROVAL_CHARGES}"
+        if person_asks:
+            rules += f" {AUTO_APPROVAL_PERSON}"
     return (
         f"{rules}\n\nAnswer in the language of the person's last message; "
         f"when it is unclear, in {language}."

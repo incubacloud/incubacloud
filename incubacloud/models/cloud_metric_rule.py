@@ -24,8 +24,10 @@ import requests
 
 from odoo import _, api, fields, models
 from odoo.exceptions import ValidationError
+from odoo.tools.translate import LazyTranslate
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__)
 
 # The backend is local (or a short hop away) and the cron runs often;
 # a slow backend must not pile cron workers up.
@@ -60,9 +62,9 @@ _MARKERS = re.compile(r"%%|%\((host|value|sources)\)s")
 def central_busy(exc):
     """Whether *exc* is the central answering 429: busy, not down.
 
-    vmauth answers 429 at once, without a queue, to a user over its cap
-    on requests in flight (the operator's, 16) or over its own global
-    limits. The central is up and answering, so callers do not count it
+    vmauth answers 429 to a user over its cap on requests in flight (the
+    operator's, 16) or over its own global limits, once the request has
+    waited 5 s for a place (``-maxQueueDuration`` on the central). The central is up and answering, so callers do not count it
     as a failure: no ``metrics_backend_unreachable``, no chart saying
     the central cannot be reached.
 
@@ -432,9 +434,11 @@ class CloudMetricRule(models.Model):
             # time we get here.
             Alert.raise_alert(
                 BACKEND_UNREACHABLE_CODE,
-                "The metrics backend is unreachable, so infrastructure "
-                "alerts are not being evaluated. Metric-based alerts "
-                "shown here may be stale.",
+                _lt(
+                    "The metrics backend is unreachable, so infrastructure alerts "
+                    "are not being evaluated. Metric-based alerts shown here may be"
+                    " stale.",
+                ),
                 level="critical",
                 # A central never deployed from this panel is one it
                 # reads but does not run: its outage is for whoever
@@ -509,8 +513,8 @@ class CloudMetricRule(models.Model):
         are taken the furthest past the threshold first, so a rule that
         reads more for each breach within a budget a pass
         (:meth:`_message_extra`) spends it on the worst ones. The text is
-        written in this environment's language (the cron's), and in
-        English when the translation's markers are broken
+        written in the panel's language (``cloud.alert._panel_lang``), and
+        in English when the translation's markers are broken
         (:meth:`_render_message`).
 
         :param list samples: ``[(labels, value), ...]`` from :meth:`_query`.
@@ -519,6 +523,9 @@ class CloudMetricRule(models.Model):
             that reads its logs too; None reads nothing more.
         """
         self.ensure_one()
+        # The message is a translated field of the rule: read, with what
+        # the rule adds to it, in the language the alert is written in.
+        self = self.with_context(lang=self.env["cloud.alert"]._panel_lang())
         Alert = self.env["cloud.alert"].sudo()
         Host = self.env["cloud.host"].sudo()
         Instance = self.env["cloud.instance"].sudo()

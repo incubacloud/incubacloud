@@ -1,5 +1,5 @@
 ---
-translates: 130f9adb3930
+translates: 198810c1b664
 ---
 # Instancias { #instances }
 
@@ -145,6 +145,7 @@ de copias y escribiría en la copia que se conserva.
 - [Desplegar su primera instancia](../getting-started/first-deploy.md)
 - Reconstruir tras hacer push de cambios a su repositorio (Detalle de la instancia → Reconstruir)
 - [Ver los registros](logs.md) (Detalle de la instancia → Registros). El registro de Odoo se guarda en un archivo por día y sobrevive a las reconstrucciones: elija un día, busque en todos los días a la vez o descargue uno
+- [Entrar en su Odoo como uno de sus usuarios](#connect-as-user) (Detalle de la instancia → Conectar)
 - Abrir una terminal en el contenedor (Detalle de la instancia → Terminal)
 - [Dimensionar su memoria y su CPU](resources.md) (Detalle de la instancia → Más → Recursos), y lo que el panel deriva de ellas
 - [Restaurar desde una copia de seguridad](../backups/restore.md)
@@ -153,6 +154,46 @@ de copias y escribiría en la copia que se conserva.
 - [Obtener una instancia de vista previa para cada pull request](#pull-request-previews)
 - [Conservar un staging a punto de caducar](#stagings-expire-when-nobody-uses-them)
 - [Añadir un dominio propio](#custom-domains-and-certificates) (Detalle de la instancia → Red → Dominios)
+
+## Conectar como usuario { #connect-as-user }
+
+**Conectar**, en la barra de la instancia, lista los usuarios internos de su
+Odoo. Elija uno y el Odoo se abre en una pestaña nueva con la sesión de ese
+usuario, sin su contraseña. En una instancia de producción hace falta el rol de
+Desarrollador, y el de Administrador para entrar como un usuario con permisos
+de administración en Odoo. Cada entrada queda en el registro de auditoría:
+quién entró, cuándo y como qué usuario.
+
+### Entrar como administrador { #entering-as-the-administrator }
+
+Cuando el panel crea o carga la base de datos de una instancia, sustituye la
+contraseña por defecto del administrador de Odoo por una al azar que nadie
+conoce. Para que pueda poner la suya, cuando entra como administrador Odoo no
+le pide la contraseña actual durante los 10 minutos siguientes, como si acabara
+de escribirla. Es así cada vez que entra, con **Conectar** o, en IncubaCloud
+SaaS, con **Entrar en su Odoo**, en la tarjeta de los primeros pasos, y también
+con un enlace de inicio de sesión que pida el asistente o un agente conectado
+por MCP.
+
+Durante esos 10 minutos Odoo no pide la contraseña para:
+
+- cambiar la contraseña, en las preferencias del usuario;
+- en Odoo 20.0, cambiar la contraseña de cualquier usuario en **Ajustes →
+  Usuarios**;
+- crear o eliminar claves API;
+- activar o desactivar la verificación en dos pasos, y añadir o quitar llaves
+  de acceso;
+- cerrar la sesión de los dispositivos del usuario.
+
+Pasados los 10 minutos, vuelve a pedirla. Esto vale solo para el administrador
+propio de Odoo: cuando entra como cualquier otro usuario, aunque tenga permisos
+de administración, Odoo pide la contraseña de ese usuario como siempre.
+
+!!! note "Instancias anteriores"
+    - Una instancia cuyo último despliegue o reconstrucción es anterior a esta
+      versión del panel lo recibe con su próxima reconstrucción.
+    - Hasta Odoo 15.0, las preferencias piden siempre la contraseña actual:
+      ponga la nueva en **Ajustes → Usuarios → Acción → Cambiar contraseña**.
 
 ## Dominios y certificados propios { #custom-domains-and-certificates }
 

@@ -28,11 +28,13 @@ from pathlib import Path
 
 from odoo import _, api, fields, models
 from odoo.tools.sql import column_exists
+from odoo.tools.translate import LazyTranslate
 
 from . import _direct_probe
 from .encrypted_char import EncryptedChar
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__)
 
 #: The prefix the single name's probe state is kept under, as the direct
 #: names' (``_direct_probe.SUFFIXES``).
@@ -660,7 +662,7 @@ class CloudSettings(models.Model):
         if self._central_single_in_force():
             self.env["cloud.alert"].sudo().raise_alert(
                 "metrics_central_dns_pending",
-                _(
+                _lt(
                     "The central's name no longer answers from its server%(detail)s. "
                     "%(record)s If the record was changed or deleted, the agents "
                     "cannot reach the central and keep what they cannot send in "
@@ -680,7 +682,7 @@ class CloudSettings(models.Model):
         )
         self.env["cloud.alert"].sudo().raise_alert(
             "metrics_central_dns_pending",
-            _(
+            _lt(
                 "The central's name does not answer from its server yet%(detail)s. "
                 "%(record)s The panel and the agents keep their current URLs "
                 "until it does.",
@@ -738,7 +740,7 @@ class CloudSettings(models.Model):
             settings = self._get_system()
             Alert.raise_alert(
                 "metrics_central_name_down",
-                _(
+                _lt(
                     "The central's name %(name)s does not answer (%(layer)s: "
                     "%(detail)s). The agents keep what they cannot send in "
                     "their queues meanwhile.",
@@ -780,7 +782,7 @@ class CloudSettings(models.Model):
         if expires - fields.Datetime.now() < LEAF_WARN_BEFORE:
             Alert.raise_alert(
                 "metrics_central_cert_expiring",
-                _(
+                _lt(
                     "The central's certificate expires on %(date)s and could "
                     "not be renewed: deploy the central again. When it "
                     "expires, no agent can write to the central.",

@@ -23,12 +23,14 @@ import yaml
 
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, ValidationError
+from odoo.tools.translate import LazyTranslate
 
 from ..net.trusted_proxies import parse_ranges
 from . import _direct_probe
 from .cloud_host import strip_marked_blocks
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__)
 
 #: Marks every line this file adds to a host's ``traefik.yml`` and proxy
 #: compose file, so a render removes exactly what the last one added.
@@ -1041,7 +1043,7 @@ class CloudHost(models.Model):
         if failures >= 2:
             Alert.raise_alert(
                 "direct_path_unreachable_from_host",
-                _(
+                _lt(
                     "%(host)s does not reach the direct path (%(reason)s); its "
                     "agents use the public path.",
                     host=self.name, reason=reason,
@@ -1200,7 +1202,7 @@ class CloudHost(models.Model):
             elif now - host.direct_allowlist_stale_since > _STALE_AFTER:
                 Alert.raise_alert(
                     "direct_allowlist_stale",
-                    _(
+                    _lt(
                         "The direct path's list on %(host)s is behind: "
                         "%(n)s address(es) not admitted yet use the public "
                         "path.",

@@ -69,6 +69,7 @@ import time
 from datetime import datetime, timedelta, timezone
 
 from odoo import api, fields, models
+from odoo.tools.translate import LazyTranslate
 
 from . import logs
 from ._concurrency import is_concurrency_error, read_committed_cursor
@@ -77,6 +78,7 @@ from .cloud_host_observability import _panel_source_network
 from .cloud_security_event import event_identity
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__)
 
 #: The three reads, each with its cursor.
 QUERIES = ("accepted", "sudo", "auditd")
@@ -1139,7 +1141,7 @@ class CloudSecurityEvents(models.AbstractModel):
         return True
 
     def _security_text(self, code, host, detail, count, since, at):
-        """Return the alert's text, in the language of this environment.
+        """Return the alert's text, for ``raise_alert`` to write.
 
         :param str code: the alert's code.
         :param host: the ``cloud.host``.
@@ -1147,9 +1149,8 @@ class CloudSecurityEvents(models.AbstractModel):
         :param int count: events since the first.
         :param datetime since: the first's moment.
         :param datetime at: the last's moment.
-        :rtype: str
+        :rtype: odoo.tools.translate.LazyGettext
         """
-        _ = self.env._
         values = {
             "host": host.name, "count": count, "since": _clock(since),
             "time": _clock(at),
@@ -1161,12 +1162,12 @@ class CloudSecurityEvents(models.AbstractModel):
                 detail.get("reason"), detail.get("key_label"),
             )
             if count == 1:
-                return _(
+                return _lt(
                     "%(host)s: SSH sign-in as %(user)s from %(ip)s at "
                     "%(time)s %(reason)s. If it was not someone you know, see "
                     "Metrics → Security of the server.", **values,
                 )
-            return _(
+            return _lt(
                 "%(host)s: %(count)s SSH sign-ins the panel did not make "
                 "since %(since)s. The last: as %(user)s from %(ip)s at "
                 "%(time)s %(reason)s. If they were not someone you know, see "
@@ -1174,14 +1175,14 @@ class CloudSecurityEvents(models.AbstractModel):
             )
         if code == CODE_ELSEWHERE:
             if count == 1:
-                return _(
+                return _lt(
                     "%(host)s: SSH sign-in as %(user)s with the panel's key "
                     "from %(ip)s at %(time)s, an address the panel does not "
                     "connect from (checked with a connection of its own). The "
                     "key may have been copied: see Metrics → Security of the "
                     "server.", **values,
                 )
-            return _(
+            return _lt(
                 "%(host)s: %(count)s SSH sign-ins with the panel's key from "
                 "addresses the panel does not connect from since %(since)s "
                 "(checked with a connection of its own). The last: as "
@@ -1190,13 +1191,13 @@ class CloudSecurityEvents(models.AbstractModel):
             )
         if code == CODE_UNCONFIRMED:
             if count == 1:
-                return _(
+                return _lt(
                     "%(host)s: SSH sign-in at %(time)s from an address the "
                     "panel was not seen using, and the panel could not "
                     "connect to the server to check whether it is its own. "
                     "See Metrics → Security of the server.", **values,
                 )
-            return _(
+            return _lt(
                 "%(host)s: %(count)s SSH sign-ins since %(since)s from "
                 "addresses the panel was not seen using, and the panel could "
                 "not connect to the server to check whether they are its "
@@ -1205,17 +1206,17 @@ class CloudSecurityEvents(models.AbstractModel):
             )
         if code == CODE_CHANGE:
             values.update(
-                file=detail.get("file") or _("a watched file whose name did not arrive"),
-                program=detail.get("program") or _("an unknown program"),
+                file=detail.get("file") or _lt("a watched file whose name did not arrive"),
+                program=detail.get("program") or _lt("an unknown program"),
                 who=self._security_who_text(detail),
             )
             if count == 1:
-                return _(
+                return _lt(
                     "%(host)s: %(file)s was changed at %(time)s by %(who)s "
                     "with %(program)s. See Metrics → Security of the server.",
                     **values,
                 )
-            return _(
+            return _lt(
                 "%(host)s: %(count)s changes to watched files the panel did "
                 "not make since %(since)s. The last: %(file)s at %(time)s by "
                 "%(who)s with %(program)s. See Metrics → Security of the "
@@ -1223,22 +1224,22 @@ class CloudSecurityEvents(models.AbstractModel):
             )
         values.update(
             user=detail["user"],
-            program=detail.get("program") or _("a command that cannot be read for sure"),
+            program=detail.get("program") or _lt("a command that cannot be read for sure"),
         )
         if count > 1:
-            return _(
+            return _lt(
                 "%(host)s: %(count)s sudo commands by users the panel does "
                 "not sign in as since %(since)s. The last: %(user)s, "
                 "%(program)s, at %(time)s. See Metrics → Security of the "
                 "server.", **values,
             )
         if detail.get("kind") == "refused":
-            return _(
+            return _lt(
                 "%(host)s: sudo refused %(program)s to %(user)s, who is not "
                 "the user the panel signs in as, at %(time)s. See Metrics → "
                 "Security of the server.", **values,
             )
-        return _(
+        return _lt(
             "%(host)s: %(user)s, who is not the user the panel signs in as, "
             "ran %(program)s with sudo at %(time)s. See Metrics → Security "
             "of the server.", **values,
@@ -1250,55 +1251,52 @@ class CloudSecurityEvents(models.AbstractModel):
         :param str reason: ``key``, ``password``, ``user``, ``address`` or
             ``known_key_address``.
         :param str label: the known key's name, for ``known_key_address``.
-        :rtype: str
+        :rtype: odoo.tools.translate.LazyGettext
         """
-        _ = self.env._
         if reason == "known_key_address":
-            return _(
+            return _lt(
                 "with the known key «%(label)s» from an address it may not "
                 "sign in from", label=label or "",
             )
         if reason == "password":
-            return _("with a password, while the panel signs in to it with a key")
+            return _lt("with a password, while the panel signs in to it with a key")
         if reason == "user":
-            return _("as a user the panel does not sign in as")
+            return _lt("as a user the panel does not sign in as")
         if reason == "address":
-            return _(
+            return _lt(
                 "as the panel's user from an address that is not the "
                 "panel's (checked with a connection of its own)"
             )
-        return _("with a key that is not the panel's")
+        return _lt("with a key that is not the panel's")
 
     def _security_who_text(self, detail):
         """Return who made a change, as the text says it.
 
         :param dict detail: the change's fields.
-        :rtype: str
+        :rtype: odoo.tools.translate.LazyGettext
         """
-        _ = self.env._
         who = detail.get("who")
         if who == "user":
-            return _(
+            return _lt(
                 "a user other than the panel's (login uid %(auid)s)",
                 auid=detail.get("auid"),
             )
         if who == "root":
-            return _("root, outside every job and console of the panel")
-        return _("the panel's user, outside every job and console of the panel")
+            return _lt("root, outside every job and console of the panel")
+        return _lt("the panel's user, outside every job and console of the panel")
 
     def _security_backlog_text(self, query):
         """Return the backlog warning's text for one of the reads.
 
         :param str query: one of :data:`QUERIES`.
-        :rtype: str
+        :rtype: odoo.tools.translate.LazyGettext
         """
-        _ = self.env._
         what = {
-            "accepted": _("SSH sign-ins"),
-            "sudo": _("sudo commands"),
-            "auditd": _("changes to watched files"),
+            "accepted": _lt("SSH sign-ins"),
+            "sudo": _lt("sudo commands"),
+            "auditd": _lt("changes to watched files"),
         }[query]
-        return _(
+        return _lt(
             "The servers send more %(what)s than the security events' check "
             "reads in a pass: two passes in a row stopped at %(lines)s lines, "
             "so their alerts come late. They are read in order and none is "

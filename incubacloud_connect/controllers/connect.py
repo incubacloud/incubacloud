@@ -166,6 +166,58 @@ def _user_context(env, uid, session):
     return context
 
 
+def _is_odoo_administrator(cr, uid):
+    """Whether *uid* is Odoo's own administrator in this database.
+
+    The user ``base.user_admin`` names (12.0 on: user 2), else
+    ``base.user_root`` (the administrator up to 11.0: user 1), as the
+    panel's ``admin_password.sh`` picks whose password it replaces. By name
+    and not by id: a database migrated from 11.0 may have an employee as
+    user 2. Another user with administration rights is a person with a
+    password of their own, never this one.
+
+    :param cr: a cursor of the link's database.
+    :param int uid: the user the link logs in.
+    :rtype: bool
+    """
+    for name in ('user_admin', 'user_root'):
+        cr.execute(
+            "SELECT res_id FROM ir_model_data "
+            "WHERE module = 'base' AND model = 'res.users' AND name = %s",
+            (name,),
+        )
+        row = cr.fetchone()
+        if row:
+            return row[0] == uid
+    return False
+
+
+def _set_identity_check(session, administrator):
+    """Leave *session* with the identity check its new user is due.
+
+    From 14.0 on, Odoo asks for the current password before what its
+    ``check_identity`` guards (a new password, API keys, two-factor
+    authentication, devices), unless the session's ``identity-check-last``
+    says it checked it in the last ten minutes. Nobody knows the
+    administrator's: the platform replaced the default one with a random one
+    it does not keep. So each entry as the administrator counts as that
+    check just passed, whatever its password is by now (decision D-291).
+
+    Any other user starts with no check at all: what the session's previous
+    user passed (``identity-check-*``) goes, or an employee entered after
+    the administrator in the same browser would have theirs. Before 14.0
+    nothing reads these keys.
+
+    :param session: the request's session.
+    :param bool administrator: whether its new user is Odoo's own
+        administrator (``_is_odoo_administrator``).
+    """
+    for key in [key for key in session if key.startswith('identity-check-')]:
+        del session[key]
+    if administrator:
+        session['identity-check-last'] = time.time()
+
+
 class IncubaCloudConnectController(http.Controller):
 
     @http.route(
@@ -194,6 +246,14 @@ class IncubaCloudConnectController(http.Controller):
           of its own instead (``models/session_password``)
         - The session's context is the user's own (``_user_context``,
           v8+): nothing of the session's previous user is kept
+        - Entered as Odoo's own administrator, and only as it, the
+          session counts as one whose password was just checked: for ten
+          minutes Odoo does not ask for the current one
+          (``_set_identity_check``, v14+). Who it is comes from the
+          instance's database, never from the request; the panel asks a
+          production for the Manager role to enter as it. Any other user is
+          asked as ever, and inherits no check from whoever used the
+          browser's session before
         """
         if not t or len(t) != 32 or not all(
             c in '0123456789abcdef' for c in t
@@ -235,6 +295,7 @@ class IncubaCloudConnectController(http.Controller):
                 if not user.exists() or not user.active:
                     return Response('User not found.', status=400)
                 login = user.login
+                administrator = _is_odoo_administrator(cr, uid)
                 # The user's own language and timezone, not those of
                 # whoever used the browser's session before.
                 context = _user_context(
@@ -275,6 +336,7 @@ class IncubaCloudConnectController(http.Controller):
         if password is not None:
             request.session['password'] = password
         request.session['context'] = context
+        _set_identity_check(request.session, administrator)
 
         # Redirect admins to /odoo (v18+), everyone else to /web
         if _MAJOR >= 18:

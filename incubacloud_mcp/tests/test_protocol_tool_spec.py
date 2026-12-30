@@ -99,6 +99,28 @@ class TestToolSpec(BaseCase):
         with self.assertRaises(ValueError):
             self._spec(confirm="always", charges=True, charges_per_call=True)
 
+    def test_a_tool_only_a_person_approves_says_it_always_asks(self):
+        """Under any rule, one with charges included too, it says the panel
+        asks, and never that it runs without asking."""
+        until = "2026-12-01 00:00:00"
+        for charging in (True, False):
+            spec = self._spec(confirm="always", charges=charging, person_only=True)
+            for auto_until, charges in ((until, True), (until, False), ("", False)):
+                with self.subTest(charging=charging, until=auto_until, rule=charges):
+                    described = spec.listed(auto_until=auto_until, auto_charges=charges)[
+                        "description"
+                    ]
+                    self.assertIn("The panel asks the user to approve it", described)
+                    self.assertIn("no auto-approval rule covers it", described)
+                    self.assertNotIn("without asking", described)
+                    self.assertNotIn("does not include charges", described)
+
+    def test_a_tool_only_a_person_approves_always_asks(self):
+        """One that would not ask every time cannot be declared so."""
+        for confirm in ("never", "conditional"):
+            with self.subTest(confirm=confirm), self.assertRaises(ValueError):
+                self._spec(confirm=confirm, person_only=True)
+
     def test_a_read_tool_is_hinted_read_only_and_untrusted_output_is_announced(self):
         """A read tool is hinted read-only; untrusted output is announced."""
         listed = self._spec(read_only=True, untrusted=True).listed()

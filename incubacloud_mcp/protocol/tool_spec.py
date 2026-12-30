@@ -64,6 +64,11 @@ class ToolSpec:
     charges only for some arguments (deleting a destination the platform
     bills for): a ``_charges_<name>`` method of ``incubacloud.mcp.tools``
     says whether this call does, and a call it cannot judge charges.
+    ``person_only`` marks a tool only a person approves: no auto-approval
+    rule covers it, one that includes charges neither, and an agent's
+    client is never asked through a form, which it can answer by itself:
+    the person approves on the panel's page. For what cannot be
+    undone and commits the account; such a tool always asks.
     """
 
     name: str
@@ -81,12 +86,14 @@ class ToolSpec:
     requires: str = ""
     charges: bool = False
     charges_per_call: bool = False
+    person_only: bool = False
 
     def __post_init__(self):
         """Refuse a declaration the server could not honour safely.
 
         :raises ValueError: for an unknown ``confirm``, or a destructive
-            tool that would run without the user's approval
+            tool, or one only a person approves, that would run without
+            the user's approval
         """
         if self.confirm not in CONFIRM_MODES:
             raise ValueError(f"{self.name}: confirm is one of {CONFIRM_MODES}")
@@ -94,6 +101,8 @@ class ToolSpec:
             raise ValueError(f"{self.name}: a destructive tool asks for approval")
         if self.charges and self.charges_per_call:
             raise ValueError(f"{self.name}: charges always, or per call, not both")
+        if self.person_only and self.confirm != "always":
+            raise ValueError(f"{self.name}: a tool only a person approves always asks")
 
     @property
     def may_charge(self):
@@ -119,7 +128,7 @@ class ToolSpec:
         description += f" Minimum role: {ROLE_LABELS[self.min_group]}."
         if self.destructive:
             description += " Destructive."
-        ruled = bool(auto_until) and self.confirm != "never"
+        ruled = bool(auto_until) and self.confirm != "never" and not self.person_only
         # A rule without charges leaves a tool that charges asking.
         charge_asks = ruled and self.may_charge and not auto_charges
         if ruled and not charge_asks:
@@ -137,6 +146,10 @@ class ToolSpec:
             )
         elif self.confirm == "always":
             description += " The panel asks the user to approve it before it runs."
+            if self.person_only:
+                description += (
+                    " Only a person can approve it: no auto-approval rule covers it."
+                )
         elif self.confirm == "conditional":
             description += (
                 " In some cases the panel asks the user to approve it before it runs."

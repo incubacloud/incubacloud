@@ -29,10 +29,12 @@ import logging
 
 from odoo import SUPERUSER_ID, api, fields
 from odoo.modules.registry import Registry
+from odoo.tools.translate import LazyTranslate
 
 from .password_utils import decrypt_value, encrypt_value
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__)
 
 # Models that ARE the alert target — an alert about a host's password
 # points at the host itself.
@@ -76,12 +78,12 @@ def unreadable_alert_vals(record, field_name):
         # The key is the platform's: on a hosted panel its operator
         # can do nothing about it.
         'audience': 'provider',
-        'message': (
-            f"Cannot decrypt {record._name}.{field_name} (id={record.id}). "
-            f"The ciphertext was written with a key that is no longer in "
-            f"the panel's encryption key chain, or it is corrupted. Any operation "
-            f"reading this secret will keep failing until the value is "
-            f"set again."
+        'message': _lt(
+            "Cannot decrypt %(field)s (id=%(id)s). The ciphertext was "
+            "written with a key that is no longer in the panel's encryption "
+            "key chain, or it is corrupted. Any operation reading this "
+            "secret will keep failing until the value is set again.",
+            field=f"{record._name}.{field_name}", id=record.id,
         ),
     }
     if link_field:
@@ -102,7 +104,12 @@ def create_unreadable_alert(env, record, field_name):
     """
     link_field, vals = unreadable_alert_vals(record, field_name)
     if not link_field:
-        _logger.critical('[encrypted] %s', vals['message'])
+        message = vals['message']
+        _logger.critical(
+            '[encrypted] %s', env['cloud.alert'].with_context(
+                lang='en_US',
+            ).env._(message),
+        )
         return env['cloud.alert'].browse()
     # One alert per (code, target): a secret read in a loop must not
     # open one alert per read, nor write the open one at every read

@@ -68,6 +68,11 @@ AUTO_APPROVAL_CHARGES_SENTENCE = (
     "The rule does not include charges: tools that charge money still wait for "
     "the user's approval."
 )
+#: Added when some tool the user sees is approved by a person only.
+AUTO_APPROVAL_PERSON_SENTENCE = (
+    "The tools whose description says that no rule covers them still wait for "
+    "the user's approval."
+)
 INSTRUCTIONS = (
     "Operates this IncubaCloud panel with the signed-in user's role and project "
     "access. Long operations (deploy, rebuild, backups, clones, restores, moves) "
@@ -334,6 +339,8 @@ class McpServer(models.AbstractModel):
             spec.may_charge for spec in self._visible_specs()
         ):
             approvals += f" {AUTO_APPROVAL_CHARGES_SENTENCE}"
+        if any(spec.person_only for spec in self._visible_specs()):
+            approvals += f" {AUTO_APPROVAL_PERSON_SENTENCE}"
         return INSTRUCTIONS.format(approvals=approvals)
 
     @api.model
@@ -433,7 +440,8 @@ class McpServer(models.AbstractModel):
 
         With an auto-approval rule for the credential that lists, the tools
         that would ask say they run without asking, and until when; but
-        those that charge money, under a rule that does not include charges.
+        those that charge money, under a rule that does not include charges,
+        and those only a person approves.
         """
         rule = self._auto_rule(ctx)
         until = rule._until()

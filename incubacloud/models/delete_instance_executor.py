@@ -1,15 +1,19 @@
 import logging
 import shlex
 
+from odoo.tools.translate import LazyTranslate
+
 from .abstract_executor import (
     COMPOSE_OP_EXIT_SHARED_PROJECT,
     AbstractSSHExecutor,
     JobRefused,
 )
+from .cloud_alert import alert_text
 from .docker_prune_executor import build_cache_prune
 from .host_build_lock import HostBuildLockMixin
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__)
 
 #: Label of the purge step. The failure classifier looks the step up by
 #: this exact string, so it lives here rather than being repeated.
@@ -19,37 +23,48 @@ PURGE_LABEL = "Purge backups"
 #: each one raises. The script classifies; this side never parses text,
 #: because duplicity's and boto's wording changes between versions and a
 #: broken matcher would silently downgrade every diagnosis to "unknown".
+#: Lists, not tuples: Odoo's reader of texts takes a parenthesis after ``_lt()``
+#: for another call to it, and the code for a text to translate.
 PURGE_ALERT_BY_EXIT = {
-    20: (
+    20: [
         "backup_purge_service_missing",
-        "The panel expects a backup container for %(name)s but the host's "
-        "compose does not declare one. Rebuild the instance, then delete "
-        "it again.",
-    ),
-    21: (
+        _lt(
+            "The panel expects a backup container for %(name)s but the "
+            "host's compose does not declare one. Rebuild the instance, "
+            "then delete it again.",
+        ),
+    ],
+    21: [
         "backup_purge_unauthorized",
-        "The storage rejected the credentials while clearing %(name)s's "
-        "backups. Check or regenerate them on the backup destination, "
-        "then delete the instance again.",
-    ),
-    22: (
+        _lt(
+            "The storage rejected the credentials while clearing %(name)s's"
+            " backups. Check or regenerate them on the backup destination, "
+            "then delete the instance again.",
+        ),
+    ],
+    22: [
         "backup_purge_failed",
-        "Could not clear %(name)s's backups. See the job log for what the "
-        "backup container reported; a container that fails to start is "
-        "the usual cause.",
-    ),
+        _lt(
+            "Could not clear %(name)s's backups. See the job log for what "
+            "the backup container reported; a container that fails to start"
+            " is the usual cause.",
+        ),
+    ],
     # Distinct from 20 on purpose. 20 is a statement about what the
     # compose declares; 23 says the host could not read it at all, which
     # is usually transient (the script already retried once) and whose
     # fix is "try again", not "rebuild". Production 2026-09-19: a read
     # that died in under 110 ms was reported as 20, and the operator was
     # sent to rebuild an instance that was about to be destroyed.
-    23: (
+    23: [
         "backup_purge_compose_unreadable",
-        "The host could not read %(name)s's compose file, so its backups "
-        "were not cleared and the instance was not deleted. The host's own "
-        "error is in the job log. This is usually transient: delete again.",
-    ),
+        _lt(
+            "The host could not read %(name)s's compose file, so its "
+            "backups were not cleared and the instance was not deleted. The"
+            " host's own error is in the job log. This is usually "
+            "transient: delete again.",
+        ),
+    ],
 }
 
 #: The prefix was already empty. Not a failure: the invariant this step
@@ -73,24 +88,32 @@ ARCHIVE_LABEL = "Take the archive copy"
 #: separate a wrong key from an unreadable chain in a way worth
 #: pretending to, so anything unattributable stays unknown rather than
 #: being guessed at.
+#: Lists, not tuples: Odoo's reader of texts takes a parenthesis after ``_lt()``
+#: for another call to it, and the code for a text to translate.
 ARCHIVE_ALERT_BY_EXIT = {
-    20: (
+    20: [
         "backup_archive_service_missing",
-        "The panel expects a backup container for %(name)s but the host's "
-        "compose does not declare one, so no archive copy could be taken. "
-        "Rebuild the instance, then archive it again.",
-    ),
-    22: (
+        _lt(
+            "The panel expects a backup container for %(name)s but the "
+            "host's compose does not declare one, so no archive copy could "
+            "be taken. Rebuild the instance, then archive it again.",
+        ),
+    ],
+    22: [
         "backup_archive_failed",
-        "Could not take the archive copy of %(name)s. See the job log for "
-        "what the backup container reported.",
-    ),
-    23: (
+        _lt(
+            "Could not take the archive copy of %(name)s. See the job log "
+            "for what the backup container reported.",
+        ),
+    ],
+    23: [
         "backup_archive_compose_unreadable",
-        "The host could not read %(name)s's compose file, so no archive "
-        "copy could be taken. The host's own error is in the job log. This "
-        "is usually transient: archive again.",
-    ),
+        _lt(
+            "The host could not read %(name)s's compose file, so no archive"
+            " copy could be taken. The host's own error is in the job log. "
+            "This is usually transient: archive again.",
+        ),
+    ],
 }
 
 
@@ -108,16 +131,16 @@ DOWN_LABEL = "Stop and remove containers"
 #: cron that removes a move's frozen copies does not queue it again while
 #: this alert is active (``cron_clean_frozen_move_sources``).
 SHARED_PROJECT_ALERT_CODE = "instance_compose_project_shared"
-SHARED_PROJECT_ALERT_MESSAGE = (
-    "The Docker project of %(name)s on %(host)s also has containers "
-    "started from another directory: removing its containers would have "
-    "removed those too, with their volumes. Its containers, volumes and "
-    "directory were left as they were; the job log names the project and "
-    "the other directory. Rename one of the instances, or remove the "
-    "other's containers by hand, then dismiss this alert and try again: "
-    "a delete or a move is asked again, and the cleanup of a frozen "
-    "copy, which waits while this alert is active, runs on the next "
-    "hourly pass."
+SHARED_PROJECT_ALERT_MESSAGE = _lt(
+    "The Docker project of %(name)s on %(host)s also has containers"
+    " started from another directory: removing its containers would"
+    " have removed those too, with their volumes. Its containers, "
+    "volumes and directory were left as they were; the job log "
+    "names the project and the other directory. Rename one of the "
+    "instances, or remove the other's containers by hand, then "
+    "dismiss this alert and try again: a delete or a move is asked "
+    "again, and the cleanup of a frozen copy, which waits while "
+    "this alert is active, runs on the next hourly pass.",
 )
 
 
@@ -502,9 +525,9 @@ class DeleteInstanceExecutor(HostBuildLockMixin, AbstractSSHExecutor):
         host = self._host()
         self.env["cloud.alert"].sudo().raise_alert(
             SHARED_PROJECT_ALERT_CODE,
-            SHARED_PROJECT_ALERT_MESSAGE % {
-                "name": inst.name, "host": host.name,
-            },
+            alert_text(
+                SHARED_PROJECT_ALERT_MESSAGE, name=inst.name, host=host.name,
+            ),
             level="warning",
             host=host,
             instance=inst,
@@ -726,7 +749,10 @@ class DeleteInstanceExecutor(HostBuildLockMixin, AbstractSSHExecutor):
         if inst and isinstance(exc, BackupPrefixRefused):
             self.env["cloud.alert"].sudo().raise_alert(
                 PURGE_ALERT_BY_EXIT[22][0],
-                f"{exc} The instance '{inst.name}' was not deleted.",
+                _lt(
+                    "%(exc)s The instance '%(name)s' was not deleted.",
+                    exc=exc, name=inst.name,
+                ),
                 level="warning",
                 host=self._host(),
                 instance=inst,
@@ -756,7 +782,7 @@ class DeleteInstanceExecutor(HostBuildLockMixin, AbstractSSHExecutor):
         code, template = code_message
         self.env["cloud.alert"].sudo().raise_alert(
             code,
-            template % {"name": inst.name},
+            alert_text(template, name=inst.name),
             level="warning",
             host=self._host(),
             instance=inst,

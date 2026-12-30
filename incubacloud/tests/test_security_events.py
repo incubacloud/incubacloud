@@ -22,6 +22,8 @@ from odoo.addons.incubacloud.models import logs
 from odoo.addons.incubacloud.models import cloud_security_events as events
 from odoo.addons.incubacloud.models.cloud_security_events import PanelSourceProbe
 
+from ._alert_texts import panel_speaks
+
 PANEL_FP = "SHA256:" + "P" * 43
 OTHER_FP = "SHA256:" + "O" * 43
 OLD_FP = "SHA256:" + "Q" * 43
@@ -628,13 +630,14 @@ class TestCursors(SecurityEventsCase):
 
 
 class TestTexts(SecurityEventsCase):
-    """In the language of the cron's context; a broken one falls back."""
+    """In the panel's language; a broken one falls back."""
 
     def test_in_spanish(self):
-        """With Spanish in the context, the alert is written in Spanish."""
+        """On a Spanish panel, the alert is written in Spanish."""
         self.env["res.lang"]._activate_lang("es_ES")
+        panel_speaks(self.env, "es_ES")
         self._add("accepted", _accepted(STRANGER_IP, OTHER_FP, user="root"))
-        self._run(lang="es_ES")
+        self._run()
         message = self._alerts(events.CODE_FOREIGN).message
         self.assertIn("inicio de sesión SSH como root", message)
         self.assertIn("con una clave que no es la del panel", message)
@@ -642,6 +645,7 @@ class TestTexts(SecurityEventsCase):
     def test_a_translation_with_broken_placeholders_gives_english(self):
         """A translation that breaks its placeholders: the English text (M6)."""
         self.env["res.lang"]._activate_lang("es_ES")
+        panel_speaks(self.env, "es_ES")
         source = (
             "%(host)s: SSH sign-in as %(user)s from %(ip)s at %(time)s "
             "%(reason)s. If it was not someone you know, see Metrics → "
@@ -652,7 +656,7 @@ class TestTexts(SecurityEventsCase):
             return_value={source: "%(anfitrion)s: roto"},
         ), self.assertLogs("odoo.tools.translate", "ERROR"):
             self._add("accepted", _accepted(STRANGER_IP, OTHER_FP))
-            self._run(lang="es_ES")
+            self._run()
         message = self._alerts(events.CODE_FOREIGN).message
         self.assertTrue(message.startswith("S1: SSH sign-in as incubacloud"))
 

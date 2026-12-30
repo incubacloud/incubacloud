@@ -661,8 +661,9 @@ class TestVmauthReloadsInPlace(BaseCase):
     _RELOAD = "Reload vmauth's configuration in place"
     _GUARD = "Refuse to reload a vmauth that mounts its config file alone"
 
-    #: What vmauth v1.102.0 answers on /metrics about its config, as read
-    #: from the image (lab, 26-nov-2026), after one reload.
+    #: What vmauth answers on /metrics about its config, as read from the
+    #: images of v1.102.0 (lab, 26-nov-2026) and v1.157.0 (28-dec-2026),
+    #: after one reload.
     _METRICS = (
         "vmauth_config_last_reload_errors_total 0\n"
         "vmauth_config_last_reload_success_timestamp_seconds 1795688268\n"
@@ -825,7 +826,7 @@ class TestVmauthReloadsInPlace(BaseCase):
         self.assertLess(names.index(self._CONFIRM), names.index("Wait for vmauth to answer"))
 
     def test_the_metrics_read_are_the_ones_vmauth_writes(self):
-        """The patterns match v1.102.0's lines, and nothing else."""
+        """The patterns match vmauth's lines, and nothing else."""
         block = self._task(self._CONFIRM)
         patterns = re.findall(
             r"'(\^vmauth_[^']+)'", "\n".join(block["vars"].values()),

@@ -19,12 +19,15 @@ go than a bucket nobody can reach any more.
 import logging
 
 from odoo.exceptions import UserError
+from odoo.tools.translate import LazyTranslate
 
 from . import sftp_dst
 from ._backup_dst import env_line
 from .abstract_executor import AbstractSSHExecutor, JobRefused
+from .cloud_alert import alert_text
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__)
 
 #: Label of the single step, looked up by the failure classifier.
 PURGE_ARCHIVED_LABEL = "Purge archived backups"
@@ -32,39 +35,50 @@ PURGE_ARCHIVED_LABEL = "Purge archived backups"
 #: ``scripts/backup_purge_archived.sh`` exit codes mapped to the alert
 #: each one raises, same contract as the delete executor's: the script
 #: classifies from its own vantage point and this side never parses text.
+#: Lists, not tuples: Odoo's reader of texts takes a parenthesis after ``_lt()``
+#: for another call to it, and the code for a text to translate.
 PURGE_ARCHIVED_ALERT_BY_EXIT = {
-    20: (
+    20: [
         "archived_purge_env_missing",
-        "The credentials for %(name)s's archived copy never reached the "
-        "host, so nothing could be deleted. Check that its backup "
-        "destination still exists in the panel.",
-    ),
-    21: (
+        _lt(
+            "The credentials for %(name)s's archived copy never reached the"
+            " host, so nothing could be deleted. Check that its backup "
+            "destination still exists in the panel.",
+        ),
+    ],
+    21: [
         "archived_purge_unauthorized",
-        "The storage rejected the credentials while deleting %(name)s's "
-        "archived copy. Check or regenerate them on the backup "
-        "destination, then delete the instance again.",
-    ),
-    22: (
+        _lt(
+            "The storage rejected the credentials while deleting %(name)s's"
+            " archived copy. Check or regenerate them on the backup "
+            "destination, then delete the instance again.",
+        ),
+    ],
+    22: [
         "archived_purge_failed",
-        "Could not delete %(name)s's archived copy. See the job log; the "
-        "purge image failing to pull or to start is the usual cause.",
-    ),
-    23: (
+        _lt(
+            "Could not delete %(name)s's archived copy. See the job log; "
+            "the purge image failing to pull or to start is the usual "
+            "cause.",
+        ),
+    ],
+    23: [
         "archived_purge_chain_continued",
-        "%(name)s's archived copy was not deleted: the instance that took "
-        "its name continued its backup chain, and deleting the copy would "
-        "leave that instance's later backups without the set they build "
-        "on. Nothing was deleted. Once that instance has a full backup of "
-        "its own, remove its incremental sets older than that full and "
-        "delete again (see the triage runbook).",
-    ),
+        _lt(
+            "%(name)s's archived copy was not deleted: the instance that "
+            "took its name continued its backup chain, and deleting the "
+            "copy would leave that instance's later backups without the set"
+            " they build on. Nothing was deleted. Once that instance has a "
+            "full backup of its own, remove its incremental sets older than"
+            " that full and delete again (see the triage runbook).",
+        ),
+    ],
 }
 
 #: The alert of a purge stopped before its step, under the code of 22.
-PURGE_ARCHIVED_REFUSED = (
-    "Could not delete %(name)s's archived copy: the purge stopped before "
-    "it started. %(why)s"
+PURGE_ARCHIVED_REFUSED = _lt(
+    "Could not delete %(name)s's archived copy: the purge stopped "
+    "before it started. %(why)s",
 )
 
 #: The prefix was already empty — the chain is gone by other means. Not
@@ -446,13 +460,13 @@ class PurgeArchivedBackupsExecutor(AbstractSSHExecutor):
         if not code_message:
             code_message = PURGE_ARCHIVED_ALERT_BY_EXIT[22]
         code, template = code_message
-        message = template % {"name": inst.name}
+        message = alert_text(template, name=inst.name)
         if not results:
             # Stopped before the step (``on_abort``): the reason is the
             # message, not the image.
-            message = PURGE_ARCHIVED_REFUSED % {
-                "name": inst.name, "why": "; ".join(errors),
-            }
+            message = alert_text(
+                PURGE_ARCHIVED_REFUSED, name=inst.name, why="; ".join(errors),
+            )
         self.env["cloud.alert"].sudo().raise_alert(
             code,
             message,

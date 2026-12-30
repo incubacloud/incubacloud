@@ -95,10 +95,13 @@
     # Traefik only keeps that header from the ranges it trusts, so a
     # caller reaching the host directly cannot hand it the address.
     ic_public_forwarded: false
-    # Not moved with the other images (4-dec-2026): from v1.133 the
-    # storage keeps an index per partition, with no way back without a
-    # copy of the volume. A move of its own, with vmauth and vmagent.
-    ic_vm_image: "victoriametrics/victoria-metrics:v1.102.0"
+    # Pinned by version and digest (Docker Hub's index). From v1.133 the
+    # storage keeps an index per partition: the way back is the copy taken
+    # before the move (docs/observability-operations.md, «Moving
+    # VictoriaMetrics to another release»). Not v1.158 yet: it writes one
+    # index only, and its maker asks an installation from before v1.133
+    # to stop first at a release that writes both, as this one does.
+    ic_vm_image: "victoriametrics/victoria-metrics:v1.157.0@sha256:322a7a92fdcc269280e9c38af94c83bc76827a31b792acbc60e44394e7f29c20"
     # Removed after the boundary answers: the volume of the Grafana the
     # central ran until 12-nov-2026, its provisioning and its image. The
     # executor sets it false while ``incubacloud.metrics_keep_grafana_data``
@@ -108,13 +111,14 @@
     # The account boundary. vmauth is VictoriaMetrics' own auth proxy;
     # pinned to the same release train as the backend. The read
     # credential's rotation relies on it admitting two passwords for one
-    # user (measured on this release, 14-nov-2026): try that again before
+    # user (measured on this release, 28-dec-2026): try that again before
     # moving to another.
-    ic_vmauth_image: "victoriametrics/vmauth:v1.102.0"
-    # The last release of 2.9 (2.9.17), with its dependencies' and Go's
-    # fixes. Loki 3 changes the schema and the configuration: a move of its
-    # own, with the stored logs.
-    ic_loki_image: "grafana/loki:2.9.17"
+    ic_vmauth_image: "victoriametrics/vmauth:v1.157.0@sha256:f2691155bd12c39153ec26439e5d1b145f3bedc326d6b4c72965b06220f1c092"
+    # The store was already TSDB with schema v13, which Loki 3 asks for,
+    # so the logs stay where they are, both ways. Since 3.5.8 the image has
+    # no shell, ``wget`` included: read Loki from a neighbouring container
+    # of the stack.
+    ic_loki_image: "grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e"
     # Anything that is not a security log: nothing new arrives since the
     # agents stopped sending the proxy's access log (12-nov-2026). Kept at
     # 30 days so the access lines already stored, which carry the
@@ -247,6 +251,10 @@
                   period: 24h
           limits_config:
             allow_structured_metadata: false
+            # Loki 3 would add a ``service_name`` label to every stream
+            # that has none (ours never do), so each would start a new
+            # stream beside its old one.
+            discover_service_name: []
             max_query_series: {{ ic_loki_max_query_series | int }}
             split_queries_by_interval: {{ ic_loki_split_queries_by_interval }}
             retention_period: {{ ic_log_retention_days }}d
@@ -260,6 +268,9 @@
             working_directory: /loki/compactor
             retention_enabled: true
             delete_request_store: filesystem
+          # Loki sends anonymous usage data to its maker unless told not to.
+          analytics:
+            reporting_enabled: false
       register: ic_loki_cfg
 
     # ── The single name's certificate ─────────────────────────────────
@@ -502,6 +513,10 @@
               command:
                 - '-auth.config=/etc/vmauth/auth.yml'
                 - '-httpListenAddr=:8428'
+                # How long a request over its user's cap waits before its
+                # 429 (10 s by default): less than the panel waits for a
+                # read (8 s), or a busy central would look like one down.
+                - '-maxQueueDuration=5s'
               # The directory, not the file: the config is replaced by
               # renaming a new file over it, and a file's own mount keeps
               # showing the one replaced, so the reload in place

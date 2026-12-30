@@ -27,6 +27,11 @@ is the server's, and starts over when the server has none pending.
 from datetime import timedelta
 
 from odoo import api, fields, models
+from odoo.tools.translate import LazyTranslate
+
+from .cloud_alert import alert_text
+
+_lt = LazyTranslate(__name__)
 
 #: The alert of an instance whose certificate does not come, on its panel.
 ALERT_PENDING = "certificate_pending"
@@ -315,29 +320,36 @@ class CloudInstance(models.Model):
             limit is the provider's account's, and its line names the
             provider's domain and quota. The provider's alert and the
             check's log keep it.
-        :rtype: str
+        :return: a lazy text, for ``raise_alert``
+        :rtype: odoo.tools.translate.LazyGettext
         """
         self.ensure_one()
         detail = self.certificate_detail or ""
         if self.certificate_problem == "rate_limited" and not quote:
-            why = (
-                "the certificate authority asked to wait before it is "
-                "ordered again"
+            why = _lt(
+                "the certificate authority asked to wait before it is ordered "
+                "again",
             )
             detail = self._certificate_detail_unquoted()
         else:
             why = {
-                "rate_limited": (
+                "rate_limited": _lt(
                     "the certificate authority's rate limit refused the order "
                     "(not a failed validation)"
                 ),
-                "unchecked": "the panel could not check the name",
-            }.get(self.certificate_problem, "the certificate authority has not issued it")
-        return (
-            f"The HTTPS certificate of '{self.name}' is pending: {why}. The "
+                "unchecked": _lt("the panel could not check the name"),
+            }.get(
+                self.certificate_problem,
+                _lt("the certificate authority has not issued it"),
+            )
+        message = _lt(
+            "The HTTPS certificate of '%(name)s' is pending: %(why)s. The "
             "panel checks it every 30 minutes and asks for it again with "
-            f"growing pauses, up to once a day. {detail}"
-        ).strip()[:1900]
+            "growing pauses, up to once a day.",
+            name=self.name, why=why,
+        )
+        detail = detail.strip()[:1500]
+        return alert_text("%s %s", message, detail) if detail else message
 
     def _certificate_detail_unquoted(self):
         """Return ``certificate_detail`` without the authority's own lines.

@@ -41,6 +41,10 @@ It depends on your client:
 | Clients that open links | The client opens the panel's approval page; once you approve, it goes on. |
 | Other clients | The agent gives you a link to the panel's approval page; after approving, ask it to try again. |
 
+Switching a server to monthly billing is approved only by a person, on the
+panel's approval page or on the assistant's card, even if the agent's client
+shows forms.
+
 The approval page needs your panel session: sign in as yourself, if you
 are not. Another user cannot answer it, and you cannot answer theirs. It
 shows what will happen — a command in a block of its own — with

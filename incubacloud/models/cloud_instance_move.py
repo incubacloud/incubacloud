@@ -1,4 +1,7 @@
-from odoo import _, models
+from odoo import models
+from odoo.tools.translate import LazyTranslate
+
+_lt = LazyTranslate(__name__)
 
 
 class CloudInstanceMove(models.Model):
@@ -39,13 +42,13 @@ class CloudInstanceMove(models.Model):
             return None
         return self.env["cloud.alert"].raise_alert(
             self._DNS_REPOINT_ALERT_CODE,
-            _(
+            _lt(
                 "Instance '%(instance)s' moved to host '%(host)s' — "
                 "re-point %(domain)s to %(ip)s or it stays unreachable.",
                 instance=self.name,
                 host=target_host.name,
-                domain=self.domain or _("its domain"),
-                ip=target_host.ip_address or _("the new host IP"),
+                domain=self.domain or _lt("its domain"),
+                ip=target_host.ip_address or _lt("the new host IP"),
             ),
             host=target_host or None,
             instance=self,

@@ -23,10 +23,12 @@ import logging
 from datetime import timedelta
 
 from odoo import _, api, fields, models
+from odoo.tools.translate import LazyTranslate
 
 from .res_users_ext import as_platform
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__)
 
 #: The job that checks a running instance.
 CHECK_JOB_TYPE = "check_admin_password"
@@ -35,6 +37,9 @@ ALERT_CODE = "admin_password_replaced"
 #: How long the sweep leaves an instance whose check failed, in hours:
 #: a host that is down would otherwise fail a job every hour.
 FAILED_CHECK_PAUSE_H = 6
+#: The incubacloud_connect from which entering as the administrator counts
+#: as Odoo's identity check just passed (``/ic/login``, decision D-291).
+CONNECT_CHECKS_IDENTITY_FROM = (1, 0, 4)
 
 
 class CloudInstanceAdminPassword(models.Model):
@@ -63,6 +68,23 @@ class CloudInstanceAdminPassword(models.Model):
              "again.",
     )
 
+    def _connect_sets_own_password(self):
+        """Whether whoever enters as the administrator may set a password.
+
+        In the administrator's own preferences, without the current one,
+        which nobody knows once the platform replaced the default. Those
+        ask for it through Odoo's identity check from 16.0 on; before, their
+        own dialog always asks for it. And the incubacloud_connect the
+        instance runs has to pass that check: one deployed or rebuilt before
+        1.0.4 gets it with its next rebuild.
+
+        :rtype: bool
+        """
+        self.ensure_one()
+        shipped = tuple(int(n) for n in (self.connect_version or "0").split("."))
+        return (shipped >= CONNECT_CHECKS_IDENTITY_FROM
+                and float(self.odoo_version or 0) >= 16)
+
     def _announce_default_admin_password(self, job=None):
         """Tell the instance's people that its admin got a random password.
 
@@ -73,7 +95,7 @@ class CloudInstanceAdminPassword(models.Model):
         :param job: the ``cloud.job`` that changed it, if any
         """
         self.ensure_one()
-        message = _(
+        message = _lt(
             "The admin user still had Odoo's default password; it now has "
             "a random one. Sign in with Connect to set your own."
         )
@@ -82,7 +104,7 @@ class CloudInstanceAdminPassword(models.Model):
         )
         self.env["cloud.audit.log"].sudo().create({
             "action": _("Admin password replaced"),
-            "details": message,
+            "details": self.env._(message),
             "job_id": job.id if job else False,
             **self._audit_target_vals(),
         })

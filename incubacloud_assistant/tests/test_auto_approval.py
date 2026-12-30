@@ -59,13 +59,17 @@ class TestAssistantAutoApproval(AutoApprovalAllowedMixin, EngineMixin, Transacti
 
     def _charging(self, name="delete_project"):
         """Declare the tool *name* as one that charges money, for the test."""
+        return self._declared(name, charges=True)
+
+    def _declared(self, name, **flags):
+        """Declare the tool *name* with *flags* of its spec, for the test."""
         Catalog = type(self.env["incubacloud.mcp.catalog"])
         original = Catalog._tool_specs
 
         def specs(catalog):
-            """Every spec, *name*'s marked as charging."""
+            """Every spec, *name*'s with *flags*."""
             return [
-                dataclasses.replace(spec, charges=True) if spec.name == name else spec
+                dataclasses.replace(spec, **flags) if spec.name == name else spec
                 for spec in original(catalog)
             ]
 
@@ -267,6 +271,46 @@ class TestAssistantAutoApproval(AutoApprovalAllowedMixin, EngineMixin, Transacti
             self.assertNotIn(AUTO_APPROVAL_CHARGES, request.system)
             described = {tool.name: tool.description for tool in request.tools}
             self.assertIn("without asking", described["delete_project"])
+
+    def test_a_tool_only_a_person_approves_shows_a_card_under_any_rule(self):
+        """A rule that includes charges does not cover it either: the tool
+        shows its card, which the person answers in the chat, and the rule
+        counts no use."""
+        rule = self._grant(include_charges=True)
+        conversation = self._working(self.manager)
+        with self._declared("delete_project", person_only=True), trap_jobs():
+            self._delete_empty(conversation)
+        self.assertTrue(self.empty.exists())
+        card = conversation.message_ids.filtered(lambda m: m.role == "card")
+        self.assertEqual(card.card_state, "pending")
+        self.assertIn("Asis AA Empty", card.content)
+        rule.invalidate_recordset()
+        self.assertEqual(rule.use_count, 0)
+
+    def test_the_prompt_says_some_tools_always_show_a_card(self):
+        """Under a rule, one with charges too, the model's rules name the
+        exception while a tool it sees is only a person's to approve."""
+        said = "Some actions show a card whatever the rule"
+        conversation = self._working(self.manager)
+        Engine = self.env["incubacloud.assistant.engine"].with_user(self.manager)
+        with self._declared("delete_project", person_only=True):
+            request = Engine._request(conversation.with_user(self.manager), "m")
+            self.assertNotIn(said, request.system)
+        self._grant(include_charges=True)
+        with self._declared("delete_project", person_only=True):
+            request = Engine._request(conversation.with_user(self.manager), "m")
+            self.assertIn(said, request.system)
+            described = {tool.name: tool.description for tool in request.tools}
+            self.assertIn("no auto-approval rule covers it", described["delete_project"])
+        Tools = type(self.env["incubacloud.assistant.tools"])
+        others = [
+            spec
+            for spec in Engine.env["incubacloud.assistant.tools"]._visible_specs()
+            if not spec.person_only
+        ]
+        with patch.object(Tools, "_visible_specs", autospec=True, return_value=others):
+            request = Engine._request(conversation.with_user(self.manager), "m")
+            self.assertNotIn(said, request.system)
 
     def test_the_assistant_cannot_grant_a_rule(self):
         """The grant route, reached from a tool's request, refuses it."""

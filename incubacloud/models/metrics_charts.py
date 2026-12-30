@@ -1341,7 +1341,7 @@ def board_failure(env, board, user, token):
                 "ok": False, "reason": "busy", "since": None,
                 "error": env._(
                     "The metrics central is busy. The charts will ask again "
-                    "shortly.",
+                    "by themselves.",
                 ),
             }
         return {

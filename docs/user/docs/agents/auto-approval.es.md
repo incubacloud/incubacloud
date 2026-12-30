@@ -1,5 +1,5 @@
 ---
-translates: 7506f3953e5d
+translates: f1f171b8bab8
 ---
 # Aprobación automática { #auto-approval }
 
@@ -47,6 +47,9 @@ rechazada), los secretos (nunca llegan a un agente) y los límites de llamadas.
     como antes; con ello también se ejecutan sin preguntar. El aviso, la lista
     de reglas y la lista de herramientas del agente dicen si una regla las
     incluye.
+
+    Pasar un servidor a facturación mensual siempre pide aprobación, aunque haya
+    una regla de aprobación automática activa.
 
 ## Los riesgos { #the-risks }
 

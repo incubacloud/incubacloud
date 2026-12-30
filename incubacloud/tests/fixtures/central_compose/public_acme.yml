@@ -1,6 +1,6 @@
 services:
   victoriametrics:
-    image: victoriametrics/victoria-metrics:v1.102.0
+    image: victoriametrics/victoria-metrics:v1.157.0@sha256:322a7a92fdcc269280e9c38af94c83bc76827a31b792acbc60e44394e7f29c20
     restart: unless-stopped
     command:
       - '-retentionPeriod=90d'
@@ -11,7 +11,7 @@ services:
       - vmdata:/vmdata
 
   loki:
-    image: grafana/loki:2.9.17
+    image: grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
     restart: unless-stopped
     command: ['-config.file=/etc/loki/local-config.yaml']
     volumes:
@@ -22,7 +22,7 @@ services:
     # Loki directly would bypass it.
 
   vmauth:
-    image: victoriametrics/vmauth:v1.102.0
+    image: victoriametrics/vmauth:v1.157.0@sha256:f2691155bd12c39153ec26439e5d1b145f3bedc326d6b4c72965b06220f1c092
     restart: unless-stopped
     # Listen on 8428 (not vmauth's 8427 default) so every
     # address of this stack — the panel's, the health check,
@@ -30,6 +30,10 @@ services:
     command:
       - '-auth.config=/etc/vmauth/auth.yml'
       - '-httpListenAddr=:8428'
+      # How long a request over its user's cap waits before its
+      # 429 (10 s by default): less than the panel waits for a
+      # read (8 s), or a busy central would look like one down.
+      - '-maxQueueDuration=5s'
     # The directory, not the file: the config is replaced by
     # renaming a new file over it, and a file's own mount keeps
     # showing the one replaced, so the reload in place

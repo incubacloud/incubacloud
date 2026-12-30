@@ -379,10 +379,17 @@ class AssistantEngine(models.AbstractModel):
             and not auto.include_charges
             and conv.env["cloud.settings"].sudo()._mcp_auto_approval_charges()
         )
+        person_asks = bool(auto) and any(
+            spec.person_only
+            for spec in conv.env["incubacloud.assistant.tools"]._visible_specs()
+        )
         return ChatRequest(
             model=model,
             system=system_prompt(
-                language, auto_approved=bool(auto), charges_ask=charges_ask
+                language,
+                auto_approved=bool(auto),
+                charges_ask=charges_ask,
+                person_asks=person_asks,
             ),
             tools=conv.env["incubacloud.assistant.tools"]._definitions(),
             turns=self._turns(conv),

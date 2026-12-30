@@ -1,6 +1,7 @@
 import re
 
 from odoo.tools.misc import formatLang
+from odoo.tools.translate import LazyTranslate
 
 from .abstract_executor import CANCELLED_WHILE_RUNNING
 from .ansible_executor import AnsibleExecutor
@@ -10,6 +11,8 @@ from .cloud_host_shared_guard import (
     SHARED_GUARD_MARKER,
     shared_guard_verdict,
 )
+
+_lt = LazyTranslate(__name__)
 
 #: Free disk, in GB, under which the Check says the host is short of it,
 #: and Full Setup's own minimum. Under it the host is degraded and the
@@ -38,21 +41,24 @@ UNSUPPORTED_ALERT = "host_unsupported"
 def low_disk_message(env, free_gb):
     """Return the text of the low-disk alert for *free_gb* free.
 
-    Shared by the Check and Full Setup, which raise the same alert. It
-    is stored as written, in the language of *env*'s user, the free
-    space with that language's decimal separator.
+    Shared by the Check and Full Setup, which raise the same alert. The
+    free space goes with the decimal separator of the panel's language,
+    the one ``raise_alert`` writes the text in.
 
-    :param env: the environment whose language the text is written in.
+    :param env: an environment of the panel.
     :param float free_gb: the free disk measured, in GB.
-    :rtype: str
+    :rtype: odoo.tools.translate.LazyGettext
     """
-    return env._(
+    lang = env["cloud.alert"]._panel_lang()
+    return _lt(
         "Low disk: %(free)s GB free, under the %(needed)s GB a "
         "new instance or a build needs. The instances on this host keep "
         "running, but no new one is placed here and a rebuild may run out "
         "of space. Free space (Docker's build cache, unused images) or "
         "grow the disk, then run Check again.",
-        free=formatLang(env, free_gb, digits=1), needed=MIN_DISK_GB,
+        free=formatLang(
+            env(context={**env.context, "lang": lang}), free_gb, digits=1,
+        ), needed=MIN_DISK_GB,
     )
 
 
@@ -207,7 +213,7 @@ class HostProbeExecutor(AnsibleExecutor):
         if self._unsupported_os:
             self._alert(
                 UNSUPPORTED_ALERT,
-                self.env._(
+                _lt(
                     "Unsupported OS: '%(os)s'. The panel deploys only on "
                     "Linux.",
                     os=self._unsupported_os,
@@ -228,7 +234,7 @@ class HostProbeExecutor(AnsibleExecutor):
             self._sys(f"⚠ Missing tools: {missing_str}")
             self._alert(
                 MISSING_TOOLS_ALERT,
-                self.env._(
+                _lt(
                     "Missing deployment tools: %(tools)s. "
                     "Run Prepare server on the host page to install all "
                     "missing tools.",
@@ -309,13 +315,13 @@ class HostProbeExecutor(AnsibleExecutor):
             self._resolve_alert(SHARED_GUARD_ALERT)
             self._sys("✓ Guard on the proxy network: on.")
         elif state in ("OPEN", "UNSUPPORTED"):
-            message = self.env._(
+            message = _lt(
                 "The guard on the proxy network is open (%(reason)s): the "
                 "instances on this host can reach each other directly. "
                 "RB-39 says what to check.",
                 reason=reason,
             )
-            self._sys(f"⚠ {message}")
+            self._sys(f"⚠ {self.env._(message)}")
             self._alert(SHARED_GUARD_ALERT, message, level="warning")
 
     async def on_cancelled_running(self, results, exc):

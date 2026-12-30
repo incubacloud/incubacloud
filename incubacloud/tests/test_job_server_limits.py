@@ -17,6 +17,8 @@ from odoo.addons.incubacloud.models._job_server_limits import (
     job_server_limit_problems,
 )
 
+from ._alert_texts import english
+
 _GIB = 1024 * 1024 * 1024
 
 
@@ -41,10 +43,10 @@ class TestJobServerLimitProblems(BaseCase):
         """Odoo's defaults in a threaded server: the time and both memories."""
         problems = job_server_limit_problems(_options())
         self.assertEqual(len(problems), 3)
-        self.assertIn("limit_time_real is 120 s", problems[0])
-        self.assertIn("the whole server reloads", problems[0])
-        self.assertIn("limit_memory_soft is 2048 MiB", problems[1])
-        self.assertIn("limit_memory_hard is 2560 MiB", problems[2])
+        self.assertIn("limit_time_real is 120 s", english(problems[0]))
+        self.assertIn("the whole server reloads", english(problems[0]))
+        self.assertIn("limit_memory_soft is 2048 MiB", english(problems[1]))
+        self.assertIn("limit_memory_hard is 2560 MiB", english(problems[2]))
 
     def test_a_server_sized_for_jobs_has_none(self):
         """No limit, or limits above what a job needs, find nothing wrong."""
@@ -61,7 +63,7 @@ class TestJobServerLimitProblems(BaseCase):
         """In prefork the memory limits are per worker, as Odoo means them."""
         problems = job_server_limit_problems(_options(workers=5))
         self.assertEqual(len(problems), 1)
-        self.assertIn("its worker is killed", problems[0])
+        self.assertIn("its worker is killed", english(problems[0]))
         self.assertEqual(job_server_limit_problems(_options(
             workers=9, limit_time_real=3600,
         )), [])

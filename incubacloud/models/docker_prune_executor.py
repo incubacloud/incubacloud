@@ -2,6 +2,8 @@ import contextlib
 import re
 import shlex
 
+from odoo.tools.translate import LazyTranslate
+
 from ..restore_space import GIB, RESERVE_BYTES, STAGING_ROOT, in_gib
 from .abstract_executor import (
     DETACHED_GIVE_UP_AFTER_CAP_S,
@@ -18,6 +20,8 @@ from .cloud_restore_upload_grant import (
     USED_GRANT_DAYS,
 )
 from .host_probe_executor import MIN_DISK_GB
+
+_lt = LazyTranslate(__name__)
 
 # Docker label that opts a resource out of the prune. Stamped by
 # ``DeployInstanceExecutor._resource_override_content`` on every
@@ -878,10 +882,12 @@ class DockerPruneExecutor(AnsibleExecutor):
                 shown = ", ".join(sorted(missing))
                 alert_env["cloud.alert"].raise_alert(
                     SWEPT_ALERT_CODE,
-                    f"Docker prune on '{host.name}' left managed "
-                    f"container(s) missing: {shown}. The protect label "
-                    f"should have spared them — a rebuild may be "
-                    f"rewriting overrides without it.",
+                    _lt(
+                        "Docker prune on '%(host)s' left managed container(s) missing: "
+                        "%(names)s. The protect label should have spared them — a "
+                        "rebuild may be rewriting overrides without it.",
+                        host=host.name, names=shown,
+                    ),
                     level="critical",
                     host=host,
                     job=alert_env["cloud.job"].browse(self.job.id),
@@ -929,10 +935,12 @@ class DockerPruneExecutor(AnsibleExecutor):
                 shown = ", ".join(sorted(missing))
                 alert_env["cloud.alert"].raise_alert(
                     NETWORK_ALERT_CODE,
-                    f"Docker prune on '{host.name}' left managed "
-                    f"network(s) missing: {shown}. Their containers "
-                    f"cannot attach to anything — the stacks must be "
-                    f"recreated, not merely started.",
+                    _lt(
+                        "Docker prune on '%(host)s' left managed network(s) missing: "
+                        "%(names)s. Their containers cannot attach to anything — the "
+                        "stacks must be recreated, not merely started.",
+                        host=host.name, names=shown,
+                    ),
                     level="critical",
                     host=host,
                     job=alert_env["cloud.job"].browse(self.job.id),
@@ -970,9 +978,12 @@ class DockerPruneExecutor(AnsibleExecutor):
             if used >= total * NETWORKS_HIGH_RATIO:
                 alert_env["cloud.alert"].raise_alert(
                     NETWORKS_HIGH_ALERT_CODE,
-                    f"Host '{host.name}' uses {used} of the {total} Docker "
-                    f"networks its address pools allow: past them, a new "
-                    f"instance cannot be deployed on it.",
+                    _lt(
+                        "Host '%(host)s' uses %(used)s of the %(total)s Docker networks"
+                        " its address pools allow: past them, a new instance cannot be "
+                        "deployed on it.",
+                        host=host.name, used=used, total=total,
+                    ),
                     level="warning",
                     host=host,
                 )

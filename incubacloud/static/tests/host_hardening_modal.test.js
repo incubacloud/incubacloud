@@ -544,7 +544,7 @@ describe("HostHardeningModal, mounted", () => {
         expect(".ic-hm-steps li:last-child").toHaveClass("ic-hm-step-off");
         expect(".ic-hm-full-setup-when").toHaveCount(0);
         // No proxy restart: Docker's own is the only one said.
-        expect(".ic-hm-interrupt").toHaveText(/Restarting Docker may briefly interrupt/);
+        expect(".ic-hm-interrupt").toHaveText(/Restarting Docker usually interrupts/);
         expect(".ic-hm-interrupt").not.toHaveText(/restarts the proxy/);
         expect(".ic-modal__footer .rl-btn-primary").toBeEnabled();
     });
@@ -577,8 +577,8 @@ describe("HostHardeningModal, mounted", () => {
         await click("input.ic-hm-harden-input");
         await animationFrame();
         expect(".ic-hm-interrupt").toHaveText(
-            "Running instances may be interrupted. Full Setup restarts the proxy, which " +
-                "cuts every instance on this server for a few seconds."
+            "Running instances may be interrupted. Full Setup restarts the proxy: " +
+                "every instance on this server is usually unavailable for a few seconds."
         );
     });
 

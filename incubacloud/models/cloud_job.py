@@ -21,6 +21,7 @@ from odoo.fields import Domain
 from odoo.service.model import PG_CONCURRENCY_ERRORS_TO_RETRY
 from odoo.tools import SQL, clean_context
 from odoo.tools import config as odoo_config
+from odoo.tools.translate import LazyTranslate
 
 from odoo.addons.queue_job.delay import chain as delay_chain
 from odoo.addons.queue_job.exception import JobError, RetryableJobError
@@ -37,6 +38,7 @@ from .backup_delivery import (
     backup_file_path,
     served_generation,
 )
+from .cloud_alert import alert_join, alert_text
 from .encrypted_char import EncryptedChar
 from .abstract_executor import (
     ALREADY_DONE,
@@ -72,7 +74,7 @@ from .res_users_ext import as_platform, telegram_markdown
 from .transport import DEFAULT_SSH_COMMAND_TIMEOUT
 
 _logger = logging.getLogger(__name__)
-
+_lt = LazyTranslate(__name__)
 
 # Namespace used for PostgreSQL transactional advisory locks on an
 # instance's job queue. The pair ``(namespace, instance_id)`` serialises
@@ -3464,7 +3466,7 @@ class CloudJob(models.Model):
             " '%(step)s', which stores its changes in the instance's"
             " database as it goes. Stopped now, the database would be"
             " left half updated under the image that runs. Let it end;"
-            " it takes a few minutes.",
+            " it usually takes a few minutes.",
             job=self.id,
             step=step,
         )
@@ -3789,11 +3791,28 @@ class CloudJob(models.Model):
         )
         return True
 
-    #: What the ``job_failed`` of a deploy or a rebuild says when its
-    #: pre-flight refused on pip conflicts (``JobRefused`` in the re-sync
-    #: of ``DeployInstanceExecutor``): read once the conflict alert itself
-    #: is gone (``_stale_conflict_holds``).
-    _PREFLIGHT_PIP_RE = re.compile(r"Pre-flight: \d+ pip dependency conflict")
+    #: What a deploy or a rebuild says when its pre-flight refused on pip
+    #: conflicts (``JobRefused`` in the re-sync of
+    #: ``DeployInstanceExecutor``), an error that is never translated. Read
+    #: from it when its ``job_failed`` is raised, which keeps the count in
+    #: its payload: the alert's own text is in the panel's language. Read
+    #: from the text of the ones raised before 1.0.255, in English.
+    _PREFLIGHT_PIP_RE = re.compile(r"Pre-flight: (\d+) pip dependency conflict")
+
+    @api.model
+    def _failed_on_pip_conflicts(self, alert):
+        """Return whether a ``job_failed`` is a pip pre-flight's refusal.
+
+        Its payload says so. One without it was raised before it was kept
+        there, with a text in English that is read.
+
+        :param alert: the ``cloud.alert``
+        :rtype: bool
+        """
+        payload = alert.payload if isinstance(alert.payload, dict) else {}
+        if "pip_conflicts" in payload:
+            return bool(payload["pip_conflicts"])
+        return bool(self._PREFLIGHT_PIP_RE.search(alert.message or ""))
 
     @api.model
     def _stale_conflict_holds(self, scope=None):
@@ -3822,8 +3841,9 @@ class CloudJob(models.Model):
         the conflict's last write before 8-oct-2026): a failure raised
         after it is the job's own, of a run that came after the answer.
         Dismissed alerts are deleted after 60 days (``cloud.alert._gc``):
-        a failure whose conflict is gone counts when its message is the
-        pip pre-flight's and no conflict is open on its instance. Only
+        a failure whose conflict is gone counts when it was the pip
+        pre-flight's (``_failed_on_pip_conflicts``) and no conflict is open
+        on its instance. Only
         instance queues: a conflict is an instance's.
 
         :param scope: the queue to look at, as ``_scope_of_step`` returns
@@ -3859,7 +3879,7 @@ class CloudJob(models.Model):
                 if (alert.last_raised_at or alert.create_date) > closed_at:
                     continue
             elif not (
-                self._PREFLIGHT_PIP_RE.search(alert.message or "")
+                self._failed_on_pip_conflicts(alert)
                 and not Alert.search_count([
                     ("instance_id", "=", alert.instance_id.id),
                     ("code", "in", actionable),
@@ -4144,7 +4164,7 @@ class CloudJob(models.Model):
                     })
                     row.overdue_noted = True
                     self._broadcast_job_update(job.id)
-                message = _(
+                message = _lt(
                     "Job %(name)s (#%(id)d) waits for a free slot in"
                     " %(channel)s since %(since)s UTC.",
                     name=name, id=job.id, channel=channel, since=since,
@@ -4161,14 +4181,14 @@ class CloudJob(models.Model):
                     continue
                 minutes = int((now - started_at).total_seconds() // 60)
                 if limit > 0:
-                    message = _(
+                    message = _lt(
                         "Job %(name)s (#%(id)d) has been running for"
                         " %(minutes)d minutes in this attempt; the server"
                         " cuts a request at %(limit)d s.",
                         name=name, id=job.id, minutes=minutes, limit=limit,
                     )
                 else:
-                    message = _(
+                    message = _lt(
                         "Job %(name)s (#%(id)d) has been running for"
                         " %(minutes)d minutes.",
                         name=name, id=job.id, minutes=minutes,
@@ -4245,7 +4265,7 @@ class CloudJob(models.Model):
             slow.add(job.id)
             alerts.raise_alert(
                 SLOWER_THAN_EXPECTED_ALERT_CODE,
-                _(
+                _lt(
                     "Job %(name)s (#%(id)d) has been running for %(minutes)d"
                     " minutes; a job of its type usually ends within"
                     " %(expected)d minutes.",
@@ -5296,39 +5316,39 @@ class CloudJob(models.Model):
         step, directory, paths, left = self._left_on_server(job, row, plan)
         host = row.host_id or job.host_id
         if reason == "past_no_return":
-            why = env._(
+            why = _lt(
                 "its step '%(step)s' on server %(host)s was past the point of"
                 " no return and still ran",
                 step=step[0] if step else "", host=host.name or "",
             )
         elif reason == "not_stopped":
-            why = env._(
+            why = _lt(
                 "what it left on server %(host)s could not all be stopped"
                 " or removed",
                 host=host.name or "",
             )
         elif reason == "not_removed":
-            why = env._(
+            why = _lt(
                 "the files it left on server %(host)s could not be removed",
                 host=host.name or "",
             )
         elif reason == "no_executor":
-            why = env._("its type has no executor in this server any more")
+            why = _lt("its type has no executor in this server any more")
         else:
-            why = env._(
+            why = _lt(
                 "server %(host)s has not answered since",
                 host=host.name or "",
             )
         env["cloud.alert"].with_context(ic_job_cancelled=False).raise_alert(
             "job_cleanup_given_up",
-            env._(
+            _lt(
                 "Job #%(job)s (%(type)s) was cancelled, and %(why)s: the"
                 " panel stopped trying to clean up after it. On the server,"
                 " %(left)s.",
                 job=job.id,
-                type=job.job_type_id.name or job.name,
+                type=job._alert_type_name(),
                 why=why,
-                left="; ".join(left) or env._(
+                left=alert_join("; ", left) or _lt(
                     "look for what the job left in /tmp"
                 ),
             ),
@@ -5360,7 +5380,8 @@ class CloudJob(models.Model):
         :param list plan: the checkpoint's plan, ``[label, command, opts]``
         :return: ``(step, directory, paths, left)``: the plan's step at
             ``next_index`` or None, its directory or None, the paths to
-            remove, and the sentences that say what to do on the server
+            remove, and the sentences that say what to do on the server,
+            lazy texts for an alert
         :rtype: tuple
         """
         env = self.env
@@ -5382,24 +5403,36 @@ class CloudJob(models.Model):
         )
         left = []
         if directory and past:
-            left.append(env._(
+            left.append(_lt(
                 "the step '%(step)s' is past the point of no return and may"
                 " still run in %(dir)s: stopping it would leave its work half"
                 " done, so let it end, then remove the directory",
                 step=step[0], dir=directory,
             ))
         elif directory:
-            left.append(env._(
+            left.append(_lt(
                 "the step '%(step)s' may still run in %(dir)s; stop it with"
                 " `bash %(dir)s/ctl.sh stop %(dir)s 20`, then remove the"
                 " directory",
                 step=step[0], dir=directory,
             ))
         if paths:
-            left.append(env._(
+            left.append(_lt(
                 "remove %(paths)s", paths=" ".join(paths),
             ))
         return step, directory, paths, left
+
+    def _alert_type_name(self):
+        """Return this job's type as an alert names it, in the panel's language.
+
+        ``name`` is stored as the job was queued, in English for a job of
+        the platform's.
+
+        :rtype: str
+        """
+        self.ensure_one()
+        lang = self.env["cloud.alert"]._panel_lang()
+        return self.with_context(lang=lang).job_type_id.name or self.name or ""
 
     @api.model
     def _alert_queue_held(
@@ -5446,20 +5479,20 @@ class CloudJob(models.Model):
         step, directory, paths, left = self._left_on_server(job, row, plan)
         host = row.host_id or job.host_id
         if job.instance_id:
-            queue = env._(
+            queue = _lt(
                 "the queue of instance %(name)s", name=job.instance_id.name or "",
             )
         else:
-            queue = env._(
+            queue = _lt(
                 "the queue of server %(host)s", host=host.name or "",
             )
-        on_server = "; ".join(left) or env._("look for what the job left in /tmp")
+        on_server = alert_join("; ", left) or _lt("look for what the job left in /tmp")
         since = (
             fields.Datetime.to_string(alive_since) + " UTC" if alive_since
             else ""
         )
         if running == "past_no_return":
-            message = env._(
+            message = _lt(
                 "Job #%(job)s (%(type)s) ended while a step it left on server"
                 " %(host)s was past the point of no return, and that step"
                 " still runs there: %(queue)s waits for it to end. The panel"
@@ -5467,12 +5500,12 @@ class CloudJob(models.Model):
                 " every pass; this alert closes by itself once the step ends."
                 " On the server, %(left)s. If it will not end, stop it by"
                 " hand, then dismiss this alert: the queue goes on.",
-                job=job.id, type=job.job_type_id.name or job.name,
+                job=job.id, type=job._alert_type_name(),
                 host=host.name or "", queue=queue, since=since,
                 left=on_server,
             )
         elif running:
-            message = env._(
+            message = _lt(
                 "Job #%(job)s (%(type)s) ended, and the panel could not stop"
                 " a step it left on server %(host)s: that step still runs"
                 " there, and %(queue)s waits for it to end. The panel has"
@@ -5480,12 +5513,12 @@ class CloudJob(models.Model):
                 " pass; this alert closes by itself once the step ends. On"
                 " the server, %(left)s; if it does not stop, kill its"
                 " processes. Then dismiss this alert: the queue goes on.",
-                job=job.id, type=job.job_type_id.name or job.name,
+                job=job.id, type=job._alert_type_name(),
                 host=host.name or "", queue=queue, since=since,
                 left=on_server,
             )
         elif reconcile_last is None:
-            message = env._(
+            message = _lt(
                 "Server %(host)s does not answer, and job #%(job)s (%(type)s)"
                 " may still run a step there: %(queue)s waits until the panel"
                 " confirms it stopped, and the panel keeps trying. On the"
@@ -5493,11 +5526,11 @@ class CloudJob(models.Model):
                 " you have stopped the step by hand, dismiss this alert: the"
                 " queue goes on.",
                 host=host.name or "", job=job.id,
-                type=job.job_type_id.name or job.name, queue=queue,
+                type=job._alert_type_name(), queue=queue,
                 left=on_server,
             )
         else:
-            message = env._(
+            message = _lt(
                 "The reconciliation of lost jobs has not run since"
                 " %(since)s, so nothing checks whether job #%(job)s"
                 " (%(type)s) still runs a step on server %(host)s: %(queue)s"
@@ -5506,9 +5539,9 @@ class CloudJob(models.Model):
                 " alert: the queue goes on. On the server, %(left)s.",
                 since=(
                     fields.Datetime.to_string(reconcile_last) + " UTC"
-                    if reconcile_last else env._("it was installed")
+                    if reconcile_last else _lt("it was installed")
                 ),
-                job=job.id, type=job.job_type_id.name or job.name,
+                job=job.id, type=job._alert_type_name(),
                 host=host.name or "", queue=queue, left=on_server,
             )
         env["cloud.alert"].with_context(ic_job_cancelled=False).raise_alert(
@@ -5707,14 +5740,14 @@ class CloudJob(models.Model):
         job = job.with_env(env).sudo()
         host = job.host_id
         if job.instance_id:
-            queue = env._(
+            queue = _lt(
                 "the queue of instance %(name)s", name=job.instance_id.name or "",
             )
         else:
-            queue = env._(
+            queue = _lt(
                 "the queue of server %(host)s", host=host.name or "",
             )
-        message = env._(
+        message = _lt(
             "Job #%(job)s (%(type)s) was cancelled while it ran, and the"
             " process running it died before it stopped. The reconciliation"
             " of lost jobs, which puts back what it left and closes it, has"
@@ -5724,7 +5757,7 @@ class CloudJob(models.Model):
             " closes the job without putting back what it left on server"
             " %(host)s: check the instance and the server by hand, then"
             " the queue goes on.",
-            job=job.id, type=job.job_type_id.name or job.name,
+            job=job.id, type=job._alert_type_name(),
             since=fields.Datetime.to_string(seen) + " UTC", queue=queue,
             host=host.name or "",
         )
@@ -6537,10 +6570,17 @@ class CloudJob(models.Model):
             else "warning"
         )
         target_name = cjob.instance_id.name or cjob.host_id.name or ""
-        msg = f"{cjob.name or 'Job'} on {target_name} failed"
-        excerpt = self._failure_excerpt(exc_message)
+        msg = _lt(
+            "%(job)s on %(target)s failed",
+            job=cjob._alert_type_name() or _lt("Job"), target=target_name,
+        )
+        conflicts = self._PREFLIGHT_PIP_RE.search(exc_message or "")
+        excerpt = _lt(
+            "Pre-flight: %(count)s pip dependency conflict(s)",
+            count=conflicts[1],
+        ) if conflicts else self._failure_excerpt(exc_message)
         if excerpt:
-            msg = f"{msg}: {excerpt}"
+            msg = alert_text("%s: %s", msg, excerpt)
 
         # One incident, not one row per attempt. A failing cron job
         # re-enqueues on its own schedule, and every attempt used to
@@ -6555,7 +6595,9 @@ class CloudJob(models.Model):
         count = existing.occurrences + 1 if existing else 1
         if existing:
             since = fields.Datetime.to_string(existing.create_date)
-            msg = f"{msg} (×{count} since {since} UTC)"
+            msg = alert_text("%s %s", msg, _lt(
+                "(×%(count)s since %(since)s UTC)", count=count, since=since,
+            ))
         return Alert.raise_alert(
             "job_failed",
             msg,
@@ -6563,6 +6605,9 @@ class CloudJob(models.Model):
             host=cjob.host_id or None,
             instance=cjob.instance_id or None,
             job=cjob,
+            # Written at every failure, the empty one included: it says
+            # what the last one was, as the job on it does.
+            payload={"pip_conflicts": int(conflicts[1]) if conflicts else 0},
             key=self._job_failed_key(cjob),
             extra={"occurrences": count},
         )
@@ -6608,8 +6653,11 @@ class CloudJob(models.Model):
             .sudo()
             .raise_alert(
                 "host_unreachable",
-                f"Host unreachable: {attempts} consecutive connection "
-                f"attempts failed. Last error: {last_error}",
+                _lt(
+                    "Host unreachable: %(attempts)s consecutive connection attempts"
+                    " failed. Last error: %(error)s",
+                    attempts=attempts, error=last_error,
+                ),
                 level="critical",
                 host=cjob.host_id,
                 job=cjob,

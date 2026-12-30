@@ -15,6 +15,7 @@ import logging
 
 from odoo import _
 from odoo.exceptions import UserError
+from odoo.tools.translate import LazyTranslate
 
 from . import _direct_probe
 from .abstract_executor import CANCELLED_WHILE_RUNNING
@@ -23,7 +24,7 @@ from .cloud_host_central import CERT_REFUSED
 from .observability_central_executor import VMAUTH_GENERATION_PARAM
 
 _logger = logging.getLogger(__name__)
-
+_lt = LazyTranslate(__name__)
 
 #: What the uri module's message says when the server refused the
 #: certificate it was answered with (Python's ``ssl``), lowercased.
@@ -99,7 +100,8 @@ def _as_list(value):
 #:    access log (plan #84, C1).
 #: 5. 4-dec-2026: node-exporter v1.13.1, cAdvisor v0.61.1 (from ghcr.io)
 #:    and Fluent Bit 5.2.1.
-AGENTS_REVISION = 5
+#: 6. 28-dec-2026: vmagent v1.157.0, the central's release.
+AGENTS_REVISION = 6
 
 
 class ObservabilityAgentsExecutor(AnsibleExecutor):
@@ -712,9 +714,12 @@ class ObservabilityAgentsExecutor(AnsibleExecutor):
         if host._observability_alert_due(attempts):
             self._alert(
                 "observability_agents_failed",
-                f"Observability agents have failed to install on "
-                f"{host.name} {attempts} times in a row, so it reports no "
-                f"metrics. Retries continue with a growing delay.",
+                _lt(
+                    "Observability agents have failed to install on %(host)s "
+                    "%(attempts)s times in a row, so it reports no metrics. Retries"
+                    " continue with a growing delay.",
+                    host=host.name, attempts=attempts,
+                ),
                 level="warning",
             )
         else:

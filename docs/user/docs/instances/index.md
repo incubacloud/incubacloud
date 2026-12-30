@@ -130,6 +130,7 @@ path and write into the copy being kept.
 - [Deploy your first instance](../getting-started/first-deploy.md)
 - Rebuild after pushing changes to your repo (Instance detail → Rebuild)
 - [View logs](logs.md) (Instance detail → Logs). Odoo's log is kept one file per day and survives rebuilds: pick a day, search every day at once, or download one
+- [Enter its Odoo as one of its users](#connect-as-user) (Instance detail → Connect)
 - Open a shell on the container (Instance detail → Shell)
 - [Size its memory and CPU](resources.md) (Instance detail → More → Resources), and what the panel derives from them
 - [Restore from a backup](../backups/restore.md)
@@ -138,6 +139,42 @@ path and write into the copy being kept.
 - [Get a preview instance for every pull request](#pull-request-previews)
 - [Keep a staging that is about to expire](#stagings-expire-when-nobody-uses-them)
 - [Add a custom domain](#custom-domains-and-certificates) (Instance detail → Networking → Domains)
+
+## Connect as user
+
+**Connect**, in the instance's toolbar, lists the internal users of its Odoo.
+Choose one and the Odoo opens in a new tab signed in as that user, without
+their password. On a production instance it takes the Developer role, and the
+Administrator role to enter as a user with administration rights in Odoo.
+Each entry is in the audit log: who entered, when and as whom.
+
+### Entering as the administrator
+
+When the panel creates or loads an instance's database, it replaces the
+default password of Odoo's administrator with a random one that nobody knows.
+So that you can set your own, when you enter as the administrator Odoo does
+not ask for the current password for the next 10 minutes, as if you had just
+typed it. It is so each time you enter, with **Connect** or, on
+IncubaCloud SaaS, with **Enter your Odoo** on the first steps card, and also
+with a sign-in link that the assistant or an agent connected over MCP asks for.
+
+During those 10 minutes Odoo does not ask for the password to:
+
+- change a password, in the user's preferences;
+- on Odoo 20.0, change any user's password in **Settings → Users**;
+- create or delete API keys;
+- turn two-factor authentication on or off, and add or remove passkeys;
+- sign out the user's devices.
+
+After them it asks again. This is only for Odoo's own administrator: when you
+enter as any other user, even one with administration rights, Odoo asks for
+that user's password as always.
+
+!!! note "Older instances"
+    - An instance last deployed or rebuilt before this version of the panel
+      gets it with its next rebuild.
+    - Up to Odoo 15.0, the preferences always ask for the current password:
+      set the new one in **Settings → Users → Action → Change Password**.
 
 ## Custom domains and certificates
 

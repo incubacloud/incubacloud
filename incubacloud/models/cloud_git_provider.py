@@ -21,6 +21,7 @@ from cryptography import x509
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
+from odoo.tools.translate import LazyTranslate
 
 from ..gitlab.client import GitLabClient, GitLabError
 from ..net.git_reader import GitReader, GitReaderError
@@ -34,6 +35,7 @@ from ._git_urls import (
 from .encrypted_char import EncryptedChar
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__)
 
 #: A CA bundle holds a few dozen certificates at most.
 _MAX_CA_BUNDLE_BYTES = 64 * 1024
@@ -483,7 +485,7 @@ class CloudGitProvider(models.Model):
                         if cred.expires_on and cred.expires_on <= horizon:
                             Alert.raise_alert(
                                 "git_token_expiring",
-                                _(
+                                _lt(
                                     "The token of %(provider)s for %(ns)s "
                                     "expires on %(date)s.",
                                     provider=provider.name,

@@ -120,7 +120,7 @@ class TestQueueJobExtFailureAlert(TransactionCase):
         self.assertEqual(len(alert), 1)
         self.assertEqual(alert.level, 'warning')
         self.assertEqual(alert.state, 'active')
-        self.assertIn('host_probe', alert.message.lower())
+        self.assertIn(cjob.job_type_id.name, alert.message)
         self.assertIn('Network is unreachable', alert.message)
 
     def test_cancelling_queued_job_syncs_cancelled_without_alert(self):

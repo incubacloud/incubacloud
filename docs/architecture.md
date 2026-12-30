@@ -120,7 +120,7 @@ incubacloud_assistant/        # The AI assistant in the panel: see assistant.md
 | `cloud.job.type` | Job type definition (`code`, `apply_to`, icon, and how it behaves in the queue: `queue_collapse`, `queue_exclusive`, `failure_holds_queue`) |
 | `cloud.job.log.chunk` | Individual log line (`stdout`/`stderr`/`system`) |
 | `cloud.backup.backend` | S3-compatible or SFTP backup destination — bucket or server, path, encrypted credentials, quota alerts |
-| `cloud.alert` | Infrastructure alert (active/dismissed, warning/critical, dedup by code) |
+| `cloud.alert` | Infrastructure alert (active/dismissed, warning/critical, dedup by code; its text in the panel's language, see `raise_alert`) |
 | `cloud.audit.log` | Who-did-what trail with configurable retention |
 | `cloud.settings` | Singleton — global defaults, GitHub PAT, rate-limit caps |
 | `cloud.rate.limit` | Tumbling per-minute counters backing all rate limits |

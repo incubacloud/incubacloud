@@ -397,6 +397,12 @@ may connect the repository to the project).
   and adds the full setup's warning when `chain_full_setup` chains it, as
   `run_host_action` and a retry already asked for those jobs. Checking what it would
   change (`apply` false) asks nothing.
+- **A server with no trusted SSH key is refused before anything is asked (1.0.261).**
+  `run_host_action`, `manage_host` with `setup_whitelist`, `harden_host` with `apply`
+  and `retry_job` of a server's job answer that the server has no trusted SSH key and
+  that Trust SSH Key on its page is the way, and queue no job, raise no alert and ask
+  nothing. The key is still accepted only through `trust_host_key`, which shows its
+  fingerprint to the person.
 - **What a commit may hold.** Never a path under `.git/` or `.github/` in any case (a
   workflow runs with the repository's secrets), never a file with a panel secret in it
   (`git+ssh://git@` is not one), at most 50 files and 180,000 characters in all (they
@@ -545,6 +551,13 @@ route without a policy.
 | 2025-11-25 that declared URL elicitation | Error `-32042` with `data.elicitations` (`mode: url`, `elicitationId` = the approval, `url`, `message`); the retry with the same arguments runs once it is approved. |
 | Anything else | `isError` with "This action needs your approval: open <link> and ask for it again." |
 
+A tool only a person approves (`ToolSpec(person_only=True)`) never uses the
+form, since the client answers it by itself: a 2026-07-28 client gets the
+approval page through URL elicitation if it declared it, and the page's link in
+the answer's text otherwise. The page needs the user's own panel session. A
+`requestState` issued with a form before the tool was declared so runs nothing
+either, whatever it is answered with.
+
 `incubacloud.mcp.approval`: user, credential, tool, arguments' fingerprint,
 message, channel, token hash, state (pending, approved, used, cancelled), ten
 minutes. Defaults the call would resolve itself — a refresh's source, a
@@ -582,9 +595,10 @@ POST with Odoo's CSRF token, with `frame-ancestors 'none'`,
 **Threat model (D5).** The approval protects from the model's mistakes and
 from instructions injected into logs, mail or command output. It does not
 protect from a malicious client, which answers `confirm: true` by itself, nor
-from an agent that drives the user's browser while the panel is open. The
-defence there is to connect only trusted clients and revoke the others; the
-user guide says so.
+from an agent that drives the user's browser while the panel is open. A tool
+only a person approves is protected from the first, as it takes no form, but
+not from the second. The defence there is to connect only trusted clients and
+revoke the others; the user guide says so.
 
 ## Auto-approval
 
@@ -639,12 +653,17 @@ running after a rule ends; a retry asks again.
 asked for before the rule was granted expires by itself. One point covers
 every tool, those of the modules on top included; a test calls `_gate` for
 every installed tool with `confirm != never` and checks it runs and is
-marked. The one exception is a tool that charges money
+marked. There are two exceptions. The first is a tool that charges money
 (`ToolSpec(charges=True)`): it runs under a rule only when the rule includes
 charges (`include_charges`, a box of the grant, unticked by default, decided
 on 10-nov-2026 so that an account is not charged without a person's yes
 unless the Administrator chose so); otherwise it asks, and the rule counts no
-use. The listing and the instructions say so. Before the action runs the server logs
+use. The second is a tool only a person approves
+(`ToolSpec(confirm="always", person_only=True)`), for what cannot be undone and
+commits the account: it asks under any rule, one that includes charges too, and
+on the approval page or the assistant's card, never through a form. No
+tool of these modules is declared so; a layer's may be. The listing and the
+instructions say both. Before the action runs the server logs
 `[mcp] auto-approved <tool> uid=… via=… rule=…`, which stays if the
 transaction rolls back.
 
@@ -798,8 +817,10 @@ jobs' history and an instance's activity.
   `_mcp_auto_approval_charges()` says whether some tool of the catalog
   charges money; then the grant offers **Include charges** and the notice
   says whether the rule includes them. A layer marks its tools that charge
-  with `ToolSpec(charges=True)`. `incubacloud.mcp.auto.approval._candidates_for(user)` adds
-  credentials of a kind of the module's own (the assistant's).
+  with `ToolSpec(charges=True)`, and one that no rule, nor a form of the
+  agent's client, may approve with `person_only=True`.
+  `incubacloud.mcp.auto.approval._candidates_for(user)` adds credentials of a
+  kind of the module's own (the assistant's).
 - `auth.oauth.provider.issuer` and the JWKS cache
   (`odoo.addons.incubacloud_mcp.controllers._jwks_cache`) live here.
 - A route a tool calls runs inside a savepoint: it must not `cr.commit()`.

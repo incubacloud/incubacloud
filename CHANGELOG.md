@@ -52,6 +52,190 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   SSH key where it cannot rotate, were queued again by Retry only to fail
   again. The refusal now comes at once, with the way out. A rotation half
   done is retried as before.
+- **A database installed before shows again the Spanish its modules ship.** An
+  update loads `i18n/es.po` without overwriting the Spanish a record already
+  holds, so the texts that earlier releases reworded stayed as they were:
+  «backup» where the panel says «copias», «autogestionados» where it says
+  «autoalojados», «doodba» for «Doodba». A post-migration of each module reads
+  again the Spanish of the labels and tooltips of the backup destination and
+  of the Doodba template, the name of the host hardening and of the project
+  manager group, the selection «Autoalojado» and the mail of a backup
+  destination near its quota (`incubacloud` 1.0.261), the recovery's
+  destination and the switch-off of the archiving (`incubacloud_pitr` 1.0.18),
+  the terms of the assistant (`incubacloud_assistant` 1.0.5) and the project
+  manager role of an agent's credential (`incubacloud_mcp` 1.0.1). Only the
+  listed fields of the listed records are reloaded; a test per module ages
+  them and reads that nothing else changes.
+- **The actions of a server's page ask for the SSH key first.** On a server
+  whose key was not trusted yet, Check, Apply Whitelist, Docker Prune and the
+  actions under More queued a job that failed at once with «Host has no
+  trusted SSH key» in English and left an alert, Host Shell only said it had
+  failed, and Import Instance showed an internal error. For whoever manages
+  hosts they now open the dialog that shows the server's fingerprint (the one
+  of Trust SSH Key), before any confirmation of their own, and queue nothing
+  until the key is trusted; the key is never trusted without being shown. A
+  server with its key trusted, one still being created (no address yet) and
+  whoever may not manage hosts work as before.
+- **Changing a server's address or port shows its key as not trusted at
+  once.** The save revokes the key, but the page went on saying «Trusted»,
+  with the address and fingerprint from before, until it was refreshed, and
+  Check failed. The page now reads them back with the save.
+- **No role records, changes or deletes a backup directly.** A Developer and
+  an Administrator may read the backups of their instances, as before; the
+  panel records a staging's copy with superuser rights, and it still names
+  who asked. The hourly cleanup of expired backups deletes only the files of
+  jobs.
+- **The agents' and the assistant's tools refuse a server whose SSH key is not
+  trusted, before asking and before queueing.** `run_host_action` (Check,
+  Full Setup and the actions a server's page offers), `manage_host` with
+  `setup_whitelist`, `harden_host` with `apply` and the retry (`retry_job`) of
+  a server's job queued a job that failed at once with an English error and
+  left an alert. They now answer, translated, that the server has no trusted
+  SSH key and that Trust SSH Key on its page is the way, and create no job and
+  no alert. Nothing trusts the key by itself: `trust_host_key` still shows its
+  fingerprint to the person. The queue, the executors, the routes and the
+  panel's own buttons are not changed, so the chains that create a server
+  still queue on one with no key yet; a layer that does so overrides
+  `cloud.host._untrusted_key_refusal` (`incubacloud` 1.0.261).
+
+## [1.0.260] — unreleased
+
+### Changed
+
+- **The panel says how long something takes in one form.** «It usually
+  takes…» and «is usually unavailable for…», with a number only where it has
+  been measured and a round one, and otherwise «a few seconds» or «a few
+  minutes»; past twice the usual it says it is taking longer than usual. The
+  hardening window's «5-10 s outage», the proxy and Docker restarts, the
+  instance move, the first readings of the metrics, the first Odoo deploy and
+  the jobs that cannot be stopped any more now follow it, and the two texts
+  that said «shortly» and «a while» say what the person can expect. The rule is
+  written in `.impeccable.md` («Times in texts») and a test keeps the English
+  texts of the translation files to it, with their placeholders, ranges and
+  numbers in words. A database installed before keeps the Spanish a record
+  already holds, so a post-migration reads again the Spanish of the proxy
+  restart's confirmation (`incubacloud` 1.0.260); a copy of production,
+  updated from 1.0.259, showed no other record of this release with a stale
+  Spanish.
+
+### Fixed
+
+- **An import the panel refuses says why.** Importing an Odoo found on a
+  server answered «An internal error occurred. Check server logs.» when a
+  module refused the instance with a `UserError`, as one that limits how
+  many the panel holds does; only a `ValidationError` was shown.
+
+## [1.0.259] — unreleased
+
+`incubacloud_connect` 1.0.4 reaches an existing instance with its next
+rebuild.
+
+### Changed
+
+- **Entering an instance as its administrator lets you set its password.**
+  The panel replaces Odoo's default password of the administrator with a
+  random one nobody knows, and the preferences ask for the current one
+  before a new one, as does Settings → Users on 20.0. A session opened as
+  the administrator (`/ic/login`) now counts as one whose password was just
+  checked: Odoo does not ask for it for ten minutes, at each entry and
+  whatever the password is by then (`identity-check-last`, which Odoo reads
+  from 14.0 on). The administrator is the user the instance's database names
+  (`base.user_admin`, up to 11.0 `base.user_root`), not any user with
+  administration rights: entered as anybody else, Odoo asks as before.
+- **The list of an instance's users says which one is Odoo's own
+  administrator** (`is_odoo_admin` of `/cloud/get_instance_users`), by that
+  same name and not by being user 2, who may be an employee in a database
+  migrated from 11.0 or before. Entering a production as it takes the
+  Administrator role, as entering as user 2 or as any user with
+  administration rights did and does.
+- **An instance keeps the version of `incubacloud_connect` it runs**
+  (`cloud.instance.connect_version`), which the step «Install
+  incubacloud_connect» of its deploys and rebuilds prints. It is empty until
+  the first one after this version. `_connect_sets_own_password` tells a
+  module that extends the panel whether whoever enters as the administrator
+  can set a password in the preferences: from `incubacloud_connect` 1.0.4 on
+  and Odoo 16.0 on, as up to 15.0 the preferences always ask for the current
+  one.
+
+### Security
+
+- **A session opened with Connect inherits no identity check.** What the
+  browser's previous user had confirmed with a password (`identity-check-*`)
+  stayed in the session of the user entered after, who for up to ten minutes
+  was not asked for theirs.
+
+## [1.0.258] — unreleased
+
+### Changed
+
+- **The metrics central runs VictoriaMetrics and vmauth v1.157.0 and Loki
+  3.7.11, and each server's agents vmagent v1.157.0,** by version and
+  digest; they ran v1.102.0 and 2.9.17. After the update the panel deploys
+  its central again and applies its servers' agents, on its own, within
+  its usual 15-minute rounds: about 20 s without metrics and 40 s without
+  logs, which the agents keep and send afterwards. **Copy the central's
+  metrics before this update:** VictoriaMetrics' storage changes, and the
+  older release does not see the series first written by the new one. The
+  copy stops nothing (`docs/observability-operations.md`, «Moving
+  VictoriaMetrics to another release»). The logs need no copy.
+- **Loki sends no usage data to its maker.** By default it reports
+  anonymous statistics to Grafana Labs; the central's configuration now
+  switches that off.
+- **A read over an account's limit waits up to 5 s for its turn** before
+  the central answers it is busy; it was refused at once.
+
+### Fixed
+
+- **The latency charts show the right percentiles.** VictoriaMetrics
+  v1.102.0 miscalculated `histogram_quantile`, so the p50 and the p95 of an
+  instance or a server could read far below or above the real ones (0.29 s
+  instead of 3.1 s in the test that found it). The stored data was right:
+  past days are drawn correctly too.
+- **Security fixes of the central's programs.** A crafted query that ended
+  VictoriaMetrics (GHSA-9g98-8jgr-x2vv) and two crafted writes that
+  exhausted its memory (GHSA-66jq-2c23-2xh5, GHSA-8mjx-cc46-grxv), all
+  three with an account's credential; and vmauth takes 2 to 3 s to refuse
+  a wrong password (GHSA-c7pm-322g-r9gf).
+
+## [1.0.257] — unreleased
+
+### Changed
+
+- **Every alert is written in the panel's language, whoever raises it.** The
+  ones scheduled actions and the platform's bot raised were in English, and
+  those of a person's job, in that person's language: a panel in Spanish
+  read some of its alerts in English. `cloud.alert.raise_alert` writes the
+  text now, for every producer: they hand it as a lazy translation (`_lt`,
+  or `alert_text` and `alert_join` of `models/cloud_alert.py` for a text
+  put together from others) and no longer with `_()`. A panel has no
+  language of its own, so it is that of its first administrator by id, the
+  bot aside, whose language is active; English without one
+  (`cloud.alert._panel_lang`, `_panel_people`). What a tool or a server
+  said (an error, a log line, a name) stays as it is. The open alerts keep
+  their text until they are raised again, on the same row: nothing that
+  tells an alert from another depends on what it says. The mail, the
+  Telegram message and their labels stay in each recipient's language, and
+  a job's log, in its job's. A pip pre-flight's refusal, which the queue
+  read from the text of its `job_failed`, is now in that alert's payload
+  (`pip_conflicts`); the alerts raised before are still read by their text.
+
+## [1.0.256] — unreleased
+
+### Added
+
+- **A tool for agents can be left to a person's approval, whatever the
+  auto-approval rule.** A module that adds tools to the MCP declares one
+  with `ToolSpec(confirm="always", person_only=True)`, for an action that
+  cannot be undone and commits the account: no auto-approval rule covers
+  it, one that includes charges neither, for agents and for the assistant
+  alike. An agent's client is not asked through a form either, which it
+  could answer by itself: the person approves on the panel's approval page,
+  signed in to the panel, whether the client opens links or gets the link
+  in the answer; a request state issued with a form runs nothing. In the
+  assistant's chat it shows its card. The tool's listing and the
+  instructions the agent and the assistant read say that no rule covers it.
+  No tool of these modules is declared so, and every other tool asks as it
+  did (`incubacloud_mcp`, `incubacloud_assistant`).
 
 ## [1.0.255] — unreleased
 

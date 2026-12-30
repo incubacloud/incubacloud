@@ -20,6 +20,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 
 from odoo import fields
+from odoo.tools.translate import LazyTranslate
 
 from odoo.addons.queue_job.exception import RetryableJobError
 from .host_build_lock import HostBuildLockMixin
@@ -35,6 +36,8 @@ from ._admin_password import LABEL_ADMIN_PASSWORD
 from ._running_heads import LABEL_RUNNING_HEADS
 from .docker_prune_executor import after_build_prune, build_cache_prune_if_low
 from .restore_instance_executor import LABEL_NEUTRALIZE_AGAIN
+
+_lt = LazyTranslate(__name__)
 
 # ``cron_guard.sh`` exits with this when the instance still had crons
 # executing after its budget: nothing was updated, so the job is worth
@@ -345,14 +348,7 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
             # 6. Copy incubacloud_connect, over no copy of an older one:
             #    ``cp -r`` would leave behind what this one no longer
             #    ships, like the tests/ an instance got before 7-nov-2026.
-            (
-                "Install incubacloud_connect",
-                f"mkdir -p {src}/private"
-                f" && rm -rf {src}/private/incubacloud_connect"
-                f" && cp -r {self._modules_stage_dir()}/incubacloud_connect"
-                f" {src}/private/"
-                f" && rm -rf {self._modules_stage_dir()}",
-            ),
+            self._install_connect_step(src),
             *self._debian_archive_steps(d),
             self._pip_compat_step(d),
             # 7. Write Odoo conf, pip.txt, apt.txt.
@@ -816,14 +812,14 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
         if _LABEL_BOOT_TEST in results:
             alerts.resolve_alert(BOOT_TEST_SKIPPED_ALERT, instance=inst)
         elif _LABEL_UPDATE in results:
-            message = self.env._(
+            message = _lt(
                 "'%s' was rebuilt without the boot test: its new image went"
                 " into service, and its database's modules were updated,"
                 " without being tried on a copy first. «Test the new image"
                 " before applying it» is off on the instance.",
                 inst.name,
             )
-            self._sys(f"⚠ {message}")
+            self._sys(f"⚠ {self.env._(message)}")
             alerts.raise_alert(
                 BOOT_TEST_SKIPPED_ALERT, message, level="warning",
                 instance=inst, job=self.job,
@@ -880,6 +876,7 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
         write_vals.update(inst._applied_config_vals())
         # What the restart left running (``_record_running_heads``).
         write_vals.update(self._record_running_heads(results))
+        write_vals.update(self._shipped_connect_vals(results))
         # Its restart step brought the stack up (``docker compose up -d``):
         # it says so, as a deploy does, and the metrics cron gives the
         # recreated odoo's series time to arrive. Not for a stack whose

@@ -51,8 +51,9 @@ import hashlib
 import logging
 import time
 
-from odoo import _, api, models
+from odoo import api, models
 from odoo.exceptions import UserError
+from odoo.tools.translate import LazyTranslate
 
 from odoo.addons.queue_job.exception import RetryableJobError
 
@@ -60,6 +61,7 @@ from ..gitlab.client import NOTES_PER_PAGE, GitLabClient, GitLabError
 from ._concurrency import is_concurrency_error
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__)
 
 PR_PREVIEW_NOTE_FAILED_CODE = "pr_preview_note_failed"
 
@@ -247,7 +249,7 @@ class CloudGitLabMrNote(models.AbstractModel):
                     f"GitLab did not take the note of !{iid} of {path}: {exc.code}",
                     seconds=self._retry_seconds(),
                 ) from exc
-            reason = _("GitLab answered %(code)s.", code=exc.status or exc.code)
+            reason = _lt("GitLab answered %(code)s.", code=exc.status or exc.code)
             if not writing:
                 _logger.warning(
                     "The note of merge request !%s of %s was not deleted: %s",
@@ -516,14 +518,15 @@ class CloudGitLabMrNote(models.AbstractModel):
         """Raise ``pr_preview_note_failed``: the note could not be written.
 
         :param target: the instance the alert goes on, or empty
-        :param str reason: what failed
+        :param reason: what failed: a lazy translation (``_lt``), written in
+            the alert with the rest of its text, or a plain string
         """
         _logger.warning(
             "The note of merge request !%s of %s was not written: %s", iid, path, reason,
         )
         self.env["cloud.alert"].sudo().raise_alert(
             PR_PREVIEW_NOTE_FAILED_CODE,
-            _(
+            _lt(
                 "The panel could not write its note on merge request !%(iid)s "
                 "of %(repo)s on %(server)s: %(reason)s The preview works without "
                 "it; check the credential of the repository under Settings → "

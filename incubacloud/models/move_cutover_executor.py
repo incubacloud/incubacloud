@@ -3,6 +3,7 @@ import logging
 import time
 
 from odoo import fields
+from odoo.tools.translate import LazyTranslate
 
 from ._odoo_versions import health_probe
 from ._running_heads import RunningHeadsMixin
@@ -11,6 +12,8 @@ from .delete_instance_executor import (
     SHARED_PROJECT_ALERT_CODE,
     DeleteInstanceExecutor,
 )
+
+_lt = LazyTranslate(__name__)
 
 
 def _takes_keyword(method, name):
@@ -342,7 +345,7 @@ class MoveCutoverExecutor(RunningHeadsMixin, AbstractSSHExecutor):
             if limit and cut_seconds > limit:
                 Alert.raise_alert(
                     "move_slow_cut",
-                    self.env._(
+                    _lt(
                         "The move of %(name)s kept it down %(seconds)d s, "
                         "over the %(limit)d s budget.",
                         name=inst.name, seconds=round(cut_seconds), limit=limit,

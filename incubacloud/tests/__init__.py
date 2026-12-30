@@ -119,6 +119,7 @@ from . import (
     test_growth_leaks,
     test_spa_shared_helpers_imported,
     test_spa_theme_i18n_guards,
+    test_times_in_texts,
 )
 from . import test_encrypted_char_alert
 from . import test_access_log
@@ -152,6 +153,7 @@ from . import test_instance_health_probe
 from . import test_instance_health_log
 from . import test_export_template_ref
 from . import test_alert_identity
+from . import test_alert_language
 from . import test_template_v10_stack
 from . import test_template_pin_migration
 from . import test_remote_folder_migration
@@ -375,3 +377,6 @@ from . import test_backup_file_route
 from . import test_certificate_wait
 from . import test_backup_report_success
 from . import test_least_privilege
+from . import test_times_spanish_migration
+from . import test_stale_spanish_migration
+from . import test_untrusted_key_refusal

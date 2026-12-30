@@ -138,6 +138,7 @@ import asyncssh
 from psycopg2.errors import LockNotAvailable
 
 from odoo import fields
+from odoo.tools.translate import LazyTranslate
 
 from odoo.addons.queue_job.exception import RetryableJobError
 
@@ -151,10 +152,12 @@ from .abstract_executor import (
     JobWorkerLost,
     is_transient_connection_error,
 )
+from .cloud_alert import alert_join, alert_text
 from .cloud_host import OLD_KEY_LEFT_ALERT, PUBLIC_KEY_COMMENT
 from .transport import SSHTransport
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__)
 
 #: A failure of steps 1 to 4: critical, the panel still signs in with the
 #: old key or the rotation stopped half way.
@@ -1299,10 +1302,11 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
         self._step = 5
         self._old_fingerprint = self._fingerprint_of_line(state["previous"])
         if self._wait_over:
-            self._old_key_left = (
-                f"jobs {', '.join(f'#{i}' for i in self._wait_over)} started with "
-                f"it and still run after {OLD_KEY_WAIT_MAX.total_seconds() / 3600:g} "
-                "hours. Run Rotate SSH Key again once they end."
+            self._old_key_left = _lt(
+                "jobs %(jobs)s started with it and still run after %(hours)s "
+                "hours. Run Rotate SSH Key again once they end.",
+                jobs=", ".join(f"#{i}" for i in self._wait_over),
+                hours=f"{OLD_KEY_WAIT_MAX.total_seconds() / 3600:g}",
             )
             return
         try:
@@ -1316,9 +1320,10 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
                 "host_key_rotation: job %s, the removal of the old key "
                 "stopped: %s", self.job.id, _diagnosis(exc),
             )
-            self._old_key_left = (
-                f"its removal stopped ({_diagnosis(exc)}). Run Rotate SSH Key "
-                "again to remove it."
+            self._old_key_left = _lt(
+                "its removal stopped (%(reason)s). Run Rotate SSH Key again to "
+                "remove it.",
+                reason=_diagnosis(exc),
             )
             return
         if over:
@@ -1351,10 +1356,11 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
         user = state["user"]
         self._sudo = await self._measure_sudo(transport)
         if self._sudo is False:
-            self._old_key_left = (
-                f"{user} cannot run sudo without a password, so only its own "
+            self._old_key_left = _lt(
+                "%(user)s cannot run sudo without a password, so only its own "
                 "keys could be changed: nothing was removed. Run Rotate SSH "
-                "Key again once it can, to remove it."
+                "Key again once it can, to remove it.",
+                user=user,
             )
             return False
         # Another server of the panel that signs in to this machine with
@@ -1366,11 +1372,12 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
             )
             names = ", ".join(f"'{twin.name}'" for twin in twins)
         if names:
-            self._old_key_left = (
-                f"the panel also signs in to this machine with it as {names}, "
+            self._old_key_left = _lt(
+                "the panel also signs in to this machine with it as %(names)s, "
                 "so it was not removed: that access would go with it. Give "
                 "each server its own key, then run Rotate SSH Key again to "
-                "remove it."
+                "remove it.",
+                names=names,
             )
             return False
         self._pass_no_return("Remove the old key")
@@ -1396,10 +1403,11 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
                 "Rotate SSH Key again."
             ))
         if listed != 0:
-            self._old_key_left = (
-                f"its lines could not be listed before its removal (exit {listed}, "
-                "see the job's log), so nothing was removed. Run Rotate SSH Key "
-                "again to remove it."
+            self._old_key_left = _lt(
+                "its lines could not be listed before its removal (exit "
+                "%(status)s, see the job's log), so nothing was removed. Run "
+                "Rotate SSH Key again to remove it.",
+                status=listed,
             )
             return False
         if not self._store_records(state, self._script_records):
@@ -1435,25 +1443,30 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
                 seconds=OLD_KEY_WAIT_RETRY_S,
             )
         if status not in DROP_OVER:
-            self._old_key_left = (
-                f"the new key is not in the authorized_keys of {user}, so the "
+            self._old_key_left = _lt(
+                "the new key is not in the authorized_keys of %(user)s, so the "
                 "server lets the panel in some other way: nothing was removed. "
-                "Remove it where the server lists it, or run Rotate SSH Key again."
-                if status == EXIT_KEEP_MISSING else
-                f"its removal stopped (exit {status}, see the job's log). Run "
-                "Rotate SSH Key again to remove it."
+                "Remove it where the server lists it, or run Rotate SSH Key "
+                "again.",
+                user=user,
+            ) if status == EXIT_KEEP_MISSING else _lt(
+                "its removal stopped (exit %(status)s, see the job's log). Run "
+                "Rotate SSH Key again to remove it.",
+                status=status,
             )
             return False
         left = []
         if status != 0:
-            left.append(
+            left.append(_lt(
                 "a file the panel must not change, or an account without the "
                 "new key beside it, still lists it (see the job's log)"
-            )
+            ))
         left.append(await self._old_key_refused(state))
         left = [item for item in left if item]
         if left:
-            self._old_key_left = "; ".join(left) + ". Remove it by hand."
+            self._old_key_left = _lt(
+                "%(why)s. Remove it by hand.", why=alert_join("; ", left),
+            )
         return True
 
     def _store_records(self, state, records):
@@ -1747,18 +1760,21 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
         old = state["previous_key"] or self._old_key_file
         user = state["user"]
         if not old:
-            return (
+            return _lt(
                 "the panel no longer held it to check that the server refuses "
-                f"it for {user}"
+                "it for %(user)s", user=user,
             )
         verdict = await self._try_key(old, False, attempts=1)
         if verdict == "denied":
             return ""
         if verdict == "unreachable":
-            return f"the server could not be reached to check that it refuses it for {user}"
-        return (
-            f"the server still lets it in as {user}, from a file or a command "
-            "the panel did not change"
+            return _lt(
+                "the server could not be reached to check that it refuses it "
+                "for %(user)s", user=user,
+            )
+        return _lt(
+            "the server still lets it in as %(user)s, from a file or a command "
+            "the panel did not change", user=user,
         )
 
     def _finish(self, state):
@@ -1808,7 +1824,7 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
                 Alert.resolve_alert(OLD_KEY_LEFT_ALERT, host=host, key=self._old_fingerprint)
         self._finished = True
         if self._old_key_left:
-            self._sys(f"⚠ {self._old_key_left_message(self._host())}")
+            self._sys(f"⚠ {self.env._(self._old_key_left_message(self._host()))}")
         else:
             self._sys(
                 "✓ The old key was removed from the authorized_keys the panel "
@@ -1821,18 +1837,26 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
         :param host: the ``cloud.host``
         :param bool kept: whether the rotation stays half done (step 5 is
             repeated), the old key still counting as the panel's
-        :rtype: str
+        :return: a lazy text, for ``raise_alert``
+        :rtype: odoo.tools.translate.LazyGettext
         """
-        message = (
-            f"The panel signs in to {host.name} with its new SSH key, but the "
-            f"old one{f' ({self._old_fingerprint})' if self._old_fingerprint else ''} "
-            f"may still sign in there: {self._old_key_left}"
-        )
-        if kept:
-            message += (
-                " Until it is removed, a sign-in with it from the panel's "
-                "addresses counts as the panel's."
+        if self._old_fingerprint:
+            message = _lt(
+                "The panel signs in to %(host)s with its new SSH key, but the "
+                "old one (%(key)s) may still sign in there: %(why)s",
+                host=host.name, key=self._old_fingerprint, why=self._old_key_left,
             )
+        else:
+            message = _lt(
+                "The panel signs in to %(host)s with its new SSH key, but the "
+                "old one may still sign in there: %(why)s",
+                host=host.name, why=self._old_key_left,
+            )
+        if kept:
+            message = alert_text("%s %s", message, _lt(
+                "Until it is removed, a sign-in with it from the panel's "
+                "addresses counts as the panel's."
+            ))
         return message
 
     # ── The end ───────────────────────────────────────────────────────────
@@ -1854,7 +1878,7 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
         message = self._old_key_left_message(
             host, kept=bool(self._read_state()["previous"]),
         )
-        self._sys(f"⚠ {message}")
+        self._sys(f"⚠ {self.env._(message)}")
         Alert.raise_alert(
             OLD_KEY_LEFT_ALERT, message, level="warning", host=host, job=self.job,
             key=self._old_fingerprint,
@@ -1879,6 +1903,10 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
         else:
             reason = _diagnosis(exc)
         self._sys(f"✗ {reason}")
+        why = (
+            _lt("the job's worker was lost") if isinstance(exc, JobWorkerLost)
+            else reason
+        )
         if isinstance(exc, JobRefused) and not isinstance(exc, KeyRotationFailed):
             return
         step = getattr(exc, "step", None) or self._step
@@ -1890,9 +1918,10 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
         if switched and not isinstance(exc, NewKeyLost) and (
             step in (None, 5) or not isinstance(exc, KeyRotationFailed)
         ):
-            self._old_key_left = (
-                f"the rotation stopped while removing it ({reason}). Run "
-                "Rotate SSH Key again to remove it."
+            self._old_key_left = _lt(
+                "the rotation stopped while removing it (%(reason)s). Run "
+                "Rotate SSH Key again to remove it.",
+                reason=why,
             )
             self.env["cloud.alert"].raise_alert(
                 OLD_KEY_LEFT_ALERT, self._old_key_left_message(host, kept=True),
@@ -1902,8 +1931,14 @@ class HostKeyRotationExecutor(AbstractSSHExecutor):
         else:
             self.env["cloud.alert"].raise_alert(
                 ROTATION_FAILED_ALERT,
-                f"The rotation of the SSH key of {host.name} failed"
-                + (f" at step {step}" if step else "") + f": {reason}",
+                _lt(
+                    "The rotation of the SSH key of %(host)s failed at step "
+                    "%(step)s: %(reason)s",
+                    host=host.name, step=step, reason=why,
+                ) if step else _lt(
+                    "The rotation of the SSH key of %(host)s failed: %(reason)s",
+                    host=host.name, reason=why,
+                ),
                 level="critical", host=host, job=self.job,
             )
             action = "Host SSH key rotation failed"

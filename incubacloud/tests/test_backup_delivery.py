@@ -1793,6 +1793,18 @@ class TestAStagingsCopyIsRecordedForWhoAsked(_ServerCase):
     def test_served_by_the_server(self):
         self.assertEqual(self._copy("server").type, "url")
 
+    def test_no_role_records_changes_or_deletes_a_copy_directly(self):
+        """Developer and Administrator read the copies, no more."""
+        for group in ("developer", "manager"):
+            user = new_test_user(
+                self.env, login=f"delivery_copy_{group}",
+                groups=f"base.group_user,incubacloud.group_cloud_{group}",
+            )
+            model = self.env["cloud.instance.backup"].with_user(user)
+            self.assertTrue(model.has_access("read"), group)
+            for operation in ("write", "create", "unlink"):
+                self.assertFalse(model.has_access(operation), (group, operation))
+
 
 class TestTheServedLabels(_ServerCase):
     """``download_labels`` and ``download_token`` (part B §4 and §5)."""

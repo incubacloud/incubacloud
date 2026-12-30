@@ -10,7 +10,8 @@ secrets and the limits stay.
 
 A tool that charges money (``ToolSpec.charges``) runs without asking only
 under a rule that includes charges (``include_charges``), a box of the
-grant left unticked by default; under any other rule it still asks.
+grant left unticked by default; under any other rule it still asks. A
+tool only a person approves (``ToolSpec.person_only``) asks under any rule.
 
 The rule is active when, at the very call (no cache, no cron):
 
@@ -263,7 +264,8 @@ class McpAutoApproval(models.Model):
     def _covers(self, spec, args=None):
         """Return whether this rule approves this call of the tool of *spec*:
         every call, but one that charges money only when the rule includes
-        charges.
+        charges, and never one only a person approves
+        (``ToolSpec.person_only``).
 
         :param spec: the tool's :class:`ToolSpec`
         :param dict args: the call's arguments, for a tool that charges only
@@ -272,6 +274,8 @@ class McpAutoApproval(models.Model):
         :rtype: bool
         """
         self.ensure_one()
+        if spec.person_only:
+            return False
         if self.sudo().include_charges:
             return True
         return not self.env["incubacloud.mcp.tools"]._charges(spec, args)

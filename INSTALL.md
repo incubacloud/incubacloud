@@ -507,6 +507,8 @@ No rows means nothing is running. Jobs that are only queued are safe: they are
 rows in the database and start after the restart.
 
 **2. Back up the panel:** its database, its data directory, and the key.
+When the release's CHANGELOG entry asks for it, the metrics central's data
+too ([how](docs/observability-operations.md#moving-victoriametrics-to-another-release)).
 
 **3. Fetch the code, install new packages, stop Odoo, run the migrations,
 start it again:**
