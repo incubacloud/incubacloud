@@ -185,8 +185,8 @@ class TestAConsoleIsClosedByWhoOpenedIt(_RolesCase):
         self.addCleanup(self._end, process)
         sid = uuid.uuid4().hex
         session = self.env[session_model].sudo().create({
-            "session_id": sid, "user_id": opener.id, **target,
-        })
+            "session_id": sid, "user_id": opener.id,
+        } | target)
         route = self.env[route_model].sudo().create({
             "session_id": sid, "user_id": opener.id, "pid": process.pid,
             "port": 9, "auth_token": "synthetic",
@@ -282,7 +282,7 @@ class TestAnEntryIsLoggedByItsUser(_RolesCase):
         ):
             result = self.make_jsonrpc_request(
                 "/cloud/prepare_instance_connect",
-                {"instance_id": self.production.id, "user_id": 7, **params},
+                {"instance_id": self.production.id, "user_id": 7} | params,
             )
         self.assertTrue(result["ok"], result)
         row = self.env["cloud.audit.log"].search([
