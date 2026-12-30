@@ -10,6 +10,9 @@ from odoo.tests.common import TransactionCase
 
 from odoo.addons.incubacloud.net.hostname import is_host_address
 
+#: The address of a host stored before the zone of an address was refused.
+OLD_ADDRESS = "fe80::1%eth0"
+
 
 class TestHostAddress(TransactionCase):
 
@@ -33,12 +36,46 @@ class TestHostAddress(TransactionCase):
         for address in (
             "232.123.321.22", "1.2.3", "", "  ", "bad_name.example.com",
             "-lead.example.com", "a" * 64 + ".example.com",
+            "fe80::1%eth0", "fe80::1%", "2001:db8::1%a b", "server%eth0",
         ):
             self.assertFalse(is_host_address(address), address)
 
     def test_the_panel_refuses_a_host_at_an_impossible_address(self):
-        with self.assertRaises(ValidationError):
-            self._host("232.123.321.22")
+        for address in ("232.123.321.22", "fe80::1%eth0"):
+            with self.subTest(address=address), \
+                    self.assertRaises(ValidationError):
+                self._host(address)
 
     def test_a_host_bought_on_demand_starts_at_the_placeholder(self):
         self.assertEqual(self._host("0.0.0.0").ip_address, "0.0.0.0")
+
+    def test_a_host_stored_with_another_address_is_still_saved(self):
+        """Its other fields change, its address sent back unchanged included."""
+        host = self._host("192.0.2.64")
+        self.env.flush_all()
+        self.env.cr.execute(
+            "UPDATE cloud_host SET ip_address = %s WHERE id = %s",
+            [OLD_ADDRESS, host.id],
+        )
+        host.invalidate_recordset()
+        host.write({"description": "kept", "port": 2222})
+        host.write({"ip_address": OLD_ADDRESS, "port": 2223})
+        self.assertEqual((host.ip_address, host.port), (OLD_ADDRESS, 2223))
+        for address in ("fe80::2%eth0", "", False):
+            with self.subTest(address=address), \
+                    self.assertRaises(ValidationError):
+                host.write({"ip_address": address})
+        host.write({"ip_address": "192.0.2.65"})
+        self.assertEqual(host.ip_address, "192.0.2.65")
+
+    def test_an_address_kept_by_one_host_is_not_given_to_another(self):
+        """A write on several hosts is refused unless all of them have it."""
+        kept, other = self._host("192.0.2.64"), self._host("192.0.2.65")
+        self.env.flush_all()
+        self.env.cr.execute(
+            "UPDATE cloud_host SET ip_address = %s WHERE id = %s",
+            [OLD_ADDRESS, kept.id],
+        )
+        kept.invalidate_recordset()
+        with self.assertRaises(ValidationError):
+            (kept | other).write({"ip_address": OLD_ADDRESS})

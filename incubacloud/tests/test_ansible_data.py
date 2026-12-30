@@ -467,3 +467,28 @@ class TestServerUserRoutes(HttpCase):
         )
         self.assertEqual(saved["result"], {"ok": True})
         self.assertEqual((host.user, host.description), ("ubuntu", "saved"))
+
+    def test_the_form_saves_a_server_stored_with_another_address(self):
+        """Its address, sent back as it was, does not keep it from being saved."""
+        host = self.env["cloud.host"].browse(
+            self._new_host("ubuntu")["result"]["id"],
+        )
+        self.env.cr.execute(
+            "UPDATE cloud_host SET ip_address = %s WHERE id = %s",
+            ["fe80::1%eth0", host.id],
+        )
+        self.env.invalidate_all()
+        saved = self._post(
+            "/cloud/save_host", host_id=host.id,
+            vals={"ip_address": "fe80::1%eth0", "description": "saved"},
+        )
+        self.assertEqual(saved.get("result"), {"ok": True}, saved)
+        self.assertEqual(host.description, "saved")
+        refused = self._post(
+            "/cloud/save_host", host_id=host.id,
+            vals={"ip_address": "fe80::2%eth0"},
+        )
+        self.assertIn(
+            "is not an IP address or a host name",
+            refused["error"]["data"]["message"],
+        )

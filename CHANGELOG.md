@@ -20,6 +20,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   `ansible_executor.as_data`, so a password or a name reaches the server's
   jobs as it was typed, whatever characters it has, and an executor marks
   nothing itself.
+- **The address of a server names no network interface.** An IPv6 address
+  with a zone (`fe80::1%eth0`) only means something on the machine it was
+  written on, so a new one is not taken, as the SSH allowlist already did. A
+  server saved before with another address keeps it, and its other fields
+  are saved.
+- **The SSH command to copy is quoted for the shell.** Each part of the
+  command that opens a tunnel to a server reaches `ssh` as it is stored.
 
 ## [1.0.255] — unreleased
 

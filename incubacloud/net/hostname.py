@@ -159,11 +159,16 @@ def is_host_address(value):
     and is not, and a host registered with it could never be set up
     (2026-10-09).
 
+    An IPv6 address with a zone (``fe80::1%eth0``) is refused: the zone
+    names an interface of the machine it was written on, and the address
+    is used from others too: the panel's container, the jobs and the
+    computer of whoever opens a tunnel (30-dec-2026).
+
     :param str value: the address as typed.
     :rtype: bool
     """
     value = (value or "").strip()
-    if not value:
+    if not value or "%" in value:
         return False
     with suppress(ValueError):
         ipaddress.ip_address(value)
