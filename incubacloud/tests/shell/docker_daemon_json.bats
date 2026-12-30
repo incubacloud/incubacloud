@@ -8,6 +8,14 @@ setup() {
     TMP="$(mktemp -d)"
     export IC_DOCKER_DAEMON_JSON="$TMP/docker/daemon.json"
     mkdir -p "$TMP/docker"
+    # As the playbook's docker_settings.
+    export IC_DOCKER_SETTINGS='{
+        "bip": "172.17.0.1/16",
+        "default-address-pools": [{"base": "10.200.0.0/14", "size": 24}],
+        "live-restore": true, "userland-proxy": false,
+        "log-driver": "json-file",
+        "log-opts": {"max-size": "10m", "max-file": "3"},
+        "no-new-privileges": true}'
 }
 
 teardown() {

@@ -36,6 +36,26 @@
     # caller read the same list.
     supported_ubuntu: ["22.04", "24.04", "26.04"]
     debian_min_major: 12
+    # What the hardening sets in Docker's daemon.json. The address pools:
+    # Docker's own hold about 30 networks and each instance takes one, so a
+    # host stopped deploying long before running out of memory or disk.
+    # 1024 networks of 254 addresses, in a range no host has used, so one
+    # already running keeps its networks and takes new ones from here. The
+    # bridge stays where it has always been: the observability gateway and
+    # the metrics rules name 172.17.0.1. Same values in
+    # full_setup_install.sh.
+    docker_settings:
+      bip: "172.17.0.1/16"
+      default-address-pools:
+        - base: "10.200.0.0/14"
+          size: 24
+      live-restore: true
+      userland-proxy: false
+      log-driver: "json-file"
+      log-opts:
+        max-size: "10m"
+        max-file: "3"
+      no-new-privileges: true
 
   # ── Phase 0: preflight ────────────────────────────────────────────────
   # Ported from the pre-Ansible executor, which ran this as its first
@@ -89,6 +109,32 @@
       become: false
 
   tasks:
+    # Still nothing changed: phase 8 puts the panel's settings in Docker's
+    # configuration and keeps the server's, so one it could not read would
+    # stop the hardening half way. Not in pre_tasks, where every task runs
+    # without privileges: the file may be root's alone.
+    - name: "Preflight: read Docker's configuration"
+      ansible.builtin.command:
+        argv:
+          - "{{ ansible_facts['python']['executable'] }}"
+          - -c
+          - "{{ lookup('ansible.builtin.file', 'docker_daemon_json.py') }}"
+          - check
+      environment:
+        IC_DOCKER_SETTINGS: "{{ docker_settings | to_json }}"
+      register: ic_docker_configuration
+      changed_when: false
+      failed_when: false
+
+    - name: "Preflight: require Docker's configuration to be readable"
+      ansible.builtin.assert:
+        that:
+          - ic_docker_configuration.rc == 0
+        fail_msg: >-
+          Nothing was changed on the server.
+          {{ ic_docker_configuration.stderr | default('') }}
+        success_msg: "Docker's configuration can be kept."
+
     # ── Phase 1: user and access ──────────────────────────────────────
     # apt waits on a connection for as long as it stays open: on a new
     # host, the cache update hung 17 minutes on one the mirror had already
@@ -1114,30 +1160,24 @@
         state: directory
         mode: "0755"
 
-    # The address pools: Docker's own hold about 30 networks and each instance
-    # takes one, so a host stopped deploying long before running out of memory
-    # or disk. 1024 networks of 254 addresses, in a range no host has used, so
-    # one already running keeps its networks and takes new ones from here. The
-    # bridge stays where it has always been: the observability gateway and the
-    # metrics rules name 172.17.0.1. Same values in full_setup_install.sh.
+    # Into the server's own file, whose other settings stay
+    # (files/docker_daemon_json.py says how).
     - name: Write the Docker daemon hardening
-      ansible.builtin.copy:
-        dest: /etc/docker/daemon.json
-        mode: "0644"
-        content: |
-          {
-            "bip": "172.17.0.1/16",
-            "default-address-pools": [{"base": "10.200.0.0/14", "size": 24}],
-            "live-restore": true,
-            "userland-proxy": false,
-            "log-driver": "json-file",
-            "log-opts": {
-              "max-size": "10m",
-              "max-file": "3"
-            },
-            "no-new-privileges": true
-          }
+      ansible.builtin.command:
+        argv:
+          - "{{ ansible_facts['python']['executable'] }}"
+          - -c
+          - "{{ lookup('ansible.builtin.file', 'docker_daemon_json.py') }}"
+          - apply
+      environment:
+        IC_DOCKER_SETTINGS: "{{ docker_settings | to_json }}"
+      register: ic_docker_settings
+      changed_when: "'changed' in ic_docker_settings.stdout_lines"
       notify: Restart Docker
+
+    - name: Say which of the server's own Docker settings stay
+      ansible.builtin.debug:
+        msg: "{{ ic_docker_settings.stdout_lines }}"
 
     # With live-restore the containers outlive a stop of Docker, and so do
     # the two proxies of its socket: Traefik's (``dockersocket``) and

@@ -164,6 +164,11 @@ _EQUIVALENT_RECIPES = {
         "261515794a0b", "0b5a14aa18f2", "3ab1139825de", "8adacaf2c002",
         "3cd478950f3c", "40c2a81e770d", "69b9d96e10cf",
     }),
+    # 30-dec-2026: Docker's settings are put in the server's daemon.json
+    # instead of written over it, and one that cannot be read stops the run
+    # before anything changes. On a host already hardened the file holds
+    # those settings alone, which is what the new recipe leaves there.
+    "d238ac434668": frozenset({"65645d21a37f"}),
 }
 
 

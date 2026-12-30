@@ -1803,6 +1803,32 @@ class TestDockersOwnConfigurationIsKept(TransactionCase):
         self.assertIs(asked["changed_when"], False)
         self.assertIn(asked["register"], str(refused["ansible.builtin.assert"]))
 
+    def test_the_settings_are_the_recipe_s(self):
+        """In the playbook, whose text tells which recipe a host has."""
+        import yaml
+
+        path = os.path.join(
+            get_module_path("incubacloud"), "ansible", "playbooks",
+            "host_hardening.yml",
+        )
+        with open(path, encoding="utf-8") as fh:
+            settings = yaml.safe_load(fh)[0]["vars"]["docker_settings"]
+        self.assertEqual(settings, {
+            "bip": "172.17.0.1/16",
+            "default-address-pools": [{"base": "10.200.0.0/14", "size": 24}],
+            "live-restore": True,
+            "userland-proxy": False,
+            "log-driver": "json-file",
+            "log-opts": {"max-size": "10m", "max-file": "3"},
+            "no-new-privileges": True,
+        })
+        for operation in ("check", "apply"):
+            (index,) = self._runs(operation)
+            self.assertEqual(
+                self._tasks()[index]["environment"],
+                {"IC_DOCKER_SETTINGS": "{{ docker_settings | to_json }}"},
+            )
+
     def test_the_file_is_written_by_the_script_alone(self):
         tasks = self._tasks()
         (written,) = self._runs("apply")
