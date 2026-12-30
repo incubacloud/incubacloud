@@ -25,11 +25,16 @@ class TestTheLimitedConsole(BaseCase):
     VALUE = "made-up-value"
 
     def setUp(self):
-        """A ``duplicity`` that says what it was asked for."""
+        """A ``dup`` that says what it was asked for.
+
+        The image's wrapper: ``duplicity`` with the options the copies are
+        made with (``OPTIONS_EXTRA``). On S3 they put a prefix in the names
+        of the files, and without them ``duplicity`` finds no copy.
+        """
         super().setUp()
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        tool = Path(tmp.name) / "duplicity"
+        tool = Path(tmp.name) / "dup"
         tool.write_text('#!/bin/sh\necho "ran: $*"\n')
         tool.chmod(0o755)
         self.dir = tmp.name
@@ -68,7 +73,7 @@ class TestTheLimitedConsole(BaseCase):
                 self.assertIn("only these", said)
                 self.assertFalse(self.VALUE in said, "the environment was shown")
                 self.assertNotIn("ran:", said)
-                self.assertEqual(os.listdir(self.dir), ["duplicity"])
+                self.assertEqual(os.listdir(self.dir), ["dup"])
 
     def test_it_ends_with_exit_and_with_the_input(self):
         self.assertNotIn("ran:", self._type("exit", "status"))
@@ -139,12 +144,13 @@ class TestWhoGetsAShell(TransactionCase):
         self.assertIn("status", limited)
         self.assertRegex(banner, r"\n +status\r")
         self.assertRegex(banner, r"\n +files\r")
-        self.assertNotIn("duplicity", banner)
+        self.assertNotIn("dup", banner)
 
     def test_an_administrator_s_is_a_shell(self):
         limited, banner = self._open("manager", "backup")
         self.assertFalse(limited)
-        self.assertIn('duplicity collection-status "$DST"', banner)
+        self.assertRegex(banner, r'\n +dup collection-status "\$DST"\r')
+        self.assertRegex(banner, r'\n +dup list-current-files "\$DST"\r')
 
     def test_the_other_services_are_shells(self):
         for service in ("odoo", "db"):
