@@ -1,6 +1,6 @@
 {
     "name": "IncubaCloud Assistant",
-    "version": "1.0.4",
+    "version": "1.0.5",
     "summary": (
         "An AI assistant inside the panel, with the customer's own key and the "
         "user's role"
