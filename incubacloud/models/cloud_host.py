@@ -83,6 +83,11 @@ KEY_ROTATION_LOGIN_FIELDS = ("key_file", "login_type", "ip_address", "known_host
 #: runs (``started``), so that hardening, which a rotation queued behind it
 #: waits for, moves the panel to its operator account and port.
 KEY_ROTATION_ACCOUNT_FIELDS = ("user", "port")
+#: The name of a Linux account: POSIX's portable characters, no hyphen nor
+#: dot first, and the 32 characters ``useradd`` takes at most (30-dec-2026).
+#: No ``@``: sshd's ``AllowUsers``, which hardening writes, reads what
+#: follows it as a host.
+_ACCOUNT_NAME_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,31}")
 #: The states of a ``cloud.job`` that has not ended.
 _JOB_NOT_ENDED = ("queued", "pending", "enqueued", "wait_dependencies", "started")
 #: The alert of a key the panel no longer signs in with that may still be
@@ -3134,6 +3139,30 @@ class CloudHost(models.Model):
                 "key."
             ))
 
+    def _check_user_name(self, vals):
+        """Refuse a user that is not the name of an account.
+
+        Run by ``create`` (on an empty recordset) and ``write``, and not a
+        constraint, which would be checked too when the form sends the
+        user back unchanged: a host stored with another name before this
+        check keeps it, and is saved and updated as before.
+
+        :param dict vals: the values being written
+        :raise ValidationError: when *vals* give a host a new user that is
+            not the name of an account
+        """
+        name = str(vals.get("user") or "")
+        if not name or _ACCOUNT_NAME_RE.fullmatch(name):
+            return
+        if self and all(host.user == name for host in self.sudo()):
+            return
+        raise ValidationError(_(
+            "'%(user)s' is not a valid user name for a server. Use up to 32 "
+            "letters, digits, dots, hyphens and underscores, starting with a "
+            "letter, a digit or an underscore.",
+            user=name,
+        ))
+
     @api.model_create_multi
     def create(self, vals_list):
         self._check_can_manage_hosts()
@@ -3144,6 +3173,7 @@ class CloudHost(models.Model):
         creating = self._check_new_record_x2many(vals_list)
         for vals in vals_list:
             self.browse()._check_password_login(vals)
+            self.browse()._check_user_name(vals)
             for field in self._GENERATED_PASSWORD_FIELDS:
                 if not vals.get(field):
                     vals[field] = generate_password()
@@ -3388,6 +3418,7 @@ class CloudHost(models.Model):
         self._check_can_manage_hosts()
         self._check_no_key_rotation_half_done(vals)
         self._check_password_login(vals)
+        self._check_user_name(vals)
         retiring = []
         if vals.get("active") is False:
             self._check_no_instances()

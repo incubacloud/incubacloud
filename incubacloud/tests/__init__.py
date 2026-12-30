@@ -377,3 +377,4 @@ from . import test_backup_file_route
 from . import test_certificate_wait
 from . import test_backup_report_success
 from . import test_applied_config_read
+from . import test_ansible_data
