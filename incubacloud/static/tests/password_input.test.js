@@ -165,6 +165,34 @@ async function mountRow(hasValue, autoGenerate = false) {
     return { sent, row };
 }
 
+describe("PasswordInput — disabled", () => {
+    /**
+     * Mount a disabled field.
+     *
+     * @param {boolean} hasValue whether a value is stored
+     */
+    async function mountDisabled(hasValue) {
+        await mountWithCleanup(PasswordInput, {
+            props: { id: "pw", hasValue, disabled: true, autoGenerate: true, onChange: () => {} },
+            env: { icon: relayIcon },
+            noMainContainer: true,
+        });
+        await waitFor(".ic-password-input");
+    }
+
+    test("over a stored value: Stored, and Replace takes no click", async () => {
+        await mountDisabled(true);
+        expect(".ic-password-stored").toHaveText(/Stored/);
+        expect("#pw-replace").toHaveAttribute("disabled");
+    });
+
+    test("with nothing stored: an input that takes no text, and no promise of one", async () => {
+        await mountDisabled(false);
+        expect("input#pw").toHaveAttribute("disabled");
+        expect(".ic-password-hint").toHaveCount(0);
+    });
+});
+
 describe("PasswordInput — mounted", () => {
     test("nothing stored: an empty input that says Not set, named by the label", async () => {
         await mountRow(false, true);

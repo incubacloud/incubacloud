@@ -3254,7 +3254,7 @@ class CrudMixin:
             )}
         # Nor its name once deployed, said the same way: it is its
         # directory on the server.
-        renamed = inst._directory_change_refusal(
+        renamed = inst._deployed_change_refusal(
             {'name': vals['name']} if 'name' in vals else {},
         )
         if renamed:

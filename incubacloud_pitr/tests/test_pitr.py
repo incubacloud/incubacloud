@@ -28,7 +28,6 @@ from odoo import fields
 from odoo.exceptions import AccessError, UserError
 from odoo.tests.common import BaseCase, TransactionCase, new_test_user, tagged
 
-from odoo.addons.incubacloud.models import _odoo_versions
 from odoo.addons.incubacloud.models._backup_dst import LABEL_BACKUP_KEY_WAIT
 from odoo.addons.incubacloud.models.abstract_executor import (
     JobCancelled,
@@ -988,11 +987,14 @@ class TestTheActions(_PitrCase):
 
     def test_a_postgres_before_twelve_cannot_be_switched_on(self):
         """``pitr.sh`` recovers with ``recovery.signal``, from 12 on. No
-        series runs below 12 any more, so a card that did stands in for a
-        record stored on an older one."""
-        older = _odoo_versions.VERSIONS["13.0"] | {"postgres": ("10", "16", "16")}
-        with patch.dict(_odoo_versions.VERSIONS, {"13.0": older}):
-            self.inst.write({"odoo_version": "13.0", "postgres_version": "10"})
+        series runs below 12 any more: a record stored on an older one."""
+        self.env.flush_all()
+        self.env.cr.execute(
+            "UPDATE cloud_instance SET odoo_version = '13.0',"
+            " postgres_version = '10' WHERE id = %s",
+            (self.inst.id,),
+        )
+        self.env.invalidate_all()
         self.assertFalse(self.inst._pitr_applicable())
         with self.assertRaisesRegex(UserError, "PostgreSQL 12"):
             self.inst.action_pitr_enable()

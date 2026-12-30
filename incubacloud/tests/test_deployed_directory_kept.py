@@ -5,6 +5,11 @@ moves it there. The form locks the name, but the route and the agents'
 ``update_instance`` took it: the panel then looked for the instance where
 it was not, and its delete, finding nothing to stop, dropped the record
 with the stack still running (review of 30-dec-2026).
+
+Nor does its database change: the major, the name, the user and the
+password its data was made with. Another one saved in the panel changed
+nothing on the server, and the next rebuild asked for a database that is
+not there.
 """
 from unittest.mock import MagicMock, patch
 
@@ -14,6 +19,7 @@ from odoo.tests.common import TransactionCase, tagged
 
 from odoo.addons.incubacloud.controllers import data_load
 from odoo.addons.incubacloud.controllers._data_load import _routes_crud
+from odoo.addons.incubacloud.models import encrypted_char
 
 _REFUSED = "cannot change"
 
@@ -152,3 +158,125 @@ class TestADeployedInstanceKeepsItsDirectory(TransactionCase):
         self.assertEqual(self.deployed.get_remote_dir(), "~/instances/kd-live")
         with self.assertRaisesRegex(UserError, "kd-live"):
             self.project.write({"name": "Renamed"})
+
+
+#: Another value for each setting of the database.
+_OTHER_DATABASE = {
+    "postgres_version": "16",
+    "postgres_dbname": "other",
+    "postgres_username": "other",
+    "postgres_password": "synthetic-other",
+}
+
+
+@tagged("post_install", "-at_install")
+class TestADeployedInstanceKeepsItsDatabase(TransactionCase):
+
+    def setUp(self):
+        """A deployed instance with a known database, and a draft one."""
+        super().setUp()
+        project = self.env["cloud.project"].create(
+            {"name": "Kept Db", "remote_folder": "keptdb"},
+        )
+        host = self.env["cloud.host"].create({
+            "name": "kdb", "ip_address": "10.0.15.3", "user": "root",
+            "wildcard_domain": "kdb.example.com",
+        })
+        common = {
+            "project_id": project.id, "host_id": host.id,
+            "environment": "staging", "odoo_version": "19.0",
+            "postgres_version": "17", "postgres_password": "synthetic-first",
+        }
+        self.deployed = self.env["cloud.instance"].create(
+            {"name": "kdb-live", "state": "deployed", **common},
+        )
+        self.draft = self.env["cloud.instance"].create(
+            {"name": "kdb-draft", **common},
+        )
+
+    _save = TestADeployedInstanceKeepsItsDirectory._save
+
+    def _database(self, instance):
+        """Return the instance's four settings, by name."""
+        return {name: instance[name] for name in _OTHER_DATABASE}
+
+    def _saved_before(self, **values):
+        """Save *values* past the rule, as a version before it let anyone."""
+        self.env.flush_all()
+        with patch.object(
+            type(self.deployed), "_deployed_change_refusal",
+            autospec=True, return_value=None,
+        ):
+            self.deployed.write(values)
+
+    def test_no_write_changes_it_whoever_writes(self):
+        before = self._database(self.deployed)
+        for writer in (self.deployed, self.deployed.sudo()):
+            for name, value in _OTHER_DATABASE.items():
+                with self.subTest(field=name, su=writer.env.su), \
+                        self.assertRaisesRegex(UserError, _REFUSED):
+                    writer.write({name: value})
+        self.assertEqual(self._database(self.deployed), before)
+
+    def test_the_route_refuses_it_and_writes_nothing(self):
+        before = self._database(self.deployed)
+        conf = self.deployed.odoo_conf
+        for name, value in _OTHER_DATABASE.items():
+            with self.subTest(field=name):
+                answer = self._save(
+                    self.deployed, {name: value, "odoo_conf": "[options]"},
+                )
+                self.assertFalse(answer["ok"])
+                self.assertIn(_REFUSED, answer["error"])
+        self.assertEqual(self._database(self.deployed), before)
+        self.assertEqual(self.deployed.odoo_conf, conf)
+
+    def test_a_form_that_sends_it_back_is_saved(self):
+        """The password travels empty, which keeps the stored one."""
+        before = self._database(self.deployed)
+        answer = self._save(self.deployed, {
+            **before, "postgres_password": "", "auto_rebuild": True,
+        })
+        self.assertTrue(answer["ok"], answer)
+        self.assertTrue(self.deployed.auto_rebuild)
+        self.assertEqual(self._database(self.deployed), before)
+
+    def test_what_a_setting_left_empty_stands_for_is_no_change(self):
+        """The form shows 17 for a major never stored, and sends it back."""
+        self._saved_before(
+            postgres_version=False, postgres_dbname=False, postgres_username=False,
+        )
+        self.deployed.write({
+            "postgres_version": "17", "postgres_dbname": "",
+            "postgres_username": "odoo",
+        })
+        with self.assertRaisesRegex(UserError, _REFUSED):
+            self.deployed.write({"postgres_version": "16"})
+
+    def test_a_draft_chooses_it(self):
+        self.draft.write(dict(_OTHER_DATABASE))
+        self.assertEqual(self._database(self.draft), _OTHER_DATABASE)
+
+    def test_one_changed_before_the_rule_goes_back_to_what_is_deployed(self):
+        """And to nothing else: what the server has is the last deploy's."""
+        self.deployed.sudo().write(self.deployed._applied_config_vals())
+        deployed = self._database(self.deployed)
+        self._saved_before(**_OTHER_DATABASE)
+        for name in deployed:
+            with self.subTest(field=name):
+                with self.assertRaisesRegex(UserError, _REFUSED):
+                    self.deployed.write({name: "15"})
+                self.deployed.write({name: deployed[name]})
+        self.assertEqual(self._database(self.deployed), deployed)
+
+    def test_a_password_that_cannot_be_read_is_set_again(self):
+        """Its key is lost: the panel's alert asks for the value anew."""
+        self.env.flush_all()
+        self.env.cr.execute(
+            "UPDATE cloud_instance SET postgres_password = %s WHERE id = %s",
+            ("gAAAAAnot-readable", self.deployed.id),
+        )
+        self.env.invalidate_all()
+        with patch.object(encrypted_char, "_alert_unreadable", autospec=True):
+            self.deployed.write({"postgres_password": "synthetic-first"})
+        self.assertEqual(self.deployed.postgres_password, "synthetic-first")

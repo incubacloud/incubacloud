@@ -497,7 +497,7 @@ class CloudProject(models.Model):
         ``cloud.instance.get_remote_dir`` is computed from the folder and
         nothing moves the directory on the server: the panel would look for
         the instance where it is not
-        (``cloud.instance._directory_change_refusal``). An instance with a
+        (``cloud.instance._deployed_change_refusal``). An instance with a
         directory of its own (``custom_remote_dir``), one still a draft and
         one archived have nothing there. A project without a folder counts
         too: its instances are in the default one, and its rename would

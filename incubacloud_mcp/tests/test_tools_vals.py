@@ -71,6 +71,22 @@ class TestToolVals(PanelFixtureMixin, McpUsersMixin, McpHttpMixin, HttpCase):
         self.assertIn("cannot change once it is deployed", text)
         self.assertEqual(self.staging.name, "mcp-acme-staging")
 
+    def test_the_database_is_chosen_only_on_the_create(self):
+        """``update_instance`` does not offer it: a deployed one keeps it."""
+        database = {"postgres_version", "postgres_dbname", "postgres_username"}
+        Catalog = self.env["incubacloud.mcp.catalog"]
+        fields_of = {
+            name: set(Catalog._spec(name).input_schema["properties"]["vals"]["properties"])
+            for name in ("create_instance", "update_instance")
+        }
+        self.assertEqual(database - fields_of["create_instance"], set())
+        self.assertEqual(database & fields_of["update_instance"], set())
+        text = self._error(
+            "update_instance",
+            {"instance_id": self.staging.id, "vals": {"postgres_version": "16"}},
+        )
+        self.assertIn("unknown argument(s): postgres_version", text)
+
     def test_an_unknown_field_is_refused_naming_the_accepted_ones(self):
         """A field the tool does not take is an error listing those it does,
         in the four tools; nothing is written."""
@@ -172,6 +188,13 @@ class TestToolVals(PanelFixtureMixin, McpUsersMixin, McpHttpMixin, HttpCase):
             "create_project": CloudDataLoadController._PROJECT_ALLOWED,
             "update_project": CloudDataLoadController._PROJECT_ALLOWED,
         }
+        #: What the route takes from the form and the tool does not offer:
+        #: chosen when the instance is created.
+        kept = {
+            "update_instance": {
+                "postgres_version", "postgres_dbname", "postgres_username",
+            },
+        }
         #: What each route reads itself, besides the fields it writes.
         read = {
             "create_instance": {"repos", "domains", "domain"},
@@ -209,7 +232,9 @@ class TestToolVals(PanelFixtureMixin, McpUsersMixin, McpHttpMixin, HttpCase):
                             schema[RECORD_KEY]["model"], field.comodel_name
                         )
             declared = set(vals["properties"])
-            self.assertEqual(routes[name] - secrets - declared, set(), name)
+            self.assertEqual(
+                routes[name] - secrets - declared, kept.get(name, set()), name,
+            )
             # And every field declared is one the route takes: none is
             # dropped without a word.
             self.assertEqual(declared - routes[name] - read[name], set(), name)

@@ -2531,7 +2531,7 @@ class CloudInstance(models.Model):
             {"state": to_state},
         )
 
-    def _directory_change_refusal(self, vals):
+    def _deployed_change_refusal(self, vals):
         """Return why *vals* cannot be written on an instance past draft, or None.
 
         Its directory on the server is made of its project's folder and its
@@ -2576,7 +2576,7 @@ class CloudInstance(models.Model):
 
     def write(self, vals):
         self._check_guarded_vals(vals)
-        refusal = self._directory_change_refusal(vals)
+        refusal = self._deployed_change_refusal(vals)
         if refusal:
             raise UserError(refusal)
         if "backup_hostname" in vals:
