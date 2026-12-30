@@ -526,7 +526,7 @@ class BackupListExecutor(AbstractSSHExecutor):
         if backend.backend_type != 'sftp':
             return
         applied = (
-            (inst.applied_config_snapshot or {}).get('backup_sftp') or {}
+            (inst.sudo().applied_config_snapshot or {}).get('backup_sftp') or {}
         ).get('host_key', '')
         if applied != (backend.sftp_host_key_fingerprint or ''):
             self._sys(
