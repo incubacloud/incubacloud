@@ -306,6 +306,14 @@ class BackupDownloadNeutralizedExecutor(
         neutral_db = self._tmp_neutral_db()
         host_tmp = self._host_tmp_dir()
         archive = f"{self._host_src_archive()} {self._host_tmp_archive()}"
+        # What was restored in the backup container, which only production
+        # has: the dump alone, or the whole backup (``backup_download.sh``).
+        in_backup = ""
+        if inst.environment == 'production':
+            restored = f"/tmp/bkneu-{self.job.id}"
+            if (self.job.payload or {}).get('with_filestore'):
+                restored += " /tmp/bkdl"
+            in_backup = f" ; docker compose exec -T backup rm -rf {restored}"
         # Don't mask the original failure with a cleanup error.
         with suppress(Exception):
             async with self._host_record.get_transport() as transport:
@@ -315,7 +323,7 @@ class BackupDownloadNeutralizedExecutor(
                     f" && rm -rf /var/lib/odoo/filestore/{neutral_db}"
                     f" && rm -f /tmp/bkneu-src-{self.job.id}.*"
                     f" /tmp/bkneu-out-{self.job.id}.*'"
-                    f" ; rm -rf {host_tmp} {archive}"
+                    f"{in_backup} ; rm -rf {host_tmp} {archive}"
                 )
         for err in errors:
             self._sys(f"✗ {err}")
