@@ -95,9 +95,6 @@ _PUBLIC = "the public half of a key"
 READABLE = {
     ("cloud.alert", "dedup_key"): ("", _NAMES),
     ("cloud.alert", "payload"): ("", "what the alert's page shows"),
-    ("cloud.backup.backend", "s3_access_key_id"): (
-        _MANAGER, "the destination's form shows it, as the storage's console does",
-    ),
     ("cloud.backup.backend", "sftp_public_key"): ("", _PUBLIC),
     ("cloud.git.credential", "token_user"): ("", "the user's name in GitLab"),
     ("cloud.github.event", "payload"): ("", "what GitHub sent, without its headers"),

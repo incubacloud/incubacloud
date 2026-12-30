@@ -205,6 +205,7 @@ class TestAppliedConfigIsNotRead(_Deployed, HttpCase):
 
     def test_the_pages_say_what_is_pending_and_no_value(self):
         """The notice of changes not applied stays; its values never travel."""
+        self._anchor()
         manager = self._user("group_cloud_manager")
         self.authenticate(manager.login, manager.login)
         pages = (
@@ -252,7 +253,10 @@ class TestAppliedConfigIsStillUsed(_Deployed, TransactionCase):
         self.assertEqual(answers["backup_dst"], self.instance.instance_backup_dst)
         # The same password on another instance, or elsewhere in this one,
         # does not show as the same.
-        twin = self.instance.copy({"name": "twin", "project_id": self.project.id})
+        twin = self.instance.copy({
+            "name": "twin",
+            "project_id": self.env["cloud.project"].create({"name": "Twin"}).id,
+        })
         same = {"postgres_password": "x", "odoo_admin_password": "x"}
         digests = [
             *self.instance._conceal_answers(same).values(),

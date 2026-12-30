@@ -56,6 +56,10 @@ class TestSecretReads(HttpCase):
             "sftp_host": "sftp.example.net", "sftp_user": "copies",
             "sftp_auth_method": "password", "sftp_password": "synthetic-read-sftp",
         })
+        # A layer on top may ask for a public address, which a test has not.
+        self.patch(
+            env.registry["cloud.git.provider"], "_network_policy", lambda _self: "any",
+        )
         self.provider = env["cloud.git.provider"].create({
             "name": "Read GitLab", "base_url": "https://gitlab.reads.example.com",
         })
