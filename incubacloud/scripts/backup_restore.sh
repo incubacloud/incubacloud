@@ -88,6 +88,10 @@ if pgrep -x duplicity >/dev/null || pgrep -x pg_dump >/dev/null \
     echo "[incubacloud] ERROR: a backup of this instance ran during the restore: the database was not touched" >&2
     exit 28
 fi
+if [ ! -f "$dump" ]; then
+    echo "[incubacloud] ERROR: the backup holds no dump of the database $1: the database was not touched" >&2
+    exit 1
+fi
 mv "$dump" "$dump.restored"
 ' restore "$dbname" "$when" </dev/null
         ;;
