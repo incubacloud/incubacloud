@@ -40,6 +40,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   manager role of an agent's credential (`incubacloud_mcp` 1.0.1). Only the
   listed fields of the listed records are reloaded; a test per module ages
   them and reads that nothing else changes.
+- **No role records, changes or deletes a backup directly.** A Developer and
+  an Administrator may read the backups of their instances, as before; the
+  panel records a staging's copy with superuser rights, and it still names
+  who asked. The hourly cleanup of expired backups deletes only the files of
+  jobs.
 
 ## [1.0.260] — unreleased
 
