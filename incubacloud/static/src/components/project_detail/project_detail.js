@@ -3,7 +3,7 @@ import { rpc } from "@web/core/network/rpc";
 import { useService } from "@web/core/utils/hooks";
 import { _t } from "@web/core/l10n/translation";
 import { TagSelector } from "../tag_selector/tag_selector";
-import { RepoEditor, filterRepos, repoGroupPills } from "../repo_editor/repo_editor";
+import { RepoEditor, filterRepos, notFrozenText, repoGroupPills } from "../repo_editor/repo_editor";
 import { IcConfirmDialog } from "../ic_confirm_dialog/ic_confirm_dialog";
 import { IcModal } from "../ic_modal/ic_modal";
 import { RlSelect } from "../rl_select/rl_select";
@@ -625,14 +625,18 @@ export class ProjectDetail extends Component {
             const res = await rpc("/cloud/freeze_all_repos", {
                 repo_ids: ids, model: "cloud.project.repo",
             });
-            if (res.ok) {
-                for (const repo of this.state.repos) {
-                    if (res.results[repo.id]) {
-                        repo.commit_sha = res.results[repo.id];
-                        this._pinSaved(repo.id, repo.commit_sha);
-                    }
+            if (!res.ok) {
+                this.env.toast?.error(res.error || _t("Could not freeze the repositories."));
+                return;
+            }
+            for (const repo of this.state.repos) {
+                if (res.results[repo.id]) {
+                    repo.commit_sha = res.results[repo.id];
+                    this._pinSaved(repo.id, repo.commit_sha);
                 }
             }
+            const notFrozen = notFrozenText(res.failed);
+            if (notFrozen) this.env.toast?.error(notFrozen);
         } finally {
             this.state.freezingAll = false;
         }

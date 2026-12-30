@@ -184,6 +184,21 @@ export function runningView(running, pinned) {
     return running.sha.startsWith(pinned.toLowerCase()) ? "frozen_running" : "frozen_other";
 }
 
+/**
+ * What «Freeze all» says of the repositories it could not freeze.
+ *
+ * @param {{repo: string, error: string}[]} [failed] what the route answered
+ * @returns {string} each one with its reason, or "" when all were frozen
+ */
+export function notFrozenText(failed = []) {
+    if (!failed.length) return "";
+    return _t("Not frozen: %(repos)s", {
+        repos: failed
+            .map(({ repo, error }) => (error ? `${repo} (${error})` : repo))
+            .join(", "),
+    });
+}
+
 /** Stands for the linked commit inside a translated sentence. */
 const COMMIT_MARK = "\u0001";
 
