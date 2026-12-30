@@ -860,6 +860,8 @@ export class HostDetail extends Component {
      */
     async hostAction(action) {
         if (this.state.actionBusy) return;
+        // Every host action connects over SSH, the trusted proxies' too.
+        if (this._askForKeyFirst()) return;
         // Actions that disrupt the host say so up front: this one
         // restarts the proxy this panel is served through, so the
         // "connection interrupted" that follows is expected, not a
@@ -968,16 +970,18 @@ export class HostDetail extends Component {
     }
 
     /**
-     * Open the dialog that trusts the SSH key in place of a job that
+     * Open the dialog that trusts the SSH key in place of an action that
      * could not connect.
      *
-     * Every job opens an SSH connection, and without a trusted key it
-     * fails at once. Check and Apply Whitelist call this first: with no
-     * key trusted, and for someone who may trust one, the dialog that
-     * shows the server's key opens (``trustHostKey``) and the action
-     * waits for a second press. Otherwise nothing happens here and the
-     * action goes on as before: the server refuses whoever may not
-     * manage hosts with its own message.
+     * Every job of a server, and its shell, opens an SSH connection, and
+     * without a trusted key it fails at once. Check, Apply Whitelist, the
+     * other host actions and Host Shell call this first: with no key
+     * trusted, and for someone who may trust one, the dialog that shows
+     * the server's key opens (``trustHostKey``) and the action waits for
+     * a second press. Otherwise nothing happens here and the action goes
+     * on as before: the server refuses whoever may not manage hosts with
+     * its own message, and a job of a server still being created
+     * (``0.0.0.0``, no key to show yet) waits in its queue.
      *
      * @returns {boolean} whether the dialog opened, so the caller stops
      */
@@ -985,6 +989,7 @@ export class HostDetail extends Component {
         if (
             this.state.has_known_hosts_key
             || !this.state.host
+            || this.state.host.ip_address === "0.0.0.0"
             || !this.env.permissions?.can_manage_hosts
         ) {
             return false;
@@ -1004,6 +1009,7 @@ export class HostDetail extends Component {
     async openHostShell() {
         const host = this.state.host;
         if (!host?.id) return;
+        if (this._askForKeyFirst()) return;
 
         const ok = await this._confirm({
             title: _t("Open host shell"),
@@ -1111,18 +1117,25 @@ export class HostDetail extends Component {
     }
 
     /**
-     * Re-read what the server now holds for the default certificate and
-     * the SSH key.
+     * Re-read what the server now holds for the default certificate, the
+     * SSH key and the endpoint.
      *
      * After a save the pasted keys must leave the form (they are never
      * shown again), the description must follow the certificate just
-     * stored and the public key the SSH key just uploaded.
+     * stored and the public key the SSH key just uploaded. A save that
+     * changes the address or the port revokes the trusted host key: the
+     * page must stop saying it is trusted.
      */
     async _refreshDefaultCertificate() {
         const host = await rpc("/cloud/get_host", { host_id: this.props.host_id });
         this.state.form.tls_default_key = "";
         this.state.form.key_file = null;
         this.state.host.ssh_public_key = host.ssh_public_key || "";
+        this.state.host.ip_address = host.ip_address;
+        this.state.host.port = host.port;
+        this.state.host.known_hosts_fingerprint = host.known_hosts_fingerprint || "";
+        this.state.host.revoked_key_fingerprint = host.revoked_key_fingerprint || "";
+        this.state.has_known_hosts_key = host.has_known_hosts_key || false;
         this.state.has_key_file = host.has_key_file || false;
         this.state.has_tls_default_key = host.has_tls_default_key || false;
         this.state.tls_default_info = host.tls_default_info || null;
@@ -1152,6 +1165,8 @@ export class HostDetail extends Component {
         if (!this.props.host_id) return;
         if (this._askForKeyFirst()) return;
         await this.save();
+        // The save revokes the key when it changes the address or the port.
+        if (this._askForKeyFirst()) return;
         try {
             const res = await rpc("/cloud/setup_whitelist", { host_id: this.props.host_id });
             await announceJob(this.env.toast, res?.job_id);
