@@ -31,14 +31,13 @@ class TestInternalMethods(HttpCase):
 
     def _json(self, path, params):
         """Return the error message of a JSON-RPC call, empty without one."""
-        answer = self.url_open(
+        return self.url_open(
             path,
             data=json.dumps({
                 "jsonrpc": "2.0", "method": "call", "id": 1, "params": params,
             }),
             headers={"Content-Type": "application/json"},
-        ).json()
-        return answer.get("error", {}).get("data", {}).get("message", "")
+        ).json().get("error", {}).get("data", {}).get("message", "")
 
     def _answers(self, user, model, method, args):
         """Yield each route's name and what it says of the call.
