@@ -177,6 +177,20 @@ BACKUP='printf "of-the-backup\n--\n-- PostgreSQL database dump complete\n--\n" >
     [ -e "$SRC/other.sql.restored" ]
 }
 
+@test "a dump discarded while the store still gives it back is not set apart" {
+    # A stop kills the client of the exec; duplicity goes on in the
+    # container, and ends after the discard.
+    container "$BACKUP; bash '$SCRIPT' discard-dump '$DIR' prod"
+    run bash "$SCRIPT" restore "$DIR" prod now
+    [ "$status" -eq 1 ]
+    [ ! -e "$SRC/prod.sql.restored" ]
+    # The next restore is not held by it.
+    container "$BACKUP"
+    run bash "$SCRIPT" restore "$DIR" prod now
+    [ "$status" -eq 0 ]
+    [ -e "$SRC/prod.sql.restored" ]
+}
+
 @test "discard-dump has nothing to do when no dump was set apart" {
     container
     run bash "$SCRIPT" discard-dump "$DIR" prod
