@@ -971,8 +971,8 @@ class CloudSettings(models.Model):
         if self._observability_capabilities()['configure']:
             return ''
         return _(
-            "This panel's monitoring is managed for it: neither its settings "
-            "nor its central can be changed from here."
+            "This panel's monitoring is managed for it, so it cannot be "
+            "changed from here."
         )
 
     def _metrics_auth(self, operator=False):

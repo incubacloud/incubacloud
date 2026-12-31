@@ -19323,11 +19323,11 @@ msgstr ""
 #. odoo-python
 #: code:addons/incubacloud/models/cloud_settings.py:0
 msgid ""
-"This panel's monitoring is managed for it: neither its settings nor its "
-"central can be changed from here."
+"This panel's monitoring is managed for it, so it cannot be changed from "
+"here."
 msgstr ""
-"La supervisión de este panel se gestiona desde fuera de él: ni sus ajustes "
-"ni su central se pueden cambiar desde aquí."
+"La monitorización de este panel se gestiona desde fuera, así que no se "
+"puede cambiar desde aquí."
 
 #. module: incubacloud
 #. odoo-javascript
