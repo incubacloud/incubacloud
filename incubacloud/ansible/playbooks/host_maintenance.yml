@@ -289,9 +289,13 @@
       ansible.builtin.set_stats:
         aggregate: false
         data:
-          ic_prune_stdout: >-
-            {{ ic_prune.results | map(attribute='stdout')
-               | select('string') | join('\n') }}
+          # Double-quoted, so that YAML itself turns ``\n`` into the newline:
+          # in a folded scalar the join put a backslash and an ``n`` between
+          # the three outputs, ansible-core 2.17 and 2.21 alike, and the
+          # header of a section that followed another was read as part of its
+          # last line, so the images and the build cache were never counted.
+          ic_prune_stdout: "{{ ic_prune.results | map(attribute='stdout')
+            | select('string') | join('\n') }}"
           ic_containers_after: "{{ ic_survivors.stdout | default('') }}"
           ic_networks_after: "{{ ic_networks.stdout | default('') }}"
           ic_network_sweep_stdout: "{{ ic_net_sweep.stdout | default('') }}"

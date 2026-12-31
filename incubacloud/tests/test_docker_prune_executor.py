@@ -22,6 +22,7 @@ of ``system prune`` as hard as they pin the label.
 import json
 import os
 import shlex
+import shutil
 import subprocess
 import tempfile
 import time
@@ -533,7 +534,7 @@ class TestTheDailySweepOfTmp(TransactionCase):
     def test_a_job_directory_a_dead_worker_left_goes_after_three_days(self):
         """A job removes its own directory; one whose worker died does
         not. Three days: no job runs that long (a step's commands stop
-        after an hour, a download from a link after a day)."""
+        after six hours at most)."""
         jobs = docker_prune_executor.job_dir_sweep()
         self.assertIn("-type d -name '.incubacloud-job-*'", jobs)
         self.assertIn("-mmin +4320", jobs)
@@ -1058,6 +1059,96 @@ class TestPruneSummary(TransactionCase):
         executor = self._executor()
         executor._summarize_prune_output("Total reclaimed space: 0B")
         self.assertEqual(self._logged(executor), [])
+
+
+class TestThePruneOutputsReachThePanelInLines(TransactionCase):
+    """The three prunes' outputs, joined by the play, are three outputs.
+
+    The join of the play put a backslash and an ``n`` between them, not a
+    newline: the header of a section that followed another (``Deleted
+    Images:``) was read as the end of the previous output's last line, and
+    only the first section was ever counted. The text is rendered here by
+    the ``ansible-playbook`` this module runs with, the one of the series
+    (2.21 on 19.0, 2.17 on 18.0), the way a play would: a plain Jinja
+    renders it right where ansible-core does not.
+    """
+
+    OUTPUTS = (
+        "Deleted Containers:\nabc123\n\nTotal reclaimed space: 0B",
+        "Deleted Images:\nuntagged: foo\ndeleted: sha256:bar\n\n"
+        "Total reclaimed space: 1.5GB",
+        "Deleted build cache objects:\nxyz789\n\n"
+        "Total reclaimed space: 2GB",
+    )
+
+    def _template(self):
+        """Return the template the play exports as ``ic_prune_stdout``."""
+        path = os.path.join(
+            get_module_path("incubacloud"),
+            "ansible", "playbooks", "host_maintenance.yml",
+        )
+        with open(path, encoding="utf-8") as fh:
+            tasks = yaml.safe_load(fh)[0]["tasks"]
+        [stats] = [
+            task["ansible.builtin.set_stats"]["data"] for task in tasks
+            if "ansible.builtin.set_stats" in task
+            and "ic_prune_stdout" in task["ansible.builtin.set_stats"]["data"]
+        ]
+        return stats["ic_prune_stdout"]
+
+    def _rendered(self):
+        """Return what ansible-playbook makes of the template.
+
+        :return: the text, as the play would export it
+        :rtype: str
+        """
+        playbook = shutil.which("ansible-playbook")
+        if not playbook:
+            self.skipTest("ansible-playbook is not installed")
+        with tempfile.TemporaryDirectory() as root:
+            out = os.path.join(root, "out.txt")
+            play = os.path.join(root, "play.yml")
+            with open(play, "w", encoding="utf-8") as fh:
+                yaml.safe_dump([{
+                    "hosts": "localhost", "gather_facts": False,
+                    "vars": {"ic_prune": {"results": [
+                        {"stdout": text} for text in self.OUTPUTS
+                    ]}},
+                    "tasks": [{"ansible.builtin.copy": {
+                        "content": self._template(), "dest": out,
+                    }}],
+                }], fh)
+            run = subprocess.run(
+                [playbook, "-i", "localhost,", "-c", "local", play],
+                capture_output=True, text=True, timeout=300, check=False,
+                env={
+                    **os.environ, "ANSIBLE_HOME": os.path.join(root, ".ansible"),
+                    "ANSIBLE_LOCALHOST_WARNING": "False",
+                    "ANSIBLE_NOCOLOR": "True",
+                },
+            )
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            with open(out, encoding="utf-8") as fh:
+                return fh.read()
+
+    def test_the_outputs_are_joined_by_a_newline(self):
+        """No backslash is left between them."""
+        text = self._rendered()
+        self.assertEqual(text, "\n".join(self.OUTPUTS))
+        self.assertNotIn("\\", text)
+
+    def test_the_log_counts_every_section(self):
+        """The images and the build cache are counted, as the containers."""
+        executor = DockerPruneExecutor.__new__(DockerPruneExecutor)
+        executor._log_buffer = []
+        executor._summarize_prune_output(self._rendered())
+        logged = "\n".join(msg for msg, _src in executor._log_buffer)
+        self.assertIn("1 containers", logged)
+        self.assertIn("2 images", logged)
+        self.assertIn("1 build cache objects", logged)
+        self.assertEqual(
+            _format_size(_reclaimed_bytes(self._rendered())), "3.5GB",
+        )
 
 
 class TestReclaimedTotal(TransactionCase):
