@@ -34,7 +34,7 @@ class TestExportTemplateRef(TransactionCase):
             encoding="utf-8",
         ) as library:
             known = dict(re.findall(
-                r"^(v\d+(?:\.\d+)+) ([0-9a-f]{40})$", library.read(), re.M,
+                r"^(v\d+(?:\.\d+)+) ([0-9a-f]{40})$", library.read(), re.MULTILINE,
             ))
         pinned = self.env["cloud.settings"].default_get(["copier_template_ref"])
         floors = {
