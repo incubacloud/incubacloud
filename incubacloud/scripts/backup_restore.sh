@@ -106,7 +106,9 @@ dump="$SRC/$1.sql"
 mark=/tmp/ic-restore-mark
 rm -f "$dump" "$dump.restored"
 touch "$mark"
-dup restore --time "$2" --force "$DST" "$SRC"
+# A failed restore ends with 1 whatever duplicity exited with: duplicity
+# exits 30 on an unhandled error, the code of "no complete dump" below.
+dup restore --time "$2" --force "$DST" "$SRC" || exit 1
 if pgrep -x duplicity >/dev/null || pgrep -x pg_dump >/dev/null \
     || [ -n "$(find "$dump" -newer "$mark" 2>/dev/null)" ]; then
     echo "[incubacloud] ERROR: a backup of this instance ran during the restore: the database was not touched" >&2
