@@ -108,7 +108,9 @@ class _UncheckedCase(TransactionCase):
         exit_by_command = {step[1]: exits.get(step[0], 0) for step in commands}
         transport = MagicMock(spec=SSHTransport)
         transport.execute.side_effect = (
-            lambda command, *_handlers: CommandResult("", exit_by_command[command])
+            lambda command, *_handlers, **_timeout: CommandResult(
+                "", exit_by_command[command],
+            )
         )
         results, skipped = asyncio.run(ex._run_steps(transport, commands))
         try:
