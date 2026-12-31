@@ -452,6 +452,45 @@ class BackupDownloadExecutor(
             return
         self._sys(self._ready_line())
 
+    #: The steps whose script empties and fills the backup container's
+    #: ``/tmp/bkdl`` (``backup_download.sh``, ``CTR_TMP``).
+    _RESTORE_LABELS = ("Restore SQL from backup", "Restore full from backup")
+
+    def _restored_in_backup(self, results):
+        """Whether a step of this run may have left a backup in the container.
+
+        A production download restores in the ``backup`` container, where
+        the package step removes it. A restore that failed leaves what it
+        got back there, and so does a package step that never ran. Not a
+        live dump, which has no such container, nor a restore refused for
+        want of room (exit status ``_EXIT_NO_ROOM``), which wrote and
+        emptied nothing: whatever is there then is another job's.
+
+        :param dict results: what the steps answered, by label
+        :rtype: bool
+        """
+        if self._live():
+            return False
+        return any(
+            label in self._RESTORE_LABELS
+            and data.get('exit_status') != self._EXIT_NO_ROOM
+            for label, data in (results or {}).items()
+        )
+
     async def on_failure(self, results, errors):
+        """Say what failed, and remove what the restore left in the container.
+
+        Best effort: a cleanup that fails never hides the failure.
+
+        :param dict results: what the steps answered, by label
+        :param list errors: what failed
+        """
+        if self._restored_in_backup(results):
+            with suppress(Exception):
+                async with self._host_record.get_transport() as transport:
+                    await transport.run(
+                        f"cd {self._inst_dir(self._inst())}"
+                        " && docker compose exec -T backup rm -rf /tmp/bkdl"
+                    )
         for err in errors:
             self._sys(f"✗ {err}")
