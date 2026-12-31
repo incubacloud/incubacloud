@@ -118,6 +118,16 @@ BACKUP='printf "of-the-backup\n--\n-- PostgreSQL database dump complete\n--\n" >
     ! grep -q '^dropdb' "$CALLS"
 }
 
+@test "a duplicity that fails ends the restore with 1, not with the code of a missing dump" {
+    # duplicity exits 30 on an unhandled error, the code of "no complete dump".
+    container "$BACKUP; exit 30"
+    run bash "$SCRIPT" restore "$DIR" prod now
+    [ "$status" -eq 1 ]
+    [[ "$output" != *"no complete dump"* ]]
+    [ ! -e "$SRC/prod.sql.restored" ]
+    ! grep -q '^dropdb' "$CALLS"
+}
+
 @test "a dump with what pg_dump writes after its closing line is complete" {
     container "$BACKUP; printf '\n\\\\unrestrict %063d\n' 0 >> \"\$SRC/prod.sql\"; touch -d '3 days ago' \"\$SRC/prod.sql\""
     run bash "$SCRIPT" restore "$DIR" prod now

@@ -57,6 +57,16 @@ class BackupRestoreExecutor(
     def _inst(self):
         return self.job.instance_id
 
+    def _backup_running_text(self):
+        """Return the text of a restore refused for a copy that runs.
+
+        :rtype: str
+        """
+        return _(
+            "A backup of this instance is running on its server."
+            " Nothing was restored: wait until it ends."
+        )
+
     async def _refuse_running_backup(self, transport, d):
         """Refuse the restore while a copy runs in the backup container.
 
@@ -72,10 +82,7 @@ class BackupRestoreExecutor(
         await self._upload_scripts(transport)
         result = await transport.run(command, timeout=120)
         if result.exit_status == self._EXIT_BUSY:
-            raise JobRefused(_(
-                "A backup of this instance is running on its server."
-                " Nothing was restored: wait until it ends."
-            ))
+            raise JobRefused(self._backup_running_text())
 
     async def before_execute(self, transport):
         inst = self._inst()
@@ -195,11 +202,22 @@ class BackupRestoreExecutor(
                 " database it had. Odoo was left stopped: start the instance,"
                 " and restore the backup of another date."
             ) if self._had_no_dump(label, data)
+            else self._backup_running_text() if self._ran_with_a_backup(label, data)
             else f"'{label}' exited with status {data.get('exit_status')}"
             for label, data in results.items()
             if data.get('exit_status', 1) != 0
             and label != LABEL_ADMIN_PASSWORD
         ]
+
+    def _ran_with_a_backup(self, label, step):
+        """Whether a step is the one that found a copy running meanwhile.
+
+        :param str label: the step's label
+        :param dict step: what it answered
+        :rtype: bool
+        """
+        return label == "Restore from backup" \
+            and step.get('exit_status') == self._EXIT_BUSY
 
     def _had_no_dump(self, label, step):
         """Whether a step is the one that refused a backup without its dump.
