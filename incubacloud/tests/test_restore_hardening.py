@@ -1292,7 +1292,8 @@ class TestAFailedRestoreSaysWhatIsLeft(RestoreFixture, TransactionCase):
     def test_the_steps_of_earlier_attempts_count(self):
         """An attempt that takes the job up from its checkpoint, cut at the
         update of the modules: the steps before it ran in others."""
-        self.registry_enter_test_mode()
+        self.registry.enter_test_mode(self.cr)
+        self.addCleanup(self.registry.leave_test_mode)
         self.production.sudo().status = "ok"
         plan = [
             [label, "true", {"stop_on_failure": True, "detached": True}]
