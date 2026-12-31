@@ -19,6 +19,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A backup of an instance whose database no longer exists can be downloaded.**
+  The download measured the database as it runs, to refuse a backup the disk
+  cannot take before the store sends anything, and with no database it stopped
+  there. It now counts the largest size of the database (and, with its files,
+  of the filestore) that the daily storage readings kept, with a quarter more.
+  With no reading it refuses, saying that the database is gone and the panel has
+  no earlier size. A database that exists but cannot be asked still stops the
+  download.
 - **A restore of one of the instance's backups that ends before its import leaves
   no dump in the backup container.** The dump it sets apart stays in the
   directory the container copies, and the next copies carried it, when the drop

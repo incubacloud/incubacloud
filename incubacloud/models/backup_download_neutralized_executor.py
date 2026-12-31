@@ -111,7 +111,11 @@ class BackupDownloadNeutralizedExecutor(
                 self.run_script(
                     "backup_download.sh",
                     ["restore-full", d, dbname, when, src],
-                    env=self._ROOM_ENV | {"IC_DOCKER_COPIES": self._DOCKER_COPIES},
+                    env=(
+                        self._ROOM_ENV
+                        | {"IC_DOCKER_COPIES": self._DOCKER_COPIES}
+                        | self._last_size_env(True)
+                    ),
                 ),
                 opts,
             ),
@@ -159,6 +163,7 @@ class BackupDownloadNeutralizedExecutor(
         # semicolons — the only things that could break either shell.
         validate_dup_time(payload['time'])
         await self._ensure_job_dir(transport)
+        self._read_last_sizes()
 
     def get_commands(self):
         inst = self._inst()

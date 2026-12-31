@@ -98,7 +98,11 @@
 # as a live dump does (19-nov-2026): the restore writes that much on
 # Docker's disk, and packaging it needs twice that where the <archive> the
 # package step will build lands, so a download the disk cannot take is
-# refused before the store sends anything rather than after. A package
+# refused before the store sends anything rather than after. A database
+# that no longer exists is counted as the panel last read it
+# (IC_LAST_DB_BYTES, and IC_LAST_FILES_BYTES for ``restore-full``, both
+# with a margin the panel adds); with no such reading the restore is
+# refused with 26 and says so. A package
 # refused for want of room removes what the store gave back. A caller that
 # goes on working on Docker's disk with what the store gives back (the
 # neutralized copy) says how many copies it takes there with
@@ -480,14 +484,37 @@ package_room() {
 
 # store_room <dbname> <db|all> <archive>: refuse a restore from the store
 # when the backup, measured as the database and its files run now, and
-# its packaging would not leave the reserve free (see above).
+# its packaging would not leave the reserve free (see above). A database
+# that no longer exists has nothing to measure: the sizes the panel last
+# read of it count instead (IC_LAST_DB_BYTES and, for ``all``,
+# IC_LAST_FILES_BYTES, which the panel gives with a margin), and with none
+# the restore is refused with EXIT_NO_ROOM, saying why. A database that
+# exists but cannot be measured refuses as before.
 store_room() {
     [ -n "$reserve" ] || return 0
-    local size kib=0 disks
-    size="$(docker compose exec -T backup psql -tA -d "$1" \
-        -c 'SELECT pg_database_size(current_database())' </dev/null | tr -d '[:space:]')" \
-        || ic_die "could not measure the database $1: nothing was restored"
-    case "$size" in ''|*[!0-9]*) ic_die "could not measure the database $1: nothing was restored" ;; esac
+    local size kib=0 disks present gone=0 last
+    present="$(printf '%s\n' "SELECT 1 FROM pg_database WHERE datname = :'n'" \
+        | docker compose exec -T backup psql -tA -d postgres -v "n=$1" | tr -d '[:space:]')" \
+        || ic_die "could not tell whether the database $1 exists: nothing was restored"
+    case "$present" in
+        1) ;;
+        '') gone=1 ;;
+        *) ic_die "could not tell whether the database $1 exists: nothing was restored" ;;
+    esac
+    if [ "$gone" = 1 ]; then
+        size="${IC_LAST_DB_BYTES:-}"
+        case "$size" in
+            ''|*[!0-9]*)
+                printf '[incubacloud] ERROR: %s\n' "Cannot check the free disk: the database $1 no longer exists on the server and the panel has no earlier reading of its size. Nothing was downloaded." >&2
+                exit "$EXIT_NO_ROOM" ;;
+        esac
+        ic_log "the database $1 no longer exists: the size the panel last read of it counts"
+    else
+        size="$(docker compose exec -T backup psql -tA -d "$1" \
+            -c 'SELECT pg_database_size(current_database())' </dev/null | tr -d '[:space:]')" \
+            || ic_die "could not measure the database $1: nothing was restored"
+        case "$size" in ''|*[!0-9]*) ic_die "could not measure the database $1: nothing was restored" ;; esac
+    fi
     if [ "$2" = all ]; then
         # $SRC is the backup container's, where it keeps the files it
         # backs up (``odoo`` is the filestore): it must reach it unexpanded.
@@ -497,6 +524,17 @@ store_room() {
             files "$1" </dev/null | tail -n 1 | cut -f1)" \
             || ic_die "could not measure the files of $1: nothing was restored"
         case "$kib" in ''|*[!0-9]*) ic_die "could not measure the files of $1: nothing was restored" ;; esac
+        if [ "$gone" = 1 ]; then
+            # The files may stay where the database went, or go with it:
+            # the larger of what is there and what the panel last read.
+            last="${IC_LAST_FILES_BYTES:-}"
+            case "$last" in
+                ''|*[!0-9]*)
+                    printf '[incubacloud] ERROR: %s\n' "Cannot check the free disk: the database $1 no longer exists on the server and the panel has no earlier reading of the size of its files. Nothing was downloaded." >&2
+                    exit "$EXIT_NO_ROOM" ;;
+            esac
+            [ $(( last / 1024 )) -le "$kib" ] || kib=$(( last / 1024 ))
+        fi
     fi
     disks="$(bkdl_disks "$(dirname "$3")")" \
         || ic_die "could not measure the free disk on the server: nothing was restored"

@@ -47,6 +47,14 @@ fi
 if [ "$1" = "compose" ] && [ "$2" = "exec" ] && [[ "$*" == *"du -sk"* ]]; then
     printf '%s\t/tmp/bkdl\n' "$DU_KB"
 fi
+if [ "$1" = "compose" ] && [ "$2" = "exec" ] && [ "$5" = "psql" ] && [[ "$*" == *"-d postgres"* ]]; then
+    # Whether the database exists, asked of ``pg_database``: DB_GONE
+    # answers none, DB_ASK_FAIL fails as a server that is down does.
+    cat > /dev/null
+    [ ! -e "$DB_ASK_FAIL" ] || exit 2
+    [ -e "$DB_GONE" ] || printf ' 1\n'
+    exit 0
+fi
 if [ "$1" = "compose" ] && [ "$2" = "exec" ] && [ "$5" = "psql" ]; then
     [ ! -e "$DB_SIZE_FAIL" ] || exit 1
     printf ' %s\n' "$DB_SIZE"
@@ -75,6 +83,8 @@ STUB
     export DU_KB=1
     export DB_SIZE=1024
     export DB_SIZE_FAIL="$TMP/db_size_fail"
+    export DB_GONE="$TMP/db_gone"
+    export DB_ASK_FAIL="$TMP/db_ask_fail"
     export PATH="$TMP/bin:$PATH"
 }
 
@@ -571,7 +581,9 @@ room_stubs() {
     [[ "$(cat "$CALLS")" == *"docker compose exec -T backup psql -tA -d prod -c SELECT pg_database_size(current_database())"* ]]
     [[ "$(cat "$CALLS")" == *'d="$SRC/odoo/filestore/$1"'*" files prod"* ]]
     [[ "$(cat "$CALLS")" == *"dup restore --force"* ]]
-    [ "$(grep -n 'psql' "$CALLS" | cut -d: -f1)" -lt "$(grep -n 'dup restore' "$CALLS" | cut -d: -f1)" ]
+    # It is first asked of ``pg_database`` whether the database exists.
+    [[ "$(cat "$CALLS")" == *"docker compose exec -T backup psql -tA -d postgres -v n=prod"* ]]
+    [ "$(grep -n 'pg_database_size' "$CALLS" | cut -d: -f1)" -lt "$(grep -n 'dup restore' "$CALLS" | cut -d: -f1)" ]
 }
 
 @test "a restore from the store the free disk cannot take restores nothing" {
@@ -635,6 +647,104 @@ room_stubs() {
     rm -f "$DB_SIZE_FAIL"
     DB_SIZE=many IC_RESERVE_BYTES=0 run bash "$SCRIPT" restore-sql "$DIR" prod latest "$TMP/job/backup.zip"
     [ "$status" -eq 1 ]
+    [[ "$(cat "$CALLS")" != *"dup restore"* ]]
+}
+
+# ── room: a database that no longer exists ────────────────────────────
+
+@test "a restore of a database that is gone counts the size the panel last read" {
+    mkdir -p "$TMP/job"
+    : > "$DB_GONE"
+    printf '#!/usr/bin/env bash\necho Avail\necho %s\n' $(( 20 << 30 )) > "$TMP/bin/df"
+    chmod +x "$TMP/bin/df"
+    # One disk: the backup on Docker's, its copy and the archive where the
+    # package lands, and the reserve.
+    IC_LAST_DB_BYTES=$(( 5 << 30 )) IC_RESERVE_BYTES=$(( 5 << 30 )) \
+        run bash "$SCRIPT" restore-sql "$DIR" prod latest "$TMP/job/backup.zip"
+    [ "$status" -eq 0 ]
+    [[ "$(cat "$CALLS")" == *"dup restore"* ]]
+    [[ "$(cat "$CALLS")" != *"pg_database_size"* ]]
+    : > "$CALLS"
+    IC_LAST_DB_BYTES=$(( (5 << 30) + 1 )) IC_RESERVE_BYTES=$(( 5 << 30 )) \
+        run bash "$SCRIPT" restore-sql "$DIR" prod latest "$TMP/job/backup.zip"
+    [ "$status" -eq 26 ]
+    [[ "$output" == *"the download needs 20.0 GiB free"* ]]
+    [[ "$(cat "$CALLS")" != *"dup restore"* ]]
+}
+
+@test "a restore with files of a database that is gone counts the larger of the files it finds and the panel's" {
+    mkdir -p "$TMP/job"
+    : > "$DB_GONE"
+    printf '#!/usr/bin/env bash\necho Avail\necho %s\n' $(( 20 << 30 )) > "$TMP/bin/df"
+    chmod +x "$TMP/bin/df"
+    # 2 GiB of database and 3 GiB of files: 5 GiB, as above.
+    DU_KB=0 IC_LAST_DB_BYTES=$(( 2 << 30 )) IC_LAST_FILES_BYTES=$(( 3 << 30 )) \
+        IC_RESERVE_BYTES=$(( 5 << 30 )) \
+        run bash "$SCRIPT" restore-full "$DIR" prod latest "$TMP/job/backup.zip"
+    [ "$status" -eq 0 ]
+    : > "$CALLS"
+    DU_KB=0 IC_LAST_DB_BYTES=$(( 2 << 30 )) IC_LAST_FILES_BYTES=$(( (3 << 30) + 1024 )) \
+        IC_RESERVE_BYTES=$(( 5 << 30 )) \
+        run bash "$SCRIPT" restore-full "$DIR" prod latest "$TMP/job/backup.zip"
+    [ "$status" -eq 26 ]
+    [[ "$(cat "$CALLS")" != *"dup restore"* ]]
+    # The files still there count too, when they are the larger.
+    : > "$CALLS"
+    DU_KB=$(( 3 * 1024 * 1024 + 1 )) IC_LAST_DB_BYTES=$(( 2 << 30 )) IC_LAST_FILES_BYTES=0 \
+        IC_RESERVE_BYTES=$(( 5 << 30 )) \
+        run bash "$SCRIPT" restore-full "$DIR" prod latest "$TMP/job/backup.zip"
+    [ "$status" -eq 26 ]
+    [[ "$(cat "$CALLS")" != *"dup restore"* ]]
+}
+
+@test "a restore of a database that is gone, with no size the panel read, restores nothing" {
+    mkdir -p "$TMP/job"
+    : > "$DB_GONE"
+    : > "$CALLS"
+    IC_RESERVE_BYTES=0 run bash "$SCRIPT" restore-sql "$DIR" prod latest "$TMP/job/backup.zip"
+    [ "$status" -eq 26 ]
+    [[ "$output" == *"the database prod no longer exists on the server and the panel has no earlier reading of its size. Nothing was downloaded."* ]]
+    [[ "$(cat "$CALLS")" != *"dup restore"* ]]
+    # With files asked for, the size of the files is needed too.
+    IC_LAST_DB_BYTES=1 IC_RESERVE_BYTES=0 \
+        run bash "$SCRIPT" restore-full "$DIR" prod latest "$TMP/job/backup.zip"
+    [ "$status" -eq 26 ]
+    [[ "$output" == *"no earlier reading of the size of its files"* ]]
+    [[ "$(cat "$CALLS")" != *"dup restore"* ]]
+}
+
+@test "what a restore of a gone database gave back is still refused, and removed, when it does not fit" {
+    mkdir -p "$TMP/job"
+    : > "$DB_GONE"
+    IC_LAST_DB_BYTES=1 IC_RESERVE_BYTES=0 \
+        run bash "$SCRIPT" restore-sql "$DIR" prod latest "$TMP/job/backup.zip"
+    [ "$status" -eq 0 ]
+    [[ "$(cat "$CALLS")" == *"dup restore"* ]]
+    : > "$CALLS"
+    DU_KB=$(( 64 * 1024 * 1024 )) IC_RESERVE_BYTES=$(( 1 << 60 )) \
+        run bash "$SCRIPT" package-sql "$DIR" prod "$TMPDIR_ARG" "$TMP/job/backup.zip"
+    [ "$status" -eq 26 ]
+    [[ "$(cat "$CALLS")" == *"docker compose exec -T backup rm -rf /tmp/bkdl"* ]]
+    [[ "$(cat "$CALLS")" != *"zip "* ]]
+}
+
+@test "a restore whose server cannot be asked whether the database exists restores nothing" {
+    mkdir -p "$TMP/job"
+    : > "$DB_ASK_FAIL"
+    IC_LAST_DB_BYTES=1 IC_RESERVE_BYTES=0 \
+        run bash "$SCRIPT" restore-sql "$DIR" prod latest "$TMP/job/backup.zip"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"could not tell whether the database prod exists: nothing was restored"* ]]
+    [[ "$(cat "$CALLS")" != *"dup restore"* ]]
+}
+
+@test "a database that exists is measured, whatever size the panel read" {
+    mkdir -p "$TMP/job"
+    DB_SIZE=$(( 64 << 30 )) IC_LAST_DB_BYTES=1 IC_RESERVE_BYTES=$(( 1 << 60 )) \
+        run bash "$SCRIPT" restore-sql "$DIR" prod latest "$TMP/job/backup.zip"
+    [ "$status" -eq 26 ]
+    [[ "$output" == *"it takes about 64.0 GiB"* ]]
+    [[ "$(cat "$CALLS")" == *"-d postgres"* ]]
     [[ "$(cat "$CALLS")" != *"dup restore"* ]]
 }
 
