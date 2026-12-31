@@ -1121,8 +1121,8 @@ class TestThePruneOutputsReachThePanelInLines(TransactionCase):
             run = subprocess.run(
                 [playbook, "-i", "localhost,", "-c", "local", play],
                 capture_output=True, text=True, timeout=300, check=False,
-                env={
-                    **os.environ, "ANSIBLE_HOME": os.path.join(root, ".ansible"),
+                env=os.environ | {
+                    "ANSIBLE_HOME": os.path.join(root, ".ansible"),
                     "ANSIBLE_LOCALHOST_WARNING": "False",
                     "ANSIBLE_NOCOLOR": "True",
                 },
