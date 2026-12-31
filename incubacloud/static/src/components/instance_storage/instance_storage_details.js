@@ -44,6 +44,9 @@ export class InstanceStorageDetails extends Component {
   /** Ask for the readings of the chosen window, with tables and modules. */
   async load() {
     let answer;
+    // Only the newest request counts: an older window arriving late
+    // would draw under the one chosen.
+    const seq = (this._loadSeq = (this._loadSeq || 0) + 1);
     try {
       answer = await rpc("/cloud/get_instance_storage", {
         instance_id: this.props.instanceId,
@@ -53,6 +56,7 @@ export class InstanceStorageDetails extends Component {
     } catch {
       answer = {ok: false, error: _t("Could not read the storage of this instance")};
     }
+    if (seq !== this._loadSeq) return;
     this.state.loaded = true;
     if (!answer.ok) {
       this.state.error = answer.error;

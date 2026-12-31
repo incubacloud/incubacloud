@@ -112,7 +112,8 @@ export class AlertHistory extends Component {
 
     async loadAlerts() {
         this.state.loading = true;
-        await this._readPage();
+        // A newer read is on its way: it ends the loading and the rest.
+        if (!(await this._readPage())) return;
         this.state.loading = false;
         this.env.refreshAlertCount();
         this._focusAlert();
@@ -125,22 +126,30 @@ export class AlertHistory extends Component {
      * again on it: the server may have read the page before that
      * dismissal was committed, and listed the alert as active.
      *
-     * @returns {Promise<void>} when the list holds the page read
+     * An answer for a filter or page no longer the one chosen, arriving
+     * after the newer read was asked for, is dropped.
+     *
+     * @returns {Promise<boolean>} when the list holds the page read; false
+     *   if the filter or page changed meanwhile and this one was dropped
      */
     async _readPage() {
         const dismissed = this._dismissedIds();
         const since = dismissed.length;
+        const asked = [this.state.stateFilter, this.state.levelFilter, this.state.offset];
         const data = await rpc("/cloud/get_alert_history", {
             state_filter: this.state.stateFilter,
             level_filter: this.state.levelFilter,
             offset: this.state.offset,
             limit: this.pageSize,
         });
+        const now = [this.state.stateFilter, this.state.levelFilter, this.state.offset];
+        if (now.some((value, i) => value !== asked[i])) return false;
         this.state.alerts = data.alerts;
         this.state.total = data.total;
         for (const id of dismissed.slice(since)) {
             this._showDismissed(id);
         }
+        return true;
     }
 
     /**

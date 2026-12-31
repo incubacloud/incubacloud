@@ -72,23 +72,27 @@ export const BackupsMixin = (Base) =>
       /**Load persisted backup records (instant, no SSH job).*/
       this.state.backupsLoading = true;
       this.state.backupsError = null;
+      // Only the newest request counts: an older page arriving late
+      // would replace the one asked for.
+      const seq = (this._backupsSeq = (this._backupsSeq || 0) + 1);
       try {
         const res = await rpc("/cloud/list_backups", {
           instance_id: this.props.instance_id,
           offset: this.state.backupsOffset,
           limit: this.pageSize,
         });
+        if (seq !== this._backupsSeq) return;
         if (!res.ok) {
           this.state.backupsError = res.error;
-          return;
+        } else {
+          this.state.backupsData = res.result;
         }
-        this.state.backupsData = res.result;
       } catch (e) {
+        if (seq !== this._backupsSeq) return;
         this.state.backupsError =
           e.data?.message || e.message || _t("Failed to load backups.");
-      } finally {
-        this.state.backupsLoading = false;
       }
+      this.state.backupsLoading = false;
     }
 
     /** Backups paginator: jump to a page and reload. */

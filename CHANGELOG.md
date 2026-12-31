@@ -28,6 +28,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   between them instead of a newline, and only the containers were counted.
 - **The Spanish of the description of «Download Neutralized Backup» says whose
   credentials are emptied** on the databases installed before.
+- **A list that is asked again with each filter, page or window shows the
+  last request.** Job History, the alerts, the audit log of an instance and of a
+  host, the backups of an instance and the storage details showed an older
+  answer that arrived late over the newer one, under the filter marked last.
 
 ## [1.0.272] — unreleased
 

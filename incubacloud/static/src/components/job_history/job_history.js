@@ -117,7 +117,11 @@ export class JobHistory extends Component {
             date_from: filters.date_from || "",
             date_to: filters.date_to || "",
         };
+        // Only the newest request counts: an older answer arriving late
+        // would show its list under the newer filter.
+        const seq = (this._loadSeq = (this._loadSeq || 0) + 1);
         const result = await this.orm.call("cloud.job", "load_history", [filters]);
+        if (seq !== this._loadSeq) return;
         this.state.jobs = result.jobs;
         this.state.hosts = result.hosts;
         this.state.instances = result.instances || [];

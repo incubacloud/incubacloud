@@ -557,6 +557,9 @@ export class HostDetail extends Component {
     async _loadAuditLog() {
         this.state.auditLogLoading = true;
         const f = this.state.auditFilter;
+        // Only the newest request counts: an older answer arriving late
+        // would show its page under the newer filter.
+        const seq = (this._auditSeq = (this._auditSeq || 0) + 1);
         try {
             const res = await rpc("/cloud/get_audit_log", {
                 host_id: this.props.host_id,
@@ -567,10 +570,14 @@ export class HostDetail extends Component {
                 date_from: f.date_from || null,
                 date_to: f.date_to || null,
             });
+            if (seq !== this._auditSeq) return;
             this.state.auditLog = res.entries || [];
             this.state.auditTotal = res.total || 0;
             this.state.auditActions = res.actions || [];
-        } catch (_e) { console.warn("Failed to load audit log:", _e); }
+        } catch (_e) {
+            if (seq !== this._auditSeq) return;
+            console.warn("Failed to load audit log:", _e);
+        }
         this.state.auditLogLoading = false;
     }
 
