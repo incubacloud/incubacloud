@@ -1501,7 +1501,7 @@
                             <strong>Neutralized database dump</strong>
                             <span
                 class="ic-download-hint"
-              >Safe for testing: crons off, mail servers archived, credentials scrubbed, red ribbon added.</span>
+              >Safe for testing: crons off, mail servers archived, the credentials of the mail servers and the payment providers emptied, red ribbon added.</span>
                         </div>
                     </label>
                     <label class="ic-download-opt">

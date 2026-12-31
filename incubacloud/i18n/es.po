@@ -7102,12 +7102,13 @@ msgstr "Descarga fallida."
 #: model:cloud.job.type,description:incubacloud.backup_download_neutralized
 msgid ""
 "Downloads a neutralized copy of a backup (crons off, mail servers archived, "
-"credentials scrubbed, database.is_neutralized=true). Safe for "
-"testing/troubleshooting."
+"the credentials of the mail servers and the payment providers emptied, "
+"database.is_neutralized=true). Safe for testing/troubleshooting."
 msgstr ""
 "Descarga una copia neutralizada de un backup (crons desactivados, servidores"
-" de correo archivados, credenciales borradas, database.is_neutralized=true)."
-" Segura para pruebas y diagnóstico."
+" de correo archivados, credenciales de los servidores de correo y de los "
+"proveedores de pago vaciadas, database.is_neutralized=true). Segura para "
+"pruebas y diagnóstico."
 
 #. module: incubacloud
 #: model:cloud.job.type,description:incubacloud.backup_download
@@ -17021,11 +17022,12 @@ msgstr "STDOUT"
 #. odoo-javascript
 #: code:addons/incubacloud/static/src/components/instance_detail/instance_detail.xml:0
 msgid ""
-"Safe for testing: crons off, mail servers archived, credentials scrubbed, "
-"red ribbon added."
+"Safe for testing: crons off, mail servers archived, the credentials of the "
+"mail servers and the payment providers emptied, red ribbon added."
 msgstr ""
 "Seguro para pruebas: crons desactivados, servidores de correo archivados, "
-"credenciales limpiadas y banner rojo añadido."
+"credenciales de los servidores de correo y de los proveedores de pago "
+"vaciadas y banner rojo añadido."
 
 #. module: incubacloud
 #. odoo-javascript
