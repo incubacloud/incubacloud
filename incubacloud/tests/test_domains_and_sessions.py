@@ -327,9 +327,10 @@ class TestAnArchivedComesBackWithoutTheNamesInUse(_RolesCase):
             for sequence, row in enumerate(rows)
         ])
 
-    def _revive(self, **chain):
-        """Revive the production from the panel, its copy being there.
+    def _revive(self, instance=None, **chain):
+        """Revive an instance from the panel, its copy being there.
 
+        :param instance: the one to revive; the production by default
         :param chain: how ``enqueue_chain`` answers; two jobs by default
         :return: the answer, and the payload of the restore queued
         """
@@ -342,7 +343,8 @@ class TestAnArchivedComesBackWithoutTheNamesInUse(_RolesCase):
             autospec=True, **(chain or {"return_value": [1, 2]}),
         ) as queued:
             answer = self.make_jsonrpc_request(
-                "/cloud/revive_instance", {"instance_id": self.production.id},
+                "/cloud/revive_instance",
+                {"instance_id": (instance or self.production).id},
             )
         self.env.invalidate_all()
         return answer, queued.call_args[0][1][-1]["payload"]
@@ -384,6 +386,43 @@ class TestAnArchivedComesBackWithoutTheNamesInUse(_RolesCase):
             [[self.own]],
         )
         self.assertEqual(payload, {"time": "latest", "reset_base_url": True})
+
+    def test_a_domain_removed_before_archiving_is_not_its_address(self):
+        """Removed under Networking, for another instance, and not rebuilt.
+
+        The database of the copy still names it, and the revive finds no
+        domain in use to leave.
+        """
+        for name, keeps_panel_name in (("das-kept", True), ("das-none", False)):
+            with self.subTest(keeps_panel_name=keeps_panel_name):
+                moved = f"{name}.shop.example.com"
+                inst = self._instance(self.env["cloud.project"].create({
+                    "name": name, "member_ids": [(4, self.users["developer"].id)],
+                }), name, "production")
+                panel = inst.domain_ids
+                self.env["cloud.instance.domain"].create({
+                    "instance_id": inst.id, "hostname": moved,
+                })
+                self.assertEqual(inst._served_domain(), moved)
+                saved = self.make_jsonrpc_request("/cloud/save_instance", {
+                    "instance_id": inst.id,
+                    "vals": {"domains": [
+                        {"id": panel.id, "hostname": panel.hostname},
+                    ] if keeps_panel_name else []},
+                })
+                self.assertTrue(saved["ok"], saved)
+                self.env.invalidate_all()
+                self._hold(self.other, moved)
+                inst.custom_backup_dst = f"s3://s3.example.com/das/{name}"
+                inst._finalize_removal(keep_in_panel=True)
+                answer, payload = self._revive(inst)
+                self.assertEqual(answer, {"ok": True, "job_ids": [1, 2]})
+                self.assertEqual(
+                    inst._served_domain(), inst._wildcard_hostname(self.host),
+                )
+                self.assertEqual(
+                    payload, {"time": "latest", "reset_base_url": True},
+                )
 
     def test_left_with_none_it_takes_its_server_s_name(self):
         self._hold(self.production, self.taken)
