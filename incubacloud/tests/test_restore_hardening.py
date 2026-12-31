@@ -570,9 +570,9 @@ class TestTheLinkIsNeverAWordOfTheCommand(RestoreFixture, TransactionCase):
         commands = self.executor.get_commands()
         apart = [c for c in commands if len(c) == 3 and c[2].get("detached")]
         self.assertEqual(apart[0][0], "Download the archive")
-        self.assertEqual(
-            apart[0][2], {"stop_on_failure": True, "detached": True},
-        )
+        self.assertEqual(apart[0][2], {
+            "stop_on_failure": True, "detached": True, "timeout": 21600,
+        })
         for label, command, _opts in apart:
             for hidden in (SIGNATURE, "X-Amz", "acme-7", "backup.zip"):
                 self.assertNotIn(hidden, command, label)
