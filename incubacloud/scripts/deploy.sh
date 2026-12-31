@@ -21,6 +21,8 @@
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=lib/common.sh
 source "$(dirname "$0")/lib/common.sh"
+# shellcheck source-path=SCRIPTDIR source=lib/template_pin.sh
+source "$(dirname "$0")/lib/template_pin.sh"
 
 ic_require_args 2 "$#" "deploy.sh <operation> <dir> ..."
 
@@ -1001,7 +1003,8 @@ case "$op" in
         # impossible to investigate.
         if [ -n "$vcs_ref" ]; then
             ic_log "running copier into $dir (template $template_ref @ $vcs_ref)"
-            ic_copier copy --defaults --overwrite --trust \
+            ic_copier_pinned "$template_ref" "$vcs_ref" "" \
+                copy --defaults --overwrite --trust \
                 --vcs-ref "$vcs_ref" \
                 --data-file "$answers" "$template_ref" "$dir"
         else

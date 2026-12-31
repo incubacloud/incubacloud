@@ -16,6 +16,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   backup does not end in. The update of the modules after the load keeps the
   hour: a stop is refused from the load on, and a hung update would hold the job
   for as long as its cap.
+- **A known release of the doodba template is rendered from its commit.** The
+  settings and the project keep naming it by its tag; the deploy and the rebuild
+  render the commit written for it in `scripts/lib/template_pin.sh`, both for
+  the pin and for the release the instance was last rendered with. A release
+  that is not in the list, a branch, a commit or another template is rendered as
+  before.
 
 ### Fixed
 

@@ -16,6 +16,8 @@
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=lib/common.sh
 source "$(dirname "$0")/lib/common.sh"
+# shellcheck source-path=SCRIPTDIR source=lib/template_pin.sh
+source "$(dirname "$0")/lib/template_pin.sh"
 
 #: The boot test's measures (``boot-test``, #91, plan of 6-nov-2026).
 #: What it leaves free on Docker's disk besides its copy, in KiB: the 5 GiB
@@ -245,17 +247,22 @@ case "$op" in
         fi
         link="$(readlink docker-compose.yml || true)"
         ignored="$(ignored_by_git)"
+        # copier renders the project's last template again before the pin.
+        template="$(ic_template_answer "$dir" _src_path)"
+        recorded="$(ic_template_answer "$dir" _commit)"
         # Unpinned, ``copier update`` moves the project to the template's
         # latest revision — and rebuild runs on every push, so upstream
         # changes land continuously and invisibly. Log the effective ref
         # either way.
         if [ -n "$vcs_ref" ]; then
             ic_log "running copier update in $dir (template @ $vcs_ref)"
-            ic_copier update --defaults --trust \
+            ic_copier_pinned "$template" "$vcs_ref" "$recorded" \
+                update --defaults --trust \
                 --vcs-ref "$vcs_ref" --data-file "$answers" "$dir" || copied=$?
         else
             ic_log "running copier update in $dir (template @ latest — unpinned)"
-            ic_copier update --defaults --trust \
+            ic_copier_pinned "$template" "" "$recorded" \
+                update --defaults --trust \
                 --data-file "$answers" "$dir" || copied=$?
         fi
         if [ "$copied" -ne 0 ]; then
