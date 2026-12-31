@@ -116,6 +116,44 @@ class MetricRuleCase(TransactionCase):
         return mocked
 
 
+class TestDiskAlertSaysLogsStop(TransactionCase):
+    """The disk alert of the metrics central's server says its logs stop.
+
+    Loki stops writing above 90 % of the disk, so on that server a full
+    disk also loses logs; on any other server the sentence would be false.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.rule = self.env.ref("incubacloud.metric_rule_disk_critical")
+        self.central = self.env["cloud.host"].create({
+            "name": "Central", "ip_address": "10.0.0.20", "user": "root",
+            "wildcard_domain": "central.example.com",
+        })
+        self.other = self.env["cloud.host"].create({
+            "name": "Other", "ip_address": "10.0.0.21", "user": "root",
+            "wildcard_domain": "other.example.com",
+        })
+        self.env["cloud.settings"].sudo()._get_system().metrics_central_host_id = (
+            self.central.id
+        )
+
+    def _text(self, host):
+        """The alert text the rule renders for *host* at 95 %."""
+        sources, _payload = self.rule._message_extra(host, {}, None, {})
+        return self.rule._render_message(host.name, 95, sources)
+
+    def test_central_host_alert_says_logs_stop(self):
+        """On the central's server the alert adds the logs sentence."""
+        self.assertIn("logs stop being saved", self._text(self.central))
+
+    def test_other_host_alert_stays_as_it_was(self):
+        """On a server without the central the alert says nothing of logs."""
+        self.assertEqual(
+            self._text(self.other), "Disk on Other is 95% full.",
+        )
+
+
 class TestSeededRules(TransactionCase):
     """Guards on the shipped rules — the watchdog got these wrong once."""
 

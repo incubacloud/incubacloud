@@ -682,6 +682,9 @@ board: memory over 92 % and the root disk over 90 % (the thresholds of
 `metrics_memory_high` and `metrics_disk_critical`), load per core over 2,
 and the kernel's waits for memory over 10 % and for the disk over 20 % of
 the time.
+On the server of the metrics central, the `metrics_disk_critical` alert
+adds that, above 90 %, logs stop being saved until space is freed: Loki
+throttles its writes there.
 
 Monitoring's **Fleet** view draws `PANELS["fleet"]` from
 `/cloud/fleet/resource_series`. Its expressions select no record: read

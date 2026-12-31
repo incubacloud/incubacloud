@@ -42,6 +42,9 @@ _BUSY_PAUSE = 1
 #: The rule whose alert names the addresses with the most attempts.
 WEBLOGIN_CODE = "security_weblogin_bruteforce"
 
+#: The disk rule: on the metrics central's server it adds that logs stop.
+DISK_CRITICAL_CODE = "metrics_disk_critical"
+
 #: Minutes of lines those addresses are counted over: the rule's window.
 WEBLOGIN_MINUTES = 10
 
@@ -641,7 +644,27 @@ class CloudMetricRule(models.Model):
         self.ensure_one()
         if self.code == WEBLOGIN_CODE and self.scope == "instance":
             return self._weblogin_extra(target, labels, central, budget)
+        if self.code == DISK_CRITICAL_CODE and self.scope == "host":
+            return self._disk_logs_extra(target), None
         return "", None
+
+    def _disk_logs_extra(self, host):
+        """Say that logs stop being saved, on the server of the metrics central.
+
+        Loki stops writing above 90 % of the disk, and only the central's
+        server runs it: any other server's full disk loses no logs.
+
+        :param host: the ``cloud.host`` alerted on.
+        :returns: the ``%(sources)s`` fragment in the env's language, or
+            ``""`` when *host* is not the live central's server.
+        :rtype: str
+        """
+        central = self.env["cloud.settings"].sudo()._live_central_host()
+        if not central or central != host:
+            return ""
+        return self.env._(
+            " Above 90%, logs stop being saved until space is freed.",
+        )
 
     def _weblogin_extra(self, instance, labels, central, budget):
         """The web-login rule's addresses: the most attempts, and how many.

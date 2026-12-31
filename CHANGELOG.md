@@ -16,6 +16,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   backup does not end in. The update of the modules after the load keeps the
   hour: a stop is refused from the load on, and a hung update would hold the job
   for as long as its cap.
+- **The disk alert of the metrics central's server says that, above 90 %, logs
+  stop being saved until space is freed**, as Loki throttles its writes there.
+  The alert of any other server is as it was.
 
 ### Fixed
 

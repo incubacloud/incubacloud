@@ -28239,8 +28239,8 @@ msgstr "Disco casi lleno"
 
 #. module: incubacloud
 #: model:cloud.metric.rule,message:incubacloud.metric_rule_disk_critical
-msgid "Disk on %(host)s is %(value)s%% full."
-msgstr "El disco de %(host)s está al %(value)s%% de su capacidad."
+msgid "Disk on %(host)s is %(value)s%% full.%(sources)s"
+msgstr "El disco de %(host)s está al %(value)s%% de su capacidad.%(sources)s"
 
 #. module: incubacloud
 #: model:cloud.metric.rule,name:incubacloud.metric_rule_memory_high
@@ -28469,6 +28469,14 @@ msgid ""
 msgstr ""
 " Su servidor está detrás de una CDN: su proxy solo ve las direcciones de la "
 "CDN, así que no se indica ninguna."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_metric_rule.py:0
+msgid " Above 90%, logs stop being saved until space is freed."
+msgstr ""
+" Por encima del 90 %, los registros dejan de guardarse hasta que se libere "
+"espacio."
 
 #. module: incubacloud
 #. odoo-python
