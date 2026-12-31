@@ -32,7 +32,10 @@
 #   * ``import-sql`` loads the dump set apart, and removes it;
 #   * ``discard-dump`` removes it when the restore ends before the import
 #     has run (the executor asks it from its closing hook, on a failure or
-#     a stop): left in $SRC, the next copies would carry it.
+#     a stop): left in $SRC, the next copies would carry it. A stop during
+#     ``restore`` kills the client of the exec and not duplicity, which
+#     goes on in the container: ``discard-dump`` removes the restore's
+#     mark too, and ``restore`` sets nothing apart without it.
 #
 # ``restore`` also refuses a backup whose dump of the database is missing
 # or cut, before the drop. After it, a ``createdb`` or an ``import-sql``
@@ -122,6 +125,8 @@ if ! tail -c 300 "$dump" 2>/dev/null | grep -q "dump complete"; then
     echo "[incubacloud] ERROR: the backup holds no complete dump of the database $1: the database was not touched" >&2
     exit 30
 fi
+# Discarded meanwhile (``discard-dump``): nothing will load it.
+[ -e "$mark" ] || exit 1
 mv "$dump" "$dump.restored"
 ' restore "$dbname" "$when" </dev/null
         ;;
@@ -160,9 +165,12 @@ exit "$status"
         ic_require_args 1 "$#" "backup_restore.sh discard-dump <dir> <dbname>"
         dbname="$1"
         ic_log "removing the dump set apart for $dbname"
+        # The mark goes first: a ``restore`` still running in the container
+        # sets nothing apart without it.
         # shellcheck disable=SC2016  # expanded by the container's shell
         docker compose exec -T backup sh -c \
-            'rm -f "$SRC/$1.sql.restored"' discard "$dbname" </dev/null
+            'rm -f /tmp/ic-restore-mark "$SRC/$1.sql.restored"' \
+            discard "$dbname" </dev/null
         ;;
     *)
         ic_die "unknown operation: $op"

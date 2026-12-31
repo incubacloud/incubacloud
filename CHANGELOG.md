@@ -22,7 +22,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **A restore of one of the instance's backups that ends before its import leaves
   no dump in the backup container.** The dump it sets apart stays in the
   directory the container copies, and the next copies carried it, when the drop
-  of the database failed or the restore was stopped.
+  of the database failed or the restore was stopped. Stopped, or cut by its cap,
+  while the backup comes back from its store, the restore goes on in the
+  container until it ends, and then sets no dump apart.
+- **A restore that fails removes its working directory from the server** when it
+  also had to discard that dump, or to drop a copy left without neutralizing.
 - **The daily cleanup of Docker counts the images and the build cache it
   deleted.** The three outputs reached the panel with a backslash and an `n`
   between them instead of a newline, and only the containers were counted.

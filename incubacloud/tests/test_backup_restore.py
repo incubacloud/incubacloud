@@ -425,22 +425,30 @@ class TestBackupRestoreDiscardsTheDumpSetApart(BaseCase):
     ``Restore from backup`` sets the backup's dump apart as
     ``<database>.sql.restored``; the container's next copies carry whatever
     is in $SRC. ``Import SQL`` removes it itself, so the end hook asks for
-    it only when the import never started.
+    it only when the import never started. Stopped or cut during ``Restore
+    from backup``, duplicity goes on in the container: the discard is asked
+    too, and the script then sets nothing apart.
     """
 
     _DONE = {"exit_status": 0, "stdout": ""}
 
-    def _end(self, results, fails=False, exit_status=0, hook="on_failure"):
+    _RUN_DIR = "/var/tmp/incubacloud-job-run"
+
+    def _end(self, results, fails=False, exit_status=0, hook="on_failure",
+             running="Create database"):
         """End a restore with *results*, as its end hooks do.
 
         :param dict results: what the steps answered
         :param bool fails: whether the server cannot be reached
         :param int exit_status: what the script answers
-        :param str hook: ``on_failure``, or ``on_abort`` with the step that
-            never ended after *results*
+        :param str hook: ``on_failure``; or ``on_abort`` or
+            ``on_cancelled_running``, with *running* never ended after
+            *results*
+        :param str running: the step a cut or a stop found running
         :return: the commands the host was given, the job's log, and the
             events of the staging (upload of the scripts, their removal)
         """
+        from odoo.addons.incubacloud.models.abstract_executor import JobCancelled
         from odoo.addons.incubacloud.models.backup_restore_executor import (
             BackupRestoreExecutor,
         )
@@ -464,9 +472,10 @@ class TestBackupRestoreDiscardsTheDumpSetApart(BaseCase):
         else:
             opened.__aenter__.return_value = transport
         ex._host_record = host
-        # What a run leaves when its end hooks run: its directory, with the
-        # scripts in it, already removed (``_discard_staging``).
-        ex._job_dir_path = "/var/tmp/incubacloud-job-gone"
+        # As the run left it: its directory, with the scripts in it. A step
+        # that failed finds it still there, for the run to remove after
+        # ``on_failure``; a cut or a stop, already removed.
+        ex._job_dir_path = self._RUN_DIR
         ex._job_dir_created = True
         ex._scripts_requested = ex._scripts_uploaded = True
         ex._private_uploads = ()
@@ -491,9 +500,19 @@ class TestBackupRestoreDiscardsTheDumpSetApart(BaseCase):
                 asyncio.run(ex.on_failure(results, ["failed"]))
             else:
                 ex._step_results = results
-                ex._running_step = "Create database"
-                asyncio.run(ex.on_abort(RuntimeError("cut")))
-        return [c.args[0] for c in transport.run.call_args_list], lines, events
+                ex._running_step = running
+                if hook == "on_abort":
+                    asyncio.run(ex.on_abort(RuntimeError("cut")))
+                else:
+                    asyncio.run(ex.on_cancelled_running(
+                        results, JobCancelled("stopped"),
+                    ))
+        commands = [c.args[0] for c in transport.run.call_args_list]
+        # What the run does after ``on_failure`` (``_async_entry``).
+        transport.run.reset_mock()
+        asyncio.run(ex._discard_staging(transport))
+        self.removed_after = [c.args[0] for c in transport.run.call_args_list]
+        return commands, lines, events
 
     def test_a_drop_that_failed_discards_the_dump(self):
         commands, _lines, events = self._end({
@@ -510,10 +529,10 @@ class TestBackupRestoreDiscardsTheDumpSetApart(BaseCase):
         )
 
     def test_the_scripts_go_up_again_to_a_directory_of_their_own(self):
-        """The run's directory is gone: the script would be found no more."""
+        """The run's may be gone: the script would be found no more."""
         commands, _lines, events = self._end({"Restore from backup": self._DONE})
         _kind, directory, uploaded = events[0]
-        self.assertNotEqual(directory, "/var/tmp/incubacloud-job-gone")
+        self.assertNotEqual(directory, self._RUN_DIR)
         self.assertFalse(uploaded)
         self.assertIn(f"bash {directory}/scripts/backup_restore.sh", commands[0])
         self.assertEqual(events[1], ("discard", directory))
@@ -529,6 +548,35 @@ class TestBackupRestoreDiscardsTheDumpSetApart(BaseCase):
                 commands, _lines, _events = self._end(steps, hook="on_abort")
                 self.assertEqual(len(commands), 1)
                 self.assertIn("discard-dump", commands[0])
+
+    def test_the_run_still_removes_its_own_directory(self):
+        """A step that failed with a status: the run cleans up after the hook."""
+        steps = {
+            "Restore from backup": self._DONE,
+            "Drop database": {"exit_status": 1, "stdout": ""},
+        }
+        for fails in (False, True):
+            with self.subTest(fails=fails):
+                self._end(steps, fails=fails)
+                self.assertEqual(self.removed_after, [f"rm -rf {self._RUN_DIR}"])
+
+    def test_a_stop_or_a_cut_during_the_restore_discards_it_too(self):
+        """The step is not among the results of a stop; duplicity goes on."""
+        for hook in ("on_cancelled_running", "on_abort"):
+            with self.subTest(hook=hook):
+                commands, lines, _events = self._end(
+                    {"Stop Odoo": self._DONE}, hook=hook,
+                    running="Restore from backup",
+                )
+                self.assertEqual(len(commands), 1)
+                self.assertIn("discard-dump", commands[0])
+                self.assertIn("keeps the database it had", lines[-1])
+
+    def test_a_stop_before_the_restore_discards_nothing(self):
+        commands, _lines, _events = self._end(
+            {}, hook="on_cancelled_running", running="Stop Odoo",
+        )
+        self.assertEqual(commands, [])
 
     def test_an_import_that_started_removes_its_own_dump(self):
         """It removes the file whichever way it ends, and may still run."""

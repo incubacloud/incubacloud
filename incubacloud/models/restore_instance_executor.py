@@ -2181,18 +2181,23 @@ class RestoreInstanceExecutor(
             return
         inst = self._inst()
         dbname = inst.postgres_dbname or "prod"
-        # By the end hooks the run's directory, its scripts in it, is
+        # By the end hooks the run's directory, its scripts in it, may be
         # gone (``_discard_staging``), or this attempt adopted a
         # checkpoint that says they were uploaded: a directory of its own
-        # for this command, its scripts uploaded again, removed after.
+        # for this command, its scripts uploaded again, removed after. The
+        # run's is known again then: after a step that ended with no
+        # status it is still there, for the run to remove.
+        run_dir = (
+            self._job_dir_path, self._job_dir_created, self._scripts_uploaded,
+        )
         self._job_dir_path = None
         self._job_dir_created = False
         self._scripts_uploaded = False
-        command = self.run_script(
-            "restore.sh", ["drop-copy", self._inst_dir(inst), dbname],
-        )
         dropped = False
         try:
+            command = self.run_script(
+                "restore.sh", ["drop-copy", self._inst_dir(inst), dbname],
+            )
             async with self._host_record.get_transport() as transport:
                 try:
                     await self._upload_scripts(transport)
@@ -2207,6 +2212,11 @@ class RestoreInstanceExecutor(
                 "Restore of %s: the copy its load left was not dropped: %s",
                 inst.name, exc,
             )
+        finally:
+            (
+                self._job_dir_path, self._job_dir_created,
+                self._scripts_uploaded,
+            ) = run_dir
         if dropped:
             self._sys(
                 f"✗ '{_LABEL_RESTORE_DB}' never ended: what it loaded, not"
