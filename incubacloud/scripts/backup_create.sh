@@ -39,6 +39,11 @@
 # duplicity or a pg_dump runs there, nothing is run and the script exits
 # EXIT_BUSY. A container that cannot answer goes on, and fails as before.
 #
+# Nor does it wait for a restore, as the cron's run does (``JOB_100`` in the
+# override, ``cloud.instance._backup_restore_gate_jobs``): the panel runs no
+# copy beside a restore of the instance, and ``JOB_100_WHEN`` empty leaves
+# that job out.
+#
 # Not of the empty database a failed restore leaves, which takes no
 # connections (``restore.sh``, ``backup_restore.sh``): there is nothing to
 # dump, and a restore, whose backup taken first this is, is the way out of
@@ -120,7 +125,8 @@ echo "SELECT datallowconn FROM pg_database WHERE datname = :'"'db'"'" \
         out="$(mktemp)"
         trap 'rm -f "$out"' EXIT
         status=0
-        docker compose exec -T backup /etc/periodic/daily/jobrunner \
+        docker compose exec -T -e JOB_100_WHEN= backup \
+            /etc/periodic/daily/jobrunner \
             </dev/null 2>&1 | tee "$out" || status=$?
         [ "$status" -eq 0 ] && exit 0
         if grep -q '^\[incubacloud\] ERROR: no fresh complete dump' "$out"; then
@@ -144,7 +150,7 @@ echo "SELECT datallowconn FROM pg_database WHERE datname = :'"'db'"'" \
         printf '[incubacloud] REBIND %s %s\n' "${current:-?}" "${previous:-?}"
         # The container's variable, expanded there: single quotes.
         # shellcheck disable=SC2016
-        docker compose exec -T backup sh -c \
+        docker compose exec -T -e JOB_100_WHEN= backup sh -c \
             'OPTIONS_EXTRA="$OPTIONS_EXTRA --allow-source-mismatch" exec /etc/periodic/daily/jobrunner' \
             </dev/null
         ;;

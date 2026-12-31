@@ -37,6 +37,12 @@
 #     goes on in the container: ``discard-dump`` removes the restore's
 #     mark too, and ``restore`` sets nothing apart without it.
 #
+# The mark also makes the container's daily copy wait
+# (``cloud.instance.backup_restore_gate``, which names the same path), for
+# as long as a step may take after the last touch. ``restore`` leaves it for
+# the import when it ends well and removes it otherwise; ``import-sql``
+# touches it again, and removes it however the load ends.
+#
 # ``restore`` also refuses a backup whose dump of the database is missing
 # or cut, before the drop. After it, a ``createdb`` or an ``import-sql``
 # that fails leaves an empty database that takes no connections in the
@@ -112,7 +118,11 @@ set -eu
 dump="$SRC/$1.sql"
 mark=/tmp/ic-restore-mark
 rm -f "$dump" "$dump.restored"
+trap "rm -f $mark" EXIT
 touch "$mark"
+if [ -n "${JOB_100_WHEN:-}" ]; then
+    echo "[incubacloud] the daily copy of this instance waits while this restore runs"
+fi
 # A failed restore ends with 1 whatever duplicity exited with: duplicity
 # exits 30 on an unhandled error, the code of "no complete dump" below.
 dup restore --time "$2" --force "$DST" "$SRC" || exit 1
@@ -128,6 +138,7 @@ fi
 # Discarded meanwhile (``discard-dump``): nothing will load it.
 [ -e "$mark" ] || exit 1
 mv "$dump" "$dump.restored"
+trap - EXIT
 ' restore "$dbname" "$when" </dev/null
         ;;
     dropdb)
@@ -153,9 +164,11 @@ mv "$dump" "$dump.restored"
         # shellcheck disable=SC2016  # expanded by the container's shell
         docker compose exec -T backup sh -c '
 dump="$SRC/$1.sql.restored"
+mark=/tmp/ic-restore-mark
 status=0
+touch "$mark"
 psql -v ON_ERROR_STOP=1 -d "$1" -f "$dump" || status=$?
-rm -f "$dump"
+rm -f "$dump" "$mark"
 exit "$status"
 ' import "$dbname" || failed=$?
         [ "$failed" -eq 0 ] || lock_empty "$dbname"

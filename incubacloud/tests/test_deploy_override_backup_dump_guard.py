@@ -8,11 +8,22 @@ and the panel listed it as a good copy (16-dec-2026). The override puts a
 guard in front of both copies: the dump must be younger than 60 minutes
 and end with ``pg_dump``'s «dump complete», or nothing is copied and the
 job fails with a line ``backup_create.sh`` recognises.
+
+Before the dump, the runner waits while one of the instance's backups is
+being restored (``JOB_100``), and never for longer than a restore's step may
+take.
 """
+import os
+import re
+import subprocess
+import tempfile
+from pathlib import Path
+
 from odoo.tests.common import BaseCase
 from odoo.tools import file_open
 
 from odoo.addons.incubacloud.models import cloud_instance
+from odoo.addons.incubacloud.models._restore_left import DATABASE_LOAD_CAP_S
 from odoo.addons.incubacloud.models.deploy_instance_executor import (
     DeployInstanceExecutor,
 )
@@ -40,6 +51,19 @@ _JOBS = {
     "JOB_500_WHAT": _GUARD + "dup full $SRC $DST",
 }
 
+#: The wait in front of the dump, word for word: 370 minutes are the six
+#: hours a restore's step may take and ten more.
+_GATE = (
+    "if find /tmp/ic-restore-mark -mmin -370 2>/dev/null | grep -q .; then "
+    "echo '[incubacloud] a restore of this instance is running: "
+    "the daily copy waits until it ends'; fi; "
+    "while find /tmp/ic-restore-mark -mmin -370 2>/dev/null | grep -q .; "
+    "do sleep 60; done"
+)
+
+#: What the override adds for it.
+_GATE_JOBS = {"JOB_100_WHAT": _GATE, "JOB_100_WHEN": "daily weekly"}
+
 
 class TestTheArchiveHasTheSameCheck(BaseCase):
 
@@ -53,6 +77,102 @@ class TestTheArchiveHasTheSameCheck(BaseCase):
         self.assertIn("-mmin -60 ", cloud_instance.BACKUP_DUMP_GUARD)
         self.assertIn("tail -c 300 ", cloud_instance.BACKUP_DUMP_GUARD)
         self.assertIn("'dump complete'", cloud_instance.BACKUP_DUMP_GUARD)
+
+
+class TestTheWaitForARestore(BaseCase):
+    """The command itself, run by a shell with ``sleep`` replaced."""
+
+    def setUp(self):
+        super().setUp()
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.dir = Path(directory.name)
+        self.mark = self.dir / "mark"
+        (self.dir / "bin").mkdir()
+
+    def _stub(self, name, body):
+        """Put a command of the test's own ahead of the system's.
+
+        :param str name: the command replaced
+        :param str body: what it runs, with ``$MARK`` the mark's path
+        """
+        stub = self.dir / "bin" / name
+        stub.write_text(f"#!/bin/sh\n{body}\n")
+        stub.chmod(0o755)
+
+    def _run(self, on_sleep):
+        """Run the wait and return what it wrote and how often it slept.
+
+        :param str on_sleep: what happens each time it sleeps
+        :return: the finished process and the number of sleeps
+        :rtype: tuple
+        """
+        self._stub("sleep", f'echo "$1" >> "$SLEPT"\n{on_sleep}')
+        slept = self.dir / "slept"
+        slept.write_text("")
+        done = subprocess.run(
+            ["sh", "-c", cloud_instance.backup_restore_gate(str(self.mark))],
+            env={
+                **os.environ, "MARK": str(self.mark), "SLEPT": str(slept),
+                "PATH": f"{self.dir / 'bin'}:{os.environ['PATH']}",
+            },
+            capture_output=True, text=True, timeout=20, check=False,
+        )
+        return done, slept.read_text().split()
+
+    def _age(self, minutes):
+        """Leave a mark last touched *minutes* ago."""
+        self.mark.touch()
+        then = self.mark.stat().st_mtime - minutes * 60
+        os.utime(self.mark, (then, then))
+
+    def test_no_mark_no_wait(self):
+        done, slept = self._run("exit 1")
+        self.assertEqual((done.returncode, done.stdout, slept), (0, "", []))
+
+    def test_an_expired_mark_holds_nothing(self):
+        for minutes in (371, 7 * 60, 3 * 24 * 60):
+            with self.subTest(minutes=minutes):
+                self._age(minutes)
+                done, slept = self._run("exit 1")
+                self.assertEqual(
+                    (done.returncode, done.stdout, slept), (0, "", []),
+                )
+
+    def test_a_find_that_fails_holds_nothing(self):
+        self._age(0)
+        self._stub("find", "echo broken >&2; exit 1")
+        done, slept = self._run("exit 1")
+        self.assertEqual((done.returncode, done.stdout, slept), (0, "", []))
+
+    def test_it_waits_until_the_mark_goes(self):
+        self._age(0)
+        done, slept = self._run('[ "$(wc -l < "$SLEPT")" -lt 3 ] || rm "$MARK"')
+        self.assertEqual(done.returncode, 0)
+        self.assertEqual(
+            done.stdout,
+            "[incubacloud] a restore of this instance is running:"
+            " the daily copy waits until it ends\n",
+        )
+        self.assertEqual(slept, ["60"] * 3)
+
+    def test_a_mark_nobody_removes_ends_the_wait_by_its_age(self):
+        """What a server that went down mid-restore leaves behind."""
+        self._age(360)
+        done, slept = self._run('touch -d "371 minutes ago" "$MARK"')
+        self.assertEqual((done.returncode, slept), (0, ["60"]))
+        self.assertTrue(self.mark.exists())
+
+    def test_the_limit_is_a_step_s_cap_and_ten_minutes(self):
+        self.assertEqual(DATABASE_LOAD_CAP_S // 60 + 10, 370)
+        self.assertEqual(cloud_instance.backup_restore_gate(), _GATE)
+
+    def test_the_script_s_mark_is_the_one_waited_for(self):
+        with file_open("incubacloud/scripts/backup_restore.sh") as f:
+            script = f.read()
+        self.assertEqual(
+            set(re.findall(r"/tmp/[\w.-]+", script)), {cloud_instance.RESTORE_MARK},
+        )
 
 
 class TestBackupDumpGuard(_OverrideCase):
@@ -139,6 +259,30 @@ class TestBackupDumpGuard(_OverrideCase):
                 for text in ('"', " #", "\n"):
                     self.assertNotIn(text, job)
 
+    def test_the_wait_rides_the_override_ahead_of_the_dump(self):
+        """On a deploy and on the rebuild of an instance already deployed."""
+        self._with_backend()
+        self.assertEqual(self.instance._backup_restore_gate_jobs(), _GATE_JOBS)
+        for executor_cls, job_type in (
+            (DeployInstanceExecutor, "deploy_instance"),
+            (RebuildInstanceExecutor, "rebuild_instance"),
+        ):
+            with self.subTest(job_type=job_type):
+                env = self._backup_env(executor_cls, job_type)
+                for name, value in _GATE_JOBS.items():
+                    self.assertEqual(_compose_env(f"X={env[name]}")["X"], value)
+
+    def test_the_wait_has_nothing_the_job_runner_or_compose_reads(self):
+        for text in ("$", '"', " #", "\n", "`"):
+            self.assertNotIn(text, _GATE)
+
+    def test_no_wait_without_backups(self):
+        self.assertEqual(self.instance._backup_restore_gate_jobs(), {})
+        raw, _data = self._override(
+            self._executor(DeployInstanceExecutor, "deploy_instance"),
+        )
+        self.assertNotIn("JOB_100", raw)
+
     def test_the_dump_job_is_the_image_s(self):
         """``JOB_200_WHAT`` stays the image's: ``backup_archive.sh`` reuses it."""
         self._with_backend()
@@ -149,6 +293,7 @@ class TestBackupDumpGuard(_OverrideCase):
         content = self._executor(
             DeployInstanceExecutor, "deploy_instance",
         )._backup_env_content()
+        self.assertNotIn("JOB_100_WH", content)
         self.assertNotIn("JOB_300_WHAT", content)
         self.assertNotIn("JOB_500_WHAT", content)
 

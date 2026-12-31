@@ -30,6 +30,9 @@ teardown() {
 # restore``; a file BUSY makes ``pgrep`` find a copy running.
 container() {
     export SRC="$TMP/src" DST=file:///store BUSY="$TMP/busy" RESTORES="${1:-true}"
+    # The mark the container's daily copy waits for, in this test's directory.
+    export MARK="$TMP/mark"
+    rm -f "$MARK"
     mkdir -p "$SRC"
     cat > "$TMP/bin/docker" <<'STUB'
 #!/usr/bin/env bash
@@ -37,7 +40,7 @@ echo "docker $*" >> "$CALLS"
 while [ $# -gt 0 ] && [ "$1" != backup ]; do shift; done
 shift
 [ "$1" = sh ] || exit 0
-exec "$@"
+exec "${@//\/tmp\/ic-restore-mark/$MARK}"
 STUB
     printf '#!/bin/sh\n[ -e "$BUSY" ]\n' > "$TMP/bin/pgrep"
     printf '#!/bin/sh\necho "dup $*" >> "$CALLS"\neval "$RESTORES"\n' > "$TMP/bin/dup"
@@ -46,6 +49,7 @@ STUB
 echo "psql $*" >> "$CALLS"
 case "$*" in *" -c "*) exit 0 ;; esac
 for f; do :; done
+[ -z "$(find "$MARK" -mmin -5 2>/dev/null)" ] || : > "$SRC/marked"
 cat "$f"
 [ ! -e "$SRC/bad" ]
 STUB
@@ -133,6 +137,48 @@ BACKUP='printf "of-the-backup\n--\n-- PostgreSQL database dump complete\n--\n" >
     run bash "$SCRIPT" restore "$DIR" prod now
     [ "$status" -eq 0 ]
     grep -q unrestrict "$SRC/prod.sql.restored"
+}
+
+@test "a restore that ends without a dump to load leaves no mark" {
+    # A copy that ran meanwhile, no complete dump, and a duplicity that failed.
+    for ends in "28 $BACKUP; : > \"\$BUSY\"" "30 true" "1 exit 30"; do
+        container "${ends#* }"
+        run bash "$SCRIPT" restore "$DIR" prod now
+        [ "$status" -eq "${ends%% *}" ]
+        [ ! -e "$MARK" ]
+        rm -f "$BUSY"
+    done
+}
+
+@test "a restore that brought its dump keeps the mark for the import" {
+    container "$BACKUP"
+    run bash "$SCRIPT" restore "$DIR" prod now
+    [ "$status" -eq 0 ]
+    [ -e "$MARK" ]
+}
+
+@test "the restore says that the daily copy waits, where the container's does" {
+    container "$BACKUP"
+    run bash "$SCRIPT" restore "$DIR" prod now
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"the daily copy"* ]]
+    JOB_100_WHEN="daily weekly" run bash "$SCRIPT" restore "$DIR" prod now
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"[incubacloud] the daily copy of this instance waits while this restore runs"* ]]
+}
+
+@test "the import marks itself while it loads and removes the mark, failed or not" {
+    for bad in "" "$TMP/src/bad"; do
+        container
+        [ -z "$bad" ] || : > "$bad"
+        echo of-the-backup > "$SRC/prod.sql.restored"
+        touch -d "5 hours ago" "$MARK"
+        run bash "$SCRIPT" import-sql "$DIR" prod
+        [ "$status" -eq "$([ -z "$bad" ] && echo 0 || echo 1)" ]
+        [ -e "$SRC/marked" ]
+        [ ! -e "$MARK" ]
+        rm "$SRC/marked"
+    done
 }
 
 @test "dropdb tolerates an absent database" {

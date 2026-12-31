@@ -16,6 +16,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   backup does not end in. The update of the modules after the load keeps the
   hour: a stop is refused from the load on, and a hung update would hold the job
   for as long as its cap.
+- **The daily copy of an instance waits while one of its backups is being
+  restored**, and is taken once the restore ends. It waits for six hours and ten
+  minutes at most after the restore's last step started. It takes effect with
+  the instance's next deploy or rebuild.
 
 ### Fixed
 
