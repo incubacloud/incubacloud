@@ -6,6 +6,29 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.273] — unreleased
+
+### Changed
+
+- **The download of an archive from a link, the reading of the archive and the
+  restore of a backup from its store may take up to six hours each**, as the
+  load of the database does. They were cut after one, which a large archive or
+  backup does not end in. The update of the modules after the load keeps the
+  hour: a stop is refused from the load on, and a hung update would hold the job
+  for as long as its cap.
+
+### Fixed
+
+- **A restore of one of the instance's backups that ends before its import leaves
+  no dump in the backup container.** The dump it sets apart stays in the
+  directory the container copies, and the next copies carried it, when the drop
+  of the database failed or the restore was stopped.
+- **The daily cleanup of Docker counts the images and the build cache it
+  deleted.** The three outputs reached the panel with a backslash and an `n`
+  between them instead of a newline, and only the containers were counted.
+- **The Spanish of the description of «Download Neutralized Backup» says whose
+  credentials are emptied** on the databases installed before.
+
 ## [1.0.272] — unreleased
 
 ### Changed
