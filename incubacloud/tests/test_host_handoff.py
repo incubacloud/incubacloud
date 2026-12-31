@@ -1725,7 +1725,9 @@ class TestWhatArrivedIsChecked(_HandoffBase):
             ),
             plain,
         )))
-        self.assertEqual(verify[2], {"stop_on_failure": True, "detached": True})
+        self.assertEqual(verify[2], {
+            "stop_on_failure": True, "detached": True, "timeout": 21600,
+        })
         # The line two walks of the QA read, whatever writes it.
         self.assertIn("SHA-256 the same on both servers", verify[1])
 

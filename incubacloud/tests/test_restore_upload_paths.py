@@ -962,6 +962,21 @@ class TestADownloadFromALinkRunsNothingItCarries(TransactionCase):
             private.update(upload.args[0])
         return private
 
+    def test_the_download_has_the_cap_of_the_load(self):
+        """An archive from a link may take longer than the hour of a step.
+
+        Its ``curl`` is given a day, and cut at the hour the restore failed
+        before Odoo was stopped (31-dec-2026): the cap is the load's, six
+        hours, and the step goes on running apart, a stop cutting it.
+        """
+        self._staged()
+        _label, _command, opts = self.executor._download_command(
+            self.executor._remote_path(),
+        )
+        self.assertEqual(opts, {
+            "stop_on_failure": True, "detached": True, "timeout": 21600,
+        })
+
     def test_lab_curl_gets_each_value_as_one_word(self):
         """The step runs on a real shell with ``curl`` recording its
         arguments: the address arrives whole and nothing else runs."""

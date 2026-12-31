@@ -440,8 +440,7 @@ _LEGACY_TMP_NAMES = (
 
 #: How old a job's directory must be before the day's sweep takes it:
 #: a job removes its own, and one whose worker died does not. No job
-#: runs this long — a step's command stops after six hours at most, a
-#: download from a link after a day.
+#: runs this long — a step's command stops after six hours at most.
 _JOB_DIR_AGE_MINUTES = 3 * 24 * 60
 
 

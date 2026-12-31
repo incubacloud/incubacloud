@@ -1,6 +1,9 @@
+import logging
+
 from odoo import _
 
 from ._admin_password import LABEL_ADMIN_PASSWORD, AdminPasswordMixin
+from ._concurrency import is_concurrency_error
 from ._restore_left import DATABASE_LOAD_CAP_S, RestoreLeftMixin
 from .backup_create_executor import failed_backup_note
 from .abstract_executor import (
@@ -12,6 +15,8 @@ from .abstract_executor import (
     sql_escape_literal,
     validate_dup_time,
 )
+
+_logger = logging.getLogger(__name__)
 
 
 class BackupRestoreExecutor(
@@ -139,8 +144,13 @@ class BackupRestoreExecutor(
                 # fall through to destroying the production database and
                 # then importing a stale/absent SQL dump. Apart on the
                 # server (12-nov-2026): duplicity fetches the whole backup
-                # from the store.
-                {"stop_on_failure": True, "detached": True},
+                # from the store, which takes longer than an hour for a
+                # large one (31-dec-2026). Before the drop: a stop is
+                # still accepted.
+                {
+                    "stop_on_failure": True, "detached": True,
+                    "timeout": DATABASE_LOAD_CAP_S,
+                },
             ),
             (
                 "Drop database",
@@ -290,6 +300,7 @@ class BackupRestoreExecutor(
     async def on_failure(self, results, errors):
         for err in errors:
             self._sys(f"✗ {err}")
+        await self._discard_dump_set_apart(results)
         self._record_admin_password(
             results, loaded="Drop database" in (results or {}),
         )
@@ -302,6 +313,63 @@ class BackupRestoreExecutor(
         if left in ("none", "unknown"):
             self._say_backup_taken_first()
         self._inst().write({'status': 'error'})
+
+    async def _discard_dump_set_apart(self, results):
+        """Remove the backup's dump the restore set apart, if nothing will load it.
+
+        ``Restore from backup`` leaves it in the backup container's source
+        directory as ``<database>.sql.restored``, for ``Import SQL`` to load
+        and remove. A restore that ends before that step (the drop or the
+        creation fails, a person stops it, the connection is lost) leaves it
+        there, and the container's next copies carry it. An import that
+        started removes it itself, whichever way it ends, so none is asked
+        once ``Import SQL`` is among the steps. A run that parks for a later
+        attempt never gets here: the attempt that goes on needs the dump.
+
+        By the end hooks the run's directory, its scripts in it, is gone: a
+        directory of its own for this command, its scripts uploaded again,
+        removed after. Best effort: a server that cannot be reached says so
+        in the log, and the next restore of the instance removes the dump
+        first.
+
+        :param dict results: what the steps answered
+            (``{label: {'stdout': str, 'exit_status': int}}``)
+        :raise Exception: only a serialisation failure of the transaction,
+            for the job to be run again
+        """
+        restore = (results or {}).get("Restore from backup")
+        if restore is None or restore.get("exit_status") not in (0, None) \
+                or "Import SQL" in results:
+            return
+        inst = self._inst()
+        self._job_dir_path = None
+        self._job_dir_created = False
+        self._scripts_uploaded = False
+        command = self.run_script(
+            "backup_restore.sh",
+            ["discard-dump", self._inst_dir(inst), inst.postgres_dbname or "prod"],
+        )
+        removed = False
+        try:
+            async with self._host_record.get_transport() as transport:
+                try:
+                    await self._upload_scripts(transport)
+                    answer = await transport.run(command, timeout=120)
+                finally:
+                    await self._discard_staging(transport)
+            removed = answer.exit_status == 0
+        except Exception as exc:
+            if is_concurrency_error(exc):
+                raise
+            _logger.warning(
+                "Restore of %s: the dump set apart was not removed: %s",
+                inst.name, exc,
+            )
+        if not removed:
+            self._sys(
+                "⚠ The backup's dump set apart in the backup container could"
+                " not be removed: the next restore of this instance removes it."
+            )
 
     def _left_after(self, results):
         """Return what the steps left in the database's place.

@@ -981,8 +981,13 @@ class RestoreInstanceExecutor(
         )
         # Apart on the server: an archive of several GB downloads past the
         # time a request is given. Its command names the config file, never
-        # the link nor its credential (12-nov-2026).
-        return (_LABEL_DOWNLOAD, command, _APART.copy())
+        # the link nor its credential (12-nov-2026). Its cap is the load's
+        # (31-dec-2026), not the hour a step has by default: the link's
+        # server may send for longer (``--max-time`` is a day), and a stop
+        # still cuts it, as it does until the load begins.
+        return (
+            _LABEL_DOWNLOAD, command, _APART | {"timeout": DATABASE_LOAD_CAP_S},
+        )
 
     def _grant(self):
         """Return the upload grant this job consumes, if it names one."""
@@ -1673,7 +1678,13 @@ class RestoreInstanceExecutor(
         if relays:
             verify = f"{self._arrived_check_of(remote)}; {verify}"
         cmds += [
-            (_LABEL_VERIFY_FILE, verify, _APART.copy()),
+            # The reading of a large archive to its end, and the SHA-256 of
+            # one that came from another server, outlast the default hour:
+            # the load's cap (31-dec-2026). Before the load: a stop cuts it.
+            (
+                _LABEL_VERIFY_FILE, verify,
+                _APART | {"timeout": DATABASE_LOAD_CAP_S},
+            ),
             (
                 "Stop Odoo service",
                 self.run_script("compose_op.sh", [d, "stop", "odoo"]),

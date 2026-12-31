@@ -14,6 +14,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from odoo.tests.common import BaseCase
 
+from ..models.transport import CommandResult, SSHTransport
+
 
 def _make_executor(time='2026-01-01T00:00:00', dbname='prod',
                    auto_update=True):
@@ -132,10 +134,16 @@ class TestBackupRestoreCommands(BaseCase):
             for opts in rest if opts.get("detached")
         }
         self.assertEqual(apart, {
-            "Restore from backup": {"stop_on_failure": True, "detached": True},
+            # Before the drop, and large backups take longer than an hour
+            # to come back from the store (31-dec-2026).
+            "Restore from backup": {
+                "stop_on_failure": True, "detached": True, "timeout": 21600,
+            },
             "Import SQL": {
                 "stop_on_failure": True, "detached": True, "timeout": 21600,
             },
+            # Past the drop a stop is refused: it keeps the hour, so that a
+            # hung update does not hold the job for six.
             "Update changed modules": {"stop_on_failure": True, "detached": True},
         })
 
@@ -310,6 +318,8 @@ class TestBackupRestoreSaysWhatIsLeft(BaseCase):
             BackupRestoreExecutor, "_sys", autospec=True,
             side_effect=lambda _self, line: lines.append(line),
         ), patch.object(
+            BackupRestoreExecutor, "_discard_dump_set_apart", autospec=True,
+        ), patch.object(
             _restore_left, "backup_taken_first", autospec=True,
             return_value=SimpleNamespace(id=41),
         ) as taken:
@@ -407,6 +417,160 @@ class TestBackupRestoreSaysWhatIsLeft(BaseCase):
         })
         self.assertEqual(lines, ["✗ 'Start instance' exited with status 1"])
         self.assertFalse(taken)
+
+
+class TestBackupRestoreDiscardsTheDumpSetApart(BaseCase):
+    """A restore that ends before its import leaves no dump in $SRC.
+
+    ``Restore from backup`` sets the backup's dump apart as
+    ``<database>.sql.restored``; the container's next copies carry whatever
+    is in $SRC. ``Import SQL`` removes it itself, so the end hook asks for
+    it only when the import never started.
+    """
+
+    _DONE = {"exit_status": 0, "stdout": ""}
+
+    def _end(self, results, fails=False, exit_status=0, hook="on_failure"):
+        """End a restore with *results*, as its end hooks do.
+
+        :param dict results: what the steps answered
+        :param bool fails: whether the server cannot be reached
+        :param int exit_status: what the script answers
+        :param str hook: ``on_failure``, or ``on_abort`` with the step that
+            never ended after *results*
+        :return: the commands the host was given, the job's log, and the
+            events of the staging (upload of the scripts, their removal)
+        """
+        from odoo.addons.incubacloud.models.backup_restore_executor import (
+            BackupRestoreExecutor,
+        )
+        from odoo.addons.incubacloud.models.cloud_host import CloudHost
+        from odoo.addons.incubacloud.models.cloud_instance import CloudInstance
+
+        ex = _make_executor()
+        inst = MagicMock(spec=CloudInstance)
+        inst.name = "inst"
+        inst.environment = "production"
+        inst.postgres_dbname = "prod"
+        ex.job.instance_id = inst
+        transport = MagicMock(spec=SSHTransport)
+        transport.run.return_value = CommandResult(
+            stdout="", exit_status=exit_status,
+        )
+        host = MagicMock(spec=CloudHost)
+        opened = host.get_transport.return_value
+        if fails:
+            opened.__aenter__.side_effect = OSError("host down")
+        else:
+            opened.__aenter__.return_value = transport
+        ex._host_record = host
+        # What a run leaves when its end hooks run: its directory, with the
+        # scripts in it, already removed (``_discard_staging``).
+        ex._job_dir_path = "/var/tmp/incubacloud-job-gone"
+        ex._job_dir_created = True
+        ex._scripts_requested = ex._scripts_uploaded = True
+        ex._private_uploads = ()
+        events, lines = [], []
+        with patch.object(
+            BackupRestoreExecutor, "_sys", autospec=True,
+            side_effect=lambda _self, line: lines.append(line),
+        ), patch.object(
+            BackupRestoreExecutor, "_upload_scripts", autospec=True,
+            side_effect=lambda executor, _t: events.append(
+                ("upload", executor._job_dir_path, executor._scripts_uploaded),
+            ),
+        ), patch.object(
+            BackupRestoreExecutor, "_discard_staging", autospec=True,
+            side_effect=lambda executor, _t: events.append(
+                ("discard", executor._job_dir_path),
+            ),
+        ), patch.object(
+            BackupRestoreExecutor, "_say_backup_taken_first", autospec=True,
+        ):
+            if hook == "on_failure":
+                asyncio.run(ex.on_failure(results, ["failed"]))
+            else:
+                ex._step_results = results
+                ex._running_step = "Create database"
+                asyncio.run(ex.on_abort(RuntimeError("cut")))
+        return [c.args[0] for c in transport.run.call_args_list], lines, events
+
+    def test_a_drop_that_failed_discards_the_dump(self):
+        commands, _lines, events = self._end({
+            "Restore from backup": self._DONE,
+            "Drop database": {"exit_status": 1, "stdout": ""},
+        })
+        self.assertEqual(len(commands), 1)
+        self.assertEqual(
+            shlex.split(commands[0])[2:],
+            ["discard-dump", "~/projects/inst", "prod"],
+        )
+        self.assertEqual(
+            [event[0] for event in events], ["upload", "discard"],
+        )
+
+    def test_the_scripts_go_up_again_to_a_directory_of_their_own(self):
+        """The run's directory is gone: the script would be found no more."""
+        commands, _lines, events = self._end({"Restore from backup": self._DONE})
+        _kind, directory, uploaded = events[0]
+        self.assertNotEqual(directory, "/var/tmp/incubacloud-job-gone")
+        self.assertFalse(uploaded)
+        self.assertIn(f"bash {directory}/scripts/backup_restore.sh", commands[0])
+        self.assertEqual(events[1], ("discard", directory))
+
+    def test_a_stop_or_a_cut_before_the_import_discards_it_too(self):
+        for steps in (
+            {"Restore from backup": self._DONE},
+            {"Restore from backup": self._DONE, "Drop database": self._DONE},
+            {"Restore from backup": self._DONE, "Drop database": self._DONE,
+             "Create database": {"exit_status": 3, "stdout": ""}},
+        ):
+            with self.subTest(ran=list(steps)):
+                commands, _lines, _events = self._end(steps, hook="on_abort")
+                self.assertEqual(len(commands), 1)
+                self.assertIn("discard-dump", commands[0])
+
+    def test_an_import_that_started_removes_its_own_dump(self):
+        """It removes the file whichever way it ends, and may still run."""
+        for imported in (
+            self._DONE, {"exit_status": 1, "stdout": ""},
+            {"exit_status": None, "stdout": ""},
+        ):
+            with self.subTest(import_=imported):
+                commands, _lines, events = self._end({
+                    "Restore from backup": self._DONE,
+                    "Drop database": self._DONE,
+                    "Create database": self._DONE,
+                    "Import SQL": imported,
+                })
+                self.assertEqual(commands, [])
+                self.assertEqual(events, [])
+
+    def test_a_restore_that_set_nothing_apart_discards_nothing(self):
+        """No dump, or a copy that ran meanwhile: it exits before the move."""
+        for exit_status in (1, 28, 30):
+            with self.subTest(exit_status=exit_status):
+                commands, _lines, _events = self._end({"Restore from backup": {
+                    "exit_status": exit_status, "stdout": "",
+                }})
+                self.assertEqual(commands, [])
+        commands, _lines, _events = self._end({})
+        self.assertEqual(commands, [])
+
+    def test_a_server_that_cannot_be_reached_says_so(self):
+        for fails, exit_status in ((True, 0), (False, 1)):
+            with self.subTest(fails=fails, exit_status=exit_status):
+                _commands, lines, _events = self._end(
+                    {"Restore from backup": self._DONE},
+                    fails=fails, exit_status=exit_status,
+                )
+                said = [line for line in lines if "could not be removed" in line]
+                self.assertEqual(len(said), 1)
+                self.assertIn("next restore", said[0])
+
+    def test_a_dump_removed_says_nothing(self):
+        _commands, lines, _events = self._end({"Restore from backup": self._DONE})
+        self.assertFalse(any("could not be removed" in line for line in lines))
 
 
 class TestARestoreWaitsForNoBackup(BaseCase):

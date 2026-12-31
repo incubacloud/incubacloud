@@ -1235,6 +1235,14 @@ class TestRestoreInstanceVerifyBackupFile(BaseCase):
         self.assertEqual(opts["Restore database"], {
             "stop_on_failure": True, "detached": True, "timeout": 21600,
         })
+        # Read to its end before anything is touched: a large archive takes
+        # longer than the hour of a step (31-dec-2026), and a stop cuts it.
+        self.assertEqual(opts["Verify backup file"], {
+            "stop_on_failure": True, "detached": True, "timeout": 21600,
+        })
+        # After the load, the point of no return: a stop is refused there,
+        # so a hung update would hold the job for as long as its cap. It
+        # keeps the hour.
         self.assertEqual(
             opts["Update changed modules"],
             {"stop_on_failure": True, "detached": True},

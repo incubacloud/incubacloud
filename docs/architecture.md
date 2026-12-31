@@ -653,7 +653,7 @@ each with its own review and QA.
 | `PARKED_OVERDUE_S` | 600 | Two of Odoo.sh's sweeps; then the job says it waits for a slot |
 | `CHANNEL_PROBE_PATIENCE_S` | 120 | One pass of the sweep: with `root:1`, a person's job does not wait for every batch of probes |
 | Step cap on the server | the step's `timeout`, else 3600 s | As in the request; the panel stops a step still running 120 s past it |
-| `DATABASE_LOAD_CAP_S` | 21600 | The load of a restore («Restore database», «Import SQL»): a large database loads for longer than an hour. As `BOOT_TEST_CAP_S`, and under the day after which a handed-over archive is swept (30-dec-2026) |
+| `DATABASE_LOAD_CAP_S` | 21600 | The steps of a restore that grow with its size: the load («Restore database», «Import SQL») and, before it, the download of the archive, its reading («Verify backup file») and «Restore from backup»: a large one takes longer than an hour. As `BOOT_TEST_CAP_S`, and under the day after which a handed-over archive is swept (30-dec-2026; 31-dec-2026 for the steps before the load). Not the update of the modules after the load, which a stop cannot cut: it keeps the hour |
 | `_QUEUE_HELD_ALERT_MINUTES` | 30 | A row holds its queue with no expiry (13-nov-2026; until then 2 h 10 min, `DETACHED_HOLDS_QUEUE_MAX_S`, removed); after three tries of the reconciliation at a server that does not answer, an alert asks a person to look |
 | `OUTCOME_ROOM_FACTOR`, `OUTCOME_ROOM_MIN_ELAPSED_S` | 0.85, 60 | A fetch into the panel starts with at least 85% of the request: making an archive and fetching it grow together (12-nov-2026) |
 

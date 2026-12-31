@@ -161,6 +161,30 @@ BACKUP='printf "of-the-backup\n--\n-- PostgreSQL database dump complete\n--\n" >
     [ ! -e "$SRC/prod.sql.restored" ]
 }
 
+@test "discard-dump removes the dump set apart and nothing else" {
+    # A restore that ends before its import (the drop fails, or it is
+    # stopped) must not leave the dump in $SRC: the next copies carry it.
+    container "$BACKUP"
+    run bash "$SCRIPT" restore "$DIR" prod now
+    [ "$status" -eq 0 ]
+    [ -e "$SRC/prod.sql.restored" ]
+    echo of-today > "$SRC/prod.sql"
+    echo of-another > "$SRC/other.sql.restored"
+    run bash "$SCRIPT" discard-dump "$DIR" prod
+    [ "$status" -eq 0 ]
+    [ ! -e "$SRC/prod.sql.restored" ]
+    [ "$(cat "$SRC/prod.sql")" = of-today ]
+    [ -e "$SRC/other.sql.restored" ]
+}
+
+@test "discard-dump has nothing to do when no dump was set apart" {
+    container
+    run bash "$SCRIPT" discard-dump "$DIR" prod
+    [ "$status" -eq 0 ]
+    run bash "$SCRIPT" discard-dump "$DIR"
+    [ "$status" -eq 1 ]
+}
+
 # _locked: the last thing done was to leave the locked empty database.
 _locked() {
     [ "$(tail -n 3 "$CALLS")" = "dropdb --if-exists prod

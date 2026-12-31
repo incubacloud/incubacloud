@@ -7,6 +7,7 @@
 #   backup_restore.sh dropdb     <dir> <dbname>
 #   backup_restore.sh createdb   <dir> <dbname>
 #   backup_restore.sh import-sql <dir> <dbname>
+#   backup_restore.sh discard-dump <dir> <dbname>
 #
 # The four container-side steps of the documented doodba restore flow.
 # The executor keeps them as separate labelled steps (each with
@@ -28,7 +29,10 @@
 #   * ``restore`` refuses it again, sets the backup's dump apart under a
 #     name the cron does not write as soon as the store gave it back, and
 #     refuses when a copy ran meanwhile;
-#   * ``import-sql`` loads the dump set apart, and removes it.
+#   * ``import-sql`` loads the dump set apart, and removes it;
+#   * ``discard-dump`` removes it when the restore ends before the import
+#     has run (the executor asks it from its closing hook, on a failure or
+#     a stop): left in $SRC, the next copies would carry it.
 #
 # ``restore`` also refuses a backup whose dump of the database is missing
 # or cut, before the drop. After it, a ``createdb`` or an ``import-sql``
@@ -151,6 +155,14 @@ exit "$status"
 ' import "$dbname" || failed=$?
         [ "$failed" -eq 0 ] || lock_empty "$dbname"
         exit "$failed"
+        ;;
+    discard-dump)
+        ic_require_args 1 "$#" "backup_restore.sh discard-dump <dir> <dbname>"
+        dbname="$1"
+        ic_log "removing the dump set apart for $dbname"
+        # shellcheck disable=SC2016  # expanded by the container's shell
+        docker compose exec -T backup sh -c \
+            'rm -f "$SRC/$1.sql.restored"' discard "$dbname" </dev/null
         ;;
     *)
         ic_die "unknown operation: $op"
