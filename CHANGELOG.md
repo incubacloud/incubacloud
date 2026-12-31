@@ -108,6 +108,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   shell when the last command had failed. And an attempt to open a server's
   console that fails stays in its record of sessions, with who asked for it.
 
+## [1.0.268] — unreleased
+
+### Changed
+
+- **The system parameters of a deploy and a rebuild travel in a file.** The
+  step that sets an instance's `web.base.url` and `report.url` stages them
+  in the job's directory, readable by its owner only, and
+  `deploy.sh set-system-params` takes that file in place of the values. An
+  addon that calls the script itself uses
+  `AbstractExecutor._system_params_command`.
+
+### Fixed
+
+- **What an Ansible run left when its process was killed is removed.** A
+  run's private directory in the panel's temporary one goes when the run
+  ends, but a killed process ended nothing. The scheduled action that closes
+  the jobs whose worker died, every 5 minutes, and each new run now remove
+  the directories of processes that are gone; those of a run in progress, in
+  any worker or container that shares the directory, are never touched. One
+  left by an earlier version goes once it is a day old.
+
 ## [1.0.267] — unreleased
 
 ### Changed

@@ -23,13 +23,12 @@ import json
 import logging
 import os
 import shutil
-import tempfile
 import time
 from pathlib import Path
 
 from odoo.tools import config
 
-from .. import ansible_noshm
+from .. import ansible_noshm, ansible_private_dir
 from ..local_path import expanded_path
 from .abstract_executor import AbstractExecutor, _looks_like_error
 
@@ -450,8 +449,9 @@ class AnsibleExecutor(AbstractExecutor):
                 f"{semaphore_error.strerror or semaphore_error}): "
                 f"Ansible runs with its locks over pipes."
             )
-        root = tempfile.mkdtemp(prefix="incubacloud-ansible-")
-        os.chmod(root, 0o700)
+        # What a run whose process was killed left on this server.
+        ansible_private_dir.sweep()
+        root, lock = ansible_private_dir.make()
         try:
             self._build_private_data_dir(root)
             # The playbook is the run's one step: cancelled from here on,
@@ -474,7 +474,7 @@ class AnsibleExecutor(AbstractExecutor):
         finally:
             # The private data dir holds the host's private key and the
             # runner artifacts; it never outlives the job.
-            shutil.rmtree(root, ignore_errors=True)
+            ansible_private_dir.remove(root, lock)
 
         if status == "timeout":
             self._sys(
