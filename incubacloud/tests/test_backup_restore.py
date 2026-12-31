@@ -10,7 +10,7 @@ isolation) is covered by ``tests/shell/backup_restore.bats``.
 import asyncio
 import shlex
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from odoo.tests.common import BaseCase
 
@@ -246,6 +246,54 @@ class TestBackupRestoreCutOff(BaseCase):
             self.assertFalse(any("did not start" in line for line in lines))
 
 
+class TestARestoreWaitsForNoBackup(BaseCase):
+    """A restore is refused, Odoo still up, while a copy of the instance runs.
+
+    The backup container's own cron dumps today's database into the file
+    the restore loads (review of 30-dec-2026).
+    """
+
+    def _before(self, exit_status):
+        """Run ``before_execute`` with a server that answers *exit_status*.
+
+        :return: the commands it was asked
+        """
+        from odoo.addons.incubacloud.models.backup_restore_executor import (
+            BackupRestoreExecutor,
+        )
+        from odoo.addons.incubacloud.models.transport import (
+            CommandResult, SSHTransport,
+        )
+        ex = _make_executor(auto_update=False)
+        transport = MagicMock(spec=SSHTransport)
+        transport.run = AsyncMock(
+            return_value=CommandResult(stdout="", exit_status=exit_status),
+        )
+        with patch.object(
+            BackupRestoreExecutor, "_refuse_unapplied_rebuild", autospec=True,
+        ), patch.object(BackupRestoreExecutor, "_upload_scripts", autospec=True):
+            asyncio.run(ex.before_execute(transport))
+        return [call.args[0] for call in transport.run.call_args_list]
+
+    def test_it_is_refused_while_one_runs(self):
+        from odoo.addons.incubacloud.models.abstract_executor import JobRefused
+
+        with self.assertRaisesRegex(JobRefused, "backup of this instance is running"):
+            self._before(28)
+
+    def test_it_goes_on_without_one(self):
+        (command,) = self._before(0)
+        self.assertEqual(shlex.split(command)[2], "refuse-busy")
+
+    def test_the_dump_loaded_is_the_one_restored(self):
+        """The restore is told the database, whose dump it sets apart."""
+        argv = shlex.split(_find(
+            _make_executor(dbname="acme").get_commands(), "Restore from backup",
+        )[1])
+        self.assertEqual(argv[2], "restore")
+        self.assertEqual(argv[4], "acme")
+
+
 class TestBackupRestoreSaysWhichCode(BaseCase):
     """The log says which code a restored backup's modules are updated to.
 
@@ -281,6 +329,8 @@ class TestBackupRestoreSaysWhichCode(BaseCase):
             side_effect=lambda _self, line: lines.append(line),
         ), patch.object(
             BackupRestoreExecutor, "_refuse_unapplied_rebuild", autospec=True,
+        ), patch.object(
+            BackupRestoreExecutor, "_refuse_running_backup", autospec=True,
         ):
             asyncio.run(ex.before_execute(None))
         return lines
