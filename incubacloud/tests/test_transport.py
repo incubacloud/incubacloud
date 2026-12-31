@@ -1210,8 +1210,11 @@ class TestRestoreInstanceVerifyBackupFile(BaseCase):
         # Stop the chain on failure: skipping the rest avoids destroying
         # the live DB when we already know the upload is missing. Apart
         # on the server (12-nov-2026): an archive of several GB takes
-        # minutes to check.
-        self.assertEqual(opts, {"stop_on_failure": True, "detached": True})
+        # minutes to check, and a large one more than the hour a step has
+        # by default (31-dec-2026).
+        self.assertEqual(opts, {
+            "stop_on_failure": True, "detached": True, "timeout": 21600,
+        })
 
     def test_the_long_steps_run_apart(self):
         """Phase 3 (12-nov-2026): the check of the archive, the load, the
