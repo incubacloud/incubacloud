@@ -40,7 +40,7 @@ class BackupRestoreExecutor(
     Payload:
         time: duplicity timestamp (e.g. '2026-03-19T02:00:00')
         reset_base_url: write the instance's address over the copy's, for
-            an archived instance back without a domain another one uses
+            an archived instance that comes back
             (``cloud.instance.revive``). Skipped when it has no domain.
     """
 

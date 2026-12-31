@@ -470,7 +470,7 @@ class TestAnArchivedComesBackWithoutTheNamesInUse(_RolesCase):
         answer, payload = self._revive()
         self.assertEqual(answer, {"ok": True, "job_ids": [1, 2]})
         self.assertEqual(self._names(self.production), [self.taken, self.own])
-        self.assertEqual(payload, {"time": "latest"})
+        self.assertEqual(payload, {"time": "latest", "reset_base_url": True})
         self.assertFalse(self._logged())
 
     def test_a_refused_revive_leaves_its_domains(self):

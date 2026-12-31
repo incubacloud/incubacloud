@@ -4194,8 +4194,10 @@ class CloudInstance(models.Model):
         expected their data.
 
         The domains another active instance took since stay with it
-        (``_leave_domains_in_use``). The copy still names them as the
-        database's address, so its restore writes the one it has now.
+        (``_leave_domains_in_use``). The copy may name one of those as the
+        database's address, or one removed before the archiving and not
+        rebuilt since: its restore always writes the address it has now,
+        as any rebuild does.
 
         :param host_id: host to redeploy on; defaults to the archived
             ``host_id``.
@@ -4249,7 +4251,7 @@ class CloudInstance(models.Model):
                     host=target_host.name,
                 )
             )
-        left = self._leave_domains_in_use(target_host)
+        self._leave_domains_in_use(target_host)
         # Un-archive before enqueuing: the jobs address the instance by
         # id and every downstream query filters on ``active``, so a
         # still-archived record would have its own deploy skip it.
@@ -4280,10 +4282,7 @@ class CloudInstance(models.Model):
                 # ``restore_backup``: the instance was just built empty,
                 # so there is nothing to protect and a snapshot of an
                 # empty database would only add a chain to pay for.
-                "payload": {
-                    "time": "latest",
-                    **({"reset_base_url": True} if left else {}),
-                },
+                "payload": {"time": "latest", "reset_base_url": True},
             },
         ])
 

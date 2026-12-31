@@ -296,7 +296,9 @@ class TestRevive(_ArchivedBase):
         self.assertEqual(
             [s["job_type_code"] for s in steps][-1], "backup_restore",
         )
-        self.assertEqual(steps[-1]["payload"], {"time": "latest"})
+        self.assertEqual(
+            steps[-1]["payload"], {"time": "latest", "reset_base_url": True},
+        )
 
     def test_reviving_un_archives_the_record_first(self):
         """Every downstream query filters on ``active``; a still-archived
