@@ -9837,6 +9837,18 @@ msgstr ""
 
 #. module: incubacloud
 #. odoo-python
+#: code:addons/incubacloud/controllers/_data_load/_routes_git_hooks.py:0
+msgid ""
+"GitLab did not answer: the webhook is deleted here only, and it may still be "
+"in GitLab. If that server still exists, delete it there by hand (Settings → "
+"Webhooks)."
+msgstr ""
+"GitLab no respondió: el webhook se elimina solo aquí y puede seguir en "
+"GitLab. Si ese servidor aún existe, elimínelo allí a mano (Settings → "
+"Webhooks)."
+
+#. module: incubacloud
+#. odoo-python
 #: code:addons/incubacloud/models/cloud_gitlab_hook.py:0
 msgid "GitLab did not take the new secret (%(code)s)."
 msgstr "GitLab no aceptó el secreto nuevo (%(code)s)."

@@ -381,6 +381,26 @@ class TestRegisterGitHook(_RoutesCase):
                 self.assertIn("Delete it in GitLab by hand", answer["warning"])
                 self.assertFalse(self.env["cloud.gitlab.hook"].browse(hook_id).exists())
 
+    def test_delete_when_gitlab_does_not_answer_deletes_in_the_panel_and_warns(self):
+        """A server that is gone cannot be asked: the webhook leaves the panel,
+        and the warning says it may still be in GitLab."""
+        for code in ("unreachable", "timeout", "tls"):
+            with self.subTest(code=code):
+                hook_id = self._register()["hook"]["id"]
+                self.api.delete_hook.side_effect = GitLabError(code)
+                answer = self._serve("cloud_delete_git_hook", hook_id=hook_id)
+                self.assertTrue(answer["ok"])
+                self.assertIn("may still be in GitLab", answer["warning"])
+                self.assertFalse(self.env["cloud.gitlab.hook"].browse(hook_id).exists())
+
+    def test_a_provider_whose_gitlab_is_gone_changes_its_server_after_that(self):
+        hook_id = self._register()["hook"]["id"]
+        self.api.delete_hook.side_effect = GitLabError("unreachable")
+        self._serve("cloud_delete_git_hook", hook_id=hook_id)
+        self.line.unlink()
+        self.provider.write({"base_url": "https://git.acme.tld"})
+        self.assertEqual(self.provider.base_url, "https://git.acme.tld")
+
     def test_deleting_a_failing_webhook_resolves_its_alert(self):
         hook_id = self._register()["hook"]["id"]
         hook = self.env["cloud.gitlab.hook"].browse(hook_id)
@@ -459,6 +479,18 @@ class TestGitHookCron(_RoutesCase):
         self.api.delete_hook.side_effect = GitLabError("not_found", 404)
         self.env["cloud.git.provider"]._cron_check_git_providers()
         self.assertFalse(self.hook.exists())
+
+    def test_an_orphan_whose_gitlab_does_not_answer_is_kept_to_try_again(self):
+        """The sweep does not forget a webhook it could not delete: only a
+        person's deletion by hand does."""
+        self.env["cloud.project.repo"].search([("repo_path", "=", "acme/web")]).unlink()
+        self.hook.write({
+            "state": "orphan", "orphan_since": fields.Datetime.now() - timedelta(days=8),
+        })
+        self.api.delete_hook.side_effect = GitLabError("unreachable")
+        with self.assertRaises(GitLabError):
+            self.hook._sweep_orphan()
+        self.assertTrue(self.hook.exists())
 
     def _renamed(self):
         """acme/web renamed acme/site: its line and a webhook of its own follow.

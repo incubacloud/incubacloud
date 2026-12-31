@@ -28,6 +28,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   payment providers**, whatever its series: the users, passwords, keys and
   tokens that Odoo's own neutralization leaves are emptied too.
 - **A neutralized copy that fails leaves no dump in the backup container.**
+- **A webhook can be deleted by hand while its GitLab does not answer**
+  (unreachable, timed out, TLS): it leaves the panel and the warning says it may
+  still be in GitLab, so a Git provider whose old server is gone can change its
+  base URL. The daily sweep of the webhooks no line uses keeps trying.
 - **An upload key's deadline is written in the server's own time**, which is how
   its SSH server reads it, and a key counts as removed only once its line is
   out of the server's file.
