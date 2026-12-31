@@ -137,7 +137,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   deploy may be about to start.
 - **An archived instance always comes back with its address of now.** One whose
   domain was removed before the archiving, without a rebuild, kept the old one
-  in Odoo (`web.base.url`).
+  in Odoo (`web.base.url`). Its `web.base.url.freeze` stays when the address is
+  the same.
 - **Leaving an instance's console with `exit` ends it.** It opened a second
   shell when the last command had failed. And an attempt to open a server's
   console that fails stays in its record of sessions, with who asked for it.

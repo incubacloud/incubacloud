@@ -70,9 +70,10 @@
 # that cannot be asked fails it: no answer is not «not neutralized».
 #
 # ``set-base-url`` overwrites the web.base.url/report.url of the restored
-# copy, which Odoo regenerates as localhost. It also drops
-# web.base.url.freeze: with the freeze set, the address would stay
-# pinned to localhost forever.
+# copy, which Odoo regenerates as localhost. It also drops the
+# web.base.url.freeze of another address than the one written; a database
+# that already has this one (an archived instance that comes back as it
+# was) keeps its freeze.
 #
 # ``use-mail-catcher`` removes the placeholder outgoing server that
 # Odoo's neutralization inserts (``neutralization - disable emails`` on
@@ -489,10 +490,12 @@ case "$op" in
         docker compose exec -T db psql -U "$pg_user" -d "$dbname" -c \
 "DO \$\$ BEGIN IF EXISTS (SELECT FROM information_schema.tables WHERE \
 table_schema='public' AND table_name='ir_config_parameter') THEN \
+DELETE FROM ir_config_parameter WHERE key='web.base.url.freeze' \
+AND NOT EXISTS (SELECT FROM ir_config_parameter \
+WHERE key='web.base.url' AND value='$base_url_sql'); \
 INSERT INTO ir_config_parameter (key,value) VALUES \
 ('web.base.url','$base_url_sql'),('report.url','$report_url') \
 ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value; \
-DELETE FROM ir_config_parameter WHERE key='web.base.url.freeze'; \
 END IF; END \$\$;"
         ;;
     use-mail-catcher)

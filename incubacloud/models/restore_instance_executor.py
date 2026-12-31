@@ -408,9 +408,9 @@ class RestoreInstanceExecutor(
         reset_base_url: write this instance's own domain as
             ``web.base.url`` (a copy comes up with Odoo's localhost one:
             the address does not travel in the dump), and drop
-            ``web.base.url.freeze``. Skipped when the instance has no
-            domain — writing an empty parameter would be worse than
-            leaving the inherited one. Unsaid, a copy takes it and a
+            the ``web.base.url.freeze`` of another address. Skipped when
+            the instance has no domain — writing an empty parameter would
+            be worse than leaving the inherited one. Unsaid, a copy takes it and a
             move does not (21-dec-2026): the Import dialog's restores
             said nothing, and a production restored from outside kept
             Odoo's ``http://localhost:8069`` in its mail, portal links
