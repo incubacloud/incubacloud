@@ -1679,7 +1679,7 @@ class RestoreInstanceExecutor(
                     ["restore-db", d, dbname, remote, neutralize, load_as],
                     env=script_env(inst.odoo_version),
                 ),
-                {**_APART, "timeout": DATABASE_LOAD_CAP_S},
+                _APART | {"timeout": DATABASE_LOAD_CAP_S},
             ),
             # Right after the restore, before anything writes to the
             # database (the base URL, the connector) and before Odoo
