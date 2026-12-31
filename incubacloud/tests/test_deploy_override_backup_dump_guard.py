@@ -112,8 +112,8 @@ class TestTheWaitForARestore(BaseCase):
         slept.write_text("")
         done = subprocess.run(
             ["sh", "-c", cloud_instance.backup_restore_gate(str(self.mark))],
-            env={
-                **os.environ, "MARK": str(self.mark), "SLEPT": str(slept),
+            env=os.environ | {
+                "MARK": str(self.mark), "SLEPT": str(slept),
                 "PATH": f"{self.dir / 'bin'}:{os.environ['PATH']}",
             },
             capture_output=True, text=True, timeout=20, check=False,
