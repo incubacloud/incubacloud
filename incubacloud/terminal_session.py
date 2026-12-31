@@ -20,6 +20,12 @@ from terminal_session_base import SESSION_TIMEOUT, BaseTerminalSession
 
 __all__ = ['TerminalSession', 'SESSION_TIMEOUT']
 
+#: The shell a session opens in the container: bash, or sh without it. The
+#: session ends when it does, whatever its status.
+_CONTAINER_SHELL = "sh -c " + shlex.quote(
+    "if command -v bash >/dev/null 2>&1; then exec bash; else exec sh; fi"
+)
+
 
 class TerminalSession(BaseTerminalSession):
     """Interactive SSH terminal into a compose service's container."""
@@ -58,6 +64,10 @@ class TerminalSession(BaseTerminalSession):
         back to ``docker compose exec`` when no id is resolvable. A shell
         command is ALWAYS passed to ``create_process`` — this subclass
         never opens a host login shell.
+
+        bash where the container has it, else sh, chosen once inside the
+        container: with ``sh`` as what runs when ``bash`` ends badly, an
+        ``exit`` after a command that failed opened a second shell.
         """
         # Quote inst_dir preserving the ~/ prefix (shlex.quote would
         # prevent tilde expansion by wrapping the whole string in quotes).
@@ -74,15 +84,11 @@ class TerminalSession(BaseTerminalSession):
         container_id = (result.stdout or '').strip()
 
         if container_id:
-            cmd = (
-                f"docker exec -it {container_id} bash 2>/dev/null"
-                f" || docker exec -it {container_id} sh"
-            )
+            cmd = f"docker exec -it {container_id} {_CONTAINER_SHELL}"
         else:
             cmd = (
                 f"cd {safe_dir}"
-                f" && docker compose exec -T {svc} bash 2>/dev/null"
-                f" || cd {safe_dir} && docker compose exec -T {svc} sh"
+                f" && docker compose exec -T {svc} {_CONTAINER_SHELL}"
             )
 
         return await conn.create_process(

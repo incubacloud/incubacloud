@@ -1053,9 +1053,13 @@ case "$op" in
         # Create .docker/incubacloud.env with a fresh Fernet key, unless a
         # previous deploy already left one (leave it — the key must be
         # stable across redeploys or encrypted fields become unreadable).
+        # Its owner's alone, one an earlier deploy left open included: the
+        # key opens every encrypted field of the instance.
         env_file="$dir/.docker/incubacloud.env"
+        umask 077
         if [ -f "$env_file" ]; then
             ic_log "incubacloud.env already present, keeping its key."
+            chmod 600 "$env_file"
         else
             ic_log "generating a Fernet key in incubacloud.env"
             python3 -c "from cryptography.fernet import Fernet; \

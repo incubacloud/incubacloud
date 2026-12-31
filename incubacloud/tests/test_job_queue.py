@@ -1762,8 +1762,12 @@ class TestOnlyThePlatform(_QueueCase):
             self.project.with_user(consultant).write({"remote_folder": "other"})
         self.assertEqual(self.project.remote_folder, before)
         self.project.with_user(consultant).write({"remote_folder": before})
-        self.project.with_user(manager).write({"remote_folder": "queue-renamed"})
-        self.assertEqual(self.project.remote_folder, "queue-renamed")
+        # Nor a manager while an instance of it is deployed there.
+        with self.assertRaisesRegex(UserError, "queue-inst"):
+            self.project.with_user(manager).write({"remote_folder": "other"})
+        empty = self.env["cloud.project"].create({"name": "Queue empty"})
+        empty.with_user(manager).write({"remote_folder": "queue-renamed"})
+        self.assertEqual(empty.remote_folder, "queue-renamed")
 
     def test_only_a_manager_changes_the_host_of_an_instance_past_draft(self):
         """Past draft, an instance's stack is on its host, and the jobs

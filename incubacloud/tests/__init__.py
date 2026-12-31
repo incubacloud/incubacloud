@@ -382,3 +382,7 @@ from . import test_stale_spanish_migration
 from . import test_untrusted_key_refusal
 from . import test_applied_config_read
 from . import test_ansible_data
+from . import test_domains_and_sessions
+from . import test_domain_names_migration
+from . import test_hardening_needs_key
+from . import test_deployed_directory_kept

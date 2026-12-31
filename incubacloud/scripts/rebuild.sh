@@ -85,6 +85,16 @@ fi
 [ -d "$dir" ] || ic_die "instance directory not found: $dir"
 cd "$dir"
 
+# Print what copier writes in the project and git leaves out of it: where
+# docker-compose.yml points, which the template's ``develop`` task moves to
+# devel.yaml, and the sums of the env files. For copier-update to tell
+# whether a copier that failed had written them.
+ignored_by_git() {
+    readlink docker-compose.yml || true
+    find .docker -maxdepth 1 -type f -name '*.env' -exec sha256sum {} + \
+        2>/dev/null | sort || true
+}
+
 case "$op" in
     commit-dirty)
         ic_require_args 1 "$#" "rebuild.sh commit-dirty <dir> <timestamp>"
@@ -182,6 +192,7 @@ case "$op" in
         # Without them (the warm claim, a rebuild planned before the mark
         # existed and resumed after) none is laid or read, as before.
         job="${3:-}"; kind="${4:-}"
+        previous_mark=""; copied=0
         if [ -n "$job" ] || [ -n "$kind" ]; then
             [[ "$job" =~ ^[0-9]+$ ]] || ic_die "copier-update: not a job id: $job"
             case "$kind" in
@@ -221,6 +232,8 @@ case "$op" in
                 printf '[incubacloud] ERROR: %s\n' "$(ic_unapplied_message)" >&2
                 exit "$IC_EXIT_UNAPPLIED"
             fi
+            # The mark of an earlier rebuild, to give it back if copier fails.
+            previous_mark="$(cat "$dir/$IC_UNAPPLIED_FILE" 2>/dev/null || true)"
             # Written inside .git, where no commit-dirty can take it in
             # when the script dies between the write and the rename; the
             # same filesystem, so the rename stays atomic.
@@ -230,6 +243,8 @@ case "$op" in
             mv -f "$mark_tmp" "$dir/$IC_UNAPPLIED_FILE"
             ic_log "marked the instance as rewritten and not applied yet (job $job, $kind)"
         fi
+        link="$(readlink docker-compose.yml || true)"
+        ignored="$(ignored_by_git)"
         # Unpinned, ``copier update`` moves the project to the template's
         # latest revision — and rebuild runs on every push, so upstream
         # changes land continuously and invisibly. Log the effective ref
@@ -237,11 +252,51 @@ case "$op" in
         if [ -n "$vcs_ref" ]; then
             ic_log "running copier update in $dir (template @ $vcs_ref)"
             ic_copier update --defaults --trust \
-                --vcs-ref "$vcs_ref" --data-file "$answers" "$dir"
+                --vcs-ref "$vcs_ref" --data-file "$answers" "$dir" || copied=$?
         else
             ic_log "running copier update in $dir (template @ latest — unpinned)"
             ic_copier update --defaults --trust \
-                --data-file "$answers" "$dir"
+                --data-file "$answers" "$dir" || copied=$?
+        fi
+        if [ "$copied" -ne 0 ]; then
+            # The rebuild stops here. A copier that had written nothing (the
+            # template could not be downloaded) leaves nothing unapplied.
+            # One that had goes back to the commit made right before it,
+            # which held everything git sees (checked above), and to the
+            # compose link there was, so that the next rebuild starts as
+            # this one did and Start finds the services the containers are
+            # of. The env files have no copy to go back to: the mark stays,
+            # and as a build's whatever the job, for a plan change's holds
+            # nothing back and Start would recreate the containers from
+            # them. Each step is tried whatever became of the one before (a
+            # full disk fails the first), and says it when it fails.
+            # Without a job (the warm claim) it is left to that flow, as
+            # before.
+            if [ -n "$job" ] && [ -d "$dir/.git" ]; then
+                if dirty="$(git status --porcelain --untracked-files=all)" \
+                    && [ -z "$dirty" ] && [ "$(ignored_by_git)" = "$ignored" ]; then
+                    if [ -n "$previous_mark" ]; then
+                        printf '%s\n' "$previous_mark" > "$dir/$IC_UNAPPLIED_FILE"
+                    else
+                        ic_unapplied_clear "$dir" "$job"
+                    fi
+                    ic_log "copier failed before it wrote anything: the project is as it was before copier, and the instance runs its previous build"
+                else
+                    [ "$kind" = build ] \
+                        || sed -i 's/^kind=files$/kind=build/' "$dir/$IC_UNAPPLIED_FILE" \
+                        || ic_warn "could not write in $dir/$IC_UNAPPLIED_FILE that nothing may be recreated from the env files copier wrote: do not start the instance before a rebuild passes"
+                    relinked=1
+                    [ -z "$link" ] || ln -sfn "$link" docker-compose.yml \
+                        || { relinked=0; ic_warn "could not point docker-compose.yml back at $link"; }
+                    if git reset --hard --quiet && git clean -fd --quiet \
+                        && [ "$relinked" = 1 ]; then
+                        ic_warn "copier failed after it had begun to write: the project's files are back as they were, but its env files (.docker) may not be, so the instance stays marked as rewritten and not applied. It runs its previous build; rebuild the instance to finish"
+                    else
+                        ic_warn "copier failed and the project could not be put back as it was: it stays marked as rewritten and not applied. The instance runs its previous build; rebuild the instance to finish"
+                    fi
+                fi
+            fi
+            exit "$copied"
         fi
         ;;
 

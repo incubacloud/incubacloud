@@ -261,6 +261,11 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
             (
                 "Commit dirty files",
                 self.run_script("rebuild.sh", ["commit-dirty", d, ts]),
+                # Without the commit copier refuses the tree, and without
+                # copier the rest would build and restart over files that
+                # are not this rebuild's: either failure already failed
+                # the job, after having applied it (1.0.87).
+                {"stop_on_failure": True},
             ),
             # 2. Run copier update — regenerates all config files.
             (
@@ -272,6 +277,10 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
                      "build" if self._builds_image else "files"],
                     env=self._copier_settings_env(),
                 ),
+                # When copier fails it puts the project's files back, so
+                # the instance keeps its build and another rebuild can run;
+                # the mark stays if copier had begun to write.
+                {"stop_on_failure": True},
             ),
             # 2b. Resolve copier merge conflicts: keep new version (after =======)
             (

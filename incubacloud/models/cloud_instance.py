@@ -2531,8 +2531,94 @@ class CloudInstance(models.Model):
             {"state": to_state},
         )
 
+    #: What a deployed instance keeps, and what each one left empty stands
+    #: for where it is read. Its directory on the server is made of its
+    #: project's folder and its name (``get_remote_dir``), and so are its
+    #: Docker project and, in the computed ones, its backup path; the data of
+    #: its database was made by that series of Odoo and that major, with that
+    #: name, user and password.
+    #: Nothing changes them there: written here alone, the panel would look
+    #: for the instance where it is not, and the next rebuild for a database
+    #: that is not there.
+    _DEPLOYED_FIELDS = {
+        "name": "",
+        "project_id": False,
+        "custom_remote_dir": "",
+        "odoo_version": "",
+        "postgres_version": "17",
+        "postgres_dbname": "prod",
+        "postgres_username": "odoo",
+        "postgres_password": "",
+    }
+
+    def _deployed_change_refusal(self, vals):
+        """Return why *vals* cannot be written on an instance past draft, or None.
+
+        From the deploy on, what ``_DEPLOYED_FIELDS`` names stays as it is,
+        for whoever writes. A form sends it all back on every save: only a
+        change counts (``_changes_deployed``).
+
+        One exception, the platform's: a layer that builds instances ahead
+        and hands them over moves one to its new project, which keeps its
+        directory pinned (``custom_remote_dir``). A move to another server
+        writes none of them, and an import creates the instance with them.
+
+        :param dict vals: the values of a ``write`` on ``self``
+        :return: the refusal, in the user's language, or None
+        :rtype: str | None
+        """
+        names = [name for name in self._DEPLOYED_FIELDS if name in vals]
+        if not names:
+            return None
+        for inst in self.filtered(lambda i: i.state != "draft"):
+            if any(inst._changes_deployed(name, vals[name]) for name in names):
+                return _(
+                    "The name, the project, the folder, the Odoo version and "
+                    "the database settings (PostgreSQL version, database name, "
+                    "user and password) of '%(name)s' cannot change once it is "
+                    "deployed: what is on the server was made with them. For "
+                    "other ones, create a new instance.",
+                    name=inst.name,
+                )
+        return None
+
+    def _changes_deployed(self, name, value):
+        """Whether *value* moves a field away from what is deployed.
+
+        An empty password keeps the stored one. A series or a setting of the
+        database changed here before this rule goes back to the one of the last
+        deploy (``applied_config_snapshot``), and a password whose key was
+        lost is set again: neither leaves the panel saying other than the
+        server.
+
+        :param str name: a field of ``_DEPLOYED_FIELDS``
+        :param value: the value to be written
+        :rtype: bool
+        """
+        self.ensure_one()
+        inst = self.sudo()
+        if name == "postgres_password" and not value:
+            return False
+        empty = self._DEPLOYED_FIELDS[name]
+        try:
+            current = inst[name].id if name == "project_id" else inst[name]
+        except ValueError:
+            # Only an encrypted value whose key is lost.
+            return False
+        if (value or empty) == (current or empty):
+            return False
+        if name == "project_id":
+            return not (self.env.su and self.custom_remote_dir)
+        # The answers of the last deploy name the series, as a number, and
+        # the database's settings; the rest is not among them.
+        answers = (inst.applied_config_snapshot or {}).get("answers") or {}
+        return name not in answers or str(value or empty) != str(answers[name])
+
     def write(self, vals):
         self._check_guarded_vals(vals)
+        refusal = self._deployed_change_refusal(vals)
+        if refusal:
+            raise UserError(refusal)
         if "backup_hostname" in vals:
             self._check_backup_hostname_kept(vals["backup_hostname"])
         # The lifecycle is a state machine, so ``state`` is written by
@@ -2558,12 +2644,14 @@ class CloudInstance(models.Model):
                     "_transition() instead of writing it."
                 )
             )
-        # Archived, an instance has what waits on it cancelled when its
-        # turn comes (``cloud.job._entry_verdict``): held to what its
-        # delete would be held to for what waits there.
+        # Archived, an instance leaves the lists and the checks, and has
+        # what waits on it cancelled when its turn comes
+        # (``cloud.job._entry_verdict``): held to who may delete it, and to
+        # what its delete would be held to for what waits there.
         if "active" in vals and not vals["active"] and not self.env.su:
             Job = self.env["cloud.job"]
             for inst in self.filtered("active"):
+                self._check_can_delete_instance(inst)
                 Job._check_may_end_waiting(
                     Job._queued_on((inst.id, None)).filtered(
                         lambda job: not Job._runs_on_archived(job),
@@ -2605,7 +2693,14 @@ class CloudInstance(models.Model):
             writer = self.with_context(**{_DB_HOST_LABEL_BEFORE: {
                 inst.id: inst._db_host_label() for inst in self
             }})
+        # An archived instance holds no domain: one that comes back is
+        # judged by its own as they are now. One already active is not, so
+        # two that share a name since before 1.0.267 save the rest.
+        back = self.browse()
+        if vals.get("active"):
+            back = self.filtered(lambda inst: not inst.active)
         result = super(CloudInstance, writer).write(vals)
+        back.sudo().domain_ids._check_hostname_unique()
         relay_moved._forget_relay_state()
         # Odoo checks the record rules on the instance as it was: one moved
         # to another project is checked again as it is now, so it goes

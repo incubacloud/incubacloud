@@ -6,6 +6,7 @@
 #
 # Usage (every operation takes <dir> and <job_id>):
 #   backup_neutralized.sh prepare-src-prod  <dir> <job_id> <dbname> <time> <host_tmp>
+#   backup_neutralized.sh load-src          <dir> <job_id> <src_archive>
 #   backup_neutralized.sh prepare-src-live  <dir> <job_id> <dbname> <host_tmp>
 #   backup_neutralized.sh restore-neutralize <dir> <job_id> <neutral_db>
 #   backup_neutralized.sh redump-full       <dir> <job_id> <neutral_db> <archive>
@@ -19,6 +20,11 @@
 # accepts a ZIP containing ``dump.sql`` or a pg_dump custom-format file.
 # A plain .sql takes the pg_restore branch and dies with "Couldn't
 # restore database".
+#
+# ``prepare-src-prod`` brings the dump alone. With the files, the panel
+# restores and packages the whole backup with ``backup_download.sh
+# restore-full`` and ``package-full``, as an exact download does, and
+# ``load-src`` hands that ZIP to the odoo container.
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=lib/common.sh
 source "$(dirname "$0")/lib/common.sh"
@@ -60,6 +66,13 @@ case "$op" in
         docker compose exec -T backup rm -rf "$ctr_tmp"
         (cd "$host_tmp" && zip -q -r src.zip dump.sql && rm -f dump.sql)
         docker compose cp "$host_tmp/src.zip" "odoo:$src_in_odoo"
+        ;;
+
+    load-src)
+        ic_require_args 1 "$#" "load-src <dir> <job_id> <src_archive>"
+        archive="$1"
+        docker compose cp "$archive" "odoo:$src_in_odoo"
+        rm -f "$archive"
         ;;
 
     prepare-src-live)

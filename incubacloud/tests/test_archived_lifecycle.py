@@ -501,8 +501,12 @@ class TestARecoveryArchiveNameIsRefused(_ArchivedBase):
             })
 
     def test_renaming_to_one_is_refused(self):
+        draft = self.env["cloud.instance"].create({
+            "name": "ar-draft", "project_id": self.project.id,
+            "environment": "staging",
+        })
         with self.assertRaisesRegex(ValidationError, "-pitr"):
-            self.instance.name = "ar-inst-pitr"
+            draft.name = "ar-draft-pitr"
 
     def test_the_word_elsewhere_in_a_name_is_fine(self):
         for name in ("pitr-inst", "ar-pitr-inst", "ar-pitrx"):

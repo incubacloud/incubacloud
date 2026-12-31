@@ -15,7 +15,9 @@ proving the hardened user can log in on the new port.
 
 Lock-out safety: the playbook deliberately leaves
 ``PermitRootLogin prohibit-password`` — key-based root still works — so a
-failed run never locks the operator out. ``on_success`` opens the edge
+failed run never locks the operator out. Password logins do go off for
+every account, so a host the panel signs in to with a password is refused
+(``cloud.host._hardening_refusal``). ``on_success`` opens the edge
 firewall on the new port (a hook; no-op in core), connects as the
 hardened user on the new port, and only then flips root to ``no``. If
 that connection fails, root is left reachable and the job fails.
@@ -31,6 +33,7 @@ import asyncssh
 from odoo.tools import file_path
 from odoo.tools.translate import LazyTranslate
 
+from .abstract_executor import JobRefused
 from .ansible_executor import AnsibleExecutor
 from .cloud_host_posture import HARDENING_OUTDATED_ALERT_CODE
 
@@ -161,6 +164,11 @@ _EQUIVALENT_RECIPES = {
         "261515794a0b", "0b5a14aa18f2", "3ab1139825de", "8adacaf2c002",
         "3cd478950f3c", "40c2a81e770d", "69b9d96e10cf",
     }),
+    # 30-dec-2026: Docker's settings are put in the server's daemon.json
+    # instead of written over it, and one that cannot be read stops the run
+    # before anything changes. On a host already hardened the file holds
+    # those settings alone, which is what the new recipe leaves there.
+    "d238ac434668": frozenset({"65645d21a37f"}),
 }
 
 
@@ -289,6 +297,36 @@ class HostHardeningExecutor(AnsibleExecutor):
             with open(path, encoding="utf-8") as fh:
                 return _recipe_fingerprint_of(fh.read())
         return ""
+
+    @staticmethod
+    def _enqueue_refusal(env, host_id, instance_id):
+        """Return why the hardening of *host_id* cannot be queued, or None.
+
+        Asked by ``cloud.job.enqueue``, ``enqueue_chain`` and ``retry_job``,
+        so whatever queues one is refused alike
+        (``cloud.host._hardening_refusal``).
+
+        :param env: the caller's environment
+        :param int host_id: the job's host
+        :param instance_id: unused, the job is the host's
+        :rtype: str | None
+        """
+        host = env["cloud.host"].browse(host_id)
+        return host._hardening_refusal() if host.exists() else None
+
+    def pre_run_checks(self):
+        """Refuse the run on a host that signs in with a password by now.
+
+        One queued before the host's login changed, or before this check
+        existed: nothing has been touched on the server yet.
+
+        :raises JobRefused: saying what to do.
+        """
+        problem = self._host()._hardening_refusal()
+        if problem:
+            self._write_system_direct(f"⚠ {problem}")
+            raise JobRefused(problem)
+        super().pre_run_checks()
 
     def _host(self):
         """Return the host record this job targets."""

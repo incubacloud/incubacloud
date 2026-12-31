@@ -9,6 +9,9 @@ guard in front of both copies: the dump must be younger than 60 minutes
 and end with ``pg_dump``'s «dump complete», or nothing is copied and the
 job fails with a line ``backup_create.sh`` recognises.
 """
+from odoo.tests.common import BaseCase
+from odoo.tools import file_open
+
 from odoo.addons.incubacloud.models import cloud_instance
 from odoo.addons.incubacloud.models.deploy_instance_executor import (
     DeployInstanceExecutor,
@@ -36,6 +39,20 @@ _JOBS = {
     "JOB_300_WHAT": _GUARD + "backup",
     "JOB_500_WHAT": _GUARD + "dup full $SRC $DST",
 }
+
+
+class TestTheArchiveHasTheSameCheck(BaseCase):
+
+    def test_both_conditions_are_the_guards(self):
+        """The copy an archive leaves alone is taken with the same dump:
+        as fresh, and with the same end (review of 30-dec-2026)."""
+        with file_open("incubacloud/scripts/backup_archive.sh") as f:
+            script = f.read()
+        self.assertIn('find "$dump" -mmin -60 ', script)
+        self.assertIn('tail -c 300 "$dump" | grep -q "dump complete"', script)
+        self.assertIn("-mmin -60 ", cloud_instance.BACKUP_DUMP_GUARD)
+        self.assertIn("tail -c 300 ", cloud_instance.BACKUP_DUMP_GUARD)
+        self.assertIn("'dump complete'", cloud_instance.BACKUP_DUMP_GUARD)
 
 
 class TestBackupDumpGuard(_OverrideCase):

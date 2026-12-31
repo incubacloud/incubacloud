@@ -18456,6 +18456,18 @@ msgid "The delivery was processed."
 msgstr "La entrega se procesó."
 
 #. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_instance_domain.py:0
+msgid ""
+"The domain %(hostname)s is set on more than one instance: %(instances)s. Its"
+" requests may reach any of them. Remove it, under Networking, from those that"
+" should not have it, and rebuild them."
+msgstr ""
+"El dominio %(hostname)s está puesto en más de una instancia: %(instances)s. "
+"Sus peticiones pueden llegar a cualquiera de ellas. Quítelo, en Red, de las "
+"que no deban tenerlo y reconstrúyalas."
+
+#. module: incubacloud
 #: model:ir.model.fields,help:incubacloud.field_cloud_host__direct_reach_urls
 msgid "The direct URLs this host's last agents install reached, one per line."
 msgstr ""
@@ -34763,6 +34775,53 @@ msgstr ""
 
 #. module: incubacloud
 #. odoo-python
+#: code:addons/incubacloud/models/cloud_host.py:0
+msgid ""
+"The server '%(name)s' cannot be hardened yet: hardening turns password "
+"logins off, and this panel signs in to it with a password, so it would be "
+"left without access. Add an SSH key to the server, choose SSH Key as its "
+"Login type in the Connection tab with that private key, and then harden it."
+msgstr ""
+"El servidor '%(name)s' todavía no se puede endurecer: el endurecimiento "
+"desactiva el acceso con contraseña, y este panel entra en él con una "
+"contraseña, así que se quedaría sin acceso. Añada una clave SSH al "
+"servidor, elija Clave SSH como Tipo de acceso en la pestaña Conexión con "
+"esa clave privada, y después endurézcalo."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_instance.py:0
+msgid ""
+"The name, the project, the folder, the Odoo version and the database "
+"settings (PostgreSQL version, database name, user and password) of "
+"'%(name)s' cannot change once it is deployed: what is on the server was made"
+" with them. For other ones, create a new instance."
+msgstr ""
+"El nombre, el proyecto, la carpeta, la versión de Odoo y los ajustes de la "
+"base de datos (versión de PostgreSQL, nombre de la base de datos, usuario y "
+"contraseña) de '%(name)s' no pueden cambiar una vez desplegada: lo que hay "
+"en el servidor se creó con ellos. Para usar otros, cree una instancia nueva."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_project.py:0
+msgid ""
+"The remote folder of the project %(project)s cannot change while it has "
+"deployed instances, whose directories on their servers are in it: "
+"%(instances)s."
+msgstr ""
+"La carpeta remota del proyecto %(project)s no puede cambiar mientras tenga "
+"instancias desplegadas, cuyos directorios en sus servidores están en ella: "
+"%(instances)s."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/host_terminal.py:0
+msgid "The console could not be opened. Try again in a minute."
+msgstr "No se pudo abrir la consola. Inténtelo de nuevo dentro de un minuto."
+
+#. module: incubacloud
+#. odoo-python
 #: code:addons/incubacloud/models/backup_restore_executor.py:0
 msgid ""
 "A backup of this instance is running on its server. Nothing was restored: "
@@ -34770,6 +34829,17 @@ msgid ""
 msgstr ""
 "Hay una copia de esta instancia en marcha en su servidor. No se ha "
 "restaurado nada: espere a que termine."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_backup_backend.py:0
+msgid ""
+"The storage address of %(name)s cannot change: %(instances)s keep their "
+"copy on the current storage. Create a new destination for the other storage."
+msgstr ""
+"La dirección del almacenamiento de %(name)s no puede cambiar: %(instances)s "
+"conservan su copia en el almacenamiento actual. Cree un destino nuevo para "
+"el otro almacenamiento."
 
 #. module: incubacloud
 #. odoo-python

@@ -225,11 +225,11 @@ class TestAppliedConfigIsStillUsed(_Deployed, TransactionCase):
                     seen = record.with_user(user)
                     self.assertFalse(seen.read(["config_dirty"])[0]["config_dirty"])
                     self.assertEqual(seen._config_drift_diff(), [])
-        self.instance.postgres_password = "synthetic-changed-8"
+        self.instance.smtp_relay_password = "synthetic-changed-8"
         self.host.traefik_panel_password = "synthetic-changed-9"
         for group, user in self.users.items():
             for record, key in (
-                (self.instance, "answers.postgres_password"),
+                (self.instance, "answers.smtp_relay_password"),
                 (self.host, "traefik_panel_password"),
             ):
                 with self.subTest(role=group, model=record._name, changed=True):

@@ -25,8 +25,14 @@ kind=build
 at=<UTC>
 ```
 
+A rebuild whose copier fails before it writes anything removes the mark, or
+gives back the one there was. If copier had begun to write, the files of the
+project and the `docker-compose.yml` link go back to what they were, and the
+mark stays: the env files (`.docker/*.env`) may be the new ones.
+
 `kind=files` comes from a job that rewrites files and builds no image (a
-layer's plan change): it holds nothing back. A `build` mark:
+layer's plan change): it holds nothing back. When its copier fails half way
+the mark becomes `build`. A `build` mark:
 
 | What | With the mark |
 |---|---|
@@ -60,6 +66,11 @@ restore the copy again, as it says. That restore loads, updates and
 neutralizes the database with the files and the image the rebuild left,
 and recreates odoo from them at the end.
 
+A rebuild of such an instance that stops earlier, in its copier or its image,
+keeps its mark, and the restore is refused with «Rebuild the instance first».
+Rebuild it once what stopped it is fixed: that rebuild gets as far as the empty
+database, removes its mark and says «Restore it again», and the restore runs.
+
 ## By hand, when a rebuild cannot pass
 
 Removing the mark gives back the behaviour from before it existed: the
@@ -70,6 +81,13 @@ instance, an upload) recreates odoo at the end too, with what odoo depends
 on that changed. Do it only when that is what you want, for instance to
 restore a backup over an instance whose code you are going to rebuild
 anyway.
+
+After a copier that failed half way, what is left on the server is copier's own
+`.docker/*.env`, without what the rebuild's next steps write: `backup.env` with
+the destination's endpoint, and the extra env files (the mail relay's OAuth2
+credentials, the point-in-time archive's). Removing the mark by hand and
+starting the instance recreates the `backup` service from those: its copies fail
+until a rebuild passes, when the destination needs its endpoint.
 
 1. Find the instance's directory on its server: the project's folder and
    the instance's name, under the SSH user's home (`~/<project>/<instance>`).

@@ -200,8 +200,13 @@ class TestHardeningPreflight(TransactionCase):
         self.assertEqual(update["retries"], 3)
         self.assertEqual(update["until"], "ic_apt_cache is succeeded")
         self.assertGreater(update["timeout"], 4 * (180 + update["delay"]))
-        # Nothing privileged may come before the first of them.
-        self.assertEqual(names.index(config["name"]), 0)
+        # Nothing may come before the first of them but a check that
+        # changes nothing.
+        before = tasks[:names.index(config["name"])]
+        self.assertEqual(
+            [task["name"] for task in before
+             if not task["name"].startswith("Preflight:")], [],
+        )
 
     def test_apt_waits_for_the_first_boot(self):
         """cloud-init holds apt's lock on a server just bought: the update
@@ -1763,6 +1768,83 @@ class TestAuditRetention(TransactionCase):
             if t.get("name") == "Write the journald limits"
         )["ansible.builtin.copy"]["content"]
         self.assertIn("\nAudit=yes\n", content)
+
+
+class TestDockersOwnConfigurationIsKept(TransactionCase):
+    """The hardening wrote its own ``daemon.json`` over the server's: the
+    data directory, the registry mirrors and whatever else its owner had
+    set went with it. The script that adds the panel's settings to it is
+    tested in docker_daemon_json.bats."""
+
+    _script = "docker_daemon_json.py"
+
+    def _tasks(self):
+        """Return the hardening playbook's tasks, in order."""
+        import yaml
+
+        path = os.path.join(
+            get_module_path("incubacloud"), "ansible", "playbooks",
+            "host_hardening.yml",
+        )
+        with open(path, encoding="utf-8") as fh:
+            return yaml.safe_load(fh)[0]["tasks"]
+
+    def _runs(self, operation):
+        """Return the positions of the tasks that run the script so.
+
+        :param str operation: ``check`` or ``apply``
+        :rtype: list
+        """
+        return [
+            index for index, task in enumerate(self._tasks())
+            if self._script in str(task.get("ansible.builtin.command", ""))
+            and task["ansible.builtin.command"]["argv"][-1] == operation
+        ]
+
+    def test_a_file_it_cannot_read_stops_it_before_anything_changes(self):
+        """The first task of the play asks, and the second refuses."""
+        self.assertEqual(self._runs("check"), [0])
+        asked, refused = self._tasks()[:2]
+        self.assertIs(asked["changed_when"], False)
+        self.assertIn(asked["register"], str(refused["ansible.builtin.assert"]))
+
+    def test_the_settings_are_the_recipe_s(self):
+        """In the playbook, whose text tells which recipe a host has."""
+        import yaml
+
+        path = os.path.join(
+            get_module_path("incubacloud"), "ansible", "playbooks",
+            "host_hardening.yml",
+        )
+        with open(path, encoding="utf-8") as fh:
+            settings = yaml.safe_load(fh)[0]["vars"]["docker_settings"]
+        self.assertEqual(settings, {
+            "bip": "172.17.0.1/16",
+            "default-address-pools": [{"base": "10.200.0.0/14", "size": 24}],
+            "live-restore": True,
+            "userland-proxy": False,
+            "log-driver": "json-file",
+            "log-opts": {"max-size": "10m", "max-file": "3"},
+            "no-new-privileges": True,
+        })
+        for operation in ("check", "apply"):
+            (index,) = self._runs(operation)
+            self.assertEqual(
+                self._tasks()[index]["environment"],
+                {"IC_DOCKER_SETTINGS": "{{ docker_settings | to_json }}"},
+            )
+
+    def test_the_file_is_written_by_the_script_alone(self):
+        tasks = self._tasks()
+        (written,) = self._runs("apply")
+        self.assertEqual(tasks[written]["notify"], "Restart Docker")
+        self.assertIn("changed", tasks[written]["changed_when"])
+        for task in tasks:
+            for module in ("copy", "template", "lineinfile", "blockinfile"):
+                self.assertNotEqual(
+                    (task.get(f"ansible.builtin.{module}") or {}).get("dest"),
+                    "/etc/docker/daemon.json", task.get("name"),
+                )
 
 
 class TestDockerStartRestartsTheSocketProxies(TransactionCase):

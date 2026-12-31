@@ -26,6 +26,8 @@ If you need a forensic copy with original credentials and crons, **download exac
    (`dump.sql + filestore/`), the same on every Odoo version from 8.0 to 20.0 —
    restorable on any Odoo of the same version.
 
+**Neutralized** carries the files too, a production's included.
+
 The link works for two hours; after that, ask for the backup again. A large
 backup, or any backup when the panel runs on Odoo.sh, comes straight from the
 instance's server under the instance's own domain, when the instance has a

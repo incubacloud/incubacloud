@@ -1,5 +1,5 @@
 ---
-translates: 562d953ae764
+translates: 6b77c3317803
 ---
 # Restaurar una copia de seguridad { #restore-a-backup }
 
@@ -30,6 +30,9 @@ Si necesita una copia forense con las credenciales y los crons originales,
 5. Cuando esté lista, pulse el enlace de descarga. Obtiene un ZIP estándar
    (`dump.sql + filestore/`), el mismo en toda versión de Odoo de la 8.0 a la
    20.0, restaurable en cualquier Odoo de la misma versión.
+
+La **Neutralizada** lleva también los archivos, incluidos los de una
+producción.
 
 El enlace vale dos horas; después, vuelva a pedir la copia. Una copia grande, o
 cualquier copia si el panel corre en Odoo.sh, sale directamente del servidor de

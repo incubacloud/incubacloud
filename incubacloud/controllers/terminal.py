@@ -276,8 +276,10 @@ class TerminalController(TerminalProxyMixin, http.Controller):
         # token) right now instead of waiting for the cleanup cron
         # or the next _resolve() call. Reduces the window during
         # which the encrypted auth_token sits in the DB.
+        # The caller's own: another user's session goes on.
         env['cloud.terminal.route'].sudo().search(
-            [('session_id', '=', session_id)]
+            [('session_id', '=', session_id),
+             ('user_id', '=', env.user.id)],
         ).unlink()
         return result
 

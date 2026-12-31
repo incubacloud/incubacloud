@@ -7,8 +7,9 @@ exit, host disk usage climbs past the alert threshold.
 
 `docker_prune` is a scheduled `cloud.job` per host that runs
 `docker system prune -af` to reclaim space from unused images,
-stopped containers, networks and build cache. It does **not** touch
-volumes (no `--volumes`). When it fails, the host stops reclaiming
+stopped containers, networks and build cache. An image or a build layer
+made in the last hour stays: a deploy may be about to start on it. It does
+**not** touch volumes (no `--volumes`). When it fails, the host stops reclaiming
 space and can eventually fill up — killing running containers.
 Manually enqueuing it requires the Administrator role (server-side
 manager gate on the job type).

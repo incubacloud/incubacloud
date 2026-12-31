@@ -41,8 +41,9 @@
 #
 #   0   archived — a fresh full exists and it is the only chain
 #   20  no ``backup`` service in this compose (panel/host drift)
-#   22  anything else: the container could not start, the dump failed,
-#       duplicity refused, the provider rejected the credentials
+#   22  anything else: the container could not start, the dump failed
+#       or did not end whole, duplicity refused, the provider rejected the
+#       credentials
 #   23  the compose could not be read at all (docker's error is in the
 #       job log) — unlike 20, this says nothing about what it declares
 #
@@ -152,6 +153,16 @@ if [ -n "${JOB_200_WHAT:-}" ]; then
     eval "$JOB_200_WHAT"
 else
     echo "ERROR the image declares no JOB_200_WHAT to dump with" >&2
+    exit 22
+fi
+# The check of the daily and weekly copies (BACKUP_DUMP_GUARD in
+# models/cloud_instance.py): this copy is the only one left once the
+# others are pruned and the instance is removed, so it is taken only with
+# a dump of the database written now that reached its end.
+dump="$SRC/${PGDATABASE:-}.sql"
+if ! find "$dump" -mmin -60 2>/dev/null | grep -q . \
+    || ! tail -c 300 "$dump" | grep -q "dump complete"; then
+    echo "[incubacloud] ERROR: no fresh complete dump of the database: nothing was copied and the earlier copies stay" >&2
     exit 22
 fi
 dup full "$SRC" "$DST"

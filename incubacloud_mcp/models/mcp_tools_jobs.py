@@ -451,6 +451,18 @@ class McpToolsJobs(models.AbstractModel):
             raise UserError(refusal)
 
     @api.model
+    def _refuse_hardening(self, host):
+        """Refuse the hardening of a server that would lose its access.
+
+        :param host: the ``cloud.host``
+        :raises UserError: with the refusal, in the user's language
+            (``cloud.host._hardening_refusal``)
+        """
+        refusal = host._hardening_refusal()
+        if refusal:
+            raise UserError(refusal)
+
+    @api.model
     def _prepare_run_host_action(self, args):
         """Resolve the action to the job type the button queues, and check it.
 
@@ -626,8 +638,9 @@ class McpToolsJobs(models.AbstractModel):
         """Ask for the retry of what destroys, cuts a service or rewrites a server.
 
         Refused before anyone is asked when the job did not fail, waits for
-        an alert, is of a type the user may not queue, or is one of a
-        server's own jobs on a server whose SSH key is not trusted.
+        an alert, is of a type the user may not queue, is one of a
+        server's own jobs on a server whose SSH key is not trusted, or is
+        the hardening of a server signed in to with a password.
         """
         job = self._job(args["job_id"])
         if job.blocked_alert_id:
@@ -644,6 +657,8 @@ class McpToolsJobs(models.AbstractModel):
         )
         if job.host_id and job.job_type_id.code in self._host_job_codes():
             self._refuse_untrusted_key(job.host_id)
+        if job.job_type_id.code == "host_hardening":
+            self._refuse_hardening(job.host_id)
         if job.job_type_id.code not in self._retry_asks_types():
             return None
         return self.env._(
