@@ -1,5 +1,5 @@
 ---
-translates: 6b77c3317803
+translates: e33df55b8120
 ---
 # Restaurar una copia de seguridad { #restore-a-backup }
 
@@ -8,8 +8,9 @@ Tres modalidades:
 - **Descargar exacta**: base de datos completa con los usuarios, crons,
   servidores de correo y credenciales originales. Para recuperación forense.
 - **Descargar neutralizada**: los mismos datos, pero con los crons apagados,
-  los servidores de correo archivados, las credenciales borradas y una cinta
-  roja encima. Segura para cargarla en un portátil de desarrollo.
+  los servidores de correo archivados, las credenciales de los servidores de
+  correo y de los proveedores de pago vacías y una cinta roja encima. Pensada
+  para un portátil de desarrollo.
 - **Restaurar en el sitio**: sustituye la base de datos en servicio de una
   instancia por la copia elegida. Sirve para deshacer una actualización mala.
 
@@ -134,7 +135,8 @@ almacenamiento de objetos), use **Desde un enlace** y pegue la dirección. El
 propio host la descarga, así que nada pasa por su conexión ni por el panel, y
 no hay límite de tamaño. Se aceptan `https://`, `sftp://` y `ftp://`, y también
 funciona un enlace que lleve usuario y contraseña; la contraseña se guarda
-cifrada y no se vuelve a mostrar.
+cifrada y no se vuelve a mostrar. Un enlace `ftp://` viaja sin cifrar, con su
+contraseña y la copia: use `sftp://` o `https://` si el servidor los ofrece.
 
 ### Traiga un Odoo que ejecuta en otro sitio { #bring-an-odoo-you-run-elsewhere }
 

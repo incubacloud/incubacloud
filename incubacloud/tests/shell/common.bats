@@ -322,10 +322,12 @@ _repo_with_tracked_walg() {
     [[ "${IC_DB_ARGS[*]}" == *"database.is_neutralized"* ]]
 }
 
-@test "with Odoo's own neutralization there is nothing to run after the load" {
+@test "with Odoo's own neutralization only the credentials it leaves go after the load" {
     unset IC_NEUTRALIZE
     ic_db_neutralize_args prod
-    [ "${#IC_DB_ARGS[@]}" -eq 0 ]
+    [ "${IC_DB_ARGS[*]:0:5}" = "psql -v ON_ERROR_STOP=1 -d prod" ]
+    [[ "${IC_DB_ARGS[*]}" == *"fetchmail_server"* ]]
+    [[ "${IC_DB_ARGS[*]}" != *"ir_cron"* ]]
 }
 
 @test "an unknown neutralizer is refused" {

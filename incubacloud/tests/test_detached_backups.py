@@ -461,6 +461,84 @@ class TestADownloadWithoutRoomSaysWhy(_BackupCase):
         )
 
 
+class TestAFailedDownloadLeavesNothingInTheBackupContainer(_BackupCase):
+    """What a restore from the store left in the ``backup`` container goes
+    when the download fails, as a neutralized copy's does; a job that never
+    restored there removes nothing, which may be another job's."""
+
+    def _cleaned(self, inst, results, payload=None):
+        """Fail a download on *inst* with *results*; return what ran there.
+
+        :param inst: the instance the download is of
+        :param dict results: what the steps answered, by label
+        :param dict payload: the job's payload, a latest dump by default
+        :return: the commands the failure sent to the host
+        :rtype: list
+        """
+        executor = self._executor(
+            BackupDownloadExecutor, inst,
+            payload or {"time": "latest", "download_type": "all"},
+        )
+        ran = []
+
+        @contextlib.asynccontextmanager
+        async def connect(_host):
+            """A connection that records what it is sent and says 0."""
+            transport = MagicMock(spec=SSHTransport)
+
+            async def answer(command, *_args, **_kwargs):
+                """Record *command*; answer as a command that worked."""
+                ran.append(command)
+                return CommandResult("", 0)
+
+            transport.run.side_effect = answer
+            yield transport
+
+        Host = type(self.env["cloud.host"])
+        with patch.object(
+            Host, "get_transport", autospec=True, side_effect=connect,
+        ), patch.object(BackupDownloadExecutor, "_sys", autospec=True) as said:
+            asyncio.run(executor.on_failure(results, ["'step' failed"]))
+        said.assert_called_once_with(executor, "✗ 'step' failed")
+        return ran
+
+    def test_a_restore_that_failed_leaves_the_container(self):
+        for label in ("Restore SQL from backup", "Restore full from backup"):
+            with self.subTest(label=label):
+                (command,) = self._cleaned(
+                    self.prod, {label: {"stdout": "", "exit_status": 1}},
+                )
+                self.assertIn("docker compose exec -T backup rm -rf /tmp/bkdl", command)
+
+    def test_so_does_a_package_that_failed_after_its_restore(self):
+        (command,) = self._cleaned(self.prod, {
+            "Restore full from backup": {"stdout": "", "exit_status": 0},
+            "Extract and package": {"stdout": "", "exit_status": 1},
+        })
+        self.assertIn("docker compose exec -T backup rm -rf /tmp/bkdl", command)
+
+    def test_a_restore_refused_for_want_of_room_removes_nothing(self):
+        """It wrote nothing and emptied nothing: what is there is not its."""
+        self.assertEqual(self._cleaned(self.prod, {
+            "Restore full from backup": {"stdout": "", "exit_status": 26},
+        }), [])
+
+    def test_a_job_that_never_restored_removes_nothing(self):
+        self.assertEqual(self._cleaned(self.prod, {}), [])
+
+    def test_a_live_dump_has_no_backup_container(self):
+        self.assertEqual(self._cleaned(
+            self.staging,
+            {"Create live backup": {"stdout": "", "exit_status": 1}},
+            {"time": "live", "download_type": "all"},
+        ), [])
+        self.assertEqual(self._cleaned(
+            self.prod,
+            {"Create live backup": {"stdout": "", "exit_status": 1}},
+            {"time": "live", "download_type": "dump"},
+        ), [])
+
+
 class TestTheCopyNamesItsDestination(_BackupCase):
     """A production's copy says in its log the destination it went to.
 

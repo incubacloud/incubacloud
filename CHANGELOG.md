@@ -6,6 +6,44 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.272] — unreleased
+
+### Changed
+
+- **An open console asks for its role again with each request.** One whose user
+  no longer has the role that opens it is closed.
+- **A Git provider with webhooks keeps its base URL** until they are deleted,
+  as one that repository lines use does.
+- **Odoo's pin on an instance and on a project has to be a commit**, as a
+  repository line's. One stored before stays until it is changed.
+- **«Freeze all» names the repositories it could not freeze**, each with its
+  reason, on an instance and on a project.
+- **A restore from an `ftp://` link says that it travels unencrypted.**
+
+### Fixed
+
+- **The webhook of a renamed GitLab repository stays in GitLab.** The old path
+  and the new one share it: it is deleted there with the last of the two.
+- **A neutralized copy holds no credential of its mail servers nor of its
+  payment providers**, whatever its series: the users, passwords, keys and
+  tokens that Odoo's own neutralization leaves are emptied too.
+- **A neutralized copy that fails leaves no dump in the backup container.** Nor
+  does a download of an exact backup.
+- **A webhook can be deleted by hand while its GitLab does not answer**
+  (unreachable, timed out, TLS): it leaves the panel and the warning says it may
+  still be in GitLab, so a Git provider whose old server is gone can change its
+  base URL. The daily sweep of the webhooks no line uses keeps trying.
+- **An upload key's deadline is written in the server's own time**, which is how
+  its SSH server reads it, and a key counts as removed only once its line is
+  out of the server's file.
+- **An archive uploaded to the panel, or kept by another job, is measured
+  against the server's free disk before it is sent.**
+- **The refusal of a remote directory in use names the other instance only to
+  who can read it.**
+- **A panel whose database has a long name can deploy its metrics central.**
+- **An entry link that cannot be read is logged by the kind of its error**
+  (`incubacloud_connect` 1.0.5).
+
 ## [1.0.271] — unreleased
 
 ### Fixed

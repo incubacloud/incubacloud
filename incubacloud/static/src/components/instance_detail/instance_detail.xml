@@ -1133,6 +1133,9 @@
                                        t-att-value="state.restoreDialog.url"
                                        t-on-input="(ev) => { state.restoreDialog.url = ev.target.value; }"/>
                             </label>
+                            <p t-if="restoreLinkUnencrypted" class="ic-restore-rsync-hint">
+                                An ftp:// link is not encrypted: its password and the backup can be read on the way. Use sftp:// or https:// if the server offers them.
+                            </p>
                         </t>
                         <t t-if="state.inst.environment !== 'production'">
                             <label class="ic-restore-backup-checkbox">
@@ -1498,7 +1501,7 @@
                             <strong>Neutralized database dump</strong>
                             <span
                 class="ic-download-hint"
-              >Safe for testing: crons off, mail servers archived, credentials scrubbed, red ribbon added.</span>
+              >Safe for testing: crons off, mail servers archived, the credentials of the mail servers and the payment providers emptied, red ribbon added.</span>
                         </div>
                     </label>
                     <label class="ic-download-opt">

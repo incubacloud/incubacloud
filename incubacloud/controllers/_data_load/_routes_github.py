@@ -34,6 +34,7 @@ from ...models._repo_requirements import (
     GitReadBudget,
     _addons_by_dir,
     _addons_in,
+    _repo_alias,
     apply_requirements_content,
     consume_git_read,
     consume_hourly_quota,
@@ -847,8 +848,9 @@ class GitHubMixin:
         not frozen («Freeze all»). Refused whole for an instance whose
         deploy or rebuild is queued or running. The answer counts the
         lines frozen at the commit they run (``running``) and at their
-        branch's head (``branch_head``); ``odoo`` is Odoo's own answer,
-        when it was asked and not frozen already.
+        branch's head (``branch_head``), and names in ``failed`` those
+        that could not be, each with its ``error``; ``odoo`` is Odoo's own
+        answer, when it was asked and not frozen already.
         """
         self._sec()._check_cloud_group('group_cloud_consultant')
         if model not in ('cloud.project.repo', 'cloud.instance.repo'):
@@ -871,6 +873,7 @@ class GitHubMixin:
                     return {'ok': False, 'error': refusal}
         results = {}
         counts = {'running': 0, 'branch_head': 0}
+        failed = []
         for repo in repos:
             if not repo.url or not repo.branch or repo.commit_sha:
                 continue
@@ -879,7 +882,14 @@ class GitHubMixin:
                 repo.write({'commit_sha': res['sha']})
                 results[repo.id] = res['sha']
                 counts[res['source']] += 1
-        answer = {'ok': True, 'results': results, 'counts': counts}
+            else:
+                failed.append({
+                    'id': repo.id, 'repo': _repo_alias(repo.url),
+                    'error': res.get('error') or '',
+                })
+        answer = {
+            'ok': True, 'results': results, 'counts': counts, 'failed': failed,
+        }
         if odoo and len(inst) == 1 and not inst.odoo_commit_sha:
             res = self._freeze_odoo_target(inst)
             if res.get('ok'):

@@ -115,7 +115,7 @@ An instance runs one job at a time; a job asked for while another runs waits in 
 | `/cloud/get_backup_result` | manage backups | Poll the outcome of a backup-related job. |
 | `/cloud/create_backup` | manage backups | Enqueue backup creation job. |
 | `/cloud/download_backup` | manage backups | Enqueue backup download job; returns attachment URL when ready. |
-| `/cloud/download_backup_neutralized` | manage backups | Same, but neutralized (crons off, mail servers archived, credentials scrubbed). |
+| `/cloud/download_backup_neutralized` | manage backups | Same, but neutralized (crons off, mail servers archived, the credentials of the mail servers and the payment providers emptied). |
 | `GET /cloud/job/<id>/backup_file/<generation>` | manage backups (Developer or more) | A backup the instance's server serves (Backup downloads): checks the user's role now, the job and its instance as the user, a finished download and that delivery's attachment (`backup_delivery.authorized_backup_file`), audits *Backup download link opened* and answers a 302 to `https://<instance domain>/.incubacloud/dl/<credential>/archive.zip`, `no-store`, `no-referrer`. Past two hours 410; any other refusal 404; `HEAD` 405. Opens no connection to the server. |
 | `/cloud/restore_backup` | manage backups | Enqueue in-place restore job. |
 
@@ -253,7 +253,7 @@ and the deploy reads without them:
 | `/cloud/register_git_hook` | write on the line | `{line_model, line_id, scope}`: creates or reuses the webhook of a GitLab line's path (`ON CONFLICT`) and registers it in GitLab, adopting the panel's own, on a READ COMMITTED cursor with the row held `FOR NO KEY UPDATE` meanwhile, so two at once leave one webhook; `{manual: true, reason}` when it must be set up by hand. `scope='group'` is for managers. |
 | `/cloud/reveal_git_hook_secret` | manager | URL and secret to paste in GitLab; `rotate=true` makes a new secret and rewrites GitLab's webhook with URL and token together, with the row held as when registering; the panel keeps the new secret only once GitLab took it, and after an unclear answer gives GitLab the kept one back (best effort). Audited. |
 | `/cloud/verify_git_hook` | write on a line it serves | Asks GitLab for a tag-push test and returns `verify_requested_at` at once; one per webhook every 15 s; GitLab's 429 is translated. The SPA polls `get_git_hooks`. |
-| `/cloud/delete_git_hook` | manager | Deletes the webhook in GitLab (when it is the panel's; a 404 is done) and in the panel. With no credential that may delete it in GitLab, or one GitLab refuses (401, 403), it is deleted in the panel only and `warning` says so. Its `gitlab_hook_failing` alert is resolved. |
+| `/cloud/delete_git_hook` | manager | Deletes the webhook in GitLab (when it is the panel's; a 404 is done) and in the panel. With no credential that may delete it in GitLab, or one GitLab refuses (401, 403), it is deleted in the panel only and `warning` says so; so it is when GitLab does not answer (unreachable, timeout, TLS), and `warning` says it may still be there. Its `gitlab_hook_failing` alert is resolved. |
 | `/cloud/reprocess_git_event` | manager | Dispatches again a GitLab delivery whose dispatch failed. |
 
 `/cloud/get_config` answers `features.git_providers = {network}`: `any` by

@@ -239,7 +239,11 @@ class TestRestoresRefuseOverAMark(_MarkCase):
             "restore_instance", {"mode": "browser", "local_path": str(staged)},
         )
         transport = _host_answering(_BUILD_MARK, 26)
-        with self.assertRaises(UnappliedRebuild) as caught:
+        with (
+            # The disk has tests of its own (``test_restore_staging``).
+            patch.object(type(executor), "_check_room", autospec=True),
+            self.assertRaises(UnappliedRebuild) as caught,
+        ):
             asyncio.run(executor.before_execute(transport))
         transport.upload_file.assert_awaited_once()
         transport.execute.assert_not_called()

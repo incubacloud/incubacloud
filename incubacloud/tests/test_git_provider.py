@@ -122,6 +122,20 @@ class TestBaseUrlChangeDropsTheTokens(_ProviderCase):
         self.assertEqual(cred.scopes, "api")
         self.assertEqual(cred.token_user, "bot")
 
+    def test_a_provider_with_webhooks_keeps_its_server(self):
+        """They are of that server's GitLab: they go before it changes."""
+        hook = self.env["cloud.gitlab.hook"].create({
+            "provider_id": self.provider.id, "path": "acme/web",
+        })
+        with self.assertRaisesRegex(UserError, "webhooks"):
+            self.provider.write({"base_url": "https://git.acme.tld"})
+        self.assertEqual(self.provider.base_url, "https://gitlab.com")
+        self.provider.write({"base_url": "https://gitlab.com/", "name": "Renamed"})
+        self.assertEqual(self.provider.name, "Renamed")
+        hook.unlink()
+        self.provider.write({"base_url": "https://git.acme.tld"})
+        self.assertEqual(self.provider.base_url, "https://git.acme.tld")
+
     def test_a_credential_without_token_reads_as_public(self):
         self._cred("acme")
         self.provider.write({"base_url": "https://git.acme.tld"})

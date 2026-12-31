@@ -1353,6 +1353,10 @@ class RestoreInstanceExecutor(
             # retries by uploading again anyway.
             try:
                 await self._ensure_job_dir(transport)
+                await self._check_room(
+                    transport, self._remote_path(), copies=1,
+                    size=Path(resolved).stat().st_size,
+                )
                 self._sys("Uploading backup to remote host via SFTP...")
                 await transport.upload_file(resolved, self._remote_path())
                 self._sys("✓ Backup transferred to remote host.")
@@ -1394,6 +1398,9 @@ class RestoreInstanceExecutor(
             try:
                 Path(local_path).write_bytes(data)
                 await self._ensure_job_dir(transport)
+                await self._check_room(
+                    transport, self._remote_path(), copies=1, size=len(data),
+                )
                 self._sys("Uploading backup to remote host via SFTP…")
                 await transport.upload_file(local_path, self._remote_path())
                 self._sys("✓ Backup transferred to remote host.")

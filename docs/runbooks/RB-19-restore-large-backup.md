@@ -154,7 +154,8 @@ Every part is load-bearing:
 - `restrict` — no pty, no forwarding of ports or agent, no user rc.
 - `expiry-time` — OpenSSH stops accepting the key on its own, whether or
   not anything remembers to remove it (needs OpenSSH ≥ 8.9; the fleet is
-  well past that).
+  well past that). It reads the moment in the server's own time, so the
+  job has the server write it; a server that cannot say it gets no key.
 - The comment is the marker removal keys on, so an operator's own keys
   in the same file are never touched.
 

@@ -164,6 +164,15 @@ export const RestoreUploadMixin = (Base) =>
     }
 
     /**
+     * Whether the link typed is fetched without encryption (``ftp://``).
+     *
+     * @returns {boolean}
+     */
+    get restoreLinkUnencrypted() {
+      return /^\s*ftp:\/\//i.test(this.state.restoreDialog?.url || "");
+    }
+
+    /**
      * Ask the host what arrived through the key, and show it.
      *
      * Name, size and digest are computed on the host. Confirming them

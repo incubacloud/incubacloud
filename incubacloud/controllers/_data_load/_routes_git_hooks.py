@@ -273,7 +273,11 @@ class GitHooksMixin:
 
         Without a credential that may delete it in GitLab, or with one
         GitLab refuses (401, 403), it is deleted in the panel only, and
-        ``warning`` says it is left in GitLab.
+        ``warning`` says it is left in GitLab. So it is when the server
+        does not answer (unreachable, timeout, TLS), as a provider whose
+        old GitLab is gone must be able to leave its webhooks and change
+        its base URL: ``warning`` then says it may still be there. One
+        another row uses too stays there for it (``_shares_remote``).
 
         :return: ``{ok, warning}`` or ``{ok: False, error}``
         :rtype: dict
@@ -283,7 +287,8 @@ class GitHooksMixin:
         if not hook:
             return {'ok': False, 'error': _("Webhook not found.")}
         reason = ''
-        if hook.remote_hook_id:
+        unanswered = False
+        if hook.remote_hook_id and not hook._shares_remote():
             try:
                 client = hook._client('api_write')
             except UserError as exc:
@@ -303,16 +308,29 @@ class GitHooksMixin:
                             "GitLab refused the credential: %(status)s",
                             status=exc.status or exc.code,
                         )
+                    elif exc.code in ('unreachable', 'timeout', 'tls'):
+                        # A server that does not answer cannot be asked:
+                        # the webhook may be there or gone with the server.
+                        unanswered = True
                     elif exc.code != 'not_found':
                         return {'ok': False, 'error': _(
                             "GitLab did not delete the webhook: delete it there "
                             "by hand (Settings → Webhooks), then here."
                         )}
-        warning = _(
-            "The panel cannot delete the webhook in GitLab (%(reason)s): "
-            "it is deleted here only. Delete it in GitLab by hand "
-            "(Settings → Webhooks).", reason=reason,
-        ) if reason else ''
+        if reason:
+            warning = _(
+                "The panel cannot delete the webhook in GitLab (%(reason)s): "
+                "it is deleted here only. Delete it in GitLab by hand "
+                "(Settings → Webhooks).", reason=reason,
+            )
+        elif unanswered:
+            warning = _(
+                "GitLab did not answer: the webhook is deleted here only, "
+                "and it may still be in GitLab. If that server still exists, "
+                "delete it there by hand (Settings → Webhooks)."
+            )
+        else:
+            warning = ''
         hook.unlink()
         return {'ok': True, 'warning': warning}
 

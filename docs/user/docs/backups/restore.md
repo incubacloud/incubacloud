@@ -5,7 +5,8 @@ Three flavours:
 - **Download exact** — full database with original users, crons, mail servers, credentials.
   For forensic recovery.
 - **Download neutralized** — same data, but crons turned off, mail servers archived,
-  credentials scrubbed, and a red ribbon on top. Safe to load on a dev laptop.
+  the credentials of the mail servers and the payment providers emptied, and a red
+  ribbon on top. Meant for a dev laptop.
 - **Restore in place** — replaces the live database of an instance with the chosen backup.
   Used to roll back a bad update.
 
@@ -125,7 +126,8 @@ use **From a link** and paste the address. The host downloads it itself, so
 nothing passes through your connection or through the panel, and there is no
 size limit. `https://`, `sftp://` and `ftp://` are accepted, and a link carrying
 a user and password works too; the password is stored encrypted and never shown
-again.
+again. An `ftp://` link travels unencrypted, its password and the backup
+included: use `sftp://` or `https://` if the server offers them.
 
 ### Bring an Odoo you run elsewhere
 

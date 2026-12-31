@@ -10,6 +10,42 @@ import { ProjectDetail } from "@incubacloud/components/project_detail/project_de
  * isValid, hasUnsavedChanges, statusLabel, getLineNumbers, and ODOO_VERSIONS.
  */
 
+describe("ProjectDetail — «Freeze all»", () => {
+    /**
+     * A project with one saved line not pinned, whose «Freeze all» the
+     * server answers with *answer*.
+     *
+     * @param {object} answer what the route answers
+     * @returns {ProjectDetail} a stand-in on the real prototype
+     */
+    function page(answer) {
+        allowTranslations();
+        patchWithCleanup(rpc, { _rpc: () => Promise.resolve(answer) });
+        const comp = Object.create(ProjectDetail.prototype);
+        comp.toasts = [];
+        comp.env = { toast: { error: (text) => comp.toasts.push(text) } };
+        comp.state = {
+            repos: [{ id: 5, url: "https://github.com/OCA/web", branch: "gone", commit_sha: "" }],
+        };
+        return comp;
+    }
+
+    test("names the repositories it could not freeze", async () => {
+        const comp = page({
+            ok: true, results: {}, failed: [{ id: 5, repo: "web", error: "No such branch" }],
+        });
+        await comp.freezeAllRepos();
+        expect(comp.state.repos[0].commit_sha).toBe("");
+        expect(comp.toasts).toEqual(["Not frozen: web (No such branch)"]);
+    });
+
+    test("a refusal is said", async () => {
+        const comp = page({ ok: false, error: "Refused" });
+        await comp.freezeAllRepos();
+        expect(comp.toasts).toEqual(["Refused"]);
+    });
+});
+
 describe("ProjectDetail — class structure", () => {
     test("template name is set", () => {
         expect(ProjectDetail.template).toBe("incubacloud.ProjectDetail");

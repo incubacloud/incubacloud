@@ -292,15 +292,17 @@ class CloudGitProvider(models.Model):
         A new base URL empties the token, scopes and user of each
         credential of a provider it moves, so none is sent to the new
         server before it is entered again; it is refused while
-        repository lines use the provider, and so is archiving it. A new
-        base URL is checked against the network policy. Each provider
-        is audited with the fields written.
+        repository lines use the provider, and so is archiving it, and
+        while the provider has webhooks. A new base URL is checked
+        against the network policy. Each provider is audited with the
+        fields written.
 
         :param dict vals: the values to write
         :raises ValidationError: on a base URL or bundle that is refused
         :raises UserError: when lines use a provider whose base URL
-            changes or that is archived, or when the ``public`` policy
-            refuses the new server
+            changes or that is archived, when one whose base URL changes
+            has webhooks, or when the ``public`` policy refuses the new
+            server
         """
         vals = self._normalize_vals(vals)
         if "base_url" in vals:
@@ -309,6 +311,16 @@ class CloudGitProvider(models.Model):
                     raise UserError(_(
                         "The base URL of %s cannot change while repository "
                         "lines use it.", rec.name,
+                    ))
+                # A webhook's row names one in that server's GitLab: kept,
+                # its checks and its deletion would ask the new server.
+                if rec.base_url != vals["base_url"] and self.env[
+                    "cloud.gitlab.hook"
+                ].sudo().search_count([("provider_id", "=", rec.id)], limit=1):
+                    raise UserError(_(
+                        "The base URL of %s cannot change while it has "
+                        "webhooks: delete them first under Settings → Git "
+                        "providers.", rec.name,
                     ))
         if vals.get("active") is False and any(r._lines_in_use() for r in self):
             raise UserError(_(

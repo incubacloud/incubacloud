@@ -175,6 +175,16 @@ class TestIcLogin(_IcLoginCase):
             dict(env_b['res.users'].context_get()),
         )
 
+    def test_a_link_that_cannot_be_read_is_not_written_to_the_log(self):
+        link = self._link(self.user_b.id)
+        token = link.rpartition('=')[2]
+        with patch.object(
+            connect, '_take_token', autospec=True, side_effect=ValueError('cut'),
+        ), self.assertLogs(connect._logger, 'WARNING') as logs:
+            response = self.url_open(link, allow_redirects=False)
+        self.assertEqual(response.status_code, 400)
+        self.assertNotIn(token, '\n'.join(logs.output))
+
     def test_the_link_still_works_once(self):
         """The fix keeps the token single-use."""
         self.authenticate(None, None)

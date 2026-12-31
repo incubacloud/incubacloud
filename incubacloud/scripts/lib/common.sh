@@ -595,8 +595,44 @@ ic_neutralizer() {
     esac
 }
 
-# Fill IC_DB_ARGS with the argv that neutralizes <db> after its load, for a
-# series without Odoo's own (before 16.0); empty when the load did it. What
+# Print the SQL that empties the credentials a neutralized copy still holds,
+# in every series: Odoo's own neutralization switches the mail servers and
+# the payment providers off, and leaves some of their users, passwords, keys
+# and tokens to be read (19.0's keeps the incoming servers' password). The
+# columns differ between series and modules, so they are looked for by name.
+ic_credentials_sql() {
+    cat <<'SQL'
+DO $$
+DECLARE
+    held record;
+BEGIN
+    FOR held IN
+        SELECT c.table_name, c.column_name, c.is_nullable
+          FROM information_schema.columns c
+          JOIN information_schema.tables t USING (table_schema, table_name)
+         WHERE c.table_schema = current_schema()
+           AND t.table_type = 'BASE TABLE'
+           AND c.data_type IN ('character varying', 'text', 'bytea')
+           AND ((c.table_name IN ('ir_mail_server', 'fetchmail_server')
+                 AND c.column_name
+                     ~ '^(smtp_)?user$|pass|token|private_key|authorization_code')
+             OR (c.table_name IN ('payment_acquirer', 'payment_provider')
+                 AND c.column_name ~ 'key|secret|pass|pwd|signature|token|salt'
+                 -- Whether to keep the customer's card: a choice, not a token.
+                 AND c.column_name <> 'save_token'))
+    LOOP
+        EXECUTE format(
+            'UPDATE %I SET %I = %s', held.table_name, held.column_name,
+            CASE held.is_nullable WHEN 'YES' THEN 'NULL' ELSE '''''' END
+        );
+    END LOOP;
+END $$;
+SQL
+}
+
+# Fill IC_DB_ARGS with the argv that finishes neutralizing <db> after its
+# load: the credentials it still holds (``ic_credentials_sql``) and, for a
+# series without Odoo's own (before 16.0), the neutralization itself. What
 # 16.0's neutralize.sql files do that matters on a copy: no scheduled action
 # but the vacuum, no mail in or out, no payment provider charging. The tables
 # differ between series, so each is looked for first.
@@ -605,9 +641,11 @@ ic_neutralizer() {
 ic_db_neutralize_args() {
     local database="$1" way
     way="$(ic_neutralizer)" || exit 1
-    IC_DB_ARGS=()
-    [ "$way" = sql ] || return 0
-    IC_DB_ARGS=(psql -v ON_ERROR_STOP=1 -d "$database" -c "$(cat <<'SQL'
+    if [ "$way" = odoo ]; then
+        IC_DB_ARGS=(psql -v ON_ERROR_STOP=1 -d "$database" -c "$(ic_credentials_sql)")
+        return 0
+    fi
+    IC_DB_ARGS=(psql -v ON_ERROR_STOP=1 -d "$database" -c "$(ic_credentials_sql; cat <<'SQL'
 DO $$
 BEGIN
     UPDATE ir_cron SET active = false WHERE id NOT IN (

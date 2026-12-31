@@ -15,6 +15,7 @@ import {
   RepoEditor,
   filterRepos,
   gitlabReposWithoutHook,
+  notFrozenText,
   repoGroupPills,
   runningSentence,
   runningView,
@@ -2118,6 +2119,9 @@ export class InstanceDetail extends JobsMixin(
       } else if (res.odoo) {
         this.env.toast?.error(res.odoo.error || _t("Could not freeze Odoo."));
       }
+      const notFrozen = notFrozenText(res.failed);
+      if (notFrozen) this.env.toast?.error(notFrozen);
+      if (notFrozen && !counts.running && !counts.branch_head) return;
       const message = _t("%(running)s frozen at the commit they run, %(head)s at their branch's current commit.", {
         running: counts.running,
         head: counts.branch_head,

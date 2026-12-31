@@ -1358,6 +1358,20 @@ describe("InstanceDetail — the save bar", () => {
     });
 });
 
+describe("InstanceDetail — a restore from a link", () => {
+    test("only an ftp link is told to travel unencrypted", () => {
+        const comp = Object.create(InstanceDetail.prototype);
+        const said = (url) => {
+            comp.state = { restoreDialog: { url } };
+            return comp.restoreLinkUnencrypted;
+        };
+        expect(said(" FTP://files.example.com/b.zip")).toBe(true);
+        expect(said("sftp://files.example.com/b.zip")).toBe(false);
+        expect(said("https://files.example.com/ftp://b.zip")).toBe(false);
+        expect(said("")).toBe(false);
+    });
+});
+
 describe("InstanceDetail — Odoo's row and «Freeze all»", () => {
     const RUNNING = "abc1234" + "0".repeat(33);
 
@@ -1447,6 +1461,19 @@ describe("InstanceDetail — Odoo's row and «Freeze all»", () => {
         expect(comp.toasts).toEqual([
             ["success", "2 frozen at the commit they run, 0 at their branch's current commit."],
         ]);
+    });
+
+    test("«Freeze all» names the repositories it could not freeze", async () => {
+        patchWithCleanup(rpc, {
+            _rpc: () => Promise.resolve({
+                ok: true, results: {}, counts: { running: 0, branch_head: 0 },
+                failed: [{ id: 5, repo: "web", error: "No such branch" }],
+            }),
+        });
+        const comp = tab({ odoo_commit_sha: RUNNING });
+        await InstanceDetail.prototype.freezeAllRepos.call(comp);
+        expect(comp.state.form.repos[0].commit_sha).toBe("");
+        expect(comp.toasts).toEqual([["error", "Not frozen: web (No such branch)"]]);
     });
 
     test("Odoo's lock freezes by its route and warns when it took the branch's head", async () => {

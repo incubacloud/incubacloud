@@ -10,7 +10,8 @@ are identical between them and live here.
 
 Each ``@http.route`` needs a static path, so the route methods themselves
 stay in the concrete controllers; they mix in ``TerminalProxyMixin`` and
-set ``_ROUTE_MODEL`` to their own route model.
+set ``_ROUTE_MODEL`` to their own route model and ``_check_can_open`` to
+the role that opens their sessions.
 """
 import contextlib
 import json
@@ -24,6 +25,7 @@ import urllib.request
 from pathlib import Path
 
 from odoo import _
+from odoo.exceptions import AccessError
 from odoo.http import request
 
 from ..terminal_session_base import SESSION_TIMEOUT
@@ -65,12 +67,38 @@ class TerminalProxyMixin:
     # Overridden by each concrete controller.
     _ROUTE_MODEL = None
 
+    def _check_can_open(self, env):
+        """Refuse a user without the role that opens this kind of session.
+
+        Asked when one is opened and again by each request to it
+        (:meth:`_proxy`). Each concrete controller names its own.
+
+        :param env: the environment of the user who asks
+        :raises AccessError: without that role
+        """
+        raise NotImplementedError
+
+    def _may_still_use(self, env):
+        """Return whether the user of *env* still has the role that opens one.
+
+        :param env: the environment of the user who asks
+        :rtype: bool
+        """
+        try:
+            self._check_can_open(env)
+        except AccessError:
+            return False
+        return True
+
     def _proxy(self, session_id, method, sub_path, body=None, params=None):
         """Proxy a request to the subprocess owning *session_id*.
 
         Returns the parsed JSON dict from the subprocess, or a payload
         shaped like the terminal API's "closed" state when the route is
-        gone (subprocess died or was never created).
+        gone (subprocess died or was never created). A caller who no longer
+        has the role that opened the session can only close it: any other
+        request ends it, and its audit row is closed by the route's
+        clean-up, as an abandoned one's is.
         """
         route = request.env[self._ROUTE_MODEL]._resolve(session_id)
         if not route:
@@ -80,7 +108,24 @@ class TerminalProxyMixin:
         # the same Odoo cannot hijack a session by guessing the id.
         if route.user_id.id != request.env.user.id:
             return {'ok': False, 'error': _('Session not found')}
+        if sub_path != '/close' and not self._may_still_use(request.env):
+            self._forward(route, 'POST', '/close')
+            # Gone already when its subprocess was.
+            route.exists().unlink()
+            return _closed_sentinel()
+        return self._forward(route, method, sub_path, body=body, params=params)
 
+    def _forward(self, route, method, sub_path, body=None, params=None):
+        """Send a request to the subprocess of *route* and return its answer.
+
+        :param route: the session's row of ``_ROUTE_MODEL`` (sudo)
+        :param str method: the HTTP method
+        :param str sub_path: the path of the subprocess's own API
+        :param dict body: what to send as JSON, or None
+        :param dict params: the query's parameters, or None
+        :return: as :meth:`_proxy`
+        :rtype: dict
+        """
         url = f"http://127.0.0.1:{route.port}{sub_path}"
         if params:
             url += "?" + "&".join(f"{k}={v}" for k, v in params.items())

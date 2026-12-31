@@ -53,8 +53,10 @@ from ._repo_requirements import (
     GitReadBudget,
     _normalize_url,
     _repo_alias,
+    check_odoo_pins,
     detect_addon_conflicts,
     detect_pip_conflicts,
+    without_unchanged_pin,
 )
 from .big_integer import BigInteger
 from .cloud_alert import alert_text
@@ -2665,7 +2667,9 @@ class CloudInstance(models.Model):
         vals = self._relay_server_vals(vals)
         # A form sends the series back on every save: unchanged, it is
         # not a choice for ``_check_series_may_be_chosen`` to judge.
-        vals = _odoo_versions.without_unchanged_series(self, vals)
+        vals = without_unchanged_pin(
+            self, _odoo_versions.without_unchanged_series(self, vals),
+        )
         changed, old_snap = self._audit_snapshot(vals)
         relay_moved = self.filtered(lambda inst: any(
             name in vals and (inst[name] or False) != (vals[name] or False)
@@ -7816,6 +7820,11 @@ class CloudInstance(models.Model):
                     version=inst.odoo_version,
                 ) + " " + offered)
 
+    @api.constrains("odoo_commit_sha")
+    def _check_odoo_commit_sha(self):
+        """Odoo's pin is a commit (``check_odoo_pins``)."""
+        check_odoo_pins(self)
+
     @api.constrains("odoo_version", "postgres_version")
     def _check_postgres_version_for_series(self):
         """A PostgreSQL the series does not run on is refused when saved.
@@ -7845,6 +7854,7 @@ class CloudInstance(models.Model):
         filestore. ``remote_folder`` is only unique within its own
         project, so a collision is possible across different projects
         sharing a host — catch it here instead of on the remote disk.
+        The other instance is named only to a user who can read it.
         """
         for inst in self:
             if not inst.host_id:
@@ -7858,6 +7868,13 @@ class CloudInstance(models.Model):
             )
             for sibling in siblings:
                 if sibling.get_remote_dir() == target:
+                    if not sibling.sudo(False).has_access("read"):
+                        raise ValidationError(_(
+                            "Instance '%(name)s' would use remote directory "
+                            "'%(dir)s' on host '%(host)s', already used by "
+                            "another instance.",
+                            name=inst.name, dir=target, host=inst.host_id.name,
+                        ))
                     raise ValidationError(
                         _(
                             "Instance '%(name)s' would use remote directory "

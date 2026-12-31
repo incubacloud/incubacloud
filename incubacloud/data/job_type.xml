@@ -463,7 +463,7 @@
             <field name="code">backup_download_neutralized</field>
             <field name="slow_by_history" eval="True"/>
             <field name="apply_to">instance</field>
-            <field name="description">Downloads a neutralized copy of a backup (crons off, mail servers archived, credentials scrubbed, database.is_neutralized=true). Safe for testing/troubleshooting.</field>
+            <field name="description">Downloads a neutralized copy of a backup (crons off, mail servers archived, the credentials of the mail servers and the payment providers emptied, database.is_neutralized=true). Safe for testing/troubleshooting.</field>
             <field name="active" eval="True"/>
         </record>
 

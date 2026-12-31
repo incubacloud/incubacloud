@@ -9,11 +9,17 @@ pg_dump branch, the root cleanup) is covered by
 ``tests/shell/backup_neutralized.bats``.
 """
 
+import asyncio
 import shlex
+import subprocess
+from contextlib import asynccontextmanager
+from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
-from odoo.tests.common import BaseCase
+from odoo.tests.common import BaseCase, TransactionCase
 
+from odoo.addons.incubacloud.models.transport import SSHTransport
 from odoo.addons.incubacloud.restore_space import RESERVE_BYTES
 
 SCRIPT = "backup_neutralized.sh"
@@ -95,6 +101,128 @@ class NeutralizedCase(BaseCase):
         self.assertEqual(
             env,
             {"IC_DB_TOOL": "click-odoo", "IC_NEUTRALIZE": "odoo"} if told else {},
+        )
+
+
+class TestAFailedCopyLeavesNoDump(NeutralizedCase):
+    """What a failed copy leaves goes, in the backup container too."""
+
+    def _cleaned(self, **kwargs):
+        """Return the command ``on_failure`` runs for an executor of *kwargs*."""
+        ex = _make_executor(**kwargs)
+        transport = MagicMock(spec=SSHTransport)
+
+        @asynccontextmanager
+        async def connect():
+            """Hand out the transport, as ``get_transport`` does."""
+            yield transport
+
+        ex._host_record = SimpleNamespace(get_transport=connect)
+        asyncio.run(ex.on_failure({}, []))
+        return transport.run.await_args.args[0]
+
+    def test_productions_dump_leaves_the_backup_container(self):
+        command = self._cleaned()
+        self.assertIn(
+            f"docker compose exec -T backup rm -rf /tmp/bkneu-{JOB_ID}", command,
+        )
+        self.assertNotIn("/tmp/bkdl", command)
+        self.assertIn(f"rm -rf {HOST_TMP}", command)
+
+    def test_so_does_what_a_whole_backup_was_restored_to(self):
+        self.assertIn(
+            f"docker compose exec -T backup rm -rf /tmp/bkneu-{JOB_ID} /tmp/bkdl",
+            self._cleaned(with_filestore=True),
+        )
+
+    def test_a_staging_has_no_backup_container(self):
+        self.assertNotIn(
+            "exec -T backup", self._cleaned(environment="staging", time="live"),
+        )
+
+
+class TestTheCredentialsLeaveACopy(TransactionCase):
+    """The SQL that follows a neutralized load, run here as it is.
+
+    Odoo's own neutralization switches the mail servers and the payment
+    providers off and leaves some of their credentials to be read.
+    """
+
+    def _neutralize(self, way):
+        """Run the SQL ``ic_db_neutralize_args`` builds on this database.
+
+        :param str way: how the series neutralizes, ``odoo`` or ``sql``
+        """
+        library = Path(__file__).parent.parent / "scripts/lib/common.sh"
+        sql = subprocess.run(
+            ["bash", "-c", f"source {shlex.quote(str(library))};"
+             ' ic_db_neutralize_args prod; printf %s "${IC_DB_ARGS[-1]}"'],
+            env={"PATH": "/usr/bin:/bin", "HOME": "/tmp", "IC_NEUTRALIZE": way},
+            capture_output=True, text=True, check=True,
+        ).stdout
+        self.env.flush_all()
+        self.env.cr.execute(sql)
+        self.env.invalidate_all()
+
+    def _acquirer(self):
+        """Create the payment providers' table of a series before 16.0."""
+        self.env.cr.execute("""
+            CREATE TABLE payment_acquirer (
+                id serial PRIMARY KEY, name varchar, state varchar,
+                save_token varchar, stripe_secret_key varchar,
+                ogone_password varchar NOT NULL, pending_msg text)
+        """)
+        self.env.cr.execute("""
+            INSERT INTO payment_acquirer (name, state, save_token,
+                stripe_secret_key, ogone_password, pending_msg)
+            VALUES ('Card', 'enabled', 'ask', 'synthetic', 'synthetic', 'Wait')
+        """)
+
+    def test_the_outgoing_servers_keep_no_credential(self):
+        for way in ("odoo", "sql"):
+            with self.subTest(way=way):
+                server = self.env["ir.mail_server"].create({
+                    "name": "out", "smtp_host": "smtp.example.com",
+                    "smtp_user": "out@example.com", "smtp_pass": "synthetic",
+                })
+                self._neutralize(way)
+                self.env.cr.execute(
+                    "SELECT smtp_host, smtp_user, smtp_pass FROM ir_mail_server"
+                    " WHERE id = %s", (server.id,),
+                )
+                self.assertEqual(
+                    self.env.cr.fetchone(), ("smtp.example.com", None, None),
+                )
+
+    def test_the_incoming_servers_keep_no_credential(self):
+        if "fetchmail.server" not in self.env:
+            self.skipTest("no incoming mail in this database")
+        for way in ("odoo", "sql"):
+            with self.subTest(way=way):
+                server = self.env["fetchmail.server"].create({
+                    "name": "in", "server_type": "imap",
+                    "server": "imap.example.com",
+                    "user": "in@example.com", "password": "synthetic",
+                })
+                self._neutralize(way)
+                self.env.cr.execute(
+                    'SELECT server, "user", password FROM fetchmail_server'
+                    " WHERE id = %s", (server.id,),
+                )
+                self.assertEqual(
+                    self.env.cr.fetchone(), ("imap.example.com", None, None),
+                )
+
+    def test_the_payment_providers_keep_no_credential(self):
+        """Their name, their messages and their choices stay."""
+        self._acquirer()
+        self._neutralize("sql")
+        self.env.cr.execute(
+            "SELECT name, state, save_token, stripe_secret_key, ogone_password,"
+            " pending_msg FROM payment_acquirer"
+        )
+        self.assertEqual(
+            self.env.cr.fetchone(), ("Card", "disabled", "ask", None, "", "Wait"),
         )
 
 

@@ -309,6 +309,70 @@ class TestAnErrorOfTheSessionKeepsItOpen(TransactionCase):
         self.assertTrue(self.route.exists())
 
 
+@tagged("post_install", "-at_install")
+class TestAConsoleEndsWithTheRole(TransactionCase):
+    """A console ends when its user no longer has the role that opened it.
+
+    Each request asks what opening it asked: a Manager for a server's, a
+    Developer for an instance's.
+    """
+
+    _TOKEN = "route-token"
+
+    def setUp(self):
+        """Serve the subprocess API over a session that is open."""
+        super().setUp()
+        self.shell = MagicMock(spec=session_base.BaseTerminalSession)
+        self.shell.closed = False
+        self.shell.close_reason = "user"
+        subprocess_base._AUTH_TOKEN = self._TOKEN
+        server = ThreadingHTTPServer(("127.0.0.1", 0), subprocess_base._Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.port = server.server_address[1]
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.addCleanup(setattr, subprocess_base, "_SESSION", None)
+
+    def _resize(self, controller, method, user):
+        """Resize the session as *user*, by the console's own route."""
+        fake = MagicMock(spec=Request)
+        fake.env = self.env(user=user)
+        with patch.object(terminal_proxy_mixin, "request", fake):
+            return getattr(controller, method)("open-one", cols=120, rows=40)
+
+    def test_the_role_is_asked_on_every_request(self):
+        for controller, method, model, group, below in (
+            (host_terminal.HostTerminalController(), "host_terminal_resize",
+             "cloud.host.terminal.route", "manager", "developer"),
+            (terminal.TerminalController(), "terminal_resize",
+             "cloud.terminal.route", "developer", "consultant"),
+        ):
+            with self.subTest(method=method):
+                subprocess_base._SESSION = self.shell
+                self.shell.reset_mock()
+                user = new_test_user(
+                    self.env, login=f"console_{group}",
+                    groups=f"base.group_user,incubacloud.group_cloud_{group}",
+                )
+                route = self.env[model].sudo().create({
+                    "session_id": "open-one", "pid": os.getpid(),
+                    "port": self.port, "auth_token": self._TOKEN,
+                    "user_id": user.id,
+                })
+                self.assertTrue(self._resize(controller, method, user)["ok"])
+                self.shell.resize.assert_called_once()
+
+                user.group_ids = [(6, 0, [
+                    self.env.ref("base.group_user").id,
+                    self.env.ref(f"incubacloud.group_cloud_{below}").id,
+                ])]
+                answer = self._resize(controller, method, user)
+                self.assertTrue(answer.get("closed"))
+                self.shell.resize.assert_called_once()
+                self.shell.close.assert_called_once()
+                self.assertFalse(route.exists())
+
+
 class TestHostShellCap(TransactionCase):
     """The cap is a core setting on the Rates tab."""
 

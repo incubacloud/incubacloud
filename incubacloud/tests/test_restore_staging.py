@@ -28,7 +28,7 @@ from odoo.tests.common import BaseCase, TransactionCase
 from odoo.tools import config
 
 from .. import restore_staging
-from ..models.transport import CommandResult, SSHTransport
+from ..models.transport import SSHTransport
 from ..restore_staging import (
     is_staged_upload,
     new_upload_path,
@@ -266,11 +266,39 @@ class TestExecutorConsumesTheStagedUpload(_RestoreExecutorMixin,
         self.addCleanup(lambda: path.unlink(missing_ok=True))
         return path
 
+    def test_an_upload_the_disk_cannot_take_is_not_sent(self):
+        """Refused before anything reaches the server, and removed here."""
+        path = self._staged_archive()
+        ex = self._executor(path)
+        transport = self._transport(free=1024)
+
+        with self.assertRaisesRegex(RuntimeError, 'free'):
+            asyncio.run(ex.before_execute(transport))
+
+        transport.upload_file.assert_not_awaited()
+        self.assertFalse(path.exists())
+
+    def test_another_jobs_archive_the_disk_cannot_take_is_not_sent(self):
+        """The one a download job left in the panel is measured too."""
+        source = self._create_job('backup_download', self.host, self.instance)
+        self.env['ir.attachment'].create({
+            'name': 'backup.zip', 'raw': b'PK', 'res_model': 'cloud.job',
+            'res_id': source.id,
+        })
+        job = self._create_job('restore_instance', self.host, self.instance)
+        job.payload = {'mode': 'from_job', 'source_job_id': source.id}
+        ex = self._make_restore_executor(job)
+        transport = self._transport(free=1024)
+
+        with self.assertRaisesRegex(RuntimeError, 'free'):
+            asyncio.run(ex.before_execute(transport))
+
+        transport.upload_file.assert_not_awaited()
+
     def test_a_staged_upload_is_sent_and_then_removed(self):
         path = self._staged_archive()
         ex = self._executor(path)
-        transport = create_autospec(SSHTransport, instance=True)
-        transport.run.return_value = CommandResult('', 0)
+        transport = self._transport()
 
         asyncio.run(ex.before_execute(transport))
 
@@ -290,8 +318,7 @@ class TestExecutorConsumesTheStagedUpload(_RestoreExecutorMixin,
         """
         path = self._staged_archive()
         ex = self._executor(path)
-        transport = create_autospec(SSHTransport, instance=True)
-        transport.run.return_value = CommandResult('', 0)
+        transport = self._transport()
         transport.upload_file.side_effect = OSError('host unreachable')
 
         with self.assertRaises(OSError):

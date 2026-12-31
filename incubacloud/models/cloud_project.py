@@ -11,6 +11,7 @@ from odoo.exceptions import AccessError, UserError, ValidationError
 
 from . import _odoo_versions
 from ._odoo_versions import ODOO_VERSION_SELECTION
+from ._repo_requirements import check_odoo_pins, without_unchanged_pin
 from .cloud_security_mixin import defaults_as_sent
 
 
@@ -234,6 +235,11 @@ class CloudProject(models.Model):
                     "Odoo %(version)s is not offered yet.",
                     version=project.odoo_version,
                 ) + " " + offered)
+
+    @api.constrains('odoo_commit_sha')
+    def _check_odoo_commit_sha(self):
+        """Odoo's pin is a commit (``check_odoo_pins``)."""
+        check_odoo_pins(self)
 
     @api.constrains('name')
     def _check_name_is_plain_text(self):
@@ -580,7 +586,9 @@ class CloudProject(models.Model):
                 )
         # A form sends the series back on every save: unchanged, it is
         # not a choice for ``_check_series_may_be_chosen`` to judge.
-        vals = _odoo_versions.without_unchanged_series(self, vals)
+        vals = without_unchanged_pin(
+            self, _odoo_versions.without_unchanged_series(self, vals),
+        )
         changed, old_snap = self._audit_snapshot(vals)
         # The instances' computed backup paths are under the folder:
         # moved, they must not land on one another instance holds.

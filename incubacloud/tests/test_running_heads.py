@@ -525,6 +525,31 @@ class TestFreezeTakesWhatRuns(_RunningCase):
         self.assertEqual(extra.commit_sha, HEAD_SHA)
         self.assertEqual(self.inst.odoo_commit_sha, ODOO_SHA)
 
+    def test_freeze_all_names_the_lines_it_could_not_freeze(self):
+        """One whose branch cannot be read is answered with its reason."""
+        self._record()
+        extra = self.env["cloud.instance.repo"].create({
+            "instance_id": self.inst.id, "url": "https://github.com/OCA/server-tools",
+            "branch": "gone",
+        })
+        fake = MagicMock(spec=Request)
+        fake.env = self.env
+        github = _routes_github.GitHubMixin()
+        github._sec = lambda: self.env["cloud.security.mixin"]
+        with patch.object(_routes_github, "request", fake), patch.object(
+            _routes_github.GitHubMixin, "cloud_get_branch_head",
+            return_value={"ok": False, "error": "No such branch"},
+        ):
+            answer = github.cloud_freeze_all_repos(
+                [self.web.id, extra.id], "cloud.instance.repo",
+            )
+        self.assertTrue(answer["ok"])
+        self.assertEqual(answer["results"], {self.web.id: WEB_SHA})
+        self.assertEqual(answer["failed"], [
+            {"id": extra.id, "repo": "server-tools", "error": "No such branch"},
+        ])
+        self.assertFalse(extra.commit_sha)
+
     def test_refused_while_a_rebuild_is_queued(self):
         self._record()
         job_type = self.env["cloud.job.type"].search([("code", "=", "rebuild_instance")], limit=1)
