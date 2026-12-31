@@ -1,5 +1,5 @@
 ---
-translates: a43e4e67d927
+translates: 562d953ae764
 ---
 # Restaurar una copia de seguridad { #restore-a-backup }
 
