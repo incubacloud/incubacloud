@@ -321,36 +321,47 @@ class BackupRestoreExecutor(
         directory as ``<database>.sql.restored``, for ``Import SQL`` to load
         and remove. A restore that ends before that step (the drop or the
         creation fails, a person stops it, the connection is lost) leaves it
-        there, and the container's next copies carry it. An import that
+        there, and the container's next copies carry it. Stopped or cut
+        during ``Restore from backup`` itself, duplicity goes on in the
+        container: the discard is asked then too, and what still runs there
+        sets nothing apart (``backup_restore.sh``). An import that
         started removes it itself, whichever way it ends, so none is asked
         once ``Import SQL`` is among the steps. A run that parks for a later
         attempt never gets here: the attempt that goes on needs the dump.
 
-        By the end hooks the run's directory, its scripts in it, is gone: a
-        directory of its own for this command, its scripts uploaded again,
-        removed after. Best effort: a server that cannot be reached says so
-        in the log, and the next restore of the instance removes the dump
-        first.
+        After a stop or a cut the run's directory, its scripts in it, is
+        gone; after a step that failed it is still there, and the run removes
+        it once this hook returns. Either way a directory of its own for this
+        command, its scripts uploaded again, removed after, and the run's
+        known again. Best effort: a server that cannot be reached says so in
+        the log, and the next restore of the instance removes the dump first.
 
         :param dict results: what the steps answered
             (``{label: {'stdout': str, 'exit_status': int}}``)
         :raise Exception: only a serialisation failure of the transaction,
             for the job to be run again
         """
-        restore = (results or {}).get("Restore from backup")
-        if restore is None or restore.get("exit_status") not in (0, None) \
+        results = results or {}
+        label = "Restore from backup"
+        # A stop does not count the step it found running among the results.
+        if label not in results and self._running_step != label:
+            return
+        if results.get(label, {}).get("exit_status") not in (0, None) \
                 or "Import SQL" in results:
             return
         inst = self._inst()
+        run_dir = (
+            self._job_dir_path, self._job_dir_created, self._scripts_uploaded,
+        )
         self._job_dir_path = None
         self._job_dir_created = False
         self._scripts_uploaded = False
-        command = self.run_script(
-            "backup_restore.sh",
-            ["discard-dump", self._inst_dir(inst), inst.postgres_dbname or "prod"],
-        )
         removed = False
         try:
+            command = self.run_script("backup_restore.sh", [
+                "discard-dump", self._inst_dir(inst),
+                inst.postgres_dbname or "prod",
+            ])
             async with self._host_record.get_transport() as transport:
                 try:
                     await self._upload_scripts(transport)
@@ -365,6 +376,11 @@ class BackupRestoreExecutor(
                 "Restore of %s: the dump set apart was not removed: %s",
                 inst.name, exc,
             )
+        finally:
+            (
+                self._job_dir_path, self._job_dir_created,
+                self._scripts_uploaded,
+            ) = run_dir
         if not removed:
             self._sys(
                 "⚠ The backup's dump set apart in the backup container could"
