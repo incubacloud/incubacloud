@@ -178,7 +178,8 @@ class CloudInstanceDomain(models.Model):
         ``cloud.instance.write`` asks it too of the domains of an instance
         that comes back from the archive.
 
-        :raises ValidationError: naming the domain and who holds it
+        :raises ValidationError: naming the domain, and the instance that
+            holds it when the user may read it
         """
         hostnames = [r.hostname for r in self if r.hostname]
         if not hostnames:
@@ -199,6 +200,12 @@ class CloudInstanceDomain(models.Model):
                 other = next(
                     (r for r in recs if r not in self), recs[0],
                 )
+                # Odoo runs a constraint as superuser: asked as the user.
+                if not other.instance_id.sudo(False).has_access('read'):
+                    raise ValidationError(_(
+                        "Domain '%(hostname)s' is already in use.",
+                        hostname=hostname,
+                    ))
                 raise ValidationError(_(
                     "Domain '%(hostname)s' is already used by instance '%(instance)s'.",
                 ) % {'hostname': hostname, 'instance': other.instance_id.name})
@@ -238,14 +245,15 @@ class CloudInstanceDomain(models.Model):
 
     @api.model
     def _alert_shared_names(self):
-        """Raise an alert for each name that several active domains hold.
+        """Raise an alert for each name that several active instances hold.
 
         About no instance nor project: it names instances of several, so
         it is for who sees them all, from Project Manager up.
         """
         for hostname, rows in self._read_group(
             [('hostname', '!=', False), ('instance_id.active', '=', True)],
-            ['hostname'], ['id:recordset'], having=[('__count', '>', 1)],
+            ['hostname'], ['id:recordset'],
+            having=[('instance_id:count_distinct', '>', 1)],
         ):
             self.env['cloud.alert'].raise_alert(
                 'domain_shared',

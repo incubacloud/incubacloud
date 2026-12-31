@@ -86,6 +86,17 @@ class TestTheUpdateNormalisesTheDomains(TransactionCase):
         self._migrate()
         self.assertEqual(self._alerts(), alert)
 
+    def test_one_instance_with_a_name_twice_raises_no_alert(self):
+        """Its requests reach it whichever of its rows serves them."""
+        again = self.a.copy({"hostname": "again.example.com"})
+        self._store(self.a, "shop.example.com")
+        self._store(again, "Shop.example.com")
+        self._migrate()
+        self.assertEqual(
+            (self.a | again).mapped("hostname"), ["shop.example.com"] * 2,
+        )
+        self.assertFalse(self._alerts())
+
     def test_an_archived_instance_holds_no_name(self):
         self._store(self.a, "shop.example.com")
         self._store(self.b, "Shop.example.com")

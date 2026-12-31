@@ -703,6 +703,37 @@ describe("ProjectDetail — the save bar", () => {
     });
 });
 
+describe("ProjectDetail — reviving an archived instance", () => {
+    // Its notices are translated strings.
+    beforeEach(() => allowTranslations());
+
+    test("the domains it comes back without are told", async () => {
+        for (const warning of [undefined, "prod comes back without shop.example.com"]) {
+            patchWithCleanup(rpc, {
+                _rpc: () => Promise.resolve({ ok: true, job_ids: [3], warning }),
+            });
+            const comp = Object.create(ProjectDetail.prototype);
+            comp.props = { project_id: 2 };
+            comp.state = { reviveModal: { instance: { id: 5, name: "prod" }, hostId: 7 } };
+            comp.env = {
+                toast: {
+                    success: () => expect.step("reviving"),
+                    warning: (msg) => expect.step(`warning: ${msg}`),
+                },
+                navigate: (page) => expect.step(page),
+            };
+            comp.refreshArchived = async () => expect.step("refresh");
+            await comp.confirmRevive();
+            expect.verifySteps([
+                "reviving",
+                ...(warning ? [`warning: ${warning}`] : []),
+                "refresh",
+                "instance_detail",
+            ]);
+        }
+    });
+});
+
 describe("ProjectDetail — deleting an archived instance", () => {
     // Its notices are translated strings.
     beforeEach(() => allowTranslations());

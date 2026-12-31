@@ -9,6 +9,7 @@ from .abstract_executor import (
     JobRefused,
     UnappliedRebuild,
     dup_time_arg,
+    sql_escape_literal,
     validate_dup_time,
 )
 
@@ -25,13 +26,17 @@ class BackupRestoreExecutor(
     4. createdb
     5. psql -f of the backup's dump, set apart in 2 from the file the
        container's own daily copy writes
-    6. click-odoo-update, unless the instance's ``auto_update`` is off
-    7. Odoo's default admin password, if the backup still has it,
+    6. The instance's own address as ``web.base.url``, if asked
+    7. click-odoo-update, unless the instance's ``auto_update`` is off
+    8. Odoo's default admin password, if the backup still has it,
        replaced with a random one (``_admin_password``)
-    8. docker compose up -d
+    9. docker compose up -d
 
     Payload:
         time: duplicity timestamp (e.g. '2026-03-19T02:00:00')
+        reset_base_url: write the instance's address over the copy's, for
+            an archived instance back without a domain another one uses
+            (``cloud.instance.revive``). Skipped when it has no domain.
     """
 
     _job_type = "backup_restore"
@@ -151,6 +156,17 @@ class BackupRestoreExecutor(
                 },
             ),
         ]
+        # Before anything boots an Odoo on the database.
+        base_url = self._base_url() if payload.get('reset_base_url') else ""
+        if base_url:
+            cmds.append((
+                "Reset base URL",
+                self.run_script("restore.sh", [
+                    "set-base-url", d, inst.postgres_username or "odoo",
+                    dbname, sql_escape_literal(base_url),
+                    "http://localhost:8069",
+                ]),
+            ))
         # The backup was taken under the code of its day; the instance
         # runs today's, and a revive rebuilds it from its branch. Its
         # modules are brought up to that code before Odoo serves it, as

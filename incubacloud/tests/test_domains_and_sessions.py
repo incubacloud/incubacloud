@@ -9,6 +9,7 @@ import uuid
 from contextlib import suppress
 from unittest.mock import patch
 
+from odoo.exceptions import UserError
 from odoo.tests import HttpCase, JsonRpcException, new_test_user, tagged
 
 from odoo.addons.incubacloud.controllers import connect as connect_ctl
@@ -263,6 +264,184 @@ class TestDomainsAreKeptAsTheyAreServed(_RolesCase):
                 self.assertEqual(instance.pip_dependencies, "phonenumbers")
                 self.assertEqual(instance.apt_dependencies, "jq")
         self.assertEqual(self._rows(), self.staging | self.other)
+
+    def test_the_refusal_names_the_holder_to_who_sees_it(self):
+        """The other instance is named only to a user who may read it."""
+        self._domain(self.production, "seen.das.example.com")
+        for role, hostname, holder, told in (
+            ("consultant", self.taken, self.other, False),
+            ("manager", self.taken, self.other, True),
+            ("consultant", "seen.das.example.com", self.production, True),
+        ):
+            with self.subTest(role=role, hostname=hostname):
+                self._sign_in(role)
+                message = self._refusal("cloud.instance.domain", "create", [{
+                    "instance_id": self.staging.id, "hostname": hostname,
+                }])
+                self.assertIn(hostname, message)
+                self.assertEqual(holder.name in message, told, message)
+
+    def _refusal(self, model, method, *args):
+        """Call *method* of *model* and return the message it is refused with."""
+        answer = self.opener.post(
+            f"{self.base_url()}/web/dataset/call_kw/{model}/{method}",
+            json={"jsonrpc": "2.0", "id": 0, "method": "call", "params": {
+                "model": model, "method": method, "args": args, "kwargs": {},
+            }},
+            timeout=12,
+        ).json()
+        self.assertIn("error", answer)
+        return answer["error"]["data"]["message"]
+
+
+@tagged("post_install", "-at_install")
+class TestAnArchivedComesBackWithoutTheNamesInUse(_RolesCase):
+    """Revive gives up the domains another active instance uses, and says so."""
+
+    def setUp(self):
+        """Archive the production with its copy, and sign its developer in."""
+        super().setUp()
+        self.taken = "shop.das.example.com"
+        self.own = "own.das.example.com"
+        self.wild = self.production.domain_ids.hostname
+        self.other = self._instance(
+            self.env["cloud.project"].create({"name": "das-other"}),
+            "das-other-production", "production",
+        )
+        self.production.custom_backup_dst = "s3://s3.example.com/das/production"
+        self.production._finalize_removal(keep_in_panel=True)
+        self._sign_in("developer")
+
+    def _hold(self, instance, *rows):
+        """Give *instance* these domains, in this order, and no other.
+
+        :param rows: hostnames, or ``(hostname, redirect_to)``
+        """
+        instance.domain_ids.unlink()
+        self.env["cloud.instance.domain"].create([
+            {
+                "instance_id": instance.id, "sequence": sequence,
+                "hostname": row if isinstance(row, str) else row[0],
+                "redirect_to": False if isinstance(row, str) else row[1],
+            }
+            for sequence, row in enumerate(rows)
+        ])
+
+    def _revive(self, **chain):
+        """Revive the production from the panel, its copy being there.
+
+        :param chain: how ``enqueue_chain`` answers; two jobs by default
+        :return: the answer, and the payload of the restore queued
+        """
+        self.env.flush_all()
+        with patch.object(
+            type(self.env["cloud.instance"]), "_probe_archived_copy",
+            autospec=True, return_value=("present", 1.0),
+        ), patch.object(
+            type(self.env["cloud.job"]), "enqueue_chain",
+            autospec=True, **(chain or {"return_value": [1, 2]}),
+        ) as queued:
+            answer = self.make_jsonrpc_request(
+                "/cloud/revive_instance", {"instance_id": self.production.id},
+            )
+        self.env.invalidate_all()
+        return answer, queued.call_args[0][1][-1]["payload"]
+
+    def _names(self, instance):
+        """The domains of *instance*, in their order."""
+        return instance.domain_ids.sorted(
+            lambda row: (row.sequence, row.id),
+        ).mapped("hostname")
+
+    def _logged(self):
+        """The audit entries about the domains the production left."""
+        return self.env["cloud.audit.log"].search([
+            ("instance_id", "=", self.production.id),
+            ("action", "=", "Domains left out on revive"),
+        ])
+
+    def test_it_leaves_the_name_in_use_and_keeps_its_own(self):
+        self._hold(self.production, self.taken, self.own)
+        self._hold(self.other, self.taken)
+        kept = self.other.domain_ids
+        answer, payload = self._revive()
+        self.assertTrue(answer["ok"], answer)
+        self.assertTrue(self.production.active)
+        self.assertEqual(self._names(self.production), [self.own])
+        self.assertEqual(self.production.domain, self.own)
+        self.assertEqual(self.other.domain_ids, kept)
+        self.assertEqual(kept.hostname, self.taken)
+        for text in (self.production.name, self.taken, self.own):
+            self.assertIn(text, answer["warning"])
+        self.assertNotIn(self.other.name, answer["warning"])
+        entry = self._logged()
+        self.assertEqual(entry.user_id, self.users["developer"])
+        self.assertIn(self.taken, entry.details)
+        self.assertNotIn(self.other.name, entry.details)
+        # What the deploy serves, and what the restored database is told.
+        self.assertEqual(
+            [group["hosts"] for group in self.production._copier_domain_entries()],
+            [[self.own]],
+        )
+        self.assertEqual(payload, {"time": "latest", "reset_base_url": True})
+
+    def test_left_with_none_it_takes_its_server_s_name(self):
+        self._hold(self.production, self.taken)
+        self._hold(self.other, self.taken)
+        answer, _payload = self._revive()
+        self.assertTrue(answer["ok"], answer)
+        self.assertEqual(self._names(self.production), [self.wild])
+        self.assertIn(self.wild, answer["warning"])
+
+    def test_its_server_s_name_in_use_it_takes_the_next(self):
+        self._hold(self.production, self.wild)
+        self._hold(self.other, self.wild)
+        answer, _payload = self._revive()
+        self.assertTrue(answer["ok"], answer)
+        label, _dot, rest = self.wild.partition(".")
+        self.assertEqual(self._names(self.production), [f"{label}-2.{rest}"])
+        self.assertEqual(self._names(self.other), [self.wild])
+
+    def test_left_with_redirects_alone_it_takes_its_server_s_name(self):
+        """A name that redirects opens another address: it needs one of its own."""
+        self._hold(self.production, self.taken, (self.own, self.taken))
+        self._hold(self.other, self.taken)
+        self._revive()
+        self.assertEqual(self._names(self.production), [self.own, self.wild])
+        self.assertEqual(self.production._served_domain(), self.wild)
+
+    def test_a_name_it_holds_twice_stays_once(self):
+        """Two spellings the update to 1.0.267 made one do not stop it."""
+        self._hold(self.production, self.own, "twice.das.example.com")
+        self.env.flush_all()
+        self.env.cr.execute(
+            "UPDATE cloud_instance_domain SET hostname = %s WHERE instance_id = %s",
+            (self.own, self.production.id),
+        )
+        self.env.invalidate_all()
+        answer, _payload = self._revive()
+        self.assertTrue(answer["ok"], answer)
+        self.assertEqual(self._names(self.production), [self.own])
+        self.assertNotIn("warning", answer)
+
+    def test_with_its_names_free_it_comes_back_as_it_was(self):
+        self._hold(self.production, self.taken, self.own)
+        self._hold(self.other, self.taken)
+        self.other.active = False
+        answer, payload = self._revive()
+        self.assertEqual(answer, {"ok": True, "job_ids": [1, 2]})
+        self.assertEqual(self._names(self.production), [self.taken, self.own])
+        self.assertEqual(payload, {"time": "latest"})
+        self.assertFalse(self._logged())
+
+    def test_a_refused_revive_leaves_its_domains(self):
+        self._hold(self.production, self.taken)
+        self._hold(self.other, self.taken)
+        answer, _payload = self._revive(side_effect=UserError("refused"))
+        self.assertFalse(answer["ok"])
+        self.assertFalse(self.production.active)
+        self.assertEqual(self._names(self.production), [self.taken])
+        self.assertFalse(self._logged())
 
 
 @tagged("post_install", "-at_install")
