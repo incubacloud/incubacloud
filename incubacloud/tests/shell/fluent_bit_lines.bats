@@ -84,6 +84,10 @@ schema_config:
         period: 24h
 limits_config:
   discover_service_name: []
+# The WAL refuses writes above 90 % disk use by default; the test must not depend on its runner's disk.
+ingester:
+  wal:
+    disk_full_threshold: 0
 YAML
     chmod 644 "$TMP/loki.yaml"
     docker run -d --name "$NAME-loki" --network "$NAME" --network-alias loki \
