@@ -1,4 +1,4 @@
-"""The 1.0.261 migration refreshes the Spanish of a job type's confirmation.
+"""The 1.0.262 migration refreshes the Spanish of a job type's confirmation.
 
 The confirmation of the proxy's restart says the panel and its instances are
 «usually unavailable for a few seconds». The record is data of the module,
@@ -13,7 +13,7 @@ from psycopg2.extras import Json
 from odoo.tests.common import TransactionCase
 
 _MODULE = "incubacloud"
-_VERSION = "1.0.261"
+_VERSION = "1.0.262"
 _JOB_TYPE = f"{_MODULE}.push_trusted_proxies"
 #: A job type the migration does not own.
 _OTHER = f"{_MODULE}.host_key_rotation"
@@ -84,7 +84,7 @@ class TestTimesSpanishMigration(TransactionCase):
     def test_the_confirmation_says_usually_unavailable(self):
         """The stored Spanish takes the current wording."""
         self._age(_JOB_TYPE, _OLD)
-        self.migration.migrate(self.env.cr, "1.0.260")
+        self.migration.migrate(self.env.cr, "1.0.261")
         spanish = self._stored(_JOB_TYPE)["es_ES"]
         self.assertIn("suelen estar fuera de servicio unos segundos", spanish)
         self.assertNotIn("no estarán accesibles", spanish)
@@ -93,23 +93,23 @@ class TestTimesSpanishMigration(TransactionCase):
         """Only the Spanish is read again."""
         english = self._stored(_JOB_TYPE)["en_US"]
         self._age(_JOB_TYPE, _OLD)
-        self.migration.migrate(self.env.cr, "1.0.260")
+        self.migration.migrate(self.env.cr, "1.0.261")
         self.assertEqual(self._stored(_JOB_TYPE)["en_US"], english)
 
     def test_only_that_field_of_that_job_type_is_reloaded(self):
         """Another job type, and another field of this one, keep theirs."""
         self._age(_OTHER, _MARK, "action_confirm")
         self._age(_JOB_TYPE, _MARK, "description")
-        self.migration.migrate(self.env.cr, "1.0.260")
+        self.migration.migrate(self.env.cr, "1.0.261")
         self.assertEqual(self._stored(_OTHER)["es_ES"], _MARK)
         self.assertEqual(self._stored(_JOB_TYPE, "description")["es_ES"], _MARK)
 
     def test_a_second_run_changes_nothing(self):
         """The script can run twice."""
         self._age(_JOB_TYPE, _OLD)
-        self.migration.migrate(self.env.cr, "1.0.260")
+        self.migration.migrate(self.env.cr, "1.0.261")
         once = self._stored(_JOB_TYPE)
-        self.migration.migrate(self.env.cr, "1.0.260")
+        self.migration.migrate(self.env.cr, "1.0.261")
         self.assertEqual(self._stored(_JOB_TYPE), once)
 
     def test_a_missing_job_type_is_skipped(self):
@@ -118,7 +118,7 @@ class TestTimesSpanishMigration(TransactionCase):
             "DELETE FROM ir_model_data WHERE module = %s AND name = %s",
             [_MODULE, "push_trusted_proxies"],
         )
-        self.migration.migrate(self.env.cr, "1.0.260")
+        self.migration.migrate(self.env.cr, "1.0.261")
 
     def test_a_first_install_is_left_alone(self):
         """With no installed version the script does nothing."""

@@ -8,6 +8,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [1.0.262] — unreleased
 
+### Changed
+
+- **The panel says how long something takes in one form.** «It usually
+  takes…» and «is usually unavailable for…», with a number only where it has
+  been measured and a round one, and otherwise «a few seconds» or «a few
+  minutes»; past twice the usual it says it is taking longer than usual. The
+  hardening window's «5-10 s outage», the proxy and Docker restarts, the
+  instance move, the first readings of the metrics, the first Odoo deploy and
+  the jobs that cannot be stopped any more now follow it, and the two texts
+  that said «shortly» and «a while» say what the person can expect. The rule is
+  written in `.impeccable.md` («Times in texts») and a test keeps the English
+  texts of the translation files to it, with their placeholders, ranges and
+  numbers in words. A database installed before keeps the Spanish a record
+  already holds, so a post-migration reads again the Spanish of the proxy
+  restart's confirmation (`incubacloud` 1.0.262); a copy of production,
+  updated from 1.0.259, showed no other record of this release with a stale
+  Spanish.
+
 ### Fixed
 
 - **A panel whose monitoring is managed for it refuses to change it.** Where
@@ -71,33 +89,37 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   panel's own buttons are not changed, so the chains that create a server
   still queue on one with no key yet; a layer that does so overrides
   `cloud.host._untrusted_key_refusal` (`incubacloud` 1.0.262).
+- **An import the panel refuses says why.** Importing an Odoo found on a
+  server answered «An internal error occurred. Check server logs.» when a
+  module refused the instance with a `UserError`, as one that limits how
+  many the panel holds does; only a `ValidationError` was shown.
 
 ## [1.0.261] — unreleased
 
 ### Changed
 
-- **The panel says how long something takes in one form.** «It usually
-  takes…» and «is usually unavailable for…», with a number only where it has
-  been measured and a round one, and otherwise «a few seconds» or «a few
-  minutes»; past twice the usual it says it is taking longer than usual. The
-  hardening window's «5-10 s outage», the proxy and Docker restarts, the
-  instance move, the first readings of the metrics, the first Odoo deploy and
-  the jobs that cannot be stopped any more now follow it, and the two texts
-  that said «shortly» and «a while» say what the person can expect. The rule is
-  written in `.impeccable.md` («Times in texts») and a test keeps the English
-  texts of the translation files to it, with their placeholders, ranges and
-  numbers in words. A database installed before keeps the Spanish a record
-  already holds, so a post-migration reads again the Spanish of the proxy
-  restart's confirmation (`incubacloud` 1.0.261); a copy of production,
-  updated from 1.0.259, showed no other record of this release with a stale
-  Spanish.
-
-### Fixed
-
-- **An import the panel refuses says why.** Importing an Odoo found on a
-  server answered «An internal error occurred. Check server logs.» when a
-  module refused the instance with a `UserError`, as one that limits how
-  many the panel holds does; only a `ValidationError` was shown.
+- **Housekeeping of internal methods.** Two more methods only the server's
+  code calls, of the mail templates, are marked `@api.private`, as the rest
+  already were. The mails the panel sends are the same.
+- **The user of a server is the name of an account.** Adding a server, or
+  changing its user, takes up to 32 letters without accents, digits, dots,
+  hyphens and underscores, starting with a letter, a digit or an
+  underscore. A server saved before with another name keeps it: its other
+  fields are saved and its jobs run as before.
+- **What a playbook is given goes through one place.** The inventory and the
+  variables, whichever executor builds them, are written by
+  `ansible_executor.as_data`, so a password or a name reaches the server's
+  jobs as it was typed, whatever characters it has. An executor has nothing
+  to mark; the one of the monitoring agents still marks its free-text
+  labels, which `as_data` leaves as they are.
+- **The address of a server names no network interface.** An IPv6 address
+  with a zone (`fe80::1%eth0`) only means something on the machine it was
+  written on, so a new one is not taken, as the SSH allowlist already did. A
+  server saved before with another address keeps it, and its other fields
+  are saved.
+- **The SSH command to copy is quoted for the shell.** Each part of the
+  command that opens a tunnel to a server reaches `ssh` as it is stored,
+  and its options end (`--`) before the server's address.
 
 ## [1.0.260] — unreleased
 

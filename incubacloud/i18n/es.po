@@ -2296,6 +2296,18 @@ msgstr "«%(host)s» rechazó el cambio de su lista de acceso SSH: %(output)s"
 
 #. module: incubacloud
 #. odoo-python
+#: code:addons/incubacloud/models/cloud_host.py:0
+msgid ""
+"'%(user)s' is not a valid user name for a server. Use up to 32 letters, "
+"digits, dots, hyphens and underscores, starting with a letter, a digit or an "
+"underscore."
+msgstr ""
+"«%(user)s» no es un nombre de usuario válido para un servidor. Use hasta 32 "
+"letras sin acento, dígitos, puntos, guiones y guiones bajos, empezando por "
+"una letra, un dígito o un guion bajo."
+
+#. module: incubacloud
+#. odoo-python
 #: code:addons/incubacloud/models/cloud_host_whitelist.py:0
 #: code:addons/incubacloud/models/cloud_instance_whitelist.py:0
 msgid ""
@@ -7208,6 +7220,11 @@ msgstr "Correo electrónico"
 #: model:ir.model.fields,field_description:incubacloud.field_res_users__cloud_email_enabled
 msgid "Email Notifications Enabled"
 msgstr "Notificaciones por correo activadas"
+
+#. module: incubacloud
+#: model:ir.model,name:incubacloud.model_mail_template
+msgid "Email Templates"
+msgstr "Plantillas de correo electrónico"
 
 #. module: incubacloud
 #: model:cloud.job.type,description:incubacloud.purge_archived_backups

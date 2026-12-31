@@ -19,14 +19,13 @@ only appends to the log buffer; the ORM is touched exclusively from the
 main thread, in the terminal hooks, exactly as in the base class.
 """
 import asyncio
+import json
 import logging
 import os
 import shutil
 import tempfile
 import time
 from pathlib import Path
-
-import yaml
 
 from odoo.tools import config
 
@@ -85,6 +84,39 @@ def playbook_limit_margin(limit):
     return min(PLAYBOOK_LIMIT_MARGIN_S, limit / PLAYBOOK_LIMIT_MARGIN_FRACTION)
 
 
+#: The key Ansible's JSON reader takes the text under it by, as it is.
+_AS_IT_IS = "__ansible_unsafe"
+
+
+def as_data(value):
+    """Return *value* with each of its texts marked as data for Ansible.
+
+    A text marked so reaches the playbook, or the connection, as it was
+    typed, whatever characters it has. ``AnsibleExecutor`` passes everything
+    it hands Ansible through here (the inventory and the extra vars), so an
+    executor marks nothing itself. The mark is read from JSON only, the form
+    both are written in.
+
+    :param value: plain data: texts, numbers, booleans, None, and lists and
+        dicts of them; a text already marked is returned as it is
+    :return: the same data, its texts marked
+    :raise TypeError: for a value that is not plain data
+    """
+    if isinstance(value, str):
+        return {_AS_IT_IS: str(value)}
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+    if isinstance(value, (list, tuple)):
+        return [as_data(item) for item in value]
+    if isinstance(value, dict):
+        if set(value) == {_AS_IT_IS} and isinstance(value[_AS_IT_IS], str):
+            return value
+        return {key: as_data(item) for key, item in value.items()}
+    raise TypeError(
+        f"A playbook is handed plain data, not {type(value).__name__}."
+    )
+
+
 class AnsibleExecutor(AbstractExecutor):
     """Run an Ansible playbook against this job's host.
 
@@ -131,7 +163,9 @@ class AnsibleExecutor(AbstractExecutor):
         """Return the ``--extra-vars`` mapping for the playbook.
 
         Override to feed a playbook from the job's records. Keep it to
-        plain data: everything here is serialised to YAML on disk.
+        plain data: everything here is serialised to JSON on disk, each
+        text marked as data (``as_data``), and the playbook reads it as it
+        is here.
         """
         return {}
 
@@ -140,7 +174,8 @@ class AnsibleExecutor(AbstractExecutor):
 
         Host-key checking stays on and is pinned to the key captured by
         the panel's TOFU flow (``cloud.host.known_hosts_key``), so an
-        Ansible run trusts exactly what the SSH transport trusts.
+        Ansible run trusts exactly what the SSH transport trusts. Its
+        texts are marked as data when it is written (``as_data``).
 
         :param key_path: private key file, or None for password auth
         :param known_hosts_path: known_hosts file written for this run
@@ -225,10 +260,10 @@ class AnsibleExecutor(AbstractExecutor):
         Path(inventory_dir).mkdir(parents=True, exist_ok=True)
         self._write_private(
             os.path.join(inventory_dir, "hosts.yml"),
-            yaml.safe_dump(
+            # JSON, which is YAML too: the mark of ``as_data`` is JSON's.
+            json.dumps(as_data(
                 self.build_inventory(key_path, known_hosts_path),
-                default_flow_style=False,
-            ),
+            )),
         )
 
     @staticmethod
@@ -294,7 +329,7 @@ class AnsibleExecutor(AbstractExecutor):
             private_data_dir=root,
             project_dir=os.path.join(root, "project"),
             inventory=os.path.join(root, "inventory", "hosts.yml"),
-            extravars=self.get_extra_vars(),
+            extravars=as_data(self.get_extra_vars()),
             timeout=self._playbook_timeout(),
             **launch,
             envvars={

@@ -749,7 +749,7 @@ class TestBuildPortForwardCmd(TransactionCase):
     def test_builds_a_loopback_forward_on_the_default_port(self):
         cmd = self._host().build_port_forward_cmd(8080)
         self.assertEqual(
-            cmd, "ssh -N -L 8080:127.0.0.1:8080 root@10.0.0.42",
+            cmd, "ssh -N -L 8080:127.0.0.1:8080 -- root@10.0.0.42",
         )
 
     def test_includes_a_non_default_ssh_port(self):
@@ -761,6 +761,35 @@ class TestBuildPortForwardCmd(TransactionCase):
             9000, remote_host="10.1.2.3", remote_port=5432,
         )
         self.assertIn("-L 9000:10.1.2.3:5432", cmd)
+
+    def test_a_shell_reads_each_part_as_it_is_stored(self):
+        """Also on a host stored with characters a shell reads its own way."""
+        host = self._host(port=2222)
+        self.env.flush_all()
+        for user, address in (
+            ("root", "10.0.0.42"),
+            ("root", "2001:db8::1"),
+            ("CORP\\jane {doe}", "fe80::1%eth0"),
+            ("o'hara \"$HOME\" #1", "fe80::1%a b; c & d"),
+            ("-jane", "10.0.0.42"),
+        ):
+            self.env.cr.execute(
+                'UPDATE cloud_host SET "user" = %s, ip_address = %s WHERE id = %s',
+                [user, address, host.id],
+            )
+            host.invalidate_recordset()
+            with self.subTest(user=user, address=address):
+                read = subprocess.run(
+                    ["sh", "-c", (
+                        "ssh() { printf '%s\\n' \"$@\"; }; "
+                        + host.build_port_forward_cmd(8080)
+                    )],
+                    capture_output=True, text=True, check=True, timeout=30,
+                )
+                self.assertEqual(read.stdout.splitlines(), [
+                    "-N", "-L", "8080:127.0.0.1:8080", "-p", "2222",
+                    "--", f"{user}@{address}",
+                ])
 
     def test_a_host_without_an_ip_is_refused(self):
         from odoo.exceptions import UserError
