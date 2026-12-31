@@ -322,6 +322,24 @@ class TestBackupRestoreSaysWhatIsLeft(BaseCase):
             " the backup of another date.",
         ])
 
+    def test_a_failed_duplicity_does_not_talk_of_the_dump(self):
+        """Any exit but 30 is a plain failure: the dump text is for 30 only."""
+        lines, _taken = self._fail({"Restore from backup": {
+            "exit_status": 1, "stdout": "",
+        }})
+        self.assertEqual(lines[0], "✗ 'Restore from backup' exited with status 1")
+        self.assertFalse(any("dump" in line for line in lines))
+
+    def test_a_backup_that_ran_during_the_restore_says_so(self):
+        lines, _taken = self._fail({"Restore from backup": {
+            "exit_status": 28, "stdout": "",
+        }})
+        self.assertEqual(lines[0], (
+            "✗ A backup of this instance is running on its server."
+            " Nothing was restored: wait until it ends."
+        ))
+        self.assertFalse(any("exited with status" in line for line in lines))
+
     def test_a_load_that_failed_leaves_no_database_and_names_the_backup(self):
         failed = {"exit_status": 3, "stdout": "x\n[incubacloud] left: none\n"}
         for steps in (
