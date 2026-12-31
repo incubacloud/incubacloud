@@ -1,4 +1,4 @@
-"""The 1.0.262 migration refreshes the Spanish of a job type's confirmation.
+"""The 1.0.263 migration refreshes the Spanish of a job type's confirmation.
 
 The confirmation of the proxy's restart says the panel and its instances are
 «usually unavailable for a few seconds». The record is data of the module,
@@ -13,7 +13,7 @@ from psycopg2.extras import Json
 from odoo.tests.common import TransactionCase
 
 _MODULE = "incubacloud"
-_VERSION = "1.0.262"
+_VERSION = "1.0.263"
 _JOB_TYPE = f"{_MODULE}.push_trusted_proxies"
 #: A job type the migration does not own.
 _OTHER = f"{_MODULE}.host_key_rotation"

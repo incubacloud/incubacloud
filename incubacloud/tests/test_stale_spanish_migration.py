@@ -1,4 +1,4 @@
-"""Migration 1.0.262 of ``incubacloud``: the stale Spanish is read again.
+"""Migration 1.0.263 of ``incubacloud``: the stale Spanish is read again.
 
 The panel's backup destination, the host hardening, the Doodba template and
 the project manager group: a database installed before keeps the Spanish a
@@ -14,7 +14,7 @@ from psycopg2.extras import Json
 from odoo.tests.common import TransactionCase
 
 _MODULE = "incubacloud"
-_VERSION = "1.0.262"
+_VERSION = "1.0.263"
 #: (model, field, xmlid name, the old Spanish, the current Spanish): when a
 #: text is long, the part of it that changed.
 CASES = (

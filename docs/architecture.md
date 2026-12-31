@@ -329,9 +329,15 @@ each with its own review and QA.
   once, in `before_execute` (`_relay_measure`, carried as
   `_relay_expected`); what arrived is checked against them, and renamed,
   ahead of `restore.sh verify-file` in «Verify backup file», apart on the
-  server (`_arrived_check`, exit 72 for a copy that differs). A relay that
-  fails, or a stop during it, keeps the instance's status (the restore's
-  `on_abort` and `on_cancelled_running`). Each attempt writes what it
+  server (`_arrived_check`, exit 72 for a copy that differs). `verify-file`
+  then reads the archive to its end as the loader will, in the instance's
+  `odoo` container and before Odoo stops, because the loader drops the
+  database before it opens the archive (`scripts/lib/check_archive.sh`; exit
+  71 with the reason, worded by `_archive_refusal`; not for a move,
+  30-dec-2026). Until «Stop Odoo service» begins, a step that fails, is cut
+  or is stopped leaves the instance's status as it was (`_touched_nothing`,
+  read by the restore's `on_failure`, `on_abort` and `on_cancelled_running`;
+  of a move, the relay's alone). Each attempt writes what it
   sent, its MiB/s and the panel's CPU it took. A test
   (`test_detached_step`) names the executors with such a step.
 - **What still runs in the request.** Everything that is not a step on the
@@ -638,6 +644,7 @@ each with its own review and QA.
 | `PARKED_OVERDUE_S` | 600 | Two of Odoo.sh's sweeps; then the job says it waits for a slot |
 | `CHANNEL_PROBE_PATIENCE_S` | 120 | One pass of the sweep: with `root:1`, a person's job does not wait for every batch of probes |
 | Step cap on the server | the step's `timeout`, else 3600 s | As in the request; the panel stops a step still running 120 s past it |
+| `DATABASE_LOAD_CAP_S` | 21600 | The load of a restore («Restore database», «Import SQL»): a large database loads for longer than an hour. As `BOOT_TEST_CAP_S`, and under the day after which a handed-over archive is swept (30-dec-2026) |
 | `_QUEUE_HELD_ALERT_MINUTES` | 30 | A row holds its queue with no expiry (13-nov-2026; until then 2 h 10 min, `DETACHED_HOLDS_QUEUE_MAX_S`, removed); after three tries of the reconciliation at a server that does not answer, an alert asks a person to look |
 | `OUTCOME_ROOM_FACTOR`, `OUTCOME_ROOM_MIN_ELAPSED_S` | 0.85, 60 | A fetch into the panel starts with at least 85% of the request: making an archive and fetching it grow together (12-nov-2026) |
 

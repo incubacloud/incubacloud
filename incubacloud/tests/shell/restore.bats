@@ -18,20 +18,30 @@ setup() {
     # docker: id -u prints a fake container UID; everything else records.
     # The database's oid answers OID_BEFORE on its first read, with
     # ALLOW_BEFORE (t by default) for whether it takes connections, and
-    # OID_AFTER on the next ones; ALLOWCONN is what ensure-connect's probe
-    # reads, PROBE_FAILS fails it; LOAD_OUTPUT and LOAD_STATUS are what the
+    # OID_AFTER on the next ones, which AFTER_FAILS fails; ALLOWCONN is
+    # what ensure-connect's probe reads, PROBE_FAILS fails it; LOAD_OUTPUT and LOAD_STATUS are what the
     # load prints and ends with, SQL_FAILS fails the panel's SQL
-    # neutralization, DROP_FAILS the removal of a database.
+    # neutralization, DROP_FAILS the removal of a database. CHECK_OUTPUT
+    # and CHECK_STATUS are what the check of the archive answers (the
+    # program itself: check_archive.bats), CHECK_STARTED makes it last.
     cat > "$TMP/bin/docker" <<'STUB'
 #!/usr/bin/env bash
 echo "docker $*" >> "$CALLS"
 case "$*" in
+    *" odoo python -c "*)
+        if [ -n "${CHECK_STARTED:-}" ]; then
+            : > "$CHECK_STARTED"
+            /bin/sleep 30
+        fi
+        printf '%b\n' "${CHECK_OUTPUT-archive-check: ok}"
+        exit "${CHECK_STATUS:-0}" ;;
     *"SELECT datallowconn FROM pg_database"*)
         [ -z "${PROBE_FAILS:-}" ] || { echo 'psql: error: connection refused' >&2; exit 2; }
         [ -z "${ALLOWCONN:-}" ] || echo "$ALLOWCONN" ;;
     *"FROM pg_database WHERE datname"*)
         [ -z "${OID_FAILS:-}" ] || { echo 'psql: error: connection refused' >&2; exit 2; }
         if [ -e "$STUB_DIR/oid_read" ]; then
+            [ -z "${AFTER_FAILS:-}" ] || exit 2
             [ -z "${OID_AFTER-200}" ] || echo "${OID_AFTER-200}|t"
         else
             : > "$STUB_DIR/oid_read"
@@ -102,6 +112,71 @@ teardown() {
     [[ "$(cat "$CALLS")" != *"sudo chmod"* ]]
 }
 
+@test "verify-file reads the archive in the odoo container once it is readable there" {
+    run bash "$SCRIPT" verify-file "$DIR" "$ZIP"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"the archive can be loaded"* ]]
+    calls="$(cat "$CALLS")"
+    [[ "$calls" == *"--entrypoint= -v $ZIP:/mnt/restore.zip:ro odoo python -c "* ]]
+    chmod_line="$(grep -n 'sudo chmod' "$CALLS" | head -1 | cut -d: -f1)"
+    check_line="$(grep -n 'odoo python -c' "$CALLS" | head -1 | cut -d: -f1)"
+    [ "$chmod_line" -lt "$check_line" ]
+}
+
+@test "verify-file hands the check the tool that will load the archive" {
+    run bash "$SCRIPT" verify-file "$DIR" "$ZIP"
+    [ "$(grep -c '^PY$' "$CALLS")" -eq 0 ]
+    grep -q '^verdict("ok") click-odoo$' "$CALLS"
+    : > "$CALLS"
+    IC_DB_TOOL=odoo-db run bash "$SCRIPT" verify-file "$DIR" "$ZIP"
+    [ "$status" -eq 0 ]
+    grep -q '^verdict("ok") odoo-db$' "$CALLS"
+}
+
+@test "verify-file exits 71 naming why the archive cannot be loaded" {
+    CHECK_OUTPUT='archive-check: web-page\r' CHECK_STATUS=3 \
+        run bash "$SCRIPT" verify-file "$DIR" "$ZIP"
+    [ "$status" -eq 71 ]
+    [ "${lines[-1]}" = "[incubacloud] archive refused: web-page" ]
+    CHECK_OUTPUT="the archive: 'Bad CRC-32'\\narchive-check: damaged" CHECK_STATUS=3 \
+        run bash "$SCRIPT" verify-file "$DIR" "$ZIP"
+    [ "$status" -eq 71 ]
+    [[ "$output" == *"the archive: 'Bad CRC-32'"* ]]
+    [ "${lines[-1]}" = "[incubacloud] archive refused: damaged" ]
+}
+
+@test "verify-file does not take a check that failed for a good archive" {
+    for said in "" "archive-check: ok"; do
+        CHECK_OUTPUT="$said" CHECK_STATUS=1 run bash "$SCRIPT" verify-file "$DIR" "$ZIP"
+        [ "$status" -eq 1 ]
+        [[ "$output" == *"could not be checked: nothing was restored"* ]]
+    done
+    CHECK_OUTPUT="" CHECK_STATUS=0 run bash "$SCRIPT" verify-file "$DIR" "$ZIP"
+    [ "$status" -eq 1 ]
+}
+
+@test "verify-file does not read the archive of a move" {
+    run bash "$SCRIPT" verify-file "$DIR" "$ZIP" move
+    [ "$status" -eq 0 ]
+    [[ "$(cat "$CALLS")" == *"sudo chmod 600 $ZIP"* ]]
+    [[ "$(cat "$CALLS")" != *"odoo python -c"* ]]
+    run bash "$SCRIPT" verify-file "$DIR" "$ZIP" copy
+    [[ "$(cat "$CALLS")" == *"odoo python -c"* ]]
+}
+
+@test "verify-file stopped while it reads the archive removes the check's container" {
+    export CHECK_STARTED="$TMP/check.started"
+    setsid bash "$SCRIPT" verify-file "$DIR" "$ZIP" >"$TMP/out" 2>&1 </dev/null &
+    pid=$!
+    _wait_for "$CHECK_STARTED"
+    pkill -TERM -s "$pid"
+    status=0
+    wait "$pid" || status=$?
+    [ "$status" -eq 143 ]
+    grep -q 'docker rm -f incubacloud-check-' "$CALLS"
+    ! grep -q 'can be loaded' "$TMP/out"
+}
+
 @test "verify-file aborts if the container UID cannot be discovered" {
     cat > "$TMP/bin/docker" <<'STUB'
 #!/usr/bin/env bash
@@ -116,7 +191,7 @@ STUB
 @test "restore-db mounts the zip read-only and copies over the DB" {
     run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP"
     [ "$status" -eq 0 ]
-    [[ "$(cat "$CALLS")" == *"docker compose run --label traefik.enable=false --label sablier.enable=false --rm -v $ZIP:/mnt/restore.zip:ro odoo click-odoo-restoredb --copy --force prod /mnt/restore.zip"* ]]
+    [[ "$(cat "$CALLS")" == *"docker compose run --label traefik.enable=false --label sablier.enable=false --rm -v $ZIP:/mnt/restore.zip:ro --name incubacloud-restore-"*" odoo click-odoo-restoredb --copy --force prod /mnt/restore.zip"* ]]
 }
 
 @test "restore-db does not neutralize unless asked" {
@@ -254,12 +329,65 @@ LINE 2: UPDATE res_users SET printer_id = NULL;'
     [[ "$(cat "$CALLS")" != *"dropdb"* ]]
 }
 
-@test "restore-db drops nothing when a load it does not neutralize fails" {
-    # A move or a plain restore fails as it always did.
-    LOAD_OUTPUT="Couldn't restore database" LOAD_STATUS=1 \
+@test "restore-db leaves the locked empty database when a copy it does not neutralize fails to load" {
+    # Half loaded, or none at all on a series whose load drops it first:
+    # neither is for a Start to serve or to create anew.
+    for tool in click-odoo odoo-db; do
+        for after in 200 ""; do
+            rm -f "$STUB_DIR/oid_read"
+            : > "$CALLS"
+            IC_DB_TOOL="$tool" OID_AFTER="$after" LOAD_STATUS=1 \
+                LOAD_OUTPUT='ERROR:  type "vector" does not exist' \
+                run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" 0
+            [ "$status" -eq 76 ]
+            [ "${lines[-2]}" = "[incubacloud] left: none" ]
+            [ "${lines[-1]}" = '[incubacloud] ERROR: The archive could not be loaded (type "vector" does not exist); the instance was left without a database. Restore again.' ]
+            [[ "$(cat "$CALLS")" == *"dropdb --if-exists"*"createdb"*"ALLOW_CONNECTIONS false"*" prod"* ]]
+        done
+    done
+}
+
+@test "restore-db leaves a production's own database when the load failed before replacing it" {
+    OID_BEFORE=100 OID_AFTER=100 LOAD_STATUS=2 \
         run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" 0
-    [ "$status" -eq 1 ]
+    [ "$status" -eq 76 ]
+    [ "${lines[-2]}" = "[incubacloud] left: intact" ]
+    [[ "${lines[-1]}" == *"the instance's database was left as it was."* ]]
     [[ "$(cat "$CALLS")" != *"dropdb"* ]]
+    [[ "$(cat "$CALLS")" != *"/var/lib/odoo/filestore/"* ]]
+}
+
+@test "restore-db drops nothing it cannot tell from the instance's own database" {
+    # Without neutralizing it may be production's, intact.
+    AFTER_FAILS=1 LOAD_STATUS=1 run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" 0
+    [ "$status" -eq 76 ]
+    [ "${lines[-2]}" = "[incubacloud] left: unknown" ]
+    [[ "${lines[-1]}" == *"do not start it; restore again."* ]]
+    [[ "$output" != *"not neutralized"* ]]
+    [[ "$(cat "$CALLS")" != *"dropdb"* ]]
+    # A copy to neutralize is dropped all the same.
+    rm -f "$STUB_DIR/oid_read"
+    AFTER_FAILS=1 LOAD_STATUS=1 run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" 1
+    [ "$status" -eq 76 ]
+    [ "${lines[-2]}" = "[incubacloud] left: none" ]
+    [[ "$(cat "$CALLS")" == *"dropdb --if-exists"* ]]
+}
+
+@test "restore-db says it does not know what is left when the database cannot be replaced" {
+    for neutralize in 0 1; do
+        rm -f "$STUB_DIR/oid_read"
+        DROP_FAILS=1 LOAD_STATUS=1 run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" "$neutralize"
+        [ "$status" -eq 76 ]
+        [ "${lines[-2]}" = "[incubacloud] left: unknown" ]
+        [[ "${lines[-1]}" == *"do not start it; restore again."* ]]
+    done
+}
+
+@test "restore-db runs nothing on a copy it does not neutralize once it is loaded" {
+    IC_NEUTRALIZE=sql run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" 0
+    [ "$status" -eq 0 ]
+    [[ "$(tail -n 1 "$CALLS")" == *"click-odoo-restoredb"* ]]
+    [[ "$output" != *"left:"* ]]
 }
 
 @test "restore-db refuses a database name that is not an identifier" {
@@ -330,6 +458,15 @@ LINE 2: UPDATE res_users SET printer_id = NULL;'
     [[ "$(cat "$CALLS")" != *"pg_database"* ]]
 }
 
+@test "restore-db of a move that fails ends as its load does, and drops nothing" {
+    LOAD_OUTPUT="Couldn't restore database" LOAD_STATUS=1 \
+        run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" 0 move
+    [ "$status" -eq 1 ]
+    [[ "$(cat "$CALLS")" != *"pg_database"* ]]
+    [[ "$(cat "$CALLS")" != *"dropdb"* ]]
+    [[ "$output" != *"left:"* ]]
+}
+
 @test "restore-db leaves an empty database in place of the copy it drops" {
     LOAD_OUTPUT="$NEUTRALIZE_TRACEBACK" LOAD_STATUS=1 \
         run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" 1
@@ -361,11 +498,12 @@ _wait_for() {
     return 1
 }
 
-@test "restore-db stopped while it loads a copy to neutralize removes the load's container, then the copy" {
+# _stopped_while_loading <neutralize>: a stop that comes during the load.
+_stopped_while_loading() {
     # Run as detached_step.sh runs a step: a session of its own. compose
     # run leaves on the TERM, and the load would go on in its container.
     export LOAD_STARTED="$TMP/load.started"
-    setsid bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" 1 \
+    setsid bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" "$1" \
         >"$TMP/out" 2>&1 </dev/null &
     pid=$!
     _wait_for "$LOAD_STARTED"
@@ -379,6 +517,14 @@ _wait_for() {
     [ -n "$drop_line" ]
     [ "$rm_line" -lt "$drop_line" ]
     grep -q 'ERROR: The restore was stopped; the instance was left without a database. Restore again.' "$TMP/out"
+}
+
+@test "restore-db stopped while it loads a copy to neutralize removes the load's container, then the copy" {
+    _stopped_while_loading 1
+}
+
+@test "restore-db stopped while it loads a copy it does not neutralize does the same" {
+    _stopped_while_loading 0
 }
 
 @test "neutralize runs Odoo's own neutralization on the database" {

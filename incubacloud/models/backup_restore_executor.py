@@ -1,17 +1,21 @@
 from odoo import _
 
 from ._admin_password import LABEL_ADMIN_PASSWORD, AdminPasswordMixin
+from ._restore_left import DATABASE_LOAD_CAP_S, RestoreLeftMixin
 from .backup_create_executor import failed_backup_note
 from .abstract_executor import (
     COMPOSE_OP_EXIT_UNCHECKED,
     AbstractSSHExecutor,
+    JobRefused,
     UnappliedRebuild,
     dup_time_arg,
     validate_dup_time,
 )
 
 
-class BackupRestoreExecutor(AdminPasswordMixin, AbstractSSHExecutor):
+class BackupRestoreExecutor(
+    AdminPasswordMixin, RestoreLeftMixin, AbstractSSHExecutor,
+):
     """Restore a production instance from a duplicity backup.
 
     Follows the documented doodba restore flow:
@@ -19,7 +23,8 @@ class BackupRestoreExecutor(AdminPasswordMixin, AbstractSSHExecutor):
     2. duplicity restore --time TIME --force
     3. dropdb
     4. createdb
-    5. psql -f $SRC/$PGDATABASE.sql
+    5. psql -f of the backup's dump, set apart in 2 from the file the
+       container's own daily copy writes
     6. click-odoo-update, unless the instance's ``auto_update`` is off
     7. Odoo's default admin password, if the backup still has it,
        replaced with a random one (``_admin_password``)
@@ -37,8 +42,35 @@ class BackupRestoreExecutor(AdminPasswordMixin, AbstractSSHExecutor):
     #: in the container (``cloud.job._no_return_refusal``).
     _no_return_from = "Drop database"
 
+    #: ``backup_restore.sh``'s exit while a copy of the instance runs.
+    _EXIT_BUSY = 28
+
+    #: Its exit on a backup without a complete dump of the database, before
+    #: the drop.
+    _EXIT_NO_DUMP = 30
+
     def _inst(self):
         return self.job.instance_id
+
+    async def _refuse_running_backup(self, transport, d):
+        """Refuse the restore while a copy runs in the backup container.
+
+        Its own cron's, above all: it dumps the database into the file the
+        restore is about to load (``backup_restore.sh``). Asked before
+        Odoo stops; the restore's step asks again.
+
+        :param transport: the open transport
+        :param str d: the instance's directory on the server
+        :raises JobRefused: while one runs
+        """
+        command = self.run_script("backup_restore.sh", ["refuse-busy", d])
+        await self._upload_scripts(transport)
+        result = await transport.run(command, timeout=120)
+        if result.exit_status == self._EXIT_BUSY:
+            raise JobRefused(_(
+                "A backup of this instance is running on its server."
+                " Nothing was restored: wait until it ends."
+            ))
 
     async def before_execute(self, transport):
         inst = self._inst()
@@ -64,6 +96,7 @@ class BackupRestoreExecutor(AdminPasswordMixin, AbstractSSHExecutor):
         await self._refuse_unapplied_rebuild(
             transport, self._inst_dir(inst), "restoring it",
         )
+        await self._refuse_running_backup(transport, self._inst_dir(inst))
         if inst.auto_update:
             self._say_update_target(inst)
 
@@ -89,7 +122,7 @@ class BackupRestoreExecutor(AdminPasswordMixin, AbstractSSHExecutor):
             ),
             (
                 "Restore from backup",
-                self.run_script("backup_restore.sh", ["restore", d, time]),
+                self.run_script("backup_restore.sh", ["restore", d, dbname, time]),
                 # Abort before dropdb/createdb: a failed restore must never
                 # fall through to destroying the production database and
                 # then importing a stale/absent SQL dump. Apart on the
@@ -112,7 +145,10 @@ class BackupRestoreExecutor(AdminPasswordMixin, AbstractSSHExecutor):
                 self.run_script("backup_restore.sh", ["import-sql", d, dbname]),
                 # Apart on the server, past the point of no return: a large
                 # database loads for longer than a request is given.
-                {"stop_on_failure": True, "detached": True},
+                {
+                    "stop_on_failure": True, "detached": True,
+                    "timeout": DATABASE_LOAD_CAP_S,
+                },
             ),
         ]
         # The backup was taken under the code of its day; the instance
@@ -137,11 +173,27 @@ class BackupRestoreExecutor(AdminPasswordMixin, AbstractSSHExecutor):
         # after ``up`` failed: a warning, not a failed restore.
         results = self._accept_unchecked_compose_op(results, "Start instance")
         return [
-            f"'{label}' exited with status {data.get('exit_status')}"
+            _(
+                "The backup of that date holds no complete dump of the"
+                " database. Nothing was restored: the instance keeps the"
+                " database it had. Odoo was left stopped: start the instance,"
+                " and restore the backup of another date."
+            ) if self._had_no_dump(label, data)
+            else f"'{label}' exited with status {data.get('exit_status')}"
             for label, data in results.items()
             if data.get('exit_status', 1) != 0
             and label != LABEL_ADMIN_PASSWORD
         ]
+
+    def _had_no_dump(self, label, step):
+        """Whether a step is the one that refused a backup without its dump.
+
+        :param str label: the step's label
+        :param dict step: what it answered
+        :rtype: bool
+        """
+        return label == "Restore from backup" \
+            and step.get('exit_status') == self._EXIT_NO_DUMP
 
     async def on_success(self, results):
         self._sys(
@@ -159,7 +211,7 @@ class BackupRestoreExecutor(AdminPasswordMixin, AbstractSSHExecutor):
         """A restore cut off halfway fails as one whose step failed.
 
         A connection to the host that dropped, or a step out of its time
-        (``DEFAULT_SSH_COMMAND_TIMEOUT``), ends the run with no outcome:
+        (its cap), ends the run with no outcome:
         Odoo stayed stopped, the database as the cut left it, and the
         instance said nothing of it. Once a step ran the restore closes
         as ``on_failure`` closes it, the step that never answered counted
@@ -210,9 +262,39 @@ class BackupRestoreExecutor(AdminPasswordMixin, AbstractSSHExecutor):
         if self._report_failed_module_update(results):
             self._inst().write({'status': 'error'})
             return
-        self._sys(
-            "⚠ Restore failed. The instance may be in an"
-            " inconsistent state. Check the logs and try"
-            " starting the instance manually."
-        )
+        left = self._left_after(results or {})
+        if left:
+            self._sys(f"⚠ {self._left_text(left)}")
+        if left in ("none", "unknown"):
+            self._say_backup_taken_first()
         self._inst().write({'status': 'error'})
+
+    def _left_after(self, results):
+        """Return what the steps left in the database's place.
+
+        The script says it when the creation or the import fails; a step
+        that never ended, or was cut, said nothing, and the import may go on
+        in its container: not known.
+
+        :param dict results: what the steps answered, by label
+        :return: a state of ``_left_text``, or None when there is nothing to
+            add: the database was loaded and a later step failed, or the
+            error says it already (``_had_no_dump``)
+        :rtype: str | None
+        """
+        for label, step in results.items():
+            if self._had_no_dump(label, step):
+                return None
+        if "Drop database" not in results:
+            return "intact"
+        for label in ("Import SQL", "Create database"):
+            step = results.get(label)
+            if step is None:
+                continue
+            if label == "Import SQL" and step.get("exit_status") == 0:
+                return None
+            return self._left_by(step) or "unknown"
+        # Dropped, or cut as it was; a drop that failed dropped nothing.
+        if results["Drop database"].get("exit_status") in (0, None):
+            return "unknown"
+        return "intact"

@@ -53,6 +53,7 @@ from odoo.addons.incubacloud.models.abstract_executor import (
     handoff_dir,
 )
 from odoo.addons.incubacloud.models import restore_instance_executor
+from odoo.addons.incubacloud.models._odoo_versions import script_env
 from odoo.addons.incubacloud.models.registry import executor_registry
 from odoo.addons.incubacloud.models.restore_instance_executor import (
     LABEL_RELAY,
@@ -1517,10 +1518,10 @@ class TestTheRelayParks(_HandoffBase):
         self.staging.invalidate_recordset(["status"])
         self.assertEqual(self.staging.status, "ok")
 
-    def test_a_step_after_the_relay_that_fails_puts_the_instance_in_error(self):
-        """«Verify backup file» found the copy different: a failure of the
-        plan as any other, with its message; the part goes with the job's
-        directory."""
+    def test_an_archive_that_arrived_different_leaves_the_instance_as_it_was(self):
+        """«Verify backup file» found the copy different, Odoo still up: the
+        job fails with its message, the instance keeps its status, and the
+        part goes with the job's directory."""
         ex = self._first()
         self.relay.corrupt = True
         exc = self._attempt(ex, closing=False)
@@ -1531,7 +1532,7 @@ class TestTheRelayParks(_HandoffBase):
         )
         # Written by the hook, on a cursor of its own.
         self.staging.invalidate_recordset(["status"])
-        self.assertEqual(self.staging.status, "error")
+        self.assertEqual(self.staging.status, "ok")
         self.assertIn(("run", False, f"rm -rf {ex._job_dir()}"), self.relay.events)
 
     def test_what_the_job_left_reads_the_step_without_a_command(self):
@@ -1713,7 +1714,8 @@ class TestWhatArrivedIsChecked(_HandoffBase):
         ex, verify = self._restore(self.host_b, [size, digest])
         archive = ex._job_path("restore.zip")
         plain = ex.run_script(
-            "restore.sh", ["verify-file", "~/projects/ho-staging", archive],
+            "restore.sh", ["verify-file", "~/projects/ho-staging", archive, "copy"],
+            env=script_env(ex._inst().odoo_version),
         )
         self.assertEqual(verify[1], "; ".join((
             restore_instance_executor._arrived_check(
@@ -1735,8 +1737,8 @@ class TestWhatArrivedIsChecked(_HandoffBase):
         )
         self.assertEqual(verify[1], ex.run_script("restore.sh", [
             "verify-file", "~/projects/ho-staging",
-            handoff_archive_path(self.env, source.id),
-        ]))
+            handoff_archive_path(self.env, source.id), "copy",
+        ], env=script_env(ex._inst().odoo_version)))
 
     def test_the_relay_is_the_first_step_between_servers_only(self):
         """The panel's own step, before «Verify backup file»; on the same

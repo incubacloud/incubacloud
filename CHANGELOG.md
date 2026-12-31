@@ -6,7 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [1.0.262] — unreleased
+## [1.0.263] — unreleased
 
 ### Changed
 
@@ -22,7 +22,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   texts of the translation files to it, with their placeholders, ranges and
   numbers in words. A database installed before keeps the Spanish a record
   already holds, so a post-migration reads again the Spanish of the proxy
-  restart's confirmation (`incubacloud` 1.0.262); a copy of production,
+  restart's confirmation (`incubacloud` 1.0.263); a copy of production,
   updated from 1.0.259, showed no other record of this release with a stale
   Spanish.
 
@@ -52,7 +52,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   again the Spanish of the labels and tooltips of the backup destination and
   of the Doodba template, the name of the host hardening and of the project
   manager group, the selection «Autoalojado» and the mail of a backup
-  destination near its quota (`incubacloud` 1.0.262), the recovery's
+  destination near its quota (`incubacloud` 1.0.263), the recovery's
   destination and the switch-off of the archiving (`incubacloud_pitr` 1.0.18),
   the terms of the assistant (`incubacloud_assistant` 1.0.5) and the project
   manager role of an agent's credential (`incubacloud_mcp` 1.0.1). Only the
@@ -88,11 +88,65 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   fingerprint to the person. The queue, the executors, the routes and the
   panel's own buttons are not changed, so the chains that create a server
   still queue on one with no key yet; a layer that does so overrides
-  `cloud.host._untrusted_key_refusal` (`incubacloud` 1.0.262).
+  `cloud.host._untrusted_key_refusal` (`incubacloud` 1.0.263).
 - **An import the panel refuses says why.** Importing an Odoo found on a
   server answered «An internal error occurred. Check server logs.» when a
   module refused the instance with a `UserError`, as one that limits how
   many the panel holds does; only a `ValidationError` was shown.
+
+## [1.0.262] — unreleased
+
+### Changed
+
+- **A restore that fails after it replaced the database leaves the instance
+  without one, on a production too.** The load of a copy that failed left what
+  it had loaded, or nothing, under the database's name. It now leaves what a
+  staging's neutralized copy already left: an empty database that takes no
+  connections, which no Odoo serves nor initializes and the next restore
+  removes (`restore.sh restore-db`, `backup_restore.sh createdb` and
+  `import-sql`). A load that failed before replacing the database leaves it as
+  it was, and so does one after which the database server cannot say which
+  database is there. A move fails as before.
+- **A failed restore says which database is there and what to do**, in the
+  user's language: that the instance has none and to restore again, naming on a
+  production the job of the backup taken first; that it keeps the one it had and
+  to start it; or that it is not known, and not to start it, naming that backup
+  too. It no longer says to try starting the instance by hand.
+- **The load of a restored database may take up to six hours**, of an archive or
+  of one of the instance's backups. It was cut after one, which a large database
+  does not end in.
+- **The backup taken before a restore has nothing to copy where the last restore
+  failed**, says so and ends well, so the instance can be restored again. It is
+  not taken for a copy.
+
+### Fixed
+
+- **A restore checks its archive before it replaces anything.** «Verify
+  backup file» only looked at whether there was a file, and the loader drops
+  the database before it opens the archive: a link that had expired and
+  answered with a web page, or a ZIP that arrived cut, left the instance
+  stopped and without its database. The step now reads the whole archive
+  with the instance's own tools while Odoo still runs, writing nothing: the
+  ZIP's checksums, `dump.sql` at its top, an Odoo database in it, and
+  `pg_dump`'s closing line when it has the opening one; a `pg_dump -Fc` or
+  `-Ft` file is read whole by `pg_restore`, where `click-odoo` loads it. What
+  loaded before still does. An archive that cannot be loaded is refused
+  (`restore.sh verify-file` exits 71), the job says why and what to do, and
+  the instance goes on with its database and keeps its status. Every restore
+  passes through it (browser, link, upload key, `rsync`, a download of the
+  panel, a refresh or a clone from production, the MCP tools) but a move's,
+  whose archive was made by the job before it and is loaded on a new stack.
+- **A restore loads the dump of the backup it restores**, never one a daily
+  copy made meanwhile, and does not start while a copy runs. A backup with no
+  dump of the database leaves the database as it was.
+- **Restoring one of the instance's backups checks its dump is whole before it
+  drops the database.** One missing or cut leaves the database as it was, and
+  the job says to restore another date.
+- **A restore stopped, out of time or failed before it stops Odoo leaves the
+  instance's status as it was**: while it downloads the archive, brings it from
+  another server or reads it. It was put in error with nothing touched.
+- **A `pg_dump -Ft` file cut between two of its members is refused** before
+  anything is replaced, and one of a newer PostgreSQL is called so.
 
 ## [1.0.261] — unreleased
 

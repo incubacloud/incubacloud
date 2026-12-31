@@ -10,7 +10,7 @@ isolation) is covered by ``tests/shell/backup_restore.bats``.
 import asyncio
 import shlex
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from odoo.tests.common import BaseCase
 
@@ -108,7 +108,9 @@ class TestBackupRestoreCommands(BaseCase):
         }
         self.assertEqual(apart, {
             "Restore from backup": {"stop_on_failure": True, "detached": True},
-            "Import SQL": {"stop_on_failure": True, "detached": True},
+            "Import SQL": {
+                "stop_on_failure": True, "detached": True, "timeout": 21600,
+            },
             "Update changed modules": {"stop_on_failure": True, "detached": True},
         })
 
@@ -219,11 +221,18 @@ class TestBackupRestoreCutOff(BaseCase):
         self.assertTrue(any("did not end" in line for line in lines))
         self.assertTrue(any("Odoo was left stopped" in line for line in lines))
 
-    def test_an_import_cut_off_says_the_state_may_be_inconsistent(self):
-        inst, lines = self._abort({}, "Import SQL")
+    def test_an_import_cut_off_says_not_to_start_the_instance(self):
+        """It may go on in its container: what is there is not known."""
+        inst, lines = self._abort(
+            {"Drop database": {"exit_status": 0, "stdout": ""}}, "Import SQL",
+        )
         inst.write.assert_called_once_with({'status': 'error'})
         self.assertTrue(any("'Import SQL' did not end" in line for line in lines))
-        self.assertTrue(any("inconsistent state" in line for line in lines))
+        self.assertIn(
+            "⚠ The restore failed, and what it left in the database's place"
+            " could not be read. Odoo was left stopped: do not start the"
+            " instance; restore again.", lines,
+        )
 
     def test_a_run_cut_before_its_steps_leaves_the_instance_alone(self):
         inst, lines = self._abort(None, None, exc=RuntimeError("no host"))
@@ -244,6 +253,165 @@ class TestBackupRestoreCutOff(BaseCase):
         for ran, running in (({}, "Stop Odoo"), ({}, "Import SQL")):
             inst, lines = self._abort(ran, running)
             self.assertFalse(any("did not start" in line for line in lines))
+
+
+class TestBackupRestoreSaysWhatIsLeft(BaseCase):
+    """A backup's restore that failed says which database is there.
+
+    Never to start the instance once the database was dropped: the way out
+    is to restore again (30-dec-2026).
+    """
+
+    _DONE = {"exit_status": 0, "stdout": ""}
+
+    def _fail(self, results):
+        """Run ``parse_results`` and ``on_failure`` on *results*.
+
+        :return: the job's log, and whether the backup taken first was
+            looked for
+        """
+        from odoo.addons.incubacloud.models import _restore_left
+        from odoo.addons.incubacloud.models.backup_restore_executor import (
+            BackupRestoreExecutor,
+        )
+        from odoo.addons.incubacloud.models.cloud_instance import CloudInstance
+
+        ex = _make_executor()
+        inst = MagicMock(spec=CloudInstance)
+        inst.environment = "production"
+        ex.job.instance_id = inst
+        lines = []
+        with patch.object(
+            BackupRestoreExecutor, "_sys", autospec=True,
+            side_effect=lambda _self, line: lines.append(line),
+        ), patch.object(
+            _restore_left, "backup_taken_first", autospec=True,
+            return_value=SimpleNamespace(id=41),
+        ) as taken:
+            asyncio.run(ex.on_failure(results, ex.parse_results(results)))
+        inst.write.assert_called_with({'status': 'error'})
+        self.assertFalse(any("manually" in line for line in lines))
+        return lines, taken.called
+
+    def test_a_failure_before_the_drop_keeps_the_database(self):
+        lines, taken = self._fail({"Restore from backup": {
+            "exit_status": 1, "stdout": "",
+        }})
+        self.assertEqual(lines[1:], [
+            "⚠ The restore failed before the instance's database was"
+            " replaced: the instance keeps the database it had. Odoo was left"
+            " stopped: start the instance.",
+        ])
+        self.assertFalse(taken)
+
+    def test_a_drop_that_failed_keeps_the_database(self):
+        lines, _taken = self._fail({
+            "Restore from backup": self._DONE,
+            "Drop database": {"exit_status": 1, "stdout": ""},
+        })
+        self.assertIn("keeps the database it had", lines[1])
+
+    def test_a_backup_without_a_complete_dump_says_so_and_nothing_else(self):
+        lines, _taken = self._fail({"Restore from backup": {
+            "exit_status": 30, "stdout": "",
+        }})
+        self.assertEqual(lines, [
+            "✗ The backup of that date holds no complete dump of the"
+            " database. Nothing was restored: the instance keeps the database"
+            " it had. Odoo was left stopped: start the instance, and restore"
+            " the backup of another date.",
+        ])
+
+    def test_a_load_that_failed_leaves_no_database_and_names_the_backup(self):
+        failed = {"exit_status": 3, "stdout": "x\n[incubacloud] left: none\n"}
+        for steps in (
+            {"Create database": failed},
+            {"Create database": self._DONE, "Import SQL": failed},
+        ):
+            with self.subTest(failed=list(steps)[-1]):
+                lines, _taken = self._fail({"Drop database": self._DONE, **steps})
+                self.assertEqual(lines[1:], [
+                    "⚠ The restore failed once the instance's database had"
+                    " been replaced: the instance was left without a database,"
+                    " with Odoo stopped. Restore again.",
+                    "The backup taken before this restore (job 41) holds the"
+                    " database as it was: restore it from the Backups tab.",
+                ])
+
+    def test_what_is_not_known_is_said_so(self):
+        """The locked database could not be put, or the step never ended."""
+        for step in (
+            {"exit_status": 3, "stdout": "[incubacloud] left: unknown\n"},
+            {"exit_status": None, "stdout": ""},
+        ):
+            lines, taken = self._fail({
+                "Drop database": self._DONE, "Create database": self._DONE,
+                "Import SQL": step,
+            })
+            self.assertIn("do not start the instance; restore again", lines[1])
+            self.assertIn("(job 41) holds the database as it was", lines[2])
+            self.assertTrue(taken)
+        lines, _taken = self._fail({"Drop database": {
+            "exit_status": None, "stdout": "",
+        }})
+        self.assertIn("do not start the instance", lines[1])
+
+    def test_a_start_that_failed_on_the_restored_database_says_only_that(self):
+        lines, taken = self._fail({
+            "Drop database": self._DONE, "Create database": self._DONE,
+            "Import SQL": self._DONE,
+            "Start instance": {"exit_status": 1, "stdout": ""},
+        })
+        self.assertEqual(lines, ["✗ 'Start instance' exited with status 1"])
+        self.assertFalse(taken)
+
+
+class TestARestoreWaitsForNoBackup(BaseCase):
+    """A restore is refused, Odoo still up, while a copy of the instance runs.
+
+    The backup container's own cron dumps today's database into the file
+    the restore loads (review of 30-dec-2026).
+    """
+
+    def _before(self, exit_status):
+        """Run ``before_execute`` with a server that answers *exit_status*.
+
+        :return: the commands it was asked
+        """
+        from odoo.addons.incubacloud.models.backup_restore_executor import (
+            BackupRestoreExecutor,
+        )
+        from odoo.addons.incubacloud.models.transport import (
+            CommandResult, SSHTransport,
+        )
+        ex = _make_executor(auto_update=False)
+        transport = MagicMock(spec=SSHTransport)
+        transport.run = AsyncMock(
+            return_value=CommandResult(stdout="", exit_status=exit_status),
+        )
+        with patch.object(
+            BackupRestoreExecutor, "_refuse_unapplied_rebuild", autospec=True,
+        ), patch.object(BackupRestoreExecutor, "_upload_scripts", autospec=True):
+            asyncio.run(ex.before_execute(transport))
+        return [call.args[0] for call in transport.run.call_args_list]
+
+    def test_it_is_refused_while_one_runs(self):
+        from odoo.addons.incubacloud.models.abstract_executor import JobRefused
+
+        with self.assertRaisesRegex(JobRefused, "backup of this instance is running"):
+            self._before(28)
+
+    def test_it_goes_on_without_one(self):
+        (command,) = self._before(0)
+        self.assertEqual(shlex.split(command)[2], "refuse-busy")
+
+    def test_the_dump_loaded_is_the_one_restored(self):
+        """The restore is told the database, whose dump it sets apart."""
+        argv = shlex.split(_find(
+            _make_executor(dbname="acme").get_commands(), "Restore from backup",
+        )[1])
+        self.assertEqual(argv[2], "restore")
+        self.assertEqual(argv[4], "acme")
 
 
 class TestBackupRestoreSaysWhichCode(BaseCase):
@@ -281,6 +449,8 @@ class TestBackupRestoreSaysWhichCode(BaseCase):
             side_effect=lambda _self, line: lines.append(line),
         ), patch.object(
             BackupRestoreExecutor, "_refuse_unapplied_rebuild", autospec=True,
+        ), patch.object(
+            BackupRestoreExecutor, "_refuse_running_backup", autospec=True,
         ):
             asyncio.run(ex.before_execute(None))
         return lines

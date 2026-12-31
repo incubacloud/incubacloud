@@ -2,7 +2,7 @@
 # Restore a doodba instance's database from an uploaded .zip backup.
 #
 # Usage:
-#   restore.sh verify-file    <dir> <remote_zip>
+#   restore.sh verify-file    <dir> <remote_zip> [copy|move]
 #   restore.sh restore-db     <dir> <dbname> <remote_zip> [neutralize] [copy|move]
 #   restore.sh neutralize     <dir> <dbname>
 #   restore.sh set-base-url   <dir> <pg_user> <dbname> <base_url_sql> <report_url>
@@ -23,24 +23,30 @@
 # source had its crons paused (``cron_guard.sh``) carries their list, and
 # the next update of the copy would switch them on again.
 #
-# A copy to neutralize that fails to load or to neutralize is not left
-# under the instance's name (12-dec-2026): Odoo's ``neutralize.sql`` of a
-# module that names a column only the update creates aborted the whole
-# neutralization, and the copy stayed there with production's scheduled
-# actions and mail on, for a Start or a rebuild to serve. What the load
-# put in the database's place, the database and its filestore, is
-# dropped, and the script exits 76 after a last line on stdout
-# (``[incubacloud] ERROR: ...``) that says what failed, Odoo's or
-# PostgreSQL's error with it, and what the instance was left with: no
-# data, an empty database in the copy's place that takes no connections,
-# so no Odoo serves or initializes it (``drop_copy``), or its own database when
-# the load failed before replacing it (the database's oid, read before
-# the load, is still the one there). A stop
-# (TERM, INT, HUP) removes the load's container and drops the same way.
-# A load that is not neutralized fails as it always did. ``drop-copy``
-# drops the database and its filestore the same way: for the panel, when
-# the step of a load to neutralize never ended (its process killed, the
-# server restarted) and said nothing.
+# A copy that fails to load is not left half loaded under the instance's
+# name, nor its name without a database (30-dec-2026), and one to
+# neutralize that fails to neutralize is not left either (12-dec-2026):
+# Odoo's ``neutralize.sql`` of a module that names a column only the
+# update creates aborted the whole neutralization, and the copy stayed
+# there with production's scheduled actions and mail on, for a Start or a
+# rebuild to serve. What the load put in the database's place, the
+# database and its filestore, is dropped, and the script exits 76 after
+# two last lines on stdout. ``[incubacloud] left: <state>`` is for the
+# panel (``_restore_left.py``):
+#   none     no data: an empty database in the copy's place that takes no
+#            connections, so no Odoo serves or initializes it (``drop_copy``)
+#   intact   the instance's own database, the load having failed before
+#            replacing it (its oid, read before the load, is still there)
+#   unknown  the copy could not be dropped; or, when it was not to be
+#            neutralized, the database server could not say which database
+#            is there, and nothing was dropped: it may be the instance's own
+# ``[incubacloud] ERROR: ...`` says what failed, Odoo's or PostgreSQL's
+# error with it, and the same in words. A stop (TERM, INT, HUP) removes
+# the load's container and ends the same way. A move fails as its load
+# does, and nothing is dropped. ``drop-copy`` drops the database and its
+# filestore the same way: for the panel, when the step of a load to
+# neutralize never ended (its process killed, the server restarted) and
+# said nothing.
 #
 # ``neutralize`` neutralizes a database already loaded, again: an update
 # of its modules rewrites the records their data files do not protect
@@ -84,6 +90,19 @@
 # use ``sudo`` so it works when the SSH user is a non-root sudoer, which
 # every hardened host is.
 #
+# Then it reads the archive to its end, as the loader will, in the odoo
+# container (``lib/check_archive.sh``), while the instance still runs: the
+# loader drops the database before it opens the archive, and a web page
+# saved as the backup, by a link that had expired, left the instance
+# without one (30-dec-2026). An archive that cannot be loaded exits 71,
+# after a line on stdout that names why
+# (``[incubacloud] archive refused: <reason>``). Nothing is written, and
+# a stop removes the check's container. Not for a move
+# (its 3rd argument, copy by default): its archive was made by the job
+# before it, its customer waits meanwhile, and what it loads over is the
+# empty database of a new stack, whose tables and files are then counted
+# against the source's, which stays as it was.
+#
 # ``ensure-connect`` installs incubacloud_connect when the database lacks
 # it, with an Odoo that serves nothing. On the locked empty database a
 # failed restore of a copy leaves (``datallowconn`` false) it installs
@@ -100,6 +119,8 @@
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=lib/common.sh
 source "$(dirname "$0")/lib/common.sh"
+# shellcheck source-path=SCRIPTDIR source=lib/check_archive.sh
+source "$(dirname "$0")/lib/check_archive.sh"
 
 ic_require_args 3 "$#" "restore.sh <operation> <dir> ..."
 
@@ -141,15 +162,50 @@ END IF; END \$\$;"
 }
 
 #: The exit of ``ensure-connect`` and ``refuse-empty`` on an empty
-#: database, the one a failed load to neutralize leaves
+#: database, the one a failed load of a copy leaves
 #: (``_EXIT_DATABASE_EMPTY`` in models/rebuild_instance_executor.py, which
 #: stops the rebuild on it).
 EXIT_DATABASE_EMPTY=77
 
-#: The exit of a load to neutralize that failed, once its last line said
-#: what the instance was left with (``_EXIT_NEUTRALIZED_LOAD_FAILED`` in
+#: The exit of a load of a copy that failed, once its last lines said what
+#: the instance was left with (``_EXIT_COPY_LOAD_FAILED`` in
 #: models/restore_instance_executor.py).
-EXIT_NEUTRALIZED_LOAD_FAILED=76
+EXIT_COPY_LOAD_FAILED=76
+
+#: The exit of ``verify-file`` on an archive the loader could not load
+#: (``_EXIT_ARCHIVE_REFUSED`` in models/restore_instance_executor.py).
+EXIT_ARCHIVE_REFUSED=71
+
+# Read <remote> to its end as the loader will, and exit 71 after naming why
+# when it could not be loaded (see the header). Dies when the check itself
+# could not be made, which is not taken for a good archive.
+#   $1  the archive on the host, readable by the container's user
+check_archive() {
+    local said status=0 tool
+    tool="$(ic_db_tool)" || exit 1
+    check_container="incubacloud-check-$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')"
+    # compose run leaves on a stop's TERM, and the check would read on in
+    # its container.
+    trap 'trap "" TERM INT HUP; _apart docker rm -f "$check_container" >/dev/null 2>&1 || true; exit 143' TERM INT HUP
+    said="$(ic_compose_run --rm --name "$check_container" --entrypoint="" \
+        -v "$1:/mnt/restore.zip:ro" \
+        odoo python -c "$(ic_check_archive_program)" "$tool" </dev/null)" || status=$?
+    trap - TERM INT HUP
+    said="$(printf '%s' "$said" | tr -d '\r')"
+    case "$status:${said##*$'\n'}" in
+        "0:archive-check: ok") return 0 ;;
+        "3:archive-check: "*) ;;
+        *)
+            [ -z "$said" ] || printf '%s\n' "$said"
+            ic_die "the archive could not be checked: nothing was restored"
+            ;;
+    esac
+    case "$said" in
+        *$'\n'*) printf '%s\n' "${said%$'\n'*}" ;;
+    esac
+    ic_log "archive refused: ${said##*archive-check: }"
+    exit "$EXIT_ARCHIVE_REFUSED"
+}
 
 # Print database <db>'s row of the server's catalogue as ``<oid>|<t|f>``,
 # the second field whether it takes connections, or nothing when there is
@@ -205,8 +261,8 @@ refuse_empty() {
     fi
 }
 
-# Drop database <db> and remove its filestore: the copy a load to
-# neutralize left. The filestore first: a database left alone is dropped
+# Drop database <db> and remove its filestore: what a failed load of a
+# copy left. The filestore first: a database left alone is dropped
 # by the next restore (``--force``), a filestore left alone would take
 # the next one's inside it. What else is connected to it (the load's
 # backend, when the load was stopped) is ended first. An empty database
@@ -226,8 +282,9 @@ drop_copy() {
 && dropdb --if-exists "$1" && createdb "$1" && psql -v ON_ERROR_STOP=1 -d postgres -c "ALTER DATABASE \"$1\" ALLOW_CONNECTIONS false"' sh "$1" </dev/null
 }
 
-# Say what a load to neutralize that failed left, dropping the copy when
-# one is in the database's place, as the step's last line on stdout.
+# Say what a load of a copy that failed left, dropping the copy when one is
+# in the database's place, as the step's last two lines on stdout (see the
+# header). Reads ``neutralize`` (1 when the copy was to be neutralized).
 #   $1  database (an identifier)
 #   $2  its oid before the load, empty when there was none
 #   $3  what failed, as the line begins ("Neutralization failed")
@@ -235,18 +292,25 @@ drop_copy() {
 give_up() {
     local what="$3" now
     [ -z "$4" ] || what="$what ($4)"
-    # A database that cannot be asked may hold the copy: dropped as one.
     now="$(database_oid "$1" 2>/dev/null)" || now="unknown"
     if [ -n "$2" ] && [ "$now" = "$2" ]; then
-        printf '[incubacloud] ERROR: %s\n' \
-            "$what; the instance's database was left as it was."
+        ic_log "left: intact"
+        what="$what; the instance's database was left as it was."
+    # What cannot be read may be the copy: one to neutralize is dropped as
+    # such. Otherwise it may also be a production's own database.
+    elif [ "$now" = "unknown" ] && [ "$neutralize" != "1" ]; then
+        ic_log "left: unknown"
+        what="$what, and the database server could not say which database is there: nothing was removed. Odoo was left stopped: do not start it; restore again."
     elif drop_copy "$1" >/dev/null 2>&1; then
-        printf '[incubacloud] ERROR: %s\n' \
-            "$what; the instance was left without a database. Restore again."
+        ic_log "left: none"
+        what="$what; the instance was left without a database. Restore again."
     else
-        printf '[incubacloud] ERROR: %s\n' \
-            "$what, and the copy could not be removed: the database $1 holds it, not neutralized. Odoo was left stopped: do not start it; restore again."
+        ic_log "left: unknown"
+        what="$what, and the copy could not be removed: the database $1 holds it"
+        [ "$neutralize" != "1" ] || what="$what, not neutralized"
+        what="$what. Odoo was left stopped: do not start it; restore again."
     fi
+    printf '[incubacloud] ERROR: %s\n' "$what"
 }
 
 # Print the error a failed load or neutralization wrote in <log>, one
@@ -259,17 +323,17 @@ failure_cause() {
         | sed -E 's/^[^:]+: +//' || true
 }
 
-# Load <remote> into <db> and neutralize it, or leave no copy of it there
-# (see the header). Exits the script.
+# Load <remote>, a copy, into <db> and, with ``neutralize`` 1, neutralize
+# it; or leave nothing of it there (see the header). Exits the script.
 #   $1  database
 #   $2  the archive on the host
 #   $3  the database's oid before the load, empty when there is none
-restore_neutralized() {
+restore_copy() {
     local dbname="$1" remote="$2" before="$3"
     log="$(mktemp)"
     load_container="incubacloud-restore-$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')"
-    # Set while what is in the database's place may be a copy that is not
-    # neutralized: a stop then drops it (the trap below).
+    # Set while what is in the database's place may be a copy half loaded or
+    # not neutralized: a stop then drops it (the trap below).
     pending_before="$before"
     pending=1
     # Run apart (``detached_step.sh``), a stop's TERM reaches this shell
@@ -288,7 +352,11 @@ restore_neutralized() {
             give_up "$dbname" "$before" "The archive could not be loaded" "$(failure_cause "$log")"
         fi
         pending=""
-        exit "$EXIT_NEUTRALIZED_LOAD_FAILED"
+        exit "$EXIT_COPY_LOAD_FAILED"
+    fi
+    if [ "$neutralize" != "1" ]; then
+        pending=""
+        exit 0
     fi
     # Loaded: the database in its place is the copy's.
     pending_before=""
@@ -297,20 +365,20 @@ restore_neutralized() {
             && ! ic_compose_run --rm odoo "${IC_DB_ARGS[@]}" 2>&1 | tee "$log"; then
         give_up "$dbname" "" "Neutralization failed" "$(failure_cause "$log")"
         pending=""
-        exit "$EXIT_NEUTRALIZED_LOAD_FAILED"
+        exit "$EXIT_COPY_LOAD_FAILED"
     fi
     if ! ic_compose_run --rm odoo psql -v ON_ERROR_STOP=1 -d "$dbname" \
             -c "DROP TABLE IF EXISTS incubacloud_cron_pause" 2>&1 | tee "$log"; then
         give_up "$dbname" "" "Neutralization failed" "$(failure_cause "$log")"
         pending=""
-        exit "$EXIT_NEUTRALIZED_LOAD_FAILED"
+        exit "$EXIT_COPY_LOAD_FAILED"
     fi
     pending=""
     exit 0
 }
 
-# The EXIT trap of ``restore_neutralized``: remove the load's container,
-# drop a copy left pending, and the file of the log.
+# The EXIT trap of ``restore_copy``: remove the load's container, drop a
+# copy left pending, and the file of the log.
 # shellcheck disable=SC2317  # reached through the EXIT trap
 restore_stopped() {
     if [ -n "$pending" ]; then
@@ -323,8 +391,8 @@ restore_stopped() {
 
 case "$op" in
     verify-file)
-        ic_require_args 1 "$#" "restore.sh verify-file <dir> <remote_zip>"
-        remote="$1"
+        ic_require_args 1 "$#" "restore.sh verify-file <dir> <remote_zip> [copy|move]"
+        remote="$1"; load_as="${2:-copy}"
         # Its path is not printed: a handoff restored in place is named
         # with the panel's secret, and the job log has more readers than
         # the host's account.
@@ -340,6 +408,11 @@ case "$op" in
         [ -n "$odoo_uid" ] || ic_die "could not discover the odoo container UID"
         sudo chown "$odoo_uid":"$odoo_uid" "$remote"
         sudo chmod 600 "$remote"
+        if [ "$load_as" != "move" ]; then
+            ic_log "reading the whole archive before anything is replaced"
+            check_archive "$remote"
+            ic_log "the archive can be loaded"
+        fi
         ;;
     restore-db)
         ic_require_args 2 "$#" \
@@ -372,9 +445,7 @@ case "$op" in
                     || ic_die "could not drop the empty database $dbname: nothing was restored"
                 row=""
             fi
-        fi
-        if [ "$neutralize" = "1" ]; then
-            restore_neutralized "$dbname" "$remote" "${row%%|*}"
+            restore_copy "$dbname" "$remote" "${row%%|*}"
         fi
         ic_compose_run --rm -v "$remote:/mnt/restore.zip:ro" \
             odoo "${IC_DB_ARGS[@]}"

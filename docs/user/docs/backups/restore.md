@@ -45,6 +45,11 @@ Backup downloads** chooses where it comes from.
 5. Wait for the restore to finish. The instance is briefly unavailable while
    the database is replaced. When the job ends in green, you're back online with the older data.
 
+If a backup of the instance is running, the restore stops without touching the
+database and the job says so: start it again once the backup ends. If the
+backup you picked holds no complete copy of the database, the restore stops
+without touching it too: start the instance and restore another date.
+
 Before Odoo starts, the restored database has its modules updated to the code
 the instance runs now, as a rebuild does (unless **Auto-update modules on
 rebuild** is off); the job's log names the branches and pinned commits. A
@@ -69,6 +74,11 @@ on, so a copy of production never invoices or emails your real customers. On a
 production it is restored as the ZIP holds it. If neutralizing a copy fails on a
 staging, restoring the same ZIP again fails the same way: download the
 neutralized copy at its source, or import it into a production.
+
+Before it stops Odoo, the job reads the whole archive and checks that it can be
+loaded: that it is not cut or damaged, and that `dump.sql` is at its top and
+holds an Odoo database. If it cannot be loaded, the job ends in red saying why,
+and the instance goes on with the database it had.
 
 ### From your browser
 
@@ -178,6 +188,22 @@ modules on rebuild** is off. If that update fails, Odoo stays stopped and the
 job names the module: fix it, dismiss the job's alert and rebuild the instance.
 Sign in with the users and passwords of the source database.
 
+## If a restore fails
+
+The job says which database the instance was left with:
+
+- **The one it had.** The restore failed before replacing it. If the job says
+  Odoo was left stopped, start the instance.
+- **None.** The restore failed once the database had been replaced, and Odoo
+  is stopped. Restore again: on a production, the job names the backup taken
+  before the restore, which holds the database as it was. The backup before
+  this new restore says there was nothing to copy, and the restore goes on.
+  On a staging, untick **Take a safety backup before restoring** for this new
+  restore: there is no database to copy, and the restore does not run when
+  that backup fails.
+- **It could not be read.** Do not start the instance: restore again. On a
+  production, the job names here too the backup taken before the restore.
+
 ## Verify it worked
 
 For downloads:
@@ -206,9 +232,16 @@ For in-place restore:
     `.docker/backup.env` the server had: an administrator of the panel writes it
     back on the instance from Odoo's shell.
 
-??? note "The restore of an archive from elsewhere fails while loading it"
+??? note "The restore says the file is a web page"
+    The link did not answer with the backup: it has expired, asks to sign in, or
+    opens a page with a download button. Get a new link that downloads the file
+    directly. A link that redirects to another address is not followed: use the
+    final one.
+
+??? note "The restore says the backup cannot be loaded"
     Check the archive's layout first: `dump.sql`, in plain SQL, at the top of
-    the ZIP, with `filestore/` beside it (`unzip -l`).
+    the ZIP, with `filestore/` beside it (`unzip -l`). If the job says it is cut
+    or damaged, download it or send it again.
 
 ??? note "The instance starts but Odoo fails on a module"
     A module installed in the database is not available to the instance: its

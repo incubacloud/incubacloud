@@ -5,7 +5,9 @@
 # first run prints $FIRST_OUTPUT and exits $FIRST_STATUS, a run with
 # --allow-source-mismatch exits $RETRY_STATUS. The question whether
 # another copy is running is recorded apart, in $PROBES, and exits
-# $BUSY_STATUS (1, none running, unless a test says otherwise).
+# $BUSY_STATUS (1, none running, unless a test says otherwise). Whether the
+# database takes connections is asked apart too, in $ASKED, answered with
+# $ALLOWS (t by default) and $ASK_STATUS.
 
 setup() {
     SCRIPT="${BATS_TEST_DIRNAME}/../../scripts/backup_create.sh"
@@ -22,6 +24,11 @@ if [[ "$*" == *"pgrep"* ]]; then
     printf '%s\n' "${BUSY_OUTPUT:-}"
     exit "${BUSY_STATUS:-1}"
 fi
+if [[ "$*" == *"pg_database"* ]]; then
+    echo "docker $*" >> "$ASKED"
+    printf '%s\n' "${ALLOWS-t}"
+    exit "${ASK_STATUS:-0}"
+fi
 echo "docker $*" >> "$CALLS"
 if [[ "$*" == *"--allow-source-mismatch"* ]]; then
     echo "Executing: duplicity --allow-source-mismatch"
@@ -35,6 +42,8 @@ STUB
     : > "$CALLS"
     export PROBES="$TMP/probes"
     : > "$PROBES"
+    export ASKED="$TMP/asked"
+    : > "$ASKED"
     export PATH="$TMP/bin:$PATH"
     MISMATCH="$(printf '%s\n' \
         "ERROR:jobrunner:" \
@@ -74,6 +83,24 @@ teardown() {
     [ "$status" -eq 28 ]
     [ ! -s "$CALLS" ]
     [[ "$output" == *"[incubacloud] ERROR: another backup of this instance is running: nothing was copied"* ]]
+}
+
+@test "the locked empty database of a failed restore is not copied, and that is no failure" {
+    ALLOWS=f run bash "$SCRIPT" run "$DIR" 1 backup.inst
+    [ "$status" -eq 0 ]
+    [ "${lines[-1]}" = "[incubacloud] NO-DATABASE" ]
+    [ ! -s "$CALLS" ]
+}
+
+@test "any other answer about the database copies as before" {
+    for answer in "t 0" " 0" " 2" "f 2"; do
+        : > "$CALLS"
+        ALLOWS="${answer% *}" ASK_STATUS="${answer##* }" run bash "$SCRIPT" run "$DIR" 1
+        [ "$status" -eq 0 ]
+        [ "$(cat "$CALLS")" = "docker compose exec -T backup /etc/periodic/daily/jobrunner" ]
+        [[ "$output" != *"NO-DATABASE"* ]]
+    done
+    [ "$(grep -c "^docker compose exec -T backup sh -c" "$ASKED")" -eq 4 ]
 }
 
 @test "a container that cannot answer goes on as before" {

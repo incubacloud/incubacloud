@@ -473,6 +473,41 @@ class TestAResumedAttemptKnowsWhatTheStepSaid(_ProductionCase):
         }), ["'Create backup' failed: Backup source host has changed."])
 
 
+class TestACopyOfNoDatabase(_ProductionCase):
+    """The empty database a failed restore leaves takes no connections:
+    there is nothing to copy, and the restore the copy precedes is the way
+    out of it, so it ends well and says so (30-dec-2026)."""
+
+    _RESULTS = {"Create backup": {"exit_status": 0, "stdout": ""}}
+
+    def _ended(self, executor):
+        """Close *executor*'s step, which ended well; return the log."""
+        self.assertEqual(executor.parse_results(self._RESULTS), [])
+        asyncio.run(executor.on_success(self._RESULTS))
+        return [line for line, _source in executor._log_buffer]
+
+    def test_it_ends_well_and_is_no_copy(self):
+        executor = self._executor()
+        self._said(executor, "[incubacloud] NO-DATABASE")
+        lines = self._ended(executor)
+        self.assertIn(
+            "No backup was taken: the instance has no database, because its"
+            " last restore failed. The earlier backups are as they were.",
+            lines,
+        )
+        self.assertFalse(any("Backup created" in line for line in lines))
+        self.assertEqual(executor.job.result, {"nothing_copied": True})
+
+    def test_a_copy_is_one(self):
+        executor = self._executor()
+        self._said(executor, "[incubacloud] a line that says NO-DATABASE")
+        self.assertTrue(any("Backup created" in line for line in self._ended(executor)))
+        self.assertFalse(executor.job.result)
+
+    def test_the_mark_travels_in_the_checkpoint(self):
+        self.assertIn("_no_database", self._executor()._carried_names())
+
+
 class TestARestoreLeftBehindSaysWhy(_QueueCase):
     """The restore after a failed copy says the copy failed, why, and that
     nothing changed, rather than only that a step failed."""
@@ -560,6 +595,42 @@ class TestARestoreLeftBehindSaysWhy(_QueueCase):
             " happens again, contact support. Your data is as it was.",
             self._log(restore),
         )
+
+    def test_the_restore_after_a_copy_of_no_database_runs(self):
+        """The copy ends well with nothing copied, so its chain goes on: the
+        restore is given to the runner, and names no copy as its own."""
+        from odoo.addons.queue_job.job import Job
+
+        from ..models.backup_create_executor import backup_taken_first
+
+        prod = self._instance("queue-prod", environment="production")
+        for code in ("backup_restore", "restore_instance"):
+            with self.subTest(restore=code):
+                backup, restore = self.Job.browse(self.Job.enqueue_chain([
+                    {"host_id": self.host.id, "instance_id": prod.id,
+                     "job_type_code": step}
+                    for step in ("backup_create", code)
+                ]))
+                _run_after_commit(self.env)
+                self.assertNotEqual(restore.queue_job_id.state, "pending")
+                executor = BackupCreateExecutor(backup, self.host)
+                results = {"Create backup": {"exit_status": 0, "stdout": ""}}
+                executor._running_step = "Create backup"
+                asyncio.run(executor.on_stdout("[incubacloud] NO-DATABASE"))
+                self.assertEqual(executor.parse_results(results), [])
+                asyncio.run(executor.on_success(results))
+                backup.queue_job_id.write({"state": "started"})
+                backup.queue_job_id.write({"state": "done"})
+                self.env.flush_all()
+                # What the runner does once a job ended well.
+                Job.load(self.env, backup.queue_job_id.uuid).enqueue_waiting()
+                _run_after_commit(self.env)
+                self.assertEqual(backup.state, "done")
+                self.assertEqual(restore.queue_job_id.state, "pending")
+                self.assertFalse(backup_taken_first(restore))
+                restore.queue_job_id.write({"state": "started"})
+                restore.queue_job_id.write({"state": "done"})
+                _run_after_commit(self.env)
 
     def test_another_step_failing_says_only_that(self):
         backup, restore = self._chain(["backup_list", "backup_restore"])

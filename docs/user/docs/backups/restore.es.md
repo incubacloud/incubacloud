@@ -1,5 +1,5 @@
 ---
-translates: bb71f5f654ae
+translates: 562d953ae764
 ---
 # Restaurar una copia de seguridad { #restore-a-backup }
 
@@ -51,6 +51,11 @@ tenga, hasta que pasan las dos horas: no la comparta. **Configuración → Gener
    brevemente mientras se sustituye la base de datos. Cuando la tarea termina
    en verde, vuelve a estar en línea con los datos más antiguos.
 
+Si hay una copia de la instancia en marcha, la restauración se detiene sin
+tocar la base de datos y la tarea lo dice: láncela de nuevo cuando termine la
+copia. Si la copia elegida no trae la base de datos completa, la restauración
+también se detiene sin tocarla: inicie la instancia y restaure la de otra fecha.
+
 Antes de que arranque Odoo, la base de datos restaurada tiene sus módulos
 actualizados al código que ejecuta ahora la instancia, como hace una
 reconstrucción (salvo que **Auto-actualizar módulos al reconstruir** esté
@@ -78,6 +83,11 @@ factura ni escribe a sus clientes reales. En una producción se restaura tal
 como la trae el ZIP. Si la neutralización de una copia falla en un staging,
 volver a restaurar el mismo ZIP fallará igual: descargue la copia neutralizada
 en el origen, o impórtela en una producción.
+
+Antes de parar Odoo, la tarea lee el archivo entero y comprueba que se puede
+cargar: que no está cortado ni dañado, y que `dump.sql` está en su raíz y
+contiene una base de datos de Odoo. Si no se puede cargar, la tarea termina en
+rojo y dice por qué, y la instancia sigue con la base de datos que tenía.
 
 ### Desde su navegador { #from-your-browser }
 
@@ -192,6 +202,23 @@ nombra el módulo: corríjalo, descarte la alerta de la tarea y reconstruya la
 instancia. Inicie sesión con los usuarios y contraseñas de la base de datos de
 origen.
 
+## Si una restauración falla { #if-a-restore-fails }
+
+La tarea dice con qué base de datos se ha quedado la instancia:
+
+- **La que tenía.** La restauración falló antes de reemplazarla. Si la tarea
+  dice que Odoo ha quedado parado, inicie la instancia.
+- **Ninguna.** La restauración falló cuando la base de datos ya se había
+  reemplazado, y Odoo está parado. Restaure de nuevo: en producción, la tarea
+  indica la copia hecha antes de la restauración, que guarda la base de datos
+  como estaba. La copia previa de esa nueva restauración dice que no había nada
+  que copiar, y la restauración sigue. En un staging, desmarque **Tomar un
+  backup de seguridad antes de restaurar** para esa nueva restauración: no hay
+  base de datos que copiar, y la restauración no se ejecuta si esa copia falla.
+- **No se ha podido leer.** No inicie la instancia: restaure de nuevo. En
+  producción, la tarea indica también aquí la copia hecha antes de la
+  restauración.
+
 ## Compruebe que funcionó { #verify-it-worked }
 
 Para las descargas:
@@ -221,9 +248,16 @@ Para la restauración en el sitio:
     un administrador del panel la vuelve a escribir en la instancia desde el
     shell de Odoo.
 
-??? note "La restauración de un archivo de otro sitio falla al cargarlo"
+??? note "La restauración dice que el archivo es una página web"
+    El enlace no respondió con la copia: ha caducado, pide iniciar sesión o abre
+    una página con un botón de descarga. Consiga un enlace nuevo que descargue
+    el archivo directamente. Un enlace que redirige a otra dirección no se
+    sigue: use la dirección final.
+
+??? note "La restauración dice que la copia no se puede cargar"
     Compruebe primero la estructura del archivo: `dump.sql`, en SQL plano, en
-    la raíz del ZIP, con `filestore/` a su lado (`unzip -l`).
+    la raíz del ZIP, con `filestore/` a su lado (`unzip -l`). Si la tarea dice
+    que está cortada o dañada, descárguela o envíela de nuevo.
 
 ??? note "La instancia arranca pero Odoo falla en un módulo"
     Un módulo instalado en la base de datos no está disponible para la
