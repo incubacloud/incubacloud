@@ -30,7 +30,10 @@ from unittest.mock import MagicMock, patch
 
 from odoo.tests.common import TransactionCase
 
-from ..models.abstract_executor import AbstractExecutor
+from ..models.abstract_executor import (
+    AbstractExecutor,
+    deferred_instance_unlink,
+)
 from ..models.delete_instance_executor import DeleteInstanceExecutor
 
 
@@ -215,6 +218,43 @@ class TestTheArmedUnlink(_DeferredUnlinkBase):
                 self.assertEqual(len(alert), 1)
                 levels.append(alert.level)
         self.assertEqual(levels, ['warning', 'critical'])
+
+    def _failed_alert_message(self, inst):
+        """Fail the unlink of *inst* and return the text of its alert.
+
+        :param inst: the ``cloud.instance`` to unlink
+        :return: the message of the ``instance_unlink_failed`` alert
+        :rtype: str
+        """
+        job = self._job()
+        with patch.object(
+            type(inst), 'unlink', side_effect=RuntimeError('boom'),
+        ):
+            deferred_instance_unlink(
+                job.env, inst, job.id, self.host.id,
+            )()
+        self.env.invalidate_all()
+        return self.env['cloud.alert'].sudo().search([
+            ('code', '=', 'instance_unlink_failed'),
+            ('instance_id', '=', inst.id),
+        ]).message
+
+    def test_a_failure_on_a_record_not_marked_removed_says_to_delete_again(self):
+        """An archived record purged with its copies is not marked
+        ``removal_finalized``: the panel does not try again, a person
+        must, and the alert says so."""
+        self.assertFalse(self.instance.removal_finalized)
+        message = self._failed_alert_message(self.instance)
+        self.assertIn('Delete it again once the cause is fixed', message)
+        self.assertNotIn('tries again', message)
+
+    def test_a_failure_on_a_marked_record_says_the_panel_tries_again(self):
+        """A marked record is the reconciliation's: it is tried again."""
+        self.instance.write({'removal_finalized': True})
+        self.env.flush_all()
+        message = self._failed_alert_message(self.instance)
+        self.assertIn('tries again every few minutes', message)
+        self.assertNotIn('Delete it again', message)
 
 
 class TestTheRerunOnAFinalisedRecord(_DeferredUnlinkBase):
