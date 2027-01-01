@@ -238,6 +238,7 @@ from . import test_staging_needs_production
 from . import test_mail_layout
 from . import test_cancel_while_running
 from . import test_cancel_running_cleanup
+from . import test_half_updated_rebuild
 from . import test_success_before_cancel
 from . import test_cancel_no_return
 from . import test_reconcile_lost_jobs
