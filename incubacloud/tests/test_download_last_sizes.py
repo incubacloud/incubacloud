@@ -2,8 +2,8 @@
 
 ``backup_download.sh`` measures the database it restores a backup of
 before the store sends anything, so that a backup the disk cannot take is
-refused instead of filling it. A database that no longer exists has no
-size to measure: the executors give the script the sizes the panel read
+refused instead of filling it. A database that is not on the server, or is
+the empty one a failed restore left, has no size to measure: the executors give the script the sizes the panel read
 of the instance while it had one (``cloud.instance.storage``), the
 largest kept and with a margin. The script's side is in
 ``tests/shell/backup_download.bats``.

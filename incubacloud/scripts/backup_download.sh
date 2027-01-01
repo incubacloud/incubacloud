@@ -99,10 +99,11 @@
 # Docker's disk, and packaging it needs twice that where the <archive> the
 # package step will build lands, so a download the disk cannot take is
 # refused before the store sends anything rather than after. A database
-# that no longer exists is counted as the panel last read it
-# (IC_LAST_DB_BYTES, and IC_LAST_FILES_BYTES for ``restore-full``, both
-# with a margin the panel adds); with no such reading the restore is
-# refused with 26 and says so. A package
+# that is not on the server, or that a failed restore left empty (it
+# refuses connections, ``datallowconn`` false), is counted as the panel
+# last read it (IC_LAST_DB_BYTES, and IC_LAST_FILES_BYTES for
+# ``restore-full``, both with a margin the panel adds); with no such
+# reading the restore is refused with 26 and says so. A package
 # refused for want of room removes what the store gave back. A caller that
 # goes on working on Docker's disk with what the store gives back (the
 # neutralized copy) says how many copies it takes there with
@@ -110,8 +111,10 @@
 #
 # Exit codes:
 #   0   done
-#   26  not enough free disk for the archive (IC_RESERVE_BYTES above):
-#       nothing was written
+#   26  not enough free disk for the archive (IC_RESERVE_BYTES above), or
+#       a restore from the store of a database that is not on the server
+#       (or is the empty one a failed restore left) with no size the panel
+#       last read of it to count: nothing was written
 #   25  ``live-dump ... running`` refused a stopped database: nothing was
 #       started nor dumped. Its own code so that a caller can tell it from
 #       a dump that failed; the free host backup fails the instance's step
@@ -485,30 +488,34 @@ package_room() {
 # store_room <dbname> <db|all> <archive>: refuse a restore from the store
 # when the backup, measured as the database and its files run now, and
 # its packaging would not leave the reserve free (see above). A database
-# that no longer exists has nothing to measure: the sizes the panel last
-# read of it count instead (IC_LAST_DB_BYTES and, for ``all``,
-# IC_LAST_FILES_BYTES, which the panel gives with a margin), and with none
-# the restore is refused with EXIT_NO_ROOM, saying why. A database that
-# exists but cannot be measured refuses as before.
+# that is not on the server, or is the empty one a failed restore left
+# (``datallowconn`` false: measuring it would count an empty database),
+# has nothing to measure: the sizes the panel last read of it count instead
+# (IC_LAST_DB_BYTES and, for ``all``, IC_LAST_FILES_BYTES, which the panel
+# gives with a margin), and with none the restore is refused with
+# EXIT_NO_ROOM, saying why. A database that accepts connections but cannot
+# be measured, or that cannot be asked about, refuses as before.
 store_room() {
     [ -n "$reserve" ] || return 0
-    local size kib=0 disks present gone=0 last
-    present="$(printf '%s\n' "SELECT 1 FROM pg_database WHERE datname = :'n'" \
-        | docker compose exec -T backup psql -tA -d postgres -v "n=$1" | tr -d '[:space:]')" \
+    local size kib=0 disks allows gone=0 last
+    # ON_ERROR_STOP: the query enters by standard input, and psql exits 0
+    # after a failed one without it.
+    allows="$(printf '%s\n' "SELECT datallowconn FROM pg_database WHERE datname = :'n'" \
+        | docker compose exec -T backup psql -tA -d postgres -v ON_ERROR_STOP=1 -v "n=$1" | tr -d '[:space:]')" \
         || ic_die "could not tell whether the database $1 exists: nothing was restored"
-    case "$present" in
-        1) ;;
-        '') gone=1 ;;
+    case "$allows" in
+        t) ;;
+        ''|f) gone=1 ;;
         *) ic_die "could not tell whether the database $1 exists: nothing was restored" ;;
     esac
     if [ "$gone" = 1 ]; then
         size="${IC_LAST_DB_BYTES:-}"
         case "$size" in
             ''|*[!0-9]*)
-                printf '[incubacloud] ERROR: %s\n' "Cannot check the free disk: the database $1 no longer exists on the server and the panel has no earlier reading of its size. Nothing was downloaded." >&2
+                printf '[incubacloud] ERROR: %s\n' "Cannot check the free disk: the database $1 is not on the server, or a failed restore left it empty, and the panel has no earlier reading of its size. Nothing was downloaded." >&2
                 exit "$EXIT_NO_ROOM" ;;
         esac
-        ic_log "the database $1 no longer exists: the size the panel last read of it counts"
+        ic_log "the database $1 is not on the server, or a failed restore left it empty: the size the panel last read of it counts"
     else
         size="$(docker compose exec -T backup psql -tA -d "$1" \
             -c 'SELECT pg_database_size(current_database())' </dev/null | tr -d '[:space:]')" \
@@ -530,7 +537,7 @@ store_room() {
             last="${IC_LAST_FILES_BYTES:-}"
             case "$last" in
                 ''|*[!0-9]*)
-                    printf '[incubacloud] ERROR: %s\n' "Cannot check the free disk: the database $1 no longer exists on the server and the panel has no earlier reading of the size of its files. Nothing was downloaded." >&2
+                    printf '[incubacloud] ERROR: %s\n' "Cannot check the free disk: the database $1 is not on the server, or a failed restore left it empty, and the panel has no earlier reading of the size of its files. Nothing was downloaded." >&2
                     exit "$EXIT_NO_ROOM" ;;
             esac
             [ $(( last / 1024 )) -le "$kib" ] || kib=$(( last / 1024 ))

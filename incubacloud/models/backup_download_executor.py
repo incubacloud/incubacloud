@@ -28,8 +28,9 @@ class RoomRefusalMixin:
     _ROOM_ENV = {"IC_RESERVE_BYTES": RESERVE_BYTES}
 
     #: Percent of the largest size the panel read of an instance's database
-    #: (and of its files) that a restore counts when the database is gone
-    #: and there is nothing to measure (``backup_download.sh``,
+    #: (and of its files) that a restore counts when the database is not on
+    #: the server, or is the empty one a failed restore left, and there is
+    #: nothing to measure (``backup_download.sh``,
     #: ``store_room``): the backup may have been taken when it was larger,
     #: or the instance may have grown since its last daily reading.
     _LAST_SIZE_MARGIN_PERCENT = 125
@@ -43,8 +44,9 @@ class RoomRefusalMixin:
         """Keep the sizes the panel last read of this instance, for ``_last_size_env``.
 
         For a restore from the store of an instance whose database may be
-        gone: the script counts them only when the database does not exist,
-        and refuses the restore when they are missing. The largest reading
+        gone: the script counts them only when the database is not on the
+        server or is the empty one a failed restore left (it refuses
+        connections), and refuses the restore when they are missing. The largest reading
         kept (``cloud.instance.storage``: every day of a quarter, a week at
         a time after that, two years) with a margin
         (``_LAST_SIZE_MARGIN_PERCENT``), not the latest, which may be of an

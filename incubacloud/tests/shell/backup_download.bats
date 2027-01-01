@@ -48,11 +48,17 @@ if [ "$1" = "compose" ] && [ "$2" = "exec" ] && [[ "$*" == *"du -sk"* ]]; then
     printf '%s\t/tmp/bkdl\n' "$DU_KB"
 fi
 if [ "$1" = "compose" ] && [ "$2" = "exec" ] && [ "$5" = "psql" ] && [[ "$*" == *"-d postgres"* ]]; then
-    # Whether the database exists, asked of ``pg_database``: DB_GONE
-    # answers none, DB_ASK_FAIL fails as a server that is down does.
+    # Whether the database accepts connections, asked of ``pg_database``
+    # (``datallowconn``): ``t`` unless DB_GONE answers none (no such
+    # database), DB_LOCKED ``f`` (the empty one a failed restore left),
+    # DB_ODD something else; DB_ASK_FAIL fails as a server that is down
+    # does.
     cat > /dev/null
     [ ! -e "$DB_ASK_FAIL" ] || exit 2
-    [ -e "$DB_GONE" ] || printf ' 1\n'
+    if [ -e "$DB_GONE" ]; then :
+    elif [ -e "$DB_LOCKED" ]; then printf ' f\n'
+    elif [ -e "$DB_ODD" ]; then printf ' 1\n'
+    else printf ' t\n'; fi
     exit 0
 fi
 if [ "$1" = "compose" ] && [ "$2" = "exec" ] && [ "$5" = "psql" ]; then
@@ -85,6 +91,8 @@ STUB
     export DB_SIZE_FAIL="$TMP/db_size_fail"
     export DB_GONE="$TMP/db_gone"
     export DB_ASK_FAIL="$TMP/db_ask_fail"
+    export DB_LOCKED="$TMP/db_locked"
+    export DB_ODD="$TMP/db_odd"
     export PATH="$TMP/bin:$PATH"
 }
 
@@ -581,8 +589,9 @@ room_stubs() {
     [[ "$(cat "$CALLS")" == *"docker compose exec -T backup psql -tA -d prod -c SELECT pg_database_size(current_database())"* ]]
     [[ "$(cat "$CALLS")" == *'d="$SRC/odoo/filestore/$1"'*" files prod"* ]]
     [[ "$(cat "$CALLS")" == *"dup restore --force"* ]]
-    # It is first asked of ``pg_database`` whether the database exists.
-    [[ "$(cat "$CALLS")" == *"docker compose exec -T backup psql -tA -d postgres -v n=prod"* ]]
+    # It is first asked of ``pg_database`` whether the database accepts
+    # connections, stopping at a failed query.
+    [[ "$(cat "$CALLS")" == *"docker compose exec -T backup psql -tA -d postgres -v ON_ERROR_STOP=1 -v n=prod"* ]]
     [ "$(grep -n 'pg_database_size' "$CALLS" | cut -d: -f1)" -lt "$(grep -n 'dup restore' "$CALLS" | cut -d: -f1)" ]
 }
 
@@ -650,7 +659,7 @@ room_stubs() {
     [[ "$(cat "$CALLS")" != *"dup restore"* ]]
 }
 
-# ── room: a database that no longer exists ────────────────────────────
+# ── room: a database that is not there, or is the empty one a failed restore left ────────────────────────────
 
 @test "a restore of a database that is gone counts the size the panel last read" {
     mkdir -p "$TMP/job"
@@ -703,13 +712,61 @@ room_stubs() {
     : > "$CALLS"
     IC_RESERVE_BYTES=0 run bash "$SCRIPT" restore-sql "$DIR" prod latest "$TMP/job/backup.zip"
     [ "$status" -eq 26 ]
-    [[ "$output" == *"the database prod no longer exists on the server and the panel has no earlier reading of its size. Nothing was downloaded."* ]]
+    [[ "$output" == *"the database prod is not on the server, or a failed restore left it empty, and the panel has no earlier reading of its size. Nothing was downloaded."* ]]
     [[ "$(cat "$CALLS")" != *"dup restore"* ]]
     # With files asked for, the size of the files is needed too.
     IC_LAST_DB_BYTES=1 IC_RESERVE_BYTES=0 \
         run bash "$SCRIPT" restore-full "$DIR" prod latest "$TMP/job/backup.zip"
     [ "$status" -eq 26 ]
     [[ "$output" == *"no earlier reading of the size of its files"* ]]
+    [[ "$(cat "$CALLS")" != *"dup restore"* ]]
+}
+
+@test "a restore of the empty database a failed restore left counts the size the panel last read" {
+    mkdir -p "$TMP/job"
+    : > "$DB_LOCKED"
+    printf '#!/usr/bin/env bash\necho Avail\necho %s\n' $(( 20 << 30 )) > "$TMP/bin/df"
+    chmod +x "$TMP/bin/df"
+    # The locked database would measure as an empty one: not asked its size.
+    for op in restore-sql restore-full; do
+        : > "$CALLS"
+        DU_KB=0 IC_LAST_DB_BYTES=$(( 2 << 30 )) IC_LAST_FILES_BYTES=$(( 3 << 30 )) \
+            IC_RESERVE_BYTES=$(( 5 << 30 )) \
+            run bash "$SCRIPT" "$op" "$DIR" prod latest "$TMP/job/backup.zip"
+        [ "$status" -eq 0 ]
+        [[ "$(cat "$CALLS")" == *"dup restore"* ]]
+        [[ "$(cat "$CALLS")" != *"pg_database_size"* ]]
+    done
+    # The size the panel read is what is counted, not the empty database's.
+    : > "$CALLS"
+    IC_LAST_DB_BYTES=$(( (5 << 30) + 1 )) IC_RESERVE_BYTES=$(( 5 << 30 )) \
+        run bash "$SCRIPT" restore-sql "$DIR" prod latest "$TMP/job/backup.zip"
+    [ "$status" -eq 26 ]
+    [[ "$(cat "$CALLS")" != *"dup restore"* ]]
+}
+
+@test "a restore of the empty database a failed restore left, with no size the panel read, restores nothing" {
+    mkdir -p "$TMP/job"
+    : > "$DB_LOCKED"
+    IC_RESERVE_BYTES=0 run bash "$SCRIPT" restore-sql "$DIR" prod latest "$TMP/job/backup.zip"
+    [ "$status" -eq 26 ]
+    [[ "$output" == *"the database prod is not on the server, or a failed restore left it empty, and the panel has no earlier reading of its size. Nothing was downloaded."* ]]
+    [[ "$(cat "$CALLS")" != *"dup restore"* ]]
+    [[ "$(cat "$CALLS")" != *"pg_database_size"* ]]
+    IC_LAST_DB_BYTES=1 IC_RESERVE_BYTES=0 \
+        run bash "$SCRIPT" restore-full "$DIR" prod latest "$TMP/job/backup.zip"
+    [ "$status" -eq 26 ]
+    [[ "$output" == *"no earlier reading of the size of its files"* ]]
+    [[ "$(cat "$CALLS")" != *"dup restore"* ]]
+}
+
+@test "a restore whose answer about the database is neither t nor f nor empty restores nothing" {
+    mkdir -p "$TMP/job"
+    : > "$DB_ODD"
+    IC_LAST_DB_BYTES=1 IC_RESERVE_BYTES=0 \
+        run bash "$SCRIPT" restore-sql "$DIR" prod latest "$TMP/job/backup.zip"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"could not tell whether the database prod exists: nothing was restored"* ]]
     [[ "$(cat "$CALLS")" != *"dup restore"* ]]
 }
 
