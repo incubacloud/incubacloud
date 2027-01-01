@@ -5,6 +5,7 @@
 # to hand to a developer.
 #
 # Usage (every operation takes <dir> and <job_id>):
+#   backup_neutralized.sh check-odoo        <dir> <job_id>
 #   backup_neutralized.sh prepare-src-prod  <dir> <job_id> <dbname> <time> <host_tmp>
 #   backup_neutralized.sh load-src          <dir> <job_id> <src_archive>
 #   backup_neutralized.sh prepare-src-live  <dir> <job_id> <dbname> <host_tmp>
@@ -20,6 +21,15 @@
 # accepts a ZIP containing ``dump.sql`` or a pg_dump custom-format file.
 # A plain .sql takes the pg_restore branch and dies with "Couldn't
 # restore database".
+#
+# ``check-odoo`` fails, with Docker's own message, when the odoo container
+# does not run (a failed restore leaves it stopped): it is what neutralizes,
+# and ``docker compose cp`` works without it, so the whole backup was brought
+# from its store first and the job failed then (1-jan-2027).
+#
+# ``prepare-src-prod`` gives duplicity an archive directory of its own, as
+# ``backup_download.sh`` does and for what its header says, in the job's
+# directory, which goes with it.
 #
 # ``prepare-src-prod`` brings the dump alone. With the files, the panel
 # restores and packages the whole backup with ``backup_download.sh
@@ -50,6 +60,10 @@ dup_time_flag() {
 }
 
 case "$op" in
+    check-odoo)
+        docker compose exec -T odoo true </dev/null
+        ;;
+
     prepare-src-prod)
         ic_require_args 3 "$#" \
             "prepare-src-prod <dir> <job_id> <dbname> <time> <host_tmp>"
@@ -57,8 +71,8 @@ case "$op" in
         ic_log "restoring the source dump from the backup store ($when)"
         # $DST is defined inside the backup container.
         docker compose exec -T backup sh -c \
-            "rm -rf $ctr_tmp && mkdir -p $ctr_tmp && dup restore --force \
-             $(dup_time_flag "$when") --path-to-restore ${dbname}.sql \
+            "rm -rf $ctr_tmp && mkdir -p $ctr_tmp/archive && dup restore --force \
+             --archive-dir $ctr_tmp/archive $(dup_time_flag "$when") --path-to-restore ${dbname}.sql \
              \"\$DST\" $ctr_tmp/src.sql" </dev/null
         rm -rf "$host_tmp"
         mkdir -p "$host_tmp"

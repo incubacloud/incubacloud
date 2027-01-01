@@ -131,7 +131,8 @@ class TestAFailedCopyLeavesNoDump(NeutralizedCase):
 
     def test_so_does_what_a_whole_backup_was_restored_to(self):
         self.assertIn(
-            f"docker compose exec -T backup rm -rf /tmp/bkneu-{JOB_ID} /tmp/bkdl",
+            f"docker compose exec -T backup rm -rf /tmp/bkneu-{JOB_ID} /tmp/bkdl"
+            " /tmp/bkdl-archive ",
             self._cleaned(with_filestore=True),
         )
 
@@ -234,18 +235,31 @@ class TestNeutralizedProd(NeutralizedCase):
         cls.cmds = _make_executor(environment='production').get_commands()
 
     def test_step_count(self):
-        self.assertEqual(len(self.cmds), 4)
+        self.assertEqual(len(self.cmds), 5)
 
     def test_steps_run_in_order(self):
         self.assertEqual(
             [c[0] for c in self.cmds],
             [
+                "Check that Odoo is running",
                 "Restore source dump from the backup destination",
                 "Restore and neutralize in temp DB",
                 "Create neutralized backup (SQL only)",
                 "Drop temp DB and cleanup",
             ],
         )
+
+    def test_a_stopped_odoo_is_refused_before_the_store_sends_anything(self):
+        """A failed restore leaves it stopped, and it is what neutralizes:
+        the whole backup was brought before the job failed (1-jan-2027)."""
+        for with_filestore in (False, True):
+            with self.subTest(with_filestore=with_filestore):
+                first = _make_executor(
+                    with_filestore=with_filestore,
+                ).get_commands()[0]
+                self.assertEqual(first[0], "Check that Odoo is running")
+                self.assertScriptCall(first, "check-odoo", [])
+                self.assertEqual(first[2], {"stop_on_failure": True})
 
     def test_prod_restores_from_the_backup_store(self):
         step = _find(
@@ -339,6 +353,7 @@ class TestNeutralizedProdWithFilestore(NeutralizedCase):
         """The dump alone was restored, and the ZIP named «full» held no
         file of the production's (review of 30-dec-2026)."""
         self.assertEqual([c[0] for c in self.cmds], [
+            "Check that Odoo is running",
             "Restore source backup from the backup destination",
             "Package source backup",
             "Load source backup",
@@ -347,7 +362,7 @@ class TestNeutralizedProdWithFilestore(NeutralizedCase):
             "Drop temp DB and cleanup",
         ])
         source = f"{JOB_DIR}/bkneu-src.zip"
-        (env, restore), (_env, package) = map(_env_and_argv, self.cmds[:2])
+        (env, restore), (_env, package) = map(_env_and_argv, self.cmds[1:3])
         self.assertTrue(restore[1].endswith("/backup_download.sh"), restore)
         self.assertEqual(
             restore[2:],
@@ -360,8 +375,8 @@ class TestNeutralizedProdWithFilestore(NeutralizedCase):
         # Refused when the disk cannot take the copies it makes.
         self.assertEqual(env["IC_RESERVE_BYTES"], str(RESERVE_BYTES))
         self.assertEqual(env["IC_DOCKER_COPIES"], "4")
-        self.assertScriptCall(self.cmds[2], "load-src", [source])
-        for step in self.cmds[:5]:
+        self.assertScriptCall(self.cmds[3], "load-src", [source])
+        for step in self.cmds[1:6]:
             self.assertEqual(
                 step[2], {"stop_on_failure": True, "detached": True},
             )
@@ -395,6 +410,9 @@ class TestNeutralizedStaging(NeutralizedCase):
         step = _find(self.cmds, "Dump live database")
         self.assertScriptCall(step, "prepare-src-live", ["prod", HOST_TMP])
         self.assertToldTheTool(step)
+
+    def test_non_prod_asks_odoo_with_its_dump(self):
+        self.assertIsNone(_find(self.cmds, "Check that Odoo is running"))
 
     def test_non_prod_skips_the_backup_store(self):
         self.assertIsNone(_find(

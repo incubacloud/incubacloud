@@ -51,6 +51,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   restore left it empty, and the panel has no earlier size. A database that
   accepts connections but cannot be measured, or cannot be asked about, still
   stops the download.
+- **The download of a backup no longer makes the night's copy fail, nor the copy
+  the download.** duplicity lets one command at a time use its archive directory,
+  and the second ends at once: a download under way at the time of the daily or
+  the weekly copy left the instance without that night's, with nothing said in
+  the panel. A download now uses an archive directory of its own, removed when
+  it ends, and brings the backup's metadata again for it (1.4 % of the backup's
+  size when measured). Exact and neutralized downloads, and the
+  refresh of a staging from production's last backup. A download is refused
+  while an earlier one of the instance, whose job was stopped, still runs in the
+  container: both restore in the same place.
+- **A neutralized download of a production whose Odoo is stopped**, as a failed
+  restore leaves it, **is refused before the store sends anything.** It brought
+  the whole backup, failed when it came to neutralize it, and left the dump in
+  the stopped container.
 - **A deploy or a rebuild that is stopped or runs out of time leaves no copy of
   the template, nor copier's cache, in the server's temporary directory.**
 - **A restore of one of the instance's backups that ends before its import leaves

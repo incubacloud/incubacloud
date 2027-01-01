@@ -182,6 +182,10 @@ class BackupDownloadNeutralizedExecutor(
         # sends TERM to the ``docker compose`` client; ``on_failure`` then
         # drops the throwaway database and removes the job's files.
         #
+        # Step 0, production only: refuse while Odoo is stopped, as a
+        # failed restore leaves it, before the store sends anything. A
+        # staging's dump asks its odoo container first as it is.
+        #
         # Step 1: produce a source dump on the host, landing at
         # {host_tmp}/src.zip (non-prod live, or prod packaged from the
         # backup destination). The filestore of production's backup comes
@@ -263,6 +267,15 @@ class BackupDownloadNeutralizedExecutor(
             ),
         )
 
+        if is_prod:
+            steps_prepare_src.insert(0, (
+                "Check that Odoo is running",
+                self.run_script(
+                    "backup_neutralized.sh", ["check-odoo", d, self.job.id],
+                ),
+                {"stop_on_failure": True},
+            ))
+
         return [
             *steps_prepare_src,
             step_restore_neutralize,
@@ -317,7 +330,7 @@ class BackupDownloadNeutralizedExecutor(
         if inst.environment == 'production':
             restored = f"/tmp/bkneu-{self.job.id}"
             if (self.job.payload or {}).get('with_filestore'):
-                restored += " /tmp/bkdl"
+                restored += " /tmp/bkdl /tmp/bkdl-archive"
             in_backup = f" ; docker compose exec -T backup rm -rf {restored}"
         # Don't mask the original failure with a cleanup error.
         with suppress(Exception):

@@ -508,7 +508,10 @@ class TestAFailedDownloadLeavesNothingInTheBackupContainer(_BackupCase):
                 (command,) = self._cleaned(
                     self.prod, {label: {"stdout": "", "exit_status": 1}},
                 )
-                self.assertIn("docker compose exec -T backup rm -rf /tmp/bkdl", command)
+                self.assertIn(
+                    "docker compose exec -T backup rm -rf /tmp/bkdl"
+                    " /tmp/bkdl-archive", command,
+                )
 
     def test_so_does_a_package_that_failed_after_its_restore(self):
         (command,) = self._cleaned(self.prod, {

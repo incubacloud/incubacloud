@@ -44,6 +44,58 @@ teardown() {
     [[ "$(cat "$CALLS")" == *'"$DST"'* ]]
 }
 
+# The backup container: its ``sh -c <program>`` runs here, its ``/tmp`` in
+# BOX, with ``dup`` stubbed. ARCHIVE gets the archive directory ``dup`` was
+# given, and whether it was there; RESTORES is what the store does.
+container() {
+    export BOX="$TMP/box" ARCHIVE="$TMP/archive" DST=file:///store
+    export RESTORES="${1:-true}"
+    mkdir -p "$BOX"
+    cat > "$TMP/bin/docker" <<'STUB'
+#!/usr/bin/env bash
+echo "docker $*" >> "$CALLS"
+[ "$2" = exec ] || exit 0
+while [ $# -gt 0 ] && [ "$1" != backup ]; do shift; done
+shift
+exec "${@//\/tmp\/bk/$BOX/bk}"
+STUB
+    cat > "$TMP/bin/dup" <<'STUB'
+#!/usr/bin/env bash
+echo "dup $*" >> "$CALLS"
+while [ $# -gt 0 ] && [ "$1" != --archive-dir ]; do shift; done
+[ -d "${2:-}" ] && echo "$2" > "$ARCHIVE" && : > "$2/signatures"
+eval "$RESTORES"
+STUB
+    chmod +x "$TMP/bin/docker" "$TMP/bin/dup"
+}
+
+@test "prod source restore locks an archive directory of its own, in the job's" {
+    container
+    run bash "$SCRIPT" prepare-src-prod "$DIR" 42 prod latest "$HOST_TMP"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$ARCHIVE")" = "$BOX/bkneu-42/archive" ]
+    [ ! -e "$BOX/bkneu-42" ]
+}
+
+@test "a stopped odoo is refused with docker's own message" {
+    cat > "$TMP/bin/docker" <<'STUB'
+#!/usr/bin/env bash
+echo "docker $*" >> "$CALLS"
+echo 'service "odoo" is not running' >&2
+exit 1
+STUB
+    run bash "$SCRIPT" check-odoo "$DIR" 42
+    [ "$status" -eq 1 ]
+    [ "$output" = 'service "odoo" is not running' ]
+    [ "$(cat "$CALLS")" = "docker compose exec -T odoo true" ]
+}
+
+@test "a running odoo passes the check" {
+    run bash "$SCRIPT" check-odoo "$DIR" 42
+    [ "$status" -eq 0 ]
+    [ -z "$output" ]
+}
+
 @test "'latest' means no --time flag" {
     run bash "$SCRIPT" prepare-src-prod "$DIR" 42 prod latest "$HOST_TMP"
     [[ "$(cat "$CALLS")" != *"--time"* ]]

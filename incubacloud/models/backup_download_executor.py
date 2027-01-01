@@ -512,7 +512,8 @@ class BackupDownloadExecutor(
         self._sys(self._ready_line())
 
     #: The steps whose script empties and fills the backup container's
-    #: ``/tmp/bkdl`` (``backup_download.sh``, ``CTR_TMP``).
+    #: ``/tmp/bkdl`` (``backup_download.sh``, ``CTR_TMP``), with duplicity's
+    #: archive directory beside it (``CTR_ARCHIVE``).
     _RESTORE_LABELS = ("Restore SQL from backup", "Restore full from backup")
 
     def _restored_in_backup(self, results):
@@ -550,6 +551,7 @@ class BackupDownloadExecutor(
                     await transport.run(
                         f"cd {self._inst_dir(self._inst())}"
                         " && docker compose exec -T backup rm -rf /tmp/bkdl"
+                        " /tmp/bkdl-archive"
                     )
         for err in errors:
             self._sys(f"✗ {err}")
