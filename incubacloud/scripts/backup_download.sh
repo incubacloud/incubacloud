@@ -33,7 +33,10 @@
 # fail, and a copy under way the download (1-jan-2027). The price is to
 # bring the metadata of the chain again, 1.4 % of the backup when measured.
 # Downloads share one place in the container, so a lock of their own keeps
-# them one at a time: one whose job was stopped goes on there until it ends.
+# them one at a time: one whose job was stopped goes on there until the
+# panel kills it (``end_restore_command``). Its temporary files go in the
+# archive directory too (``TMPDIR``): killed, it leaves them, and in ``/tmp``
+# they could not be told from the night's copy's.
 #
 # ``handover`` leaves the archive a job built in its own directory for
 # the next job of its chain (a restore): it moves it into <handoff_dir>,
@@ -148,7 +151,7 @@ readonly CTR_ALONE="exec 9>$CTR_TMP.lock; flock -n 9 || {
  echo '[incubacloud] ERROR: an earlier download of this instance is still running in its backup container: nothing was restored' >&2
  exit 1; }
 trap '[ -d $CTR_ARCHIVE ] || rm -rf $CTR_TMP; rm -rf $CTR_ARCHIVE' EXIT
-rm -rf $CTR_TMP $CTR_ARCHIVE && mkdir -p $CTR_TMP $CTR_ARCHIVE"
+rm -rf $CTR_TMP $CTR_ARCHIVE && mkdir -p $CTR_TMP $CTR_ARCHIVE && export TMPDIR=$CTR_ARCHIVE"
 # A live dump with ``running`` refused a stopped database (see above).
 readonly EXIT_DB_STOPPED=25
 # Not enough free disk for the archive (see above).

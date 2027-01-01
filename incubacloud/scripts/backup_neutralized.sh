@@ -27,9 +27,9 @@
 # and ``docker compose cp`` works without it, so the whole backup was brought
 # from its store first and the job failed then (1-jan-2027).
 #
-# ``prepare-src-prod`` gives duplicity an archive directory of its own, as
-# ``backup_download.sh`` does and for what its header says, in the job's
-# directory, which goes with it.
+# ``prepare-src-prod`` gives duplicity an archive directory of its own, with
+# its temporary files in it, as ``backup_download.sh`` does and for what its
+# header says, in the job's directory, which goes with it.
 #
 # ``prepare-src-prod`` brings the dump alone. With the files, the panel
 # restores and packages the whole backup with ``backup_download.sh
@@ -71,7 +71,7 @@ case "$op" in
         ic_log "restoring the source dump from the backup store ($when)"
         # $DST is defined inside the backup container.
         docker compose exec -T backup sh -c \
-            "rm -rf $ctr_tmp && mkdir -p $ctr_tmp/archive && dup restore --force \
+            "rm -rf $ctr_tmp && mkdir -p $ctr_tmp/archive && export TMPDIR=$ctr_tmp/archive && dup restore --force \
              --archive-dir $ctr_tmp/archive $(dup_time_flag "$when") --path-to-restore ${dbname}.sql \
              \"\$DST\" $ctr_tmp/src.sql" </dev/null
         rm -rf "$host_tmp"

@@ -46,7 +46,8 @@ teardown() {
 
 # The backup container: its ``sh -c <program>`` runs here, its ``/tmp`` in
 # BOX, with ``dup`` stubbed. ARCHIVE gets the archive directory ``dup`` was
-# given, and whether it was there; RESTORES is what the store does.
+# given, and whether it was there, and ARCHIVE.tmp where its temporary
+# files go; RESTORES is what the store does.
 container() {
     export BOX="$TMP/box" ARCHIVE="$TMP/archive" DST=file:///store
     export RESTORES="${1:-true}"
@@ -64,6 +65,7 @@ STUB
 echo "dup $*" >> "$CALLS"
 while [ $# -gt 0 ] && [ "$1" != --archive-dir ]; do shift; done
 [ -d "${2:-}" ] && echo "$2" > "$ARCHIVE" && : > "$2/signatures"
+echo "${TMPDIR:-}" > "$ARCHIVE.tmp"
 eval "$RESTORES"
 STUB
     chmod +x "$TMP/bin/docker" "$TMP/bin/dup"
@@ -74,6 +76,7 @@ STUB
     run bash "$SCRIPT" prepare-src-prod "$DIR" 42 prod latest "$HOST_TMP"
     [ "$status" -eq 0 ]
     [ "$(cat "$ARCHIVE")" = "$BOX/bkneu-42/archive" ]
+    [ "$(cat "$ARCHIVE.tmp")" = "$BOX/bkneu-42/archive" ]
     [ ! -e "$BOX/bkneu-42" ]
 }
 

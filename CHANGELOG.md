@@ -58,9 +58,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   the panel. A download now uses an archive directory of its own, removed when
   it ends, and brings the backup's metadata again for it (1.4 % of the backup's
   size when measured). Exact and neutralized downloads, and the
-  refresh of a staging from production's last backup. A download is refused
-  while an earlier one of the instance, whose job was stopped, still runs in the
-  container: both restore in the same place.
+  refresh of a staging from production's last backup. A download that is stopped
+  or fails ends in the container too, and what it had brought there is removed;
+  while one still runs there, another of the instance is refused: both restore
+  in the same place.
 - **A neutralized download of a production whose Odoo is stopped**, as a failed
   restore leaves it, **is refused before the store sends anything.** It brought
   the whole backup, failed when it came to neutralize it, and left the dump in

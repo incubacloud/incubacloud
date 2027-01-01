@@ -124,15 +124,18 @@ class TestAFailedCopyLeavesNoDump(NeutralizedCase):
     def test_productions_dump_leaves_the_backup_container(self):
         command = self._cleaned()
         self.assertIn(
-            f"docker compose exec -T backup rm -rf /tmp/bkneu-{JOB_ID}", command,
+            "docker compose exec -T backup sh -c 'pkill -KILL -f"
+            f' "[-]-archive-dir /tmp/bkneu-{JOB_ID}/archive";'
+            f" rm -rf /tmp/bkneu-{JOB_ID}' ;", command,
         )
         self.assertNotIn("/tmp/bkdl", command)
         self.assertIn(f"rm -rf {HOST_TMP}", command)
 
     def test_so_does_what_a_whole_backup_was_restored_to(self):
         self.assertIn(
-            f"docker compose exec -T backup rm -rf /tmp/bkneu-{JOB_ID} /tmp/bkdl"
-            " /tmp/bkdl-archive ",
+            "docker compose exec -T backup sh -c 'pkill -KILL -f"
+            ' "[-]-archive-dir /tmp/bkdl-archive";'
+            f" rm -rf /tmp/bkneu-{JOB_ID} /tmp/bkdl /tmp/bkdl-archive' ;",
             self._cleaned(with_filestore=True),
         )
 

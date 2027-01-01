@@ -9,7 +9,7 @@ from .abstract_executor import (
     validate_dup_time,
 )
 from .backup_delivery import BackupDeliveryMixin
-from .backup_download_executor import RoomRefusalMixin
+from .backup_download_executor import RoomRefusalMixin, end_restore_command
 
 
 class BackupDownloadNeutralizedExecutor(
@@ -328,10 +328,12 @@ class BackupDownloadNeutralizedExecutor(
         # has: the dump alone, or the whole backup (``backup_download.sh``).
         in_backup = ""
         if inst.environment == 'production':
-            restored = f"/tmp/bkneu-{self.job.id}"
+            restored = [f"/tmp/bkneu-{self.job.id}"]
+            archive_dir = f"{restored[0]}/archive"
             if (self.job.payload or {}).get('with_filestore'):
-                restored += " /tmp/bkdl /tmp/bkdl-archive"
-            in_backup = f" ; docker compose exec -T backup rm -rf {restored}"
+                archive_dir = "/tmp/bkdl-archive"
+                restored += ["/tmp/bkdl", archive_dir]
+            in_backup = f" ; {end_restore_command(archive_dir, *restored)}"
         # Don't mask the original failure with a cleanup error.
         with suppress(Exception):
             async with self._host_record.get_transport() as transport:

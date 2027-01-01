@@ -14,13 +14,15 @@ import asyncio
 import collections
 import contextlib
 import json
+import re
+import shlex
 import time
 from unittest.mock import MagicMock, patch
 
 from odoo.tests.common import TransactionCase
 
 from ..models import backup_delivery
-from ..models.abstract_executor import JobCancelled
+from ..models.abstract_executor import CANCELLED_WHILE_RUNNING, JobCancelled
 from ..models.backup_create_executor import BackupCreateExecutor
 from ..models.backup_download_executor import BackupDownloadExecutor
 from ..models.backup_download_neutralized_executor import (
@@ -466,12 +468,21 @@ class TestAFailedDownloadLeavesNothingInTheBackupContainer(_BackupCase):
     when the download fails, as a neutralized copy's does; a job that never
     restored there removes nothing, which may be another job's."""
 
-    def _cleaned(self, inst, results, payload=None):
+    #: What ends what still runs there of a download, then removes it.
+    _REMOVAL = (
+        "docker compose exec -T backup sh -c 'pkill -KILL -f"
+        ' "[-]-archive-dir /tmp/bkdl-archive";'
+        " rm -rf /tmp/bkdl /tmp/bkdl-archive'"
+    )
+
+    def _cleaned(self, inst, results, payload=None, stopped_in=None):
         """Fail a download on *inst* with *results*; return what ran there.
 
         :param inst: the instance the download is of
         :param dict results: what the steps answered, by label
         :param dict payload: the job's payload, a latest dump by default
+        :param str stopped_in: the step a person stopped the job in, for a
+            stop instead of a failure: it is not among *results*
         :return: the commands the failure sent to the host
         :rtype: list
         """
@@ -498,8 +509,17 @@ class TestAFailedDownloadLeavesNothingInTheBackupContainer(_BackupCase):
         with patch.object(
             Host, "get_transport", autospec=True, side_effect=connect,
         ), patch.object(BackupDownloadExecutor, "_sys", autospec=True) as said:
-            asyncio.run(executor.on_failure(results, ["'step' failed"]))
-        said.assert_called_once_with(executor, "✗ 'step' failed")
+            if stopped_in:
+                executor._running_step = stopped_in
+                asyncio.run(executor.on_cancelled_running(
+                    results, JobCancelled("stop"),
+                ))
+            else:
+                asyncio.run(executor.on_failure(results, ["'step' failed"]))
+        said.assert_called_once_with(
+            executor,
+            f"✗ {CANCELLED_WHILE_RUNNING}" if stopped_in else "✗ 'step' failed",
+        )
         return ran
 
     def test_a_restore_that_failed_leaves_the_container(self):
@@ -508,17 +528,47 @@ class TestAFailedDownloadLeavesNothingInTheBackupContainer(_BackupCase):
                 (command,) = self._cleaned(
                     self.prod, {label: {"stdout": "", "exit_status": 1}},
                 )
-                self.assertIn(
-                    "docker compose exec -T backup rm -rf /tmp/bkdl"
-                    " /tmp/bkdl-archive", command,
-                )
+                self.assertIn(self._REMOVAL, command)
+
+    def test_so_does_one_a_person_stopped(self):
+        """duplicity goes on in the container when the client is stopped:
+        it wrote the whole backup there, and nothing removed it (1-jan-2027)."""
+        for label in ("Restore SQL from backup", "Restore full from backup"):
+            with self.subTest(label=label):
+                (command,) = self._cleaned(self.prod, {}, stopped_in=label)
+                self.assertIn(self._REMOVAL, command)
+
+    def test_only_a_download_is_ended(self):
+        """Its processes, from the shell that holds the lock to duplicity;
+        not the night's copy, a restore, a neutralized copy's dump, nor the
+        shell that looks for them."""
+        (command,) = self._cleaned(
+            self.prod, {}, stopped_in="Restore full from backup",
+        )
+        program = shlex.split(command.split(" && ", 1)[1])[-1]
+        pattern = shlex.split(program.split(";")[0])[-1]
+        store = "file:///store"
+        for line, ended in (
+            (f"sh -c exec 9>/tmp/bkdl.lock; dup restore"
+             f" --archive-dir /tmp/bkdl-archive {store} /tmp/bkdl/", True),
+            (f"duplicity restore --archive-dir /tmp/bkdl-archive"
+             f" --path-to-restore prod.sql {store} /tmp/bkdl/prod.sql", True),
+            (f"duplicity incremental /mnt/backup/src {store}", False),
+            (f"duplicity full /mnt/backup/src {store}", False),
+            (f"duplicity restore {store} /mnt/backup/src", False),
+            (f"duplicity restore --archive-dir /tmp/bkneu-7/archive {store}"
+             " /tmp/bkneu-7/src.sql", False),
+            (f"sh -c {program}", False),
+        ):
+            with self.subTest(line=line):
+                self.assertEqual(bool(re.search(pattern, line)), ended)
 
     def test_so_does_a_package_that_failed_after_its_restore(self):
         (command,) = self._cleaned(self.prod, {
             "Restore full from backup": {"stdout": "", "exit_status": 0},
             "Extract and package": {"stdout": "", "exit_status": 1},
         })
-        self.assertIn("docker compose exec -T backup rm -rf /tmp/bkdl", command)
+        self.assertIn(self._REMOVAL, command)
 
     def test_a_restore_refused_for_want_of_room_removes_nothing(self):
         """It wrote nothing and emptied nothing: what is there is not its."""
@@ -528,6 +578,12 @@ class TestAFailedDownloadLeavesNothingInTheBackupContainer(_BackupCase):
 
     def test_a_job_that_never_restored_removes_nothing(self):
         self.assertEqual(self._cleaned(self.prod, {}), [])
+
+    def test_a_live_dump_that_was_stopped_has_no_backup_container(self):
+        self.assertEqual(self._cleaned(
+            self.prod, {}, {"time": "live", "download_type": "all"},
+            stopped_in="Create live backup",
+        ), [])
 
     def test_a_live_dump_has_no_backup_container(self):
         self.assertEqual(self._cleaned(

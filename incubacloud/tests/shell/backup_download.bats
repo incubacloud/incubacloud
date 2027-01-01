@@ -309,7 +309,8 @@ teardown() {
 
 # The backup container: its ``sh -c <program>`` runs here, its ``/tmp`` in
 # BOX, with ``dup`` stubbed. ARCHIVE gets the archive directory ``dup`` was
-# given, and whether it was there; RESTORES is what the store does.
+# given, and whether it was there, and ARCHIVE.tmp where its temporary
+# files go; RESTORES is what the store does.
 container() {
     export BOX="$TMP/box" ARCHIVE="$TMP/archive" DST=file:///store
     export RESTORES="${1:-true}"
@@ -327,6 +328,7 @@ STUB
 echo "dup $*" >> "$CALLS"
 while [ $# -gt 0 ] && [ "$1" != --archive-dir ]; do shift; done
 [ -d "${2:-}" ] && echo "$2" > "$ARCHIVE" && : > "$2/signatures"
+echo "${TMPDIR:-}" > "$ARCHIVE.tmp"
 eval "$RESTORES"
 STUB
     chmod +x "$TMP/bin/docker" "$TMP/bin/dup"
@@ -341,6 +343,9 @@ STUB
         run bash "$SCRIPT" "$op" "$DIR" prod latest /tmp/out.zip
         [ "$status" -eq 0 ]
         [ "$(cat "$ARCHIVE")" = "$BOX/bkdl-archive" ]
+        # Its temporary files too: the panel kills what a stopped job left
+        # there, and could not tell them from the night's copy's.
+        [ "$(cat "$ARCHIVE.tmp")" = "$BOX/bkdl-archive" ]
         [ ! -e "$BOX/bkdl-archive" ]
         # Where the backup is restored stays, for the package step.
         [ -d "$BOX/bkdl" ]
