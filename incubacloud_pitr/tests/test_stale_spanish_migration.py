@@ -11,7 +11,7 @@ import os
 
 from psycopg2.extras import Json
 
-from odoo.tests.common import TransactionCase
+from odoo.tests.common import TransactionCase, tagged
 
 _MODULE = "incubacloud_pitr"
 _VERSION = "1.0.18"
@@ -54,8 +54,8 @@ CASES = (
 )
 #: A field the migration does not list, of a record it does list or not.
 CONTROL = (
-    "ir.model.fields", "field_description",
-    "field_cloud_instance__display_name",
+    "cloud.job.type", "name",
+    "pitr_base_backup",
 )
 _MARK = "Texto editado a mano."
 
@@ -77,8 +77,12 @@ def _load_migration():
     return module
 
 
+@tagged("post_install", "-at_install")
 class TestStaleSpanishMigration(TransactionCase):
-    """The migration on records aged to their old Spanish."""
+    """The migration on records aged to their old Spanish.
+
+    ``post_install``: 18.0 loads the Spanish of installed modules only, and a
+    module under test is not one until its own tests end."""
 
     @classmethod
     def setUpClass(cls):

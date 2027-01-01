@@ -10,7 +10,7 @@ import os
 
 from psycopg2.extras import Json
 
-from odoo.tests.common import TransactionCase
+from odoo.tests.common import TransactionCase, tagged
 
 _MODULE = "incubacloud_assistant"
 _VERSION = "1.0.5"
@@ -61,8 +61,12 @@ def _load_migration():
     return module
 
 
+@tagged("post_install", "-at_install")
 class TestStaleSpanishMigration(TransactionCase):
-    """The migration on records aged to their old Spanish."""
+    """The migration on records aged to their old Spanish.
+
+    ``post_install``: 18.0 loads the Spanish of installed modules only, and a
+    module under test is not one until its own tests end."""
 
     @classmethod
     def setUpClass(cls):
