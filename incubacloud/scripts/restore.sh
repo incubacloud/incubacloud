@@ -2,7 +2,7 @@
 # Restore a doodba instance's database from an uploaded .zip backup.
 #
 # Usage:
-#   restore.sh verify-file    <dir> <remote_zip> [copy|move]
+#   restore.sh verify-file    <dir> <remote_zip> [copy|move] [postgres]
 #   restore.sh restore-db     <dir> <dbname> <remote_zip> [neutralize] [copy|move]
 #   restore.sh neutralize     <dir> <dbname>
 #   restore.sh set-base-url   <dir> <pg_user> <dbname> <base_url_sql> <report_url>
@@ -44,10 +44,26 @@
 # ``[incubacloud] ERROR: ...`` says what failed, Odoo's or PostgreSQL's
 # error with it, and the same in words. A stop (TERM, INT, HUP) removes
 # the load's container and ends the same way. A move fails as its load
-# does, and nothing is dropped. ``drop-copy`` drops the database and its
+# does, or with 76 when it was not loaded whole (below), and nothing is
+# dropped. ``drop-copy`` drops the database and its
 # filestore the same way: for the panel, when the step of a load to
 # neutralize never ended (its process killed, the server restarted) and
 # said nothing.
+#
+# A load that ends well may have left something out: Odoo loads the dump
+# with ``psql``, which goes on after a statement that fails, and throws its
+# output away. So what the database server logged since the load began is
+# read before anything else is done with the database, and a copy of which
+# any statement failed, but those of a closed list
+# (``lib/load_errors.sh``), is not kept: it ends as a load that failed
+# (1-jan-2027). Nor is one without Odoo's modules in ``ir_module_module``,
+# nor one that cannot be checked. Before the lines above, on stdout, for the panel
+# (``_load_refusal``) and the job's log:
+#   [incubacloud] load ignored: <n> (<kind> <n>, ...)   also when it is kept
+#   [incubacloud] load failed: <statement>[: <error>]   twenty at most
+#   [incubacloud] load refused: disk=<ok|full>; odoo=<ok|none|unread>; log=<ok|unread>; failed=<n>
+# A load that failed says ``load refused: disk=full`` alone, when the
+# server's disk filled up while it ran.
 #
 # ``restore-db`` makes the daily copy of the instance's backup container
 # wait meanwhile, as ``backup_restore.sh`` does and with its mark (its
@@ -115,7 +131,9 @@
 # saved as the backup, by a link that had expired, left the instance
 # without one (30-dec-2026). An archive that cannot be loaded exits 71,
 # after a line on stdout that names why
-# (``[incubacloud] archive refused: <reason>``). Nothing is written, and
+# (``[incubacloud] archive refused: <reason>``). Its 4th argument is the
+# version of PostgreSQL the instance runs: a dump of PostgreSQL 18 or later
+# does not load whole on an earlier one. Nothing is written, and
 # a stop removes the check's container. Not for a move
 # (its 3rd argument, copy by default): its archive was made by the job
 # before it, its customer waits meanwhile, and what it loads over is the
@@ -140,6 +158,8 @@ set -euo pipefail
 source "$(dirname "$0")/lib/common.sh"
 # shellcheck source-path=SCRIPTDIR source=lib/check_archive.sh
 source "$(dirname "$0")/lib/check_archive.sh"
+# shellcheck source-path=SCRIPTDIR source=lib/load_errors.sh
+source "$(dirname "$0")/lib/load_errors.sh"
 
 ic_require_args 2 "$#" "restore.sh <operation> <dir> ..."
 
@@ -187,8 +207,8 @@ END IF; END \$\$;"
 EXIT_DATABASE_EMPTY=77
 
 #: The exit of a load of a copy that failed, once its last lines said what
-#: the instance was left with (``_EXIT_COPY_LOAD_FAILED`` in
-#: models/restore_instance_executor.py).
+#: the instance was left with, and of a move not loaded whole
+#: (``_EXIT_COPY_LOAD_FAILED`` in models/restore_instance_executor.py).
 EXIT_COPY_LOAD_FAILED=76
 
 #: The exit of ``verify-file`` on an archive the loader could not load
@@ -241,16 +261,16 @@ release_daily_copy() {
 # when it could not be loaded (see the header). Dies when the check itself
 # could not be made, which is not taken for a good archive.
 #   $1  the archive on the host, readable by the container's user
+#   $2  the version of PostgreSQL the instance runs, or empty
 check_archive() {
-    local said status=0 tool
-    tool="$(ic_db_tool)" || exit 1
+    local said status=0
     check_container="incubacloud-check-$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')"
     # compose run leaves on a stop's TERM, and the check would read on in
     # its container.
     trap 'trap "" TERM INT HUP; _apart docker rm -f "$check_container" >/dev/null 2>&1 || true; exit 143' TERM INT HUP
     said="$(ic_compose_run --rm --name "$check_container" --entrypoint="" \
         -v "$1:/mnt/restore.zip:ro" \
-        odoo python -c "$(ic_check_archive_program)" "$tool" </dev/null)" || status=$?
+        odoo python -c "$(ic_check_archive_program)" "$2" </dev/null)" || status=$?
     trap - TERM INT HUP
     said="$(printf '%s' "$said" | tr -d '\r')"
     case "$status:${said##*$'\n'}" in
@@ -384,13 +404,79 @@ failure_cause() {
         | sed -E 's/^[^:]+: +//' || true
 }
 
+# Print when it is, for ``read_load_errors``: the host's clock, which is its
+# Docker's too, to the nanosecond, so nothing logged before is read.
+load_begins() {
+    date -u +%Y-%m-%dT%H:%M:%S.%NZ
+}
+
+# Print what the database server's log says failed since <since>, as
+# ``lib/load_errors.sh`` writes it. Fails when the log cannot be read:
+# ``docker compose logs`` ends well, with nothing, for a container that is
+# gone or whose driver keeps no log; ``docker logs`` does not.
+#   $1  when the load began (``load_begins``)
+read_load_errors() {
+    local id
+    id="$(docker compose ps -a -q db </dev/null)" || return 1
+    id="${id%%$'\n'*}"
+    [ -n "$id" ] || return 1
+    docker logs --since "$1" "$id" 2>&1 </dev/null \
+        | LC_ALL=C awk "$(ic_load_errors_program)"
+}
+
+# Check that a load that ended well left the archive's database whole (see
+# the header), and write what it found on stdout. Fails when it did not, or
+# when that cannot be told.
+#   $1  database
+#   $2  when the load began (``load_begins``)
+check_load() {
+    local said rows disk=ok odoo=ok log_read=ok failed=0
+    if said="$(read_load_errors "$2")" \
+            && [[ "${said##*$'\n'}" =~ ^disk=(ok|full)\ failed=([0-9]+)$ ]]; then
+        disk="${BASH_REMATCH[1]}"
+        failed="${BASH_REMATCH[2]}"
+        case "$said" in
+            *$'\n'*) printf '%s\n' "${said%$'\n'*}" ;;
+        esac
+    else
+        log_read=unread
+    fi
+    # No row without the table, as ``count_rows`` of move_steps.sh reads it.
+    rows="$(ic_compose_run --rm -e LOG_LEVEL=WARNING \
+        odoo psql -v ON_ERROR_STOP=1 -d "$1" -tA -c \
+"SELECT (xpath('/row/c/text()', query_to_xml('SELECT count(*) AS c FROM public.ir_module_module', false, true, '')))[1]::text \
+WHERE to_regclass('public.ir_module_module') IS NOT NULL" </dev/null)" || rows=unread
+    rows="$(printf '%s' "$rows" | tr -d '[:space:]')"
+    case "$rows" in
+        ''|0) odoo=none ;;
+        *[!0-9]*) odoo=unread ;;
+    esac
+    [ "$disk:$odoo:$log_read:$failed" != "ok:ok:ok:0" ] || return 0
+    ic_log "load refused: disk=$disk; odoo=$odoo; log=$log_read; failed=$failed"
+    return 1
+}
+
+# Say on stdout that the server's disk filled up during a load that failed,
+# when the database server's log or the loader's own output does: Odoo may
+# fail for it with an error of its own. Never fails.
+#   $1  when the load began (``load_begins``)
+#   $2  the file of the loader's output
+say_disk_full() {
+    local said
+    said="$(read_load_errors "$1" 2>/dev/null)" || said=""
+    if [[ "${said##*$'\n'}" == "disk=full "* ]] \
+            || grep -q 'No space left on device' "$2"; then
+        ic_log "load refused: disk=full"
+    fi
+}
+
 # Load <remote>, a copy, into <db> and, with ``neutralize`` 1, neutralize
 # it; or leave nothing of it there (see the header). Exits the script.
 #   $1  database
 #   $2  the archive on the host
 #   $3  the database's oid before the load, empty when there is none
 restore_copy() {
-    local dbname="$1" remote="$2" before="$3"
+    local dbname="$1" remote="$2" before="$3" since
     log="$(mktemp)"
     load_container="incubacloud-restore-$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')"
     # Set while what is in the database's place may be a copy half loaded or
@@ -405,8 +491,10 @@ restore_copy() {
     trap 'trap "" TERM INT HUP; exit 143' TERM INT HUP
     # Its output goes to the log as before, and to a file the cause of a
     # failure is read from.
+    since="$(load_begins)"
     if ! ic_compose_run --rm -v "$remote:/mnt/restore.zip:ro" \
             --name "$load_container" odoo "${IC_DB_ARGS[@]}" 2>&1 | tee "$log"; then
+        say_disk_full "$since" "$log"
         if grep -q 'neutralize_database' "$log"; then
             give_up "$dbname" "$before" "Neutralization failed" "$(failure_cause "$log")"
         else
@@ -415,13 +503,18 @@ restore_copy() {
         pending=""
         exit "$EXIT_COPY_LOAD_FAILED"
     fi
+    # Loaded: the database in its place is the copy's.
+    pending_before=""
+    if ! check_load "$dbname" "$since"; then
+        give_up "$dbname" "" "The archive was not loaded whole" ""
+        pending=""
+        exit "$EXIT_COPY_LOAD_FAILED"
+    fi
     if [ "$neutralize" != "1" ]; then
         pending=""
         keep_daily_copy_held
         exit 0
     fi
-    # Loaded: the database in its place is the copy's.
-    pending_before=""
     ic_db_neutralize_args "$dbname"
     if [ "${#IC_DB_ARGS[@]}" -gt 0 ] \
             && ! ic_compose_run --rm odoo "${IC_DB_ARGS[@]}" 2>&1 | tee "$log"; then
@@ -456,8 +549,8 @@ restore_stopped() {
 
 case "$op" in
     verify-file)
-        ic_require_args 1 "$#" "restore.sh verify-file <dir> <remote_zip> [copy|move]"
-        remote="$1"; load_as="${2:-copy}"
+        ic_require_args 1 "$#" "restore.sh verify-file <dir> <remote_zip> [copy|move] [postgres]"
+        remote="$1"; load_as="${2:-copy}"; postgres="${3:-}"
         if [ "$load_as" != "move" ]; then
             trap '[ "$?" -eq 0 ] || release_daily_copy' EXIT
             touch_mark
@@ -479,7 +572,7 @@ case "$op" in
         sudo chmod 600 "$remote"
         if [ "$load_as" != "move" ]; then
             ic_log "reading the whole archive before anything is replaced"
-            check_archive "$remote"
+            check_archive "$remote" "$postgres"
             ic_log "the archive can be loaded"
         fi
         ;;
@@ -496,7 +589,8 @@ case "$op" in
         fi
         # From here on, and not from the load on: the mark laid before the
         # archive was brought goes too with what fails before the load.
-        trap 'trap "" TERM INT HUP; if [ -n "$held" ]; then release_daily_copy; fi' EXIT
+        log=""
+        trap 'trap "" TERM INT HUP; if [ -n "$held" ]; then release_daily_copy; fi; [ -z "$log" ] || rm -f "$log"' EXIT
         trap 'trap "" TERM INT HUP; exit 143' TERM INT HUP
         hold_daily_copy
         ic_db_load_args "$dbname" /mnt/restore.zip "$neutralize" "$load_as"
@@ -521,8 +615,20 @@ case "$op" in
             fi
             restore_copy "$dbname" "$remote" "${row%%|*}"
         fi
+        log="$(mktemp)"
+        since="$(load_begins)"
+        status=0
         ic_compose_run --rm -v "$remote:/mnt/restore.zip:ro" \
-            odoo "${IC_DB_ARGS[@]}"
+            odoo "${IC_DB_ARGS[@]}" 2>&1 | tee "$log" || status=$?
+        if [ "$status" -ne 0 ]; then
+            say_disk_full "$since" "$log"
+            exit "$status"
+        fi
+        # Nothing is removed: the move's rollback undoes it.
+        if ! check_load "$dbname" "$since"; then
+            printf '[incubacloud] ERROR: The archive was not loaded whole.\n'
+            exit "$EXIT_COPY_LOAD_FAILED"
+        fi
         ;;
     neutralize)
         ic_require_args 1 "$#" "restore.sh neutralize <dir> <dbname>"

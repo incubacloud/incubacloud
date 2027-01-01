@@ -121,9 +121,11 @@ _LABEL_RESTORE_DB = "Restore database"
 LABEL_NEUTRALIZE_AGAIN = "Neutralize again after the update"
 
 #: The exit of ``restore.sh restore-db`` when a copy failed to load or to
-#: neutralize: the script dropped what the load put in the database's place,
-#: or could not, and says which database is there (``_left_by``), which is
-#: the job's error, and why in its last line (``_SCRIPT_ERROR_MARK``).
+#: neutralize, or when what was loaded is not the archive's database, whole
+#: (``_load_refusal``): the script dropped what the load put in the
+#: database's place, or could not, and says which database is there
+#: (``_left_by``), which is the job's error, and why in its last line
+#: (``_SCRIPT_ERROR_MARK``). Of a move, nothing is dropped.
 _EXIT_COPY_LOAD_FAILED = 76
 
 #: What a script's error line begins with (``lib/common.sh``).
@@ -1755,11 +1757,11 @@ class RestoreInstanceExecutor(
         # load, the update and the connector's install, each of which may
         # outlast a request with a large archive or a database from
         # elsewhere. The other steps take seconds. The check is told the
-        # tool that will load the archive: ``odoo db`` takes ZIPs alone.
-        verify = self.run_script(
-            "restore.sh", ["verify-file", d, remote, load_as],
-            env=script_env(inst.odoo_version),
-        )
+        # PostgreSQL the archive will be loaded on: a dump of 18 or later
+        # does not load whole on an earlier one.
+        verify = self.run_script("restore.sh", [
+            "verify-file", d, remote, load_as, inst.postgres_version or "",
+        ])
         if relays:
             verify = f"{self._arrived_check_of(remote)}; {verify}"
         cmds += [
@@ -1994,11 +1996,17 @@ class RestoreInstanceExecutor(
                     f"'{label}' exited with status {data.get('exit_status')}"
                 ])
                 continue
+            # Why the load was refused goes before what it left, in one
+            # error: the job's card shows the last one.
+            refusal = ""
+            if label == _LABEL_RESTORE_DB and data.get('exit_status') != 0:
+                refusal = self._load_refusal(data) or ""
+                refusal += " " if refusal else ""
             if label == _LABEL_RESTORE_DB \
                     and data.get('exit_status') == _EXIT_COPY_LOAD_FAILED:
                 left = self._left_by(data)
                 if left:
-                    errors.append(self._left_text(left))
+                    errors.append(refusal + self._left_text(left))
                     continue
                 said = [
                     line.strip()[len(_SCRIPT_ERROR_MARK):]
@@ -2006,7 +2014,7 @@ class RestoreInstanceExecutor(
                     if line.strip().startswith(_SCRIPT_ERROR_MARK)
                 ]
                 if said:
-                    errors.append(said[-1])
+                    errors.append(refusal + said[-1])
                     continue
             if label == _LABEL_VERIFY_FILE \
                     and data.get('exit_status') == _EXIT_RELAYED_DIFFERS \
@@ -2035,7 +2043,7 @@ class RestoreInstanceExecutor(
                 continue
             if data.get('exit_status', 1) != 0:
                 errors.append(
-                    f"'{label}' exited with status"
+                    f"{refusal}'{label}' exited with status"
                     f" {data.get('exit_status')}"
                 )
         return errors
@@ -2072,9 +2080,9 @@ class RestoreInstanceExecutor(
                 " Odoo's database manager makes it in the zip format."
             ),
             "needs-zip": _(
-                "The file is a pg_dump archive, and this version of Odoo only"
-                " loads a ZIP. Restore a ZIP with dump.sql, in plain SQL, at"
-                " its top and the filestore folder beside it."
+                "The file is a pg_dump archive, and only a ZIP can be restored."
+                " Restore a ZIP with dump.sql, in plain SQL, at its top and the"
+                " filestore folder beside it."
             ),
             "damaged": _(
                 "The backup is cut or damaged: it could not be read to its"
@@ -2099,10 +2107,12 @@ class RestoreInstanceExecutor(
                 " end. Make a new backup at its source, and check there that"
                 " the disk is not full."
             ),
-            "newer-dump": _(
-                "The backup was made by a version of PostgreSQL newer than this"
-                " instance reads. Restore a ZIP with dump.sql, in plain SQL, at"
-                " its top and the filestore folder beside it."
+            "newer-server": _(
+                "The backup was made on PostgreSQL 18 or later, and this"
+                " instance runs PostgreSQL %(version)s, which cannot create"
+                " some of Odoo's own tables from it. Restore it into an"
+                " instance that runs PostgreSQL 18.",
+                version=self._inst().postgres_version,
             ),
         }.get(reason) or _("The backup cannot be loaded.")
         return _(

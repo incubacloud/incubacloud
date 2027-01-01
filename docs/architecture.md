@@ -334,7 +334,14 @@ each with its own review and QA.
   `odoo` container and before Odoo stops, because the loader drops the
   database before it opens the archive (`scripts/lib/check_archive.sh`; exit
   71 with the reason, worded by `_archive_refusal`; not for a move,
-  30-dec-2026). Until «Stop Odoo service» begins, a step that fails, is cut
+  30-dec-2026). A file of `pg_dump -Fc` is refused there on every series, and
+  so is a dump of PostgreSQL 18 or later for an instance on an earlier one.
+  Once loaded, `restore-db` reads what the database server logged during the
+  load, a move's too: Odoo loads with `psql` and throws its output away, so a
+  statement that failed shows nowhere else. Any that is not in the closed list
+  of `scripts/lib/load_errors.sh`, a full disk, a database without Odoo's
+  modules or a log that cannot be read refuses the load (exit 76, worded by
+  `_load_refusal`; 1-jan-2027). Until «Stop Odoo service» begins, a step that fails, is cut
   or is stopped leaves the instance's status as it was (`_touched_nothing`,
   read by the restore's `on_failure`, `on_abort` and `on_cancelled_running`;
   of a move, the relay's alone). Each attempt writes what it

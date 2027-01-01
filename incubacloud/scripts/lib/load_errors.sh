@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+# The program that tells whether a database was loaded whole from the log
+# of its server (``restore.sh restore-db``).
+#
+# Odoo loads a dump with ``psql``, without ``ON_ERROR_STOP`` and with its
+# output thrown away: it ends well whatever statement failed, a full disk
+# included. The server's log is the one place left that says it: an
+# ``ERROR:`` line and, after it, the ``STATEMENT:`` that failed.
+#
+# The rule (the owner, 1-jan-2027): the database is the archive's, whole, or
+# the restore is refused. Only the closed list of ``ignored`` passes, read
+# from the first line of the statement, never from the error; any other
+# statement that fails refuses the load, known or not. A full disk refuses
+# it always.
+#
+# To add an entry: a line in ``ignored``, with why it is harmless and the
+# statement as it was seen, and its line in the list's test
+# (tests/shell/load_errors.bats).
+
+# Print the program on stdout, for ``awk`` (mawk, Debian's, reads it: no
+# interval expressions), to run with ``LC_ALL=C``. It reads the log of the
+# ``db`` service since the load began, and writes:
+#   [incubacloud] load ignored: <n> (<kind> <n>, ...)   when any was
+#   [incubacloud] load failed: <statement>[: <error>]   twenty at most
+#   disk=<ok|full> failed=<n>                           always, the last
+# ``failed`` counts every statement that refuses the load, named or not. A
+# quoted heredoc: nothing here is expanded by the shell.
+ic_load_errors_program() {
+    cat <<'AWK'
+# The closed list: the kind of a statement whose failure changes nothing of
+# what the database holds, or "" for any other.
+function ignored(statement) {
+    # The role is of the source's server: the object is there, and its owner
+    # is who loads it.
+    #   ALTER TABLE public.res_users OWNER TO casa;
+    if (statement ~ /^ALTER .* OWNER TO ("[^"]*"|[^ ";]+);$/) return "owner"
+    # Likewise: what a role that is not here may do.
+    #   GRANT SELECT ON TABLE public.res_users TO lector;
+    if (statement ~ /^(GRANT|REVOKE) /) return "privileges"
+    #   ALTER DEFAULT PRIVILEGES FOR ROLE casa GRANT SELECT ON TABLES TO lector;
+    if (statement ~ /^ALTER DEFAULT PRIVILEGES /) return "privileges"
+    # Settings of the load's own session, one this server does not know.
+    #   SET transaction_timeout = 0;
+    if (statement ~ /^SET /) return "settings"
+    #   SELECT pg_catalog.set_config('search_path', '', false);
+    if (statement ~ /^SELECT pg_catalog\.set_config\(/) return "settings"
+    # A description, the extension's own when its owner is another.
+    #   COMMENT ON EXTENSION pg_trgm IS 'text similarity measurement';
+    if (statement ~ /^COMMENT ON /) return "comments"
+    # What every new database holds already.
+    #   CREATE SCHEMA public;
+    if (statement ~ /^CREATE SCHEMA public;$/) return "existing"
+    #   CREATE OR REPLACE PROCEDURAL LANGUAGE plpgsql;
+    if (statement ~ /^CREATE (OR REPLACE )?(PROCEDURAL )?LANGUAGE plpgsql;$/) return "existing"
+    # Odoo 8 to 13 run it after the dump, which brought the extension, and
+    # ignore its failure. Without a semicolon: the dump's own has one.
+    #   CREATE EXTENSION unaccent
+    if (statement ~ /^CREATE EXTENSION unaccent$/) return "existing"
+    return ""
+}
+
+# The text in one line of <most> bytes at most, no character cut in two.
+function clip(text, most) {
+    gsub(/[\001-\037\177]/, " ", text)
+    if (length(text) <= most) return text
+    text = substr(text, 1, most)
+    sub(/[\300-\377][\200-\277]*$/, "", text)
+    return text
+}
+
+# What a statement was about: its words in capitals and the one after them,
+# with its quotes (COPY public."Odd Table"). "" when it does not begin as a
+# statement of a dump: it may be rows psql sent as one.
+function named(statement,    name, word, quoted, c, i) {
+    if (statement !~ /^(ALTER|COPY|CREATE|INSERT|REFRESH|SECURITY|SELECT) /) return ""
+    for (i = 1; i <= length(statement); i++) {
+        c = substr(statement, i, 1)
+        if (c == "\"") quoted = !quoted
+        if (!quoted && index("(;'", c)) break
+        if (quoted || c != " ") { word = word c; continue }
+        if (word == "") continue
+        name = name (name == "" ? "" : " ") word
+        if (word !~ /^[A-Z]+$/) return clip(name, 200)
+        word = ""
+    }
+    if (word != "") name = name (name == "" ? "" : " ") word
+    return clip(name, 200)
+}
+
+# Count a statement that failed, once however many processes failed in it.
+function failure(statement, error,    kind, name) {
+    if (statement in known) return
+    known[statement] = 1
+    kind = ignored(statement)
+    if (kind != "") {
+        passed++
+        of_kind[kind]++
+        return
+    }
+    failed++
+    name = named(statement)
+    if (name == "" || shown == 20) return
+    # The error of a COPY or an INSERT may hold a row's value.
+    if (name !~ /^(COPY|INSERT) /) name = name ": " clip(error, 160)
+    lines[++shown] = name
+}
+
+BEGIN { disk = "ok" }
+
+# The server's lines: "2027-01-01 17:12:47.098 GMT [158] ERROR:  ...". The
+# rest of a statement or a message follows on lines that begin with a tab,
+# which are not read. Lines of other processes come in between, and a
+# process may write DETAIL and the like between the two of a pair.
+match($0, /^[0-9][-0-9]* [0-9][:.0-9]* [^ ]+ \[[0-9]+\] [A-Z0-9]+:  /) {
+    said = substr($0, RLENGTH + 1)
+    split(substr($0, 1, RLENGTH), head, /[][]/)
+    process = head[2]
+    level = head[3]
+    gsub(/[ :]/, "", level)
+    if (level ~ /^(ERROR|FATAL|PANIC|LOG|WARNING)$/ && said ~ /: No space left on device$/) disk = "full"
+    if (level ~ /^(DETAIL|HINT|CONTEXT|QUERY|LOCATION)$/) next
+    if (level == "STATEMENT" && process in pending) failure(said, pending[process])
+    delete pending[process]
+    if (level == "ERROR") pending[process] = said
+}
+
+END {
+    if (passed) {
+        kinds = split("owner privileges settings comments existing", order, " ")
+        for (i = 1; i <= kinds; i++)
+            if (order[i] in of_kind)
+                list = list (list == "" ? "" : ", ") order[i] " " of_kind[order[i]]
+        print "[incubacloud] load ignored: " passed " (" list ")"
+    }
+    for (i = 1; i <= shown; i++) print "[incubacloud] load failed: " lines[i]
+    print "disk=" disk " failed=" (failed + 0)
+}
+AWK
+}

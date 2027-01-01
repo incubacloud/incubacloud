@@ -1,5 +1,5 @@
 ---
-translates: 303efa5110a3
+translates: 9f513db49c44
 ---
 # Restaurar una copia de seguridad { #restore-a-backup }
 
@@ -98,7 +98,18 @@ en el origen, o impórtela en una producción.
 Antes de parar Odoo, la tarea lee el archivo entero y comprueba que se puede
 cargar: que no está cortado ni dañado, y que `dump.sql` está en su raíz y
 contiene una base de datos de Odoo. Si no se puede cargar, la tarea termina en
-rojo y dice por qué, y la instancia sigue con la base de datos que tenía.
+rojo y dice por qué, y la instancia sigue con la base de datos que tenía. Ahí se
+rechazan también un archivo de `pg_dump` en su formato propio (un `.dump`), que
+hay que [convertir en un ZIP](#bring-an-odoo-you-run-elsewhere), y una base de
+datos que viene de PostgreSQL 18 o posterior cuando la instancia usa una versión
+anterior.
+
+Después de la carga, la tarea comprueba que la base de datos ha entrado entera.
+Si algo no se pudo cargar, la restauración falla, no se conserva nada de ella y
+la tarea dice qué falló. Solo se deja pasar lo que no cambia nada en la base de
+datos: dueños y permisos de usuarios que solo existen en el servidor de origen,
+ajustes de la propia carga, comentarios y lo que ya tiene toda base de datos
+nueva.
 
 ### Desde su navegador { #from-your-browser }
 
@@ -183,7 +194,21 @@ producción**:
         está fijado). Ejecute `pg_dump` con el cliente del PostgreSQL del
         servidor de origen.
 
-    En ambos casos, `unzip -l` muestra `dump.sql` y `filestore/…` en la raíz
+    === "A partir de un .dump de pg_dump"
+
+        ```bash
+        mkdir odoo-export && cd odoo-export
+        pg_restore --no-owner --file=dump.sql <su-copia.dump>
+        cp -r <data_dir>/filestore/<database> filestore
+        zip -r ../odoo-export.zip dump.sql filestore
+        ```
+
+        Ejecute el `pg_restore` de la versión de PostgreSQL que creó el archivo,
+        o de una posterior. Un `.dump` no trae los adjuntos: sin la carpeta
+        `filestore` del Odoo de origen, la instancia se queda sin imágenes ni
+        documentos.
+
+    En todos los casos, `unzip -l` muestra `dump.sql` y `filestore/…` en la raíz
     del archivo, no dentro de otra carpeta.
 
 3. **Cree la instancia**: una instancia de producción en un proyecto con esos
@@ -270,6 +295,16 @@ Para la restauración en el sitio:
     Compruebe primero la estructura del archivo: `dump.sql`, en SQL plano, en
     la raíz del ZIP, con `filestore/` a su lado (`unzip -l`). Si la tarea dice
     que está cortada o dañada, descárguela o envíela de nuevo.
+
+??? note "La restauración dice que la copia no se pudo cargar entera"
+    La tarea dice qué falló. Con el mismo archivo volverá a pasar: corríjalo en
+    la base de datos de origen y haga de nuevo la copia. Si la tarea nombra una
+    extensión que este servidor no pudo crear y la base de datos no la usa,
+    ejecute antes `DROP EXTENSION <nombre>;` en la base de datos de origen; si
+    algo la usa, PostgreSQL se niega y dice qué. Una base de datos que sí la usa
+    no se puede restaurar aquí. Si la tarea dice que el disco del servidor se
+    llenó, libere espacio o amplíe el disco y restaure el mismo archivo de
+    nuevo.
 
 ??? note "La instancia arranca pero Odoo falla en un módulo"
     Un módulo instalado en la base de datos no está disponible para la

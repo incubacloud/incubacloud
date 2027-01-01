@@ -6,6 +6,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.274] — unreleased
+
+### Changed
+
+- **A restore from a ZIP or a link ends with the whole database, or fails.** Odoo
+  loads the dump with `psql`, which goes on after a statement that fails, and
+  the restore ended in green with tables, rows or keys missing: a full disk, an
+  extension the server does not have. The job now reads what the database server
+  logged during the load and, if anything failed, keeps none of it, leaves the
+  instance as any restore that fails, and names what failed and what to do. A
+  production still has the backup taken before; a move to another server is
+  undone. Only a closed list passes, as it changes nothing in the database:
+  owners, permissions, settings of the load, comments, and what every new
+  database has. A database without Odoo's modules, and a load that cannot be
+  checked, are refused too. The restores of the Backups tab already stopped at
+  the first error.
+- **A dump made on PostgreSQL 18 or later is refused, before anything is
+  replaced, when the instance runs an earlier version**: that server cannot
+  create five of Odoo's own tables from it.
+- **A `pg_dump` archive (`.dump`) is refused on every Odoo version, before
+  anything is replaced.** From 8.0 to 19.0 it was loaded, and since it holds no
+  attachments the instance lost its own. The guide says how to make the ZIP
+  from one.
+
 ## [1.0.273] — unreleased
 
 ### Changed
