@@ -11141,8 +11141,8 @@ msgid ""
 "Instance '%(name)s' would use remote directory '%(dir)s' on host '%(host)s',"
 " already used by another instance."
 msgstr ""
-"La instancia '%(name)s' usaría el directorio remoto '%(dir)s' en el host "
-"'%(host)s', ya utilizado por otra instancia."
+"La instancia '%(name)s' usaría en el servidor '%(host)s' la carpeta "
+"'%(dir)s', que ya usa otra instancia."
 
 #. module: incubacloud
 #: model:ir.model,name:incubacloud.model_cloud_instance_backup
@@ -17064,7 +17064,7 @@ msgid ""
 msgstr ""
 "Seguro para pruebas: crons desactivados, servidores de correo archivados, "
 "credenciales de los servidores de correo y de los proveedores de pago "
-"vaciadas y banner rojo añadido."
+"vaciadas y cinta roja añadida."
 
 #. module: incubacloud
 #. odoo-javascript
@@ -34888,8 +34888,8 @@ msgstr ""
 #. module: incubacloud
 #. odoo-python
 #: code:addons/incubacloud/controllers/host_terminal.py:0
-msgid "The console could not be opened. Try again in a minute."
-msgstr "No se pudo abrir la consola. Inténtelo de nuevo dentro de un minuto."
+msgid "The console could not be opened. Wait a minute and try again."
+msgstr "No se pudo abrir la consola. Espere un minuto e inténtelo de nuevo."
 
 #. module: incubacloud
 #. odoo-python
