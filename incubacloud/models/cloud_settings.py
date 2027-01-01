@@ -1094,10 +1094,11 @@ class CloudSettings(models.Model):
     def _get(self):
         """Return the settings singleton — requires manager ACL.
 
-        The model's ``ir.model.access`` is restricted to
-        ``group_cloud_manager``. Use this accessor from controllers that
-        are gated to manager (or higher) so the ACL acts as a
-        defense-in-depth check on top of the role gate. For trusted
+        The model is read by ``group_cloud_manager`` only. Use this
+        accessor from controllers that are gated to manager (or higher) so
+        the ACL acts as a defense-in-depth check on top of the role gate.
+        It gives no right to write: a route that saves a setting checks
+        the role and writes with ``sudo``. For trusted
         non-manager flows (cron jobs, queue_job workers, providers,
         webhooks, public endpoints, or any inheriting module that
         legitimately needs settings access without a manager gate) use
@@ -1105,8 +1106,8 @@ class CloudSettings(models.Model):
         """
         rec = self.search([], limit=1)
         if not rec:
-            # Created with the fields' own defaults, none of the caller's.
-            rec = self.with_context(clean_context(self.env.context)).create({})
+            # The product's to create, whoever reads it first.
+            rec = self.browse(self._get_system().id)
         return rec
 
     @api.model
@@ -1119,7 +1120,7 @@ class CloudSettings(models.Model):
         exposed to portal users that read non-secret feature flags,
         and any inheriting module operating in a system context. Never
         use from an admin-write path — those must go through
-        :meth:`_get` after a manager gate.
+        :meth:`_get` after a manager gate, then ``sudo`` for the write.
         """
         rec = self.sudo().search([], limit=1)
         if not rec:

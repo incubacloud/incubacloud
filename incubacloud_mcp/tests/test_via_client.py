@@ -56,11 +56,14 @@ class TestViaClient(TransactionCase):
         self.assertFalse(Log.create({"action": "Config changed"}).via_client)
 
     def test_a_forged_mark_is_dropped_on_create(self):
-        """Outside an agent's request, a user cannot write the mark himself."""
+        """Outside an agent's request, a user cannot write the mark himself.
+
+        Odoo's administrator, the only one who may create a row directly.
+        """
         user = new_test_user(
             self.env,
             login="via-manager",
-            groups="base.group_user,incubacloud.group_cloud_manager",
+            groups="base.group_system,incubacloud.group_cloud_manager",
         )
         row = (
             self.env["cloud.audit.log"]
@@ -74,7 +77,7 @@ class TestViaClient(TransactionCase):
         user = new_test_user(
             self.env,
             login="via-default-manager",
-            groups="base.group_user,incubacloud.group_cloud_manager",
+            groups="base.group_system,incubacloud.group_cloud_manager",
         )
         row = (
             self.env["cloud.audit.log"]
@@ -113,6 +116,7 @@ class TestViaClient(TransactionCase):
 class TestViaClientFromThePanel(HttpCase):
     """A panel user cannot stamp the mark through the context of an RPC.
 
+    Not even Odoo's administrator, the only one who may create a row so.
     ``post_install``: it creates a user.
     """
 
@@ -121,7 +125,7 @@ class TestViaClientFromThePanel(HttpCase):
         new_test_user(
             self.env,
             login="via-rpc-manager",
-            groups="base.group_user,incubacloud.group_cloud_manager",
+            groups="base.group_system,incubacloud.group_cloud_manager",
         )
         self.authenticate("via-rpc-manager", "via-rpc-manager")
         body = {

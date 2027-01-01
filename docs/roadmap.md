@@ -18,7 +18,7 @@ This document describes where IncubaCloud Core is going: what has shipped, what 
 - Mail relay sign-in with OAuth2 for Microsoft 365, next to the password one. See the [mail relay](user/docs/instances/mail-relay.md)
 - Auto-approval for an agent's credential, per person. See [auto-approval](user/docs/agents/auto-approval.md)
 - Odoo versions 8.0 to 20.0 on the panel
-- **Host and instance monitoring** — automatically enrolled host agents, host and container metrics, central metrics and log storage, dashboards, and configurable alert thresholds. See the [operations guide](observability-operations.md) and [user reference](user/docs/reference/monitoring.md).
+- **Host and instance monitoring** — automatically enrolled host agents, host and container metrics, central metrics and log storage, dashboards, and alert rules that ship with the panel. See the [operations guide](observability-operations.md) and [user reference](user/docs/reference/monitoring.md).
 - **Instance log rotation and log access** — daily Odoo log archives retained on the host across rebuilds, with live viewing, archive search and download. See the [logs guide](user/docs/instances/logs.md).
 - **SFTP backup destinations** — back up to a server of your own over SFTP, with the server's fingerprint pinned and the connection tested, and continuous recovery (restore to any minute) over it too. See [SFTP](user/docs/backups/index.md#sftp).
 - **Server security monitoring** — failed logins and where they come from, alert rules for them, a **Security** view on each server's Metrics tab and a fleet summary. See [Security](user/docs/hosts/security.md) and the [security alerts reference](user/docs/reference/security-alerts.md).

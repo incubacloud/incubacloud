@@ -1124,9 +1124,12 @@ deleted for it.
 ## Tuning alerts
 
 Rules are data (`cloud.metric.rule`), not code: threshold, comparator,
-severity, message and the PromQL itself are all editable. The seeded
-rules are shipped updatable on purpose, so an improved threshold reaches
-existing installs on upgrade.
+severity, message and the PromQL itself are fields of a record. No page of
+the panel edits them and no role of it may write them; only Odoo's
+administrator (`base.group_system`) can, from Odoo. The seeded rules are
+shipped updatable on purpose, so an improved threshold reaches existing
+installs on upgrade, and a change made by hand to one of them lasts until
+the next one. A rule of one's own is not touched.
 
 A rule whose expression uses `absent(...)` is a presence check — that is
 how "this host stopped reporting" is expressed.
@@ -1584,8 +1587,11 @@ was pushed. `False` is a refusal, not only a hidden section
 takes none of the monitoring settings and names the field, and
 `deploy_metrics_central` is not queued, by its routes, `enqueue`,
 `enqueue_chain` or the retry of one that failed. Retiring the central is
-refused by the layer, in `_central_retire_refusal()`, and so is a direct
-write of the fields.
+refused by the layer, in `_central_retire_refusal()`. A direct write of the
+settings needs no refusal of its own: no role of the panel may write
+`cloud.settings` in any panel. The internal traffic of a host
+(`direct_port`, `direct_path_opt_out`), which its page hides on the same
+axis, is refused by the model (`cloud.host._check_internal_traffic`).
 
 **The rule every surface follows:** never offer something whose only
 possible message is an instruction the viewer cannot act on. Concretely:

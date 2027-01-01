@@ -118,9 +118,8 @@ contraseñas robustas o autenticación de dos factores. En un servidor detrás d
 una CDN la alerta no nombra ninguna dirección, ya que el servidor solo ve las
 de la CDN.
 
-Los umbrales de estas tres son valores iniciales, que se ajustarán cuando se
-mida el tráfico real; un administrador puede afinarlos como cualquier regla de
-métricas.
+Los umbrales de estas tres son valores iniciales, que una versión nueva
+ajustará cuando se mida el tráfico real.
 
 ## Cuando los registros no llegan { #when-the-logs-do-not-arrive }
 

@@ -34225,6 +34225,16 @@ msgstr ""
 
 #. module: incubacloud
 #. odoo-python
+#: code:addons/incubacloud/models/cloud_host_direct.py:0
+msgid ""
+"The internal traffic of this panel's servers is managed for it: the direct "
+"port and the public path cannot be changed from here."
+msgstr ""
+"El tráfico interno de los servidores de este panel se gestiona desde fuera de "
+"él: el puerto directo y el camino público no se pueden cambiar desde aquí."
+
+#. module: incubacloud
+#. odoo-python
 #: code:addons/incubacloud/models/_job_server_limits.py:0
 msgid ""
 "with workers = 0 the whole server reloads, and every job running in it dies"

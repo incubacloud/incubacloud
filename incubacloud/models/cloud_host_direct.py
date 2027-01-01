@@ -22,7 +22,7 @@ from datetime import timedelta
 import yaml
 
 from odoo import _, api, fields, models
-from odoo.exceptions import ValidationError
+from odoo.exceptions import AccessError, ValidationError
 from odoo.tools.translate import LazyTranslate
 
 from ..net.trusted_proxies import parse_ranges
@@ -1103,9 +1103,50 @@ class CloudHost(models.Model):
         for host in self._direct_sync_targets():
             host._enqueue_direct_sync(reason)
 
+    def _check_internal_traffic(self, vals):
+        """Refuse a change of the internal traffic where it is not the operator's.
+
+        The direct port and the public-path switch carry the platform's own
+        traffic to the host. A panel whose monitoring is administered for it
+        (``configure``, ``cloud.settings._observability_capabilities``) does
+        not show them, and only its platform changes them: code with
+        superuser rights and Odoo's administrator. The values the host
+        already has, which the host page sends back on every save, are no
+        change.
+
+        :param dict vals: the values of a ``create`` or a ``write``.
+        :raises AccessError: on a value the host does not have.
+        """
+        names = [n for n in ("direct_port", "direct_path_opt_out") if n in vals]
+        if not names or self.env.su or self.env.user._is_system():
+            return
+        if self.env["cloud.settings"]._observability_capabilities()["configure"]:
+            return
+        # A host being created (*self* empty) has neither yet.
+        held = [{name: host[name] for name in names} for host in self.sudo()]
+        if any(
+            (vals[name] or 0) != (values.get(name) or 0)
+            for values in held or [{}] for name in names
+        ):
+            raise AccessError(_(
+                "The internal traffic of this panel's servers is managed for "
+                "it: the direct port and the public path cannot be changed "
+                "from here."
+            ))
+
     @api.model_create_multi
     def create(self, vals_list):
-        """A host born with a global address joins the direct list at once."""
+        """A host born with a global address joins the direct list at once.
+
+        Its internal traffic is checked first (``_check_internal_traffic``).
+        """
+        defaults = {
+            name: self.env.context[f"default_{name}"]
+            for name in ("direct_port", "direct_path_opt_out")
+            if f"default_{name}" in self.env.context
+        }
+        for vals in vals_list:
+            self.browse()._check_internal_traffic({**defaults, **vals})
         hosts = super().create(vals_list)
         if any(global_ipv4(host.sudo().ip_address) for host in hosts):
             self._direct_sync_everywhere("host created")
@@ -1114,8 +1155,11 @@ class CloudHost(models.Model):
     def write(self, vals):
         """A new address or an archived host moves the direct list.
 
-        And the public-path switch re-applies what runs on the host.
+        And the public-path switch re-applies what runs on the host. A
+        change of the internal traffic is checked first
+        (``_check_internal_traffic``).
         """
+        self._check_internal_traffic(vals)
         result = super().write(vals)
         if {"ip_address", "active"} & set(vals):
             self.env["cloud.host"]._direct_sync_everywhere(
