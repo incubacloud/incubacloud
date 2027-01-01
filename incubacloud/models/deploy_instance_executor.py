@@ -12,6 +12,7 @@ import time
 import urllib.error
 import urllib.request
 from contextlib import contextmanager, suppress
+from datetime import datetime, timezone
 
 import asyncssh
 import yaml
@@ -891,7 +892,8 @@ class DeployInstanceExecutor(
         :rtype: tuple
         :raises JobRefused: when GitHub's API failed twice for a token, or
             at once when it says the repository was renamed or moved
-            (:meth:`_refuse_a_moved_repo`)
+            (:meth:`_refuse_a_moved_repo`) or that the token used up its
+            requests (:meth:`_refuse_a_used_up_limit`)
         """
         url = canonical_repo_url((repo_url or "").strip())
         if not is_safe_repo_url(url):
@@ -909,10 +911,12 @@ class DeployInstanceExecutor(
                 data = self._ask_github_repo(api, token)
             except Exception as first:  # noqa: BLE001 — asked again; the second says why
                 self._refuse_a_moved_repo(first, owner, repo)
+                self._refuse_a_used_up_limit(first, by)
                 time.sleep(_REPO_ACCESS_RETRY_SECONDS)
                 try:
                     data = self._ask_github_repo(api, token)
                 except Exception as exc:
+                    self._refuse_a_used_up_limit(exc, by)
                     who = "the GitHub App" if by == "app" else "the PAT"
                     raise JobRefused(
                         f"Refused: GitHub's API did not answer for {owner}/{repo} "
@@ -947,6 +951,64 @@ class DeployInstanceExecutor(
                 "the job again."
             ) from exc
 
+    @staticmethod
+    def _github_limit_reset(exc):
+        """Return when GitHub takes requests again, from its own refusal.
+
+        A 403 or a 429 with ``X-RateLimit-Remaining: 0`` names the time in
+        ``X-RateLimit-Reset``; the secondary limit gives the seconds to
+        wait in ``Retry-After``. With both, the later one.
+
+        :param Exception exc: what asking GitHub raised
+        :return: ``YYYY-MM-DD HH:MM`` in UTC, rounded up to the minute;
+            None when it is no such refusal or it names no time
+        :rtype: str or None
+        """
+        if not isinstance(exc, urllib.error.HTTPError) or exc.code not in (403, 429):
+            return None
+        headers = exc.headers or {}
+        resets = []
+        if headers.get("X-RateLimit-Remaining") == "0":
+            with suppress(TypeError, ValueError):
+                resets.append(int(headers.get("X-RateLimit-Reset")))
+        with suppress(TypeError, ValueError):
+            resets.append(int(time.time()) + int(headers.get("Retry-After")))
+        if not resets:
+            return None
+        with suppress(ValueError, OverflowError, OSError):
+            reset = datetime.fromtimestamp(max(resets) + 59, tz=timezone.utc)
+            return reset.strftime("%Y-%m-%d %H:%M")
+        return None
+
+    def _refuse_a_used_up_limit(self, exc, by):
+        """Refuse the job when a credential used up its GitHub requests.
+
+        Asking again in a moment gets the same answer, so the job stops at
+        once and says when to run it again.
+
+        :param Exception exc: what asking GitHub raised
+        :param str by: whose token asked, ``"app"`` or ``"pat"``
+        :raises JobRefused: when *exc* is that refusal and names its time
+            (:meth:`_github_limit_reset`)
+        """
+        reset = self._github_limit_reset(exc)
+        if not reset:
+            return
+        if by == "app":
+            message = self.env._(
+                "The panel's GitHub App has used up its GitHub request limit "
+                "until %(time)s UTC. Run the job again after that time.",
+                time=reset,
+            )
+        else:
+            message = self.env._(
+                "The panel's GitHub personal access token has used up its "
+                "request limit until %(time)s UTC. Run the job again after "
+                "that time.",
+                time=reset,
+            )
+        raise JobRefused(message) from exc
+
     def _get_token_for_repo(self, repo_url, app_token, pat, cache):
         """Return the token that reads *repo_url*, the App's first, or None.
 
@@ -961,7 +1023,7 @@ class DeployInstanceExecutor(
         :param pat: the PAT, or None
         :param dict cache: see :meth:`_github_repo_access`
         :rtype: str or None
-        :raises JobRefused: when GitHub's API did not answer
+        :raises JobRefused: when GitHub's API did not say who reads it
             (:meth:`_github_repo_access`): a caller then stops with that
             reason rather than «no token»
         """

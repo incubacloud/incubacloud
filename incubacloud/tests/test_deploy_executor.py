@@ -364,6 +364,124 @@ class TestGetTokenForRepo(BaseCase):
                 self.assertEqual(mock_urlopen.call_count, 2)
 
 
+class TestAUsedUpGitHubLimit(TransactionCase):
+    """GitHub answers that a credential made all the requests it may: the job
+    stops at once and says when it may ask again (1-jan-2027)."""
+
+    #: 2027-01-01 00:00:10 UTC, the executor's clock.
+    _NOW_UNIX = 1798761610
+
+    def _ask(self, answers, app="app_tok", pat="pat_tok"):
+        """Ask who reads ``acme/secret``, GitHub answering *answers* in turn.
+
+        :param list answers: ``(status, headers)`` of each refusal, or
+            what ``safe_urlopen`` returns
+        :return: the token or the exception raised, the requests made and
+            the waits before asking again
+        :rtype: tuple
+        """
+        import urllib.error
+
+        from odoo.addons.incubacloud.models import deploy_instance_executor as mod
+
+        side_effect = []
+        for answer in answers:
+            if isinstance(answer, tuple):
+                headers = http.client.HTTPMessage()
+                for name, value in answer[1].items():
+                    headers[name] = value
+                answer = urllib.error.HTTPError(
+                    None, answer[0], "Refused", headers, None,
+                )
+            side_effect.append(answer)
+        executor = mod.DeployInstanceExecutor.__new__(mod.DeployInstanceExecutor)
+        executor.env = self.env
+        with patch.object(
+            mod, "safe_urlopen", autospec=True, side_effect=side_effect,
+        ) as urlopen, patch.object(mod, "time", autospec=True) as clock:
+            clock.time.return_value = self._NOW_UNIX
+            try:
+                outcome = executor._get_token_for_repo(
+                    "https://github.com/acme/secret.git", app, pat, {},
+                )
+            except mod.JobRefused as exc:
+                outcome = exc
+        return outcome, urlopen.call_count, clock.sleep.call_count
+
+    def _used_up(self, reset):
+        """The headers of a used-up hourly limit that comes back at *reset*."""
+        return {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": str(reset)}
+
+    def test_it_says_when_it_comes_back_and_does_not_ask_again(self):
+        """Rounded up to the minute: at the time written it is back."""
+        for code in (403, 429):
+            for reset, written in (
+                (self._NOW_UNIX + 650, "2027-01-01 00:11 UTC"),
+                (self._NOW_UNIX + 651, "2027-01-01 00:12 UTC"),
+            ):
+                with self.subTest(code=code, reset=reset):
+                    outcome, asked, waits = self._ask([(code, self._used_up(reset))])
+                    self.assertIn(written, str(outcome))
+                    self.assertNotIn("did not answer", str(outcome))
+                    self.assertEqual((asked, waits), (1, 0))
+
+    def test_the_secondary_limit_comes_back_after_its_seconds(self):
+        for code in (403, 429):
+            with self.subTest(code=code):
+                outcome, asked, waits = self._ask([(code, {
+                    "Retry-After": "120", "X-RateLimit-Remaining": "4000",
+                    "X-RateLimit-Reset": str(self._NOW_UNIX + 3000),
+                })])
+                self.assertIn("2027-01-01 00:03 UTC", str(outcome))
+                self.assertEqual((asked, waits), (1, 0))
+
+    def test_with_both_limits_it_is_the_later_time(self):
+        outcome, _asked, _waits = self._ask([(403, {
+            **self._used_up(self._NOW_UNIX + 650), "Retry-After": "60",
+        })])
+        self.assertIn("2027-01-01 00:11 UTC", str(outcome))
+
+    def test_it_names_the_credential(self):
+        used_up = (403, self._used_up(self._NOW_UNIX + 650))
+        by_app, _asked, _waits = self._ask([used_up])
+        by_pat, _asked, _waits = self._ask([used_up], app=None)
+        self.assertIn("GitHub App", str(by_app))
+        self.assertNotIn("GitHub App", str(by_pat))
+        self.assertIn("personal access token", str(by_pat))
+
+    def test_it_is_said_too_when_found_on_the_second_question(self):
+        outcome, asked, waits = self._ask([
+            (500, {}), (403, self._used_up(self._NOW_UNIX + 650)),
+        ])
+        self.assertIn("2027-01-01 00:11 UTC", str(outcome))
+        self.assertEqual((asked, waits), (2, 1))
+
+    def test_a_403_for_lack_of_permission_is_no_limit(self):
+        """The App does not read it: the PAT is asked, nobody waits."""
+        outcome, asked, waits = self._ask([
+            (403, {
+                "X-RateLimit-Remaining": "4999",
+                "X-RateLimit-Reset": str(self._NOW_UNIX + 650),
+            }),
+            _answer(),
+        ])
+        self.assertEqual((outcome, asked, waits), ("pat_tok", 2, 0))
+
+    def test_without_a_time_it_is_the_usual_failure(self):
+        """Asked again once, and then the message of any other failure."""
+        for code, headers in (
+            (429, {}),
+            (403, {"X-RateLimit-Remaining": "0"}),
+            (403, {"Retry-After": "soon"}),
+            (403, self._used_up("9" * 30)),
+            (503, {"Retry-After": "120"}),
+        ):
+            with self.subTest(code=code, headers=headers):
+                outcome, asked, waits = self._ask([(code, headers)] * 2)
+                self.assertIn("did not answer for acme/secret", str(outcome))
+                self.assertEqual((asked, waits), (2, 1))
+
+
 class TestAnAppThatIssuesNoToken(TransactionCase):
     """When the panel asks GitHub for its App's token, and what it does
     when GitHub does not issue it: the job goes on without it, and its log
