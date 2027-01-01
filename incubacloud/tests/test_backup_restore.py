@@ -178,7 +178,7 @@ class TestBackupRestoreUpdatesModules(BaseCase):
             t[0] for t in _make_executor(auto_update=False).get_commands()
         ]
         self.assertNotIn(self._LABEL, labels)
-        self.assertEqual(labels[-1], "Start instance")
+        self.assertEqual(labels[-2:], ["Start instance", "Let the daily copy run"])
 
     def test_a_failed_update_leaves_the_instance_in_error_saying_why(self):
         from odoo.addons.incubacloud.models.backup_restore_executor import (
@@ -201,6 +201,67 @@ class TestBackupRestoreUpdatesModules(BaseCase):
         inst.write.assert_called_once_with({'status': 'error'})
         self.assertTrue(any("Odoo was left stopped" in line for line in lines))
         self.assertFalse(any("inconsistent state" in line for line in lines))
+
+
+class TestBackupRestoreHoldsTheDailyCopy(BaseCase):
+    """The daily copy waits until the update and the start are over.
+
+    ``Import SQL`` removed the mark it waits for, and the dump began with
+    the update: an ``ALTER TABLE`` waited for the dump, or a deadlock
+    aborted the update, with the database already loaded.
+    """
+
+    _LABEL = "Let the daily copy run"
+
+    def test_the_last_step_lets_it_run(self):
+        for auto_update in (True, False):
+            with self.subTest(auto_update=auto_update):
+                cmds = _make_executor(
+                    dbname="main", auto_update=auto_update,
+                ).get_commands()
+                self.assertEqual(
+                    [step[0] for step in cmds[-2:]],
+                    ["Start instance", self._LABEL],
+                )
+                argv = shlex.split(cmds[-1][1])
+                self.assertTrue(argv[1].endswith("/backup_restore.sh"))
+                self.assertEqual(
+                    argv[2:], ["discard-dump", "~/projects/inst", "main"],
+                )
+
+    def test_it_never_fails_the_restore(self):
+        """The mark it could not remove expires."""
+        ex = _make_executor()
+        step = _find(ex.get_commands(), self._LABEL)
+        self.assertFalse(any(opts.get("stop_on_failure") for opts in step[2:]))
+        self.assertEqual(ex.parse_results({
+            "Start instance": {"exit_status": 0, "stdout": ""},
+            self._LABEL: {"exit_status": 1, "stdout": ""},
+        }), [])
+
+    def test_the_steps_after_the_load_fit_in_the_wait(self):
+        """The mark is touched when the load ends, and not after."""
+        from odoo.addons.incubacloud.models._restore_left import (
+            DATABASE_LOAD_CAP_S,
+        )
+        from odoo.addons.incubacloud.models.transport import (
+            DEFAULT_SSH_COMMAND_TIMEOUT,
+        )
+        ex = _make_executor()
+        ex.job.payload["reset_base_url"] = True
+        with patch.object(
+            type(ex), "_base_url", autospec=True,
+            return_value="https://own.example.com",
+        ):
+            cmds = ex.get_commands()
+        labels = [step[0] for step in cmds]
+        after = cmds[labels.index("Import SQL") + 1:labels.index(self._LABEL)]
+        self.assertEqual(len(after), 4)
+        longest = sum(
+            (step[2] if len(step) == 3 else {}).get("timeout")
+            or DEFAULT_SSH_COMMAND_TIMEOUT for step in after
+        )
+        self.assertLess(longest, DATABASE_LOAD_CAP_S)
 
 
 class TestBackupRestorePointOfNoReturn(BaseCase):

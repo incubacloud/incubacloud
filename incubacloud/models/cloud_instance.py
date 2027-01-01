@@ -111,8 +111,9 @@ BACKUP_DUMP_GUARD = (
 )
 
 #: The file in the backup container that says a backup is being restored:
-#: ``backup_restore.sh`` touches it when the download starts and when the
-#: load does, and removes it at the end. It goes with the container.
+#: ``backup_restore.sh`` touches it when the download starts, when the load
+#: does and when the load ends, and removes it once the modules are updated
+#: and Odoo started. It goes with the container.
 RESTORE_MARK = "/tmp/ic-restore-mark"
 
 
@@ -120,8 +121,9 @@ def backup_restore_gate(mark=RESTORE_MARK):
     """Return the command that holds the daily copy while a restore runs.
 
     The daily copy dumps into the file the restore brings back, and from the
-    database the restore is loading. The wait ends when *mark* goes, or once
-    it is older than a step of the restore may take and ten minutes more:
+    database the restore is loading or updating. The wait ends when *mark*
+    goes, or once it is older than a step of the restore may take and ten
+    minutes more (the steps after the load fit in it together):
     a mark nobody removed, no mark, or a ``find`` that fails hold nothing.
     No ``$``, double quote nor ``$( )``, as in :data:`BACKUP_DUMP_GUARD`.
 

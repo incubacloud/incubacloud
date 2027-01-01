@@ -32,7 +32,8 @@
 #   * ``import-sql`` loads the dump set apart, and removes it;
 #   * ``discard-dump`` removes it when the restore ends before the import
 #     has run (the executor asks it from its closing hook, on a failure or
-#     a stop): left in $SRC, the next copies would carry it. A stop during
+#     a stop): left in $SRC, the next copies would carry it. It is also the
+#     last step of a restore that went on, for the mark below. A stop during
 #     ``restore`` kills the client of the exec and not duplicity, which
 #     goes on in the container: ``discard-dump`` removes the restore's
 #     mark too, and ``restore`` sets nothing apart without it.
@@ -40,8 +41,12 @@
 # The mark also makes the container's daily copy wait
 # (``cloud.instance.backup_restore_gate``, which names the same path), for
 # as long as a step may take after the last touch. ``restore`` leaves it for
-# the import when it ends well and removes it otherwise; ``import-sql``
-# touches it again, and removes it however the load ends.
+# the import when it ends well and removes it otherwise. ``import-sql``
+# touches it when the load starts and again when it ends well: a dump taken
+# while the modules are updated next holds their ``ALTER TABLE``, or takes
+# the update down in a deadlock. Once Odoo is started ``discard-dump``
+# removes it; after an update that failed it expires. A load that fails
+# removes it.
 #
 # ``restore`` also refuses a backup whose dump of the database is missing
 # or cut, before the drop. After it, a ``createdb`` or an ``import-sql``
@@ -168,7 +173,8 @@ mark=/tmp/ic-restore-mark
 status=0
 touch "$mark"
 psql -v ON_ERROR_STOP=1 -d "$1" -f "$dump" || status=$?
-rm -f "$dump" "$mark"
+rm -f "$dump"
+if [ "$status" -eq 0 ]; then touch "$mark"; else rm -f "$mark"; fi
 exit "$status"
 ' import "$dbname" || failed=$?
         [ "$failed" -eq 0 ] || lock_empty "$dbname"
@@ -177,7 +183,7 @@ exit "$status"
     discard-dump)
         ic_require_args 1 "$#" "backup_restore.sh discard-dump <dir> <dbname>"
         dbname="$1"
-        ic_log "removing the dump set apart for $dbname"
+        ic_log "removing the dump set apart for $dbname, if any, and letting the daily copy run"
         # The mark goes first: a ``restore`` still running in the container
         # sets nothing apart without it.
         # shellcheck disable=SC2016  # expanded by the container's shell

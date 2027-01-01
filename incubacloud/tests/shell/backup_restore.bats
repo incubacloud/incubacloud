@@ -50,6 +50,8 @@ echo "psql $*" >> "$CALLS"
 case "$*" in *" -c "*) exit 0 ;; esac
 for f; do :; done
 [ -z "$(find "$MARK" -mmin -5 2>/dev/null)" ] || : > "$SRC/marked"
+# A load of hours: the mark it began with is that old when it ends.
+touch -d "6 hours ago" "$MARK"
 cat "$f"
 [ ! -e "$SRC/bad" ]
 STUB
@@ -167,18 +169,31 @@ BACKUP='printf "of-the-backup\n--\n-- PostgreSQL database dump complete\n--\n" >
     [[ "$output" == *"[incubacloud] the daily copy of this instance waits while this restore runs"* ]]
 }
 
-@test "the import marks itself while it loads and removes the mark, failed or not" {
-    for bad in "" "$TMP/src/bad"; do
-        container
-        [ -z "$bad" ] || : > "$bad"
-        echo of-the-backup > "$SRC/prod.sql.restored"
-        touch -d "5 hours ago" "$MARK"
-        run bash "$SCRIPT" import-sql "$DIR" prod
-        [ "$status" -eq "$([ -z "$bad" ] && echo 0 || echo 1)" ]
-        [ -e "$SRC/marked" ]
-        [ ! -e "$MARK" ]
-        rm "$SRC/marked"
-    done
+@test "the import marks itself while it loads, and again for the steps after it" {
+    container
+    echo of-the-backup > "$SRC/prod.sql.restored"
+    touch -d "5 hours ago" "$MARK"
+    run bash "$SCRIPT" import-sql "$DIR" prod
+    [ "$status" -eq 0 ]
+    [ -e "$SRC/marked" ]
+    # The update of the modules runs next: the daily copy still waits, and
+    # its time counts from the end of the load.
+    [ -n "$(find "$MARK" -mmin -5)" ]
+    # The restore's last step.
+    run bash "$SCRIPT" discard-dump "$DIR" prod
+    [ "$status" -eq 0 ]
+    [ ! -e "$MARK" ]
+}
+
+@test "an import that fails removes the mark" {
+    container
+    : > "$SRC/bad"
+    echo of-the-backup > "$SRC/prod.sql.restored"
+    touch -d "5 hours ago" "$MARK"
+    run bash "$SCRIPT" import-sql "$DIR" prod
+    [ "$status" -eq 1 ]
+    [ -e "$SRC/marked" ]
+    [ ! -e "$MARK" ]
 }
 
 @test "dropdb tolerates an absent database" {
