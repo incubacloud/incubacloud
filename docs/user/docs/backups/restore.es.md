@@ -1,5 +1,5 @@
 ---
-translates: 9f513db49c44
+translates: 89c37bc20c8a
 ---
 # Restaurar una copia de seguridad { #restore-a-backup }
 
@@ -100,9 +100,10 @@ cargar: que no está cortado ni dañado, y que `dump.sql` está en su raíz y
 contiene una base de datos de Odoo. Si no se puede cargar, la tarea termina en
 rojo y dice por qué, y la instancia sigue con la base de datos que tenía. Ahí se
 rechazan también un archivo de `pg_dump` en su formato propio (un `.dump`), que
-hay que [convertir en un ZIP](#bring-an-odoo-you-run-elsewhere), y una base de
+hay que [convertir en un ZIP](#bring-an-odoo-you-run-elsewhere); una base de
 datos que viene de PostgreSQL 18 o posterior cuando la instancia usa una versión
-anterior.
+anterior; y una copia hecha con `pg_dump --create`, que carga los datos en otra
+base de datos y no en la de la instancia.
 
 Después de la carga, la tarea comprueba que la base de datos ha entrado entera.
 Si algo no se pudo cargar, la restauración falla, no se conserva nada de ella y

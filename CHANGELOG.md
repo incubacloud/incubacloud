@@ -18,13 +18,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   instance as any restore that fails, and names what failed and what to do. A
   production still has the backup taken before; a move to another server is
   undone. Only a closed list passes, as it changes nothing in the database:
-  owners, permissions, settings of the load, comments, and what every new
-  database has. A database without Odoo's modules, and a load that cannot be
+  owners, permissions, settings of the load, comments, what every new database
+  has, the creation of the instance's own database (`pg_dump --create`) and the
+  removals of `pg_dump --clean`. A database without Odoo's modules, and a load that cannot be
   checked, are refused too. The restores of the Backups tab already stopped at
   the first error.
 - **A dump made on PostgreSQL 18 or later is refused, before anything is
   replaced, when the instance runs an earlier version**: that server cannot
   create five of Odoo's own tables from it.
+- **A dump of `pg_dump --create` from a database that is not called as the
+  instance's is refused, before anything is replaced**: it loads into a database
+  of its own beside the instance's, which was left empty.
 - **A `pg_dump` archive (`.dump`) is refused on every Odoo version, before
   anything is replaced.** From 8.0 to 19.0 it was loaded, and since it holds no
   attachments the instance lost its own. The guide says how to make the ZIP

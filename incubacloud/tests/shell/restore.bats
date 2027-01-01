@@ -151,15 +151,15 @@ teardown() {
     [ "$chmod_line" -lt "$check_line" ]
 }
 
-@test "verify-file hands the check the version of PostgreSQL the instance runs, and no tool" {
-    run bash "$SCRIPT" verify-file "$DIR" "$ZIP" copy 17
+@test "verify-file hands the check the version of PostgreSQL the instance runs and its database, and no tool" {
+    run bash "$SCRIPT" verify-file "$DIR" "$ZIP" copy 17 acme
     [ "$status" -eq 0 ]
     [ "$(grep -c '^PY$' "$CALLS")" -eq 0 ]
-    grep -q '^verdict("ok") 17$' "$CALLS"
+    grep -q '^verdict("ok") 17 acme$' "$CALLS"
     : > "$CALLS"
     IC_DB_TOOL=odoo-db run bash "$SCRIPT" verify-file "$DIR" "$ZIP"
     [ "$status" -eq 0 ]
-    grep -q '^verdict("ok") $' "$CALLS"
+    grep -q '^verdict("ok")  $' "$CALLS"
 }
 
 @test "verify-file exits 71 naming why the archive cannot be loaded" {
@@ -494,6 +494,22 @@ _restore() {
         done
     done
     [[ "$output" == *"[incubacloud] load ignored: 1 (existing 1)"* ]]
+}
+
+@test "restore-db ignores the creation of the database it loads, and of no other" {
+    _db_log 'CREATE DATABASE prod WITH TEMPLATE = template0;' 'database "prod" already exists'
+    for how in "0 copy" "0 move"; do
+        # shellcheck disable=SC2086  # the two arguments
+        _restore $how
+        [ "$status" -eq 0 ]
+    done
+    _db_log 'CREATE DATABASE otra WITH TEMPLATE = template0;' 'permission denied to create database'
+    for how in "0 copy" "0 move"; do
+        # shellcheck disable=SC2086  # the two arguments
+        _restore $how
+        [ "$status" -eq 76 ]
+        [[ "$output" == *"load failed: CREATE DATABASE otra: permission denied"* ]]
+    done
 }
 
 @test "restore-db refuses a database without Odoo's modules, or with none" {

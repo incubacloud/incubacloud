@@ -87,10 +87,12 @@ neutralized copy at its source, or import it into a production.
 Before it stops Odoo, the job reads the whole archive and checks that it can be
 loaded: that it is not cut or damaged, and that `dump.sql` is at its top and
 holds an Odoo database. If it cannot be loaded, the job ends in red saying why,
-and the instance goes on with the database it had. Two more are refused there:
-a file of `pg_dump` in its own format (a `.dump`), which has to be
-[made into a ZIP](#bring-an-odoo-you-run-elsewhere), and a database that comes
-from PostgreSQL 18 or later when the instance runs an earlier version.
+and the instance goes on with the database it had. Three more are refused
+there: a file of `pg_dump` in its own format (a `.dump`), which has to be
+[made into a ZIP](#bring-an-odoo-you-run-elsewhere); a database that comes from
+PostgreSQL 18 or later when the instance runs an earlier version; and a backup
+made with `pg_dump --create`, which loads the data into another database instead
+of the instance's.
 
 After the load, the job checks that the whole database came in. If anything in
 it could not be loaded, the restore fails, none of it is kept, and the job names

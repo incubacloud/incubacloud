@@ -26,9 +26,9 @@ _failed() {
     _line "${3:-158}" STATEMENT "$1"
 }
 
-# _read: run the program on the log.
+# _read: run the program on the log of an instance whose database is $DB.
 _read() {
-    run env LC_ALL=C awk "$(ic_load_errors_program)" "$LOG"
+    run env LC_ALL=C IC_LOAD_DATABASE="${DB-prod}" awk "$(ic_load_errors_program)" "$LOG"
     [ "$status" -eq 0 ]
 }
 
@@ -70,6 +70,46 @@ _counts() {
     _ignores existing 'CREATE OR REPLACE PROCEDURAL LANGUAGE plpgsql;'
     # What Odoo 8 to 13 run once the dump is loaded, without a semicolon.
     _ignores existing 'CREATE EXTENSION unaccent' 'extension "unaccent" already exists'
+    # What a pg_dump made by hand with --create and with --clean writes: the
+    # five lines of the trial of 2-jan-2027.
+    _ignores existing "CREATE DATABASE prod WITH TEMPLATE = template0 ENCODING = 'UTF8' LOCALE = 'en_US.utf8';" 'database "prod" already exists'
+    _ignores cleanup 'DROP TABLE public.res_partner;' 'table "res_partner" does not exist'
+    _ignores cleanup 'ALTER TABLE ONLY public.res_users DROP CONSTRAINT res_users_login_key;' 'relation "public.res_users" does not exist'
+    _ignores cleanup 'ALTER TABLE public.res_users ALTER COLUMN id DROP DEFAULT;' 'relation "public.res_users" does not exist'
+    _ignores cleanup "SELECT pg_catalog.lo_unlink('4242');" 'large object 4242 does not exist'
+}
+
+@test "every kind of thing pg_dump --clean removes is ignored, quoted names too" {
+    for what in AGGREGATE DOMAIN EXTENSION FUNCTION INDEX 'MATERIALIZED VIEW' \
+            SCHEMA SEQUENCE TABLE TRIGGER TYPE VIEW; do
+        _ignores cleanup "DROP $what public.ic_x;" 'does not exist'
+    done
+    _ignores cleanup 'ALTER TABLE "Odd; schema"."Odd Table" DROP CONSTRAINT "Odd key";'
+    _ignores cleanup 'ALTER TABLE ONLY public."Odd Table" ALTER COLUMN "Odd id" DROP DEFAULT;'
+    for what in COLUMN POLICY PROCEDURE RULE SERVER ROLE; do
+        : > "$LOG"
+        _failed "DROP $what ic_x;"
+        _read
+        [ "$output" = "disk=ok failed=1" ]
+    done
+}
+
+@test "only the creation of the instance's own database is ignored" {
+    _counts "CREATE DATABASE otra WITH TEMPLATE = template0;" 'CREATE DATABASE otra' 'permission denied to create database'
+    _counts "CREATE DATABASE prod2 WITH TEMPLATE = template0;" 'CREATE DATABASE prod2'
+    _counts "CREATE DATABASE \"PROD\" WITH TEMPLATE = template0;" 'CREATE DATABASE "PROD"'
+    _counts "CREATE DATABASE prod;" 'CREATE DATABASE prod'
+    DB=otra _ignores existing "CREATE DATABASE otra WITH TEMPLATE = template0;"
+    DB=otra _counts "CREATE DATABASE prod WITH TEMPLATE = template0;" 'CREATE DATABASE prod'
+    # The name is read as it is, never as an expression; pg_dump quotes what
+    # is not plain, and unquoted is another name.
+    DB=pr.d _counts "CREATE DATABASE prod WITH TEMPLATE = template0;" 'CREATE DATABASE prod'
+    DB='my-base.1' _ignores existing 'CREATE DATABASE "my-base.1" WITH TEMPLATE = template0;'
+    DB='a\d"b' _ignores existing 'CREATE DATABASE "a\d""b" WITH TEMPLATE = template0;'
+    DB=Prod _counts "CREATE DATABASE Prod WITH TEMPLATE = template0;" 'CREATE DATABASE Prod'
+    # Told no name, none is its own.
+    DB='' _counts "CREATE DATABASE prod WITH TEMPLATE = template0;" 'CREATE DATABASE prod'
+    DB='' _counts 'CREATE DATABASE "" WITH TEMPLATE = template0;' 'CREATE DATABASE ""'
 }
 
 @test "what looks like an entry of the list and is not counts" {
@@ -92,6 +132,12 @@ _counts() {
     _counts 'ALTER TABLE public.res_users ENABLE ROW LEVEL SECURITY;' 'ALTER TABLE public.res_users'
     _counts 'ALTER TABLE public.res_users OWNER TO casa; DROP TABLE x;' 'ALTER TABLE public.res_users'
     _counts 'REFRESH MATERIALIZED VIEW public.v;' 'REFRESH MATERIALIZED VIEW public.v'
+    # And what looks like the clean-up of pg_dump --clean.
+    _counts "ALTER TABLE public.t ADD CONSTRAINT c CHECK ((n <> ' DROP CONSTRAINT x'::text));" 'ALTER TABLE public.t'
+    _counts "ALTER TABLE ONLY public.t ALTER COLUMN id SET DEFAULT nextval('public.t_id_seq'::regclass);" 'ALTER TABLE ONLY public.t'
+    _counts 'ALTER TABLE public.t DROP COLUMN n;' 'ALTER TABLE public.t'
+    _counts 'ALTER TABLE public.t DROP CONSTRAINT c, ADD COLUMN n integer;' 'ALTER TABLE public.t'
+    _counts "SELECT pg_catalog.lo_create('4242');" 'SELECT pg_catalog.lo_create'
 }
 
 @test "a load without a failed statement says nothing" {
@@ -258,7 +304,10 @@ disk=ok failed=1' ]
 @test "the program runs on gawk as on mawk" {
     command -v gawk >/dev/null || skip "no gawk here"
     _failed 'GRANT SELECT ON TABLE public.t TO lector;'
+    _failed 'CREATE DATABASE prod WITH TEMPLATE = template0;'
+    _failed 'DROP MATERIALIZED VIEW public.v;'
+    _failed 'ALTER TABLE ONLY public.t ALTER COLUMN "Odd id" DROP DEFAULT;'
     _failed 'CREATE TABLE public."Tabla Rara" (' "$(printf 'x%.0s' $(seq 159))ñandú"
     _read
-    [ "$(LC_ALL=C gawk "$(ic_load_errors_program)" "$LOG")" = "$output" ]
+    [ "$(LC_ALL=C IC_LOAD_DATABASE=prod gawk "$(ic_load_errors_program)" "$LOG")" = "$output" ]
 }

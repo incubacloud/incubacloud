@@ -2,7 +2,7 @@
 # Restore a doodba instance's database from an uploaded .zip backup.
 #
 # Usage:
-#   restore.sh verify-file    <dir> <remote_zip> [copy|move] [postgres]
+#   restore.sh verify-file    <dir> <remote_zip> [copy|move] [postgres] [dbname]
 #   restore.sh restore-db     <dir> <dbname> <remote_zip> [neutralize] [copy|move]
 #   restore.sh neutralize     <dir> <dbname>
 #   restore.sh set-base-url   <dir> <pg_user> <dbname> <base_url_sql> <report_url>
@@ -132,8 +132,9 @@
 # without one (30-dec-2026). An archive that cannot be loaded exits 71,
 # after a line on stdout that names why
 # (``[incubacloud] archive refused: <reason>``). Its 4th argument is the
-# version of PostgreSQL the instance runs: a dump of PostgreSQL 18 or later
-# does not load whole on an earlier one. Nothing is written, and
+# version of PostgreSQL the instance runs, as a dump of PostgreSQL 18 or
+# later does not load whole on an earlier one, and its 5th the instance's
+# database, as one of ``pg_dump --create`` may load into another. Nothing is written, and
 # a stop removes the check's container. Not for a move
 # (its 3rd argument, copy by default): its archive was made by the job
 # before it, its customer waits meanwhile, and what it loads over is the
@@ -262,6 +263,7 @@ release_daily_copy() {
 # could not be made, which is not taken for a good archive.
 #   $1  the archive on the host, readable by the container's user
 #   $2  the version of PostgreSQL the instance runs, or empty
+#   $3  the instance's database, or empty
 check_archive() {
     local said status=0
     check_container="incubacloud-check-$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')"
@@ -270,7 +272,7 @@ check_archive() {
     trap 'trap "" TERM INT HUP; _apart docker rm -f "$check_container" >/dev/null 2>&1 || true; exit 143' TERM INT HUP
     said="$(ic_compose_run --rm --name "$check_container" --entrypoint="" \
         -v "$1:/mnt/restore.zip:ro" \
-        odoo python -c "$(ic_check_archive_program)" "$2" </dev/null)" || status=$?
+        odoo python -c "$(ic_check_archive_program)" "$2" "$3" </dev/null)" || status=$?
     trap - TERM INT HUP
     said="$(printf '%s' "$said" | tr -d '\r')"
     case "$status:${said##*$'\n'}" in
@@ -415,13 +417,14 @@ load_begins() {
 # ``docker compose logs`` ends well, with nothing, for a container that is
 # gone or whose driver keeps no log; ``docker logs`` does not.
 #   $1  when the load began (``load_begins``)
+#   $2  database, for the one statement of the list that names it
 read_load_errors() {
     local id
     id="$(docker compose ps -a -q db </dev/null)" || return 1
     id="${id%%$'\n'*}"
     [ -n "$id" ] || return 1
     docker logs --since "$1" "$id" 2>&1 </dev/null \
-        | LC_ALL=C awk "$(ic_load_errors_program)"
+        | LC_ALL=C IC_LOAD_DATABASE="$2" awk "$(ic_load_errors_program)"
 }
 
 # Check that a load that ended well left the archive's database whole (see
@@ -431,7 +434,7 @@ read_load_errors() {
 #   $2  when the load began (``load_begins``)
 check_load() {
     local said rows disk=ok odoo=ok log_read=ok failed=0
-    if said="$(read_load_errors "$2")" \
+    if said="$(read_load_errors "$2" "$1")" \
             && [[ "${said##*$'\n'}" =~ ^disk=(ok|full)\ failed=([0-9]+)$ ]]; then
         disk="${BASH_REMATCH[1]}"
         failed="${BASH_REMATCH[2]}"
@@ -461,9 +464,10 @@ WHERE to_regclass('public.ir_module_module') IS NOT NULL" </dev/null)" || rows=u
 # fail for it with an error of its own. Never fails.
 #   $1  when the load began (``load_begins``)
 #   $2  the file of the loader's output
+#   $3  database
 say_disk_full() {
     local said
-    said="$(read_load_errors "$1" 2>/dev/null)" || said=""
+    said="$(read_load_errors "$1" "$3" 2>/dev/null)" || said=""
     if [[ "${said##*$'\n'}" == "disk=full "* ]] \
             || grep -q 'No space left on device' "$2"; then
         ic_log "load refused: disk=full"
@@ -494,7 +498,7 @@ restore_copy() {
     since="$(load_begins)"
     if ! ic_compose_run --rm -v "$remote:/mnt/restore.zip:ro" \
             --name "$load_container" odoo "${IC_DB_ARGS[@]}" 2>&1 | tee "$log"; then
-        say_disk_full "$since" "$log"
+        say_disk_full "$since" "$log" "$dbname"
         if grep -q 'neutralize_database' "$log"; then
             give_up "$dbname" "$before" "Neutralization failed" "$(failure_cause "$log")"
         else
@@ -549,8 +553,8 @@ restore_stopped() {
 
 case "$op" in
     verify-file)
-        ic_require_args 1 "$#" "restore.sh verify-file <dir> <remote_zip> [copy|move] [postgres]"
-        remote="$1"; load_as="${2:-copy}"; postgres="${3:-}"
+        ic_require_args 1 "$#" "restore.sh verify-file <dir> <remote_zip> [copy|move] [postgres] [dbname]"
+        remote="$1"; load_as="${2:-copy}"; postgres="${3:-}"; dbname="${4:-}"
         if [ "$load_as" != "move" ]; then
             trap '[ "$?" -eq 0 ] || release_daily_copy' EXIT
             touch_mark
@@ -572,7 +576,7 @@ case "$op" in
         sudo chmod 600 "$remote"
         if [ "$load_as" != "move" ]; then
             ic_log "reading the whole archive before anything is replaced"
-            check_archive "$remote" "$postgres"
+            check_archive "$remote" "$postgres" "$dbname"
             ic_log "the archive can be loaded"
         fi
         ;;
@@ -621,7 +625,7 @@ case "$op" in
         ic_compose_run --rm -v "$remote:/mnt/restore.zip:ro" \
             odoo "${IC_DB_ARGS[@]}" 2>&1 | tee "$log" || status=$?
         if [ "$status" -ne 0 ]; then
-            say_disk_full "$since" "$log"
+            say_disk_full "$since" "$log" "$dbname"
             exit "$status"
         fi
         # Nothing is removed: the move's rollback undoes it.

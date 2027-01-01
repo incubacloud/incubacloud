@@ -34849,6 +34849,18 @@ msgstr ""
 #. odoo-python
 #: code:addons/incubacloud/models/restore_instance_executor.py:0
 msgid ""
+"This backup was made with pg_dump's --create option, which loads the data "
+"into another database instead of the instance's. Make the backup again "
+"without that option and restore it."
+msgstr ""
+"Esta copia se hizo con la opción --create de pg_dump, que carga los datos en"
+" otra base de datos y no en la de la instancia. Haga de nuevo la copia sin "
+"esa opción y restáurela."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/restore_instance_executor.py:0
+msgid ""
 "The database in the backup is cut: dump.sql does not reach its end. Make a "
 "new backup at its source, and check there that the disk is not full."
 msgstr ""

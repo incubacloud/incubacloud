@@ -1015,6 +1015,7 @@ class TestAnArchiveThatCannotLoadIsRefused(RestoreFixture, TransactionCase):
         self.assertEqual(reasons, {
             "empty", "web-page", "not-archive", "needs-zip", "damaged",
             "unreadable", "no-dump", "no-database", "cut-dump", "newer-server",
+            "other-database",
         })
         catalogue = {
             entry.msgid: entry.msgstr
@@ -1070,7 +1071,7 @@ class TestAnArchiveThatCannotLoadIsRefused(RestoreFixture, TransactionCase):
             with self.subTest(mode=mode), download:
                 words, labels = self._verify(self._restore(mode=mode))
                 self.assertEqual(
-                    words[-2:], ["copy", self.instance.postgres_version],
+                    words[-3:], ["copy", self.instance.postgres_version, "prod"],
                 )
                 self.assertLess(
                     labels.index("Verify backup file"),
@@ -1081,7 +1082,36 @@ class TestAnArchiveThatCannotLoadIsRefused(RestoreFixture, TransactionCase):
         for version in ("16", "18"):
             instance = self._instance(f"inst-pg-{version}", postgres_version=version)
             words, _labels = self._verify(self._restore(instance))
-            self.assertEqual(words[-1], version)
+            self.assertEqual(words[-2], version)
+
+    def test_the_check_knows_the_instance_s_database(self):
+        instance = self._instance("inst-db", postgres_dbname="acme")
+        for payload in ({}, {"neutralize": True}):
+            words, _labels = self._verify(self._restore(instance, **payload))
+            self.assertEqual(words[-1], "acme")
+
+    def test_a_dump_of_another_database_is_refused_and_the_instance_kept(self):
+        """``pg_dump --create`` loads into the database it was made from."""
+        error, = self._restore().parse_results(self._refused("other-database"))
+        self.assertEqual(
+            error,
+            "This backup was made with pg_dump's --create option, which loads"
+            " the data into another database instead of the instance's. Make"
+            " the backup again without that option and restore it. Nothing was"
+            " restored: the instance goes on with the database it had.",
+        )
+        self._fail(self._refused("other-database"))
+        self.assertEqual(self.instance.status, "ok")
+        catalogue = {
+            entry.msgid: entry.msgstr
+            for entry in polib.pofile(file_path("incubacloud/i18n/es.po"))
+        }
+        self.assertEqual(
+            catalogue[error.partition(" Nothing was restored")[0]],
+            "Esta copia se hizo con la opción --create de pg_dump, que carga"
+            " los datos en otra base de datos y no en la de la instancia. Haga"
+            " de nuevo la copia sin esa opción y restáurela.",
+        )
 
     def test_a_dump_of_postgresql_18_is_refused_naming_the_instance_s(self):
         """Odoo's own tables would be missing: refused before anything goes."""
@@ -1116,7 +1146,7 @@ class TestAnArchiveThatCannotLoadIsRefused(RestoreFixture, TransactionCase):
     def test_a_move_s_archive_is_not_read_twice(self):
         self.instance.sudo().move_target_host_id = self.host
         words, _labels = self._verify(self._restore(as_move=True))
-        self.assertEqual(words[-2], "move")
+        self.assertEqual(words[-3], "move")
 
 
 class TestAFailedRestoreSaysWhatIsLeft(RestoreFixture, TransactionCase):

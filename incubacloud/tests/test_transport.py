@@ -1209,6 +1209,8 @@ class TestRestoreInstanceVerifyBackupFile(BaseCase):
         self.assertEqual(argv[5], "copy")
         # A dump of a later PostgreSQL may not load on it.
         self.assertEqual(argv[6], "17")
+        # Nor one that connects to another database than the instance's.
+        self.assertEqual(argv[7], "prod")
         # Stop the chain on failure: skipping the rest avoids destroying
         # the live DB when we already know the upload is missing. Apart
         # on the server (12-nov-2026): an archive of several GB takes

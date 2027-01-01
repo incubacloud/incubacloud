@@ -1758,9 +1758,11 @@ class RestoreInstanceExecutor(
         # outlast a request with a large archive or a database from
         # elsewhere. The other steps take seconds. The check is told the
         # PostgreSQL the archive will be loaded on: a dump of 18 or later
-        # does not load whole on an earlier one.
+        # does not load whole on an earlier one. And its database: one of
+        # ``pg_dump --create`` may load into another.
         verify = self.run_script("restore.sh", [
             "verify-file", d, remote, load_as, inst.postgres_version or "",
+            dbname,
         ])
         if relays:
             verify = f"{self._arrived_check_of(remote)}; {verify}"
@@ -2113,6 +2115,12 @@ class RestoreInstanceExecutor(
                 " some of Odoo's own tables from it. Restore it into an"
                 " instance that runs PostgreSQL 18.",
                 version=self._inst().postgres_version,
+            ),
+            "other-database": _(
+                "This backup was made with pg_dump's --create option, which"
+                " loads the data into another database instead of the"
+                " instance's. Make the backup again without that option and"
+                " restore it."
             ),
         }.get(reason) or _("The backup cannot be loaded.")
         return _(

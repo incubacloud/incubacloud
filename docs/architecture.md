@@ -335,7 +335,9 @@ each with its own review and QA.
   database before it opens the archive (`scripts/lib/check_archive.sh`; exit
   71 with the reason, worded by `_archive_refusal`; not for a move,
   30-dec-2026). A file of `pg_dump -Fc` is refused there on every series, and
-  so is a dump of PostgreSQL 18 or later for an instance on an earlier one.
+  so is a dump of PostgreSQL 18 or later for an instance on an earlier one, and
+  one of `pg_dump --create` that connects to another database than the
+  instance's.
   Once loaded, `restore-db` reads what the database server logged during the
   load, a move's too: Odoo loads with `psql` and throws its output away, so a
   statement that failed shows nowhere else. Any that is not in the closed list

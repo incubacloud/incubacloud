@@ -19,7 +19,8 @@
 
 # Print the program on stdout, for ``awk`` (mawk, Debian's, reads it: no
 # interval expressions), to run with ``LC_ALL=C``. It reads the log of the
-# ``db`` service since the load began, and writes:
+# ``db`` service since the load began and, in the environment, the name of
+# the instance's database (``IC_LOAD_DATABASE``), and writes:
 #   [incubacloud] load ignored: <n> (<kind> <n>, ...)   when any was
 #   [incubacloud] load failed: <statement>[: <error>]   twenty at most
 #   disk=<ok|full> failed=<n>                           always, the last
@@ -56,7 +57,33 @@ function ignored(statement) {
     # ignore its failure. Without a semicolon: the dump's own has one.
     #   CREATE EXTENSION unaccent
     if (statement ~ /^CREATE EXTENSION unaccent$/) return "existing"
+    # A pg_dump --create of a database called as the instance's: what follows
+    # goes into the one Odoo made. Of any other name, it does not.
+    #   CREATE DATABASE prod WITH TEMPLATE = template0 ENCODING = 'UTF8';
+    if (creates_own_database(statement)) return "existing"
+    # A pg_dump --clean, which first removes what it will create: nothing of
+    # it is in a new database, and what could not be removed would only be
+    # there still (2-jan-2027).
+    #   DROP TABLE public.res_partner;
+    if (statement ~ /^DROP (AGGREGATE|DOMAIN|EXTENSION|FUNCTION|INDEX|MATERIALIZED VIEW|SCHEMA|SEQUENCE|TABLE|TRIGGER|TYPE|VIEW) /) return "cleanup"
+    #   ALTER TABLE ONLY public.res_users DROP CONSTRAINT res_users_login_key;
+    if (statement ~ /^ALTER TABLE (ONLY )?("[^"]*"|[^"; .]+)(\.("[^"]*"|[^"; .]+))? DROP CONSTRAINT ("[^"]*"|[^"; .]+);$/) return "cleanup"
+    #   ALTER TABLE public.res_users ALTER COLUMN id DROP DEFAULT;
+    if (statement ~ /^ALTER TABLE (ONLY )?("[^"]*"|[^"; .]+)(\.("[^"]*"|[^"; .]+))? ALTER COLUMN ("[^"]*"|[^"; .]+) DROP DEFAULT;$/) return "cleanup"
+    #   SELECT pg_catalog.lo_unlink('4242');
+    if (statement ~ /^SELECT pg_catalog\.lo_unlink\('[0-9]+'\);$/) return "cleanup"
     return ""
+}
+
+# Whether the statement creates a database with the name of the instance's,
+# written as pg_dump does: in quotes, or without them when it is plain. The
+# name is compared as it is, never read as an expression.
+function creates_own_database(statement,    name) {
+    name = ENVIRON["IC_LOAD_DATABASE"]
+    if (name == "") return 0
+    if (name ~ /^[a-z_][a-z0-9_]*$/ && index(statement, "CREATE DATABASE " name " WITH ") == 1) return 1
+    gsub(/"/, "\"\"", name)
+    return index(statement, "CREATE DATABASE \"" name "\" WITH ") == 1
 }
 
 # The text in one line of <most> bytes at most, no character cut in two.
@@ -126,7 +153,7 @@ match($0, /^[0-9][-0-9]* [0-9][:.0-9]* [^ ]+ \[[0-9]+\] [A-Z0-9]+:  /) {
 
 END {
     if (passed) {
-        kinds = split("owner privileges settings comments existing", order, " ")
+        kinds = split("owner privileges settings comments existing cleanup", order, " ")
         for (i = 1; i <= kinds; i++)
             if (order[i] in of_kind)
                 list = list (list == "" ? "" : ", ") order[i] " " of_kind[order[i]]
