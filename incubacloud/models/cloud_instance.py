@@ -846,6 +846,7 @@ class CloudInstance(models.Model):
             "Shorten the instance name or the remote folder of its project.",
         )
 
+    @api.private
     def get_remote_dir(self):
         """Return the remote directory path for this instance.
 
@@ -3305,6 +3306,7 @@ class CloudInstance(models.Model):
         match = re.fullmatch(r"v?(\d+)(?:\.\d+)*", (ref or "").strip())
         return bool(match) and int(match.group(1)) >= 10
 
+    @api.private
     def expected_services(self, template_ref=None):
         """Compose services this instance is supposed to render and run.
 
@@ -3486,6 +3488,7 @@ class CloudInstance(models.Model):
             )
         return ""
 
+    @api.private
     def send_relay_test_mail(self):
         """Queue one test mail through this production's relay.
 
@@ -3804,6 +3807,7 @@ class CloudInstance(models.Model):
         self.ensure_one()
         return False
 
+    @api.private
     def deploy(self):
         """Enqueue a deploy_instance job for this instance.
 
@@ -4083,6 +4087,7 @@ class CloudInstance(models.Model):
         as_platform(alert).write({"conflict_data": conflicts})
         return alert
 
+    @api.private
     def list_backups(self):
         """Enqueue a backup_list job for this instance."""
         self.ensure_one()
@@ -4096,6 +4101,7 @@ class CloudInstance(models.Model):
             "backup_list",
         )
 
+    @api.private
     def create_backup(self, with_filestore=True):
         """Enqueue backup_create → backup_list chain.
 
@@ -4132,6 +4138,7 @@ class CloudInstance(models.Model):
         )
         return ids[-1]
 
+    @api.private
     def download_backup(self, payload):
         """Enqueue a backup_download job for this instance.
 
@@ -4155,6 +4162,7 @@ class CloudInstance(models.Model):
             payload=payload,
         )
 
+    @api.private
     def download_backup_neutralized(self, payload):
         """Enqueue a backup_download_neutralized job for this instance.
 
@@ -4261,6 +4269,7 @@ class CloudInstance(models.Model):
         address = _("Its address will be %(address)s.", address=self._served_domain())
         return f"{told} {address}"
 
+    @api.private
     def revive(self, host_id=None):
         """Bring an archived instance back: redeploy, then restore.
 
@@ -4377,6 +4386,7 @@ class CloudInstance(models.Model):
             },
         ])
 
+    @api.private
     def restore_backup(self, payload):
         """Enqueue a backup_restore job for this instance.
 
@@ -4406,6 +4416,7 @@ class CloudInstance(models.Model):
         )
         return job_ids[0]
 
+    @api.private
     def clone_to_staging(
         self, staging_name, pr_number=0, pr_repo="", pr_head_branch="",
         pr_provider_id=False, pr_installation_id="",
@@ -4426,10 +4437,9 @@ class CloudInstance(models.Model):
             set (``_PLATFORM_FIELDS``), as every field of a preview
         """
         self.ensure_one()
-        # Server-side backstop: the method is public and therefore
-        # reachable over RPC (call_kw), where the controller's Developer
-        # gate never runs. su callers — the GitHub webhook's sudo'd PR
-        # previews — bypass inside _check_cloud_group.
+        # The controller's Developer gate, again for whoever else calls
+        # it. su callers — the GitHub webhook's sudo'd PR previews —
+        # bypass inside _check_cloud_group.
         self.env["cloud.security.mixin"]._check_can_clone_to_staging()
         if self.environment != "production":
             raise UserError(_("Only production instances can be cloned."))
@@ -4562,6 +4572,7 @@ class CloudInstance(models.Model):
         )
         return {"staging_id": staging.id, "job_id": job_ids[0]}
 
+    @api.private
     def refresh_from_production(
         self, source_instance_id, source="backup", neutralize=True,
     ):
@@ -4886,6 +4897,7 @@ class CloudInstance(models.Model):
         options = (check.payload or {}).get("move_options") or {}
         return options.get("trigger") or "manual"
 
+    @api.private
     def move_to_host(self, target_host, move_options=None):
         """Move this deployed instance to ``target_host``, preserving data.
 
@@ -5060,6 +5072,7 @@ class CloudInstance(models.Model):
         self.sudo().move_chain_job_ids = ",".join(str(jid) for jid in job_ids)
         return {"ok": True, "job_id": job_ids[0]}
 
+    @api.private
     def rollback_move(self):
         """Recover a move that failed before cutover (user entrypoint).
 
@@ -6209,6 +6222,7 @@ class CloudInstance(models.Model):
             return "unreachable", 0.0
         return ("present" if count else "missing"), total
 
+    @api.private
     def delete_archived(self, payload=None, host_id=None):
         """Delete an archived instance together with its backup chain.
 
@@ -6251,8 +6265,8 @@ class CloudInstance(models.Model):
         :raises UserError: if the instance is not archived, or has a
             chain but no host that can purge it.
         :raises AccessError: for a caller below Administrator, as the
-            route it serves: public, it is reachable through ``call_kw``,
-            and the branch without a copy unlinks with ``sudo``.
+            route it serves: the branch without a copy unlinks with
+            ``sudo``.
         """
         self.ensure_one()
         self.env["cloud.security.mixin"]._check_cloud_group("group_cloud_manager")
@@ -6517,6 +6531,7 @@ class CloudInstance(models.Model):
             payload={"grant_id": grant.id},
         )
 
+    @api.private
     def revoke_restore_upload(self, grant_id):
         """Close a grant early, removing its key and directory."""
         self.ensure_one()

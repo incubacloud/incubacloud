@@ -561,6 +561,7 @@ class CloudJob(models.Model):
             else:
                 job.queue_job_id = None
 
+    @api.private
     @api.model
     def enqueue_chain(self, steps, bypass_running_check=False):
         """Queue a chain of jobs that run one after the other.
@@ -592,9 +593,8 @@ class CloudJob(models.Model):
         """
         hidden = self._get_hidden_job_types()
         for step in steps:
-            # Same server-side role gate as ``enqueue`` — an arbitrary
-            # chain of steps must not let a low-privilege caller smuggle a
-            # manager-only job type through ``call_kw``.
+            # Same server-side role gate as ``enqueue``, step by step: a
+            # chain asks for no type its caller could not ask for alone.
             self._check_job_type_allowed(
                 step["job_type_code"], step.get("instance_id"),
             )
@@ -6280,9 +6280,8 @@ class CloudJob(models.Model):
         before the record is unlinked, so gating only the unlink would let
         a consultant destroy a production deployment.
 
-        This is the server-side backstop for the public ``enqueue`` and
-        ``enqueue_chain`` entrypoints, which the SPA and any RPC client
-        can call directly.
+        This is the server-side backstop for ``enqueue``, which the SPA
+        and any RPC client can call directly, and for ``enqueue_chain``.
 
         :param job_type_code: code of the ``cloud.job.type`` to enqueue.
         :param instance_id: target instance id, when the job has one; used

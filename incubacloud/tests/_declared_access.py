@@ -1,4 +1,4 @@
-"""The write permissions this module gives, each with why it stays open.
+"""What this module opens, each with why: what a role writes and what is called.
 
 ``DeclaredAccess`` (``_access.py``) compares them with what is installed: a
 permission opened in ``ir.model.access.csv`` and not here fails, and so does
@@ -7,8 +7,14 @@ one declared here and no longer given. Odoo's administrator
 
 Before adding one: a route that checks the role and writes with ``sudo``
 needs none. A permission is for what an Odoo rule decides, record by record.
+
+``CALLABLE`` are the methods a remote call reaches (``/web/dataset/call_kw``,
+``/json/2``, XML-RPC), because a page, a view or a client calls them. Any
+other is ``@api.private``. Before adding one: a route that checks the role
+and calls it needs none; and one that is added checks itself who asks.
 """
 
+_STAKEHOLDER = "incubacloud.group_cloud_user"
 _CONSULTANT = "incubacloud.group_cloud_consultant"
 _PM = "incubacloud.group_cloud_project_manager"
 _DEVELOPER = "incubacloud.group_cloud_developer"
@@ -53,4 +59,25 @@ GRANTS = {
     ("cloud.backup.backend", _MANAGER): ("wcu", _ROUTE),
     ("cloud.git.provider", _MANAGER): ("wcu", _ROUTE),
     ("cloud.git.credential", _MANAGER): ("wcu", _ROUTE),
+}
+
+_READS = "a page reads the jobs, under the record rules of the caller"
+_ASKS = "the buttons of the jobs; each type of job says which role asks for it"
+_RESTORE = "the Restore tab of an instance"
+
+#: (model, method) -> (the least group that may call it, or None when a rule
+#: of the record decides; who calls it)
+CALLABLE = {
+    ("cloud.job", "load_jobs"): (_STAKEHOLDER, _READS),
+    ("cloud.job", "load_chunks"): (_STAKEHOLDER, _READS),
+    ("cloud.job", "load_history"): (_STAKEHOLDER, _READS),
+    ("cloud.job", "get_host_jobs"): (_STAKEHOLDER, _READS),
+    ("cloud.job", "get_instance_jobs"): (_STAKEHOLDER, _READS),
+    ("cloud.job", "enqueue"): (_CONSULTANT, _ASKS),
+    ("cloud.job", "cancel_job"): (_CONSULTANT, _ASKS),
+    ("cloud.job", "retry_job"): (_CONSULTANT, _ASKS),
+    ("cloud.instance", "grant_restore_upload"): (_DEVELOPER, _RESTORE),
+    ("cloud.instance", "verify_restore_upload"): (_DEVELOPER, _RESTORE),
+    ("cloud.instance", "restore_db"): (_DEVELOPER, _RESTORE),
+    ("cloud.instance", "restore_from_url"): (_DEVELOPER, _RESTORE),
 }

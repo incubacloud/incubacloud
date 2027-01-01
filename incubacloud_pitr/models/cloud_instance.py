@@ -1849,6 +1849,7 @@ class CloudInstance(models.Model):
             for code in codes
         ], bypass_running_check=head)[0]
 
+    @api.private
     def action_pitr_enable(self, objective=None):
         """Switch continuous recovery on: rebuild, then start archiving.
 
@@ -1965,6 +1966,7 @@ class CloudInstance(models.Model):
                 "switch continuous recovery with its runbook.",
             ))
 
+    @api.private
     def action_pitr_disable(self):
         """Switch continuous recovery off: stop archiving, then rebuild.
 
@@ -1981,6 +1983,7 @@ class CloudInstance(models.Model):
         self.sudo().write({"pitr_enabled": False})
         return self._pitr_enqueue(["pitr_disable", self._pitr_rebuild_job_type()])
 
+    @api.private
     def action_pitr_set_objective(self, objective):
         """Change the recovery objective; applied with a rebuild.
 
@@ -2042,6 +2045,7 @@ class CloudInstance(models.Model):
             moment=f"{moment:%Y-%m-%d %H:%M}",
         )
 
+    @api.private
     def action_pitr_restore(self, target):
         """Restore the instance to *target* (UTC): its database and files.
 

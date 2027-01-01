@@ -1,13 +1,27 @@
-"""What the panel's roles may write, compared with what is declared.
+"""What the panel's roles may write and call, compared with what is declared.
 
-Every module that gives a write permission lists it in its
-``tests/_declared_access.py``. The test runs in core and in the modules built
-on it, over every module installed, so a permission opened in any of them
-without being declared fails wherever the suites run.
+Every module that gives a write permission, or has a method that a page, a
+view or a client calls, lists it in its ``tests/_declared_access.py``. The
+tests run in core and in the modules built on it, over every module
+installed, so what any of them opens without declaring it fails wherever the
+suites run.
 """
+import functools
 import importlib.util
+import inspect
+import json
+import pathlib
+import re
 
+from lxml import etree
+
+from odoo import models
+from odoo.exceptions import AccessError
 from odoo.modules.module import get_module_path
+from odoo.service.model import get_public_method
+from odoo.tests import new_test_user
+
+from ._direct import make_host
 
 #: The panel's roles, from the least to the most.
 ROLE_GROUPS = (
@@ -19,14 +33,21 @@ ROLE_GROUPS = (
 )
 
 
-def declared_grants(module):
-    """Return what *module* declares, or nothing when it declares none.
+#: An id no record has: whoever may not call a method learns it before that.
+NOBODY = 2 ** 31 - 1
+
+#: ``orm.call("model", "method"``, as the pages write it.
+_JS_CALL = re.compile(r"""\.call\(\s*["']([\w.]+)["']\s*,\s*["'](\w+)["']""")
+
+
+@functools.cache
+def _declared_file(module):
+    """Return the ``tests/_declared_access.py`` of *module*, or None.
 
     Read from its file, not imported as a package: that would load the
     whole suite of the module.
 
     :param str module: technical name
-    :rtype: dict
     """
     path = get_module_path(module, display_warning=False)
     try:
@@ -36,8 +57,118 @@ def declared_grants(module):
         declared = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(declared)
     except FileNotFoundError:
-        return {}
-    return declared.GRANTS
+        return None
+    return declared
+
+
+def declared_grants(module):
+    """Return the permissions *module* declares, or nothing.
+
+    :param str module: technical name
+    :rtype: dict
+    """
+    return getattr(_declared_file(module), "GRANTS", {})
+
+
+def product_modules(env):
+    """Return the product's modules installed: by their name or their file.
+
+    :rtype: list
+    """
+    installed = env["ir.module.module"].sudo().search([
+        ("state", "in", ("installed", "to upgrade")),
+    ]).mapped("name")
+    return sorted(
+        name for name in installed
+        if name.startswith("incubacloud") or _declared_file(name)
+    )
+
+
+def declared_calls(env):
+    """Return the methods the modules installed declare as callable.
+
+    :return: ``{(model, method): (group, why)}``
+    :rtype: dict
+    """
+    return {
+        key: value
+        for module in product_modules(env)
+        for key, value in getattr(_declared_file(module), "CALLABLE", {}).items()
+    }
+
+
+def product_methods(env):
+    """Return the methods with a public name the product's modules define.
+
+    An override of a method every model has (``create``, ``write``...) is the
+    ORM's, under its access rules, and is left out.
+
+    :return: a set of ``(model, method)``
+    :rtype: set
+    """
+    packages = tuple(f"odoo.addons.{module}." for module in product_modules(env))
+    return {
+        (name, attribute)
+        for name, model in env.registry.items()
+        for klass in model.mro()
+        if (klass.__module__ or "").startswith(packages)
+        for attribute, value in vars(klass).items()
+        if inspect.isfunction(value)
+        and not attribute.startswith("_")
+        and not hasattr(models.BaseModel, attribute)
+    }
+
+
+def is_callable(env, model, method):
+    """Whether a remote call reaches *method* of *model*, whoever asks.
+
+    :rtype: bool
+    """
+    try:
+        get_public_method(env[model], method)
+    except AccessError:
+        return False
+    return True
+
+
+def page_calls(module):
+    """Return the ``(model, method)`` the scripts of *module* call.
+
+    :param str module: technical name
+    :rtype: set
+    """
+    sources = pathlib.Path(get_module_path(module), "static", "src")
+    return {
+        call
+        for script in sources.rglob("*.js")
+        for call in _JS_CALL.findall(script.read_text())
+    }
+
+
+def button_calls(env, module):
+    """Return the ``(model, method)`` the buttons of *module*'s views call.
+
+    :param str module: technical name
+    :rtype: set
+    """
+    ids = env["ir.model.data"].sudo().search([
+        ("module", "=", module), ("model", "=", "ir.ui.view"),
+    ]).mapped("res_id")
+    found = set()
+    for view in env["ir.ui.view"].sudo().browse(ids).exists():
+        if view.model not in env:
+            continue
+        for button in etree.fromstring(view.arch_db).iter("button"):
+            if button.get("type") != "object" or not button.get("name"):
+                continue
+            model = env[view.model]
+            # A list inside a form is another model's; a field that only
+            # says where an inherited view goes is not a list.
+            for field in reversed(list(button.iterancestors("field"))):
+                if not field.get("position"):
+                    model = env[model._fields[field.get("name")].comodel_name]
+            found.add((model._name, button.get("name")))
+    return found
 
 
 def installed_grants(env):
@@ -106,9 +237,135 @@ class DeclaredAccess:
                 )
                 self.assertTrue(all(why for _operations, why in declared.values()))
 
+    def test_every_callable_method_is_declared(self):
+        """A method nobody declared is reached by no remote call."""
+        methods = product_methods(self.env)
+        self.assertIn(("cloud.job", "enqueue"), methods, "the scan finds them")
+        declared = declared_calls(self.env)
+        self.assertEqual(
+            {call for call in methods if is_callable(self.env, *call)},
+            set(declared),
+            "mark it @api.private; or, if a page, a view or a client calls it, "
+            "check there who asks and declare it in the CALLABLE of its "
+            "module's tests/_declared_access.py",
+        )
+        self.assertTrue(all(why for _group, why in declared.values()))
+
+    def test_the_pages_and_the_views_call_what_is_callable(self):
+        """No script and no button calls a method that is refused."""
+        found = set()
+        for module in product_modules(self.env):
+            calls = page_calls(module) | button_calls(self.env, module)
+            for model, method in sorted(calls):
+                with self.subTest(module=module, method=f"{model}.{method}"):
+                    self.assertTrue(is_callable(self.env, model, method))
+            found |= calls
+        self.assertIn(("cloud.job", "enqueue"), found, "the scan finds them")
+
     def test_a_role_implies_only_roles(self):
         """No role of the panel brings the permissions of a group of Odoo's."""
         roles = self.env["res.groups"].concat(*map(self.env.ref, ROLE_GROUPS))
         for role in roles:
             with self.subTest(role=role.name):
                 self.assertLessEqual(role.all_implied_ids, roles)
+
+
+class AskedByEachRole:
+    """Remote calls by a portal user, by one with no role and by each role.
+
+    For an ``HttpCase`` of each module, tagged ``post_install`` so that it
+    sees every module: through the route the web client uses.
+    """
+
+    allow_inherited_tests_method = True
+
+    def _answer(self, model, method, args):
+        """Return the JSON-RPC answer of the signed-in user's call."""
+        return self.url_open(
+            f"/web/dataset/call_kw/{model}/{method}",
+            data=json.dumps({
+                "jsonrpc": "2.0", "method": "call", "id": 1,
+                "params": {
+                    "model": model, "method": method, "args": args, "kwargs": {},
+                },
+            }),
+            headers={"Content-Type": "application/json"},
+        ).json()
+
+    def _each_role(self):
+        """Sign in as a portal user, one with no role and one of each role."""
+        outside = {"portal": "base.group_portal", "no_role": "base.group_user"}
+        roles = {
+            group.rpartition(".")[2]: f"base.group_user,{group}"
+            for group in ROLE_GROUPS
+        }
+        for name, groups in (outside | roles).items():
+            user = new_test_user(self.env, f"asks_{name}", groups=groups)
+            self.authenticate(user.login, user.login)
+            yield user
+
+    def _arguments(self):
+        """Return the arguments of the declared methods that need their own.
+
+        :return: ``{(model, method): arguments}``; the rest are called on a
+            record that does not exist
+        :rtype: dict
+        """
+        host = make_host(self.env, "asked-by-roles", "198.51.100.77")
+        instance = self.env["cloud.instance"].create({
+            "name": "asked",
+            "host_id": host.id,
+            "project_id": self.env["cloud.project"].create({"name": "Asked"}).id,
+            "environment": "staging",
+        })
+        job = self.env["cloud.job"].sudo().create({
+            "host_id": host.id, "instance_id": instance.id, "state": "failed",
+            "job_type_id": self.env.ref("incubacloud.restart_instance").id,
+        })
+        return {
+            ("cloud.job", "enqueue"): [host.id, instance.id, "restart_instance"],
+            ("cloud.job", "cancel_job"): [[job.id]],
+            ("cloud.job", "retry_job"): [[job.id]],
+            ("cloud.job", "load_jobs"): [job.id],
+            ("cloud.job", "load_chunks"): [job.id],
+            ("cloud.job", "load_history"): [{}],
+            ("cloud.job", "get_host_jobs"): [host.id],
+            ("cloud.job", "get_instance_jobs"): [instance.id],
+            ("cloud.instance", "verify_restore_upload"): [[instance.id], 0],
+            ("cloud.instance", "restore_db"): [[instance.id], {}],
+            ("cloud.instance", "restore_from_url"): [
+                [instance.id], "https://copies.example.test/a.zip",
+            ],
+        }
+
+    def test_an_internal_method_is_refused_to_all(self):
+        """What is not declared is private, whatever the role."""
+        internal = sorted(product_methods(self.env) - set(declared_calls(self.env)))
+        self.assertTrue(internal)
+        for user in self._each_role():
+            for model, method in internal:
+                with self.subTest(user=user.login, method=f"{model}.{method}"):
+                    # No arguments: one that is not private fails for them,
+                    # before it does anything.
+                    error = self._answer(model, method, []).get("error", {})
+                    self.assertIn(
+                        f"Private methods (such as '{model}.{method}')",
+                        error.get("data", {}).get("message", ""),
+                    )
+
+    def test_a_callable_method_asks_who_calls(self):
+        """Each one declared is refused below the group it is declared for."""
+        arguments = self._arguments()
+        declared = declared_calls(self.env)
+        for user in self._each_role():
+            for (model, method), (group, _why) in sorted(declared.items()):
+                if not group or user.has_group(group):
+                    continue
+                with self.subTest(user=user.login, method=f"{model}.{method}"):
+                    answer = self._answer(
+                        model, method, arguments.get((model, method), [[NOBODY]]),
+                    )
+                    self.assertEqual(
+                        answer.get("error", {}).get("data", {}).get("name"),
+                        "odoo.exceptions.AccessError", answer,
+                    )

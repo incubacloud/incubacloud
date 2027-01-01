@@ -208,6 +208,7 @@ class CloudGitHubApp(models.Model):
 
     # ── Odoo backend action ─────────────────────────────────────────────────
 
+    @api.private
     def action_test_connection(self):
         """Test the GitHub App connection from the Odoo backend form view.
 

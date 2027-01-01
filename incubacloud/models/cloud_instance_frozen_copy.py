@@ -103,6 +103,7 @@ class CloudInstanceFrozenCopy(models.Model):
             return running.id
         return Job.enqueue(host.id, self.id, "move_cleanup_source")
 
+    @api.private
     def action_clean_frozen_copy(self):
         """Remove the frozen copy of the last move now (operator's button).
 

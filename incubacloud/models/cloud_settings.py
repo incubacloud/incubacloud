@@ -656,6 +656,7 @@ class CloudSettings(models.Model):
         """
         return ""
 
+    @api.private
     def retire_metrics_central(self):
         """Forget the metrics central, its history with it.
 

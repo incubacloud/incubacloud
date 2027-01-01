@@ -974,6 +974,7 @@ class CloudAlert(models.Model):
                 return False
         return True
 
+    @api.private
     @api.model
     def action_dismiss_all(self, level_filter=None):
         """Dismiss every active, non-blocking alert visible to the

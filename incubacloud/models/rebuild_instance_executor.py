@@ -489,7 +489,7 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
             #     on before 12a; «Give the scheduled actions back»
             #     gives them back after the restart (13). Where that cannot be
             #     done (an Odoo whose command still sets its cron
-            #     threads, deployed before 16-dec-2026), it is stopped
+            #     threads, deployed before core 1.0.255), it is stopped
             #     and the restart starts it again. A rebuild that ends
             #     before leaves it so (``parse_results``).
             #     Run apart (phase 3, 12-nov-2026): with real modules and

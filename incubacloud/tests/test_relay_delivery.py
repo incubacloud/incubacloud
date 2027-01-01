@@ -18,7 +18,6 @@ from unittest.mock import patch
 
 from odoo import fields
 from odoo.exceptions import AccessError, UserError
-from odoo.service.model import call_kw
 from odoo.tests.common import BaseCase, TransactionCase, new_test_user, tagged
 
 from odoo.addons.incubacloud.models import _relay_oauth
@@ -607,24 +606,21 @@ class TestRelayTestMailAsker(_RelayCase):
                 payload={"to": "x@example.net"},
             )
 
-    def test_asked_through_call_kw_it_keeps_its_hourly_count(self):
+    def test_a_consultant_s_test_keeps_its_hourly_count(self):
         """A refusal costs nothing; past the count, nothing is queued."""
-        model = self.env["cloud.instance"].with_user(self.consultant)
         # Tests skip the hourly counts unless they ask for them.
-        counted = {"context": {"force_rate_limit": True}}
+        inst = self.inst.with_user(self.consultant).with_context(force_rate_limit=True)
         self.inst.running = False
         with self.assertRaisesRegex(UserError, "Start the instance first"):
-            call_kw(model, "send_relay_test_mail", [[self.inst.id]], counted)
+            inst.send_relay_test_mail()
         self.inst.running = True
         with patch.object(
             type(self.env["cloud.job"]), "enqueue", autospec=True, return_value=7,
         ) as enqueue:
             for _i in range(RELAY_TEST_MAILS_PER_HOUR):
-                self.assertEqual(
-                    call_kw(model, "send_relay_test_mail", [[self.inst.id]], counted), 7,
-                )
+                self.assertEqual(inst.send_relay_test_mail(), 7)
             with self.assertRaisesRegex(UserError, "in the last hour"):
-                call_kw(model, "send_relay_test_mail", [[self.inst.id]], counted)
+                inst.send_relay_test_mail()
         self.assertEqual(enqueue.call_count, RELAY_TEST_MAILS_PER_HOUR)
         jobs, *args = enqueue.call_args.args
         self.assertTrue(jobs.env.su)
@@ -634,14 +630,13 @@ class TestRelayTestMailAsker(_RelayCase):
 
     def test_a_test_the_queue_refuses_costs_none_of_the_hour(self):
         """One already waiting refuses the next; that refusal is free."""
-        model = self.env["cloud.instance"].with_user(self.consultant)
-        counted = {"context": {"force_rate_limit": True}}
+        inst = self.inst.with_user(self.consultant).with_context(force_rate_limit=True)
         waiting = self._job("relay_test_mail", user=self.consultant)
         waiting.state = "queued"
         # Not ``assertRaises``: its savepoint would roll the hour's count
         # back with the refusal, and the count is what is tested.
         try:
-            call_kw(model, "send_relay_test_mail", [[self.inst.id]], counted)
+            inst.send_relay_test_mail()
         except UserError as exc:
             self.assertIn("already queued", exc.args[0])
         else:
@@ -651,11 +646,9 @@ class TestRelayTestMailAsker(_RelayCase):
             type(self.env["cloud.job"]), "enqueue", autospec=True, return_value=7,
         ) as enqueue:
             for _i in range(RELAY_TEST_MAILS_PER_HOUR):
-                self.assertEqual(
-                    call_kw(model, "send_relay_test_mail", [[self.inst.id]], counted), 7,
-                )
+                self.assertEqual(inst.send_relay_test_mail(), 7)
             with self.assertRaisesRegex(UserError, "in the last hour"):
-                call_kw(model, "send_relay_test_mail", [[self.inst.id]], counted)
+                inst.send_relay_test_mail()
         self.assertEqual(enqueue.call_count, RELAY_TEST_MAILS_PER_HOUR)
 
     def test_the_refusal_of_a_second_test_asks_to_cancel_only_who_may(self):

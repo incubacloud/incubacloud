@@ -22,7 +22,7 @@
 # the copy answering without scheduled actions until a rebuild passes.
 #
 # Where that cannot be done or confirmed (a command that sets the cron
-# threads itself, as a staging deployed before 16-dec-2026 has until its
+# threads itself, as a staging deployed before core 1.0.255 has until its
 # next rebuild recreates it; ``odoo_net_setup``, which shares the
 # container's network; a write, a restart or a configuration that fails),
 # its ``odoo`` is stopped instead, and the rebuild's restart starts it
