@@ -70,6 +70,19 @@ ic_expand_home() {
     esac
 }
 
+# Remove a path when the subshell that calls this ends, also when a stop
+# or the step's time limit ends it: both send TERM to the whole session
+# before their KILL, which nothing can catch. For a function whose body is
+# a subshell: its traps are its own, and the ones of the script that calls
+# it stay as they are.
+#
+# Usage: ic_remove_at_exit <path>
+ic_remove_at_exit() {
+    IC_REMOVE_AT_EXIT="$1"
+    trap 'rm -rf -- "$IC_REMOVE_AT_EXIT"' EXIT
+    trap 'trap "" TERM INT HUP; exit 143' TERM INT HUP
+}
+
 # Run copier with a git cache of the template all its own.
 #
 # Copier keeps one mirror of the template per account, and every run writes to
@@ -85,19 +98,20 @@ ic_expand_home() {
 # template never asks, which reach the render and, on an update, the replay of
 # the project's last one (``_odoo_versions.copier_defaults``).
 #
+# In a subshell, so that the cache goes however the run ends
+# (ic_remove_at_exit).
+#
 # Arguments: what copier takes. Returns copier's exit status.
-ic_copier() {
-    local cache status=0
+ic_copier() (
+    local cache
     local -a settings=()
     if [ -n "${IC_COPIER_SETTINGS:-}" ]; then
         settings=(env "COPIER_SETTINGS_PATH=$IC_COPIER_SETTINGS")
     fi
-    cache="$(mktemp -d -t ic-copier-cache.XXXXXXXX)"
-    COPIER_CACHE_DIR="$cache" "${settings[@]}" "$HOME/.local/bin/copier" "$@" \
-        || status=$?
-    rm -rf "$cache"
-    return "$status"
-}
+    cache="$(mktemp -d -t ic-copier-cache.XXXXXXXX)" || exit 1
+    ic_remove_at_exit "$cache"
+    COPIER_CACHE_DIR="$cache" "${settings[@]}" "$HOME/.local/bin/copier" "$@"
+)
 
 # Keep a path of the copier project out of its git repository's index.
 #

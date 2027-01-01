@@ -98,6 +98,37 @@ _update() {
     bash "$TMP/scripts/rebuild.sh" copier-update "$DIR" "$TMP/answers.yml" "$@"
 }
 
+_stdout_of() {
+    "$@" 2>/dev/null
+}
+
+# Run a script in a session of its own, stop it while copier runs as the
+# panel stops a step (TERM to the whole session), and check that what it
+# had in the temporary directory is gone.
+_stopped() {
+    local sid script="$1"
+    shift
+    rm -rf "$TMP/tmp" "$TMP/started"
+    mkdir "$TMP/tmp"
+    TMPDIR="$TMP/tmp" setsid bash "$TMP/scripts/$script" "$@" \
+        >/dev/null 2>&1 3>&- &
+    sid=$!
+    for _ in $(seq 100); do
+        [ ! -e "$TMP/started" ] || break
+        sleep 0.1
+    done
+    [ -e "$TMP/started" ]
+    [ -n "$(find "$TMP/tmp" -maxdepth 1 -name 'ic-template.*')" ]
+    [ -n "$(find "$TMP/tmp" -maxdepth 1 -name 'ic-copier-cache.*')" ]
+    pkill -TERM -s "$sid"
+    wait "$sid" || true
+    for _ in $(seq 100); do
+        pgrep -s "$sid" >/dev/null || break
+        sleep 0.1
+    done
+    [ -z "$(find "$TMP/tmp" -mindepth 1 -maxdepth 1 -name 'ic-*')" ]
+}
+
 # An instance deployed at a version, committed as a rebuild does first.
 _instance_at() {
     _deploy "$SRC" "$1"
@@ -121,6 +152,8 @@ _recorded() {
     [ "$(cat "$TASKS")" = v1.1.0 ]
     [ "$(_recorded)" = v1.1.0 ]
     grep -qx "_src_path: $SRC" "$DIR/.copier-answers.yml"
+    [[ "$output" == *"the doodba template's v1.1.0 is on the commit this panel knows: rendering $(git -C "$TPL" rev-parse v1.1.0)"* ]]
+    [[ "$output" != *"WARNING"* ]]
     [ -z "$(find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'ic-template.*' -user "$(id -u)" -newer "$TMP/answers.yml")" ]
 }
 
@@ -138,11 +171,12 @@ _recorded() {
 
 @test "a deploy whose pin moved renders the commit the tag had" {
     _move v1.1.0
-    run _deploy "$SRC" v1.1.0
+    # On stdout, which is what the panel reads of a step.
+    run _stdout_of _deploy "$SRC" v1.1.0
     [ "$status" -eq 0 ]
     [ "$(cat "$TASKS")" = v1.1.0 ]
     [ "$(_recorded)" = v1.1.0 ]
-    [[ "$output" == *"WARNING: the doodba template's v1.1.0 is on "* ]]
+    [[ "$output" == *"WARNING: the doodba template's v1.1.0 is on $(git -C "$TPL" rev-parse v1.1.0), not on the commit this panel knows: rendering $(git -C "$TPL" rev-parse moved-v1.1.0~1) "* ]]
 }
 
 @test "a rebuild whose pin moved runs nothing of the new commit" {
@@ -150,6 +184,9 @@ _recorded() {
     _move v1.1.0
     run _update v1.1.0
     [ "$status" -eq 0 ]
+    # The pin is the recorded version too: said once, and never as in place.
+    [ "$(grep -c "the doodba template's v1.1.0 is on" <<<"$output")" = 1 ]
+    [[ "$output" == *"WARNING: the doodba template's v1.1.0 is on "* ]]
     [ "$(grep -c MOVED "$TASKS")" = 0 ]
     [ "$(cat "$DIR/version.txt")" = v1.1.0 ]
     [ "$(_recorded)" = v1.1.0 ]
@@ -209,7 +246,18 @@ _recorded() {
     run _deploy "$SRC" v1.2.0
     [ "$status" -eq 0 ]
     [ "$(cat "$TASKS")" = MOVED ]
+    [[ "$output" == *"[incubacloud] the doodba template's v1.2.0 is not a release this panel knows the commit of: rendering what it is on now"* ]]
     [[ "$output" != *"WARNING"* ]]
+}
+
+@test "a deploy or a rebuild that is stopped leaves no copy of the template" {
+    _instance_at v1.0.0
+    rm "$HOME/.local/bin/copier"
+    printf '#!/bin/bash\n: > "%s/started"\nexec sleep 60\n' "$TMP" \
+        > "$HOME/.local/bin/copier"
+    chmod +x "$HOME/.local/bin/copier"
+    _stopped rebuild.sh copier-update "$DIR" "$TMP/answers.yml" v1.1.0
+    _stopped deploy.sh copier-deploy "$TMP/other" "$TMP/answers.yml" "$SRC" v1.1.0
 }
 
 @test "a commit given as the pin is rendered as before" {

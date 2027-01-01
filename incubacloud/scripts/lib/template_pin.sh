@@ -193,6 +193,10 @@ ic_template_url() {
 # answers the tag git describes the commit with, which could be another one
 # there, and renders it on the next update.
 #
+# Both lines that say where the tag is go to stdout, which is what the
+# panel reads of a step: it raises or closes its alert by them
+# (``DeployInstanceExecutor._report_template_tags``).
+#
 # Usage: ic_template_settle <repo> <tag> <pin> <recorded>
 # Returns 1 when the copy does not have the commit.
 ic_template_settle() {
@@ -205,8 +209,10 @@ ic_template_settle() {
             printf '[incubacloud] ERROR: %s\n' "the doodba template no longer has the commit of $tag this panel knows ($known; the tag is on ${found:-no commit}): copier did not run and nothing was rewritten (runbook RB-15)" >&2
             return 1
         fi
-        ic_warn "the doodba template's $tag is on ${found:-no commit}, not on the commit this panel knows: rendering $known (runbook RB-15)"
+        ic_warn "the doodba template's $tag is on ${found:-no commit}, not on the commit this panel knows: rendering $known (runbook RB-15)" 2>&1
         git -C "$repo" update-ref "refs/tags/$tag" "$known" || return 1
+    else
+        ic_log "the doodba template's $tag is on the commit this panel knows: rendering $known"
     fi
     while read -r other; do
         [ "$other" = "$3" ] || [ "$other" = "$4" ] \
@@ -221,36 +227,36 @@ ic_template_settle() {
 # reads the copy wherever copier asks for the template's URL, so what is
 # checked is what is rendered and the answers keep the URL they had.
 # Another template, or a run where neither ref is a known release, is
-# copier as it is.
+# copier as it is; a pin that is none is said in the log. In a subshell,
+# so that the copy goes however the run ends (ic_remove_at_exit).
 #
 # Usage: ic_copier_pinned <template> <pin> <recorded> <copier args...>
 #   <template>  the source as copier takes it
 #   <pin>       the ref asked for, empty for the latest
 #   <recorded>  the project's ``_commit``, empty on a deploy
 # Returns copier's exit status, 1 when it did not run.
-ic_copier_pinned() {
-    local pin="$2" recorded="$3" url copy status=0
+ic_copier_pinned() (
+    local pin="$2" recorded="$3" url copy
     url="$(ic_template_url "$1")"
     shift 3
+    if [ -n "$pin" ] && { [ -z "$url" ] || [ -z "$(ic_template_commit "$pin")" ]; }; then
+        ic_log "the doodba template's $pin is not a release this panel knows the commit of: rendering what it is on now"
+    fi
     if [ -z "$url" ] || [ -z "$(ic_template_commit "$pin")$(ic_template_commit "$recorded")" ]; then
         ic_copier "$@"
-        return
+        exit
     fi
-    copy="$(mktemp -d -t ic-template.XXXXXXXX)" || return 1
-    if git clone --quiet --bare "$url.git" "$copy/template.git" \
-        && ic_template_settle "$copy/template.git" "$pin" "$pin" "$recorded" \
-        && ic_template_settle "$copy/template.git" "$recorded" "$pin" "$recorded"; then
-        # The URL without its ``.git``: git replaces the start of the
-        # address, so it reads the copy with the ending or without it.
-        (
-            export GIT_CONFIG_COUNT=1
-            export GIT_CONFIG_KEY_0="url.$copy/template.insteadOf"
-            export GIT_CONFIG_VALUE_0="$url"
-            ic_copier "$@"
-        ) || status=$?
-    else
-        status=1
+    copy="$(mktemp -d -t ic-template.XXXXXXXX)" || exit 1
+    ic_remove_at_exit "$copy"
+    git clone --quiet --bare "$url.git" "$copy/template.git" || exit 1
+    ic_template_settle "$copy/template.git" "$pin" "$pin" "$recorded" || exit 1
+    if [ "$recorded" != "$pin" ]; then
+        ic_template_settle "$copy/template.git" "$recorded" "$pin" "$recorded" || exit 1
     fi
-    rm -rf "$copy"
-    return "$status"
-}
+    # The URL without its ``.git``: git replaces the start of the address,
+    # so it reads the copy with the ending or without it.
+    export GIT_CONFIG_COUNT=1
+    export GIT_CONFIG_KEY_0="url.$copy/template.insteadOf"
+    export GIT_CONFIG_VALUE_0="$url"
+    ic_copier "$@"
+)

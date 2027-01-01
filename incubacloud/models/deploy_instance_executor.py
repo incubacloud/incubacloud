@@ -193,6 +193,18 @@ _IC_CONNECT_MODULE = os.path.realpath(
 )
 
 
+#: The alert of a release of the doodba template whose tag is not on the
+#: commit this panel knows (``_report_template_tags``).
+TEMPLATE_TAG_ALERT_CODE = "template_tag_moved"
+#: Its key: an alert about no host or instance is one row only with one.
+_TEMPLATE_TAG_ALERT_KEY = "doodba-copier-template"
+#: Where ``ic_template_settle`` (``scripts/lib/template_pin.sh``) says a
+#: release's tag is: the second group is empty when it is in its place.
+_TEMPLATE_TAG_RE = re.compile(
+    r"the doodba template's (\S+) is on "
+    r"(?:the commit this panel knows:"
+    r"|(no commit|[0-9a-f]+), not on the commit this panel knows:)"
+)
 #: The label of the step that puts the module in an instance's source tree.
 LABEL_INSTALL_CONNECT = "Install incubacloud_connect"
 #: The version that step prints, a line of the module's manifest.
@@ -3760,6 +3772,61 @@ class DeployInstanceExecutor(
             )
             closed.write({"state": "dismissed"})
 
+    def _report_template_tags(self, results):
+        """Raise or close the alert of the template's moved releases.
+
+        The job rendered the commit the panel knows and ended well, so the
+        warning in its log is seen by nobody. One alert for the whole
+        panel, whatever the instance: its payload keeps the releases seen
+        out of their place, and it closes once each has been seen back in
+        it. The provider's: on a hosted panel its user can do nothing
+        about it. Never raises: the job's outcome is decided.
+
+        :param dict results: what the steps answered, by label
+        """
+        seen = {
+            tag: found
+            for data in results.values()
+            for tag, found in _TEMPLATE_TAG_RE.findall(data.get("stdout") or "")
+        }
+        if not seen:
+            return
+        try:
+            with self._durable_env() as env:
+                Alert = env["cloud.alert"].sudo()
+                alert = Alert.search(Alert._dedup_domain(
+                    TEMPLATE_TAG_ALERT_CODE, key=_TEMPLATE_TAG_ALERT_KEY,
+                ), limit=1)
+                moved = {
+                    tag: found
+                    for tag, found in {**(alert.payload or {}), **seen}.items()
+                    if found
+                }
+                if moved:
+                    Alert.raise_alert(
+                        TEMPLATE_TAG_ALERT_CODE,
+                        _lt(
+                            "Tags moved in the doodba template: %(tags)s. "
+                            "This panel still uses the commits it knows, so "
+                            "the deploys and rebuilds of its instances do "
+                            "not change. Find out why the tags moved before "
+                            "changing the list of releases (runbook RB-15).",
+                            tags=", ".join(sorted(moved)),
+                        ),
+                        key=_TEMPLATE_TAG_ALERT_KEY,
+                        payload=moved,
+                        audience="provider",
+                    )
+                elif alert:
+                    Alert.resolve_alert(
+                        TEMPLATE_TAG_ALERT_CODE, key=_TEMPLATE_TAG_ALERT_KEY,
+                    )
+        except Exception:  # noqa: BLE001 — logged, never fatal
+            _logger.warning(
+                "[job %s] could not update the alert about the template's tags",
+                self.job.id, exc_info=True,
+            )
+
     def _cancel_stale_waits(self):
         """Cancel this instance's jobs that wait on an alert no longer open.
 
@@ -3790,6 +3857,7 @@ class DeployInstanceExecutor(
         self._dismiss_pip_conflict_alerts()
         self._dismiss_addon_conflict_alerts()
         self._cancel_stale_waits()
+        self._report_template_tags(results)
         inst = self._inst()
         services_out = results.get("List services", {}).get("stdout") or ""
         services = [s.strip() for s in services_out.splitlines() if s.strip()]

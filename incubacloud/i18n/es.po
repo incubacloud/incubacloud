@@ -34177,6 +34177,20 @@ msgstr ""
 
 #. module: incubacloud
 #. odoo-python
+#: code:addons/incubacloud/models/deploy_instance_executor.py:0
+msgid ""
+"Tags moved in the doodba template: %(tags)s. This panel still uses the "
+"commits it knows, so the deploys and rebuilds of its instances do not "
+"change. Find out why the tags moved before changing the list of releases "
+"(runbook RB-15)."
+msgstr ""
+"Hay etiquetas movidas en la plantilla de doodba: %(tags)s. Este panel sigue "
+"usando los commits que conoce, así que los despliegues y las "
+"reconstrucciones de sus instancias no cambian. Averigüe por qué se movieron "
+"antes de cambiar la lista de versiones (runbook RB-15)."
+
+#. module: incubacloud
+#. odoo-python
 #: code:addons/incubacloud/models/_job_server_limits.py:0
 msgid ""
 "with workers = 0 the whole server reloads, and every job running in it dies"
