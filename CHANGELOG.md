@@ -105,6 +105,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **A managed backup destination that only an archived instance uses is not
   reported as paid for and unused.** Its copy is there, and whoever cancelled
   the destination on that alert would have lost it.
+- **A deploy or a rebuild stopped by GitHub's request limit says so, and when to
+  run it again.** It asked again after two seconds, failed with «did not answer»
+  and asked to run the job again, which failed the same way until the limit came
+  back. It now stops at the first answer and names the credential, the GitHub App
+  or the personal access token, and the time GitHub gives, in UTC. An answer that
+  gives no time fails as before.
+- **The check for modules that two repositories share also reads the ones only the
+  GitHub App sees on a panel that also has a token.** They were left out of it, so
+  the deploy went on and failed half way, and an alert about them stayed open.
 
 ## [1.0.272] — unreleased
 

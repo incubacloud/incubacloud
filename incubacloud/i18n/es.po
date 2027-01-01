@@ -11209,6 +11209,26 @@ msgstr ""
 
 #. module: incubacloud
 #. odoo-python
+#: code:addons/incubacloud/models/deploy_instance_executor.py:0
+msgid ""
+"The panel's GitHub App has used up its GitHub request limit until %(time)s "
+"UTC. Run the job again after that time."
+msgstr ""
+"La GitHub App del panel ha agotado su límite de consultas a GitHub hasta el "
+"%(time)s UTC. Repita el trabajo después de esa hora."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/deploy_instance_executor.py:0
+msgid ""
+"The panel's GitHub personal access token has used up its request limit until "
+"%(time)s UTC. Run the job again after that time."
+msgstr ""
+"El token de acceso personal de GitHub del panel ha agotado su límite de "
+"consultas hasta el %(time)s UTC. Repita el trabajo después de esa hora."
+
+#. module: incubacloud
+#. odoo-python
 #: code:addons/incubacloud/controllers/_data_load/_routes_ops.py:0
 msgid "Instance is not deployed"
 msgstr "La instancia no está desplegada"

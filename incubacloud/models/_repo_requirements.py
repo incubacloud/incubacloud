@@ -2177,16 +2177,16 @@ async def detect_addon_conflicts(
     """
     repo_modules: dict[str, set[str]] = {}
 
-    # Resolve credentials in the main thread (env is not thread-safe)
-    _client = None
+    # Resolve credentials in the main thread (env is not thread-safe). The
+    # PAT, then the App, which may read a repository the PAT does not see.
+    _clients = []
     svc = env['cloud.github.credential.service'].sudo()
     with suppress(Exception):
         pat = svc.get_pat()
         if pat:
-            _client = GitHubPATClient(pat)
-    if _client is None:
-        with suppress(Exception):
-            _client = GitHubAppClient(svc.get_credentials())
+            _clients.append(GitHubPATClient(pat))
+    with suppress(Exception):
+        _clients.append(GitHubAppClient(svc.get_credentials()))
 
     # GitLab repositories: their reader and credential, from the ORM too,
     # and here the reads the request has room for.
@@ -2202,14 +2202,14 @@ async def detect_addon_conflicts(
                 no_room.add(repo)
 
     def _fetch_addons_with_client(url, branch):
-        """Thread-safe: uses pre-resolved client, no env access."""
+        """Thread-safe: uses the pre-resolved clients, no env access."""
         paths = _fetch_paths_with_client(url, branch)
         return None if paths is None else _addons_in(paths)
 
     def _fetch_paths_with_client(url, branch):
         """Return the file paths of *url*'s tree, or None when unread.
 
-        Thread-safe: uses the pre-resolved client, no env access.
+        Thread-safe: uses the pre-resolved clients, no env access.
         """
         if url in sources:
             source = sources[url]
@@ -2228,9 +2228,9 @@ async def detect_addon_conflicts(
                 max_bytes=_ADDON_TREE_BYTES if budget is not None else None,
             )
             return [item['path'] for item in tree.get('tree', [])]
-        if _client:
+        for client in _clients:
             with suppress(Exception):
-                return _get(_client)
+                return _get(client)
         # Public fallback
         api_url = (
             f'https://api.github.com/repos/{owner}/{repo_name}'

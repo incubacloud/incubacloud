@@ -19,7 +19,8 @@ from odoo.tests import new_test_user, tagged
 from odoo.tests.common import BaseCase, TransactionCase
 
 from ..controllers._data_load import _routes_github
-from ..github.client import GitHubAPIError
+from ..github.client import GitHubAPIError, GitHubAppClient, GitHubPATClient
+from ..github.credentials import GitHubAppCredentials
 from ..github.import_inspector import GitHubImportInspector
 from ..models import _installed_coverage, _repo_requirements
 from ..models import deploy_instance_executor as deploy_mod
@@ -484,6 +485,46 @@ class TestConflictsByFolder(TransactionCase):
             {"addon": "dup", "repos": ["filalagulla", "filalagulla/addons_external"]},
             {"addon": "ext_b", "repos": ["filalagulla/addons_external", "other"]},
         ])
+
+    def _check_with_an_app(self, app_tree):
+        """Check the instance, the token seeing none of its repositories.
+
+        :param app_tree: what the App gets for each, an answer or an error
+        :return: the conflicts, the unread repositories, and how many
+            requests the App and nobody (anonymous) made
+        :rtype: tuple
+        """
+        Service = type(self.env["cloud.github.credential.service"])
+        unread = []
+        with patch.object(
+            Service, "get_credentials", autospec=True,
+            return_value=GitHubAppCredentials("1", "2", "key"),
+        ), patch.object(
+            GitHubPATClient, "get", autospec=True,
+            side_effect=GitHubAPIError(404, "Not Found"),
+        ), patch.object(
+            GitHubAppClient, "get", autospec=True, side_effect=[app_tree] * 2,
+        ) as app_get, patch.object(
+            _repo_requirements, "safe_urlopen", autospec=True,
+            side_effect=OSError("no anonymous read"),
+        ) as urlopen:
+            conflicts = asyncio.run(_repo_requirements.detect_addon_conflicts(
+                self.env, self.inst.repo_ids, unread=unread,
+            ))
+        return conflicts, sorted(unread), (app_get.call_count, urlopen.call_count)
+
+    def test_a_repository_only_the_app_reads_is_compared(self):
+        """On a panel that also has a token, which does not see it."""
+        self.assertEqual(
+            self._check_with_an_app({"tree": [{"path": "dup/__manifest__.py"}]}),
+            ([{"addon": "dup", "repos": ["filalagulla", "other"]}], [], (2, 0)),
+        )
+
+    def test_a_repository_neither_reads_is_unread(self):
+        self.assertEqual(
+            self._check_with_an_app(GitHubAPIError(404, "Not Found")),
+            ([], ["filalagulla", "other"], (2, 2)),
+        )
 
 
 class TestCoverageWithSubfolders(_CoverageCase):
