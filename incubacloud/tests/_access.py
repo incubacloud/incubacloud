@@ -84,15 +84,16 @@ def product_modules(env):
     )
 
 
-def declared_calls(env):
-    """Return the methods the modules installed declare as callable.
+def declared_calls(env, modules=None):
+    """Return the methods *modules* declare as callable.
 
+    :param list modules: technical names; every one installed when None
     :return: ``{(model, method): (group, why)}``
     :rtype: dict
     """
     return {
         key: value
-        for module in product_modules(env)
+        for module in modules or product_modules(env)
         for key, value in getattr(_declared_file(module), "CALLABLE", {}).items()
     }
 
@@ -304,6 +305,13 @@ class AskedByEachRole:
             self.authenticate(user.login, user.login)
             yield user
 
+    def _asked(self):
+        """Return the declared methods each role is asked about.
+
+        :rtype: dict
+        """
+        return declared_calls(self.env)
+
     def _arguments(self):
         """Return the arguments of the declared methods that need their own.
 
@@ -356,7 +364,7 @@ class AskedByEachRole:
     def test_a_callable_method_asks_who_calls(self):
         """Each one declared is refused below the group it is declared for."""
         arguments = self._arguments()
-        declared = declared_calls(self.env)
+        declared = self._asked()
         for user in self._each_role():
             for (model, method), (group, _why) in sorted(declared.items()):
                 if not group or user.has_group(group):

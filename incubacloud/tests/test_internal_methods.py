@@ -2,12 +2,20 @@
 
 from odoo.tests import HttpCase, TransactionCase, new_test_user, tagged
 
-from odoo.addons.incubacloud.tests._access import AskedByEachRole
+from odoo.addons.incubacloud.tests._access import AskedByEachRole, declared_calls
 
 
 @tagged("post_install", "-at_install")
 class TestInternalMethods(AskedByEachRole, HttpCase):
     """Asked through the web client's route, by a user of each kind."""
+
+    def _asked(self):
+        """Core's own methods.
+
+        Those of a module built on core need records only that module
+        makes: its own class asks about them, with core's.
+        """
+        return declared_calls(self.env, ["incubacloud"])
 
 
 @tagged("post_install", "-at_install")
