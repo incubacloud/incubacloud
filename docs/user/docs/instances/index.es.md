@@ -1,5 +1,5 @@
 ---
-translates: 35e1f2136e71
+translates: 08eb46fc1472
 ---
 # Instancias { #instances }
 
@@ -450,10 +450,11 @@ tarea dice qué hacer:
   arranque lo prueba en una copia de la base de datos tal como quedó.
 - **Para volver atrás**, revierta el código y reconstruya. Cuando esa
   reconstrucción pase, restaure la instancia a antes de la actualización: al
-  minuto que da el registro, en UTC, con la
+  minuto que da el registro con la
   [recuperación continua](../backups/any-minute.md#restore-to-a-moment), o si no,
-  desde [su última copia anterior](../backups/restore.md#restore-in-place). Se
-  pierde lo escrito después.
+  desde [su última copia anterior](../backups/restore.md#restore-in-place). El
+  registro da ese minuto en UTC y el panel usa su hora local: conviértalo antes.
+  Se pierde lo escrito después.
 
 Si el servidor se cayó durante la actualización, las acciones planificadas de la
 instancia siguen en pausa hasta la siguiente reconstrucción.

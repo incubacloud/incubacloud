@@ -407,10 +407,11 @@ itself. The job's log says what to do:
 - **If the code is at fault**, push the fix and rebuild. The boot test tries it
   on a copy of the database as it was left.
 - **To go back**, revert the code and rebuild. Once that rebuild passes, restore
-  the instance to before the update: to the minute the log gives, in UTC, with
+  the instance to before the update: to the minute the log gives with
   [continuous recovery](../backups/any-minute.md#restore-to-a-moment), or else
   from [its last backup before then](../backups/restore.md#restore-in-place).
-  What was written after that is lost.
+  The log gives that minute in UTC and the panel uses your local time: convert
+  it first. What was written after that is lost.
 
 If the server went down during the update, the instance's scheduled actions stay
 paused until the next rebuild.
