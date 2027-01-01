@@ -45,11 +45,16 @@ from .abstract_executor import (
     same_chain,
     sql_escape_literal,
 )
+from .cloud_instance import RESTORE_MARK
 from .cloud_restore_upload_grant import SAFE_UPLOAD_NAME
 from .move_steps_executor import parse_fingerprint
 from .password_utils import merge_secret_key_lines
 from ._admin_password import LABEL_ADMIN_PASSWORD, AdminPasswordMixin
-from ._restore_left import DATABASE_LOAD_CAP_S, RestoreLeftMixin
+from ._restore_left import (
+    DATABASE_LOAD_CAP_S,
+    LABEL_LET_COPY_RUN,
+    RestoreLeftMixin,
+)
 from .secret_key_escrow import SecretKeyEscrowMixin
 from .transport import RELAY_CHUNK, CommandResult
 
@@ -485,13 +490,17 @@ class RestoreInstanceExecutor(
     #: measure line.
     _relay_sent = 0
 
+    #: Whether the daily copy was asked to wait for this restore
+    #: (``_hold_daily_copy``).
+    _copy_held = False
+
     #: Set before the steps and read by the end hooks: a job that resumes
     #: from its checkpoint takes them from the attempt that set them.
     #: ``_moved`` too, for whoever closes the job later: a move's rollback
     #: clears the target ``_loads_as_move`` reads.
     _carried = (
         "_download_limit", "_writes_secret_key", "_moved", "_relay_expected",
-        "_relay_reached", "_relay_stalls",
+        "_relay_reached", "_relay_stalls", "_copy_held",
     )
 
     @property
@@ -543,6 +552,82 @@ class RestoreInstanceExecutor(
         if self._as_move():
             return asked
         return asked or self._inst().environment != 'production'
+
+    def _takes_daily_copy(self):
+        """Return whether a daily copy is to wait for this restore.
+
+        Only a production's stack takes one, and a move's restore loads
+        into a stack whose ``backup`` is stopped until the cutover.
+
+        :rtype: bool
+        """
+        return not self._as_move() and self._inst().environment == "production"
+
+    def _mark_command(self, order):
+        """Return the command that runs *order* on the mark the copy waits for.
+
+        :param str order: ``touch`` or ``rm -f``
+        :rtype: str
+        """
+        return (
+            f"cd {self._inst_dir(self._inst())} && docker compose exec -T"
+            f" backup {order} {RESTORE_MARK} </dev/null"
+        )
+
+    async def _hold_daily_copy(self, transport):
+        """Make the daily copy wait from before the archive is brought.
+
+        Its download and its reading may take hours, Odoo running: a copy
+        that began then would still run when the load replaces the database
+        and its files, and duplicity ends well on the files it no longer
+        finds. ``restore.sh`` touches the mark again as the reading and the
+        load begin. Without a backup container running there is nothing to
+        hold, and a mark that cannot be laid never fails the restore.
+
+        :param transport: the job's open transport
+        """
+        if not self._takes_daily_copy():
+            return
+        self._copy_held = True
+        with suppress(Exception):
+            await transport.run(self._mark_command("touch"), timeout=120)
+
+    async def _begin_on_host(self, transport):
+        """Do what a restore does first on its host, its payload accepted.
+
+        The daily copy waits (``_hold_daily_copy``), then the job's
+        directory is made, where the archive is brought.
+
+        :param transport: the job's open transport
+        """
+        await self._hold_daily_copy(transport)
+        await self._ensure_job_dir(transport)
+
+    async def _release_daily_copy(self, results):
+        """Let the daily copy run when the restore ended before its load.
+
+        From the load on the mark is ``restore.sh restore-db``'s, which
+        removes it when it fails: a load cut off may still run. Through a
+        connection of its own, as the run's may be closed. Best effort: a
+        mark that stays expires.
+
+        :param dict results: what the steps answered, or None before them
+        :raise Exception: only a serialisation failure of the transaction,
+            for the job to be run again
+        """
+        if not self._copy_held or self._running_step == _LABEL_RESTORE_DB \
+                or _LABEL_RESTORE_DB in (results or {}):
+            return
+        try:
+            async with self._host_record.get_transport() as transport:
+                await transport.run(self._mark_command("rm -f"), timeout=120)
+        except Exception as exc:
+            if is_concurrency_error(exc):
+                raise
+            _logger.warning(
+                "Restore of %s: its daily copy waits until the mark expires: %s",
+                self._inst().name, exc,
+            )
 
     def _contact_grace_s(self):
         """Return how long the job waits for the server of its running step.
@@ -1357,7 +1442,7 @@ class RestoreInstanceExecutor(
             # much disk until the container is recreated, and the operator
             # retries by uploading again anyway.
             try:
-                await self._ensure_job_dir(transport)
+                await self._begin_on_host(transport)
                 await self._check_room(
                     transport, self._remote_path(), copies=1,
                     size=Path(resolved).stat().st_size,
@@ -1402,7 +1487,7 @@ class RestoreInstanceExecutor(
             os.close(fd)
             try:
                 Path(local_path).write_bytes(data)
-                await self._ensure_job_dir(transport)
+                await self._begin_on_host(transport)
                 await self._check_room(
                     transport, self._remote_path(), copies=1, size=len(data),
                 )
@@ -1451,7 +1536,7 @@ class RestoreInstanceExecutor(
             # Anybody can create a path in that directory first: only a regular
             # file of this account's is taken, into the job's directory,
             # before ``verify-file`` hands it to ``sudo``.
-            await self._ensure_job_dir(transport)
+            await self._begin_on_host(transport)
             local = self._remote_path()
             quoted = shlex.quote(agreed)
             taken = await transport.run(
@@ -1523,7 +1608,7 @@ class RestoreInstanceExecutor(
             # hands it to the odoo user with ``sudo``, which would follow
             # a link to whatever the uploader named. Not without room for
             # that copy and what follows (``restore_space``).
-            await self._ensure_job_dir(transport)
+            await self._begin_on_host(transport)
             await self._check_room(transport, granted, copies=1)
             local = self._remote_path()
             taken = await transport.run(_take_upload(
@@ -1544,7 +1629,7 @@ class RestoreInstanceExecutor(
             # reads the link and its credential, if any, from a file only
             # this account can read there. No larger than the disk free
             # leaves, measured there first.
-            await self._ensure_job_dir(transport)
+            await self._begin_on_host(transport)
             disks = await self._disks(transport)
             self._download_limit = largest_archive(disks, on_job_disk=1)
             if not self._download_limit:
@@ -1798,6 +1883,16 @@ class RestoreInstanceExecutor(
                 self.run_script("compose_op.sh", [d, "up", "odoo"]),
                 {"continue_on": (COMPOSE_OP_EXIT_UNCHECKED,)},
             ),
+            # The load left the daily copy waiting, so that its dump does
+            # not meet the update (``restore.sh``). Not fatal: the wait
+            # ends by itself, as after a failed update.
+            *(
+                [(
+                    LABEL_LET_COPY_RUN,
+                    self.run_script("restore.sh", ["release-daily-copy", d]),
+                )]
+                if self._takes_daily_copy() else []
+            ),
             # Left inline: a lone ``rm`` is not worth a versioned
             # script, and unquoted the remote shell expands any ``~``.
             # A handoff restored in place goes with its directory: the
@@ -1887,7 +1982,7 @@ class RestoreInstanceExecutor(
         for label, data in results.items():
             if label in ("Remove remote backup file",
                          "Ensure incubacloud_connect",
-                         LABEL_ADMIN_PASSWORD):
+                         LABEL_ADMIN_PASSWORD, LABEL_LET_COPY_RUN):
                 continue
             if label == "Verify integrity" and data.get('exit_status', 1) != 0:
                 # The script names each difference: that is the error.
@@ -2096,6 +2191,7 @@ class RestoreInstanceExecutor(
     async def on_failure(self, results, errors):
         for err in errors:
             self._sys(f"✗ {err}")
+        await self._release_daily_copy(results)
         # The instance still runs on its own database, and keeps its status.
         if not self._as_move() and self._touched_nothing(results):
             return
@@ -2250,6 +2346,7 @@ class RestoreInstanceExecutor(
         """
         if self._touched_nothing(self._step_results):
             self._sys(f"✗ {type(exc).__name__}: {exc}")
+            await self._release_daily_copy(self._step_results)
             return
         await self._fail_cut_off_run(exc)
 

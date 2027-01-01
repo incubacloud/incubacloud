@@ -37,6 +37,16 @@
 #     goes on in the container: ``discard-dump`` removes the restore's
 #     mark too, and ``restore`` sets nothing apart without it.
 #
+# The mark also makes the container's daily copy wait
+# (``cloud.instance.backup_restore_gate``, which names the same path), for
+# as long as a step may take after the last touch. ``restore`` leaves it for
+# the import when it ends well and removes it otherwise. ``import-sql``
+# touches it when the load starts and again when it ends well: a dump taken
+# while the modules are updated next holds their ``ALTER TABLE``, or takes
+# the update down in a deadlock. Once Odoo is started ``restore.sh
+# release-daily-copy`` removes it; after an update that failed it expires.
+# A load that fails removes it.
+#
 # ``restore`` also refuses a backup whose dump of the database is missing
 # or cut, before the drop. After it, a ``createdb`` or an ``import-sql``
 # that fails leaves an empty database that takes no connections in the
@@ -112,7 +122,11 @@ set -eu
 dump="$SRC/$1.sql"
 mark=/tmp/ic-restore-mark
 rm -f "$dump" "$dump.restored"
+trap "rm -f $mark" EXIT
 touch "$mark"
+if [ -n "${JOB_100_WHEN:-}" ]; then
+    echo "[incubacloud] the daily copy of this instance waits while this restore runs"
+fi
 # A failed restore ends with 1 whatever duplicity exited with: duplicity
 # exits 30 on an unhandled error, the code of "no complete dump" below.
 dup restore --time "$2" --force "$DST" "$SRC" || exit 1
@@ -128,6 +142,7 @@ fi
 # Discarded meanwhile (``discard-dump``): nothing will load it.
 [ -e "$mark" ] || exit 1
 mv "$dump" "$dump.restored"
+trap - EXIT
 ' restore "$dbname" "$when" </dev/null
         ;;
     dropdb)
@@ -153,9 +168,12 @@ mv "$dump" "$dump.restored"
         # shellcheck disable=SC2016  # expanded by the container's shell
         docker compose exec -T backup sh -c '
 dump="$SRC/$1.sql.restored"
+mark=/tmp/ic-restore-mark
 status=0
+touch "$mark"
 psql -v ON_ERROR_STOP=1 -d "$1" -f "$dump" || status=$?
 rm -f "$dump"
+if [ "$status" -eq 0 ]; then touch "$mark"; else rm -f "$mark"; fi
 exit "$status"
 ' import "$dbname" || failed=$?
         [ "$failed" -eq 0 ] || lock_empty "$dbname"
@@ -164,7 +182,7 @@ exit "$status"
     discard-dump)
         ic_require_args 1 "$#" "backup_restore.sh discard-dump <dir> <dbname>"
         dbname="$1"
-        ic_log "removing the dump set apart for $dbname"
+        ic_log "removing the dump set apart for $dbname, if any, and letting the daily copy run"
         # The mark goes first: a ``restore`` still running in the container
         # sets nothing apart without it.
         # shellcheck disable=SC2016  # expanded by the container's shell

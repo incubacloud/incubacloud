@@ -49,9 +49,11 @@ Backup downloads** chooses where it comes from.
    the database is replaced. When the job ends in green, you're back online with the older data.
 
 If a backup of the instance is running, the restore stops without touching the
-database and the job says so: start it again once the backup ends. If the
-backup you picked holds no complete copy of the database, the restore stops
-without touching it too: start the instance and restore another date.
+database and the job says so: start it again once the backup ends. The daily
+backup does not start while a restore runs: it waits, and is taken when the
+restore ends. If the backup you picked holds no complete copy of the database,
+the restore stops without touching it too: start the instance and restore
+another date.
 
 Before Odoo starts, the restored database has its modules updated to the code
 the instance runs now, as a rebuild does (unless **Auto-update modules on

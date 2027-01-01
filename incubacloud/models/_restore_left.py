@@ -22,6 +22,11 @@ from .backup_create_executor import backup_taken_first
 #: and a hung update would hold the job for as long as its cap.
 DATABASE_LOAD_CAP_S = 6 * 3600
 
+#: The step of a restore that loaded its database and started Odoo on it:
+#: the daily copy of the instance's backup container, which waited for it
+#: (``cloud_instance.backup_restore_gate``), may run.
+LABEL_LET_COPY_RUN = "Let the daily copy run"
+
 #: What the scripts write before the state.
 _LEFT_MARK = "[incubacloud] left: "
 

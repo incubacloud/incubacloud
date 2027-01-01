@@ -11,6 +11,7 @@
 #   restore.sh ensure-connect <dir> <pg_user> <dbname> <headless> [job]
 #   restore.sh refuse-empty   <dir> <pg_user> <dbname> [job]
 #   restore.sh drop-copy      <dir> <dbname>
+#   restore.sh release-daily-copy <dir>
 #
 # ``restore-db`` takes an optional 4th argument (0/1, default 0): with 1
 # it adds --neutralize, which runs every installed module's
@@ -47,6 +48,23 @@
 # filestore the same way: for the panel, when the step of a load to
 # neutralize never ended (its process killed, the server restarted) and
 # said nothing.
+#
+# ``restore-db`` makes the daily copy of the instance's backup container
+# wait meanwhile, as ``backup_restore.sh`` does and with its mark (its
+# header says how): a dump of a database half loaded was kept as a good
+# copy, and so was a copy of the files the load replaced under it. So that
+# none still runs when the load begins, the panel lays the mark before the
+# archive is brought (``_hold_daily_copy`` in
+# models/restore_instance_executor.py); ``verify-file`` touches it again for
+# the reading, and removes it when the archive is not to be loaded (not a
+# move's, which it leaves alone). Without that container, as on a staging,
+# nothing is held, and a mark that cannot be laid or removed never fails the
+# restore. ``restore-db`` removes it when it fails, before its load too, or
+# is stopped. A load that ends well touches it again, for the update of the
+# modules that follows, and ``release-daily-copy`` removes it once Odoo is
+# started. Nothing updates a moved database: a move's goes with its load.
+# Where nobody removes it (the load killed, the update failed), it expires;
+# ``drop-copy`` removes it too.
 #
 # ``neutralize`` neutralizes a database already loaded, again: an update
 # of its modules rewrites the records their data files do not protect
@@ -123,7 +141,7 @@ source "$(dirname "$0")/lib/common.sh"
 # shellcheck source-path=SCRIPTDIR source=lib/check_archive.sh
 source "$(dirname "$0")/lib/check_archive.sh"
 
-ic_require_args 3 "$#" "restore.sh <operation> <dir> ..."
+ic_require_args 2 "$#" "restore.sh <operation> <dir> ..."
 
 op="$1"
 dir="$(ic_expand_home "$2")"
@@ -176,6 +194,48 @@ EXIT_COPY_LOAD_FAILED=76
 #: The exit of ``verify-file`` on an archive the loader could not load
 #: (``_EXIT_ARCHIVE_REFUSED`` in models/restore_instance_executor.py).
 EXIT_ARCHIVE_REFUSED=71
+
+#: The mark the backup container's daily copy waits for (``RESTORE_MARK``
+#: in models/cloud_instance.py).
+RESTORE_MARK=/tmp/ic-restore-mark
+
+#: Set while the mark this run laid is to go with it (the EXIT traps).
+held=""
+
+# Make the daily copy wait for the load, where a backup container runs.
+# Never fails.
+hold_daily_copy() {
+    held=1
+    # shellcheck disable=SC2016  # expanded by the container's shell
+    docker compose exec -T backup sh -c '
+touch "$1" || exit 1
+if [ -n "${JOB_100_WHEN:-}" ]; then
+    echo "[incubacloud] the daily copy of this instance waits while this restore runs"
+fi
+' hold "$RESTORE_MARK" </dev/null 2>/dev/null || held=""
+}
+
+# Count the daily copy's wait from now. Never fails.
+touch_mark() {
+    docker compose exec -T backup touch "$RESTORE_MARK" \
+        </dev/null >/dev/null 2>&1 || true
+}
+
+# Leave the daily copy waiting for the steps after a load that ended well,
+# its time counted from now. Not after a move's. Never fails.
+keep_daily_copy_held() {
+    if [ -n "$held" ] && [ "$load_as" != "move" ]; then
+        held=""
+        touch_mark
+    fi
+}
+
+# Let the daily copy run. Never fails. Apart: the traps call it with TERM
+# ignored.
+release_daily_copy() {
+    _apart docker compose exec -T backup rm -f "$RESTORE_MARK" \
+        </dev/null >/dev/null 2>&1 || true
+}
 
 # Read <remote> to its end as the loader will, and exit 71 after naming why
 # when it could not be loaded (see the header). Dies when the check itself
@@ -357,6 +417,7 @@ restore_copy() {
     fi
     if [ "$neutralize" != "1" ]; then
         pending=""
+        keep_daily_copy_held
         exit 0
     fi
     # Loaded: the database in its place is the copy's.
@@ -375,11 +436,13 @@ restore_copy() {
         exit "$EXIT_COPY_LOAD_FAILED"
     fi
     pending=""
+    keep_daily_copy_held
     exit 0
 }
 
 # The EXIT trap of ``restore_copy``: remove the load's container, drop a
-# copy left pending, and the file of the log.
+# copy left pending, let the daily copy run unless the load ended well, and
+# remove the file of the log.
 # shellcheck disable=SC2317  # reached through the EXIT trap
 restore_stopped() {
     if [ -n "$pending" ]; then
@@ -387,6 +450,7 @@ restore_stopped() {
         _apart docker rm -f "$load_container" >/dev/null 2>&1 || true
         give_up "$dbname" "$pending_before" "The restore was stopped" ""
     fi
+    if [ -n "$held" ]; then release_daily_copy; fi
     rm -f "$log"
 }
 
@@ -394,6 +458,10 @@ case "$op" in
     verify-file)
         ic_require_args 1 "$#" "restore.sh verify-file <dir> <remote_zip> [copy|move]"
         remote="$1"; load_as="${2:-copy}"
+        if [ "$load_as" != "move" ]; then
+            trap '[ "$?" -eq 0 ] || release_daily_copy' EXIT
+            touch_mark
+        fi
         # Its path is not printed: a handoff restored in place is named
         # with the panel's secret, and the job log has more readers than
         # the host's account.
@@ -426,6 +494,11 @@ case "$op" in
         else
             ic_log "restoring $dbname"
         fi
+        # From here on, and not from the load on: the mark laid before the
+        # archive was brought goes too with what fails before the load.
+        trap 'trap "" TERM INT HUP; if [ -n "$held" ]; then release_daily_copy; fi' EXIT
+        trap 'trap "" TERM INT HUP; exit 143' TERM INT HUP
+        hold_daily_copy
         ic_db_load_args "$dbname" /mnt/restore.zip "$neutralize" "$load_as"
         # The locked empty database a failed restore of a copy left
         # (``drop_copy``) goes first: Odoo's own drop (``--force``) skips a
@@ -546,6 +619,11 @@ END IF; END \$\$;"
             || ic_die "not a database name: $dbname"
         ic_log "dropping $dbname and its filestore: a copy that may not be neutralized"
         drop_copy "$dbname" || ic_die "could not drop $dbname"
+        release_daily_copy
+        ;;
+    release-daily-copy)
+        ic_log "letting the daily copy run, if the instance has one"
+        release_daily_copy
         ;;
     *)
         ic_die "unknown operation: $op"

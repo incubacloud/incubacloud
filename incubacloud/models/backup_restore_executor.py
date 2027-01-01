@@ -4,7 +4,11 @@ from odoo import _
 
 from ._admin_password import LABEL_ADMIN_PASSWORD, AdminPasswordMixin
 from ._concurrency import is_concurrency_error
-from ._restore_left import DATABASE_LOAD_CAP_S, RestoreLeftMixin
+from ._restore_left import (
+    DATABASE_LOAD_CAP_S,
+    LABEL_LET_COPY_RUN,
+    RestoreLeftMixin,
+)
 from .backup_create_executor import failed_backup_note
 from .abstract_executor import (
     COMPOSE_OP_EXIT_UNCHECKED,
@@ -36,6 +40,7 @@ class BackupRestoreExecutor(
     8. Odoo's default admin password, if the backup still has it,
        replaced with a random one (``_admin_password``)
     9. docker compose up -d
+    10. The container's daily copy, held since 2, may run
 
     Payload:
         time: duplicity timestamp (e.g. '2026-03-19T02:00:00')
@@ -199,6 +204,13 @@ class BackupRestoreExecutor(
             self.run_script("compose_op.sh", [d, "up"]),
             {"continue_on": (COMPOSE_OP_EXIT_UNCHECKED,)},
         ))
+        # The load left the daily copy waiting, so that its dump does not
+        # meet the update. Not fatal: the wait ends by itself. An update
+        # that failed stops the job before this, and leaves it to that.
+        cmds.append((
+            LABEL_LET_COPY_RUN,
+            self.run_script("restore.sh", ["release-daily-copy", d]),
+        ))
         return cmds
 
     def parse_results(self, results):
@@ -216,7 +228,7 @@ class BackupRestoreExecutor(
             else f"'{label}' exited with status {data.get('exit_status')}"
             for label, data in results.items()
             if data.get('exit_status', 1) != 0
-            and label != LABEL_ADMIN_PASSWORD
+            and label not in (LABEL_ADMIN_PASSWORD, LABEL_LET_COPY_RUN)
         ]
 
     def _ran_with_a_backup(self, label, step):

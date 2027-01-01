@@ -30,6 +30,9 @@ teardown() {
 # restore``; a file BUSY makes ``pgrep`` find a copy running.
 container() {
     export SRC="$TMP/src" DST=file:///store BUSY="$TMP/busy" RESTORES="${1:-true}"
+    # The mark the container's daily copy waits for, in this test's directory.
+    export MARK="$TMP/mark"
+    rm -f "$MARK"
     mkdir -p "$SRC"
     cat > "$TMP/bin/docker" <<'STUB'
 #!/usr/bin/env bash
@@ -37,7 +40,7 @@ echo "docker $*" >> "$CALLS"
 while [ $# -gt 0 ] && [ "$1" != backup ]; do shift; done
 shift
 [ "$1" = sh ] || exit 0
-exec "$@"
+exec "${@//\/tmp\/ic-restore-mark/$MARK}"
 STUB
     printf '#!/bin/sh\n[ -e "$BUSY" ]\n' > "$TMP/bin/pgrep"
     printf '#!/bin/sh\necho "dup $*" >> "$CALLS"\neval "$RESTORES"\n' > "$TMP/bin/dup"
@@ -46,6 +49,9 @@ STUB
 echo "psql $*" >> "$CALLS"
 case "$*" in *" -c "*) exit 0 ;; esac
 for f; do :; done
+[ -z "$(find "$MARK" -mmin -5 2>/dev/null)" ] || : > "$SRC/marked"
+# A load of hours: the mark it began with is that old when it ends.
+touch -d "6 hours ago" "$MARK"
 cat "$f"
 [ ! -e "$SRC/bad" ]
 STUB
@@ -135,6 +141,57 @@ BACKUP='printf "of-the-backup\n--\n-- PostgreSQL database dump complete\n--\n" >
     grep -q unrestrict "$SRC/prod.sql.restored"
 }
 
+@test "a restore that ends without a dump to load leaves no mark" {
+    # A copy that ran meanwhile, no complete dump, and a duplicity that failed.
+    for ends in "28 $BACKUP; : > \"\$BUSY\"" "30 true" "1 exit 30"; do
+        container "${ends#* }"
+        run bash "$SCRIPT" restore "$DIR" prod now
+        [ "$status" -eq "${ends%% *}" ]
+        [ ! -e "$MARK" ]
+        rm -f "$BUSY"
+    done
+}
+
+@test "a restore that brought its dump keeps the mark for the import" {
+    container "$BACKUP"
+    run bash "$SCRIPT" restore "$DIR" prod now
+    [ "$status" -eq 0 ]
+    [ -e "$MARK" ]
+}
+
+@test "the restore says that the daily copy waits, where the container's does" {
+    container "$BACKUP"
+    run bash "$SCRIPT" restore "$DIR" prod now
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"the daily copy"* ]]
+    JOB_100_WHEN="daily weekly" run bash "$SCRIPT" restore "$DIR" prod now
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"[incubacloud] the daily copy of this instance waits while this restore runs"* ]]
+}
+
+@test "the import marks itself while it loads, and again for the steps after it" {
+    container
+    echo of-the-backup > "$SRC/prod.sql.restored"
+    touch -d "5 hours ago" "$MARK"
+    run bash "$SCRIPT" import-sql "$DIR" prod
+    [ "$status" -eq 0 ]
+    [ -e "$SRC/marked" ]
+    # The update of the modules runs next: the daily copy still waits, and
+    # its time counts from the end of the load.
+    [ -n "$(find "$MARK" -mmin -5)" ]
+}
+
+@test "an import that fails removes the mark" {
+    container
+    : > "$SRC/bad"
+    echo of-the-backup > "$SRC/prod.sql.restored"
+    touch -d "5 hours ago" "$MARK"
+    run bash "$SCRIPT" import-sql "$DIR" prod
+    [ "$status" -eq 1 ]
+    [ -e "$SRC/marked" ]
+    [ ! -e "$MARK" ]
+}
+
 @test "dropdb tolerates an absent database" {
     run bash "$SCRIPT" dropdb "$DIR" prod
     [ "$status" -eq 0 ]
@@ -175,6 +232,15 @@ BACKUP='printf "of-the-backup\n--\n-- PostgreSQL database dump complete\n--\n" >
     [ ! -e "$SRC/prod.sql.restored" ]
     [ "$(cat "$SRC/prod.sql")" = of-today ]
     [ -e "$SRC/other.sql.restored" ]
+    # Nor the daily copy waiting.
+    [ ! -e "$MARK" ]
+}
+
+@test "discard-dump fails when the backup container does not answer" {
+    # The closing of a restore says then that the dump is still there.
+    printf '#!/bin/sh\nexit 1\n' > "$TMP/bin/docker"
+    run bash "$SCRIPT" discard-dump "$DIR" prod
+    [ "$status" -eq 1 ]
 }
 
 @test "a dump discarded while the store still gives it back is not set apart" {

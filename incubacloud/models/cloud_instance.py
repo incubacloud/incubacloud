@@ -110,6 +110,44 @@ BACKUP_DUMP_GUARD = (
     "nothing was copied' >&2; exit 1; }; "
 )
 
+#: The file in the backup container that says the instance is being
+#: restored: ``backup_restore.sh``, from one of its backups, touches it when
+#: the download starts, when the load does and when the load ends; from an
+#: archive, the panel before the archive is brought
+#: (``RestoreInstanceExecutor._hold_daily_copy``), and ``restore.sh`` when its
+#: reading starts and in the last two. Both remove it once the modules are
+#: updated and Odoo started. It goes with the container.
+RESTORE_MARK = "/tmp/ic-restore-mark"
+
+
+def backup_restore_gate(mark=RESTORE_MARK):
+    """Return the command that holds the daily copy while a restore runs.
+
+    The daily copy dumps into the file the restore brings back, and from the
+    database the restore is loading or updating. The wait ends when *mark*
+    goes, or once it is older than a step of the restore may take and ten
+    minutes more (the steps after the load fit in it together):
+    a mark nobody removed, no mark, or a ``find`` that fails hold nothing.
+    No ``$``, double quote nor ``$( )``, as in :data:`BACKUP_DUMP_GUARD`.
+
+    :param str mark: the mark's path in the container
+    :return: a command for the container's shell, which always succeeds
+    :rtype: str
+    """
+    # Here and not above: it brings the executors in, which are loaded later.
+    from ._restore_left import DATABASE_LOAD_CAP_S
+
+    running = (
+        f"find {mark} -mmin -{DATABASE_LOAD_CAP_S // 60 + 10} 2>/dev/null"
+        " | grep -q ."
+    )
+    return (
+        f"if {running}; then echo '[incubacloud] a restore of this instance is"
+        " running: the daily copy waits until it ends'; fi; "
+        f"while {running}; do sleep 60; done"
+    )
+
+
 # Staging autopurge: how much notice an expiring staging gets, in days
 # before its deadline. Constants rather than settings because the two
 # steps only make sense relative to each other and to the window's
@@ -3043,6 +3081,28 @@ class CloudInstance(models.Model):
         return {
             "JOB_300_WHAT": BACKUP_DUMP_GUARD + "backup",
             "JOB_500_WHAT": BACKUP_DUMP_GUARD + "dup full $SRC $DST",
+        }
+
+    def _backup_restore_gate_jobs(self):
+        """Return the job that makes the daily copy wait for a restore.
+
+        ``JOB_100``, which the image leaves free: its job runner runs the
+        jobs one after another by number, so the dump (``JOB_200``) and the
+        copy start once :func:`backup_restore_gate` ends. In the daily run
+        and in the weekly one. A copy the panel asks for leaves it out
+        (``backup_create.sh``). Only through the override, as
+        ``_backup_copy_jobs``.
+
+        :return: ``{variable: value}``, empty while the instance runs no
+            backups
+        :rtype: dict
+        """
+        self.ensure_one()
+        if not self._backup_enabled():
+            return {}
+        return {
+            "JOB_100_WHAT": backup_restore_gate(),
+            "JOB_100_WHEN": "daily weekly",
         }
 
     def _backup_credential_files(self):

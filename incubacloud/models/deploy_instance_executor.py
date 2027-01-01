@@ -2308,9 +2308,13 @@ class DeployInstanceExecutor(
                 "JOB_800_WHAT"
             ] = deletion_job.replace("$", "$$")
         if "backup" in allowed:
-            # The copies only with a fresh, complete dump; see
-            # ``_backup_copy_jobs``. ``$$`` as above.
-            for name, command in inst._backup_copy_jobs().items():
+            # The copies only with a fresh, complete dump, and not while a
+            # restore runs; see ``_backup_copy_jobs`` and
+            # ``_backup_restore_gate_jobs``. ``$$`` as above.
+            jobs = {
+                **inst._backup_restore_gate_jobs(), **inst._backup_copy_jobs(),
+            }
+            for name, command in jobs.items():
                 services.setdefault("backup", {}).setdefault("environment", {})[
                     name
                 ] = command.replace("$", "$$")

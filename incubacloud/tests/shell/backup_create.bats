@@ -68,7 +68,7 @@ teardown() {
     run bash "$SCRIPT" run "$DIR" 1
     [ "$status" -eq 0 ]
     [ "$(wc -l < "$CALLS")" -eq 1 ]
-    [ "$(cat "$CALLS")" = "docker compose exec -T backup /etc/periodic/daily/jobrunner" ]
+    [ "$(cat "$CALLS")" = "docker compose exec -T -e JOB_100_WHEN= backup /etc/periodic/daily/jobrunner" ]
 }
 
 @test "a copy asks first whether another one is running in the container" {
@@ -97,7 +97,7 @@ teardown() {
         : > "$CALLS"
         ALLOWS="${answer% *}" ASK_STATUS="${answer##* }" run bash "$SCRIPT" run "$DIR" 1
         [ "$status" -eq 0 ]
-        [ "$(cat "$CALLS")" = "docker compose exec -T backup /etc/periodic/daily/jobrunner" ]
+        [ "$(cat "$CALLS")" = "docker compose exec -T -e JOB_100_WHEN= backup /etc/periodic/daily/jobrunner" ]
         [[ "$output" != *"NO-DATABASE"* ]]
     done
     [ "$(grep -c "^docker compose exec -T backup sh -c" "$ASKED")" -eq 4 ]
@@ -162,6 +162,8 @@ teardown() {
     [ "$status" -eq 0 ]
     [ "$(wc -l < "$CALLS")" -eq 2 ]
     [[ "$output" == *"[incubacloud] REBIND backup.new.example.com backup.old.example.com"* ]]
+    # Neither run waits for a restore, as the cron's does.
+    [ "$(grep -c '^docker compose exec -T -e JOB_100_WHEN= backup ' "$CALLS")" -eq 2 ]
     # The container's OPTIONS_EXTRA, expanded there, with the switch added.
     [[ "$(sed -n 2p "$CALLS")" == *'OPTIONS_EXTRA="$OPTIONS_EXTRA --allow-source-mismatch" exec /etc/periodic/daily/jobrunner'* ]]
 }

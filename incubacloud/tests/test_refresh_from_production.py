@@ -902,6 +902,7 @@ class TestRestoreBaseUrl(BaseCase):
                 "Ensure incubacloud_connect",
                 "Replace the default admin password",
                 "Start Odoo service",
+                "Let the daily copy run",
                 "Remove remote backup file",
             ],
         )
@@ -1049,6 +1050,79 @@ class TestRestoreUpdatesModules(BaseCase):
         # Whoever manages its modules on rebuilds manages them here.
         ex = _make_restore_executor(_PREVIEW, auto_update=False)
         self.assertNotIn(self._LABEL, self._labels(ex))
+
+
+class TestRestoreHoldsTheDailyCopy(BaseCase):
+    """The daily copy waits while an archive is loaded and updated.
+
+    ``restore.sh restore-db`` leaves the mark it waits for when the load
+    ends well: a dump taken during the update would hold its ``ALTER
+    TABLE``, or take it down in a deadlock. Only a production's stack has a
+    backup container, and a move, which updates nothing, leaves no mark.
+    """
+
+    _LABEL = "Let the daily copy run"
+
+    def test_a_production_lets_it_run_once_odoo_started(self):
+        for payload in (
+            {"mode": "rsync"}, {"mode": "rsync", "neutralize": True},
+        ):
+            for auto_update in (True, False):
+                with self.subTest(payload=payload, auto_update=auto_update):
+                    cmds = _make_restore_executor(
+                        payload, environment="production",
+                        auto_update=auto_update,
+                    ).get_commands()
+                    labels = [step[0] for step in cmds]
+                    at = labels.index(self._LABEL)
+                    self.assertEqual(labels[at - 1], "Start Odoo service")
+                    self.assertEqual(
+                        _argv(cmds[at])[-2:],
+                        ["release-daily-copy", INSTANCE_DIR],
+                    )
+
+    def test_it_never_fails_the_restore(self):
+        """The mark it could not remove expires."""
+        ex = _make_restore_executor({"mode": "rsync"}, environment="production")
+        step = _find(ex.get_commands(), self._LABEL)
+        self.assertFalse(any(opts.get("stop_on_failure") for opts in step[2:]))
+        self.assertEqual(ex.parse_results({
+            "Start Odoo service": {"exit_status": 0, "stdout": ""},
+            self._LABEL: {"exit_status": 1, "stdout": ""},
+        }), [])
+
+    def test_a_staging_has_no_daily_copy_to_let_run(self):
+        cmds = _make_restore_executor({"mode": "rsync"}).get_commands()
+        self.assertIsNone(_find(cmds, self._LABEL))
+
+    def test_a_move_has_nothing_to_let_run(self):
+        ex = _make_restore_executor({"mode": "rsync"}, environment="production")
+        ex._moved = True
+        self.assertIsNone(_find(ex.get_commands(), self._LABEL))
+
+    def test_the_steps_after_the_load_fit_in_the_wait(self):
+        """The mark is touched when the load ends, and not after."""
+        from odoo.addons.incubacloud.models._restore_left import (
+            DATABASE_LOAD_CAP_S,
+        )
+        from odoo.addons.incubacloud.models.transport import (
+            DEFAULT_SSH_COMMAND_TIMEOUT,
+        )
+        cmds = _make_restore_executor(
+            {"mode": "rsync", "neutralize": True, "reset_base_url": True},
+            environment="production",
+        ).get_commands()
+        labels = [step[0] for step in cmds]
+        after = cmds[
+            labels.index("Restore database") + 1:labels.index(self._LABEL)
+        ]
+        self.assertEqual(len(after), 6)
+        longest = sum(
+            (step[2] if len(step) == 3 else {}).get("timeout")
+            or DEFAULT_SSH_COMMAND_TIMEOUT for step in after
+        )
+        # The wait's ten minutes more are for what goes between the steps.
+        self.assertLessEqual(longest, DATABASE_LOAD_CAP_S)
 
 
 class TestRestoreModuleUpdateFailure(BaseCase):
