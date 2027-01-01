@@ -983,36 +983,68 @@ def _is_refusal(exc):
     )
 
 
-def deferred_instance_unlink(job_env, inst, job_id, host_id, sudo=False):
+def deferred_instance_unlink(
+    job_env, inst, job_id, host_id, sudo=False, idle_only=False,
+):
     """Return the callable that unlinks *inst* once it is called.
 
     Meant for a cursor's ``postcommit``: it opens a cursor of its own,
-    does nothing if the record is gone already, and never raises — an
-    unlink that fails is logged and raised as an alert instead. Shared
-    by ``AbstractExecutor._unlink_after_job_commit`` and by
+    does nothing if the record is gone already or another unlink holds
+    it, and never raises — an unlink that fails is logged and raised as
+    an alert instead: a warning the first time, critical once one is
+    open. Shared by ``AbstractExecutor._unlink_after_job_commit``, by
     ``queue_job_ext``, which arms it again for a job stored done after
-    its own transaction was rolled back.
+    its own transaction was rolled back, and by
+    ``cloud.job._unlink_finalized_instances``, which repeats the one that
+    failed or never ran.
+
+    The cursor is READ COMMITTED: the unlink updates every ``cloud.job``
+    the instance ever had (``ON DELETE SET NULL``), and at REPEATABLE READ
+    one of them written or queued meanwhile failed it whole. On a real
+    cursor the lock wait is capped at ``DURABLE_LOCK_TIMEOUT``.
 
     :param job_env: the job's environment; its user and context are kept
     :param inst: the ``cloud.instance`` to remove
     :param int job_id: the job the alert names, if the unlink fails
     :param int host_id: the host the alert names, if the unlink fails
     :param bool sudo: unlink as superuser
+    :param bool idle_only: leave the instance, in silence, while one of
+        its jobs is dispatched and not ended: its delete is ``started``
+        until its own commit, and unlinking before it would fail that
+        commit. What only waits in its queue does not count: the unlink
+        cancels it
     :return: a function of no arguments
     """
     registry = job_env.registry
     inst_id, inst_name = inst.id, inst.name
 
     def _unlink():
-        with registry.cursor() as cr:
+        """Unlink the instance on a cursor of its own; alert if it fails."""
+        with read_committed_cursor(registry) as cr:
+            if isinstance(cr, Cursor):
+                cr.execute(
+                    "SET LOCAL lock_timeout = %s", (DURABLE_LOCK_TIMEOUT,),
+                )
+            cr.execute(
+                "SELECT id FROM cloud_instance WHERE id = %s"
+                " FOR NO KEY UPDATE SKIP LOCKED",
+                (inst_id,),
+            )
+            if not cr.fetchone():
+                # Gone already, or another unlink has it.
+                return
             env = job_env(cr=cr)
+            Job = env["cloud.job"].sudo()
+            if idle_only and Job.search_count([
+                ("instance_id", "=", inst_id),
+                ("state", "in", Job._running_states),
+            ], limit=1):
+                return
             rec = env["cloud.instance"].with_context(
                 active_test=False,
             ).browse(inst_id)
             if sudo:
                 rec = rec.sudo()
-            if not rec.exists():
-                return
             try:
                 rec.unlink()
             except Exception:
@@ -1020,15 +1052,20 @@ def deferred_instance_unlink(job_env, inst, job_id, host_id, sudo=False):
                     "deferred unlink of instance %s failed", inst_name,
                 )
                 cr.rollback()
-                env["cloud.alert"].sudo().raise_alert(
+                Alert = env["cloud.alert"].sudo()
+                failed_before = Alert.search_count(
+                    Alert._dedup_domain("instance_unlink_failed", instance=rec),
+                    limit=1,
+                )
+                Alert.raise_alert(
                     "instance_unlink_failed",
                     _lt(
                         "'%(name)s' was removed from its host but its record could"
-                        " not be deleted; see the server log. Delete it again once the "
-                        "cause is fixed.",
+                        " not be deleted. The panel tries again every few minutes;"
+                        " see the server log if this alert stays open.",
                         name=inst_name,
                     ),
-                    level="warning",
+                    level="critical" if failed_before else "warning",
                     host=env["cloud.host"].browse(host_id),
                     instance=rec,
                     job=env["cloud.job"].browse(job_id),

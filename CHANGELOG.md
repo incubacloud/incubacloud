@@ -142,6 +142,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   just bought that did not resolve Docker Hub's name for some seconds failed its
   whole setup and had to be set up again by hand. A refused login, an unknown
   image, a pull limit or a full disk fails at once, as before.
+- **A deleted instance no longer stays half deleted in the panel.** Its record is
+  removed when its delete ends, and another job of the instance written or queued
+  at that moment made that fail, as did a panel that stopped right then: the
+  instance was gone from its server and its record stayed for good. Such a job no
+  longer stops it, and the panel tries again every few minutes, also with the
+  records left from before. The alert of a record that could not be removed says
+  so, and becomes critical when a second try fails.
 
 ## [1.0.272] — unreleased
 

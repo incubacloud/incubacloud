@@ -55,6 +55,7 @@ from .abstract_executor import (
     JobRefused,
     JobWorkerLost,
     _is_refusal,
+    deferred_instance_unlink,
     detached_dir,
     is_transient_connection_error,
 )
@@ -4481,7 +4482,9 @@ class CloudJob(models.Model):
         scheduled actions (``_ping_cron_heartbeat``); one that raises
         does not. It begins with the private directories, each with a
         host's key, that a killed worker's Ansible run left on this server
-        (``ansible_private_dir.sweep``).
+        (``ansible_private_dir.sweep``), and ends with the instances whose
+        teardown finished and whose unlink did not happen
+        (``_unlink_finalized_instances``).
 
         Assumes the database lets idle transactions be
         (``idle_in_transaction_session_timeout`` off): cut off, a live
@@ -4536,8 +4539,41 @@ class CloudJob(models.Model):
                 )
             if tried == "stopped_parked":
                 self._let_go_unclosed_checkpoint(job_id)
+        self._unlink_finalized_instances()
         self._ping_cron_heartbeat()
         return closed
+
+    @api.model
+    def _unlink_finalized_instances(self):
+        """Unlink the instances a finished teardown left only marked.
+
+        A delete marks its instance ``removal_finalized`` and leaves the
+        unlink for its job's commit (``deferred_instance_unlink``). One
+        that failed, or whose process died between the two, had nobody to
+        do it again: the record stayed for good. Each is tried here on a
+        cursor of its own, as superuser, and left for a later pass while
+        one of its jobs is dispatched and not ended, or while another
+        transaction holds its row. One that fails raises its alert and
+        does not hold the others.
+        """
+        Job = self.sudo()
+        instances = Job.env["cloud.instance"].with_context(
+            active_test=False,
+        ).search(
+            [("removal_finalized", "=", True)],
+            order="id", limit=self._RECONCILE_BATCH,
+        )
+        for inst in instances:
+            try:
+                deferred_instance_unlink(
+                    Job.env, inst, False, inst.host_id.id,
+                    sudo=True, idle_only=True,
+                )()
+            except Exception:
+                _logger.exception(
+                    "cloud.job: the reconciliation could not unlink"
+                    " instance %s", inst.id,
+                )
 
     @api.model
     def _ping_cron_heartbeat(self):
