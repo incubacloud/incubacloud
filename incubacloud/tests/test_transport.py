@@ -1176,6 +1176,7 @@ class TestRestoreInstanceVerifyBackupFile(BaseCase):
             name="myinst",
             postgres_username="odoo",
             postgres_dbname="prod",
+            postgres_version="17",
             auto_update=True,
             # Not neutralized unless asked (``_neutralizes``): the plan
             # these tests pin, without the neutralization's steps.
@@ -1198,8 +1199,6 @@ class TestRestoreInstanceVerifyBackupFile(BaseCase):
         label, cmd, opts = cmds[0]
         self.assertEqual(label, "Verify backup file")
         argv = shlex.split(cmd)
-        # The tool that will load the archive says what it can be.
-        self.assertIn("IC_DB_TOOL=click-odoo", argv)
         argv = argv[argv.index("bash"):]
         self.assertTrue(argv[1].endswith("/restore.sh"), argv[1])
         self.assertEqual(argv[2], "verify-file")
@@ -1208,6 +1207,8 @@ class TestRestoreInstanceVerifyBackupFile(BaseCase):
         self.assertEqual(argv[4], executor._job_path("restore.zip"))
         # Read to its end, as only a move's is not.
         self.assertEqual(argv[5], "copy")
+        # A dump of a later PostgreSQL may not load on it.
+        self.assertEqual(argv[6], "17")
         # Stop the chain on failure: skipping the rest avoids destroying
         # the live DB when we already know the upload is missing. Apart
         # on the server (12-nov-2026): an archive of several GB takes

@@ -1,27 +1,12 @@
 #!/usr/bin/env bats
 # Tests for the program of scripts/lib/check_archive.sh, run for real on
-# archives made here. ``pg_restore`` is stubbed: LIST_STATUS, LIST_SAID,
-# READ_STATUS and READ_SAID are what it answers to --list and to the
-# reading of the whole file.
+# archives made here.
 
 setup() {
     # shellcheck source=../../scripts/lib/check_archive.sh
     source "${BATS_TEST_DIRNAME}/../../scripts/lib/check_archive.sh"
     TMP="$(mktemp -d)"
     ic_check_archive_program > "$TMP/check.py"
-    mkdir -p "$TMP/bin"
-    cat > "$TMP/bin/pg_restore" <<'STUB'
-#!/usr/bin/env bash
-case "$1" in
-    --list) printf '%s\n' "${LIST_SAID-215; 1259 16408 TABLE public ir_module_module odoo}"; exit "${LIST_STATUS:-0}" ;;
-    --file=/dev/null) : > "$READ"; printf '%s\n' "${READ_SAID:-}"; exit "${READ_STATUS:-0}" ;;
-esac
-exit 9
-STUB
-    chmod +x "$TMP/bin/pg_restore"
-    export PATH="$TMP/bin:$PATH"
-    # Made when pg_restore is given the whole file to read.
-    export READ="$TMP/read"
     # What pg_dump writes, with the table every Odoo has.
     OPENS='--\n-- PostgreSQL database dump\n--\n'
     TABLE='CREATE TABLE public.ir_module_module (\n    id integer NOT NULL\n);\n'
@@ -44,9 +29,10 @@ with zipfile.ZipFile(path, "w", getattr(zipfile, how)) as archive:
 PY
 }
 
-# _check [tool]: run the program on $TMP/a.zip.
+# _check [postgres]: run the program on $TMP/a.zip, for an instance on that
+# version of PostgreSQL (none told by default).
 _check() {
-    run python3 "$TMP/check.py" "${1:-click-odoo}" "$TMP/a.zip"
+    run python3 "$TMP/check.py" "${1:-}" "$TMP/a.zip"
 }
 
 # _refused <reason>: it was refused for that.
@@ -61,10 +47,9 @@ _loads() {
     [ "$output" = "archive-check: ok" ]
 }
 
-@test "a ZIP with its dump loads, with and without a filestore, for both tools" {
+@test "a ZIP with its dump loads, with and without a filestore" {
     _zip ZIP_DEFLATED dump.sql "$OPENS$TABLE$CLOSES" manifest.json '{}' filestore/ '' filestore/ab/abcd x
     _check; _loads
-    _check odoo-db; _loads
     _zip ZIP_STORED dump.sql "$OPENS$TABLE$CLOSES"
     _check; _loads
 }
@@ -95,10 +80,10 @@ PY
     printf '\xef\xbb\xbf\n <HTML lang="en"><head></head>' > "$TMP/a.zip"
     _check; _refused web-page
     printf '<?xml version="1.0"?>\n<Error><Code>Expired</Code></Error>' > "$TMP/a.zip"
-    LIST_STATUS=1 _check; _refused not-archive
+    _check; _refused not-archive
     # A page a dump holds is not one.
     printf 'INSERT INTO x VALUES (1);\n<html><body>' > "$TMP/a.zip"
-    LIST_STATUS=1 _check; _refused not-archive
+    _check; _refused not-archive
 }
 
 @test "an empty file is refused" {
@@ -169,71 +154,68 @@ PY
     _check; _loads
 }
 
-@test "a pg_dump archive loads with click-odoo alone" {
-    printf 'PGDMP...' > "$TMP/a.zip"
-    _check; _loads
-    _check odoo-db; _refused needs-zip
-    LIST_SAID='1; TABLE public other' _check; _refused no-database
+# _made_on <version>: make $TMP/a.zip with a dump of a server of that version.
+_made_on() {
+    _zip ZIP_DEFLATED dump.sql \
+        "$OPENS"'\n-- Dumped from database version '"$1"'\n-- Dumped by pg_dump version 18.7\n\nSET transaction_timeout = 0;\n'"$TABLE$CLOSES"
 }
 
-@test "a pg_dump archive that does not read to its end is refused" {
-    printf 'PGDMP...' > "$TMP/a.zip"
-    READ_STATUS=1 READ_SAID='could not read from input file: end of file' _check
-    _refused damaged
-    LIST_STATUS=1 LIST_SAID='unsupported version (1.16) in file header' _check
-    _refused newer-dump
+@test "a dump of PostgreSQL 18 or later is refused for an instance on an earlier one" {
+    # An earlier server cannot read how 18 writes the NOT NULL a table
+    # inherits: five tables of Odoo's own were never created.
+    for made in 18.7 "18.1 (Debian 18.1-1.pgdg120+1)" 18beta1 19.0; do
+        _made_on "$made"
+        for runs in 12 14 17; do
+            _check "$runs"; _refused newer-server
+        done
+    done
 }
 
-# _tar: make $TMP/a.zip as pg_dump -Ft does: toc.dat, the data of a table
-# and restore.sql last, which begins at $LAST.
-_tar() {
-    python3 - "$TMP/a.zip" "$TMP/last" <<'PY'
+@test "no other version of PostgreSQL is compared" {
+    _made_on 18.7
+    _check 18; _loads
+    _check 19; _loads
+    _check ""; _loads
+    _made_on 17.12
+    _check 16; _loads
+    _check 12; _loads
+    _made_on 9.6.24
+    _check 17; _loads
+    # Without the line, and with it in the data alone.
+    _zip ZIP_DEFLATED dump.sql "$OPENS$TABLE$CLOSES"
+    _check 12; _loads
+    _zip ZIP_DEFLATED dump.sql "$OPENS$TABLE"'1\t-- Dumped from database version 18.7\n'"$CLOSES"
+    _check 12; _loads
+}
+
+@test "a dump that is cut is called cut, whatever server it came from" {
+    _zip ZIP_DEFLATED dump.sql "$OPENS"'-- Dumped from database version 18.7\n'"$TABLE"
+    _check 17; _refused cut-dump
+}
+
+@test "a pg_dump archive is refused, whatever the instance runs" {
+    printf 'PGDMP...' > "$TMP/a.zip"
+    for runs in "" 12 17 18; do
+        _check "$runs"; _refused needs-zip
+    done
+}
+
+@test "a pg_dump tar is not an archive we load" {
+    python3 - "$TMP/a.zip" <<'PY'
 import io
 import sys
 import tarfile
 with tarfile.open(sys.argv[1], "w:") as archive:
-    for name, size in (("toc.dat", 900), ("3001.dat", 5000), ("restore.sql", 700)):
-        last = archive.offset
+    for name in ("toc.dat", "3001.dat", "restore.sql"):
         member = tarfile.TarInfo(name)
-        member.size = size
-        archive.addfile(member, io.BytesIO(b"x" * size))
-open(sys.argv[2], "w").write(str(last))
+        member.size = 900
+        archive.addfile(member, io.BytesIO(b"x" * 900))
 PY
-    LAST="$(cat "$TMP/last")"
-}
-
-@test "a pg_dump tar is read whole before pg_restore is asked" {
-    _tar
-    _check; _loads
-    [ -e "$READ" ]
-    _check odoo-db; _refused needs-zip
-}
-
-@test "a pg_dump tar cut anywhere is refused without asking pg_restore to read it" {
-    # In a member, between two, and in the last one: pg_restore reads a
-    # tar without its last members as a whole one.
-    for cut in member between last; do
-        _tar
-        case "$cut" in
-            member) size=3000 ;;
-            between) size="$LAST" ;;
-            last) size="$((LAST + 600))" ;;
-        esac
-        truncate -s "$size" "$TMP/a.zip"
-        _check; _refused damaged
-        [ ! -e "$READ" ]
-    done
-}
-
-@test "a pg_dump tar of a newer PostgreSQL is called one" {
-    _tar
-    LIST_STATUS=1 LIST_SAID='pg_restore: error: unsupported version (1.16) in file header' _check
-    _refused newer-dump
+    _check; _refused not-archive
 }
 
 @test "a check that cannot be made is neither good nor refused" {
-    printf 'PGDMP...' > "$TMP/a.zip"
-    rm "$TMP/bin/pg_restore"
-    PATH="$TMP/bin" run "$(command -v python3)" "$TMP/check.py" click-odoo "$TMP/a.zip"
+    rm -f "$TMP/a.zip"
+    _check
     [ "$status" -eq 1 ]
 }

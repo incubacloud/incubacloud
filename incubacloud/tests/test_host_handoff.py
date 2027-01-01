@@ -53,7 +53,6 @@ from odoo.addons.incubacloud.models.abstract_executor import (
     handoff_dir,
 )
 from odoo.addons.incubacloud.models import restore_instance_executor
-from odoo.addons.incubacloud.models._odoo_versions import script_env
 from odoo.addons.incubacloud.models.registry import executor_registry
 from odoo.addons.incubacloud.models.restore_instance_executor import (
     LABEL_RELAY,
@@ -1714,8 +1713,10 @@ class TestWhatArrivedIsChecked(_HandoffBase):
         ex, verify = self._restore(self.host_b, [size, digest])
         archive = ex._job_path("restore.zip")
         plain = ex.run_script(
-            "restore.sh", ["verify-file", "~/projects/ho-staging", archive, "copy"],
-            env=script_env(ex._inst().odoo_version),
+            "restore.sh", [
+                "verify-file", "~/projects/ho-staging", archive, "copy",
+                ex._inst().postgres_version,
+            ],
         )
         self.assertEqual(verify[1], "; ".join((
             restore_instance_executor._arrived_check(
@@ -1740,7 +1741,8 @@ class TestWhatArrivedIsChecked(_HandoffBase):
         self.assertEqual(verify[1], ex.run_script("restore.sh", [
             "verify-file", "~/projects/ho-staging",
             handoff_archive_path(self.env, source.id), "copy",
-        ], env=script_env(ex._inst().odoo_version)))
+            ex._inst().postgres_version,
+        ]))
 
     def test_the_relay_is_the_first_step_between_servers_only(self):
         """The panel's own step, before «Verify backup file»; on the same

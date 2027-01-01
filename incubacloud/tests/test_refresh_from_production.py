@@ -70,6 +70,7 @@ def _make_restore_executor(payload, domain="staging.example.com",
         domain=domain,
         postgres_dbname=dbname,
         postgres_username=pg_user,
+        postgres_version="17",
         environment=environment,
         auto_update=auto_update,
         # Still to be checked: every restore checks its admin password.
