@@ -1,5 +1,5 @@
 ---
-translates: 92a6a7f0ac1d
+translates: 103e9caafe29
 ---
 # Instancias { #instances }
 
@@ -54,8 +54,9 @@ base de datos, un filestore. Pertenece a un proyecto y se ejecuta en un host.
 deploy → running → rebuild → running → ... → archive or delete
 ```
 
-Una reconstrucción actualiza la imagen y los módulos sin interrupción
-(producción). Un staging o una vista previa sigue respondiendo mientras se
+En producción, una reconstrucción prepara la imagen y actualiza los
+módulos mientras Odoo sigue respondiendo; al final Odoo se reinicia con la
+imagen nueva, con un corte que suele durar unos segundos. Un staging o una vista previa sigue respondiendo mientras se
 actualizan sus módulos, con un corte de unos segundos cuando su Odoo se
 reinicia sin acciones planificadas y otro al terminar.
 

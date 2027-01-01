@@ -45,10 +45,11 @@ one filestore. It belongs to a project and runs on a host.
 deploy → running → rebuild → running → ... → archive or delete
 ```
 
-A rebuild updates the image and modules without downtime (production). A
-staging or a preview keeps answering while its modules update, with a cut
-of a few seconds when its Odoo restarts without scheduled actions and
-another at the end.
+On a production, a rebuild builds the image and updates the modules while
+Odoo keeps answering; at the end Odoo restarts with the new image, a cut
+that usually takes a few seconds. A staging or a preview keeps answering
+while its modules update, with a cut of a few seconds when its Odoo
+restarts without scheduled actions and another at the end.
 
 ## One action at a time
 
