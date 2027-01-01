@@ -1616,14 +1616,15 @@ def _fetch_github_requirements_txt(env, url, branch):
 
         svc = env['cloud.github.credential.service'].sudo()
 
-        # 1. PAT
+        # 1. PAT. Its 404 is the same for a missing file and for a
+        # repository it does not see: the App, if any, tells them apart.
+        missing = False
         try:
             pat = svc.get_pat()
             if pat:
                 return _decode(GitHubPATClient(pat))
         except GitHubAPIError as exc:
-            if exc.status_code == 404:
-                return None
+            missing = exc.status_code == 404
         except (ValueError, UserError):
             _logger.debug("fetch_requirements_txt PAT not configured", exc_info=True)
         except Exception:
@@ -1639,6 +1640,9 @@ def _fetch_github_requirements_txt(env, url, branch):
             _logger.debug("fetch_requirements_txt App not configured", exc_info=True)
         except Exception:
             _logger.debug("fetch_requirements_txt App unexpected error", exc_info=True)
+
+        if missing:
+            return None
 
         # 3. Unauthenticated fallback (public repos)
         try:
@@ -1693,7 +1697,7 @@ def resolve_github_client(env):
     return client
 
 
-def fetch_requirements_txt_with_client(client, url, branch):
+def fetch_requirements_txt_with_client(client, url, branch, app=None):
     """Fetch ``requirements.txt`` without touching the ORM.
 
     Thread-safe counterpart of :func:`fetch_requirements_txt`: takes the
@@ -1704,6 +1708,9 @@ def fetch_requirements_txt_with_client(client, url, branch):
         repository, its :data:`GitSource`
     :param url: repository URL
     :param branch: branch to read the file from
+    :param app: the GitHub App's client when *client* is the PAT's, or
+        None: asked when the PAT gets a 404, the same for a missing file
+        and for a repository it does not see
     :returns: file content as str, or ``None`` when it cannot be read
         (missing file, private repo without credentials, network error)
     """
@@ -1730,6 +1737,8 @@ def fetch_requirements_txt_with_client(client, url, branch):
             return _decode(client.get(path))
         except GitHubAPIError as exc:
             if exc.status_code == 404:
+                with suppress(Exception):
+                    return _decode(app.get(path)) if app else None
                 return None
         except Exception:
             _logger.debug(

@@ -41,6 +41,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   configured» to a Project Manager or higher. Modules and branches are now read
   with the same credentials in the same order: the App, the token, and then
   without any.
+- **A `requirements.txt` that only the GitHub App reads is no longer taken for
+  missing on a panel that also has a token.** GitHub answers the token the same
+  for a file that is not there and for a repository it does not see, so the App
+  is asked before the file is given up: in the editor, when a line is saved and
+  in the re-sync of each deploy. A panel with only one of the two asks as before.
 
 ## [1.0.272] — unreleased
 

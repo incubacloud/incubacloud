@@ -995,16 +995,17 @@ class GitHubMixin:
             return {'ok': True, 'found': True, 'content': content}
         svc = request.env['cloud.github.credential.service'].sudo()
 
-        # 1. Try PAT first
+        # 1. Try PAT first. Its 404 is the same for a missing file and for
+        # a repository it does not see: the App, if any, tells them apart.
+        missing = False
         try:
             pat = svc.get_pat()
             if pat:
                 content = _fetch(GitHubPATClient(pat))
                 return {'ok': True, 'found': True, 'content': content}
         except GitHubAPIError as exc:
-            if exc.status_code == 404:
-                return {'ok': True, 'found': False, 'content': ''}
-            if exc.status_code != 401:
+            missing = exc.status_code == 404
+            if exc.status_code not in (404, 401):
                 return safe_error_response(
                     exc, _("Failed to fetch requirements.txt"),
                     extra={'content': '', 'found': False},
@@ -1029,6 +1030,9 @@ class GitHubMixin:
             _logger.debug("[repo_requirements] App not configured", exc_info=True)
         except Exception:
             _logger.debug("[repo_requirements] App unexpected error", exc_info=True)
+
+        if missing:
+            return {'ok': True, 'found': False, 'content': ''}
 
         # 3. Unauthenticated fallback (public repos)
         try:

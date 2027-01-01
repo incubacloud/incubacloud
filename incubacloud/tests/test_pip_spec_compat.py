@@ -307,7 +307,7 @@ class _TwoRepoResync(JobEndAssertions, TransactionCase):
             f'{_EXECUTOR_MODULE}.resolve_github_client', return_value=None,
         ), patch(
             f'{_EXECUTOR_MODULE}.fetch_requirements_txt_with_client',
-            side_effect=lambda _client, url, _branch: self.FETCHED[url],
+            side_effect=lambda _client, url, _branch, _app: self.FETCHED[url],
         ):
             asyncio.run(executor._resync_repo_requirements())
         self.instance.invalidate_recordset()
