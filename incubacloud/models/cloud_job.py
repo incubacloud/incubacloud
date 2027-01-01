@@ -6505,21 +6505,33 @@ class CloudJob(models.Model):
         return cut.rstrip(" ,;:.") + "…"
 
     @api.model
-    def _alert_excerpt(self, exc_message):
+    def _alert_excerpt(self, cjob, exc_message):
         """Return what the failed-job alert shows of a job's exception.
 
         ``_failure_excerpt``, except for a production left half updated
         (``HALF_UPDATED_ERROR``): that text is ours, so it goes unwritten,
         for the alert to write it in the panel's language, and whole. What
         the exception says after it (a full disk) keeps its own excerpt.
+        A rebuild cut off in that update (``_cut_in_its_update``) points to
+        its log too, which says the ways out.
 
+        :param cjob: the job that failed
         :param str exc_message: the queue job's exception message, or None
         :return: a text for ``raise_alert``, or ``""``
         :rtype: str | odoo.tools.translate.LazyGettext
         """
         message = exc_message or ""
         if not message.startswith(HALF_UPDATED_ERROR):
-            return self._failure_excerpt(message)
+            excerpt = self._failure_excerpt(message)
+            cut = getattr(
+                executor_registry.get(cjob.job_type_id.code),
+                "_cut_in_its_update", None,
+            )
+            if not (excerpt and cut and cut(cjob)):
+                return excerpt
+            if not excerpt.endswith((".", "…")):
+                excerpt += "."
+            return alert_join(" ", [excerpt, SEE_THE_LOG])
         rest = message[len(HALF_UPDATED_ERROR):].lstrip("; ")
         return alert_join(
             " ", [HALF_UPDATED, SEE_THE_LOG, self._failure_excerpt(rest)],
@@ -6616,7 +6628,7 @@ class CloudJob(models.Model):
         excerpt = _lt(
             "Pre-flight: %(count)s pip dependency conflict(s)",
             count=conflicts[1],
-        ) if conflicts else self._alert_excerpt(exc_message)
+        ) if conflicts else self._alert_excerpt(cjob, exc_message)
         if excerpt:
             msg = alert_text("%s: %s", msg, excerpt)
 

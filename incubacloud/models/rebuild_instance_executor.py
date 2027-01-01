@@ -1277,7 +1277,8 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
         go back to before the update began, where the instance has what
         that takes (``cloud.instance._way_back_before``). A minute is left
         before the update's start, for a server whose clock is not quite
-        the panel's.
+        the panel's. Never raises: without the way back, the rest is said
+        and the hook goes on to close the job.
 
         :return: ``_lt`` texts, in order
         :rtype: list
@@ -1286,11 +1287,42 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
             _lt("If a lock or an interruption stopped it, rebuild again."),
             _lt("If the code is at fault, push the fix and rebuild."),
         ]
-        began = self._update_began_at()
-        back = began and self._inst()._way_back_before(
-            (began - timedelta(minutes=1)).replace(second=0, microsecond=0),
-        )
+        try:
+            with self.env.cr.savepoint():
+                began = self._update_began_at()
+                back = began and self._inst()._way_back_before(
+                    (began - timedelta(minutes=1)).replace(
+                        second=0, microsecond=0,
+                    ),
+                )
+        except Exception:  # noqa: BLE001 — logged, never fatal
+            logging.getLogger(__name__).warning(
+                "[job %s] could not work out the way back of the instance",
+                self.job.id, exc_info=True,
+            )
+            return ways
         return [*ways, back] if back else ways
+
+    @classmethod
+    def _cut_in_its_update(cls, job):
+        """Whether a failed *job* was cut off in a production's update.
+
+        The server never answered «Update changed modules»: no line of
+        its failure nor of a later step comes after its start. Its log
+        then says the ways out (``on_abort``), which its error does not,
+        and its alert points there (``cloud.job._alert_excerpt``).
+
+        :param job: the ``cloud.job``
+        :rtype: bool
+        """
+        if job.sudo().instance_id.environment != "production":
+            return False
+        last = job.env["cloud.job.log.chunk"].sudo().search([
+            ("job_id", "=", job.id), ("source", "=", "system"),
+            "|", ("content", "=like", "Running: %"),
+            ("content", "=like", f"✗ '{_LABEL_UPDATE}' failed (exit %"),
+        ], order="id desc", limit=1)
+        return last.content == f"Running: {_LABEL_UPDATE}"
 
     def _update_began_at(self):
         """Return when the database began to leave the version that runs.

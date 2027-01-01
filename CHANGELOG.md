@@ -51,7 +51,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   from before; after several failed rebuilds, it counts from the first. The
   alert says it in the panel's language. A rebuild cut off in that step says the
   same ways out, and that the scheduled actions stay paused until the next
-  rebuild if the server went down. The guide explains it, and how to change
+  rebuild if the server went down; its alert points to the log. The guide explains it, and how to change
   fields in two steps. How modules are updated does not change.
 - **The disk alert of the metrics central's server says that, above 90 %, logs
   stop being saved until space is freed**, as Loki throttles its writes there.

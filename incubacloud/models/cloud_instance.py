@@ -3398,8 +3398,8 @@ class CloudInstance(models.Model):
             return None
         return _lt(
             "To go back, revert the code, rebuild, and then restore the last"
-            " backup from before %(moment)s UTC: what was written after that"
-            " backup is lost.",
+            " backup from before %(moment)s UTC (convert it: the panel uses your"
+            " local time): what was written after that backup is lost.",
             moment=f"{moment:%Y-%m-%d %H:%M}",
         )
 

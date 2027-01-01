@@ -2037,7 +2037,8 @@ class CloudInstance(models.Model):
             return super()._way_back_before(moment)
         return _lt(
             "To go back, revert the code, rebuild, and then use «Restore to a"
-            " moment» with %(moment)s UTC: what was written after it is lost.",
+            " moment» with %(moment)s UTC (convert it: the panel uses your local"
+            " time): what was written after it is lost.",
             moment=f"{moment:%Y-%m-%d %H:%M}",
         )
 
