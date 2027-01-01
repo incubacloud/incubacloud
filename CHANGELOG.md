@@ -121,6 +121,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **The neutralized download of a production's database without its files is
   refused when the server's disk cannot take it**, before the store sends
   anything, as the one with the files and the exact download are.
+- **A line whose excludes leave no module of its root loads none.** It was
+  read as all of them: the check for a module in two repositories counted the
+  excluded ones and could stop the deploy for a clash that did not exist, and
+  `addons.yaml` listed `*` for the line.
 
 ## [1.0.272] — unreleased
 

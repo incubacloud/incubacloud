@@ -126,6 +126,28 @@ class TestTheAddonsYamlOfALine(BaseCase):
         )
         self.assertTrue(text.startswith("filalagulla:\n- fil_a\n"), text)
 
+    def test_a_line_that_excludes_all_its_modules_loads_none(self):
+        """Everything excluded is an empty list, which Doodba reads as no
+        module, and not ``*``, which it reads as all of them."""
+        text, _logged = self._render(
+            _line("https://github.com/acme/excl", excludes="x, y"),
+            _line(_FIL, excludes="fil_a", paths=[_EXT | {"excludes": "ext_a"}]),
+            dirs={"": ["fil_a"], "addons_external": ["ext_a"]},
+            modules=["x", "y"],
+        )
+        self.assertEqual(text, (
+            "excl: []\n"
+            "filalagulla: []\n"
+            "filalagulla/addons_external: []\n"
+        ))
+
+    def test_a_read_that_fails_still_leaves_all_for_a_root_with_excludes(self):
+        """A repository that could not be read keeps ``*``, as before."""
+        text, _logged = self._render(
+            _line("https://github.com/acme/excl", excludes="x"), modules=None,
+        )
+        self.assertEqual(text, "excl:\n- '*'\n")
+
     def test_a_subfolder_without_modules_is_said_and_the_deploy_goes_on(self):
         text, logged = self._render(
             _line(_FIL, paths=[_EXT | {"path": "adons_external"}]),
@@ -134,6 +156,29 @@ class TestTheAddonsYamlOfALine(BaseCase):
         self.assertIn("filalagulla/adons_external", text)
         self.assertEqual(len(logged), 1)
         self.assertIn("adons_external holds no modules", logged[0])
+
+
+class TestWhatExcludesLeave(BaseCase):
+    """``_apply_excludes`` and ``_listed_names``: plain data."""
+
+    def test_the_names_left_after_the_excludes(self):
+        """The excludes are taken out of the list."""
+        self.assertEqual(
+            _repo_requirements._apply_excludes(["a", "b", "c"], "b"), ["a", "c"],
+        )
+
+    def test_everything_excluded_leaves_no_module(self):
+        """An empty list, not ``*``, which means every module."""
+        self.assertEqual(
+            _repo_requirements._apply_excludes(["a", "b"], "a,\nb"), [],
+        )
+        self.assertEqual(_repo_requirements._apply_excludes([], "a"), [])
+
+    def test_a_list_the_excludes_empty_names_no_module(self):
+        """Not every module: the line loads nothing, so it is not read."""
+        self.assertEqual(_repo_requirements._listed_names("a, b", "a, b"), set())
+        self.assertIsNone(_repo_requirements._listed_names("", "a"))
+        self.assertIsNone(_repo_requirements._listed_names("*", "a"))
 
 
 class TestTheFoldersOfATree(BaseCase):
@@ -507,6 +552,39 @@ class TestConflictsByFolder(TransactionCase):
             skip_apply_requirements=True,
         ).excludes = "other_x"
         self.assertEqual(self._conflicts(trees), expected)
+
+    def test_a_root_whose_modules_are_all_excluded_conflicts_with_none(self):
+        """Nothing is left of it to load, so nothing clashes."""
+        trees = {
+            "filalagulla": ["dup/__manifest__.py"],
+            "other": ["dup/__manifest__.py"],
+        }
+        self.assertEqual(
+            self._conflicts(trees),
+            [{"addon": "dup", "repos": ["filalagulla", "other"]}],
+        )
+        self.inst.repo_ids[0].with_context(
+            skip_apply_requirements=True,
+        ).excludes = "dup"
+        self.assertEqual(self._conflicts(trees), [])
+
+    def test_a_line_without_subfolders_excluding_all_conflicts_with_none(self):
+        """The same for a line that declares no subfolder."""
+        trees = {
+            "filalagulla": ["fil_a/__manifest__.py"],
+            "other": ["fil_a/__manifest__.py"],
+        }
+        self.inst.repo_ids[0].with_context(
+            skip_apply_requirements=True,
+        ).addons_paths = False
+        self.assertEqual(
+            self._conflicts(trees),
+            [{"addon": "fil_a", "repos": ["filalagulla", "other"]}],
+        )
+        self.inst.repo_ids[1].with_context(
+            skip_apply_requirements=True,
+        ).excludes = "fil_a"
+        self.assertEqual(self._conflicts(trees), [])
 
     def _check_with_an_app(self, app_tree):
         """Check the instance, the token seeing none of its repositories.
