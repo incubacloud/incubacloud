@@ -2047,7 +2047,8 @@ class CloudBackupBackend(models.Model):
     @api.model
     def _cron_check_managed_unused(self):
         """Daily cron: warn on managed backends assigned to nothing —
-        not an instance, not a project default, not the global default.
+        not an instance (archived ones count: their copy is there), not a
+        project default, not the global default.
 
         Never auto-resolves for backends that vanish from the search
         (assigning one dismisses its own alert instead, see below).
@@ -2060,6 +2061,7 @@ class CloudBackupBackend(models.Model):
         used_ids = set(
             self.env["cloud.instance"]
             .sudo()
+            .with_context(active_test=False)
             .search(
                 [
                     ("backup_backend_id", "in", managed.ids),
