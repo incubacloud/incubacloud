@@ -82,15 +82,15 @@ def _apply_excludes(base_list, excludes_str):
     """Remove excluded names from *base_list*.
 
     *base_list* must be a resolved list (no ``"*"``).
-    Returns the filtered list, or ``["*"]`` if nothing remains.
+    Returns the filtered list, empty when everything is excluded: no
+    module, which is not ``["*"]``, every module.
     """
     excl = {
         m.strip()
         for m in re.split(r"[,\n]", excludes_str or "")
         if m.strip()
     }
-    result = [m for m in base_list if m not in excl]
-    return result or ["*"]
+    return [m for m in base_list if m not in excl]
 
 
 # ── Module subfolders of a line (``addons_paths``) ─────────────────────────
@@ -2288,7 +2288,7 @@ async def detect_addon_conflicts(
             elif dirs is not None:
                 found = dirs.get(folder, [])
                 kept = _apply_excludes(found, excludes) if excludes.strip() else found
-                repo_modules[key] = set(kept) if kept != ["*"] else set(found)
+                repo_modules[key] = set(kept)
 
     async def _fetch_one(repo):
         alias = _repo_alias(repo.url)
@@ -2331,10 +2331,7 @@ async def detect_addon_conflicts(
         )
         if excludes_str:
             filtered = _apply_excludes(all_mods, excludes_str)
-            repo_modules[alias] = (
-                set(filtered) if filtered != ["*"]
-                else set(all_mods)
-            )
+            repo_modules[alias] = set(filtered)
         else:
             repo_modules[alias] = set(all_mods)
 
