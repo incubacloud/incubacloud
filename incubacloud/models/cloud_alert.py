@@ -43,6 +43,9 @@ PROVIDER_ALERT_CODES = frozenset({
     "job_server_limits_too_low",
     # A newer version of the panel's code is published (``panel_version``).
     "panel_update_available",
+    # A release of the doodba template whose tag moved: the list of
+    # releases is the panel's code (``scripts/lib/template_pin.sh``).
+    "template_tag_moved",
     # A job running past the range of its type (``cloud.job``): the
     # platform's to look at, as the panel's code is.
     "job_slower_than_expected",

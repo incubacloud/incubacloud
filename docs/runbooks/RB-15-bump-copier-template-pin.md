@@ -38,6 +38,15 @@ Read the release notes between the current pin and the candidate.
 Anything touching `prod.yaml`, Traefik labels, the backup service or
 the answers schema deserves extra attention in step 2.
 
+Add its line, the tag and its commit, to the list in
+`incubacloud/scripts/lib/template_pin.sh` (for an annotated tag, the
+commit of its `^{}` line, not the tag's own object). A tag in the list
+is always rendered from its commit; one that is not is rendered from
+wherever it points that day, and the job's log says so
+(`… is not a release this panel knows the commit of`). When the bump
+also moves the setting's default, `test_export_template_ref` fails until
+the line is there.
+
 ## 2. Sandbox render with the real answers
 
 Render the candidate locally with the exact answers shape the deploy
@@ -112,6 +121,24 @@ in the job log (`running copier into … @ vX.Y.Z`).
 Rebuilding an existing healthy instance is **not** required after a
 bump: the pin only affects the next `copier copy` run for each
 instance.
+
+## When a job names a tag that is not on its commit
+
+- `WARNING: the doodba template's vX.Y.Z is on …, not on the commit this
+  panel knows`: the job went on with the known commit, and the panel has
+  one alert, `template_tag_moved`, that names every release seen so. It
+  closes when a job finds them back in their place; one that no instance
+  uses any more is not looked at again, and its alert is dismissed by
+  hand. Look in the template's repository for why the tag moved. If the
+  new commit is the one to use, prefer the release after it; changing
+  the line in `template_pin.sh` changes what every instance on that tag
+  renders.
+- `ERROR: the doodba template no longer has the commit of vX.Y.Z`:
+  copier did not run and nothing was rewritten. For the pin of a new
+  deploy, set another release in Settings. A rebuild also needs the
+  release the instance was last rendered with (`_commit` in its
+  `.copier-answers.yml`): it waits until the commit is back or its line
+  in the list is changed on purpose.
 
 ## What past bumps taught
 

@@ -26,6 +26,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   began or the load ended, whichever was last: after an update that failed, it
   is taken when that time is up. It takes effect with the instance's next deploy
   or rebuild.
+- **A known release of the doodba template is rendered from its commit.** The
+  settings and the project keep naming it by its tag; the deploy and the rebuild
+  render the commit written for it in `scripts/lib/template_pin.sh`, both for
+  the pin and for the release the instance was last rendered with. A release
+  that is not in the list, a branch, a commit or another template is rendered as
+  before. The job's log says which of the two it was. A tag that is no longer on
+  its commit raises one alert for the whole panel, `template_tag_moved`, which
+  closes when a job finds the tag back; a panel whose provider alerts are handed
+  over does not show it to its users.
 
 ### Fixed
 
@@ -42,6 +51,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   restore left it empty, and the panel has no earlier size. A database that
   accepts connections but cannot be measured, or cannot be asked about, still
   stops the download.
+- **A deploy or a rebuild that is stopped or runs out of time leaves no copy of
+  the template, nor copier's cache, in the server's temporary directory.**
 - **A restore of one of the instance's backups that ends before its import leaves
   no dump in the backup container.** The dump it sets apart stays in the
   directory the container copies, and the next copies carried it, when the drop

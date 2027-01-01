@@ -855,6 +855,7 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
     async def on_success(self, results):
         self._cancel_stale_waits()
         self._report_cpu_clamps()
+        self._report_template_tags(results)
         inst = self._inst()
         # The template this rebuild rendered with: from now on the stack's.
         write_vals = {

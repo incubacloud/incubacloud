@@ -156,6 +156,7 @@ from . import test_alert_identity
 from . import test_alert_language
 from . import test_template_v10_stack
 from . import test_template_pin_migration
+from . import test_template_tag_alert
 from . import test_remote_folder_migration
 from . import test_error_log_context
 from . import test_error_alert_quiet_window
