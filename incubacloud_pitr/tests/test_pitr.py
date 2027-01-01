@@ -1114,6 +1114,71 @@ class TestTheActions(_PitrCase):
             uninstall_hook(self.env)
 
 
+class TestTheWayBackOfAHalfUpdatedProduction(_PitrCase):
+    """What a rebuild that failed in its module update offers to go back to.
+
+    Core's message asks the instance (``_way_back_before``, D-342): any
+    minute here, its last backup when that minute is not to be had.
+    """
+
+    MOMENT = datetime(2027, 1, 1, 10, 41)
+
+    def setUp(self):
+        """A production that archives, and has a backup from the night."""
+        super().setUp()
+        self.inst.write({
+            "pitr_enabled": True, "pitr_state": "ok",
+            "pitr_oldest_base_at": "2026-12-20 03:00:00",
+        })
+        self.env["cloud.instance.backup"].create({
+            "instance_id": self.inst.id, "backup_type": "Full",
+            "backup_time": "2027-01-01 02:10:00",
+        })
+
+    def _said(self, lang=None):
+        """The way back, as the job's log says it in *lang*."""
+        text = self.inst._way_back_before(self.MOMENT)
+        return self.env(context={"lang": lang})._(text) if text else None
+
+    def test_it_is_the_minute_before_the_update(self):
+        self.assertEqual(
+            self._said(),
+            "To go back, revert the code, rebuild, and then use «Restore to a"
+            " moment» with 2027-01-01 10:41 UTC (convert it: the panel uses your"
+            " local time): what was written after it is lost.",
+        )
+
+    def test_it_is_said_in_spanish(self):
+        self.env["res.lang"]._activate_lang("es_ES")
+        self.assertEqual(
+            self._said("es_ES"),
+            "Para volver atrás, revierta el código, reconstruya y después use"
+            " «Restaurar a un momento» con 2027-01-01 10:41 UTC (conviértala: el"
+            " panel usa su hora local): se pierde lo escrito después.",
+        )
+
+    def test_behind_it_still_reaches_that_minute(self):
+        self.inst.pitr_state = "lagging"
+        self.assertIn("«Restore to a moment»", self._said())
+
+    def test_without_that_minute_it_is_the_last_backup(self):
+        for vals in (
+            {"pitr_state": "off"},
+            {"pitr_state": "enabling"},
+            # Nothing is being archived: the minute may not be there.
+            {"pitr_state": "failed"},
+            # Switched on after the update began.
+            {"pitr_oldest_base_at": "2027-01-01 10:50:00"},
+            # ``action_pitr_restore`` refuses it.
+            {"pitr_stack_external": True},
+        ):
+            with self.subTest(**vals):
+                kept = self.inst.read(list(vals), load=None)[0]
+                self.inst.write(vals)
+                self.assertIn("restore the last backup", self._said())
+                self.inst.write({name: kept[name] for name in vals})
+
+
 class TestReconciling(_PitrCase):
     """The watch and a rebuild decide the same way (``_pitr_reconcile``)."""
 

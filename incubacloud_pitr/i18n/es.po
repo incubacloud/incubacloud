@@ -1423,3 +1423,15 @@ msgstr ""
 "instancia: lea .walg/restore/log en su servidor y busque .pre-pitr-* y "
 ".pitr-failed-* en el directorio de datos de su base de datos, que guardan "
 "los datos de antes de la restauración y la copia restaurada."
+
+#. module: incubacloud_pitr
+#. odoo-python
+#: code:addons/incubacloud_pitr/models/cloud_instance.py:0
+msgid ""
+"To go back, revert the code, rebuild, and then use «Restore to a moment» "
+"with %(moment)s UTC (convert it: the panel uses your local time): what was "
+"written after it is lost."
+msgstr ""
+"Para volver atrás, revierta el código, reconstruya y después use «Restaurar "
+"a un momento» con %(moment)s UTC (conviértala: el panel usa su hora local): "
+"se pierde lo escrito después."

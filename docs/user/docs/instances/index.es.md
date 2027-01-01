@@ -1,5 +1,5 @@
 ---
-translates: 198810c1b664
+translates: 08eb46fc1472
 ---
 # Instancias { #instances }
 
@@ -430,6 +430,40 @@ aplicarla**. La reconstrucción aplica entonces la imagen nueva y la
 actualización de módulos directamente a la instancia, lo dice primero en su
 resultado y deja un aviso en Alertas. Vuelva a activarla y la siguiente
 reconstrucción que pase la prueba borra el aviso.
+
+### Si falla la actualización de los módulos { #if-the-module-update-fails }
+
+En una instancia de producción, cuando pasa la prueba de arranque, la
+reconstrucción actualiza los módulos de su propia base de datos mientras sigue
+sirviendo la versión anterior, y al final reinicia Odoo con la nueva. Esa
+actualización aún puede fallar, por ejemplo porque alguien estaba usando una
+tabla que tenía que cambiar.
+
+La reconstrucción se detiene entonces y no reinicia Odoo. Los módulos
+actualizados antes del fallo se quedan actualizados, así que la versión anterior
+sigue sobre una base de datos que puede haber quedado a medio actualizar, y
+algunas pantallas pueden dar errores. Nada vuelve atrás solo. El registro de la
+tarea dice qué hacer:
+
+- **Si la paró un bloqueo o una interrupción**, reconstruya otra vez.
+- **Si el fallo es del código**, suba el arreglo y reconstruya. La prueba de
+  arranque lo prueba en una copia de la base de datos tal como quedó.
+- **Para volver atrás**, revierta el código y reconstruya. Cuando esa
+  reconstrucción pase, restaure la instancia a antes de la actualización: al
+  minuto que da el registro con la
+  [recuperación continua](../backups/any-minute.md#restore-to-a-moment), o si no,
+  desde [su última copia anterior](../backups/restore.md#restore-in-place). El
+  registro da ese minuto en UTC y el panel usa su hora local: conviértalo antes.
+  Se pierde lo escrito después.
+
+Si el servidor se cayó durante la actualización, las acciones planificadas de la
+instancia siguen en pausa hasta la siguiente reconstrucción.
+
+!!! tip "Cambie los campos en dos pasos"
+    La versión anterior sirve hasta el reinicio. Si la nueva borra o renombra un
+    campo, la anterior puede dar errores desde que cambia la base de datos hasta
+    entonces. Para evitarlo, primero añada y después borre: una versión añade el
+    campo nuevo y deja de usar el viejo, y la siguiente lo borra.
 
 ## Vistas previas de pull requests { #pull-request-previews }
 

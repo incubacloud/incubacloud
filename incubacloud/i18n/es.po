@@ -35024,3 +35024,54 @@ msgstr ""
 "La copia de esa fecha no trae un volcado completo de la base de datos. No se"
 " ha restaurado nada: la instancia sigue con la base de datos que tenía. Odoo"
 " ha quedado parado: inicie la instancia y restaure la copia de otra fecha."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_job.py:0
+msgid ""
+"The module update stopped halfway: the database may be partly updated, and "
+"the instance keeps its previous version."
+msgstr ""
+"La actualización de los módulos se detuvo a mitad: la base de datos puede "
+"haber quedado a medio actualizar, y la instancia sigue con la versión "
+"anterior."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_job.py:0
+msgid "The job's log says what to do."
+msgstr "El registro de la tarea dice qué hacer."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/rebuild_instance_executor.py:0
+msgid "If a lock or an interruption stopped it, rebuild again."
+msgstr "Si la paró un bloqueo o una interrupción, reconstruya otra vez."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/rebuild_instance_executor.py:0
+msgid "If the code is at fault, push the fix and rebuild."
+msgstr "Si el fallo es del código, suba el arreglo y reconstruya."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/rebuild_instance_executor.py:0
+msgid ""
+"If the server went down during the update, the instance's scheduled actions "
+"stay paused until the next rebuild."
+msgstr ""
+"Si el servidor se cayó durante la actualización, las acciones planificadas "
+"de la instancia siguen en pausa hasta la siguiente reconstrucción."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/cloud_instance.py:0
+msgid ""
+"To go back, revert the code, rebuild, and then restore the last backup from "
+"before %(moment)s UTC (convert it: the panel uses your local time): what was "
+"written after that backup is lost."
+msgstr ""
+"Para volver atrás, revierta el código, reconstruya y después restaure la "
+"última copia anterior a %(moment)s UTC (conviértala: el panel usa su hora "
+"local): se pierde lo escrito después de esa copia."
