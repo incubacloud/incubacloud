@@ -1,4 +1,4 @@
-"""Migration 1.0.261 of ``incubacloud``: the stale Spanish is read again.
+"""Migration 1.0.259 of ``incubacloud``: the stale Spanish is read again.
 
 The panel's backup destination, the host hardening, the Doodba template and
 the project manager group: a database installed before keeps the Spanish a
@@ -14,7 +14,7 @@ from psycopg2.extras import Json
 from odoo.tests.common import TransactionCase
 
 _MODULE = "incubacloud"
-_VERSION = "1.0.261"
+_VERSION = "1.0.259"
 #: (model, field, xmlid name, the old Spanish, the current Spanish): when a
 #: text is long, the part of it that changed.
 CASES = (
@@ -202,7 +202,7 @@ class TestStaleSpanishMigration(TransactionCase):
         fresh, aged = self._age()
         for key, spanish in aged.items():
             self.assertEqual(self._stored(*key)["es_ES"], spanish, key)
-        self.migration.migrate(self.env.cr, "1.0.260")
+        self.migration.migrate(self.env.cr, "1.0.258")
         for key, spanish in fresh.items():
             self.assertEqual(self._stored(*key)["es_ES"], spanish, key)
 
@@ -212,7 +212,7 @@ class TestStaleSpanishMigration(TransactionCase):
             case[:3]: self._stored(*case[:3])["en_US"] for case in CASES
         }
         self._age()
-        self.migration.migrate(self.env.cr, "1.0.260")
+        self.migration.migrate(self.env.cr, "1.0.258")
         for model, field, name, _old, _new in CASES:
             self.assertEqual(
                 self._stored(model, field, name)["en_US"],
@@ -223,15 +223,15 @@ class TestStaleSpanishMigration(TransactionCase):
         """What the owner may have edited, or nobody sees, is left alone."""
         values = self._stored(*CONTROL)
         self._write(*CONTROL, {**values, "es_ES": _MARK})
-        self.migration.migrate(self.env.cr, "1.0.260")
+        self.migration.migrate(self.env.cr, "1.0.258")
         self.assertEqual(self._stored(*CONTROL)["es_ES"], _MARK)
 
     def test_a_second_run_changes_nothing(self):
         """The script can run twice."""
         self._age()
-        self.migration.migrate(self.env.cr, "1.0.260")
+        self.migration.migrate(self.env.cr, "1.0.258")
         once = [self._stored(*case[:3]) for case in CASES]
-        self.migration.migrate(self.env.cr, "1.0.260")
+        self.migration.migrate(self.env.cr, "1.0.258")
         self.assertEqual([self._stored(*case[:3]) for case in CASES], once)
 
     def test_a_missing_record_is_skipped(self):
@@ -240,7 +240,7 @@ class TestStaleSpanishMigration(TransactionCase):
             "DELETE FROM ir_model_data WHERE module = %s AND name = %s",
             [_MODULE, CASES[0][2]],
         )
-        self.migration.migrate(self.env.cr, "1.0.260")
+        self.migration.migrate(self.env.cr, "1.0.258")
 
     def test_a_first_install_is_left_alone(self):
         """With no installed version the script does nothing."""

@@ -1,4 +1,4 @@
-"""Post-migrate for 1.0.260 — the Spanish of the proxy restart's confirmation.
+"""Post-migrate for 1.0.259 — the Spanish of the proxy restart's confirmation.
 
 The confirmation of «Push trusted proxies» says the panel and its instances
 are «usually unavailable for a few seconds». The job type is data of the
@@ -8,9 +8,7 @@ record already holds, so the English changed and the Spanish still said
 
 The Spanish of that field (``action_confirm``) of that job type is read
 again from ``i18n/es.po`` and overwrites the stored one, for every installed
-Spanish. Nothing else is reloaded: a copy of production, updated from
-1.0.259, showed that the other records this release changed already carry
-the Spanish of ``es.po``.
+Spanish. Nothing else is reloaded.
 
 Idempotent, and safe where the job type is missing.
 """

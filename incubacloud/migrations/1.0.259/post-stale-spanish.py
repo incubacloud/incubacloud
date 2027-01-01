@@ -1,4 +1,4 @@
-"""Post-migrate for 1.0.261 — the Spanish of some texts, again.
+"""Post-migrate for 1.0.259 — the Spanish of some texts, again.
 
 The texts are those of the panel's backup destination, the host hardening,
 the Doodba template and the project manager group, whose Spanish an earlier

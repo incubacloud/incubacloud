@@ -397,7 +397,7 @@ may connect the repository to the project).
   and adds the full setup's warning when `chain_full_setup` chains it, as
   `run_host_action` and a retry already asked for those jobs. Checking what it would
   change (`apply` false) asks nothing.
-- **A server with no trusted SSH key is refused before anything is asked (1.0.261).**
+- **A server with no trusted SSH key is refused before anything is asked (1.0.259).**
   `run_host_action`, `manage_host` with `setup_whitelist`, `harden_host` with `apply`
   and `retry_job` of a server's job answer that the server has no trusted SSH key and
   that Trust SSH Key on its page is the way, and queue no job, raise no alert and ask
