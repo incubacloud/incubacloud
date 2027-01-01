@@ -7791,12 +7791,6 @@ msgstr "Error al encolar la tarea de lista blanca."
 #. module: incubacloud
 #. odoo-python
 #: code:addons/incubacloud/controllers/_data_load/_routes_github.py:0
-msgid "Failed to fetch repo modules"
-msgstr "Falló al obtener los módulos del repo"
-
-#. module: incubacloud
-#. odoo-python
-#: code:addons/incubacloud/controllers/_data_load/_routes_github.py:0
 msgid "Failed to fetch requirements.txt"
 msgstr "Falló al obtener requirements.txt"
 

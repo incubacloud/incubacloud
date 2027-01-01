@@ -1616,14 +1616,15 @@ def _fetch_github_requirements_txt(env, url, branch):
 
         svc = env['cloud.github.credential.service'].sudo()
 
-        # 1. PAT
+        # 1. PAT. Its 404 is the same for a missing file and for a
+        # repository it does not see: the App, if any, tells them apart.
+        missing = False
         try:
             pat = svc.get_pat()
             if pat:
                 return _decode(GitHubPATClient(pat))
         except GitHubAPIError as exc:
-            if exc.status_code == 404:
-                return None
+            missing = exc.status_code == 404
         except (ValueError, UserError):
             _logger.debug("fetch_requirements_txt PAT not configured", exc_info=True)
         except Exception:
@@ -1639,6 +1640,9 @@ def _fetch_github_requirements_txt(env, url, branch):
             _logger.debug("fetch_requirements_txt App not configured", exc_info=True)
         except Exception:
             _logger.debug("fetch_requirements_txt App unexpected error", exc_info=True)
+
+        if missing:
+            return None
 
         # 3. Unauthenticated fallback (public repos)
         try:
@@ -1693,7 +1697,7 @@ def resolve_github_client(env):
     return client
 
 
-def fetch_requirements_txt_with_client(client, url, branch):
+def fetch_requirements_txt_with_client(client, url, branch, app=None):
     """Fetch ``requirements.txt`` without touching the ORM.
 
     Thread-safe counterpart of :func:`fetch_requirements_txt`: takes the
@@ -1704,6 +1708,9 @@ def fetch_requirements_txt_with_client(client, url, branch):
         repository, its :data:`GitSource`
     :param url: repository URL
     :param branch: branch to read the file from
+    :param app: the GitHub App's client when *client* is the PAT's, or
+        None: asked when the PAT cannot read the file, whatever the
+        failure
     :returns: file content as str, or ``None`` when it cannot be read
         (missing file, private repo without credentials, network error)
     """
@@ -1725,17 +1732,21 @@ def fetch_requirements_txt_with_client(client, url, branch):
         raw = raw.replace('\n', '').replace(' ', '')
         return base64.b64decode(raw).decode('utf-8')
 
-    if client:
+    # As in _fetch_github_requirements_txt: the App is asked whatever the
+    # PAT's failure, and a 404 from either rules out the anonymous read.
+    missing = False
+    for reader in filter(None, (client, app)):
         try:
-            return _decode(client.get(path))
+            return _decode(reader.get(path))
         except GitHubAPIError as exc:
-            if exc.status_code == 404:
-                return None
+            missing = missing or exc.status_code == 404
         except Exception:
             _logger.debug(
                 "requirements.txt fetch failed for %s@%s (client)",
                 url, branch, exc_info=True,
             )
+    if missing:
+        return None
 
     req = urllib.request.Request(
         f'https://api.github.com{path}',

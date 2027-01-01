@@ -913,7 +913,8 @@ class GitHubMixin:
     def cloud_get_repo_modules(self, url, branch):
         """Return Odoo addon module names found at the root of a branch.
 
-        Of GitHub through its API, of a Git provider with git. ``subdirs``
+        Of GitHub through its API, as the branches are read
+        (:meth:`_github_read`), of a Git provider with git. ``subdirs``
         gives, by subfolder, the modules the branch holds outside its root:
         what a line's module subfolders (``addons_paths``) may name.
         """
@@ -949,46 +950,10 @@ class GitHubMixin:
                 'subdirs': _subdirs(paths),
             }
 
-        if not may_read_with_panel_credentials(request.env, url):
-            found, error = self._github_read_public(_fetch, 'repo_modules')
-            if error:
-                return {**error, 'modules': []}
-            return {'ok': True, **found}
-        svc = request.env['cloud.github.credential.service'].sudo()
-
-        # 1. Try PAT first if configured
-        try:
-            pat = svc.get_pat()
-            if pat:
-                return {'ok': True, **_fetch(GitHubPATClient(pat))}
-        except GitHubAPIError as exc:
-            if exc.status_code not in (404, 401):
-                return safe_error_response(
-                    exc, _("Failed to fetch repo modules"),
-                    extra={'modules': []},
-                )
-        except (ValueError, UserError) as exc:
-            return safe_error_response(
-                exc, _("Failed to fetch repo modules"),
-                extra={'modules': []},
-            )
-        except Exception:
-            _logger.debug("[repo_modules] PAT unexpected error", exc_info=True)
-
-        # 2. Fall back to GitHub App token
-        try:
-            return {'ok': True, **_fetch(GitHubAppClient(svc.get_credentials()))}
-        except (ValueError, UserError, GitHubAPIError) as exc:
-            return safe_error_response(
-                exc, _("Failed to fetch repo modules"),
-                extra={'modules': []},
-            )
-        except Exception as exc:
-            _logger.exception("Error fetching modules for %s@%s", url, branch)
-            return safe_error_response(
-                exc, _("Failed to fetch repo modules"),
-                extra={'modules': []},
-            )
+        found, error = self._github_read(_fetch, 'repo_modules', url)
+        if error:
+            return {**error, 'modules': []}
+        return {'ok': True, **found}
 
     @http.route(['/cloud/get_repo_requirements'], type='jsonrpc', auth='user')
     def cloud_get_repo_requirements(self, url, branch):
@@ -1030,16 +995,17 @@ class GitHubMixin:
             return {'ok': True, 'found': True, 'content': content}
         svc = request.env['cloud.github.credential.service'].sudo()
 
-        # 1. Try PAT first
+        # 1. Try PAT first. Its 404 is the same for a missing file and for
+        # a repository it does not see: the App, if any, tells them apart.
+        missing = False
         try:
             pat = svc.get_pat()
             if pat:
                 content = _fetch(GitHubPATClient(pat))
                 return {'ok': True, 'found': True, 'content': content}
         except GitHubAPIError as exc:
-            if exc.status_code == 404:
-                return {'ok': True, 'found': False, 'content': ''}
-            if exc.status_code != 401:
+            missing = exc.status_code == 404
+            if exc.status_code not in (404, 401):
                 return safe_error_response(
                     exc, _("Failed to fetch requirements.txt"),
                     extra={'content': '', 'found': False},
@@ -1064,6 +1030,9 @@ class GitHubMixin:
             _logger.debug("[repo_requirements] App not configured", exc_info=True)
         except Exception:
             _logger.debug("[repo_requirements] App unexpected error", exc_info=True)
+
+        if missing:
+            return {'ok': True, 'found': False, 'content': ''}
 
         # 3. Unauthenticated fallback (public repos)
         try:

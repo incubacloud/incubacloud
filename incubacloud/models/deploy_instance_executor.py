@@ -21,7 +21,7 @@ from odoo.exceptions import UserError
 from odoo.tools.translate import LazyTranslate
 
 from ..controllers._data_load._helpers import _parse_github_repo_path
-from ..github.client import GitHubAppClient
+from ..github.client import GitHubAppClient, GitHubPATClient
 from ..net import real_ip
 from ..net.git_reader import GitReader, GitReaderError
 from ..github.http_utils import read_json_limited, safe_urlopen
@@ -2631,6 +2631,10 @@ class DeployInstanceExecutor(
         # Credentials are resolved here, on the main thread: the ORM is
         # not thread-safe and the fetches below run in worker threads.
         client = resolve_github_client(self.env)
+        app = (
+            self._github_app_client()
+            if isinstance(client, GitHubPATClient) else None
+        )
 
         text = inst.pip_dependencies or ""
         sources = dict(inst.pip_dependency_sources or {})
@@ -2644,7 +2648,7 @@ class DeployInstanceExecutor(
             else:
                 content = await asyncio.to_thread(
                     fetch_requirements_txt_with_client,
-                    client, repo.url, repo.branch,
+                    client, repo.url, repo.branch, app,
                 )
             if content is None:
                 # No requirements.txt, or GitHub unreachable. Both are

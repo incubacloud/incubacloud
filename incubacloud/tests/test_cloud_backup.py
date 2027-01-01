@@ -212,6 +212,22 @@ class TestCloudBackupBackendManagedUnused(TransactionCase):
         self.assertEqual(result["flagged"], 0)
         self.assertFalse(self._alert(b))
 
+    def test_managed_backend_of_an_archived_instance_not_flagged(self):
+        """Its copy is there: whoever cancels the storage loses it."""
+        b = self._managed()
+        inst = self.env["cloud.instance"].create(
+            {
+                "name": "mu-archived",
+                "project_id": self.project.id,
+                "environment": "production",
+                "backup_backend_id": b.id,
+            }
+        )
+        inst.active = False
+        result = self.Backend._cron_check_managed_unused()
+        self.assertEqual(result["flagged"], 0)
+        self.assertFalse(self._alert(b))
+
     def test_managed_backend_assigned_to_project_not_flagged(self):
         b = self._managed()
         self.project.backup_backend_id = b.id

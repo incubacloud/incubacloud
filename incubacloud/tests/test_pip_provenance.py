@@ -18,7 +18,10 @@ from odoo.exceptions import UserError
 from odoo.http import Request
 from odoo.tests.common import BaseCase, TransactionCase
 
-from odoo.addons.incubacloud.controllers._data_load import _routes_crud
+from odoo.addons.incubacloud.controllers._data_load import (
+    _routes_crud,
+    _routes_github,
+)
 from odoo.addons.incubacloud.github.client import (
     GitHubAPIError,
     GitHubAppClient,
@@ -28,6 +31,7 @@ from odoo.addons.incubacloud.github.credentials import GitHubAppCredentials
 from odoo.addons.incubacloud.models._repo_requirements import (
     _normalize_url,
     create_pip_conflict_alert,
+    fetch_requirements_txt,
     fetch_requirements_txt_with_client,
     resolve_github_client,
 )
@@ -233,6 +237,26 @@ class TestResyncExecutor(JobEndAssertions, TransactionCase):
             self.stored(self.instance, 'pip_dependencies') or '',
             self.stored(self.instance, 'pip_dependency_sources') or {},
         )
+
+    def test_the_re_sync_reads_with_the_app_what_the_token_does_not(self):
+        """And hands no App over when it is already the one that reads."""
+        app = MagicMock(spec=GitHubAppClient)
+        pat = MagicMock(spec=GitHubPATClient)
+        for client, fallback in ((pat, app), (app, None), (None, None)):
+            with self.subTest(client=client), patch(
+                f'{_EXECUTOR_MODULE}.resolve_github_client',
+                autospec=True, return_value=client,
+            ), patch.object(
+                type(self.executor), '_github_app_client',
+                autospec=True, return_value=app,
+            ), patch(
+                f'{_EXECUTOR_MODULE}.fetch_requirements_txt_with_client',
+                autospec=True, return_value=None,
+            ) as fetch:
+                asyncio.run(self.executor._resync_repo_requirements())
+                self.assertEqual(
+                    fetch.call_args.args, (client, _REPO_A, '19.0', fallback),
+                )
 
     def test_new_upstream_package_is_added_and_persisted(self):
         self._run('libnew==2.0\n')
@@ -465,6 +489,87 @@ class TestFetchRequirementsWithClient(BaseCase):
         self.assertIsNone(result)
         urlopen.assert_not_called()
 
+    def test_a_file_only_the_app_reads_is_read_with_it(self):
+        """The token's 404 does not say whether it sees the repository."""
+        pat = MagicMock(spec=GitHubPATClient)
+        pat.get.side_effect = GitHubAPIError(404, 'Not Found')
+        app = MagicMock(spec=GitHubAppClient)
+        app.get.return_value = _payload('libapp==1.0\n')
+        self.assertEqual(
+            fetch_requirements_txt_with_client(pat, _REPO_A, '19.0', app),
+            'libapp==1.0\n',
+        )
+        self.assertEqual(app.get.call_args, pat.get.call_args)
+
+    def test_a_file_neither_reads_is_missing_without_the_anonymous_retry(self):
+        pat = MagicMock(spec=GitHubPATClient)
+        pat.get.side_effect = GitHubAPIError(404, 'Not Found')
+        for answer in (GitHubAPIError(404, 'Not Found'), OSError('down')):
+            app = MagicMock(spec=GitHubAppClient)
+            app.get.side_effect = answer
+            with self.subTest(answer=answer), patch(
+                f'{_REQUIREMENTS_MODULE}.safe_urlopen', autospec=True,
+            ) as urlopen:
+                self.assertIsNone(fetch_requirements_txt_with_client(
+                    pat, _REPO_A, '19.0', app,
+                ))
+                app.get.assert_called_once()
+                urlopen.assert_not_called()
+
+    def test_the_app_is_not_asked_for_what_the_token_reads(self):
+        pat = MagicMock(spec=GitHubPATClient)
+        pat.get.return_value = _payload('libx==1.0\n')
+        app = MagicMock(spec=GitHubAppClient)
+        self.assertEqual(
+            fetch_requirements_txt_with_client(pat, _REPO_A, '19.0', app),
+            'libx==1.0\n',
+        )
+        app.get.assert_not_called()
+
+    def test_the_app_is_asked_whatever_the_token_s_failure(self):
+        """An expired or revoked token hides nothing that the App reads."""
+        for failure in (
+            GitHubAPIError(401, 'Bad credentials'),
+            GitHubAPIError(403, 'Forbidden'),
+            OSError('down'),
+        ):
+            pat = MagicMock(spec=GitHubPATClient)
+            pat.get.side_effect = failure
+            app = MagicMock(spec=GitHubAppClient)
+            app.get.return_value = _payload('libapp==1.0\n')
+            with self.subTest(failure=failure), patch(
+                f'{_REQUIREMENTS_MODULE}.safe_urlopen', autospec=True,
+                side_effect=OSError('not found'),
+            ) as urlopen:
+                self.assertEqual(
+                    fetch_requirements_txt_with_client(
+                        pat, _REPO_A, '19.0', app,
+                    ),
+                    'libapp==1.0\n',
+                )
+                urlopen.assert_not_called()
+
+    def test_the_anonymous_read_follows_when_neither_could_say(self):
+        """Once, and not after the App's 404, as when a line is saved."""
+        for answer, anonymous in (
+            (GitHubAPIError(401, 'Bad credentials'), 1),
+            (OSError('down'), 1),
+            (GitHubAPIError(404, 'Not Found'), 0),
+        ):
+            pat = MagicMock(spec=GitHubPATClient)
+            pat.get.side_effect = GitHubAPIError(401, 'Bad credentials')
+            app = MagicMock(spec=GitHubAppClient)
+            app.get.side_effect = answer
+            with self.subTest(answer=answer), patch(
+                f'{_REQUIREMENTS_MODULE}.safe_urlopen', autospec=True,
+                side_effect=OSError('down'),
+            ) as urlopen:
+                self.assertIsNone(fetch_requirements_txt_with_client(
+                    pat, _REPO_A, '19.0', app,
+                ))
+                app.get.assert_called_once()
+                self.assertEqual(urlopen.call_count, anonymous)
+
     def test_broken_client_falls_back_to_the_public_read(self):
         """A bad token must not hide a public repo's requirements."""
         client = MagicMock(spec=GitHubPATClient)
@@ -522,3 +627,92 @@ class TestResolveGithubClient(TransactionCase):
                              side_effect=UserError('not configured')):
             client = resolve_github_client(self.env)
         self.assertIsNone(client)
+
+
+class TestRequirementsOnlyTheAppReads(TransactionCase):
+    """A 404 to the token is not the file's absence when an App is there.
+
+    GitHub gives a token the same 404 for a missing file and for a
+    repository the token does not see. Taken for the first, a private
+    repository only the App reads gave no dependencies and no warning.
+    """
+
+    _MISSING = GitHubAPIError(404, 'Not Found')
+
+    def _read(self, read, app):
+        """Call *read* with a token that gets a 404 and *app*'s answer.
+
+        :param read: called without arguments, with GitHub stood in for
+        :param app: what the App gets, or None for a panel without one
+        :return: the answer of *read*, and how many requests the token,
+            the App and nobody (anonymous) made
+        :rtype: tuple
+        """
+        Service = type(self.env['cloud.github.credential.service'])
+        credentials = (
+            {'side_effect': UserError('not configured')} if app is None
+            else {'return_value': GitHubAppCredentials('1', '2', 'key')}
+        )
+        with patch.object(
+            Service, 'get_pat', autospec=True, return_value='ghp_x',
+        ), patch.object(
+            Service, 'get_credentials', autospec=True, **credentials,
+        ), patch.object(
+            GitHubPATClient, 'get', autospec=True, side_effect=self._MISSING,
+        ) as pat_get, patch.object(
+            GitHubAppClient, 'get', autospec=True, side_effect=[app],
+        ) as app_get, patch(
+            f'{_REQUIREMENTS_MODULE}.safe_urlopen', autospec=True,
+        ) as model_open, patch.object(
+            _routes_github, 'safe_urlopen', autospec=True,
+        ) as route_open:
+            answer = read()
+        return answer, (
+            pat_get.call_count, app_get.call_count,
+            model_open.call_count + route_open.call_count,
+        )
+
+    def _model(self):
+        """Read the file as saving a repository line does."""
+        return fetch_requirements_txt(self.env, _REPO_A, '19.0')
+
+    def _route(self):
+        """Read the file as the editor does, as a Project Manager."""
+        controller = _routes_github.GitHubMixin()
+        controller._sec = lambda: self.env['cloud.security.mixin']
+        fake_request = MagicMock(spec=Request)
+        fake_request.env = self.env
+        with patch.object(_routes_github, 'request', fake_request):
+            return controller.cloud_get_repo_requirements(_REPO_A, '19.0')
+
+    def test_it_is_read_with_the_app(self):
+        payload = _payload('libapp==1.0\n')
+        self.assertEqual(
+            self._read(self._model, payload), ('libapp==1.0\n', (1, 1, 0)),
+        )
+        self.assertEqual(self._read(self._route, payload), (
+            {'ok': True, 'found': True, 'content': 'libapp==1.0\n'}, (1, 1, 0),
+        ))
+
+    def test_a_file_neither_reads_is_missing(self):
+        self.assertEqual(
+            self._read(self._model, self._MISSING), (None, (1, 1, 0)),
+        )
+        self.assertEqual(self._read(self._route, self._MISSING), (
+            {'ok': True, 'found': False, 'content': ''}, (1, 1, 0),
+        ))
+
+    def test_without_an_app_the_token_s_404_is_the_answer(self):
+        """One request, as before."""
+        self.assertEqual(self._read(self._model, None), (None, (1, 0, 0)))
+        self.assertEqual(self._read(self._route, None), (
+            {'ok': True, 'found': False, 'content': ''}, (1, 0, 0),
+        ))
+
+    def test_the_editor_is_told_when_the_app_could_not_say(self):
+        """An App that fails does not turn into «there is no file»."""
+        answer, asked = self._read(
+            self._route, GitHubAPIError(500, 'Server Error'),
+        )
+        self.assertEqual((answer['ok'], answer['found']), (False, False))
+        self.assertEqual(asked, (1, 1, 0))
