@@ -31,7 +31,7 @@ see [Try Starter free for a month](free-month.md).
 !!! note "On Free, the control plane sleeps"
     On the Free plan your control plane is suspended after ~30 minutes without
     traffic and wakes automatically on the next request (the first request after a
-    nap takes a few seconds). The instances you deploy keep running. On paid plans
+    nap usually takes a few seconds). The instances you deploy keep running. On paid plans
     the control plane runs 24/7.
 
     A Free control plane nobody uses for 14 days is suspended until you reactivate

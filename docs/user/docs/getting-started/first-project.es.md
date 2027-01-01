@@ -1,5 +1,5 @@
 ---
-translates: d0854c107a5e
+translates: 841a32ed95b7
 ---
 # Crear su primer proyecto { #create-your-first-project }
 
@@ -14,8 +14,8 @@ IncubaCloud vive bajo un proyecto.
 
 ## 1. Abra el panel { #1-open-the-dashboard }
 
-Desde `/cloud`, pulse **Nuevo proyecto** arriba a la derecha. Se desliza un
-panel lateral con el formulario del proyecto.
+Desde `/cloud`, pulse **Nuevo proyecto** arriba a la derecha. Se abre una
+página con el formulario del proyecto.
 
 ## 2. Rellene lo básico { #2-fill-in-the-basics }
 

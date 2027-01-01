@@ -1,5 +1,5 @@
 ---
-translates: 7895e1af6fd4
+translates: edb6e7f41bfa
 ---
 # Migrar desde Odoo.sh { #migrate-from-odoosh }
 
@@ -11,8 +11,8 @@ Odoo.sh sigue funcionando, y el cambio, siguen el mismo plan que
 !!! info "Expectativa realista"
     Una migración completa desde Odoo.sh son dos pasos, no un clic. No hacemos
     sincronización en vivo. No prometemos cero interrupción durante el cambio.
-    El tiempo de restauración depende del tamaño del volcado: calcule de 10 a
-    30 minutos para una base de datos de cliente típica.
+    El tiempo de restauración depende del tamaño del volcado: cronometre antes
+    una restauración de prueba.
 
 ## Requisitos previos { #prerequisites }
 
@@ -160,10 +160,9 @@ Su proyecto de Odoo.sh puede seguir hasta que esté seguro; después, cancélelo
     tiene.
 
 ??? note "La restauración es lenta"
-    La mayor parte del tiempo se va en descomprimir el filestore. Los
-    filestores grandes (más de 10 GB) pueden tardar una hora. Cronometre la
-    restauración de prueba: la del cambio tarda lo mismo. Haga el cambio en una
-    ventana de mantenimiento.
+    La mayor parte del tiempo se va en descomprimir el filestore: cuanto mayor
+    es, más tarda. Cronometre la restauración de prueba: la del cambio tarda lo
+    mismo. Haga el cambio en una ventana de mantenimiento.
 
 ??? note "Los módulos propios de Odoo.sh no se cargan"
     Odoo.sh a veces trae módulos mediante submódulos de repositorios privados.

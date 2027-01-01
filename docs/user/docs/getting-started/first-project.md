@@ -10,7 +10,7 @@ IncubaCloud lives under a project.
 
 ## 1. Open the dashboard
 
-From `/cloud`, click **New Project** at the top right. A side panel slides in
+From `/cloud`, click **New Project** at the top right. A page opens
 with the project form.
 
 ## 2. Fill in the basics

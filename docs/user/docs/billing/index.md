@@ -147,8 +147,8 @@ our first reply:
 `My account → IncubaCloud → Change plan`, or from your control plane.
 
 - **Upgrading** — takes effect immediately: limits are raised on the spot, and
-  your control plane may be briefly unavailable while the new plan is applied.
-  Before applying it we show you what it costs, and your saved card is charged
+  your control plane is usually unavailable for about 2 minutes while the new
+  plan is applied. Before applying it we show you what it costs, and your saved card is charged
   the price difference between the two plans for the days left in your current
   billing period: (new price − current price) × days left ÷ days in the period,
   with the same taxes as your subscription invoices. For example, moving from

@@ -1,5 +1,5 @@
 ---
-translates: 8c012ed3e2af
+translates: 4c1617a49751
 ---
 # Migraciones { #migrations }
 
@@ -39,8 +39,9 @@ mientras el Odoo antiguo sigue funcionando y cambiar en un momento tranquilo.
   instancia en marcha.
 - **Detección a partir de una URL `*.odoo.sh`**: debe pegar la URL Git del
   repositorio, no la URL del panel de Odoo.sh.
-- **Cambio sin interrupción**: la instancia no está disponible brevemente
-  durante la restauración de la base de datos.
+- **Cambio sin interrupción**: la instancia suele estar fuera de servicio unos
+  minutos durante la restauración de la base de datos; una base grande tarda
+  más.
 - **Neutralización automática de las bases restauradas en producción**: una
   base de datos restaurada en una producción conserva sus tareas cron,
   servidores de correo y usuarios administradores originales (en un staging se

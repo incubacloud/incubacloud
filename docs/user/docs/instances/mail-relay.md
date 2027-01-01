@@ -87,7 +87,7 @@ Connect with `Connect-ExchangeOnline` as an administrator, then:
       defaults). Protect sign-ins then with Conditional Access policies, such as
       multifactor authentication for your users.
 
-    The change can take a few minutes to apply.
+    The change usually takes a few minutes to apply.
 
 Give the app this one mailbox only: whoever holds its secret can send as it.
 

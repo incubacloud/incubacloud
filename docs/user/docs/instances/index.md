@@ -30,8 +30,8 @@ one filestore. It belongs to a project and runs on a host.
   17; 11.0 and 12.0, on 12 to 13; 8.0 to 10.0, on 12 alone.
 - **Sleeping** (SaaS Free plan) — on Free it is your control plane, not your
   instances, that is suspended after ~30 minutes without traffic to save
-  resources. It wakes up on the next request (the first request after a nap takes
-  a few seconds). The instances you deploy keep running.
+  resources. It wakes up on the next request (the first request after a nap
+  usually takes a few seconds). The instances you deploy keep running.
 
 !!! info "IncubaCloud SaaS"
     Your panel is served through a CDN, which caps a single request at **100 MB**
@@ -45,10 +45,11 @@ one filestore. It belongs to a project and runs on a host.
 deploy → running → rebuild → running → ... → archive or delete
 ```
 
-A rebuild updates the image and modules without downtime (production). A
-staging or a preview keeps answering while its modules update, with a cut
-of a few seconds when its Odoo restarts without scheduled actions and
-another at the end.
+On a production, a rebuild builds the image and updates the modules while
+Odoo keeps answering; at the end Odoo restarts with the new image, a cut
+that usually takes a few seconds. A staging or a preview keeps answering
+while its modules update, with a cut of a few seconds when its Odoo
+restarts without scheduled actions and another at the end.
 
 ## One action at a time
 

@@ -1,5 +1,5 @@
 ---
-translates: 07adf86ef4d7
+translates: 713a855f012d
 ---
 # Resolución de problemas { #troubleshooting }
 
@@ -12,7 +12,7 @@ translates: 07adf86ef4d7
 | El cliente solo ofrece claves de API o cabeceras | Su cliente no admite OAuth: use otro cliente o, en un panel autoalojado, una clave de API. |
 | *Los agentes aún no pueden conectarse a este panel* (en la página *Conectar un agente*) | El panel no tiene proveedor OAuth para agentes y no acepta claves de API. En un panel alojado, contacte con el servicio de alojamiento. |
 | *La dirección MCP de este panel aún no está configurada* o *no es una dirección web sencilla* | La página no muestra ningún comando. Un administrador fija o corrige la dirección MCP en **Configuración → Agentes (MCP)**. En un panel alojado, contacte con el servicio de alojamiento. |
-| `503` con `Retry-After` | No se pudo llegar al servicio de inicio de sesión, el inicio de sesión de este panel para agentes no está completamente configurado o, en un panel alojado, el panel estaba dormido o reiniciándose: la primera llamada lo despierta y puede tardar hasta un minuto. Inténtelo de nuevo en breve; si dura, contacte con el servicio de alojamiento o compruebe el proveedor OAuth. |
+| `503` con `Retry-After` | No se pudo llegar al servicio de inicio de sesión, el inicio de sesión de este panel para agentes no está completamente configurado o, en un panel alojado, el panel estaba dormido o reiniciándose: la primera llamada lo despierta y puede tardar hasta un minuto. Inténtelo de nuevo; si dura, contacte con el servicio de alojamiento o compruebe el proveedor OAuth. |
 | `429` *Demasiadas autenticaciones fallidas desde esta dirección* | 60 inicios de sesión desde su dirección fallaron en un minuto. Espere un minuto y corrija la credencial: inicie sesión de nuevo, o compruebe la clave de API. |
 | *Sus agentes han hecho demasiadas llamadas en el último minuto* | Sus agentes juntos superaron el límite por usuario. Espere un minuto; los administradores pueden subirlo en **Configuración → Límites de peticiones**. |
 | *Los secretos se cambian en el panel* | El agente intentó enviar una contraseña, clave o token: fíjelo en el panel. |

@@ -31,8 +31,8 @@ while the old Odoo keeps working, and switch over at a quiet moment.
 - **Live sync** — we don't replicate continuously from a running instance.
 - **Detection from a `*.odoo.sh` URL** — you must paste the Git URL of the repo,
   not the Odoo.sh dashboard URL.
-- **Cutover with zero downtime** — the instance is briefly unavailable during
-  the database restore.
+- **Cutover with zero downtime** — the instance is usually unavailable for a
+  few minutes during the database restore; a large database takes longer.
 - **Automatic neutralization of databases restored on production** — a
   database restored on a production keeps its original cron jobs, mail
   servers, and admin users (on a staging it is always neutralized). To

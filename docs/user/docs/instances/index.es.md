@@ -1,5 +1,5 @@
 ---
-translates: 08eb46fc1472
+translates: 90eefd1d9ded
 ---
 # Instancias { #instances }
 
@@ -39,7 +39,7 @@ base de datos, un filestore. Pertenece a un proyecto y se ejecuta en un host.
 - **Durmiendo** (plan SaaS Free): en Free lo que se suspende tras unos 30
   minutos sin tráfico para ahorrar recursos es su panel, no sus
   instancias. Se despierta con la siguiente petición (la primera después de
-  dormir tarda unos segundos). Las instancias que despliegue siguen
+  dormir suele tardar unos segundos). Las instancias que despliegue siguen
   funcionando.
 
 !!! info "IncubaCloud SaaS"
@@ -54,8 +54,9 @@ base de datos, un filestore. Pertenece a un proyecto y se ejecuta en un host.
 deploy → running → rebuild → running → ... → archive or delete
 ```
 
-Una reconstrucción actualiza la imagen y los módulos sin interrupción
-(producción). Un staging o una vista previa sigue respondiendo mientras se
+En producción, una reconstrucción prepara la imagen y actualiza los
+módulos mientras Odoo sigue respondiendo; al final Odoo se reinicia con la
+imagen nueva, con un corte que suele durar unos segundos. Un staging o una vista previa sigue respondiendo mientras se
 actualizan sus módulos, con un corte de unos segundos cuando su Odoo se
 reinicia sin acciones planificadas y otro al terminar.
 
