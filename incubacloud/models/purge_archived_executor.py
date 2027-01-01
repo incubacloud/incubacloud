@@ -360,7 +360,8 @@ class PurgeArchivedBackupsExecutor(AbstractSSHExecutor):
 
     def get_commands(self):
         image = (
-            self.env["cloud.settings"].sudo()._get_system().archived_purge_image
+            self.env["cloud.settings"].sudo()._get_system()
+            ._archived_purge_image()
         )
         return [(
             PURGE_ARCHIVED_LABEL,

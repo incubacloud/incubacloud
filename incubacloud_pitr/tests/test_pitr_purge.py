@@ -213,6 +213,27 @@ class TestThePurge(_SwitchedOffCase):
         self.assertIn(f"cd {self.inst.get_remote_dir()} ", forget[1])
         self.assertIn(f"rm -f {ENV_FILE}", forget[1])
 
+    def test_it_runs_the_pinned_image_where_the_setting_still_says_latest(self):
+        """The old default stands for the pinned release, as it does for
+        the purge of an archived instance's copies; an image of the
+        operator's own is kept."""
+        settings = self.env["cloud.settings"]._get_system()
+        latest = "ghcr.io/tecnativa/docker-duplicity-postgres-s3:latest"
+        pinned = (
+            "ghcr.io/tecnativa/docker-duplicity-postgres-s3:4.1.0"
+            "@sha256:a05f956ea78d1aa4e4906d091dad48fccc7c875e0addeb3beca2258d3472c009"
+        )
+        own = "registry.example.net/duplicity:own"
+        before = self._switched_off(15)
+        settings.archived_purge_image = latest
+        command = self._purge(before).get_commands()[0][1]
+        self.assertIn(pinned, command)
+        self.assertNotIn(":latest", command)
+        settings.archived_purge_image = own
+        command = self._purge(before).get_commands()[0][1]
+        self.assertIn(own, command)
+        self.assertNotIn(pinned, command)
+
     def test_the_destination_s_region_signs_the_purge(self):
         """boto3 reads it from ``AWS_DEFAULT_REGION``, as the backup container."""
         before = self._switched_off(15)
