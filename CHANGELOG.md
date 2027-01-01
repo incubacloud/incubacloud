@@ -36,6 +36,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   last request.** Job History, the alerts, the audit log of an instance and of a
   host, the backups of an instance and the storage details showed an older
   answer that arrived late over the newer one, under the filter marked last.
+- **The modules of a public repository are listed on a panel with no GitHub
+  connected**, as its branches are. They answered «GitHub App is not
+  configured» to a Project Manager or higher. Modules and branches are now read
+  with the same credentials in the same order: the App, the token, and then
+  without any.
 
 ## [1.0.272] — unreleased
 
