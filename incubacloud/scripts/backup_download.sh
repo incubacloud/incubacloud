@@ -26,6 +26,18 @@
 #     copies it out and zips it. Split in two steps so the job log shows
 #     the slow restore and the packaging separately.
 #
+# ``restore-*`` give duplicity an archive directory of their own
+# (``--archive-dir``), removed when they end. duplicity locks the archive
+# directory it uses, whatever the command, and a second one on it ends at
+# once: with the container's, a download under way made the night's copy
+# fail, and a copy under way the download (1-jan-2027). The price is to
+# bring the metadata of the chain again, 1.4 % of the backup when measured.
+# Downloads share one place in the container, so a lock of their own keeps
+# them one at a time: one whose job was stopped goes on there until the
+# panel kills it (``end_restore_command``). Its temporary files go in the
+# archive directory too (``TMPDIR``): killed, it leaves them, and in ``/tmp``
+# they could not be told from the night's copy's.
+#
 # ``handover`` leaves the archive a job built in its own directory for
 # the next job of its chain (a restore): it moves it into <handoff_dir>,
 # created here 0700 — a name the panel derives from its secret, so no
@@ -129,6 +141,17 @@ source "$(dirname "$0")/lib/common.sh"
 
 # Working directory *inside* the backup container.
 readonly CTR_TMP=/tmp/bkdl
+# duplicity's archive directory for a download, there too (see above).
+readonly CTR_ARCHIVE=/tmp/bkdl-archive
+# What a restore from the store runs first in the container: one download at
+# a time, whose archive directory goes when its shell ends. Gone before, the
+# job failed or was stopped and its panel removed both: what was restored
+# since goes too.
+readonly CTR_ALONE="exec 9>$CTR_TMP.lock; flock -n 9 || {
+ echo '[incubacloud] ERROR: an earlier download of this instance is still running in its backup container: nothing was restored' >&2
+ exit 1; }
+trap '[ -d $CTR_ARCHIVE ] || rm -rf $CTR_TMP; rm -rf $CTR_ARCHIVE' EXIT
+rm -rf $CTR_TMP $CTR_ARCHIVE && mkdir -p $CTR_TMP $CTR_ARCHIVE && export TMPDIR=$CTR_ARCHIVE"
 # A live dump with ``running`` refused a stopped database (see above).
 readonly EXIT_DB_STOPPED=25
 # Not enough free disk for the archive (see above).
@@ -669,7 +692,7 @@ case "$op" in
         # $DST is the duplicity destination, defined inside the backup
         # container — it must reach it unexpanded, hence the quoting.
         docker compose exec -T backup sh -c \
-            "rm -rf $CTR_TMP && mkdir -p $CTR_TMP && dup restore --force \
+            "$CTR_ALONE && dup restore --force --archive-dir $CTR_ARCHIVE \
              $(dup_time_flag "$when") --path-to-restore ${dbname}.sql \
              \"\$DST\" $CTR_TMP/${dbname}.sql" </dev/null
         ;;
@@ -698,7 +721,7 @@ case "$op" in
         store_room "$dbname" all "$archive"
         ic_log "restoring the full backup ($when)"
         docker compose exec -T backup sh -c \
-            "rm -rf $CTR_TMP && mkdir -p $CTR_TMP && dup restore --force \
+            "$CTR_ALONE && dup restore --force --archive-dir $CTR_ARCHIVE \
              $(dup_time_flag "$when") \"\$DST\" $CTR_TMP/" </dev/null
         ;;
 

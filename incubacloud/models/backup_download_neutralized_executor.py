@@ -9,7 +9,7 @@ from .abstract_executor import (
     validate_dup_time,
 )
 from .backup_delivery import BackupDeliveryMixin
-from .backup_download_executor import RoomRefusalMixin
+from .backup_download_executor import RoomRefusalMixin, end_restore_command
 
 
 class BackupDownloadNeutralizedExecutor(
@@ -182,6 +182,10 @@ class BackupDownloadNeutralizedExecutor(
         # sends TERM to the ``docker compose`` client; ``on_failure`` then
         # drops the throwaway database and removes the job's files.
         #
+        # Step 0, production only: refuse while Odoo is stopped, as a
+        # failed restore leaves it, before the store sends anything. A
+        # staging's dump asks its odoo container first as it is.
+        #
         # Step 1: produce a source dump on the host, landing at
         # {host_tmp}/src.zip (non-prod live, or prod packaged from the
         # backup destination). The filestore of production's backup comes
@@ -263,6 +267,15 @@ class BackupDownloadNeutralizedExecutor(
             ),
         )
 
+        if is_prod:
+            steps_prepare_src.insert(0, (
+                "Check that Odoo is running",
+                self.run_script(
+                    "backup_neutralized.sh", ["check-odoo", d, self.job.id],
+                ),
+                {"stop_on_failure": True},
+            ))
+
         return [
             *steps_prepare_src,
             step_restore_neutralize,
@@ -315,10 +328,12 @@ class BackupDownloadNeutralizedExecutor(
         # has: the dump alone, or the whole backup (``backup_download.sh``).
         in_backup = ""
         if inst.environment == 'production':
-            restored = f"/tmp/bkneu-{self.job.id}"
+            restored = [f"/tmp/bkneu-{self.job.id}"]
+            archive_dir = f"{restored[0]}/archive"
             if (self.job.payload or {}).get('with_filestore'):
-                restored += " /tmp/bkdl"
-            in_backup = f" ; docker compose exec -T backup rm -rf {restored}"
+                archive_dir = "/tmp/bkdl-archive"
+                restored += ["/tmp/bkdl", archive_dir]
+            in_backup = f" ; {end_restore_command(archive_dir, *restored)}"
         # Don't mask the original failure with a cleanup error.
         with suppress(Exception):
             async with self._host_record.get_transport() as transport:

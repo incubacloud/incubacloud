@@ -307,6 +307,97 @@ teardown() {
     [[ "$(cat "$CALLS")" == *'"$DST"'* ]]
 }
 
+# The backup container: its ``sh -c <program>`` runs here, its ``/tmp`` in
+# BOX, with ``dup`` stubbed. ARCHIVE gets the archive directory ``dup`` was
+# given, and whether it was there, and ARCHIVE.tmp where its temporary
+# files go; RESTORES is what the store does.
+container() {
+    export BOX="$TMP/box" ARCHIVE="$TMP/archive" DST=file:///store
+    export RESTORES="${1:-true}"
+    mkdir -p "$BOX"
+    cat > "$TMP/bin/docker" <<'STUB'
+#!/usr/bin/env bash
+echo "docker $*" >> "$CALLS"
+[ "$2" = exec ] || exit 0
+while [ $# -gt 0 ] && [ "$1" != backup ]; do shift; done
+shift
+exec "${@//\/tmp\/bk/$BOX/bk}"
+STUB
+    cat > "$TMP/bin/dup" <<'STUB'
+#!/usr/bin/env bash
+echo "dup $*" >> "$CALLS"
+while [ $# -gt 0 ] && [ "$1" != --archive-dir ]; do shift; done
+[ -d "${2:-}" ] && echo "$2" > "$ARCHIVE" && : > "$2/signatures"
+echo "${TMPDIR:-}" > "$ARCHIVE.tmp"
+eval "$RESTORES"
+STUB
+    chmod +x "$TMP/bin/docker" "$TMP/bin/dup"
+}
+
+@test "a restore from the store locks an archive directory of its own, and removes it" {
+    # 1-jan-2027: with the container's, a download under way made the
+    # night's copy fail, and a copy under way the download.
+    container
+    for op in restore-sql restore-full; do
+        rm -f "$ARCHIVE"
+        run bash "$SCRIPT" "$op" "$DIR" prod latest /tmp/out.zip
+        [ "$status" -eq 0 ]
+        [ "$(cat "$ARCHIVE")" = "$BOX/bkdl-archive" ]
+        # Its temporary files too: the panel kills what a stopped job left
+        # there, and could not tell them from the night's copy's.
+        [ "$(cat "$ARCHIVE.tmp")" = "$BOX/bkdl-archive" ]
+        [ ! -e "$BOX/bkdl-archive" ]
+        # Where the backup is restored stays, for the package step.
+        [ -d "$BOX/bkdl" ]
+    done
+}
+
+@test "a restore that fails removes its archive directory and keeps its status" {
+    container "exit 23"
+    run bash "$SCRIPT" restore-full "$DIR" prod latest /tmp/out.zip
+    [ "$status" -eq 23 ]
+    [ "$(cat "$ARCHIVE")" = "$BOX/bkdl-archive" ]
+    [ ! -e "$BOX/bkdl-archive" ]
+}
+
+@test "a restore whose job ended meanwhile leaves nothing when it ends" {
+    # A stop ends the client and not duplicity, which goes on writing where
+    # the panel has just removed what there was.
+    container 'rm -rf "$BOX/bkdl" "$BOX/bkdl-archive"; mkdir -p "$BOX/bkdl/late"'
+    run bash "$SCRIPT" restore-full "$DIR" prod latest /tmp/out.zip
+    [ "$status" -eq 0 ]
+    [ ! -e "$BOX/bkdl" ]
+}
+
+@test "a restore that was cut leaves nothing the next one reads" {
+    container
+    mkdir -p "$BOX/bkdl" "$BOX/bkdl-archive"
+    : > "$BOX/bkdl/old"
+    : > "$BOX/bkdl-archive/old"
+    export RESTORES='ls "$BOX/bkdl-archive" > "$TMP_SEEN"' TMP_SEEN="$TMP/seen"
+    run bash "$SCRIPT" restore-full "$DIR" prod latest /tmp/out.zip
+    [ "$status" -eq 0 ]
+    [ "$(cat "$TMP/seen")" = signatures ]
+    [ ! -e "$BOX/bkdl/old" ]
+}
+
+@test "a restore is refused while an earlier one still runs in the container" {
+    # A stopped job's goes on there: two at once would mix in one place.
+    container
+    mkdir -p "$BOX/bkdl" "$BOX/bkdl-archive"
+    : > "$BOX/bkdl/of-the-first"
+    exec 8> "$BOX/bkdl.lock"
+    flock -n 8
+    run bash "$SCRIPT" restore-full "$DIR" prod latest /tmp/out.zip
+    exec 8>&-
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"ERROR: an earlier download of this instance is still running"* ]]
+    [ -e "$BOX/bkdl/of-the-first" ]
+    [ -d "$BOX/bkdl-archive" ]
+    # Nothing was asked of the store.
+    [ "$(grep -c '^dup ' "$CALLS")" -eq 0 ]
+}
+
 @test "restore-full restores the whole tree, unfiltered" {
     run bash "$SCRIPT" restore-full "$DIR" prod latest /tmp/out.zip
     [ "$status" -eq 0 ]

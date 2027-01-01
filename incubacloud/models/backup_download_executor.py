@@ -14,6 +14,30 @@ from .abstract_executor import (
 from .backup_delivery import BackupDeliveryMixin
 
 
+def end_restore_command(archive_dir, *paths):
+    """Return the command that ends a download's restore and removes it.
+
+    In the instance's ``backup`` container, where a stop of the job ends
+    the client and not duplicity. Removed from under one still running, its
+    directories left it there for good, with the lock of the downloads held:
+    every later one of the instance was refused until the container started
+    again (1-jan-2027). So what runs with *archive_dir* is killed first,
+    which the night's copy and a restore of the instance do not: they use the
+    container's. An instance runs one job at a time, so a download found
+    there is this job's or what a stopped one left. Nothing running, or
+    nothing to remove, is not an error.
+
+    :param str archive_dir: duplicity's archive directory of that download
+    :param str paths: what to remove in the container
+    :rtype: str
+    """
+    # ``[-]``: the pattern does not match the shell that runs this.
+    return (
+        "docker compose exec -T backup sh -c 'pkill -KILL -f"
+        f' "[-]-archive-dir {archive_dir}"; rm -rf {" ".join(paths)}\''
+    )
+
+
 class RoomRefusalMixin:
     """What a job running ``backup_download.sh`` steps tells and reads of room.
 
@@ -512,7 +536,8 @@ class BackupDownloadExecutor(
         self._sys(self._ready_line())
 
     #: The steps whose script empties and fills the backup container's
-    #: ``/tmp/bkdl`` (``backup_download.sh``, ``CTR_TMP``).
+    #: ``/tmp/bkdl`` (``backup_download.sh``, ``CTR_TMP``), with duplicity's
+    #: archive directory beside it (``CTR_ARCHIVE``).
     _RESTORE_LABELS = ("Restore SQL from backup", "Restore full from backup")
 
     def _restored_in_backup(self, results):
@@ -530,10 +555,12 @@ class BackupDownloadExecutor(
         """
         if self._live():
             return False
+        # A stop does not count the step it found running among the results.
+        ran = {self._running_step: {}} | (results or {})
         return any(
             label in self._RESTORE_LABELS
             and data.get('exit_status') != self._EXIT_NO_ROOM
-            for label, data in (results or {}).items()
+            for label, data in ran.items()
         )
 
     async def on_failure(self, results, errors):
@@ -548,8 +575,10 @@ class BackupDownloadExecutor(
             with suppress(Exception):
                 async with self._host_record.get_transport() as transport:
                     await transport.run(
-                        f"cd {self._inst_dir(self._inst())}"
-                        " && docker compose exec -T backup rm -rf /tmp/bkdl"
+                        f"cd {self._inst_dir(self._inst())} && "
+                        + end_restore_command(
+                            "/tmp/bkdl-archive", "/tmp/bkdl", "/tmp/bkdl-archive",
+                        )
                     )
         for err in errors:
             self._sys(f"✗ {err}")
