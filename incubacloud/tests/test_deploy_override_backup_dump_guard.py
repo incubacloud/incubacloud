@@ -167,12 +167,14 @@ class TestTheWaitForARestore(BaseCase):
         self.assertEqual(DATABASE_LOAD_CAP_S // 60 + 10, 370)
         self.assertEqual(cloud_instance.backup_restore_gate(), _GATE)
 
-    def test_the_script_s_mark_is_the_one_waited_for(self):
-        with file_open("incubacloud/scripts/backup_restore.sh") as f:
-            script = f.read()
-        self.assertEqual(
-            set(re.findall(r"/tmp/[\w.-]+", script)), {cloud_instance.RESTORE_MARK},
-        )
+    def test_the_scripts_mark_is_the_one_waited_for(self):
+        for name in ("backup_restore.sh", "restore.sh"):
+            with self.subTest(script=name), \
+                    file_open(f"incubacloud/scripts/{name}") as f:
+                self.assertEqual(
+                    set(re.findall(r"/tmp/[\w.-]+", f.read())),
+                    {cloud_instance.RESTORE_MARK},
+                )
 
 
 class TestBackupDumpGuard(_OverrideCase):

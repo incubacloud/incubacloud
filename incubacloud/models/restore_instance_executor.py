@@ -49,7 +49,11 @@ from .cloud_restore_upload_grant import SAFE_UPLOAD_NAME
 from .move_steps_executor import parse_fingerprint
 from .password_utils import merge_secret_key_lines
 from ._admin_password import LABEL_ADMIN_PASSWORD, AdminPasswordMixin
-from ._restore_left import DATABASE_LOAD_CAP_S, RestoreLeftMixin
+from ._restore_left import (
+    DATABASE_LOAD_CAP_S,
+    LABEL_LET_COPY_RUN,
+    RestoreLeftMixin,
+)
 from .secret_key_escrow import SecretKeyEscrowMixin
 from .transport import RELAY_CHUNK, CommandResult
 
@@ -1798,6 +1802,18 @@ class RestoreInstanceExecutor(
                 self.run_script("compose_op.sh", [d, "up", "odoo"]),
                 {"continue_on": (COMPOSE_OP_EXIT_UNCHECKED,)},
             ),
+            # The load left the daily copy waiting, so that its dump does
+            # not meet the update (``restore.sh``). Only a production's
+            # stack takes one, and a move's load leaves no wait. Not
+            # fatal: the wait ends by itself, as after a failed update.
+            *(
+                [(
+                    LABEL_LET_COPY_RUN,
+                    self.run_script("restore.sh", ["release-daily-copy", d]),
+                )]
+                if inst.environment == "production" and load_as == "copy"
+                else []
+            ),
             # Left inline: a lone ``rm`` is not worth a versioned
             # script, and unquoted the remote shell expands any ``~``.
             # A handoff restored in place goes with its directory: the
@@ -1887,7 +1903,7 @@ class RestoreInstanceExecutor(
         for label, data in results.items():
             if label in ("Remove remote backup file",
                          "Ensure incubacloud_connect",
-                         LABEL_ADMIN_PASSWORD):
+                         LABEL_ADMIN_PASSWORD, LABEL_LET_COPY_RUN):
                 continue
             if label == "Verify integrity" and data.get('exit_status', 1) != 0:
                 # The script names each difference: that is the error.

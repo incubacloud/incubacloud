@@ -16,12 +16,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   backup does not end in. The update of the modules after the load keeps the
   hour: a stop is refused from the load on, and a hung update would hold the job
   for as long as its cap.
-- **The daily copy of an instance waits while one of its backups is being
-  restored**, its modules updated and Odoo started, and is taken then. It waits
-  for six hours and ten minutes at most after the download started, the load
-  started or the load ended, whichever was last: after an update that failed, it
-  is taken when that time is up. It takes effect with the instance's next deploy
-  or rebuild.
+- **The daily copy of an instance waits while the instance is being restored**,
+  from one of its backups or from a ZIP or a link, its modules updated and Odoo
+  started, and is taken then. From one of its backups it waits from the download
+  on; from a ZIP or a link, from the load of the database on. It waits for six
+  hours and ten minutes at most after the last of those steps began or the load
+  ended: after an update that failed, it is taken when that time is up. It takes
+  effect with the instance's next deploy or rebuild.
 
 ### Fixed
 

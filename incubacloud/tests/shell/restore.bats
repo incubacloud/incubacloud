@@ -24,10 +24,19 @@ setup() {
     # neutralization, DROP_FAILS the removal of a database. CHECK_OUTPUT
     # and CHECK_STATUS are what the check of the archive answers (the
     # program itself: check_archive.bats), CHECK_STARTED makes it last.
+    # The backup container runs with BACKUP_RUNS, its restore's mark at MARK;
+    # a load leaves ``marked`` when it finds a fresh one, and ages it, as
+    # hours do.
+    export MARK="$TMP/mark"
     cat > "$TMP/bin/docker" <<'STUB'
 #!/usr/bin/env bash
 echo "docker $*" >> "$CALLS"
 case "$*" in
+    *" exec -T backup "*)
+        [ -n "${BACKUP_RUNS:-}" ] || { echo 'service "backup" is not running' >&2; exit 1; }
+        while [ "$1" != backup ]; do shift; done
+        shift
+        exec "${@//\/tmp\/ic-restore-mark/$MARK}" ;;
     *" odoo python -c "*)
         if [ -n "${CHECK_STARTED:-}" ]; then
             : > "$CHECK_STARTED"
@@ -49,6 +58,10 @@ case "$*" in
         fi ;;
     *"dropdb"*) [ -z "${DROP_FAILS:-}" ] || exit 1 ;;
     *"click-odoo-restoredb"*|*" db load "*)
+        if [ -n "$(find "$MARK" -mmin -5 2>/dev/null)" ]; then
+            : > "$STUB_DIR/marked"
+            touch -d "6 hours ago" "$MARK"
+        fi
         if [ -n "${LOAD_STARTED:-}" ]; then
             : > "$LOAD_STARTED"
             /bin/sleep 30
@@ -525,6 +538,117 @@ _stopped_while_loading() {
 
 @test "restore-db stopped while it loads a copy it does not neutralize does the same" {
     _stopped_while_loading 0
+}
+
+# _fresh: the mark is there, touched now: the daily copy waits.
+_fresh() {
+    [ -n "$(find "$MARK" -mmin -5 2>/dev/null)" ]
+}
+
+@test "restore-db holds the daily copy while it loads, and for the steps after it" {
+    # The nightly dump of a database half loaded was kept as a good copy.
+    for neutralize in 0 1; do
+        rm -f "$STUB_DIR/oid_read" "$STUB_DIR/marked" "$MARK"
+        BACKUP_RUNS=1 run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" "$neutralize"
+        [ "$status" -eq 0 ]
+        [ -e "$STUB_DIR/marked" ]
+        # The update of the modules runs next, and its time counts from now.
+        _fresh
+    done
+    BACKUP_RUNS=1 run bash "$SCRIPT" release-daily-copy "$DIR"
+    [ "$status" -eq 0 ]
+    [ ! -e "$MARK" ]
+}
+
+@test "restore-db lets the daily copy run when its load or its neutralization fails" {
+    for after in 200 100 ""; do
+        for neutralize in 0 1; do
+            rm -f "$STUB_DIR/oid_read" "$STUB_DIR/marked"
+            BACKUP_RUNS=1 OID_AFTER="$after" LOAD_STATUS=1 \
+                run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" "$neutralize"
+            [ "$status" -eq 76 ]
+            [ -e "$STUB_DIR/marked" ]
+            [ ! -e "$MARK" ]
+        done
+    done
+    rm -f "$STUB_DIR/oid_read" "$STUB_DIR/marked"
+    BACKUP_RUNS=1 IC_NEUTRALIZE=sql SQL_FAILS=1 \
+        run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" 1
+    [ "$status" -eq 76 ]
+    [ -e "$STUB_DIR/marked" ]
+    [ ! -e "$MARK" ]
+}
+
+@test "restore-db stopped while it loads lets the daily copy run" {
+    export BACKUP_RUNS=1
+    _stopped_while_loading 0
+    [ -e "$STUB_DIR/marked" ]
+    [ ! -e "$MARK" ]
+}
+
+@test "restore-db of a move holds the daily copy for its load alone" {
+    # Nothing updates a moved database after its load.
+    for ends in 0 1; do
+        rm -f "$STUB_DIR/marked"
+        BACKUP_RUNS=1 LOAD_STATUS="$ends" \
+            run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" 0 move
+        [ "$status" -eq "$ends" ]
+        [ -e "$STUB_DIR/marked" ]
+        [ ! -e "$MARK" ]
+    done
+}
+
+@test "restore-db of a move stopped while it loads lets the daily copy run" {
+    export BACKUP_RUNS=1 LOAD_STARTED="$TMP/load.started"
+    setsid bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" 0 move \
+        >"$TMP/out" 2>&1 </dev/null &
+    pid=$!
+    _wait_for "$LOAD_STARTED"
+    pkill -TERM -s "$pid"
+    status=0
+    wait "$pid" || status=$?
+    [ "$status" -eq 143 ]
+    [ -e "$STUB_DIR/marked" ]
+    [ ! -e "$MARK" ]
+    # Nor is anything dropped: the move's rollback undoes it.
+    ! grep -q dropdb "$CALLS"
+}
+
+@test "restore-db without a backup container asks once, and loads and fails as it did" {
+    for ends in "0 0 copy" "0 1 copy" "76 0 copy" "76 1 copy" "0 0 move" "1 0 move"; do
+        read -r code neutralize load_as <<< "$ends"
+        rm -f "$STUB_DIR/oid_read"
+        : > "$CALLS"
+        LOAD_STATUS="$([ "$code" = 0 ] && echo 0 || echo 1)" \
+            run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" "$neutralize" "$load_as"
+        [ "$status" -eq "$code" ]
+        [ "$(grep -c ' exec -T backup ' "$CALLS")" -eq 1 ]
+        [[ "$output" != *"backup"* ]]
+    done
+    for op in release-daily-copy "drop-copy prod"; do
+        # shellcheck disable=SC2086  # the operation and its argument
+        set -- $op
+        run bash "$SCRIPT" "$1" "$DIR" ${2:+"$2"}
+        [ "$status" -eq 0 ]
+        [[ "$output" != *"is not running"* ]]
+    done
+}
+
+@test "restore-db says that the daily copy waits, where the container's does" {
+    BACKUP_RUNS=1 run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP"
+    [[ "$output" != *"the daily copy"* ]]
+    rm -f "$STUB_DIR/oid_read"
+    BACKUP_RUNS=1 JOB_100_WHEN="daily weekly" run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"[incubacloud] the daily copy of this instance waits while this restore runs"* ]]
+}
+
+@test "drop-copy lets the daily copy run" {
+    # The load it cleans up after never ended, and left its mark.
+    touch "$MARK"
+    BACKUP_RUNS=1 run bash "$SCRIPT" drop-copy "$DIR" prod
+    [ "$status" -eq 0 ]
+    [ ! -e "$MARK" ]
 }
 
 @test "neutralize runs Odoo's own neutralization on the database" {
