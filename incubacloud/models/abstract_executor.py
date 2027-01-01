@@ -1020,19 +1020,25 @@ def deferred_instance_unlink(
 
     def _unlink():
         """Unlink the instance on a cursor of its own; alert if it fails."""
+        # Read with the row: only a record marked ``removal_finalized`` is
+        # tried again by the reconciliation. Until the row is read, the
+        # alert asks for a new delete.
+        marked = False
         with read_committed_cursor(registry) as cr:
             if isinstance(cr, Cursor):
                 cr.execute(
                     "SET LOCAL lock_timeout = %s", (DURABLE_LOCK_TIMEOUT,),
                 )
             cr.execute(
-                "SELECT id FROM cloud_instance WHERE id = %s"
+                "SELECT removal_finalized FROM cloud_instance WHERE id = %s"
                 " FOR NO KEY UPDATE SKIP LOCKED",
                 (inst_id,),
             )
-            if not cr.fetchone():
+            row = cr.fetchone()
+            if not row:
                 # Gone already, or another unlink has it.
                 return
+            marked = bool(row[0])
             env = job_env(cr=cr)
             Job = env["cloud.job"].sudo()
             if idle_only and Job.search_count([
@@ -1063,6 +1069,11 @@ def deferred_instance_unlink(
                         "'%(name)s' was removed from its host but its record could"
                         " not be deleted. The panel tries again every few minutes;"
                         " see the server log if this alert stays open.",
+                        name=inst_name,
+                    ) if marked else _lt(
+                        "'%(name)s' was removed from its host but its record could"
+                        " not be deleted; see the server log. Delete it again once"
+                        " the cause is fixed.",
                         name=inst_name,
                     ),
                     level="critical" if failed_before else "warning",

@@ -147,8 +147,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   at that moment made that fail, as did a panel that stopped right then: the
   instance was gone from its server and its record stayed for good. Such a job no
   longer stops it, and the panel tries again every few minutes, also with the
-  records left from before. The alert of a record that could not be removed says
-  so, and becomes critical when a second try fails.
+  records left from before. The alert of such a record says the panel tries again,
+  and becomes critical when a second try fails; the one of an archived instance
+  purged with its copies, which the panel does not try again, still asks for a new
+  delete.
 
 ## [1.0.272] — unreleased
 

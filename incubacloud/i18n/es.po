@@ -30020,6 +30020,17 @@ msgstr ""
 #. odoo-python
 #: code:addons/incubacloud/models/abstract_executor.py:0
 msgid ""
+"'%(name)s' was removed from its host but its record could not be deleted; "
+"see the server log. Delete it again once the cause is fixed."
+msgstr ""
+"«%(name)s» se quitó de su servidor, pero no se pudo borrar su registro; "
+"consulte el log del servidor. Vuelva a eliminarla cuando se corrija la "
+"causa."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/abstract_executor.py:0
+msgid ""
 "'%(name)s' was removed from its host but its record could not be deleted. "
 "The panel tries again every few minutes; see the server log if this alert "
 "stays open."
