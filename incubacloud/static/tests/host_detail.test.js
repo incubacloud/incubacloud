@@ -230,7 +230,7 @@ describe("HostDetail — trusting the SSH key", () => {
  * and queue nothing until it is trusted.
  */
 describe("HostDetail — the actions of a server without a trusted key", () => {
-    beforeEach(() => allowTranslations());
+    beforeEach(() => patchTranslations());
 
     /**
      * A host page stand-in; the calls to the server are recorded.
