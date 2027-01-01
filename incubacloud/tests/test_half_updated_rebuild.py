@@ -9,6 +9,7 @@ instance has: a backup from before the update, here; any minute, with
 continuous recovery (``incubacloud_pitr``'s tests).
 """
 import asyncio
+from unittest.mock import patch
 
 from odoo.tests import tagged
 
@@ -19,6 +20,7 @@ from odoo.addons.incubacloud.models.rebuild_instance_executor import (
 
 from .test_alert_language import _PanelCase
 
+_EXECUTOR = "odoo.addons.incubacloud.models.rebuild_instance_executor"
 _UPDATE = "Update changed modules"
 _RUNNING = f"Running: {_UPDATE}"
 _BUSY = f"✗ '{_UPDATE}' failed (exit 75) — aborting remaining steps."
@@ -33,7 +35,8 @@ _AGAIN = "If a lock or an interruption stopped it, rebuild again."
 _FIX = "If the code is at fault, push the fix and rebuild."
 _BACK = (
     "To go back, revert the code, rebuild, and then restore the last backup"
-    " from before %s UTC: what was written after that backup is lost."
+    " from before %s UTC (convert it: the panel uses your local time): what"
+    " was written after that backup is lost."
 )
 _CRONS = (
     "If the server went down during the update, the instance's scheduled"
@@ -185,9 +188,26 @@ class TestAProductionLeftHalfUpdated(_PanelCase):
             " interrupción, reconstruya otra vez. Si el fallo es del código,"
             " suba el arreglo y reconstruya. Para volver atrás, revierta el"
             " código, reconstruya y después restaure la última copia anterior"
-            " a 2027-01-01 10:41 UTC: se pierde lo escrito después de esa"
-            " copia.",
+            " a 2027-01-01 10:41 UTC (conviértala: el panel usa su hora"
+            " local): se pierde lo escrito después de esa copia.",
         )
+
+    def _no_way_back(self):
+        """The way back of any instance cannot be worked out: a database error."""
+        def fail(instance, _moment):
+            """Break the transaction, as a failed query does."""
+            instance.env.cr.execute("SELECT no_such_column FROM cloud_instance")
+        return patch.object(
+            type(self.prod), "_way_back_before", autospec=True, side_effect=fail,
+        )
+
+    def test_a_way_back_that_cannot_be_worked_out_closes_the_job_all_the_same(self):
+        """The rest of the text is said, and the instance ends in error."""
+        job = self._rebuild(began="2027-01-01 10:42:37")
+        with self._no_way_back(), self.assertLogs(_EXECUTOR, "WARNING"):
+            _errors, lines = self._fail(job)
+        self.assertEqual(lines[-1], f"✗ {_STATE} {_AGAIN} {_FIX}")
+        self.assertEqual(self.prod.status, "error")
 
     def test_a_staging_says_what_it_said(self):
         """Nothing there goes back to a minute, and its copy has its own word."""
@@ -217,6 +237,13 @@ class TestAProductionLeftHalfUpdated(_PanelCase):
         self.assertIn("updated the modules of the instance's database", lines[0])
         self.assertEqual(lines[-1], "✗ JobWorkerLost: lost")
 
+    def test_a_lost_run_is_closed_without_the_way_back_too(self):
+        job = self._rebuild(began="2027-01-01 10:42:37")
+        with self._no_way_back(), self.assertLogs(_EXECUTOR, "WARNING"):
+            lines = self._abort(job)
+        self.assertIn(f"⚠ {_CRONS} {_AGAIN} {_FIX}", lines)
+        self.assertEqual(lines[-1], "✗ JobWorkerLost: lost")
+
     def test_a_run_lost_before_its_update_says_neither(self):
         job = self._rebuild()
         self._log(job, "2027-01-01 10:40:00", ["Running: Update with copier"])
@@ -230,12 +257,42 @@ class TestAProductionLeftHalfUpdated(_PanelCase):
 
     # ── the alert, the toast, the assistant ───────────────────────────
 
-    def _alert(self, errors):
-        """The text of the alert the job's failure raises."""
-        self.Job._create_job_failed_alert(
-            self.job, exc_message="; ".join(errors),
+    def _alert(self, errors, job=None):
+        """The text of the alert the failure of *job* raises."""
+        job = job or self.job
+        self.Job._create_job_failed_alert(job, exc_message="; ".join(errors))
+        return self._active("job_failed", job_id=job.id).message
+
+    def test_the_alert_of_a_run_lost_in_its_update_points_to_the_log(self):
+        """Its log says the ways out (``on_abort``); the error says nothing."""
+        self._speak("en_US")
+        job = self._rebuild(began="2027-01-01 10:42:37")
+        self.assertTrue(
+            self._alert(["It died."], job).endswith(f": It died. {_SEE_LOG}"),
         )
-        return self._active("job_failed", job_id=self.job.id).message
+        self.assertTrue(
+            self._alert(["It died"], job).split(" (×")[0].endswith(
+                f": It died. {_SEE_LOG}",
+            ),
+        )
+
+    def test_the_alert_points_to_no_log_that_says_nothing(self):
+        """An update that answered (crons busy to the end), one followed by
+        the restart, one of a staging, and a run that never reached it."""
+        self._speak("en_US")
+        for job in (
+            self._rebuild(began="2027-01-01 10:42:37", lines=(_RUNNING, _BUSY)),
+            self._rebuild(
+                began="2027-01-01 10:42:37",
+                lines=(_RUNNING, "Running: Restart instance"),
+            ),
+            self._rebuild(began="2027-01-01 10:42:37", inst=self.inst),
+            self._rebuild(
+                began="2027-01-01 10:42:37", lines=("Running: Update with copier",),
+            ),
+        ):
+            with self.subTest(job=job.id):
+                self.assertNotIn(_SEE_LOG, self._alert(["It died."], job))
 
     def test_the_alert_says_it_whole_and_points_to_the_log(self):
         self._speak("en_US")

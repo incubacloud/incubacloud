@@ -1144,8 +1144,8 @@ class TestTheWayBackOfAHalfUpdatedProduction(_PitrCase):
         self.assertEqual(
             self._said(),
             "To go back, revert the code, rebuild, and then use «Restore to a"
-            " moment» with 2027-01-01 10:41 UTC: what was written after it is"
-            " lost.",
+            " moment» with 2027-01-01 10:41 UTC (convert it: the panel uses your"
+            " local time): what was written after it is lost.",
         )
 
     def test_it_is_said_in_spanish(self):
@@ -1153,8 +1153,8 @@ class TestTheWayBackOfAHalfUpdatedProduction(_PitrCase):
         self.assertEqual(
             self._said("es_ES"),
             "Para volver atrás, revierta el código, reconstruya y después use"
-            " «Restaurar a un momento» con 2027-01-01 10:41 UTC: se pierde lo"
-            " escrito después.",
+            " «Restaurar a un momento» con 2027-01-01 10:41 UTC (conviértala: el"
+            " panel usa su hora local): se pierde lo escrito después.",
         )
 
     def test_behind_it_still_reaches_that_minute(self):
