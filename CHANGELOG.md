@@ -44,7 +44,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   is kept.
 - **The disk alert of the metrics central's server says that, above 90 %, logs
   stop being saved until space is freed**, as Loki throttles its writes there.
-  The alert of any other server is as it was.
+  The alert of any other server is as it was. On the databases installed before,
+  its Spanish is read again too, unless it was edited by hand.
 
 ### Fixed
 
