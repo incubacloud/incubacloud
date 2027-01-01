@@ -46,6 +46,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   for a file that is not there and for a repository it does not see, so the App
   is asked before the file is given up: in the editor, when a line is saved and
   in the re-sync of each deploy. A panel with only one of the two asks as before.
+  With both, a deploy now also reads the dependencies of a repository that only
+  the App sees, and a conflict with a line set by hand stops the job with the
+  usual alert.
 - **A managed backup destination that only an archived instance uses is not
   reported as paid for and unused.** Its copy is there, and whoever cancelled
   the destination on that alert would have lost it.

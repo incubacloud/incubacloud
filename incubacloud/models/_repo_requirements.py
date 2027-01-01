@@ -1709,8 +1709,8 @@ def fetch_requirements_txt_with_client(client, url, branch, app=None):
     :param url: repository URL
     :param branch: branch to read the file from
     :param app: the GitHub App's client when *client* is the PAT's, or
-        None: asked when the PAT gets a 404, the same for a missing file
-        and for a repository it does not see
+        None: asked when the PAT cannot read the file, whatever the
+        failure
     :returns: file content as str, or ``None`` when it cannot be read
         (missing file, private repo without credentials, network error)
     """
@@ -1732,19 +1732,21 @@ def fetch_requirements_txt_with_client(client, url, branch, app=None):
         raw = raw.replace('\n', '').replace(' ', '')
         return base64.b64decode(raw).decode('utf-8')
 
-    if client:
+    # As in _fetch_github_requirements_txt: the App is asked whatever the
+    # PAT's failure, and a 404 from either rules out the anonymous read.
+    missing = False
+    for reader in filter(None, (client, app)):
         try:
-            return _decode(client.get(path))
+            return _decode(reader.get(path))
         except GitHubAPIError as exc:
-            if exc.status_code == 404:
-                with suppress(Exception):
-                    return _decode(app.get(path)) if app else None
-                return None
+            missing = missing or exc.status_code == 404
         except Exception:
             _logger.debug(
                 "requirements.txt fetch failed for %s@%s (client)",
                 url, branch, exc_info=True,
             )
+    if missing:
+        return None
 
     req = urllib.request.Request(
         f'https://api.github.com{path}',

@@ -526,6 +526,50 @@ class TestFetchRequirementsWithClient(BaseCase):
         )
         app.get.assert_not_called()
 
+    def test_the_app_is_asked_whatever_the_token_s_failure(self):
+        """An expired or revoked token hides nothing that the App reads."""
+        for failure in (
+            GitHubAPIError(401, 'Bad credentials'),
+            GitHubAPIError(403, 'Forbidden'),
+            OSError('down'),
+        ):
+            pat = MagicMock(spec=GitHubPATClient)
+            pat.get.side_effect = failure
+            app = MagicMock(spec=GitHubAppClient)
+            app.get.return_value = _payload('libapp==1.0\n')
+            with self.subTest(failure=failure), patch(
+                f'{_REQUIREMENTS_MODULE}.safe_urlopen', autospec=True,
+                side_effect=OSError('not found'),
+            ) as urlopen:
+                self.assertEqual(
+                    fetch_requirements_txt_with_client(
+                        pat, _REPO_A, '19.0', app,
+                    ),
+                    'libapp==1.0\n',
+                )
+                urlopen.assert_not_called()
+
+    def test_the_anonymous_read_follows_when_neither_could_say(self):
+        """Once, and not after the App's 404, as when a line is saved."""
+        for answer, anonymous in (
+            (GitHubAPIError(401, 'Bad credentials'), 1),
+            (OSError('down'), 1),
+            (GitHubAPIError(404, 'Not Found'), 0),
+        ):
+            pat = MagicMock(spec=GitHubPATClient)
+            pat.get.side_effect = GitHubAPIError(401, 'Bad credentials')
+            app = MagicMock(spec=GitHubAppClient)
+            app.get.side_effect = answer
+            with self.subTest(answer=answer), patch(
+                f'{_REQUIREMENTS_MODULE}.safe_urlopen', autospec=True,
+                side_effect=OSError('down'),
+            ) as urlopen:
+                self.assertIsNone(fetch_requirements_txt_with_client(
+                    pat, _REPO_A, '19.0', app,
+                ))
+                app.get.assert_called_once()
+                self.assertEqual(urlopen.call_count, anonymous)
+
     def test_broken_client_falls_back_to_the_public_read(self):
         """A bad token must not hide a public repo's requirements."""
         client = MagicMock(spec=GitHubPATClient)
