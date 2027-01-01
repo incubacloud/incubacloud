@@ -2202,9 +2202,14 @@ async def detect_addon_conflicts(
                 no_room.add(repo)
 
     def _fetch_addons_with_client(url, branch):
-        """Thread-safe: uses the pre-resolved clients, no env access."""
+        """Return the addons of *url*'s root, or None when unread.
+
+        The root's alone: Doodba expands a line's ``*`` there, and loads
+        a module of a subfolder only when ``addons_paths`` names it.
+        Thread-safe: uses the pre-resolved clients, no env access.
+        """
         paths = _fetch_paths_with_client(url, branch)
-        return None if paths is None else _addons_in(paths)
+        return None if paths is None else _addons_by_dir(paths)['']
 
     def _fetch_paths_with_client(url, branch):
         """Return the file paths of *url*'s tree, or None when unread.

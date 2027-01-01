@@ -269,8 +269,11 @@ class TestNeutralizedProd(NeutralizedCase):
             self.cmds, "Restore source dump from the backup destination",
         )
         self.assertScriptCall(step, "prepare-src-prod", ["prod", "latest", HOST_TMP])
-        # The store's restore runs no Odoo tool.
-        self.assertToldTheTool(step, told=False)
+        # The store's restore runs no Odoo tool, and is refused when the
+        # disk cannot take the copies the job makes.
+        self.assertEqual(_env_and_argv(step)[0], {
+            "IC_RESERVE_BYTES": str(RESERVE_BYTES), "IC_DOCKER_COPIES": "3",
+        })
 
     def test_prod_does_not_dump_live(self):
         self.assertIsNone(_find(self.cmds, "Dump live database"))

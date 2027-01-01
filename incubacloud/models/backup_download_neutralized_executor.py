@@ -84,6 +84,10 @@ class BackupDownloadNeutralizedExecutor(
     #: do not fit (``backup_download.sh``).
     _DOCKER_COPIES = 4
 
+    #: The same without the files: the source ZIP, the dump unpacked from it
+    #: (later the one made of the copy) and the throwaway database.
+    _DOCKER_COPIES_DUMP = 3
+
     def _host_src_archive(self):
         """Return where a production backup with its files is packaged.
 
@@ -203,6 +207,11 @@ class BackupDownloadNeutralizedExecutor(
                         "prepare-src-prod", d, self.job.id,
                         source_dbname, dup_time_arg(raw_time), host_tmp,
                     ],
+                    env=(
+                        self._ROOM_ENV
+                        | {"IC_DOCKER_COPIES": self._DOCKER_COPIES_DUMP}
+                        | self._last_size_env(False)
+                    ),
                 ),
                 {"stop_on_failure": True, "detached": True},
             )]

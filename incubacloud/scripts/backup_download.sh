@@ -7,6 +7,7 @@
 #   backup_download.sh package-sql  <dir> <dbname> <tmpdir> <archive>
 #   backup_download.sh restore-full <dir> <dbname> <time> <archive>
 #   backup_download.sh package-full <dir> <dbname> <tmpdir> <archive>
+#   backup_download.sh store-room   <dir> <dbname> <db|all> <archive>
 #   backup_download.sh handover     <dir> <archive> <handoff_dir>
 #   backup_download.sh serve        <handoff_dir> <container> <image> <path_file>
 #                                   <seconds> <grace> <labels>
@@ -119,7 +120,8 @@
 # refused for want of room removes what the store gave back. A caller that
 # goes on working on Docker's disk with what the store gives back (the
 # neutralized copy) says how many copies it takes there with
-# IC_DOCKER_COPIES (1).
+# IC_DOCKER_COPIES (1). ``store-room`` is that check alone, for a script
+# that restores from the store itself (``backup_neutralized.sh``).
 #
 # Exit codes:
 #   0   done
@@ -750,6 +752,12 @@ case "$op" in
         (cd "$tmpdir" && zip -q -r "$archive" dump.sql filestore)
         ic_log "packaged $archive ($files, $(du -h --apparent-size -- "$archive" | cut -f1))"
         rm -rf "$tmpdir"
+        ;;
+
+    store-room)
+        ic_require_args 3 "$#" \
+            "backup_download.sh store-room <dir> <dbname> <db|all> <archive>"
+        store_room "$1" "$2" "$3"
         ;;
 
     handover)
