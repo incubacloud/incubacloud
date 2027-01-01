@@ -27,6 +27,7 @@ from .host_build_lock import HostBuildLockMixin
 
 from ._odoo_versions import headless_flag, script_env
 from .abstract_executor import CANCELLED_WHILE_RUNNING
+from .cloud_job import HALF_UPDATED, HALF_UPDATED_ERROR
 from .deploy_instance_executor import (
     DeployInstanceExecutor,
     _build_retried_once,
@@ -34,6 +35,7 @@ from .deploy_instance_executor import (
 )
 from ._admin_password import LABEL_ADMIN_PASSWORD
 from ._running_heads import LABEL_RUNNING_HEADS
+from .registry import executor_registry
 from .docker_prune_executor import after_build_prune, build_cache_prune_if_low
 from .restore_instance_executor import LABEL_NEUTRALIZE_AGAIN
 
@@ -686,8 +688,12 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
                 "List services", LABEL_ADMIN_PASSWORD, LABEL_RUNNING_HEADS,
                 _LABEL_REFUSE_EMPTY, _LABEL_CRONS_BACK,
             }
+            # A production's update that failed says how it left the
+            # instance, not its status, which the log has.
             errors = [
-                f"'{label}' exited with status {data.get('exit_status')}"
+                HALF_UPDATED_ERROR if label == _LABEL_UPDATE
+                and self._inst().environment == "production"
+                else f"'{label}' exited with status {data.get('exit_status')}"
                 for label, data in results.items()
                 if data.get("exit_status", 1) != 0 and label not in ignored
             ]
@@ -1076,6 +1082,17 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
         # The error last: the log's last line is what the job's card shows.
         self._warn_unapplied(None)
         inst = self._inst()
+        if (
+            inst.environment == "production"
+            and self._left_unapplied(None) == _LABEL_UPDATE
+        ):
+            # ``cron_guard.sh`` gives the scheduled actions back on its way
+            # out, and a server that went down took it along: the next
+            # rebuild's gives them back before it pauses them again.
+            self._sys("⚠ " + self._written(_lt(
+                "If the server went down during the update, the instance's"
+                " scheduled actions stay paused until the next rebuild."
+            ), *self._ways_out()))
         # An attempt that began the restart leaves what runs unknown. In a
         # savepoint: a failure here must not take the error line and the
         # preview's notice with it.
@@ -1245,6 +1262,87 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
         )
         return last.content != f"Running: {_LABEL_RESTART}"
 
+    def _written(self, *texts):
+        """Write *texts* one after another, in the job's language.
+
+        :param texts: ``_lt`` texts
+        :rtype: str
+        """
+        return " ".join(self.env._(text) for text in texts)
+
+    def _ways_out(self):
+        """Say what to do with a production left half updated (D-342).
+
+        Nothing goes back by itself: repeat the rebuild, fix the code, or
+        go back to before the update began, where the instance has what
+        that takes (``cloud.instance._way_back_before``). A minute is left
+        before the update's start, for a server whose clock is not quite
+        the panel's.
+
+        :return: ``_lt`` texts, in order
+        :rtype: list
+        """
+        ways = [
+            _lt("If a lock or an interruption stopped it, rebuild again."),
+            _lt("If the code is at fault, push the fix and rebuild."),
+        ]
+        began = self._update_began_at()
+        back = began and self._inst()._way_back_before(
+            (began - timedelta(minutes=1)).replace(second=0, microsecond=0),
+        )
+        return [*ways, back] if back else ways
+
+    def _update_began_at(self):
+        """Return when the database began to leave the version that runs.
+
+        The start of the first «Update changed modules» that no rebuild
+        has put in service since: of this job, or of one that failed
+        before it, as a rebuild repeated after a failure starts on a
+        database already half updated. Those jobs keep their mark
+        (``cloud.job.no.return``); what settles them is a later job that
+        built and restarted the instance, or their own restart, when they
+        failed after it. An attempt that ended 75 (crons busy) updated
+        nothing and does not count.
+
+        :return: naive UTC, or None when no log says it
+        :rtype: datetime | None
+        """
+        passed = self.env["cloud.job"].sudo().search([
+            ("instance_id", "=", self._inst().id),
+            ("id", "<", self.job.id), ("state", "=", "done"),
+            # One that waits for an alert is stored done, and did nothing.
+            ("blocked_alert_id", "=", False),
+            ("job_type_id.code", "in", [
+                code for code, executor in executor_registry.all().items()
+                if issubclass(executor, DeployInstanceExecutor)
+                and getattr(executor, "_builds_image", True)
+            ]),
+        ], order="id desc", limit=1)
+        unapplied = self.env["cloud.job.no.return"].sudo().search([
+            ("step", "=", _LABEL_UPDATE),
+            # ``job_id.id``: a many2one compares with 0 as with NULL.
+            ("job_id.id", ">", passed.id or 0),
+            ("job_id.id", "<", self.job.id),
+            ("job_id.instance_id", "=", self._inst().id),
+        ]).job_id
+        running = f"Running: {_LABEL_UPDATE}"
+        restarted = f"Running: {_LABEL_RESTART}"
+        starts = []
+        for line in self.env["cloud.job.log.chunk"].sudo().search([
+            ("job_id", "in", [*unapplied.ids, self.job.id]),
+            ("source", "=", "system"),
+            "|", ("content", "in", [running, restarted]),
+            ("content", "=like",
+             f"✗ '{_LABEL_UPDATE}' failed (exit {_EXIT_CRONS_BUSY})%"),
+        ], order="id"):
+            if line.content == running:
+                starts.append(line.create_date)
+            elif line.content == restarted:
+                starts.clear()
+            elif starts:
+                starts.pop()
+        return starts[0] if starts else None
+
     def _running_heads_restart_label(self):
         """Return «Restart instance»: its start changes what the instance runs.
 
@@ -1266,6 +1364,8 @@ class RebuildInstanceExecutor(HostBuildLockMixin, DeployInstanceExecutor):
 
     async def on_failure(self, results, errors):
         for err in errors:
+            if err == HALF_UPDATED_ERROR:
+                err = self._written(HALF_UPDATED, *self._ways_out())
             self._sys(f"✗ {err}")
         self._report_cpu_clamps()
         inst = self._inst()

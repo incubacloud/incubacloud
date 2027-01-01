@@ -3372,6 +3372,37 @@ class CloudInstance(models.Model):
         self.ensure_one()
         return "backup" in self.expected_services()
 
+    def _way_back_before(self, moment):
+        """Say how the instance goes back to before *moment*, if it can.
+
+        For a production whose module update stopped halfway
+        (``RebuildInstanceExecutor._ways_out``). Core offers its last
+        backup from before, when the panel has listed one and the instance
+        still has the service that restores it. The text names the moment,
+        not that backup: the panel lists them once a day, and a later one
+        may serve. An addon that can go back to a minute extends this.
+
+        :param datetime moment: naive UTC, from before the update began
+        :return: the text, unwritten (``_lt``), or None when there is
+            nothing to go back to
+        :rtype: odoo.tools.translate.LazyGettext | None
+        """
+        self.ensure_one()
+        if not self._renders_backup_service() or not self.env[
+            "cloud.instance.backup"
+        ].sudo().search_count([
+            ("instance_id", "=", self.id),
+            ("kind", "=", "chain"),
+            ("backup_time", "<", moment),
+        ], limit=1):
+            return None
+        return _lt(
+            "To go back, revert the code, rebuild, and then restore the last"
+            " backup from before %(moment)s UTC: what was written after that"
+            " backup is lost.",
+            moment=f"{moment:%Y-%m-%d %H:%M}",
+        )
+
     # ── Extension hooks: what an addon adds to an instance's stack ────────
     #
     # Core renders the whole stack inside the deploy executor and its

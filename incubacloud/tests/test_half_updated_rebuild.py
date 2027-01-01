@@ -153,6 +153,16 @@ class TestAProductionLeftHalfUpdated(_PanelCase):
         _errors, lines = self._fail(self._rebuild(began="2027-01-01 12:00:30"))
         self.assertIn(_BACK % "2027-01-01 11:59", lines[-1])
 
+    def test_a_rebuild_that_failed_after_its_restart_left_nothing_behind(self):
+        """Its new version was in service, over the database it updated."""
+        self._backup("2027-01-01 02:10:00")
+        self._rebuild(
+            state="failed", began="2027-01-01 10:42:37",
+            lines=(_RUNNING, "Running: Restart instance"),
+        )
+        _errors, lines = self._fail(self._rebuild(began="2027-01-01 12:00:30"))
+        self.assertIn(_BACK % "2027-01-01 11:59", lines[-1])
+
     def test_an_attempt_the_crons_held_back_updated_nothing(self):
         """Exit 75: the attempt after it is the one that began."""
         self._backup("2027-01-01 02:10:00")

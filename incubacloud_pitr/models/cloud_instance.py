@@ -2016,6 +2016,31 @@ class CloudInstance(models.Model):
             return None
         return self.pitr_oldest_base_at, fields.Datetime.now()
 
+    def _way_back_before(self, moment):
+        """Offer the minute itself when continuous recovery can restore it.
+
+        While it archives, with *moment* inside the window, on a stack
+        ``action_pitr_restore`` does not refuse. One that is failing may
+        not have that minute: core's answer, the last backup, stands.
+
+        :param datetime moment: naive UTC, from before the update began
+        :return: the text, unwritten, or core's
+        """
+        self.ensure_one()
+        window = self._pitr_window()
+        if (
+            not window
+            or window[0] > moment
+            or self.pitr_state not in ("ok", "lagging")
+            or self.pitr_stack_external
+        ):
+            return super()._way_back_before(moment)
+        return _lt(
+            "To go back, revert the code, rebuild, and then use «Restore to a"
+            " moment» with %(moment)s UTC: what was written after it is lost.",
+            moment=f"{moment:%Y-%m-%d %H:%M}",
+        )
+
     def action_pitr_restore(self, target):
         """Restore the instance to *target* (UTC): its database and files.
 

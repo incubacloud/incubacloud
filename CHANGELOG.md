@@ -42,6 +42,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   4.1.0 by its digest, the release `BACKUP_IMAGE_VERSION` names, and a setting
   still saved with `latest`, or empty, runs it; an image of the operator's own
   is kept.
+- **A production whose module update stops halfway says how it is left and what to
+  do.** The job said only «'Update changed modules' exited with status 1». Its
+  log, and its card, now say that the database may be partly updated and that the
+  previous version keeps serving, and the ways out: rebuild again, push the fix,
+  or go back to before the update began. Going back is offered with what the
+  instance has: the minute, with continuous recovery, or else its last backup
+  from before; after several failed rebuilds, it counts from the first. The
+  alert says it in the panel's language. A rebuild cut off in that step says the
+  same ways out, and that the scheduled actions stay paused until the next
+  rebuild if the server went down. The guide explains it, and how to change
+  fields in two steps. How modules are updated does not change.
 - **The disk alert of the metrics central's server says that, above 90 %, logs
   stop being saved until space is freed**, as Loki throttles its writes there.
   The alert of any other server is as it was.

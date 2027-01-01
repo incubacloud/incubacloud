@@ -174,6 +174,19 @@ _CHAIN_REF_RE = re.compile(r"^__chain_job_(\d+)__$")
 #: links to the job log for the rest (8-dec-2026, it was 100).
 _FAILURE_EXCERPT_LENGTH = 200
 
+#: What a production's rebuild says when its module update fails (D-342):
+#: how the instance is left. The log goes on with what to do
+#: (``RebuildInstanceExecutor._ways_out``); the job's error, which the alert,
+#: the toast and the assistant show (``_failure_excerpt``), points there.
+HALF_UPDATED = _lt(
+    "The module update stopped halfway: the database may be partly updated,"
+    " and the instance keeps its previous version."
+)
+SEE_THE_LOG = _lt("The job's log says what to do.")
+#: That error as the job raises it, in English as every other: the alert
+#: writes it in the panel's language (``CloudJob._alert_excerpt``).
+HALF_UPDATED_ERROR = f"{HALF_UPDATED._source} {SEE_THE_LOG._source}"
+
 #: What the log viewer gets of a job log at a time (``CloudJob.load_chunks``):
 #: at most ``LOAD_CHUNKS_BATCH`` lines a load, and on its first load of a log
 #: longer than the head and the tail together, only these two. A log up to
@@ -6492,6 +6505,27 @@ class CloudJob(models.Model):
         return cut.rstrip(" ,;:.") + "…"
 
     @api.model
+    def _alert_excerpt(self, exc_message):
+        """Return what the failed-job alert shows of a job's exception.
+
+        ``_failure_excerpt``, except for a production left half updated
+        (``HALF_UPDATED_ERROR``): that text is ours, so it goes unwritten,
+        for the alert to write it in the panel's language, and whole. What
+        the exception says after it (a full disk) keeps its own excerpt.
+
+        :param str exc_message: the queue job's exception message, or None
+        :return: a text for ``raise_alert``, or ``""``
+        :rtype: str | odoo.tools.translate.LazyGettext
+        """
+        message = exc_message or ""
+        if not message.startswith(HALF_UPDATED_ERROR):
+            return self._failure_excerpt(message)
+        rest = message[len(HALF_UPDATED_ERROR):].lstrip("; ")
+        return alert_join(
+            " ", [HALF_UPDATED, SEE_THE_LOG, self._failure_excerpt(rest)],
+        )
+
+    @api.model
     def _create_job_failed_alert(self, cjob, exc_message=None):
         """Persist a ``cloud.alert`` when a job transitions to failed.
 
@@ -6582,7 +6616,7 @@ class CloudJob(models.Model):
         excerpt = _lt(
             "Pre-flight: %(count)s pip dependency conflict(s)",
             count=conflicts[1],
-        ) if conflicts else self._failure_excerpt(exc_message)
+        ) if conflicts else self._alert_excerpt(exc_message)
         if excerpt:
             msg = alert_text("%s: %s", msg, excerpt)
 
