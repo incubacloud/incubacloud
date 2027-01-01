@@ -22,7 +22,12 @@ from unittest.mock import MagicMock, patch
 from odoo.tests.common import TransactionCase
 
 from ..models import backup_delivery
-from ..models.abstract_executor import CANCELLED_WHILE_RUNNING, JobCancelled
+from ..models.abstract_executor import (
+    CANCELLED_WHILE_RUNNING,
+    JobCancelled,
+    JobWorkerLost,
+    handoff_dir,
+)
 from ..models.backup_create_executor import BackupCreateExecutor
 from ..models.backup_download_executor import BackupDownloadExecutor
 from ..models.backup_download_neutralized_executor import (
@@ -596,6 +601,146 @@ class TestAFailedDownloadLeavesNothingInTheBackupContainer(_BackupCase):
             {"Create live backup": {"stdout": "", "exit_status": 1}},
             {"time": "live", "download_type": "dump"},
         ), [])
+
+
+class TestADownloadCutOffLeavesNothingInTheContainers(_BackupCase):
+    """A download that ends with no outcome cleans as one that failed.
+
+    A step out of its time, or a worker that died, ended the job through
+    ``on_abort``, which neither download had: duplicity went on in the
+    ``backup`` container, and the copies and the restores of the instance
+    were refused meanwhile (1-jan-2027).
+    """
+
+    def _aborted(self, executor, exc):
+        """Abort *executor* with *exc*; return what it sent and what it said.
+
+        :param executor: the job's executor, with what its steps left
+        :param Exception exc: what stopped the run
+        :return: the commands sent to the host, and the job log's lines
+        :rtype: tuple
+        """
+        ran, lines = [], []
+
+        @contextlib.asynccontextmanager
+        async def connect(_host):
+            """A connection that records what it is sent and says 0."""
+            transport = MagicMock(spec=SSHTransport)
+
+            async def answer(command, *_args, **_kwargs):
+                """Record *command*; answer as a command that worked."""
+                ran.append(command)
+                return CommandResult("", 0)
+
+            transport.run.side_effect = answer
+            yield transport
+
+        Host = type(self.env["cloud.host"])
+        with patch.object(
+            Host, "get_transport", autospec=True, side_effect=connect,
+        ), patch.object(
+            type(executor), "_sys", autospec=True,
+            side_effect=lambda _self, line: lines.append(line),
+        ):
+            asyncio.run(executor.on_abort(exc))
+        return ran, lines
+
+    def _cut(self, cls, inst, payload, running, results=None):
+        """Return an executor of *cls* cut off while *running* ran.
+
+        :param dict results: what the steps before it answered
+        :rtype: AbstractExecutor
+        """
+        executor = self._executor(cls, inst, payload)
+        executor._step_results = dict(results or {})
+        executor._running_step = running
+        return executor
+
+    def test_an_exact_download_out_of_its_time(self):
+        for kind, label in (
+            ("dump", "Restore SQL from backup"),
+            ("all", "Restore full from backup"),
+        ):
+            with self.subTest(label=label):
+                ran, lines = self._aborted(self._cut(
+                    BackupDownloadExecutor, self.prod,
+                    {"time": "latest", "download_type": kind}, label,
+                ), TimeoutError("3600 s"))
+                self.assertEqual(len(ran), 1, ran)
+                self.assertIn(
+                    '"[-]-archive-dir /tmp/bkdl-archive";'
+                    " rm -rf /tmp/bkdl /tmp/bkdl-archive", ran[0],
+                )
+                self.assertEqual(
+                    lines, [f"✗ '{label}' did not end: TimeoutError: 3600 s"],
+                )
+
+    def test_a_neutralized_download_out_of_its_time(self):
+        label = "Restore source dump from the backup destination"
+        executor = self._cut(
+            BackupDownloadNeutralizedExecutor, self.prod, {"time": "latest"},
+            label, {"Check that Odoo is running": {"stdout": "", "exit_status": 0}},
+        )
+        ran, lines = self._aborted(executor, TimeoutError("3600 s"))
+        job_id = executor.job.id
+        self.assertEqual(len(ran), 1, ran)
+        self.assertIn(f"dropdb --if-exists __ic_neutral_{job_id}", ran[0])
+        self.assertIn(
+            f'"[-]-archive-dir /tmp/bkneu-{job_id}/archive";'
+            f" rm -rf /tmp/bkneu-{job_id}", ran[0],
+        )
+        self.assertEqual(
+            lines, [f"✗ '{label}' did not end: TimeoutError: 3600 s"],
+        )
+
+    def test_one_whose_worker_died(self):
+        """Closed from its checkpoint, by an executor that ran nothing."""
+        label = "Restore full from backup"
+        job = self._executor(
+            BackupDownloadExecutor, self.prod,
+            {"time": "latest", "download_type": "all"},
+        ).job
+        row = self.env["cloud.job.checkpoint"].sudo().create({
+            "job_id": job.id, "host_id": self.host.id, "next_index": 0,
+            "detached_started": True, "queue_job_uuid": job.queue_job_uuid,
+            "data": json.dumps({
+                "plan": [[label, "restore", {"detached": True}]],
+                "results": {}, "job_dir": _JOB_DIR, "private_uploads": [],
+                "carried": {},
+            }),
+        })
+        closing = BackupDownloadExecutor(job, self.host)
+        closing._adopt_checkpoint(row)
+        closing._step_results = dict(closing._checkpoint_data["results"])
+        ran, _lines = self._aborted(closing, JobWorkerLost("lost"))
+        self.assertEqual(len(ran), 1, ran)
+        self.assertIn("rm -rf /tmp/bkdl /tmp/bkdl-archive", ran[0])
+
+    def test_one_whose_delivery_failed_keeps_the_archive(self):
+        """Only what the container holds goes, not what was packaged."""
+        done = {"stdout": "", "exit_status": 0}
+        executor = self._cut(
+            BackupDownloadExecutor, self.prod,
+            {"time": "latest", "download_type": "all", "handoff": "host"},
+            "Hand the archive over", {
+                "Restore full from backup": done, "Extract and package": done,
+                "Hand the archive over": done,
+            },
+        )
+        (command,), _lines = self._aborted(executor, RuntimeError("no room"))
+        self.assertNotIn(_JOB_DIR, command)
+        self.assertNotIn(handoff_dir(self.env, executor.job.id), command)
+
+    def test_one_that_never_reached_its_steps_touches_nothing(self):
+        """What is in the containers then is not this job's."""
+        for cls in (BackupDownloadExecutor, BackupDownloadNeutralizedExecutor):
+            with self.subTest(cls=cls.__name__):
+                ran, lines = self._aborted(
+                    self._executor(cls, self.prod, {"time": "latest"}),
+                    RuntimeError("no host"),
+                )
+                self.assertEqual(ran, [])
+                self.assertEqual(lines, ["✗ RuntimeError: no host"])
 
 
 class TestTheCopyNamesItsDestination(_BackupCase):
