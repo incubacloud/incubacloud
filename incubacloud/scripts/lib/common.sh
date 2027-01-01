@@ -342,6 +342,43 @@ ic_compose_services() {
     return 1
 }
 
+# How Docker words a registry it could not reach, or lost half way. A
+# refused login, an unknown image, a pull limit and a full disk say none
+# of it, and neither does a container that does not start.
+IC_NETWORK_CUT='(dial|read|write) (tcp|udp)|TLS handshake timeout|Client\.Timeout exceeded|https://[^ ]*: (context deadline exceeded|(unexpected )?EOF)'
+
+# Run a ``docker compose up``, again after a wait when the network or the
+# name resolution cut the pull of an image, three times at most: a server
+# just bought did not resolve Docker Hub's name for some seconds and its
+# whole setup failed (QA, 18-dec-2026 and 1-jan-2027). Compose pulls every
+# image before it touches a container, so a cut pull leaves what ran as it
+# was. Docker's output goes to the job log as it comes, on stderr as
+# Compose writes it. Returns the status of the last attempt: Compose's
+# own, whatever ``tee`` says on a full disk. IC_PROXY_PULL_WAITS overrides
+# the seconds before each new attempt (tests).
+# Usage: ic_retry_cut_pull <whose images, for the log> <command> [args...]
+ic_retry_cut_pull() {
+    local what="$1" out status attempt=1 attempts
+    local -a waits
+    shift
+    read -ra waits <<<"${IC_PROXY_PULL_WAITS:-5 10 20}"
+    attempts=$((${#waits[@]} + 1))
+    out="$(mktemp)" || out=""
+    while :; do
+        status=0
+        "$@" 2>&1 | tee "$out" >&2 || status="${PIPESTATUS[0]}"
+        if [ "$status" -eq 0 ] || [ "$attempt" -ge "$attempts" ] \
+            || ! grep -Eq "$IC_NETWORK_CUT" "$out"; then
+            break
+        fi
+        ic_warn "the network cut the pull of $what (attempt $attempt of $attempts): trying again in ${waits[attempt - 1]} s"
+        sleep "${waits[attempt - 1]}"
+        attempt=$((attempt + 1))
+    done
+    rm -f "$out"
+    return "$status"
+}
+
 # ── The compose project's owner ──────────────────────────────────────────
 #
 # Two directories whose compose project has one name share its

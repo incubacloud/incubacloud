@@ -23,8 +23,12 @@
 # proxy runs without it; the guard on that network (shared_guard.sh)
 # then stays open and says why.
 #
-# IC_TRAEFIK_DIR overrides ~/traefik and IC_PROXY_SETTLE the seconds
-# waited before the check (tests).
+# A pull of an image that the network or the name resolution cuts is
+# tried again (ic_retry_cut_pull). Any other refusal fails at once.
+#
+# IC_TRAEFIK_DIR overrides ~/traefik, IC_PROXY_SETTLE the seconds waited
+# before the check and IC_PROXY_PULL_WAITS those before each new attempt
+# at a pull (tests).
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=lib/common.sh
 source "$(dirname "$0")/lib/common.sh"
@@ -81,7 +85,9 @@ case "$1" in
     start)
         drop_mac_for_old_compose
         status=0
-        compose up -d --remove-orphans && compose restart proxy || status=$?
+        ic_retry_cut_pull "the proxy's images" \
+            compose up -d --remove-orphans \
+            && compose restart proxy || status=$?
         if [ "$status" -eq 0 ]; then
             before="$(restarts)"
             sleep "${IC_PROXY_SETTLE:-5}"

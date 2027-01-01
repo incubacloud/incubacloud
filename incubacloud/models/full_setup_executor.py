@@ -662,9 +662,7 @@ class FullSetupExecutor(
             ),
             (
                 "Start whitelist services",
-                f"cd {_WL_DIR} && docker compose"
-                f" -p {_WL_PROJECT} -f docker-compose.yaml"
-                " up -d --remove-orphans",
+                self.run_script("whitelist_start.sh", [_WL_DIR, _WL_PROJECT]),
             ),
         ]
         # Immediately before the proxy comes up, so it starts having

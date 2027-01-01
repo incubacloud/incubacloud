@@ -61,6 +61,14 @@ class TestFullSetupStartsTheStackConvergently(TransactionCase):
             '-p inverseproxy -f inverseproxy.yaml', _PROXY_START.read_text(),
         )
 
+    def test_start_whitelist_services_runs_the_script_that_retries_a_cut_pull(self):
+        """In the directory and the project the services always had."""
+        self.assertTrue(
+            self._commands()['Start whitelist services'].endswith(
+                "/whitelist_start.sh '~/globalwhitelist' globalwhitelist",
+            ),
+        )
+
     def test_config_is_copied_into_the_dynamic_directory_before_the_proxy_starts(self):
         """The file provider reads one directory; the middlewares every
         entrypoint names live in config.yml, so a proxy started without
