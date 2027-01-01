@@ -459,16 +459,12 @@ class TestConflictsByFolder(TransactionCase):
             "branch": "16.0",
         })
 
-    def test_a_module_of_the_root_and_of_a_subfolder_conflicts(self):
-        trees = {
-            "filalagulla": [
-                "dup/__manifest__.py", "addons_external/dup/__manifest__.py",
-                "addons_external/ext_b/__manifest__.py",
-                "tests/data/ext_b/__manifest__.py",
-            ],
-            "other": ["ext_b/__manifest__.py"],
-        }
+    def _conflicts(self, trees):
+        """Return the conflicts of the instance, its repositories read.
 
+        :param dict trees: the file paths of each repository, by name
+        :rtype: list
+        """
         def _tree(endpoint, **_kwargs):
             """The tree of the repository *endpoint* names."""
             name = endpoint.split("/")[3]
@@ -478,13 +474,39 @@ class TestConflictsByFolder(TransactionCase):
             _repo_requirements, "GitHubPATClient", autospec=True,
         ) as client:
             client.return_value.get.side_effect = _tree
-            conflicts = asyncio.run(_repo_requirements.detect_addon_conflicts(
+            return asyncio.run(_repo_requirements.detect_addon_conflicts(
                 self.env, self.inst.repo_ids,
             ))
+
+    def test_a_module_of_the_root_and_of_a_subfolder_conflicts(self):
+        conflicts = self._conflicts({
+            "filalagulla": [
+                "dup/__manifest__.py", "addons_external/dup/__manifest__.py",
+                "addons_external/ext_b/__manifest__.py",
+                "tests/data/ext_b/__manifest__.py",
+            ],
+            "other": ["ext_b/__manifest__.py"],
+        })
         self.assertEqual(conflicts, [
             {"addon": "dup", "repos": ["filalagulla", "filalagulla/addons_external"]},
             {"addon": "ext_b", "repos": ["filalagulla/addons_external", "other"]},
         ])
+
+    def test_a_subfolder_the_line_does_not_name_is_not_compared(self):
+        """Doodba expands a line's ``*`` in the repository's root alone."""
+        trees = {
+            "filalagulla": ["dup/__manifest__.py", "fil_a/__manifest__.py"],
+            "other": [
+                "dup/__manifest__.py", "vendor/fil_a/__manifest__.py",
+                "tests/data/ext_b/__manifest__.py",
+            ],
+        }
+        expected = [{"addon": "dup", "repos": ["filalagulla", "other"]}]
+        self.assertEqual(self._conflicts(trees), expected)
+        self.inst.repo_ids[1].with_context(
+            skip_apply_requirements=True,
+        ).excludes = "other_x"
+        self.assertEqual(self._conflicts(trees), expected)
 
     def _check_with_an_app(self, app_tree):
         """Check the instance, the token seeing none of its repositories.
