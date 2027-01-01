@@ -316,6 +316,19 @@ class BackupDownloadNeutralizedExecutor(
     async def on_success(self, results):
         self._sys(self._ready_line(neutralized=True))
 
+    async def on_abort(self, exc):
+        """A download cut off halfway is closed as one whose step failed.
+
+        A step out of its time, or a worker that died, ends the run with
+        no outcome, and duplicity goes on in the container: once a step
+        ran, ``on_failure`` removes the throwaway database and what its
+        source left in the containers. Before its steps nothing is touched. A
+        run that parks for a later attempt never gets here.
+
+        :param Exception exc: what stopped the run
+        """
+        await self._fail_cut_off_run(exc)
+
     async def on_failure(self, results, errors):
         # Best-effort cleanup so a failed run does not leave an orphan
         # __ic_neutral_<job_id> DB or stale temp files on the host.

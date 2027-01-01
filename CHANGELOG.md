@@ -62,6 +62,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   or fails ends in the container too, and what it had brought there is removed;
   while one still runs there, another of the instance is refused: both restore
   in the same place.
+- **A download of a backup cut off by its time limit, or whose worker died, ends
+  in the backup container too.** duplicity went on there, the copies on demand
+  and the restores of the instance were refused meanwhile, and the whole backup
+  stayed in the container. It is now closed as a download that fails.
 - **A neutralized download of a production whose Odoo is stopped**, as a failed
   restore leaves it, **is refused before the store sends anything.** It brought
   the whole backup, failed when it came to neutralize it, and left the dump in

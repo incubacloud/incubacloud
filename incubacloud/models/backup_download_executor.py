@@ -563,6 +563,19 @@ class BackupDownloadExecutor(
             for label, data in ran.items()
         )
 
+    async def on_abort(self, exc):
+        """A download cut off halfway is closed as one whose step failed.
+
+        A step out of its time, or a worker that died, ends the run with
+        no outcome, and duplicity goes on in the container: once a step
+        ran, ``on_failure`` removes what its restore left in the ``backup``
+        container. Before its steps nothing is touched. A run that parks
+        for a later attempt never gets here.
+
+        :param Exception exc: what stopped the run
+        """
+        await self._fail_cut_off_run(exc)
+
     async def on_failure(self, results, errors):
         """Say what failed, and remove what the restore left in the container.
 
