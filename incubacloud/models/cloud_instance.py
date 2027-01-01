@@ -3958,7 +3958,7 @@ class CloudInstance(models.Model):
         budget = None
         if seconds is not None:
             budget = HTTPBudget(
-                3 * len(self.repo_ids) + 2, _ADDON_CHECK_MAX_BYTES, seconds,
+                4 * len(self.repo_ids) + 2, _ADDON_CHECK_MAX_BYTES, seconds,
             )
         if git_budget is None:
             git_budget = GitReadBudget(self.env, seconds=seconds)

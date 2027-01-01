@@ -92,6 +92,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   back. It now stops at the first answer and names the credential, the GitHub App
   or the personal access token, and the time GitHub gives, in UTC. An answer that
   gives no time fails as before.
+- **The check for modules that two repositories share also reads the ones only the
+  GitHub App sees on a panel that also has a token.** They were left out of it, so
+  the deploy went on and failed half way, and an alert about them stayed open.
 
 ## [1.0.272] — unreleased
 
