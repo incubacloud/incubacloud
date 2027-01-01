@@ -389,3 +389,4 @@ from . import test_hardening_needs_key
 from . import test_deployed_directory_kept
 from . import test_ansible_private_dir
 from . import test_system_params_file
+from . import test_download_last_sizes

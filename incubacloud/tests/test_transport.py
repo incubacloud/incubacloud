@@ -20,6 +20,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import asyncssh
 
+from odoo.api import Environment
 from odoo.tests.common import BaseCase, tagged
 
 from odoo.addons.incubacloud.restore_space import RESERVE_BYTES
@@ -1481,6 +1482,10 @@ class TestBackupDownloadBeforeExecute(BaseCase):
         ex._inst = lambda: inst
         ex.job = MagicMock()
         ex.job.payload = {"time": time, "download_type": "dump"}
+        # A production download reads the sizes the panel last read of the
+        # instance (``_read_last_sizes``): none here.
+        ex.env = MagicMock(spec=Environment)
+        ex.env.__getitem__.return_value.sudo.return_value.search.return_value = []
         return ex
 
     def _transport(self):

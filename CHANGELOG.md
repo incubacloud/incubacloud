@@ -19,6 +19,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A backup of an instance whose database is not on the server, or is the empty
+  one a failed restore left, can be downloaded.**
+  The download measured the database as it runs, to refuse a backup the disk
+  cannot take before the store sends anything, and with no database it stopped
+  there. A restore that fails leaves an empty database that refuses
+  connections, which the download took for a database to measure. It now asks
+  whether the database accepts connections, and when it is not there or does
+  not, counts the largest size of the database (and, with its files, of the
+  filestore) that the daily storage readings kept, with a quarter more. With no
+  reading it refuses, saying that the database is not on the server, or a failed
+  restore left it empty, and the panel has no earlier size. A database that
+  accepts connections but cannot be measured, or cannot be asked about, still
+  stops the download.
 - **A restore of one of the instance's backups that ends before its import leaves
   no dump in the backup container.** The dump it sets apart stays in the
   directory the container copies, and the next copies carried it, when the drop

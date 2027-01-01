@@ -27,6 +27,64 @@ class RoomRefusalMixin:
     #: (``backup_download.sh``, ``restore_space.RESERVE_BYTES``).
     _ROOM_ENV = {"IC_RESERVE_BYTES": RESERVE_BYTES}
 
+    #: Percent of the largest size the panel read of an instance's database
+    #: (and of its files) that a restore counts when the database is not on
+    #: the server, or is the empty one a failed restore left, and there is
+    #: nothing to measure (``backup_download.sh``,
+    #: ``store_room``): the backup may have been taken when it was larger,
+    #: or the instance may have grown since its last daily reading.
+    _LAST_SIZE_MARGIN_PERCENT = 125
+
+    #: The sizes ``_read_last_sizes`` found, read once before the steps are
+    #: built (``before_execute``): ``(database, files)``, each None when no
+    #: reading holds it. Nothing while it has not run.
+    _last_sizes = (None, None)
+
+    def _read_last_sizes(self):
+        """Keep the sizes the panel last read of this instance, for ``_last_size_env``.
+
+        For a restore from the store of an instance whose database may be
+        gone: the script counts them only when the database is not on the
+        server or is the empty one a failed restore left (it refuses
+        connections), and refuses the restore when they are missing. The largest reading
+        kept (``cloud.instance.storage``: every day of a quarter, a week at
+        a time after that, two years) with a margin
+        (``_LAST_SIZE_MARGIN_PERCENT``), not the latest, which may be of an
+        instance already shrunk or emptied. A reading of no database size
+        counts for nothing, and a filestore not measured (took too long,
+        could not be read) is none: its ``0`` says nothing.
+        """
+        Storage = self.env["cloud.instance.storage"].sudo()
+        domain = [("instance_id", "=", self.job.instance_id.id)]
+        margin = self._LAST_SIZE_MARGIN_PERCENT
+        db = Storage.search(
+            domain + [("db_bytes", ">", 0)], order="db_bytes desc", limit=1,
+        )
+        files = Storage.search(
+            domain + [("filestore_status", "=", "measured")],
+            order="filestore_bytes desc", limit=1,
+        )
+        self._last_sizes = (
+            int(db.db_bytes) * margin // 100 if db else None,
+            int(files.filestore_bytes) * margin // 100 if files else None,
+        )
+
+    def _last_size_env(self, with_files):
+        """Return the sizes ``_read_last_sizes`` kept, as script environment.
+
+        :param bool with_files: whether the restore brings the files too
+        :return: ``IC_LAST_DB_BYTES``, and ``IC_LAST_FILES_BYTES`` with
+            *with_files*, each only when a reading held it
+        :rtype: dict
+        """
+        db, files = self._last_sizes
+        found = {}
+        if db is not None:
+            found["IC_LAST_DB_BYTES"] = db
+        if with_files and files is not None:
+            found["IC_LAST_FILES_BYTES"] = files
+        return found
+
     #: The exit status of a step of ``backup_download.sh`` that refused for
     #: want of free disk (its ``EXIT_NO_ROOM``): the job's error is then the
     #: line the step wrote last, which says how much it needs and has.
@@ -262,6 +320,7 @@ class BackupDownloadExecutor(
         else:
             # Restored and packaged in the job's directory.
             await self._ensure_job_dir(transport)
+            self._read_last_sizes()
 
     def get_commands(self):
         inst = self._inst()
@@ -317,7 +376,7 @@ class BackupDownloadExecutor(
                     self.run_script(
                         "backup_download.sh",
                         ["restore-sql", d, dbname, dup_time_arg(raw_time), archive],
-                        env=self._ROOM_ENV,
+                        env=self._ROOM_ENV | self._last_size_env(False),
                     ),
                     {"stop_on_failure": True, "detached": True},
                 ),
@@ -340,7 +399,7 @@ class BackupDownloadExecutor(
                 self.run_script(
                     "backup_download.sh",
                     ["restore-full", d, dbname, dup_time_arg(raw_time), archive],
-                    env=self._ROOM_ENV,
+                    env=self._ROOM_ENV | self._last_size_env(True),
                 ),
                 {"stop_on_failure": True, "detached": True},
             ),
