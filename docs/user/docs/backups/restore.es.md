@@ -1,5 +1,5 @@
 ---
-translates: 67c9435927e3
+translates: 51b01c149056
 ---
 # Restaurar una copia de seguridad { #restore-a-backup }
 
@@ -57,10 +57,14 @@ tenga, hasta que pasan las dos horas: no la comparta. **Configuración → Gener
 
 Si hay una copia de la instancia en marcha, la restauración se detiene sin
 tocar la base de datos y la tarea lo dice: láncela de nuevo cuando termine la
-copia. La copia diaria no empieza mientras hay una restauración en marcha:
-espera, y se hace cuando la restauración termina. Si la copia elegida no trae la
-base de datos completa, la restauración también se detiene sin tocarla: inicie
-la instancia y restaure la de otra fecha.
+copia. Si la copia elegida no trae la base de datos completa, la restauración
+también se detiene sin tocarla: inicie la instancia y restaure la de otra fecha.
+
+La copia diaria no empieza mientras hay una restauración en marcha, sea de una
+de estas copias, de un ZIP o de un enlace: espera, y se hace cuando la
+restauración termina. Si la restauración falla o se detiene a medias, puede
+retrasarse unas horas. Vale para cada instancia desde su siguiente despliegue o
+reconstrucción.
 
 Antes de que arranque Odoo, la base de datos restaurada tiene sus módulos
 actualizados al código que ejecuta ahora la instancia, como hace una
