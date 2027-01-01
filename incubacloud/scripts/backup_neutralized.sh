@@ -25,6 +25,11 @@
 # restores and packages the whole backup with ``backup_download.sh
 # restore-full`` and ``package-full``, as an exact download does, and
 # ``load-src`` hands that ZIP to the odoo container.
+#
+# With IC_RESERVE_BYTES set, ``prepare-src-prod`` is refused with 26
+# before the store sends anything when the disk cannot take the dump and
+# the copies made of it, as an exact download is (``backup_download.sh
+# store-room``, whose header says what it counts and reads).
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=lib/common.sh
 source "$(dirname "$0")/lib/common.sh"
@@ -54,6 +59,8 @@ case "$op" in
         ic_require_args 3 "$#" \
             "prepare-src-prod <dir> <job_id> <dbname> <time> <host_tmp>"
         dbname="$1"; when="$2"; host_tmp="$3"
+        bash "$(dirname "$0")/backup_download.sh" store-room \
+            "$dir" "$dbname" db "$host_tmp"
         ic_log "restoring the source dump from the backup store ($when)"
         # $DST is defined inside the backup container.
         docker compose exec -T backup sh -c \

@@ -61,6 +61,37 @@ teardown() {
     [[ "$(cat "$CALLS")" == *"odoo:/tmp/bkneu-src-42.zip"* ]]
 }
 
+# sized <free bytes>: a server with <free bytes> on its one disk, whose
+# database takes DB_SIZE.
+sized() {
+    cat > "$TMP/bin/docker" <<'STUB'
+#!/usr/bin/env bash
+echo "docker $*" >> "$CALLS"
+case "$*" in
+    info*) echo "$HOME" ;;
+    *"psql -tA -d postgres"*) cat > /dev/null; echo t ;;
+    *pg_database_size*) echo "$DB_SIZE" ;;
+esac
+STUB
+    printf '#!/usr/bin/env bash\necho Avail\necho %s\n' "$1" > "$TMP/bin/df"
+    chmod +x "$TMP/bin/docker" "$TMP/bin/df"
+}
+
+@test "a production's dump the free disk cannot take is refused before the store sends it" {
+    # The copies the executor says on Docker's disk, two where the dump is
+    # packaged and the reserve, as an exact download counts them.
+    sized $(( 30 << 30 ))
+    export IC_DOCKER_COPIES=3 IC_RESERVE_BYTES=$(( 5 << 30 ))
+    DB_SIZE=$(( 5 << 30 )) run bash "$SCRIPT" prepare-src-prod "$DIR" 42 prod latest "$HOST_TMP"
+    [ "$status" -eq 0 ]
+    [[ "$(cat "$CALLS")" == *"dup restore --force"* ]]
+    : > "$CALLS"
+    DB_SIZE=$(( (5 << 30) + 1 )) run bash "$SCRIPT" prepare-src-prod "$DIR" 42 prod latest "$HOST_TMP"
+    [ "$status" -eq 26 ]
+    [[ "$output" == *"ERROR: Not enough free disk on the server for the backup of prod: it takes about 5.0 GiB, and the download needs 30.0 GiB free"* ]]
+    [[ "$(cat "$CALLS")" != *"dup restore"* ]]
+}
+
 @test "a whole backup already packaged is handed to the odoo container" {
     # Its files with it: the dump alone gave a ZIP named full without them.
     : > "$TMP/src.zip"

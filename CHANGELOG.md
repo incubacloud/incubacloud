@@ -99,6 +99,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   repository that lists all its modules gives those of its root; one in a
   subfolder the line does not name, also in another repository, stopped the
   deploy with the alert.
+- **The neutralized download of a production's database without its files is
+  refused when the server's disk cannot take it**, before the store sends
+  anything, as the one with the files and the exact download are.
 
 ## [1.0.272] — unreleased
 

@@ -147,6 +147,18 @@ class TestTheLastSizesGoToTheRestore(_DownloadCase):
         env = self._restore_env(ex, "Restore SQL from backup")
         self.assertNotIn("IC_LAST_DB_BYTES", env)
 
+    def test_a_neutralized_dump_is_told_the_database_alone(self):
+        self._store(1)
+        ex = self._executor(
+            BackupDownloadNeutralizedExecutor,
+            {"time": "latest", "with_filestore": False},
+        )
+        env = self._restore_env(
+            ex, "Restore source dump from the backup destination",
+        )
+        self.assertEqual(env["IC_LAST_DB_BYTES"], str(3_000_000_000 * MARGIN // 100))
+        self.assertNotIn("IC_LAST_FILES_BYTES", env)
+
     def test_a_neutralized_copy_with_files_is_told_both(self):
         self._store(1)
         ex = self._executor(
