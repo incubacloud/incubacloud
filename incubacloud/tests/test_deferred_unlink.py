@@ -198,6 +198,24 @@ class TestTheArmedUnlink(_DeferredUnlinkBase):
         self.assertIn(self.instance.name, alert.message)
         self.assertEqual(alert.host_id, self.host)
 
+    def test_a_second_failure_makes_the_same_alert_critical(self):
+        """The first failure may pass on its own; a second one will not."""
+        armed = self._run_success(self._executor(self._job()))
+        levels = []
+        with patch.object(
+            type(self.instance), 'unlink', side_effect=RuntimeError('boom'),
+        ):
+            for _attempt in range(2):
+                armed[0]()
+                self.env.invalidate_all()
+                alert = self.env['cloud.alert'].sudo().search([
+                    ('code', '=', 'instance_unlink_failed'),
+                    ('instance_id', '=', self.instance.id),
+                ])
+                self.assertEqual(len(alert), 1)
+                levels.append(alert.level)
+        self.assertEqual(levels, ['warning', 'critical'])
+
 
 class TestTheRerunOnAFinalisedRecord(_DeferredUnlinkBase):
     """The job's transaction rolled back after the hook committed: the
