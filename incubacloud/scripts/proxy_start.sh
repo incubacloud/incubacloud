@@ -24,9 +24,7 @@
 # then stays open and says why.
 #
 # A pull of an image that the network or the name resolution cuts is
-# tried again, three times at most: a server just bought did not resolve
-# Docker Hub's name for some seconds and its whole setup failed (QA,
-# 18-dec-2026 and 1-jan-2027). Any other refusal fails at once.
+# tried again (ic_retry_cut_pull). Any other refusal fails at once.
 #
 # IC_TRAEFIK_DIR overrides ~/traefik, IC_PROXY_SETTLE the seconds waited
 # before the check and IC_PROXY_PULL_WAITS those before each new attempt
@@ -44,37 +42,6 @@ proxy_mac="02:69:63:00:00:01"
 
 compose() {
     (cd "$dir" && docker compose -p inverseproxy -f inverseproxy.yaml "$@")
-}
-
-# How Docker words a registry it could not reach, or lost half way. A
-# refused login, an unknown image, a pull limit and a full disk say none
-# of it, and neither does a container that does not start.
-network_cut='(dial|read|write) (tcp|udp)|TLS handshake timeout|Client\.Timeout exceeded|https://[^ ]*: (context deadline exceeded|(unexpected )?EOF)'
-
-# Bring the proxy up, again after a wait when the network cut the pull of
-# an image. Compose pulls every image before it touches a container, so a
-# cut pull leaves the running proxy as it was. Docker's output goes to the
-# job log as it comes, on stderr as Compose writes it. Returns the status
-# of the last attempt: Compose's own, whatever ``tee`` says on a full disk.
-up() {
-    local -a waits
-    local out status attempt=1 attempts
-    read -ra waits <<<"${IC_PROXY_PULL_WAITS:-5 10 20}"
-    attempts=$((${#waits[@]} + 1))
-    out="$(mktemp)"
-    while :; do
-        compose up -d --remove-orphans 2>&1 | tee "$out" >&2
-        status="${PIPESTATUS[0]}"
-        if [ "$status" -eq 0 ] || [ "$attempt" -ge "$attempts" ] \
-            || ! grep -Eq "$network_cut" "$out"; then
-            break
-        fi
-        ic_warn "the network cut the pull of the proxy's images (attempt $attempt of $attempts): trying again in ${waits[attempt - 1]} s"
-        sleep "${waits[attempt - 1]}"
-        attempt=$((attempt + 1))
-    done
-    rm -f "$out"
-    return "$status"
 }
 
 # Whether the proxy container is running (not exited, not restarting).
@@ -118,7 +85,9 @@ case "$1" in
     start)
         drop_mac_for_old_compose
         status=0
-        up && compose restart proxy || status=$?
+        ic_retry_cut_pull "the proxy's images" \
+            compose up -d --remove-orphans \
+            && compose restart proxy || status=$?
         if [ "$status" -eq 0 ]; then
             before="$(restarts)"
             sleep "${IC_PROXY_SETTLE:-5}"

@@ -113,12 +113,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   read as all of them: the check for a module in two repositories counted the
   excluded ones and could stop the deploy for a clash that did not exist, and
   `addons.yaml` listed `*` for the line.
-- **Full Setup tries again a pull of the proxy's images that the network or the
-  name resolution cuts**, up to three times, after 5, 10 and 20 seconds, each
-  said in the job's log. A server just bought that did not resolve Docker Hub's
-  name for some seconds failed its whole setup and had to be set up again by
-  hand. A refused login, an unknown image, a pull limit or a full disk fails at
-  once, as before.
+- **Full Setup tries again a pull of the images of the proxy and of the
+  whitelist's services that the network or the name resolution cuts**, up to
+  three times, after 5, 10 and 20 seconds, each said in the job's log. A server
+  just bought that did not resolve Docker Hub's name for some seconds failed its
+  whole setup and had to be set up again by hand. A refused login, an unknown
+  image, a pull limit or a full disk fails at once, as before.
 
 ## [1.0.272] — unreleased
 
