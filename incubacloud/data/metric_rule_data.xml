@@ -56,7 +56,7 @@
         <field name="comparator">gt</field>
         <field name="threshold">90</field>
         <field name="level">critical</field>
-        <field name="message">Disk on %(host)s is %(value)s%% full.</field>
+        <field name="message">Disk on %(host)s is %(value)s%% full.%(sources)s</field>
     </record>
 
     <record id="metric_rule_memory_high" model="cloud.metric.rule">

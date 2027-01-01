@@ -42,6 +42,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   4.1.0 by its digest, the release `BACKUP_IMAGE_VERSION` names, and a setting
   still saved with `latest`, or empty, runs it; an image of the operator's own
   is kept.
+- **The disk alert of the metrics central's server says that, above 90 %, logs
+  stop being saved until space is freed**, as Loki throttles its writes there.
+  The alert of any other server is as it was.
 
 ### Fixed
 
