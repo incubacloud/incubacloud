@@ -52,13 +52,19 @@
 # ``restore-db`` makes the daily copy of the instance's backup container
 # wait meanwhile, as ``backup_restore.sh`` does and with its mark (its
 # header says how): a dump of a database half loaded was kept as a good
-# copy. Without that container, as on a staging, it does nothing, and a mark
-# that cannot be laid or removed never fails the restore. A load that fails
-# or is stopped removes it. One that ends well touches it again, for the
-# update of the modules that follows, and ``release-daily-copy`` removes it
-# once Odoo is started. Nothing updates a moved database: a move's goes with
-# its load. Where nobody removes it (the load killed, the update failed), it
-# expires; ``drop-copy`` removes it too.
+# copy, and so was a copy of the files the load replaced under it. So that
+# none still runs when the load begins, the panel lays the mark before the
+# archive is brought (``_hold_daily_copy`` in
+# models/restore_instance_executor.py); ``verify-file`` touches it again for
+# the reading, and removes it when the archive is not to be loaded (not a
+# move's, which it leaves alone). Without that container, as on a staging,
+# nothing is held, and a mark that cannot be laid or removed never fails the
+# restore. ``restore-db`` removes it when it fails, before its load too, or
+# is stopped. A load that ends well touches it again, for the update of the
+# modules that follows, and ``release-daily-copy`` removes it once Odoo is
+# started. Nothing updates a moved database: a move's goes with its load.
+# Where nobody removes it (the load killed, the update failed), it expires;
+# ``drop-copy`` removes it too.
 #
 # ``neutralize`` neutralizes a database already loaded, again: an update
 # of its modules rewrites the records their data files do not protect
@@ -209,13 +215,18 @@ fi
 ' hold "$RESTORE_MARK" </dev/null 2>/dev/null || held=""
 }
 
+# Count the daily copy's wait from now. Never fails.
+touch_mark() {
+    docker compose exec -T backup touch "$RESTORE_MARK" \
+        </dev/null >/dev/null 2>&1 || true
+}
+
 # Leave the daily copy waiting for the steps after a load that ended well,
 # its time counted from now. Not after a move's. Never fails.
 keep_daily_copy_held() {
     if [ -n "$held" ] && [ "$load_as" != "move" ]; then
         held=""
-        docker compose exec -T backup touch "$RESTORE_MARK" \
-            </dev/null >/dev/null 2>&1 || true
+        touch_mark
     fi
 }
 
@@ -392,7 +403,6 @@ restore_copy() {
     # and the load, PID 1 of its container, would go on: removed first.
     trap 'trap "" TERM INT HUP; restore_stopped' EXIT
     trap 'trap "" TERM INT HUP; exit 143' TERM INT HUP
-    hold_daily_copy
     # Its output goes to the log as before, and to a file the cause of a
     # failure is read from.
     if ! ic_compose_run --rm -v "$remote:/mnt/restore.zip:ro" \
@@ -448,6 +458,10 @@ case "$op" in
     verify-file)
         ic_require_args 1 "$#" "restore.sh verify-file <dir> <remote_zip> [copy|move]"
         remote="$1"; load_as="${2:-copy}"
+        if [ "$load_as" != "move" ]; then
+            trap '[ "$?" -eq 0 ] || release_daily_copy' EXIT
+            touch_mark
+        fi
         # Its path is not printed: a handoff restored in place is named
         # with the panel's secret, and the job log has more readers than
         # the host's account.
@@ -480,6 +494,11 @@ case "$op" in
         else
             ic_log "restoring $dbname"
         fi
+        # From here on, and not from the load on: the mark laid before the
+        # archive was brought goes too with what fails before the load.
+        trap 'trap "" TERM INT HUP; if [ -n "$held" ]; then release_daily_copy; fi' EXIT
+        trap 'trap "" TERM INT HUP; exit 143' TERM INT HUP
+        hold_daily_copy
         ic_db_load_args "$dbname" /mnt/restore.zip "$neutralize" "$load_as"
         # The locked empty database a failed restore of a copy left
         # (``drop_copy``) goes first: Odoo's own drop (``--force``) skips a
@@ -502,9 +521,6 @@ case "$op" in
             fi
             restore_copy "$dbname" "$remote" "${row%%|*}"
         fi
-        trap 'trap "" TERM INT HUP; if [ -n "$held" ]; then release_daily_copy; fi' EXIT
-        trap 'trap "" TERM INT HUP; exit 143' TERM INT HUP
-        hold_daily_copy
         ic_compose_run --rm -v "$remote:/mnt/restore.zip:ro" \
             odoo "${IC_DB_ARGS[@]}"
         ;;

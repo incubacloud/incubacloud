@@ -26,7 +26,7 @@ setup() {
     # program itself: check_archive.bats), CHECK_STARTED makes it last.
     # The backup container runs with BACKUP_RUNS, its restore's mark at MARK;
     # a load leaves ``marked`` when it finds a fresh one, and ages it, as
-    # hours do.
+    # hours do; the check of the archive does the same with ``read_marked``.
     export MARK="$TMP/mark"
     cat > "$TMP/bin/docker" <<'STUB'
 #!/usr/bin/env bash
@@ -38,6 +38,10 @@ case "$*" in
         shift
         exec "${@//\/tmp\/ic-restore-mark/$MARK}" ;;
     *" odoo python -c "*)
+        if [ -n "$(find "$MARK" -mmin -5 2>/dev/null)" ]; then
+            : > "$STUB_DIR/read_marked"
+            touch -d "6 hours ago" "$MARK"
+        fi
         if [ -n "${CHECK_STARTED:-}" ]; then
             : > "$CHECK_STARTED"
             /bin/sleep 30
@@ -584,6 +588,75 @@ _fresh() {
     _stopped_while_loading 0
     [ -e "$STUB_DIR/marked" ]
     [ ! -e "$MARK" ]
+}
+
+@test "verify-file counts the daily copy's wait from the start of the reading" {
+    # The panel laid the mark before a download of hours.
+    touch -d "5 hours ago" "$MARK"
+    BACKUP_RUNS=1 run bash "$SCRIPT" verify-file "$DIR" "$ZIP"
+    [ "$status" -eq 0 ]
+    [ -e "$STUB_DIR/read_marked" ]
+    # Left for the load, which touches it again.
+    [ -e "$MARK" ]
+    BACKUP_RUNS=1 run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP"
+    [ "$status" -eq 0 ]
+    [ -e "$STUB_DIR/marked" ]
+}
+
+@test "verify-file lets the daily copy run when the archive is not to be loaded" {
+    export BACKUP_RUNS=1
+    touch "$MARK"
+    CHECK_OUTPUT="archive-check: web-page" CHECK_STATUS=3 \
+        run bash "$SCRIPT" verify-file "$DIR" "$ZIP"
+    [ "$status" -eq 71 ]
+    [ ! -e "$MARK" ]
+    touch "$MARK"
+    CHECK_OUTPUT="" CHECK_STATUS=1 run bash "$SCRIPT" verify-file "$DIR" "$ZIP"
+    [ "$status" -eq 1 ]
+    [ ! -e "$MARK" ]
+    touch "$MARK"
+    run bash "$SCRIPT" verify-file "$DIR" "$TMP/gone.zip"
+    [ "$status" -eq 1 ]
+    [ ! -e "$MARK" ]
+}
+
+@test "verify-file stopped while it reads the archive lets the daily copy run" {
+    export BACKUP_RUNS=1 CHECK_STARTED="$TMP/check.started"
+    touch "$MARK"
+    setsid bash "$SCRIPT" verify-file "$DIR" "$ZIP" >"$TMP/out" 2>&1 </dev/null &
+    pid=$!
+    _wait_for "$CHECK_STARTED"
+    pkill -TERM -s "$pid"
+    status=0
+    wait "$pid" || status=$?
+    [ "$status" -eq 143 ]
+    [ ! -e "$MARK" ]
+}
+
+@test "verify-file of a move, or without a backup container, goes on as it did" {
+    BACKUP_RUNS=1 run bash "$SCRIPT" verify-file "$DIR" "$ZIP" move
+    [ "$status" -eq 0 ]
+    ! grep -q ' exec -T backup ' "$CALLS"
+    run bash "$SCRIPT" verify-file "$DIR" "$ZIP"
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"backup\""* ]]
+    CHECK_OUTPUT="archive-check: empty" CHECK_STATUS=3 \
+        run bash "$SCRIPT" verify-file "$DIR" "$ZIP"
+    [ "$status" -eq 71 ]
+    [[ "$output" != *"is not running"* ]]
+}
+
+@test "restore-db that ends before its load lets the daily copy run" {
+    export BACKUP_RUNS=1
+    touch "$MARK"
+    OID_FAILS=1 run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP"
+    [ "$status" -eq 1 ]
+    [ ! -e "$MARK" ]
+    touch "$MARK"
+    ALLOW_BEFORE=f DROP_FAILS=1 run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP"
+    [ "$status" -eq 1 ]
+    [ ! -e "$MARK" ]
+    [ ! -e "$STUB_DIR/marked" ]
 }
 
 @test "restore-db of a move holds the daily copy for its load alone" {

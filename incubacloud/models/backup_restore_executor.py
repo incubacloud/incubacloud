@@ -209,7 +209,7 @@ class BackupRestoreExecutor(
         # that failed stops the job before this, and leaves it to that.
         cmds.append((
             LABEL_LET_COPY_RUN,
-            self.run_script("backup_restore.sh", ["discard-dump", d, dbname]),
+            self.run_script("restore.sh", ["release-daily-copy", d]),
         ))
         return cmds
 

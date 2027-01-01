@@ -791,6 +791,8 @@ class TestTheArchivesAndTheirCredentialsStayInIt(_StagingCase):
         asyncio.run(executor.before_execute(transport))
         runs = [c.args[0] for c in transport.run.await_args_list]
         self.assertEqual(runs, [
+            # The daily copy waits from here (``_hold_daily_copy``).
+            executor._mark_command("touch"),
             f"mkdir -m 700 {executor._job_dir()}",
             f"test -f {agreed} && ! test -L {agreed} && test -O {agreed}"
             f" && mv -fT -- {agreed} {local}",
@@ -813,7 +815,7 @@ class TestTheArchivesAndTheirCredentialsStayInIt(_StagingCase):
         with self.assertRaisesRegex(RuntimeError, "not a regular file of"):
             asyncio.run(executor.before_execute(transport))
         runs = [c.args[0] for c in transport.run.await_args_list]
-        self.assertEqual(len(runs), 2)
+        self.assertEqual(len(runs), 3)
         self.assertIn(" mv -fT ", runs[-1])
 
     def test_lab_the_agreed_archive_goes_into_the_job_and_back(self):

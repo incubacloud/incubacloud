@@ -179,10 +179,6 @@ BACKUP='printf "of-the-backup\n--\n-- PostgreSQL database dump complete\n--\n" >
     # The update of the modules runs next: the daily copy still waits, and
     # its time counts from the end of the load.
     [ -n "$(find "$MARK" -mmin -5)" ]
-    # The restore's last step.
-    run bash "$SCRIPT" discard-dump "$DIR" prod
-    [ "$status" -eq 0 ]
-    [ ! -e "$MARK" ]
 }
 
 @test "an import that fails removes the mark" {
@@ -236,6 +232,15 @@ BACKUP='printf "of-the-backup\n--\n-- PostgreSQL database dump complete\n--\n" >
     [ ! -e "$SRC/prod.sql.restored" ]
     [ "$(cat "$SRC/prod.sql")" = of-today ]
     [ -e "$SRC/other.sql.restored" ]
+    # Nor the daily copy waiting.
+    [ ! -e "$MARK" ]
+}
+
+@test "discard-dump fails when the backup container does not answer" {
+    # The closing of a restore says then that the dump is still there.
+    printf '#!/bin/sh\nexit 1\n' > "$TMP/bin/docker"
+    run bash "$SCRIPT" discard-dump "$DIR" prod
+    [ "$status" -eq 1 ]
 }
 
 @test "a dump discarded while the store still gives it back is not set apart" {

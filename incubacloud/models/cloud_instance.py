@@ -112,9 +112,11 @@ BACKUP_DUMP_GUARD = (
 
 #: The file in the backup container that says the instance is being
 #: restored: ``backup_restore.sh``, from one of its backups, touches it when
-#: the download starts, when the load does and when the load ends;
-#: ``restore.sh``, from an archive, in the last two. Both remove it once the
-#: modules are updated and Odoo started. It goes with the container.
+#: the download starts, when the load does and when the load ends; from an
+#: archive, the panel before the archive is brought
+#: (``RestoreInstanceExecutor._hold_daily_copy``), and ``restore.sh`` when its
+#: reading starts and in the last two. Both remove it once the modules are
+#: updated and Odoo started. It goes with the container.
 RESTORE_MARK = "/tmp/ic-restore-mark"
 
 

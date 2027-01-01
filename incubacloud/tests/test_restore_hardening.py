@@ -51,6 +51,7 @@ from odoo.addons.incubacloud.models.abstract_executor import (
     STAGING_JOB_DIR_PREFIX,
     JobCancelled,
 )
+from odoo.addons.incubacloud.models.cloud_instance import RESTORE_MARK
 from odoo.addons.incubacloud.models.backup_download_executor import (
     BackupDownloadExecutor,
 )
@@ -1330,6 +1331,208 @@ class TestAFailedRestoreSaysWhatIsLeft(RestoreFixture, TransactionCase):
             self.assertIn("Restore database", again._step_results)
             asyncio.run(again.on_abort(cut.exception))
         self.assertEqual(self.production.status, "error")
+
+
+class TestTheDailyCopyWaitsForTheArchive(RestoreFixture, TransactionCase):
+    """No daily copy begins while the archive is brought and read.
+
+    One that did was still running when the load replaced the database and
+    its files: duplicity ended well on a copy with files missing. The mark it
+    waits for is laid first, and removed by every end before the load; from
+    the load on it is ``restore.sh``'s (``tests/shell/restore.bats``).
+    """
+
+    _DONE = {"exit_status": 0, "stdout": ""}
+    _BEFORE = ("Download the archive", "Verify backup file", "Stop Odoo service")
+
+    def setUp(self):
+        """The instance, a production; no rebuild left unapplied there."""
+        super().setUp()
+        self._restore_fixture("198.51.100.49")
+        self.production = self._instance(
+            "inst-held-prod", environment="production", state="deployed",
+        )
+        self.startPatcher(patch.object(
+            RestoreInstanceExecutor, "_refuse_unapplied_rebuild", autospec=True,
+        ))
+        self.startPatcher(patch.object(
+            RestoreInstanceExecutor, "_sys", autospec=True,
+        ))
+
+    def _executor(self, instance=None, **payload):
+        """The executor of a restore of *instance*, the production's by default."""
+        job = self.env["cloud.job"].create({
+            "name": "restore", "host_id": self.host.id,
+            "instance_id": (instance or self.production).id,
+            "job_type_id": self.env.ref("incubacloud.restore_instance").id,
+            "payload": {"mode": "rsync"} | payload,
+        })
+        return RestoreInstanceExecutor(job, self.host)
+
+    def _prepared(self, executor, link=("https://a.example/b.zip", "pin"),
+                  mark_fails=False):
+        """Run ``before_execute``; return the commands the host was given.
+
+        :param link: what the check of the link answers, or raises
+        :param bool mark_fails: whether the backup container never answers
+        """
+        transport = _transport(size=GIB)
+        answer = transport.run.side_effect
+
+        def run(command, *args, **kwargs):
+            """Answer as the host, but for the mark when it is to fail."""
+            if mark_fails and RESTORE_MARK in command:
+                raise TimeoutError()
+            return answer(command, *args, **kwargs)
+
+        transport.run.side_effect = run
+        with patch.object(
+            RestoreInstanceExecutor, "_checked_link", autospec=True,
+            side_effect=[link] * 3 if isinstance(link, tuple) else link,
+        ), patch.object(
+            RestoreInstanceExecutor, "_curl_config_content", autospec=True,
+            return_value="",
+        ):
+            try:
+                asyncio.run(executor.before_execute(transport))
+            finally:
+                self.commands = [c.args[0] for c in transport.run.call_args_list]
+        return self.commands
+
+    def _mark(self, order):
+        """The command that runs *order* on the production's mark."""
+        return (
+            f"cd {self.production.get_remote_dir()} && docker compose exec -T"
+            f" backup {order} {RESTORE_MARK} </dev/null"
+        )
+
+    def _released(self, close, held=True, step_results=None, running=None,
+                  down=False):
+        """Close a restore with *close*; return the commands of its closing.
+
+        :param close: given the executor, returns the hook's coroutine
+        :param bool held: whether the restore had asked the copy to wait
+        :param bool down: whether the server cannot be reached
+        """
+        self.production.sudo().status = "ok"
+        executor = self._executor()
+        executor._copy_held = held
+        executor._step_results = step_results
+        executor._running_step = running
+        transport = _transport()
+        opened = MagicMock(spec=contextlib.AbstractAsyncContextManager)
+        opened.__aexit__.return_value = False
+        if down:
+            opened.__aenter__.side_effect = OSError("host down")
+        else:
+            opened.__aenter__.return_value = transport
+        with patch.object(
+            type(self.host), "get_transport", autospec=True, return_value=opened,
+        ):
+            asyncio.run(close(executor))
+        return [c.args[0] for c in transport.run.call_args_list]
+
+    def test_the_mark_is_laid_before_the_archive_is_brought(self):
+        for mode in ("rsync", "from_url"):
+            with self.subTest(mode=mode):
+                executor = self._executor(mode=mode)
+                commands = self._prepared(executor)
+                self.assertEqual(commands[0], self._mark("touch"))
+                self.assertGreater(len(commands), 1)
+                self.assertTrue(executor._copy_held)
+                self.assertEqual(
+                    [c for c in commands[1:] if RESTORE_MARK in c], [],
+                )
+
+    def test_a_mark_that_cannot_be_laid_never_fails_the_restore(self):
+        executor = self._executor()
+        self.assertGreater(len(self._prepared(executor, mark_fails=True)), 1)
+        # Asked for all the same: the reading may lay it.
+        self.assertTrue(executor._copy_held)
+
+    def test_a_link_refused_tells_the_server_nothing(self):
+        executor = self._executor(mode="from_url")
+        with self.assertRaises(ValueError):
+            self._prepared(executor, link=ValueError("refused"))
+        self.assertEqual(self.commands, [])
+        self.assertFalse(executor._copy_held)
+
+    def test_a_staging_and_a_move_ask_nothing(self):
+        staging = self._executor(self.instance)
+        self.production.sudo().move_target_host_id = self.host
+        for executor in (staging, self._executor(as_move=True)):
+            commands = self._prepared(executor)
+            self.assertEqual([c for c in commands if RESTORE_MARK in c], [])
+            self.assertFalse(executor._copy_held)
+
+    def test_a_step_that_fails_before_the_load_lets_the_copy_run(self):
+        for index, label in enumerate(self._BEFORE):
+            results = dict.fromkeys(self._BEFORE[:index], self._DONE) | {
+                label: {"exit_status": 1, "stdout": ""},
+            }
+            with self.subTest(label=label):
+                self.assertEqual(
+                    self._released(
+                        lambda ex, r=results: ex.on_failure(r, ["failed"]),
+                        step_results=results,
+                    ),
+                    [self._mark("rm -f")],
+                )
+
+    def test_a_cut_or_a_stop_before_the_load_lets_the_copy_run(self):
+        """In each step, its cap included; between two; and before them."""
+        ends = [(None, None)]
+        for index, label in enumerate(self._BEFORE):
+            ran = dict.fromkeys(self._BEFORE[:index], self._DONE)
+            ends += [(ran, label), (ran | {label: self._DONE}, None)]
+        for ran, running in ends:
+            for close in (
+                lambda ex: ex.on_abort(TimeoutError("21600 s")),
+                lambda ex: ex.on_cancelled_running(
+                    ex._step_results, JobCancelled("stopped"),
+                ),
+            ):
+                with self.subTest(ran=list(ran or ()), running=running):
+                    self.assertEqual(
+                        self._released(close, step_results=ran, running=running),
+                        [self._mark("rm -f")],
+                    )
+
+    def test_from_the_load_on_the_mark_is_the_script_s(self):
+        """A load cut off may still run, and one that failed removed it."""
+        before = dict.fromkeys(self._BEFORE, self._DONE)
+        for status in (76, 0):
+            results = before | {
+                "Restore database": {"exit_status": status, "stdout": ""},
+            }
+            self.assertEqual(self._released(
+                lambda ex, r=results: ex.on_failure(r, ["failed"]),
+                step_results=results,
+            ), [])
+        for close in (
+            lambda ex: ex.on_abort(TimeoutError("21600 s")),
+            lambda ex: ex.on_cancelled_running(
+                ex._step_results, JobCancelled("stopped"),
+            ),
+        ):
+            self.assertEqual(self._released(
+                close, step_results=before, running="Restore database",
+            ), [])
+
+    def test_a_server_that_cannot_be_reached_changes_nothing_else(self):
+        self._released(
+            lambda ex: ex.on_abort(OSError("host down")), down=True,
+        )
+        self.assertEqual(self.production.status, "ok")
+
+    def test_a_restore_that_never_asked_opens_no_connection(self):
+        self.assertEqual(self._released(
+            lambda ex: ex.on_abort(OSError("host down")), held=False,
+        ), [])
+
+    def test_whoever_closes_the_job_later_knows_it(self):
+        """A stop that finds the job parked closes it in another process."""
+        self.assertIn("_copy_held", self._executor()._carried_names())
 
 
 class TestACheckOffersNothingTheDiskCannotRestore(TransactionCase):

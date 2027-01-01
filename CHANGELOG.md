@@ -18,11 +18,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   for as long as its cap.
 - **The daily copy of an instance waits while the instance is being restored**,
   from one of its backups or from a ZIP or a link, its modules updated and Odoo
-  started, and is taken then. From one of its backups it waits from the download
-  on; from a ZIP or a link, from the load of the database on. It waits for six
-  hours and ten minutes at most after the last of those steps began or the load
-  ended: after an update that failed, it is taken when that time is up. It takes
-  effect with the instance's next deploy or rebuild.
+  started, and is taken then. It waits from before the archive is brought: a
+  copy that began while it was downloaded or read was still running when the
+  database and its files were replaced, and was kept as a good one with files
+  missing. A restore that ends before the load lets it run. It waits for six
+  hours and ten minutes at most after the download, the reading or the load
+  began or the load ended, whichever was last: after an update that failed, it
+  is taken when that time is up. It takes effect with the instance's next deploy
+  or rebuild.
 
 ### Fixed
 

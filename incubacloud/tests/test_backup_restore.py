@@ -224,9 +224,11 @@ class TestBackupRestoreHoldsTheDailyCopy(BaseCase):
                     ["Start instance", self._LABEL],
                 )
                 argv = shlex.split(cmds[-1][1])
-                self.assertTrue(argv[1].endswith("/backup_restore.sh"))
+                # Exits 0 when the container does not answer: its log
+                # does not say a restore that went well has a failed step.
+                self.assertTrue(argv[1].endswith("/restore.sh"))
                 self.assertEqual(
-                    argv[2:], ["discard-dump", "~/projects/inst", "main"],
+                    argv[2:], ["release-daily-copy", "~/projects/inst"],
                 )
 
     def test_it_never_fails_the_restore(self):
