@@ -391,6 +391,37 @@ module update straight to the instance, says so first in its result and leaves
 a warning in Alerts. Turn it back on and the next rebuild that passes the test
 clears the warning.
 
+### If the module update fails
+
+On a production instance, once the boot test passes, the rebuild updates the
+modules of its own database while the previous version keeps serving, and
+restarts Odoo with the new one at the end. That update can still fail, for
+example because someone was using a table it had to change.
+
+The rebuild then stops and does not restart Odoo. The modules updated before
+the failure stay updated, so the previous version goes on over a database that
+may be partly updated, and some screens may give errors. Nothing goes back by
+itself. The job's log says what to do:
+
+- **If a lock or an interruption stopped it**, rebuild again.
+- **If the code is at fault**, push the fix and rebuild. The boot test tries it
+  on a copy of the database as it was left.
+- **To go back**, revert the code and rebuild. Once that rebuild passes, restore
+  the instance to before the update: to the minute the log gives, in UTC, with
+  [continuous recovery](../backups/any-minute.md#restore-to-a-moment), or else
+  from [its last backup before then](../backups/restore.md#restore-in-place).
+  What was written after that is lost.
+
+If the server went down during the update, the instance's scheduled actions stay
+paused until the next rebuild.
+
+!!! tip "Change fields in two steps"
+    The previous version serves until the restart. If the new one removes or
+    renames a field, the previous one may give errors from the moment the
+    database changes until then. To avoid it, add first and remove later: one
+    version adds the new field and stops using the old one, and the next one
+    removes it.
+
 ## Pull request previews
 
 A project can create a throwaway staging for every pull request, so a change can
