@@ -35,6 +35,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   its commit raises one alert for the whole panel, `template_tag_moved`, which
   closes when a job finds the tag back; a panel whose provider alerts are handed
   over does not show it to its users.
+- **Deleting an archived instance's copies, and emptying a recovery archive
+  switched off, run a pinned release.** Their one-off container ran
+  `docker-duplicity-postgres-s3:latest`, the setting's default on every panel,
+  so a release reached it untried the day it was published. The default is now
+  4.1.0 by its digest, the release `BACKUP_IMAGE_VERSION` names, and a setting
+  still saved with `latest`, or empty, runs it; an image of the operator's own
+  is kept.
 
 ### Fixed
 

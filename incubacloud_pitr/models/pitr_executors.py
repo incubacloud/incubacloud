@@ -952,9 +952,8 @@ class PitrPurgeExecutor(_PitrExecutor):
         """The deletion, then the host's recovery credentials."""
         if not self._will_purge():
             return [(PURGE_IDLE_LABEL, "true")]
-        image = (
-            self.env["cloud.settings"].sudo()._get_system().archived_purge_image
-        )
+        settings = self.env["cloud.settings"].sudo()._get_system()
+        image = settings._archived_purge_image()
         # 10, nothing left before the cutoff, is a run again: the
         # credentials' removal still runs (``_outcome_errors`` fails a run
         # that skipped a step).

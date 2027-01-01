@@ -59,7 +59,16 @@ LOG_SEARCH_TIMEOUT_S_DEFAULT = 30
 # instance's backup prefix. The same image the doodba template renders
 # for the ``backup`` service, because it is what the credentials and the
 # destination were written for; the purge itself only needs boto3.
+# Pinned by release and digest, the release of
+# ``_backup_dst.BACKUP_IMAGE_VERSION``: both move together, after a try.
 ARCHIVED_PURGE_IMAGE_DEFAULT = (
+    "ghcr.io/tecnativa/docker-duplicity-postgres-s3:4.1.0"
+    "@sha256:a05f956ea78d1aa4e4906d091dad48fccc7c875e0addeb3beca2258d3472c009"
+)
+#: The default every settings record was saved with until the pin: it
+#: stands for :data:`ARCHIVED_PURGE_IMAGE_DEFAULT`, not for whatever the
+#: image's publisher released last (``CloudSettings._archived_purge_image``).
+ARCHIVED_PURGE_IMAGE_LATEST = (
     "ghcr.io/tecnativa/docker-duplicity-postgres-s3:latest"
 )
 #: Docker's ``max-size`` grammar, restricted to one canonical spelling
@@ -1119,6 +1128,23 @@ class CloudSettings(models.Model):
                 clean_context(self.env.context),
             ).create({})
         return rec
+
+    def _archived_purge_image(self):
+        """Return the image the purge of an archived instance's copies runs.
+
+        The old default, ``latest``, and an empty value stand for the
+        pinned release (:data:`ARCHIVED_PURGE_IMAGE_DEFAULT`): a release
+        the image's publisher makes reaches no host until the panel takes
+        it. Any other image is the operator's own choice and is kept.
+
+        :return: the image reference ``backup_purge_archived.sh`` runs
+        :rtype: str
+        """
+        self.ensure_one()
+        image = self.archived_purge_image
+        if not image or image == ARCHIVED_PURGE_IMAGE_LATEST:
+            return ARCHIVED_PURGE_IMAGE_DEFAULT
+        return image
 
     @api.constrains('staging_autopurge_days')
     def _check_staging_autopurge_days(self):
