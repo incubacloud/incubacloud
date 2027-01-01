@@ -185,7 +185,7 @@ class HostTerminalController(TerminalProxyMixin, http.Controller):
             return {
                 'ok': False,
                 'error': str(exc) if isinstance(exc, UserError) else _(
-                    'The console could not be opened. Try again in a minute.'
+                    'The console could not be opened. Wait a minute and try again.'
                 ),
             }
 
