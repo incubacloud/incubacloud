@@ -84,7 +84,8 @@ case "$*" in
         fi
         for arg in "$@"; do
             # What the container's shell does before it runs the loader.
-            [ "${before:-}" != -c ] || PSQLRC="$STUB_DIR/psqlrc" /bin/sh -c "$arg" sh true
+            [ "${before:-}" != -c ] || /bin/sh -c "$arg" sh \
+                sh -c 'cat "$PSQLRC" > "$STUB_DIR/psqlrc"; rm "$PSQLRC"'
             before="$arg"
         done
         if [ -n "${LOAD_STARTED:-}" ]; then
@@ -454,15 +455,15 @@ _restore() {
         # shellcheck disable=SC2086  # the two arguments
         _restore $how
         [ "$status" -eq 0 ]
-        load="$(grep 'restoredb' "$CALLS")"
+        load="$(grep -B 3 'restoredb' "$CALLS")"
         # Their errors are written with a code, which another session's lack.
         [[ "$load" == *" -e PGOPTIONS=-c log_error_verbosity=verbose "* ]]
         # And psql goes on after one inside a transaction of the dump's.
-        [[ "$load" == *" -e PSQLRC=/tmp/"* ]]
         [ "$(cat "$STUB_DIR/psqlrc")" = '\set ON_ERROR_ROLLBACK on
 SELECT incubacloud_load_check;' ]
         # Nothing but the load is run so.
-        [ "$(grep -c 'PGOPTIONS\|PSQLRC=/tmp' "$CALLS")" -eq 1 ]
+        [ "$(grep -c 'PGOPTIONS' "$CALLS")" -eq 1 ]
+        [ "$(grep -c 'PSQLRC=' "$CALLS")" -eq 1 ]
     done
 }
 

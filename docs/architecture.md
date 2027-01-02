@@ -343,7 +343,15 @@ each with its own review and QA.
   statement that failed shows nowhere else. Any that is not in the closed list
   of `scripts/lib/load_errors.sh`, a full disk, a database without Odoo's
   modules or a log that cannot be read refuses the load (exit 76, worded by
-  `_load_refusal`; 1-jan-2027). Until «Stop Odoo service» begins, a step that fails, is cut
+  `_load_refusal`; 1-jan-2027). The load runs with two settings in its
+  environment (`run_load`, 2-jan-2027). `PGOPTIONS` has the errors of its
+  sessions alone written with their code, so those of another session (the
+  gauges' query of `collect_pg.sh`, cut by its time limit) refuse nothing.
+  `PSQLRC` has psql keep what came before a statement that fails inside a
+  `BEGIN … COMMIT` written by hand, and run first a statement that fails: when
+  its error is not in the log, the log is not whole since the load began (it
+  rotated: `container_log_max_size` by `container_log_max_file`) and the load is
+  refused as one that cannot be checked. Until «Stop Odoo service» begins, a step that fails, is cut
   or is stopped leaves the instance's status as it was (`_touched_nothing`,
   read by the restore's `on_failure`, `on_abort` and `on_cancelled_running`;
   of a move, the relay's alone). Each attempt writes what it

@@ -20,9 +20,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   undone. Only a closed list passes, as it changes nothing in the database:
   owners, permissions, settings of the load, comments, what every new database
   has, the creation of the instance's own database (`pg_dump --create`) and the
-  removals of `pg_dump --clean`. A database without Odoo's modules, and a load that cannot be
-  checked, are refused too. The restores of the Backups tab already stopped at
-  the first error.
+  removals of `pg_dump --clean`, of any kind, when what they remove is not
+  there. What another session of the server failed in meanwhile does not count.
+  A statement that fails inside a transaction written by hand in the dump no
+  longer undoes, in silence, what came before it there. A database without
+  Odoo's modules, and a load that cannot be checked, its log having rotated
+  too, are refused. The restores of the Backups tab already stopped at the
+  first error.
 - **A dump made on PostgreSQL 18 or later is refused, before anything is
   replaced, when the instance runs an earlier version**: that server cannot
   create five of Odoo's own tables from it.

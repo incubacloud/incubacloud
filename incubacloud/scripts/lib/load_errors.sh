@@ -9,9 +9,21 @@
 #
 # The rule (the owner, 1-jan-2027): the database is the archive's, whole, or
 # the restore is refused. Only the closed list of ``ignored`` passes, read
-# from the first line of the statement, never from the error; any other
-# statement that fails refuses the load, known or not. A full disk refuses
-# it always.
+# from the first line of the statement, and of the error only the code that
+# says that what was to be removed is not there; any other statement that
+# fails refuses the load, known or not. A full disk refuses it always.
+#
+# ``restore.sh`` runs the load with two things of its own (``run_load``,
+# 2-jan-2027), which the program counts on:
+#
+# - Its sessions, Odoo's and psql's, have their errors written with their
+#   code (``ERROR:  42704: role ...``). One without is of another session, the
+#   gauges' query of ``collect_pg.sh`` cut by its time limit or a person's,
+#   and refuses nothing. The mark is in each line, so neither the process
+#   that wrote it nor a log that rotated matters.
+# - Its psql runs first a statement that fails. Its error in the log shows
+#   that what the load's sessions say is there, in the format expected, since
+#   the load began.
 #
 # To add an entry: a line in ``ignored``, with why it is harmless and the
 # statement as it was seen, and its line in the list's test
@@ -23,14 +35,15 @@
 # the instance's database (``IC_LOAD_DATABASE``), and writes:
 #   [incubacloud] load ignored: <n> (<kind> <n>, ...)   when any was
 #   [incubacloud] load failed: <statement>[: <error>]   twenty at most
-#   disk=<ok|full> failed=<n>                           always, the last
-# ``failed`` counts every statement that refuses the load, named or not. A
-# quoted heredoc: nothing here is expanded by the shell.
+#   disk=<ok|full> failed=<n> check=<ok|none>           always, the last
+# ``failed`` counts every statement that refuses the load, named or not;
+# ``check`` is ``none`` when what the load runs first is not in the log, which
+# is then not whole. A quoted heredoc: nothing here is expanded by the shell.
 ic_load_errors_program() {
     cat <<'AWK'
-# The closed list: the kind of a statement whose failure changes nothing of
-# what the database holds, or "" for any other.
-function ignored(statement) {
+# The closed list: the kind of a statement whose failure, with an error of
+# that code, changes nothing of what the database holds, or "" for any other.
+function ignored(statement, code) {
     # The role is of the source's server: the object is there, and its owner
     # is who loads it.
     #   ALTER TABLE public.res_users OWNER TO casa;
@@ -61,11 +74,18 @@ function ignored(statement) {
     # goes into the one Odoo made. Of any other name, it does not.
     #   CREATE DATABASE prod WITH TEMPLATE = template0 ENCODING = 'UTF8';
     if (creates_own_database(statement)) return "existing"
+    # An old pg_dump --clean (9.6, 10) removes it first, with what Odoo put
+    # in it already there.
+    #   DROP SCHEMA public;
+    if (statement ~ /^DROP SCHEMA public;$/) return "cleanup"
     # A pg_dump --clean, which first removes what it will create: nothing of
-    # it is in a new database, and what could not be removed would only be
-    # there still (2-jan-2027).
+    # it is in a new database. Only when it failed for that, as the removal
+    # of something that is there has no place in a load.
+    if (!missing(code)) return ""
+    # Every kind pg_dump 12 to 18 writes.
     #   DROP TABLE public.res_partner;
-    if (statement ~ /^DROP (AGGREGATE|DOMAIN|EXTENSION|FUNCTION|INDEX|MATERIALIZED VIEW|SCHEMA|SEQUENCE|TABLE|TRIGGER|TYPE|VIEW) /) return "cleanup"
+    #   DROP POLICY p ON public.res_partner;
+    if (statement ~ /^DROP (ACCESS METHOD|AGGREGATE|CAST|COLLATION|CONVERSION|DOMAIN|EVENT TRIGGER|EXTENSION|FOREIGN DATA WRAPPER|FOREIGN TABLE|FUNCTION|INDEX|PROCEDURAL LANGUAGE|MATERIALIZED VIEW|OPERATOR|POLICY|PROCEDURE|PUBLICATION|RULE|SCHEMA|SEQUENCE|SERVER|STATISTICS|SUBSCRIPTION|TABLE|TEXT SEARCH (CONFIGURATION|DICTIONARY|PARSER|TEMPLATE)|TRANSFORM|TRIGGER|TYPE|USER MAPPING|VIEW) /) return "cleanup"
     #   ALTER TABLE ONLY public.res_users DROP CONSTRAINT res_users_login_key;
     if (statement ~ /^ALTER TABLE (ONLY )?("[^"]*"|[^"; .]+)(\.("[^"]*"|[^"; .]+))? DROP CONSTRAINT ("[^"]*"|[^"; .]+);$/) return "cleanup"
     #   ALTER TABLE public.res_users ALTER COLUMN id DROP DEFAULT;
@@ -73,6 +93,13 @@ function ignored(statement) {
     #   SELECT pg_catalog.lo_unlink('4242');
     if (statement ~ /^SELECT pg_catalog\.lo_unlink\('[0-9]+'\);$/) return "cleanup"
     return ""
+}
+
+# Whether an error of that code says that what a statement names, or what it
+# hangs from, is not there: a table, view or sequence; a function or
+# operator; a schema; anything else.
+function missing(code) {
+    return code ~ /^(42P01|42883|3F000|42704)$/
 }
 
 # Whether the statement creates a database with the name of the instance's,
@@ -115,10 +142,21 @@ function named(statement,    name, word, quoted, c, i) {
 }
 
 # Count a statement that failed, once however many processes failed in it.
-function failure(statement, error,    kind, name) {
+# An error of the load's sessions begins with its code.
+function failure(statement, error,    code, kind, name) {
+    if (error !~ /^[0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z]: /) {
+        others++
+        return
+    }
+    code = substr(error, 1, 5)
+    error = substr(error, 8)
+    if (statement == "SELECT incubacloud_load_check;") {
+        check = "ok"
+        return
+    }
     if (statement in known) return
     known[statement] = 1
-    kind = ignored(statement)
+    kind = ignored(statement, code)
     if (kind != "") {
         passed++
         of_kind[kind]++
@@ -132,7 +170,7 @@ function failure(statement, error,    kind, name) {
     lines[++shown] = name
 }
 
-BEGIN { disk = "ok" }
+BEGIN { disk = "ok"; check = "none" }
 
 # The server's lines: "2027-01-01 17:12:47.098 GMT [158] ERROR:  ...". The
 # rest of a statement or a message follows on lines that begin with a tab,
@@ -152,15 +190,16 @@ match($0, /^[0-9][-0-9]* [0-9][:.0-9]* [^ ]+ \[[0-9]+\] [A-Z0-9]+:  /) {
 }
 
 END {
-    if (passed) {
+    if (passed + others) {
         kinds = split("owner privileges settings comments existing cleanup", order, " ")
         for (i = 1; i <= kinds; i++)
             if (order[i] in of_kind)
                 list = list (list == "" ? "" : ", ") order[i] " " of_kind[order[i]]
-        print "[incubacloud] load ignored: " passed " (" list ")"
+        if (others) list = list (list == "" ? "" : ", ") "other sessions " others
+        print "[incubacloud] load ignored: " (passed + others) " (" list ")"
     }
     for (i = 1; i <= shown; i++) print "[incubacloud] load failed: " lines[i]
-    print "disk=" disk " failed=" (failed + 0)
+    print "disk=" disk " failed=" (failed + 0) " check=" check
 }
 AWK
 }

@@ -57,7 +57,10 @@
 # any statement failed, but those of a closed list
 # (``lib/load_errors.sh``), is not kept: it ends as a load that failed
 # (1-jan-2027). Nor is one without Odoo's modules in ``ir_module_module``,
-# nor one that cannot be checked. Before the lines above, on stdout, for the panel
+# nor one that cannot be checked, nor one whose log is not whole since the
+# load began: the load runs first a statement that fails (``run_load``), and
+# its error has to be there. What failed in a session that is not the load's
+# refuses nothing. Before the lines above, on stdout, for the panel
 # (``_load_refusal``) and the job's log:
 #   [incubacloud] load ignored: <n> (<kind> <n>, ...)   also when it is kept
 #   [incubacloud] load failed: <statement>[: <error>]   twenty at most
@@ -406,6 +409,26 @@ failure_cause() {
         | sed -E 's/^[^:]+: +//' || true
 }
 
+# Load <remote> with the argv in ``IC_DB_ARGS`` and, in the environment Odoo
+# hands its psql, two things of ours. ``PGOPTIONS`` has the errors of the
+# load's sessions, and of no other, written with their code. ``PSQLRC`` names
+# what psql runs before the dump, a file of the load's own container. Its first
+# line keeps what came before a statement that fails inside a transaction
+# written in the dump, which would be undone without a word. Its second fails
+# on purpose, for ``lib/load_errors.sh`` to find.
+#   $1  the archive on the host
+#   $@  after it, more options of compose run
+run_load() {
+    local remote="$1"
+    shift
+    # shellcheck disable=SC2016  # expanded by the container's shell
+    ic_compose_run --rm -v "$remote:/mnt/restore.zip:ro" "$@" \
+        -e "PGOPTIONS=-c log_error_verbosity=verbose" \
+        odoo sh -c 'PSQLRC="$(mktemp)" && export PSQLRC \
+&& printf "%s\n" "\\set ON_ERROR_ROLLBACK on" "SELECT incubacloud_load_check;" > "$PSQLRC" \
+&& exec "$@"' sh "${IC_DB_ARGS[@]}"
+}
+
 # Print when it is, for ``read_load_errors``: the host's clock, which is its
 # Docker's too, to the nanosecond, so nothing logged before is read.
 load_begins() {
@@ -433,17 +456,19 @@ read_load_errors() {
 #   $1  database
 #   $2  when the load began (``load_begins``)
 check_load() {
-    local said rows disk=ok odoo=ok log_read=ok failed=0
+    local said rows disk=ok odoo=ok log_read=ok failed=0 check=none
     if said="$(read_load_errors "$2" "$1")" \
-            && [[ "${said##*$'\n'}" =~ ^disk=(ok|full)\ failed=([0-9]+)$ ]]; then
+            && [[ "${said##*$'\n'}" =~ ^disk=(ok|full)\ failed=([0-9]+)\ check=(ok|none)$ ]]; then
         disk="${BASH_REMATCH[1]}"
         failed="${BASH_REMATCH[2]}"
+        check="${BASH_REMATCH[3]}"
         case "$said" in
             *$'\n'*) printf '%s\n' "${said%$'\n'*}" ;;
         esac
-    else
-        log_read=unread
     fi
+    # A log that is not whole says nothing of what it lost; what it does say
+    # failed is enough to refuse the load, and is named.
+    if [ "$check" = none ] && [ "$failed" = 0 ]; then log_read=unread; fi
     # No row without the table, as ``count_rows`` of move_steps.sh reads it.
     rows="$(ic_compose_run --rm -e LOG_LEVEL=WARNING \
         odoo psql -v ON_ERROR_STOP=1 -d "$1" -tA -c \
@@ -496,8 +521,7 @@ restore_copy() {
     # Its output goes to the log as before, and to a file the cause of a
     # failure is read from.
     since="$(load_begins)"
-    if ! ic_compose_run --rm -v "$remote:/mnt/restore.zip:ro" \
-            --name "$load_container" odoo "${IC_DB_ARGS[@]}" 2>&1 | tee "$log"; then
+    if ! run_load "$remote" --name "$load_container" 2>&1 | tee "$log"; then
         say_disk_full "$since" "$log" "$dbname"
         if grep -q 'neutralize_database' "$log"; then
             give_up "$dbname" "$before" "Neutralization failed" "$(failure_cause "$log")"
@@ -622,8 +646,7 @@ case "$op" in
         log="$(mktemp)"
         since="$(load_begins)"
         status=0
-        ic_compose_run --rm -v "$remote:/mnt/restore.zip:ro" \
-            odoo "${IC_DB_ARGS[@]}" 2>&1 | tee "$log" || status=$?
+        run_load "$remote" 2>&1 | tee "$log" || status=$?
         if [ "$status" -ne 0 ]; then
             say_disk_full "$since" "$log" "$dbname"
             exit "$status"
