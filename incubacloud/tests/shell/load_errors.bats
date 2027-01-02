@@ -36,9 +36,9 @@ _begin() {
         'column "incubacloud_load_check" does not exist at character 8' 158 42703
 }
 
-# _read: run the program on the log of an instance whose database is $DB.
+# _read: run the program on the log.
 _read() {
-    run env LC_ALL=C IC_LOAD_DATABASE="${DB-prod}" awk "$(ic_load_errors_program)" "$LOG"
+    run env LC_ALL=C awk "$(ic_load_errors_program)" "$LOG"
     [ "$status" -eq 0 ]
 }
 
@@ -80,9 +80,7 @@ _counts() {
     _ignores existing 'CREATE OR REPLACE PROCEDURAL LANGUAGE plpgsql;'
     # What Odoo 8 to 13 run once the dump is loaded, without a semicolon.
     _ignores existing 'CREATE EXTENSION unaccent' 'extension "unaccent" already exists'
-    # What a pg_dump made by hand with --create and with --clean writes: the
-    # five lines of the trial of 2-jan-2027.
-    _ignores existing "CREATE DATABASE prod WITH TEMPLATE = template0 ENCODING = 'UTF8' LOCALE = 'en_US.utf8';" 'database "prod" already exists'
+    # What a pg_dump made by hand with --clean writes (2-jan-2027).
     _ignores cleanup 'DROP TABLE public.res_partner;' 'table "res_partner" does not exist' 42P01
     _ignores cleanup 'ALTER TABLE ONLY public.res_users DROP CONSTRAINT res_users_login_key;' 'relation "public.res_users" does not exist' 42P01
     _ignores cleanup 'ALTER TABLE public.res_users ALTER COLUMN id DROP DEFAULT;' 'relation "public.res_users" does not exist' 42P01
@@ -156,22 +154,9 @@ CASES
     _counts 'ALTER TABLE public.t DROP CONSTRAINT c;' 'ALTER TABLE public.t' 'cannot drop constraint c on table t because other objects depend on it' 2BP01
 }
 
-@test "only the creation of the instance's own database is ignored" {
-    _counts "CREATE DATABASE otra WITH TEMPLATE = template0;" 'CREATE DATABASE otra' 'permission denied to create database'
-    _counts "CREATE DATABASE prod2 WITH TEMPLATE = template0;" 'CREATE DATABASE prod2'
-    _counts "CREATE DATABASE \"PROD\" WITH TEMPLATE = template0;" 'CREATE DATABASE "PROD"'
-    _counts "CREATE DATABASE prod;" 'CREATE DATABASE prod'
-    DB=otra _ignores existing "CREATE DATABASE otra WITH TEMPLATE = template0;"
-    DB=otra _counts "CREATE DATABASE prod WITH TEMPLATE = template0;" 'CREATE DATABASE prod'
-    # The name is read as it is, never as an expression; pg_dump quotes what
-    # is not plain, and unquoted is another name.
-    DB=pr.d _counts "CREATE DATABASE prod WITH TEMPLATE = template0;" 'CREATE DATABASE prod'
-    DB='my-base.1' _ignores existing 'CREATE DATABASE "my-base.1" WITH TEMPLATE = template0;'
-    DB='a\d"b' _ignores existing 'CREATE DATABASE "a\d""b" WITH TEMPLATE = template0;'
-    DB=Prod _counts "CREATE DATABASE Prod WITH TEMPLATE = template0;" 'CREATE DATABASE Prod'
-    # Told no name, none is its own.
-    DB='' _counts "CREATE DATABASE prod WITH TEMPLATE = template0;" 'CREATE DATABASE prod'
-    DB='' _counts 'CREATE DATABASE "" WITH TEMPLATE = template0;' 'CREATE DATABASE ""'
+@test "the creation of a database counts, the instance's own too" {
+    _counts "CREATE DATABASE prod WITH TEMPLATE = template0;" 'CREATE DATABASE prod' 'database "prod" already exists' 42P04
+    _counts 'CREATE DATABASE "my-base.1" WITH TEMPLATE = template0;' 'CREATE DATABASE "my-base.1"' 'permission denied to create database' 42501
 }
 
 @test "what looks like an entry of the list and is not counts" {
@@ -416,12 +401,12 @@ disk=ok failed=0 check=none' ]
 @test "the program runs on gawk as on mawk" {
     command -v gawk >/dev/null || skip "no gawk here"
     _failed 'GRANT SELECT ON TABLE public.t TO lector;'
-    _failed 'CREATE DATABASE prod WITH TEMPLATE = template0;'
+    _failed 'CREATE SCHEMA public;'
     _failed 'DROP MATERIALIZED VIEW public.v;' 'materialized view "v" does not exist' 158 42P01
     _line 178 ERROR 'canceling statement due to statement timeout'
     _line 178 STATEMENT 'SELECT'
     _failed 'ALTER TABLE ONLY public.t ALTER COLUMN "Odd id" DROP DEFAULT;'
     _failed 'CREATE TABLE public."Tabla Rara" (' "$(printf 'x%.0s' $(seq 159))ñandú"
     _read
-    [ "$(LC_ALL=C IC_LOAD_DATABASE=prod gawk "$(ic_load_errors_program)" "$LOG")" = "$output" ]
+    [ "$(LC_ALL=C gawk "$(ic_load_errors_program)" "$LOG")" = "$output" ]
 }

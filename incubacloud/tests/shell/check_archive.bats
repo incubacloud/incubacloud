@@ -29,29 +29,23 @@ with zipfile.ZipFile(path, "w", getattr(zipfile, how)) as archive:
 PY
 }
 
-# _check [postgres] [database]: run the program on $TMP/a.zip, for an instance
-# on that version of PostgreSQL (none told by default) and with that database.
+# _check [postgres]: run the program on $TMP/a.zip, for an instance on that
+# version of PostgreSQL (none told by default).
 _check() {
-    run python3 "$TMP/check.py" "${1:-}" "${2-prod}" "$TMP/a.zip"
+    run python3 "$TMP/check.py" "${1:-}" "$TMP/a.zip"
 }
 
-# _connects <line>...: make the archive of a pg_dump --create with those lines
-# as its connections, each where pg_dump writes one: after the database is
-# created and, when it has settings of its own, after them.
-_connects() {
-    python3 - "$TMP/a.zip" "$OPENS" "$TABLE" "$CLOSES" "$@" <<'PY'
+# _begins <text>: make the archive of a dump that holds that before its first
+# object, after what pg_dump writes first.
+_begins() {
+    python3 - "$TMP/a.zip" "$OPENS" "$TABLE" "$CLOSES" "$1" <<'PY'
 import sys
 import zipfile
-path, opens, table, closes, *lines = sys.argv[1:]
-session = "SET statement_timeout = 0;\nSELECT pg_catalog.set_config('search_path', '', false);\n\n"
-dump = opens + "\n\\\\restrict Ujg6\n\n" + session
-dump += "CREATE DATABASE midb WITH TEMPLATE = template0 ENCODING = 'UTF8' LOCALE = 'en_US.utf8';\n\n\n"
-dump += "ALTER DATABASE midb OWNER TO odoo;\n\n\\\\unrestrict Ujg6\n"
-dump = dump.replace("\\n", "\n").replace("\\\\", "\\")
-for line in lines:
-    dump += line + "\n\\restrict Ujg6\n\n" + session + "ALTER DATABASE midb SET work_mem TO '8MB';\n\n"
+path, opens, table, closes, text = sys.argv[1:]
+session = "\n\\restrict Ujg6\n\nSET statement_timeout = 0;\nSELECT pg_catalog.set_config('search_path', '', false);\n\n"
+dump = [part.replace("\\n", "\n") for part in (opens, table, closes)]
 with zipfile.ZipFile(path, "w") as archive:
-    archive.writestr("dump.sql", dump + (table + closes).replace("\\n", "\n"))
+    archive.writestr("dump.sql", dump[0] + session + text + "\n" + dump[1] + dump[2])
 PY
 }
 
@@ -213,74 +207,57 @@ _made_on() {
     _check 17; _refused cut-dump
 }
 
-@test "a pg_dump --create of another database is refused, however its name is written" {
-    # The lines are those pg_dump 12 to 18 write (2-jan-2027).
-    for line in '\connect midb' '\connect "Prod"' '\connect postgres' '\connect template1' \
-            "\\connect -reuse-previous=on \"dbname='mi-base'\"" \
-            "\\connect -reuse-previous=on \"dbname='o\\'d\"\"d\\\\x y'\""; do
-        _connects "$line"
-        _check 17; _refused other-database
-        _connects "$line" "$line"
-        _check; _refused other-database
+@test "a dump that creates a database is refused, the instance's own name too" {
+    # As pg_dump 12 to 18 write the name (2-jan-2027).
+    for name in prod midb '"Prod"' '"mi-base"' "\"o'd\"\"d\\x; y\""; do
+        _begins "CREATE DATABASE $name WITH TEMPLATE = template0 ENCODING = 'UTF8' LOCALE = 'en_US.utf8';"
+        _check 17; _refused creates-database
+        _check; _refused creates-database
     done
 }
 
-@test "a pg_dump --create of a database called as the instance's loads" {
-    _connects '\connect prod' '\connect prod'
-    _check 17; _loads
-    _connects '\connect "Prod"'
-    _check 17 Prod; _loads
-    _connects "\\connect -reuse-previous=on \"dbname='mi-base'\""
-    _check 17 mi-base; _loads
-    _connects "\\connect -reuse-previous=on \"dbname='o\\'d\"\"d\\\\x y'\""
-    _check 17 "o'd\"d\\x y"; _loads
-    # Where it is when the first table comes is what counts.
-    _connects '\connect template1' '\connect prod'
-    _check; _loads
-    _connects '\connect prod' '\connect template1'
-    _check; _refused other-database
-    # Told no name, or one it cannot read, it does not say.
-    _connects '\connect midb'
-    _check 17 ''; _loads
-    _connects '\connect postgresql://host/midb'
-    _check; _loads
-    _connects '\connect' '\connect -' '\conninfo'
-    _check; _loads
-}
-
-@test "a connection that psql does not run is not one" {
-    # In the comment of the database, before the real one; then in a row, in
-    # a function and in a comment of the dump's own.
-    for where in comment row function dash; do
-        python3 - "$TMP/a.zip" "$where" <<'PY'
-import sys
-import zipfile
-other = "\\connect otra\n"
-table = "CREATE TABLE public.ir_module_module (id integer);\n"
-dump = {
-    "comment": "CREATE DATABASE prod WITH TEMPLATE = template0;\n\\connect prod\n"
-               f"COMMENT ON DATABASE prod IS 'it''s\n{other}two; end';\n{table}",
-    "row": f"SET row_security = off;\n{table}COPY public.t (a) FROM stdin;\n{other}\\.\n",
-    "function": f"CREATE FUNCTION public.f() RETURNS text LANGUAGE sql AS $$\n{other}$$;\n{table}",
-    "dash": f"-- {other}{table}",
-}[sys.argv[2]]
-with zipfile.ZipFile(sys.argv[1], "w") as archive:
-    archive.writestr("dump.sql", dump)
-PY
+@test "the creation of a database is found after whatever may come before it" {
+    for before in "COMMENT ON DATABASE midb IS 'it''s; mine';" \
+            '-- of the house' $'/* of the house;\nit\'s old */' '\set QUIET on' \
+            'ALTER DATABASE postgres SET work_mem TO '"'8MB';" \
+            $'CREATE ROLE casa;\nALTER ROLE casa WITH LOGIN PASSWORD \'md5;x\';\nGRANT casa TO odoo;' \
+            "CREATE TABLESPACE fast OWNER casa LOCATION '/srv/fast';" \
+            '\connect template1'; do
+        _begins "$before"$'\n'"CREATE DATABASE midb WITH TEMPLATE = template0;"
+        _check; _refused creates-database
+        _begins "$before"
         _check; _loads
     done
+    _begins $'create\n  database midb;'
+    _check; _refused creates-database
 }
 
-@test "only the beginning of the dump is read for its connection" {
+@test "the same words where they are not a statement refuse nothing" {
+    words=$'\nCREATE DATABASE midb WITH TEMPLATE = template0;\n'
+    for text in "-- CREATE DATABASE midb;" "/*$words*/" '\echo CREATE DATABASE midb;' \
+            "COMMENT ON DATABASE prod IS 'it''s$words';" \
+            "SELECT pg_catalog.set_config('application_name', '$words', false);" \
+            "CREATE ROLE \"a$words\";" \
+            "COMMENT ON EXTENSION pg_trgm IS '$words';" \
+            "CREATE FUNCTION public.f() RETURNS text LANGUAGE sql AS \$\$$words\$\$;" \
+            "CREATE FUNCTION public.f() RETURNS text LANGUAGE sql AS 'SELECT 1;$words';" \
+            $'CREATE TABLE public.t (a text);\nCOPY public.t (a) FROM stdin;'"$words"$'\\.\n' \
+            $'CREATE TABLE public.t (a text);\nINSERT INTO public.t VALUES (\'it\'\'s;'"$words');"; do
+        _begins "$text"
+        _check 17; _loads
+    done
+}
+
+@test "only the beginning of the dump is read for what it creates" {
     # A comment of two megabytes, never closed in what is read.
     python3 - "$TMP/a.zip" <<'PY'
 import sys
 import zipfile
-dump = "COMMENT ON DATABASE prod IS '" + "a''b;" * 400000 + "\n\\connect otra\n';\nCREATE TABLE ir_module_module ();\n"
+dump = "COMMENT ON DATABASE prod IS '" + "a''b;" * 400000 + "\nCREATE DATABASE otra;\n';\nCREATE TABLE ir_module_module ();\n"
 with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as archive:
     archive.writestr("dump.sql", dump)
 PY
-    run timeout 20 python3 "$TMP/check.py" 17 prod "$TMP/a.zip"
+    run timeout 20 python3 "$TMP/check.py" 17 "$TMP/a.zip"
     _loads
 }
 

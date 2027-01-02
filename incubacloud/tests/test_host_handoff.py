@@ -1715,7 +1715,7 @@ class TestWhatArrivedIsChecked(_HandoffBase):
         plain = ex.run_script(
             "restore.sh", [
                 "verify-file", "~/projects/ho-staging", archive, "copy",
-                ex._inst().postgres_version, "prod",
+                ex._inst().postgres_version,
             ],
         )
         self.assertEqual(verify[1], "; ".join((
@@ -1741,7 +1741,7 @@ class TestWhatArrivedIsChecked(_HandoffBase):
         self.assertEqual(verify[1], ex.run_script("restore.sh", [
             "verify-file", "~/projects/ho-staging",
             handoff_archive_path(self.env, source.id), "copy",
-            ex._inst().postgres_version, "prod",
+            ex._inst().postgres_version,
         ]))
 
     def test_the_relay_is_the_first_step_between_servers_only(self):
