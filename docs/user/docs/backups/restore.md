@@ -87,7 +87,19 @@ neutralized copy at its source, or import it into a production.
 Before it stops Odoo, the job reads the whole archive and checks that it can be
 loaded: that it is not cut or damaged, and that `dump.sql` is at its top and
 holds an Odoo database. If it cannot be loaded, the job ends in red saying why,
-and the instance goes on with the database it had.
+and the instance goes on with the database it had. Three more are refused
+there: a file of `pg_dump` in its own format (a `.dump`), which has to be
+[made into a ZIP](#bring-an-odoo-you-run-elsewhere); a database that comes from
+PostgreSQL 18 or later when the instance runs an earlier version; and a backup
+that includes commands to create its own database (`pg_dump --create`), because
+here IncubaCloud creates it: make it again without that option.
+
+After the load, the job checks that the whole database came in. If anything in
+it could not be loaded, the restore fails, none of it is kept, and the job names
+what failed. Only what changes nothing in the database is let through: owners
+and permissions of users that exist only on the source server, settings of the
+load itself, comments, commands that delete something that does not exist, and
+what every new database already has.
 
 ### From your browser
 
@@ -170,7 +182,21 @@ container, another provider — into a **new production instance**:
         (`~/.local/share/Odoo` of the user Odoo runs as, when unset). Run
         `pg_dump` with the client of the source server's PostgreSQL.
 
-    Either way, `unzip -l` shows `dump.sql` and `filestore/…` at the top of
+    === "From a .dump of pg_dump"
+
+        ```bash
+        mkdir odoo-export && cd odoo-export
+        pg_restore --no-owner --file=dump.sql <your-backup.dump>
+        cp -r <data_dir>/filestore/<database> filestore
+        zip -r ../odoo-export.zip dump.sql filestore
+        ```
+
+        Run `pg_restore` from the PostgreSQL version that made the file, or a
+        newer one. A `.dump` holds no attachments: without the `filestore`
+        folder of the source's Odoo, the instance is left without images or
+        documents.
+
+    In every case, `unzip -l` shows `dump.sql` and `filestore/…` at the top of
     the archive, not inside another folder.
 
 3. **Create the instance**: a production instance in a project with those
@@ -252,6 +278,15 @@ For in-place restore:
     Check the archive's layout first: `dump.sql`, in plain SQL, at the top of
     the ZIP, with `filestore/` beside it (`unzip -l`). If the job says it is cut
     or damaged, download it or send it again.
+
+??? note "The restore says the backup could not be loaded whole"
+    The job names what failed. The same file fails again: fix it in the source
+    database and make the backup again. If the job names an extension this
+    server could not create and the database does not use it, run
+    `DROP EXTENSION <name>;` in the source database first; if something uses it,
+    PostgreSQL refuses and says what. A database that does use it cannot be
+    restored here. If the job says the server's disk filled up, free up space or
+    enlarge the disk, and restore the same file again.
 
 ??? note "The instance starts but Odoo fails on a module"
     A module installed in the database is not available to the instance: its
