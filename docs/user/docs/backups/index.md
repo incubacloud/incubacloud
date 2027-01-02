@@ -15,6 +15,8 @@ run the schedule and the encryption.
 The backup format is the standard Odoo dump (`dump.sql + filestore/`) wrapped
 in an encrypted archive.
 
+See the nightly backups, a manual one, and a restore to any minute: [watch it in 105 seconds](https://youtu.be/vwApGdz59aA).
+
 ## Backup destinations
 
 A backup destination is a bucket or an SFTP server, and the way in. A production instance cannot be deployed without one.
