@@ -201,12 +201,12 @@ Si el día de la renovación sigue sin caber:
   cambio.
 - Le abonamos entonces la diferencia entre los dos planes por los días que queden
   de ese período, como saldo a favor: se descuenta de su próxima factura o, si no
-  hay otra factura, como al pasar a Free, se le devuelve a su tarjeta en 1–2 días
-  hábiles.
+  hay otra factura, como al pasar a Free, se le devuelve en su tarjeta en 1–2 días
+  laborables.
 
 Mientras tenga saldo a favor, su portal y la página **Plan** de su panel lo
-muestran con cada nota de abono: el motivo, la fecha y el importe. La retirada de
-un extra que aún usa sigue la misma regla.
+muestran con cada factura rectificativa: el motivo, la fecha y el importe. La
+retirada de un extra que aún usa sigue la misma regla.
 
 ## Si falla un pago { #if-a-payment-fails }
 
@@ -259,9 +259,9 @@ que necesite.
   y no guardamos ninguna copia. El almacenamiento por encima de su nivel hasta
   ese día, las horas de todo VPS que aún no se pague por adelantado y cualquier
   importe trasladado a su próxima renovación se facturan entonces y se cobran a
-  su tarjeta guardada; esa factura sigue pendiente si el cobro falla. Todo saldo
-  de servidores que eliminó antes se aplica primero a esa factura, y le
-  devolvemos el resto en su tarjeta en 1–2 días laborables.
+  su tarjeta guardada; esa factura sigue pendiente si el cobro falla. Su
+  saldo a favor, si lo tiene, se aplica primero a esa factura, y le devolvemos el
+  resto en su tarjeta en 1–2 días laborables.
 - **Eliminar ahora**: la misma página puede eliminarlo todo de inmediato;
   escriba su subdominio para confirmar. Renuncia al resto del período que
   pagó y no se reembolsa nada por él, lo que incluye los días ya pagados de sus
@@ -270,8 +270,8 @@ que necesite.
   factura final si la hay y el resto se le devuelve en su tarjeta en 1–2 días
   laborables. Se facturan las horas de todo VPS que aún no se pague por
   adelantado y cualquier importe trasladado a su próxima renovación, y le
-  devolvemos en su tarjeta, en 1–2 días laborables, todo saldo de servidores
-  que eliminó antes.
+  devolvemos en su tarjeta, en 1–2 días laborables, su saldo a favor, si lo
+  tiene.
 - **Free, un período sin pagar o un panel que aún no funciona**: no
   hay período pagado que conservar, así que su cuenta se cierra y se elimina
   al instante. Cualquier factura sin pagar sigue pendiente.

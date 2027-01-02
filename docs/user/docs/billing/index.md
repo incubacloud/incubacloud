@@ -247,8 +247,8 @@ extras — so that you can download what you need first.
   The storage over your tier up to that day, the hours of any VPS not yet paid
   in advance, and any amount carried to your next renewal, are invoiced then and
   charged to your saved card; that invoice stays due if the charge fails. Any
-  balance from servers you deleted earlier is applied first to that invoice, and
-  we refund the rest to your card within 1–2 business days.
+  credit balance you have is applied first to that invoice, and we refund the
+  rest to your card within 1–2 business days.
 - **Delete now** — the same page can delete everything straight away; you type
   your subdomain to confirm. You give up the rest of the period you paid for and
   nothing is refunded for it, which includes the days already paid for your
@@ -256,8 +256,8 @@ extras — so that you can download what you need first.
   hourly billing are credited, applied to your final invoice if there is one, and
   the rest is refunded to your card within 1–2 business days. The hours of any
   VPS not yet paid in advance and any amount carried to your next renewal are
-  invoiced, and we refund any balance from servers you deleted earlier to your
-  card within 1–2 business days.
+  invoiced, and we refund any credit balance you have to your card within 1–2
+  business days.
 - **Free, an unpaid period, or a control plane not running yet** — there is no
   paid period to keep, so your account is closed and deleted at once. Any unpaid
   invoice stays due.
