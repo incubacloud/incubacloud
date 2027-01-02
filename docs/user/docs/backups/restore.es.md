@@ -102,8 +102,9 @@ rojo y dice por qué, y la instancia sigue con la base de datos que tenía. Ahí
 rechazan también un archivo de `pg_dump` en su formato propio (un `.dump`), que
 hay que [convertir en un ZIP](#bring-an-odoo-you-run-elsewhere); una base de
 datos que viene de PostgreSQL 18 o posterior cuando la instancia usa una versión
-anterior; y una copia hecha con `pg_dump --create`, que carga los datos en otra
-base de datos y no en la de la instancia.
+anterior; y una copia que incluye órdenes para crear su propia base de datos
+(`pg_dump --create`), porque aquí la crea IncubaCloud: hágala de nuevo sin esa
+opción.
 
 Después de la carga, la tarea comprueba que la base de datos ha entrado entera.
 Si algo no se pudo cargar, la restauración falla, no se conserva nada de ella y

@@ -91,8 +91,8 @@ and the instance goes on with the database it had. Three more are refused
 there: a file of `pg_dump` in its own format (a `.dump`), which has to be
 [made into a ZIP](#bring-an-odoo-you-run-elsewhere); a database that comes from
 PostgreSQL 18 or later when the instance runs an earlier version; and a backup
-made with `pg_dump --create`, which loads the data into another database instead
-of the instance's.
+that includes commands to create its own database (`pg_dump --create`), because
+here IncubaCloud creates it: make it again without that option.
 
 After the load, the job checks that the whole database came in. If anything in
 it could not be loaded, the restore fails, none of it is kept, and the job names

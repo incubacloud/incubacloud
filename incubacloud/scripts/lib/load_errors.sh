@@ -31,8 +31,7 @@
 
 # Print the program on stdout, for ``awk`` (mawk, Debian's, reads it: no
 # interval expressions), to run with ``LC_ALL=C``. It reads the log of the
-# ``db`` service since the load began and, in the environment, the name of
-# the instance's database (``IC_LOAD_DATABASE``), and writes:
+# ``db`` service since the load began, and writes:
 #   [incubacloud] load ignored: <n> (<kind> <n>, ...)   when any was
 #   [incubacloud] load failed: <statement>[: <error>]   twenty at most
 #   disk=<ok|full> failed=<n> check=<ok|none>           always, the last
@@ -70,10 +69,6 @@ function ignored(statement, code) {
     # ignore its failure. Without a semicolon: the dump's own has one.
     #   CREATE EXTENSION unaccent
     if (statement ~ /^CREATE EXTENSION unaccent$/) return "existing"
-    # A pg_dump --create of a database called as the instance's: what follows
-    # goes into the one Odoo made. Of any other name, it does not.
-    #   CREATE DATABASE prod WITH TEMPLATE = template0 ENCODING = 'UTF8';
-    if (creates_own_database(statement)) return "existing"
     # An old pg_dump --clean (9.6, 10) removes it first, with what Odoo put
     # in it already there.
     #   DROP SCHEMA public;
@@ -100,17 +95,6 @@ function ignored(statement, code) {
 # operator; a schema; anything else.
 function missing(code) {
     return code ~ /^(42P01|42883|3F000|42704)$/
-}
-
-# Whether the statement creates a database with the name of the instance's,
-# written as pg_dump does: in quotes, or without them when it is plain. The
-# name is compared as it is, never read as an expression.
-function creates_own_database(statement,    name) {
-    name = ENVIRON["IC_LOAD_DATABASE"]
-    if (name == "") return 0
-    if (name ~ /^[a-z_][a-z0-9_]*$/ && index(statement, "CREATE DATABASE " name " WITH ") == 1) return 1
-    gsub(/"/, "\"\"", name)
-    return index(statement, "CREATE DATABASE \"" name "\" WITH ") == 1
 }
 
 # The text in one line of <most> bytes at most, no character cut in two.

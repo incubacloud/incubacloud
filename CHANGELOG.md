@@ -19,9 +19,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   production still has the backup taken before; a move to another server is
   undone. Only a closed list passes, as it changes nothing in the database:
   owners, permissions, settings of the load, comments, what every new database
-  has, the creation of the instance's own database (`pg_dump --create`) and the
-  removals of `pg_dump --clean`, of any kind, when what they remove is not
-  there. What another session of the server failed in meanwhile does not count.
+  has and the removals of `pg_dump --clean`, of any kind, when what they remove
+  is not there. What another session of the server failed in meanwhile does not
+  count.
   A statement that fails inside a transaction written by hand in the dump no
   longer undoes, in silence, what came before it there. A database without
   Odoo's modules, and a load that cannot be checked, its log having rotated
@@ -30,13 +30,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **A dump made on PostgreSQL 18 or later is refused, before anything is
   replaced, when the instance runs an earlier version**: that server cannot
   create five of Odoo's own tables from it.
-- **A dump of `pg_dump --create` from a database that is not called as the
-  instance's is refused, before anything is replaced**: it loads into a database
-  of its own beside the instance's, which was left empty.
+- **A dump that creates a database (`pg_dump --create`) is refused, before
+  anything is replaced**, whatever that database is called: the panel creates
+  the instance's, and the dump was loaded beside it, leaving it empty.
 - **A `pg_dump` archive (`.dump`) is refused on every Odoo version, before
   anything is replaced.** From 8.0 to 19.0 it was loaded, and since it holds no
   attachments the instance lost its own. The guide says how to make the ZIP
   from one.
+- **A ZIP loads on Odoo 20 in an instance that has no database yet and has an
+  initial language**: Doodba added to the load an option Odoo 20 does not take.
 
 ## [1.0.273] — unreleased
 
