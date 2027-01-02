@@ -191,7 +191,9 @@ class BackendsMixin:
     def cloud_create_backup_backend(self, vals):
         self._sec()._check_can_manage_settings()
         safe = {k: v for k, v in vals.items() if k in self._BACKUP_BACKEND_ALLOWED}
-        b = request.env["cloud.backup.backend"].create(safe)
+        # sudo: no role writes a destination; the role was checked above and
+        # only the fields of the form are kept.
+        b = request.env["cloud.backup.backend"].sudo().create(safe)
         return {"id": b.id, "name": b.name}
 
     @http.route(["/cloud/save_backup_backend"], type="jsonrpc", auth="user")
@@ -200,8 +202,9 @@ class BackendsMixin:
         b = request.env["cloud.backup.backend"].browse(backend_id)
         if not b.exists():
             return {"ok": False, "error": _("Destination not found")}
+        b.check_access("read")
         safe = {k: v for k, v in vals.items() if k in self._BACKUP_BACKEND_ALLOWED}
-        b.write(safe)
+        b.sudo().write(safe)  # as in the creation above
         # Writing the retention owner confirms it (see the model's write):
         # the page drops its «Unconfirmed» note on this answer.
         return {"ok": True, "retention_owner_declared": b.retention_owner_declared}
@@ -364,7 +367,7 @@ class BackendsMixin:
         # unless its own teardown succeeded.
         if b.managed_reservation_id:
             return b._on_managed_backend_delete()
-        b.unlink()
+        b.sudo().unlink()  # the role was checked above
         return {"ok": True}
 
     @http.route(["/cloud/test_backup_backend"], type="jsonrpc", auth="user")

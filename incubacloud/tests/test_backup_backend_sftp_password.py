@@ -165,7 +165,7 @@ class TestSftpPasswordModel(_PasswordCase):
             groups="base.group_user,incubacloud.group_cloud_manager",
         )
         self.assertFalse(manager.has_group("base.group_system"))
-        backend = self.env["cloud.backup.backend"].with_user(manager).create({
+        backend = self.env["cloud.backup.backend"].with_user(manager).sudo().create({
             "name": "by-manager", "backend_type": "sftp",
             "sftp_host": "backup.example.com", "sftp_user": "u1",
         })

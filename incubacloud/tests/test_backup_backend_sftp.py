@@ -240,7 +240,7 @@ class TestSftpBackendModel(_SftpBase):
         """A panel's manager is no Odoo administrator: the key is the server's."""
         manager = self._create_user("sftp_mgr_create", "group_cloud_manager")
         self.assertFalse(manager.has_group("base.group_system"))
-        backend = self.env["cloud.backup.backend"].with_user(manager).create({
+        backend = self.env["cloud.backup.backend"].with_user(manager).sudo().create({
             "name": "by-manager", "backend_type": "sftp",
             "sftp_host": "h.example.com", "sftp_user": "u1",
         })
@@ -248,7 +248,7 @@ class TestSftpBackendModel(_SftpBase):
         key = asyncssh.import_private_key(backend.sudo().sftp_private_key)
         self.assertEqual(key.algorithm, b"ssh-ed25519")
         with self.assertRaises(AccessError):
-            backend.read(["sftp_private_key"])
+            backend.with_user(manager).read(["sftp_private_key"])
 
     def test_server_fields_refused_to_a_manager(self):
         manager = self._create_user("sftp_mgr", "group_cloud_manager")

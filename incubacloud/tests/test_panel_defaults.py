@@ -255,17 +255,20 @@ class TestTheContextOpensNoInternalPath(CloudSecurityBase):
 class TestTheEndpointGuardIsTheExecutors(KnownHostsCase):
     """``skip_endpoint_change_guard`` counts with superuser rights only."""
 
-    def test_a_manager_sending_it_still_revokes_the_key(self):
-        """The key is dropped as on any endpoint change."""
+    def test_a_manager_sending_it_changes_no_endpoint(self):
+        """No role writes a host directly: the key and the port stay."""
         manager = new_test_user(
             self.env, login="endpoint-manager",
             groups="base.group_user,incubacloud.group_cloud_manager",
         )
         host = self._host()
-        host.with_user(manager).with_context(
-            skip_endpoint_change_guard=True,
-        ).write({"port": 22626})
-        self.assertFalse(host.known_hosts_key)
+        port = host.port
+        with self.assertRaises(AccessError):
+            host.with_user(manager).with_context(
+                skip_endpoint_change_guard=True,
+            ).write({"port": 22626})
+        self.assertEqual(host.port, port)
+        self.assertTrue(host.known_hosts_key)
 
     def test_the_executor_keeps_it(self):
         """With ``sudo``, as the hardening executor writes."""

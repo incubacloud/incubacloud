@@ -1549,7 +1549,8 @@ class CloudHost(models.Model):
                 name=self.name,
             ))
         pair = self._generate_ssh_key()
-        self.write({"key_file": self._unseal_ssh_key(pair["sealed_key"])})
+        # sudo: the role was checked above; no role writes a host.
+        self.sudo().write({"key_file": self._unseal_ssh_key(pair["sealed_key"])})
         return pair["public_key"]
 
     def _untrusted_key_refusal(self):
@@ -2938,7 +2939,9 @@ class CloudHost(models.Model):
                 "open it again."
             ))
         current = (self.allowed_ssh_ips or "").strip()
-        self.write({
+        # sudo: no role writes a host; its route checked the role, and the
+        # address is the asker's own.
+        self.sudo().write({
             "allowed_ssh_ips": f"{current}, {address}" if current else str(address),
         })
         return self.allowed_ssh_ips
@@ -3256,8 +3259,8 @@ class CloudHost(models.Model):
                     vals["allowed_ssh_ips"],
                 )
         # Every host is created with a password (generated above), which
-        # only a system administrator may write: the rest of the values
-        # are a manager's to set, checked here as the ORM would.
+        # only a system administrator may write: whether the caller may
+        # create a host at all is checked here, as the ORM would.
         self.check_access("create")
         hosts = super(CloudHost, self.sudo()).create(vals_list).sudo(
             self.env.su,

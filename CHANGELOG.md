@@ -6,6 +6,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.276] — unreleased
+
+### Changed
+
+- **Servers, backup destinations, Git providers, tags and consoles are written
+  only by their routes.** An Administrator, or a Consultant for the tags and
+  an instance's console, could also write these records with a direct call,
+  past the fields their pages let through. The route now checks the role and
+  writes with superuser rights, and the permissions are gone; the pages, the
+  MCP tools and the servers' jobs work as before, for the same roles, and the
+  history still names who made each change. Odoo's administrator keeps the
+  permissions, except that of deleting a server console's session: only the
+  daily cleanup deletes those records. An integration that wrote these
+  models directly as a panel user needs the panel's routes, or Odoo's
+  administrator.
+
 ## [1.0.275] — unreleased
 
 ### Changed

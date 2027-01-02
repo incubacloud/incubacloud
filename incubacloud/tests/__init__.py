@@ -382,6 +382,7 @@ from . import test_backup_file_route
 from . import test_certificate_wait
 from . import test_backup_report_success
 from . import test_least_privilege
+from . import test_route_writes
 from . import test_times_spanish_migration
 from . import test_stale_spanish_migration
 from . import test_neutralized_download_spanish_migration

@@ -1084,7 +1084,7 @@ class TestWhereARotationIsOffered(RotationCase):
                     UserError, "being rotated",
                 ):
                     host.write(vals)
-        self.host.with_user(manager).write(
+        self.host.with_user(manager).sudo().write(
             {"user": self.USER, "login_type": "ssh_key", "name": "renamed"},
         )
         self.assertEqual(self.host.name, "renamed")
@@ -1094,7 +1094,7 @@ class TestWhereARotationIsOffered(RotationCase):
         self.job.state = "started"
         for vals in ({"user": "ubuntu"}, {"port": 2222}):
             with self.subTest(vals=vals), self.assertRaisesRegex(UserError, "being rotated"):
-                self.host.with_user(manager).write(vals)
+                self.host.with_user(manager).sudo().write(vals)
         self.host._write_key_rotation_step({"user": "ubuntu"})
         self.assertEqual(self.host.user, "ubuntu")
 
@@ -1146,10 +1146,10 @@ class TestWhereARotationIsOffered(RotationCase):
             self.env, login="rotation-fixer",
             groups="base.group_user,incubacloud.group_cloud_manager",
         )
-        self.host.with_user(manager).write({"user": "incubacloud"})
+        self.host.with_user(manager).sudo().write({"user": "incubacloud"})
         self.assertTrue(self._state()["previous"])
         mine = _new_key_file()
-        self.host.with_user(manager).write({"key_file": mine})
+        self.host.with_user(manager).sudo().write({"key_file": mine})
         state = self._state()
         self.assertEqual(state["key"], mine)
         self.assertFalse(state["previous"] or state["pending"] or state["discarded"])

@@ -576,7 +576,8 @@ class CloudHost(models.Model):
                 ], limit=1):
                     continue
                 Job.enqueue(host.id, False, "host_reboot_check")
-                host.reboot_checked_at = now
+                # sudo: the cron bot asks for the check and writes no host.
+                host.sudo().reboot_checked_at = now
             except Exception as exc:  # one host never stops the others
                 _logger.warning(
                     "Could not queue the restart check of host %s: %s",

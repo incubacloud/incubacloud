@@ -269,7 +269,10 @@ class GitProvidersMixin:
         }
 
     def _write_git_provider(self, vals):
-        """Create or write the provider of *vals*.
+        """Create or write the provider of *vals*, with superuser rights.
+
+        No role writes a provider: ``cloud_save_git_provider`` checked the
+        user's before, and only the fields named here are written.
 
         :param dict vals: the provider as the SPA edits it
         :rtype: cloud.git.provider
@@ -292,12 +295,15 @@ class GitProvidersMixin:
                 raise UserError(_("Git provider not found."))
             if write['base_url'] == provider.base_url:
                 del write['base_url']
-            provider.write(write)
+            provider.sudo().write(write)
             return provider
-        return Provider.create(write)
+        return Provider.sudo().create(write).sudo(False)
 
     def _write_git_credentials(self, provider, rows):
-        """Make *provider*'s credentials those of *rows*.
+        """Make *provider*'s credentials those of *rows*, with superuser rights.
+
+        As :meth:`_write_git_provider`, on the credentials of *provider*
+        alone.
 
         :param provider: the ``cloud.git.provider`` record
         :param list rows: the credentials as the SPA edits them
@@ -318,15 +324,17 @@ class GitProvidersMixin:
                 cred = Credential.browse(int(row['id'])).exists()
                 if cred.provider_id != provider:
                     raise UserError(_("Git credential not found."))
-                cred.write(write)
+                cred.sudo().write(write)
             else:
-                cred = Credential.create(write | {'provider_id': provider.id})
+                cred = Credential.sudo().create(
+                    write | {'provider_id': provider.id},
+                ).sudo(False)
             if cred.kind == 'deploy':
                 cred.sudo().write({'scopes': '', 'token_user': False})
             elif token:
                 fresh |= cred
             kept |= cred
-        (provider.credential_ids - kept).unlink()
+        (provider.credential_ids - kept).sudo().unlink()
         return fresh
 
     @http.route(['/cloud/delete_git_provider'], type='jsonrpc', auth='user')
@@ -357,7 +365,7 @@ class GitProvidersMixin:
                 "or remove them first.",
                 count=in_use, name=provider.name,
             )}
-        provider.unlink()
+        provider.sudo().unlink()  # the role was checked above
         return {'ok': True}
 
     @http.route(['/cloud/test_git_provider'], type='jsonrpc', auth='user')

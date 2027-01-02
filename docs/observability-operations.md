@@ -559,8 +559,8 @@ journal itself and its counters never expire).
     (IPv6 by /64) it is `security_ssh_login_foreign` with reason
     `known_key_address`. The panel's key is looked at first. A key is added
     and removed only by `cloud.host._security_known_key_add` and
-    `_security_known_key_remove` (Administrators, write access to the
-    server; the model is read-only to every role), never edited but for its
+    `_security_known_key_remove` (Administrators who see the server;
+    the model is read-only to every role), never edited but for its
     name, and archived rather than deleted. Each addition writes an audit
     row, raises `security_known_key_added` (critical, one per key, not one
     of the events' alerts, so the hourly cap does not hold it) and emails
