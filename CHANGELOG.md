@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.279] — unreleased
+
+### Security
+
+- **The update encrypts the webhook addresses saved before 1.0.278**, which
+  encrypts each one as it is saved. The panel has to have run 1.0.278 first:
+  no version before it reads them encrypted.
+
 ## [1.0.278] — unreleased
 
 ### Security
