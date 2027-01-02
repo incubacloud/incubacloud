@@ -129,7 +129,7 @@ cancelación esté pendiente no puede comprar nada. Hasta ese día,
 - los extras que haya añadido se retiran;
 - su cuenta pasa al plan Free, aunque tenga más servidores o instancias de los
   que permite Free;
-- el saldo que tenga de servidores eliminados antes se le devuelve en su
+- el saldo a favor que tenga por servidores eliminados antes se le devuelve en su
   tarjeta en 1–2 días laborables.
 
 ## Devolución del primer cobro { #refund-of-the-first-charge }

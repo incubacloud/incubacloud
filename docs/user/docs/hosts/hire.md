@@ -107,9 +107,11 @@ On an annual plan, the server is paid with the plan: when you order it, we
 charge the days until your next renewal, and each renewal charges the following
 year. If you delete it before the end of the period, its unused days are
 credited to you at the price you paid, with nothing recalculated and no
-penalty. As your next invoice may be up to a year away, you can ask us at any
-time, by writing to support@incubacloud.io, to refund that balance to your card
-instead, and we do so within 1–2 business days.
+penalty.
+
+Instead of waiting for your next invoice, you can have the balance refunded to
+your card at any time, on a monthly or an annual plan: see
+[Credit balance](../billing/index.md#credit-balance).
 
 No balance arises from a server we delete for non-payment, at the end of a
 Starter trial or together with your account. See

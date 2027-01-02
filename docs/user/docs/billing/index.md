@@ -162,11 +162,12 @@ our first reply:
   plan's price.
 - **From Free** — moving from Free to a paid plan goes through checkout: the new
   plan applies once that payment goes through.
-- **Downgrading** — scheduled for the start of your next billing cycle; you keep
-  the higher tier until then. You can cancel a pending downgrade at any time
-  before it applies. Nothing is refunded when you downgrade, remove or cancel
-  something: you keep what you paid for until your next renewal, and the change
-  applies then.
+- **Downgrading** — scheduled for the start of your next billing cycle, if your
+  usage fits then; you keep the higher tier until then. You can cancel a pending
+  downgrade at any time before it applies. Nothing is refunded when you
+  downgrade, remove or cancel something: you keep what you paid for until your
+  next renewal, and the change applies then. The exception is a change
+  [on hold](#change-on-hold).
 
 !!! warning "Downgrading with too many resources"
     A downgrade is refused while you use more production Odoo than the target
@@ -174,6 +175,44 @@ our first reply:
     as paid extras. A move to Free is also refused while you still have an
     on-demand VPS, active managed backup storage or extras: release, cancel or
     remove them first.
+
+### A change that does not fit at the renewal { #change-on-hold }
+
+Your usage can grow after you schedule a downgrade. Your panel and your customer
+portal say so while it does not fit, and we email you 7, 3 and 1 days before the
+renewal (also 15 days before, on an annual plan). You can remove what is over,
+keep it as extras at the price shown, or cancel the change. We never add extras
+you have not accepted.
+
+If it still does not fit on the day of your renewal:
+
+- Your current plan renews for another period, monthly or annual, and the change
+  stays **on hold**.
+- We check your usage every day and apply the change as soon as it fits. We tell
+  you by email at each renewal it is still on hold.
+- We then credit you the difference between the two plans for the days left in
+  that period, as credit balance: it is deducted from your next invoice or, if
+  there is no further invoice, as when you move to Free, refunded to your card
+  within 1–2 business days.
+
+Removing an extra you are still using follows the same rule.
+
+## Credit balance
+
+When you delete a server before the end of the period you paid for, or a smaller
+plan that was on hold is applied, the days left are credited to you as credit
+balance, with a credit note. It is deducted from your next invoice. Your portal
+and the **Plan** page of your panel show it with each credit note: why, when and
+how much.
+
+You can also have it refunded to your card at any time: open **Plan** in your
+panel, or your account page, and press **Refund to my card**. The refund goes to
+the card you paid with and usually takes 5 to 10 business days to appear on your
+statement, depending on your bank. No new invoice is issued.
+
+The button is not offered while you have an unpaid invoice, which your balance
+pays first, while one of your payments is not confirmed or while your account is
+set to close. What was not paid by card we refund by bank transfer.
 
 ## If a payment fails
 
@@ -223,8 +262,8 @@ extras — so that you can download what you need first.
   The storage over your tier up to that day, the hours of any VPS not yet paid
   in advance, and any amount carried to your next renewal, are invoiced then and
   charged to your saved card; that invoice stays due if the charge fails. Any
-  balance from servers you deleted earlier is applied first to that invoice, and
-  we refund the rest to your card within 1–2 business days.
+  credit balance you have is applied first to that invoice, and we refund the
+  rest to your card within 1–2 business days.
 - **Delete now** — the same page can delete everything straight away; you type
   your subdomain to confirm. You give up the rest of the period you paid for and
   nothing is refunded for it, which includes the days already paid for your
@@ -232,8 +271,8 @@ extras — so that you can download what you need first.
   hourly billing are credited, applied to your final invoice if there is one, and
   the rest is refunded to your card within 1–2 business days. The hours of any
   VPS not yet paid in advance and any amount carried to your next renewal are
-  invoiced, and we refund any balance from servers you deleted earlier to your
-  card within 1–2 business days.
+  invoiced, and we refund any credit balance you have to your card within 1–2
+  business days.
 - **Free, an unpaid period, or a control plane not running yet** — there is no
   paid period to keep, so your account is closed and deleted at once. Any unpaid
   invoice stays due.

@@ -32,7 +32,7 @@ Los precios no incluyen IVA.
 - En Free, el panel se duerme cuando no se usa y se despierta con la
   siguiente petición.
 - **Agency** incluye un servidor propio para su panel: un servidor
-  que ejecuta solo su panel, listo en 1 día hábil desde que se
+  que ejecuta solo su panel, listo en 1 día laborable desde que se
   suscribe a Agency o pasa a él. Se conserva mientras su suscripción siga en
   Agency.
 
@@ -141,13 +141,13 @@ nuestra primera respuesta:
 | Plan | Soporte |
 | --- | --- |
 | Free | Documentación |
-| Starter | Correo, primera respuesta en 3 días hábiles |
-| Pro | Correo prioritario, primera respuesta en 1 día hábil |
-| Agency | Correo, primera respuesta el mismo día hábil, y chat en vivo |
+| Starter | Correo, primera respuesta en 3 días laborables |
+| Pro | Correo prioritario, primera respuesta en 1 día laborable |
+| Agency | Correo, primera respuesta el mismo día laborable, y chat en vivo |
 
 - El **chat en vivo** (Agency) se abre desde su portal de cliente,
   `Mi cuenta`, en horario laboral.
-- Los **días hábiles** son de lunes a viernes, salvo los festivos de Barcelona
+- Los **días laborables** son de lunes a viernes, salvo los festivos de Barcelona
   (España). El **horario laboral** es de 9:00 a 18:00, hora de Madrid.
 
 ## Cambiar de plan { #changing-plans }
@@ -172,10 +172,11 @@ nuestra primera respuesta:
 - **Desde Free**: pasar de Free a un plan de pago se hace en la página de pago: el plan
   nuevo se aplica cuando ese pago se completa.
 - **Bajar de plan**: se programa para el inicio de su próximo ciclo de
-  facturación; conserva el nivel superior hasta entonces. Puede cancelar una
-  bajada pendiente en cualquier momento antes de que se aplique. No se reembolsa
-  nada cuando baja de plan, quita o cancela algo: conserva lo que pagó hasta su
-  próxima renovación, y el cambio se aplica entonces.
+  facturación, si su uso cabe entonces; conserva el nivel superior hasta ese día.
+  Puede cancelar una bajada pendiente en cualquier momento antes de que se
+  aplique. No se reembolsa nada cuando baja de plan, quita o cancela algo:
+  conserva lo que pagó hasta su próxima renovación, y el cambio se aplica
+  entonces. La excepción es un cambio [en espera](#change-on-hold).
 
 !!! warning "Bajar de plan con demasiados recursos"
     Una bajada se rechaza mientras use más Odoo de producción de los que
@@ -183,6 +184,45 @@ nuestra primera respuesta:
     conservar el exceso como extras de pago. Un paso a Free también se
     rechaza mientras tenga aún un VPS bajo demanda, almacenamiento gestionado de
     copias activo o extras: libérelos, cancélelos o quítelos primero.
+
+### Un cambio que no cabe en la renovación { #change-on-hold }
+
+Su uso puede crecer después de programar una bajada. Su panel y su portal de
+cliente lo dicen mientras no quepa, y le escribimos 7, 3 y 1 días antes de la
+renovación (en un plan anual, también 15 días antes). Puede quitar lo que sobra,
+conservarlo como extras al precio que se le muestra o anular el cambio. Nunca
+añadimos extras que no haya aceptado.
+
+Si el día de la renovación sigue sin caber:
+
+- Su plan actual se renueva por otro período, mensual o anual, y el cambio queda
+  **en espera**.
+- Revisamos su uso cada día y aplicamos el cambio en cuanto quepa. Se lo decimos
+  por correo en cada renovación en que siga en espera.
+- Le abonamos entonces la diferencia entre los dos planes por los días que queden
+  de ese período, como saldo a favor: se descuenta de su próxima factura o, si no
+  hay otra factura, como al pasar a Free, se le devuelve en su tarjeta en 1–2 días
+  laborables.
+
+La retirada de un extra que aún usa sigue la misma regla.
+
+## Saldo a favor { #credit-balance }
+
+Cuando borra un servidor antes de que acabe el período que pagó, o se aplica una
+bajada de plan que estaba en espera, los días que quedan se le abonan como saldo
+a favor, con una factura rectificativa. Se descuenta de su próxima factura. Su
+portal y la página **Plan** de su panel lo muestran con cada factura
+rectificativa: el motivo, la fecha y el importe.
+
+También puede recibirlo en su tarjeta en cualquier momento: abra **Plan** en su
+panel, o la página de su cuenta, y pulse **Devolver a mi tarjeta**. La devolución
+va a la tarjeta con la que pagó y suele tardar entre 5 y 10 días laborables en
+aparecer en su extracto, según su banco. No se emite ninguna factura nueva.
+
+El botón no se ofrece mientras tenga una factura sin pagar, que su saldo paga
+primero, mientras uno de sus pagos esté sin confirmar o mientras su cuenta tenga
+el cierre programado. Lo que no se pagó con tarjeta se lo devolvemos por
+transferencia.
 
 ## Si falla un pago { #if-a-payment-fails }
 
@@ -235,9 +275,9 @@ que necesite.
   y no guardamos ninguna copia. El almacenamiento por encima de su nivel hasta
   ese día, las horas de todo VPS que aún no se pague por adelantado y cualquier
   importe trasladado a su próxima renovación se facturan entonces y se cobran a
-  su tarjeta guardada; esa factura sigue pendiente si el cobro falla. Todo saldo
-  de servidores que eliminó antes se aplica primero a esa factura, y le
-  devolvemos el resto en su tarjeta en 1–2 días laborables.
+  su tarjeta guardada; esa factura sigue pendiente si el cobro falla. Su
+  saldo a favor, si lo tiene, se aplica primero a esa factura, y le devolvemos el
+  resto en su tarjeta en 1–2 días laborables.
 - **Eliminar ahora**: la misma página puede eliminarlo todo de inmediato;
   escriba su subdominio para confirmar. Renuncia al resto del período que
   pagó y no se reembolsa nada por él, lo que incluye los días ya pagados de sus
@@ -246,8 +286,8 @@ que necesite.
   factura final si la hay y el resto se le devuelve en su tarjeta en 1–2 días
   laborables. Se facturan las horas de todo VPS que aún no se pague por
   adelantado y cualquier importe trasladado a su próxima renovación, y le
-  devolvemos en su tarjeta, en 1–2 días laborables, todo saldo de servidores
-  que eliminó antes.
+  devolvemos en su tarjeta, en 1–2 días laborables, su saldo a favor, si lo
+  tiene.
 - **Free, un período sin pagar o un panel que aún no funciona**: no
   hay período pagado que conservar, así que su cuenta se cierra y se elimina
   al instante. Cualquier factura sin pagar sigue pendiente.

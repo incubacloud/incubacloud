@@ -21,7 +21,7 @@ botón del plan que se ajuste a su etapa. Hay cuatro:
 | **Free** | Echar un vistazo | 1 Odoo de producción; el panel se duerme cuando no se usa y no tiene copias de seguridad automáticas |
 | **Starter** | Autónomos y desarrolladores en solitario | 5 Odoo de producción, copias del panel de 7 días |
 | **Pro** | Pequeñas y medianas empresas | 50 Odoo de producción, copias del panel de 30 días |
-| **Agency** | Agencias que operan Odoo para muchos clientes | 150 Odoo de producción, copias del panel de 30 días, servidor propio para su panel (listo en 1 día hábil) |
+| **Agency** | Agencias que operan Odoo para muchos clientes | 150 Odoo de producción, copias del panel de 30 días, servidor propio para su panel (listo en 1 día laborable) |
 
 Los días de copia son para las copias que hacemos de su panel. Las
 copias de sus instancias van al destino de copias que configure y conservan su

@@ -113,10 +113,11 @@ devolvemos el saldo en su tarjeta en 1–2 días laborables.
 En un plan anual, el servidor se paga con el plan: al contratarlo cobramos los
 días hasta su siguiente renovación, y cada renovación cobra el año siguiente. Si
 lo elimina antes del final del período, sus días no usados quedan a su favor al
-precio que pagó, sin recalcular nada y sin penalización. Como su siguiente
-factura puede estar a un año, puede pedirnos en cualquier momento, escribiendo a
-support@incubacloud.io, que le devolvamos ese saldo en su tarjeta, y lo hacemos
-en 1–2 días laborables.
+precio que pagó, sin recalcular nada y sin penalización.
+
+En lugar de esperar a su siguiente factura, puede recibir el saldo en su tarjeta
+en cualquier momento, en un plan mensual o anual: vea
+[Saldo a favor](../billing/index.md#credit-balance).
 
 No surge saldo de un servidor que eliminamos por impago, al terminar una prueba
 de Starter o junto con su cuenta. Vea
