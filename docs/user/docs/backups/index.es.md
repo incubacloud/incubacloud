@@ -1,5 +1,5 @@
 ---
-translates: cc2ee880b651
+translates: 6597e4aec2e1
 ---
 # Copias de seguridad { #backups }
 
@@ -20,6 +20,8 @@ cifrado.
 
 El formato de la copia es el volcado estándar de Odoo (`dump.sql + filestore/`)
 dentro de un archivo cifrado.
+
+Vea las copias nocturnas, una copia manual y una restauración a cualquier minuto: [véalo en 105 segundos](https://youtu.be/vwApGdz59aA).
 
 ## Destinos de copias { #backup-destinations }
 
