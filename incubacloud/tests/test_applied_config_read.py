@@ -10,6 +10,7 @@ import importlib.util
 import json
 from unittest.mock import patch
 
+from odoo.exceptions import UserError
 from odoo.modules.module import get_module_path
 from odoo.tests import HttpCase, TransactionCase, new_test_user, tagged
 
@@ -324,6 +325,33 @@ class TestAppliedConfigIsStillUsed(_Deployed, TransactionCase):
         before = self._kept()
         self._migrate()
         self.assertEqual(self._kept(), before)
+
+    def test_a_deployed_password_goes_back_to_the_one_kept_as_a_digest(self):
+        """Changed here before the rule, the deployed one is saved and no other.
+
+        Whether a deploy of this version kept it or the update rewrote it.
+        """
+        deployed = INSTANCE_SECRETS["postgres_password"]
+        self.instance._transition("deployed")
+        for updated in (False, True):
+            with self.subTest(rewritten_by_the_update=updated):
+                if updated:
+                    self._anchor_as_before()
+                    self._migrate()
+                else:
+                    self._anchor()
+                self.env.flush_all()
+                with patch.object(
+                    type(self.instance), "_deployed_change_refusal",
+                    autospec=True, return_value=None,
+                ):
+                    self.instance.postgres_password = "synthetic-changed-8"
+                kept = self.instance.applied_config_snapshot["answers"]
+                for value in ("synthetic-other-9", kept["postgres_password"]):
+                    with self.assertRaisesRegex(UserError, "cannot change once"):
+                        self.instance.write({"postgres_password": value})
+                self.instance.write({"postgres_password": deployed})
+                self.assertEqual(self.instance.postgres_password, deployed)
 
     def test_the_update_rewrites_whatever_a_free_text_says(self):
         """A text with the digest's mark in it hides no secret."""
