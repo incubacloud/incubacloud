@@ -112,7 +112,7 @@ class TestProxyPushReanchors(TransactionCase):
         from ..models import _config_snapshot_diff as diff
         return set(diff.diff_keys(
             self.host.applied_config_snapshot or {},
-            self.host._render_config_snapshot(),
+            self.host._config_snapshot(),
         ))
 
     def test_a_proxy_only_change_is_recognised_as_such(self):

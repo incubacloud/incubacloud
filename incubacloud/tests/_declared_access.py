@@ -12,6 +12,11 @@ needs none. A permission is for what an Odoo rule decides, record by record.
 ``/json/2``, XML-RPC), because a page, a view or a client calls them. Any
 other is ``@api.private``. Before adding one: a route that checks the role
 and calls it needs none; and one that is added checks itself who asks.
+
+``READABLE`` are the fields that look like a secret, by their name or for being
+encrypted, and that someone besides Odoo's administrator reads. Before adding
+one: ``groups="base.group_system"`` and a route that checks the role and reads
+with ``sudo`` need none.
 """
 
 _STAKEHOLDER = "incubacloud.group_cloud_user"
@@ -68,4 +73,31 @@ CALLABLE = {
     ("cloud.instance", "verify_restore_upload"): (_DEVELOPER, _RESTORE),
     ("cloud.instance", "restore_db"): (_DEVELOPER, _RESTORE),
     ("cloud.instance", "restore_from_url"): (_DEVELOPER, _RESTORE),
+}
+
+_NAMES = "names a row or an event; it opens nothing"
+_PUBLIC = "the public half of a key"
+
+#: (model, field) -> (the group that reads it, or "" for whoever reads the
+#: record; why)
+READABLE = {
+    ("cloud.alert", "dedup_key"): ("", _NAMES),
+    ("cloud.alert", "payload"): ("", "what the alert's page shows"),
+    ("cloud.backup.backend", "sftp_public_key"): ("", _PUBLIC),
+    ("cloud.git.credential", "token_user"): ("", "the user's name in GitLab"),
+    ("cloud.github.event", "payload"): ("", "what GitHub sent, without its headers"),
+    ("cloud.gitlab.event", "delivery_key"): ("", _NAMES),
+    ("cloud.gitlab.event", "semantic_key"): ("", _NAMES),
+    ("cloud.gitlab.hook", "hook_key"): (
+        _CONSULTANT, "part of the address GitLab calls; the secret is apart",
+    ),
+    ("cloud.host", "known_hosts_key"): ("", _PUBLIC),
+    ("cloud.job", "queue_chain_key"): ("", _NAMES),
+    ("cloud.restore.upload.grant", "public_key"): ("", _PUBLIC),
+    ("cloud.restore.upload.grant", "token"): (
+        "", "the name of the folder and user of an upload, which signs in with a key",
+    ),
+    ("cloud.settings", "cron_heartbeat_url"): (
+        "", "its page shows it, and only an Administrator reads the settings",
+    ),
 }

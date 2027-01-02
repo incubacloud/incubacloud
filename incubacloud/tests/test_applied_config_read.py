@@ -1,19 +1,23 @@
 """The configuration a deploy keeps is read by Odoo's administrator alone.
 
 ``applied_config_snapshot`` keeps the answers of the last deploy, so that
-the panel can tell which ones changed since. Only the panel's code uses it,
-elevated. Every value here is made up.
+the panel can tell which ones changed since, and a digest instead of each
+secret. Only the panel's code uses it, elevated. Every value here is made up.
 """
 import asyncio
+import hashlib
+import importlib.util
 import json
 from unittest.mock import patch
 
+from odoo.modules.module import get_module_path
 from odoo.tests import HttpCase, TransactionCase, new_test_user, tagged
 
 from odoo.addons.incubacloud.models.cloud_job import CloudJob
 from odoo.addons.incubacloud.models.deploy_instance_executor import (
     DeployInstanceExecutor,
 )
+from odoo.addons.incubacloud.models.encrypted_char import EncryptedFieldMixin
 from odoo.addons.incubacloud.models.full_setup_executor import FullSetupExecutor
 from odoo.addons.incubacloud.models.push_trusted_proxies_executor import (
     PushTrustedProxiesExecutor,
@@ -72,12 +76,33 @@ class _Deployed:
         """Record both configurations as applied, as a deploy does."""
         for record in (self.instance, self.host):
             record.sudo().write(record._applied_config_vals())
-        kept = json.dumps([
-            self.instance.sudo().applied_config_snapshot,
-            self.host.sudo().applied_config_snapshot,
-        ])
+
+    def _anchor_as_before(self):
+        """Record both as a deploy did until 1.0.278, with the values."""
+        for record in (self.instance, self.host):
+            snapshot = json.loads(json.dumps(
+                record._render_config_snapshot(), sort_keys=True, default=str,
+            ))
+            record.sudo().write({
+                "applied_config_snapshot": snapshot,
+                "applied_config_hash": self._digest(snapshot),
+            })
+        kept = self._kept()
         for value in SECRETS:
             self.assertIn(value, kept, "the copy holds what the test looks for")
+
+    @staticmethod
+    def _digest(snapshot):
+        """Return the hash a deploy records of *snapshot*."""
+        raw = json.dumps(snapshot, sort_keys=True, default=str)
+        return hashlib.sha256(raw.encode()).hexdigest()
+
+    def _kept(self):
+        """Return what both records keep, as text."""
+        return json.dumps([
+            record.sudo().applied_config_snapshot
+            for record in (self.instance, self.host)
+        ])
 
     def _user(self, group):
         """Return a user of *group*, a member of the project.
@@ -100,7 +125,7 @@ class TestAppliedConfigIsNotRead(_Deployed, HttpCase):
         """Leave both records as a deploy and a setup leave them."""
         super().setUp()
         self._make_records()
-        self._anchor()
+        self._anchor_as_before()
         self.job = self.env["cloud.job"].sudo().create({
             "host_id": self.host.id, "instance_id": self.instance.id,
             "job_type_id": self.env.ref("incubacloud.restart_instance").id,
@@ -180,6 +205,7 @@ class TestAppliedConfigIsNotRead(_Deployed, HttpCase):
 
     def test_the_pages_say_what_is_pending_and_no_value(self):
         """The notice of changes not applied stays; its values never travel."""
+        self._anchor()
         manager = self._user("group_cloud_manager")
         self.authenticate(manager.login, manager.login)
         pages = (
@@ -214,6 +240,111 @@ class TestAppliedConfigIsStillUsed(_Deployed, TransactionCase):
         self._make_records()
         self.users = {group: self._user(group) for group in ROLES}
         self.manager = self.users["group_cloud_manager"]
+
+    def test_what_is_kept_holds_no_secret(self):
+        """A digest instead of each one, of the record's own."""
+        self._anchor()
+        kept = self._kept()
+        self.assertEqual([value for value in SECRETS if value in kept], [])
+        answers = self.instance.applied_config_snapshot["answers"]
+        for name in self.instance._SECRET_ANSWERS:
+            with self.subTest(answer=name):
+                self.assertTrue(answers[name].startswith("hmac:"))
+        self.assertEqual(answers["backup_dst"], self.instance.instance_backup_dst)
+        # The same password on another instance, or elsewhere in this one,
+        # does not show as the same.
+        twin = self.instance.copy({
+            "name": "twin",
+            "project_id": self.env["cloud.project"].create({"name": "Twin"}).id,
+        })
+        same = {"postgres_password": "x", "odoo_admin_password": "x"}
+        digests = [
+            *self.instance._conceal_answers(same).values(),
+            *twin._conceal_answers(same).values(),
+        ]
+        self.assertEqual(len(set(digests)), 4)
+        self.assertEqual(
+            self.instance._conceal_answers({"smtp_relay_password": ""}),
+            {"smtp_relay_password": ""},
+        )
+
+    def test_no_encrypted_field_reaches_it(self):
+        """Nor would one added later to an answer or to a host's files."""
+        for record in (
+            self.instance, self.host, self.instance.backup_backend_id,
+            self.env["cloud.settings"]._get_system(),
+        ):
+            values = {
+                name: record[name] for name, field in record._fields.items()
+                if isinstance(field, EncryptedFieldMixin) and field.store
+                and isinstance(record[name], str) and record[name]
+            }
+            shown = json.dumps(
+                [self.instance._config_snapshot(), self.host._config_snapshot()],
+                default=str,
+            )
+            for name, value in values.items():
+                with self.subTest(field=f"{record._name}.{name}"):
+                    self.assertFalse(value in shown, "kept as it is")
+
+    def _migrate(self):
+        """Run the update's step that rewrites what was kept."""
+        path = (
+            f"{get_module_path('incubacloud')}/migrations/1.0.278/"
+            "end-applied-config.py"
+        )
+        spec = importlib.util.spec_from_file_location("ic_end_1_0_278", path)
+        step = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(step)
+        self.env.flush_all()
+        step.migrate(self.env.cr, "1.0.277")
+        self.env.invalidate_all()
+
+    def test_the_update_rewrites_what_was_kept(self):
+        """No secret is left, and nobody gains or loses a pending change."""
+        self._anchor_as_before()
+        self._migrate()
+        kept = self._kept()
+        self.assertEqual([value for value in SECRETS if value in kept], [])
+        for record in (self.instance, self.host):
+            self.assertFalse(record.config_dirty)
+        self.assertTrue(self.instance._backup_keys_applied())
+        # With a change pending: the same one, by its name.
+        self._anchor_as_before()
+        self.instance.postgres_password = "synthetic-changed-8"
+        self.host.traefik_panel_password = "synthetic-changed-9"
+        self._migrate()
+        self.assertEqual(
+            self.instance._config_drift_diff(), ["answers.postgres_password"],
+        )
+        self.assertEqual(self.host._config_drift_diff(), ["traefik_panel_password"])
+        for record in (self.instance, self.host):
+            self.assertTrue(record.config_dirty)
+        # A second run, as a renumbered update makes, leaves it as it is.
+        before = self._kept()
+        self._migrate()
+        self.assertEqual(self._kept(), before)
+
+    def test_the_update_rewrites_whatever_a_free_text_says(self):
+        """A text with the digest's mark in it hides no secret."""
+        self.instance.odoo_conf = "[options]\n; hmac: on"
+        self.host.traefik_yml = f"{self.host.traefik_yml or ''}\n# hmac: on"
+        self._anchor_as_before()
+        self._migrate()
+        kept = self._kept()
+        self.assertEqual([value for value in SECRETS if value in kept], [])
+
+    def test_the_update_rewrites_a_hash_without_its_snapshot(self):
+        """Anchored before snapshots were kept: clean stays clean."""
+        self._anchor_as_before()
+        self.instance.applied_config_snapshot = False
+        self.host.applied_config_snapshot = False
+        self.host.wildcard_domain = "moved.example.com"
+        self._migrate()
+        self.assertFalse(self.instance.config_dirty)
+        self.assertTrue(self.instance._backup_keys_applied())
+        self.assertTrue(self.host.config_dirty)
+        self.assertFalse(self.host.applied_config_snapshot)
 
     def test_every_role_still_sees_that_changes_are_pending(self):
         """``config_dirty`` and the names of what changed, without values."""

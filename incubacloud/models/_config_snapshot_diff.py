@@ -8,10 +8,44 @@ the only way to find out *what* had moved was to rebuild the snapshot by
 hand and test hypotheses against it. Storing the snapshot alongside its
 hash turns that into a lookup.
 
+What is stored says that a secret moved, never what it is: each one is kept
+as a keyed digest (``conceal``), which is all the comparison needs.
+
 Shared by ``cloud.instance`` and ``cloud.host``, which keep separate
 (and differently shaped) snapshots.
 """
 import json
+
+from odoo.tools.misc import hmac as keyed_hmac
+
+#: What the digests are for (``odoo.tools.misc.hmac``).
+SECRET_HMAC_SCOPE = "incubacloud.applied_config_secret"
+
+#: What a digest starts with, so that it is told from a value.
+CONCEALED = "hmac:"
+
+
+def conceal(record, values, names):
+    """Return ``values`` with a digest in place of each secret of ``names``.
+
+    Keyed by the database's ``database.secret``, as an SFTP destination's
+    password is (``cloud.backup.backend._sftp_snapshot``), and of the value
+    itself: it changes exactly when the secret does. The record and the name
+    go in it too, so the same secret kept twice does not show as such. An
+    empty value stays: nothing set is no secret.
+
+    :param record: the instance or the host the values are of
+    :param dict values: values by name
+    :param names: the names of the secrets
+    :rtype: dict
+    """
+    env = record.env(su=True)
+    return {
+        name: CONCEALED + keyed_hmac(
+            env, SECRET_HMAC_SCOPE, (record._name, record.id, name, value),
+        )[:32] if name in names and value else value
+        for name, value in values.items()
+    }
 
 
 def normalize(snapshot):

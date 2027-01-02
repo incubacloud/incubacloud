@@ -1096,7 +1096,7 @@ class CloudAlert(models.Model):
                         "alert telegram send failed for user %s",
                         user.id,
                     )
-            if user.cloud_webhook_url:
+            if user._get_cloud_webhook_url():
                 try:
                     self._send_alert_webhook(user, resolved=resolved)
                 except Exception:
@@ -1246,7 +1246,7 @@ class CloudAlert(models.Model):
         # request leaves a machine that can reach the metadata service
         # and the internal database, so the URL is re-resolved and the
         # socket pinned to the address that passed.
-        post_json(user.cloud_webhook_url, payload, headers=headers)
+        post_json(user._get_cloud_webhook_url(), payload, headers=headers)
 
     def _build_alert_email_body(self, resolved=False):
         """Render a simple HTML body for an alert email.

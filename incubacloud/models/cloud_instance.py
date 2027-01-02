@@ -709,11 +709,11 @@ class CloudInstance(models.Model):
     )
     odoo_admin_password = EncryptedChar(
         string="Admin Password",
-        groups="incubacloud.group_cloud_developer",
+        groups="base.group_system",
     )
     odoo_admin_user_password = EncryptedChar(
         string="Admin User Password",
-        groups="incubacloud.group_cloud_developer",
+        groups="base.group_system",
     )
     odoo_proxy = fields.Selection(
         [("traefik", "Traefik"), ("none", "None")],
@@ -730,7 +730,7 @@ class CloudInstance(models.Model):
     postgres_username = fields.Char(string="DB User", default="odoo")
     postgres_password = EncryptedChar(
         string="DB Password",
-        groups="incubacloud.group_cloud_developer",
+        groups="base.group_system",
     )
     # The panel keeps the key; the host only receives it. A host that is
     # lost, or an instance moved off it, used to take the key along:
@@ -738,7 +738,7 @@ class CloudInstance(models.Model):
     # its database had encrypted (two panels, 18-oct-2026).
     secret_key = EncryptedChar(
         string="Encryption Key",
-        groups="incubacloud.group_cloud_developer",
+        groups="base.group_system",
         copy=False,
         help="The INCUBACLOUD_SECRET_KEY chain this instance's Odoo "
         "encrypts its own secrets with (comma-separated Fernet keys, "
@@ -951,7 +951,7 @@ class CloudInstance(models.Model):
     smtp_relay_user = fields.Char(string="SMTP User")
     smtp_relay_password = EncryptedChar(
         string="SMTP Password",
-        groups="incubacloud.group_cloud_developer",
+        groups="base.group_system",
     )
     # How the production relay signs in to its server. With OAuth2 the
     # server is Microsoft 365's (``_relay_oauth.MICROSOFT_SMTP_SERVER``),
@@ -1805,9 +1805,9 @@ class CloudInstance(models.Model):
     # maintaining for inputs shipped outside the answers file.
 
     # For system administrators only: the snapshot holds every answer of the
-    # template, passwords and backup keys included, and its hash is computed
-    # over them. The panel's code reads and writes both elevated; what the
-    # pages show is ``config_dirty``.
+    # template, its secrets as digests (``_config_snapshot``), and its hash
+    # is computed over it. The panel's code reads and writes both elevated;
+    # what the pages show is ``config_dirty``.
     applied_config_hash = fields.Char(
         copy=False,
         readonly=True,
@@ -2048,8 +2048,44 @@ class CloudInstance(models.Model):
                 })
         return answers
 
+    #: The copier answers that are secrets, which the kept configuration
+    #: holds as digests only (``_conceal_snapshot``).
+    _SECRET_ANSWERS = (
+        "odoo_admin_password", "postgres_password", "smtp_relay_password",
+        "backup_aws_access_key_id", "backup_aws_secret_access_key",
+        "backup_passphrase",
+    )
+
+    def _conceal_answers(self, answers):
+        """Return copier answers with a digest in place of each secret.
+
+        :param dict answers: copier answers, or some of them
+        :rtype: dict
+        """
+        self.ensure_one()
+        return _snapshot_diff.conceal(self, answers, self._SECRET_ANSWERS)
+
+    def _conceal_snapshot(self, snapshot):
+        """Return a configuration snapshot without its secrets.
+
+        :param dict snapshot: as ``_render_config_snapshot`` returns it
+        :rtype: dict
+        """
+        if not isinstance(snapshot.get("answers"), dict):
+            return snapshot
+        return snapshot | {"answers": self._conceal_answers(snapshot["answers"])}
+
+    def _config_snapshot(self):
+        """Return the snapshot that is hashed, kept and compared.
+
+        :rtype: dict
+        """
+        return self._conceal_snapshot(self._render_config_snapshot())
+
     def _render_config_snapshot(self):
         """Return the full deterministic dict of what a rebuild ships.
+
+        With its secrets in clear: what is kept is ``_config_snapshot``.
 
         Copier answers + the token-free repos description + the extras
         tuple. Deliberately excluded: the GitHub tokens injected into
@@ -2122,30 +2158,16 @@ class CloudInstance(models.Model):
             return bb
         return self.env["cloud.backup.backend"]
 
-    #: Fields a group writes and only the system reads: ``{field: group}``.
-    #: Saving the OAuth2 relay's client secret is a developer's, as its
-    #: password is, and nobody reads it back (``_has_field_access``).
-    _WRITE_ONLY_FIELDS = {
-        "smtp_relay_oauth_client_secret": "incubacloud.group_cloud_developer",
-    }
-
-    def _has_field_access(self, field, operation):
-        """Let a write-only field be written by its group, read by none.
-
-        A field of :attr:`_WRITE_ONLY_FIELDS` keeps ``base.group_system``
-        on its definition, so ``read``, ``search_read`` and an export
-        refuse it to everyone else; writing it asks for the group listed
-        there instead, so the form's save, ``create`` and the constraints
-        that run with it work as for any field.
-
-        :param field: the field
-        :param str operation: ``read`` or ``write``
-        :rtype: bool
-        """
-        group = self._WRITE_ONLY_FIELDS.get(field.name)
-        if group and operation == "write" and not self.env.su:
-            return self.env.user.has_group(group)
-        return super()._has_field_access(field, operation)
+    #: A Developer saves an instance's passwords and sees them one by one
+    #: through ``/cloud/get_secret``; the OAuth2 relay's secret, nobody.
+    _WRITE_ONLY_FIELDS = dict.fromkeys(
+        (
+            "odoo_admin_password", "odoo_admin_user_password",
+            "postgres_password", "smtp_relay_password",
+            "smtp_relay_oauth_client_secret",
+        ),
+        "incubacloud.group_cloud_developer",
+    )
 
     def _relay_oauth_renders(self):
         """Whether a deploy renders this instance's relay with OAuth2.
@@ -2203,9 +2225,7 @@ class CloudInstance(models.Model):
     def _config_snapshot_hash(self):
         """SHA-256 hex digest of the canonical-JSON config snapshot."""
         self.ensure_one()
-        raw = json.dumps(
-            self._render_config_snapshot(), sort_keys=True, default=str,
-        )
+        raw = json.dumps(self._config_snapshot(), sort_keys=True, default=str)
         return hashlib.sha256(raw.encode()).hexdigest()
 
     def _applied_config_vals(self):
@@ -2221,7 +2241,7 @@ class CloudInstance(models.Model):
         return {
             "applied_config_hash": self._config_snapshot_hash(),
             "applied_config_snapshot": _snapshot_diff.normalize(
-                self._render_config_snapshot(),
+                self._config_snapshot(),
             ),
         }
 
@@ -2454,7 +2474,7 @@ class CloudInstance(models.Model):
         stored = self.sudo().applied_config_snapshot
         if not stored:
             return []
-        return _snapshot_diff.diff_keys(stored, self._render_config_snapshot())
+        return _snapshot_diff.diff_keys(stored, self._config_snapshot())
 
     # Depends: only on the anchor. The snapshot side deliberately has NO
     # field dependency list (its whole point is covering every deploy
@@ -3158,6 +3178,7 @@ class CloudInstance(models.Model):
             return False
         if answers is None:
             answers = self._render_copier_answers()
+        answers = self._conceal_answers(answers)
         snapshot = _snapshot_diff.normalize(stored)
         for name in DeployInstanceExecutor._BACKUP_ENV_ANSWERS:
             if name in answers:
@@ -3192,6 +3213,7 @@ class CloudInstance(models.Model):
             return False
         if answers is None:
             answers = self._render_copier_answers()
+        answers = self._conceal_answers(answers)
         return all(
             applied.get(name) == answers.get(name)
             for name in DeployInstanceExecutor._BACKUP_ENV_ANSWERS
@@ -7264,7 +7286,8 @@ class CloudInstance(models.Model):
         :return: how many captures were queued
         :rtype: int
         """
-        instances = self.search(
+        # Searched as the platform, the only one that reads the key.
+        instances = self.sudo().search(
             [
                 ("deployed", "=", True),
                 ("host_id", "!=", False),
@@ -7272,7 +7295,7 @@ class CloudInstance(models.Model):
             ]
             + self._periodic_maintenance_domain(),
             limit=limit,
-        )
+        ).with_env(self.env)
         queued = 0
         waiting = instances._with_job_in_flight("capture_secret_key")
         for inst in instances - waiting:

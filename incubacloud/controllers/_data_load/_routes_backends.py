@@ -393,7 +393,7 @@ class BackendsMixin:
 
         kwargs = {
             "aws_access_key_id": b.s3_access_key_id or None,
-            "aws_secret_access_key": b.s3_secret_access_key or None,
+            "aws_secret_access_key": b.sudo().s3_secret_access_key or None,
         }
         if b.s3_endpoint_url:
             kwargs["endpoint_url"] = b.s3_endpoint_url

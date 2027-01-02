@@ -35,9 +35,12 @@ def _has_encrypted(record, field_name):
     ("there is a password here, just broken") and the operator can
     rotate / re-enter it rather than being tricked into creating a
     duplicate.
+
+    Read as the platform: the role that sees the page, which its route
+    checks, reads no secret, and may know that there is one.
     """
     try:
-        return bool(record[field_name])
+        return bool(record.sudo()[field_name])
     except Exception as e:  # noqa: BLE001 — any decrypt / ORM failure
         _logger.warning(
             "[encrypted] failed to decrypt %s on %s(id=%s): %s "

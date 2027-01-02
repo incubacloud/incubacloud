@@ -98,6 +98,30 @@ class CloudSecurityMixin(models.AbstractModel):
     _name = 'cloud.security.mixin'
     _description = 'Cloud Security Mixin'
 
+    # ── Fields written and never read back ──────────────────────────────
+
+    #: Fields a group writes and only the system reads: ``{field: group}``.
+    #: Whoever saves a form with a password in it need not read it back.
+    _WRITE_ONLY_FIELDS = {}
+
+    def _has_field_access(self, field, operation):
+        """Let a write-only field be written by its group, read by none.
+
+        A field of :attr:`_WRITE_ONLY_FIELDS` keeps ``base.group_system``
+        on its definition, so ``read``, ``search_read`` and an export
+        refuse it to everyone else; writing it asks for the group listed
+        there instead, so the form's save, ``create`` and the constraints
+        that run with it work as for any field.
+
+        :param field: the field
+        :param str operation: ``read`` or ``write``
+        :rtype: bool
+        """
+        group = self._WRITE_ONLY_FIELDS.get(field.name)
+        if group and operation == "write" and not self.env.su:
+            return self.env.user.has_group(group)
+        return super()._has_field_access(field, operation)
+
     # ── Core check ──────────────────────────────────────────────────────
 
     def _check_cloud_group(self, min_group):

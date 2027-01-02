@@ -224,10 +224,14 @@ class TestApplyBackupCredentialsStamp(_CredentialsCase):
         asyncio.run(ex.on_success({}))
         self.instance.invalidate_recordset(["config_dirty"])
         self.assertFalse(self.instance.config_dirty)
+        kept = self.instance.applied_config_snapshot["answers"]
         self.assertEqual(
-            self.instance.applied_config_snapshot["answers"]["backup_aws_access_key_id"],
-            "AKNEW",
+            kept["backup_aws_access_key_id"],
+            self.instance._conceal_answers(
+                {"backup_aws_access_key_id": "AKNEW"},
+            )["backup_aws_access_key_id"],
         )
+        self.assertNotIn("AKNEW", str(kept))
 
     def test_the_keys_written_are_the_keys_recorded(self):
         """Keys changed again while the job ran stay to apply."""

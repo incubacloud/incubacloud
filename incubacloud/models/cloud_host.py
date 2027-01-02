@@ -1048,8 +1048,8 @@ class CloudHost(models.Model):
     # current snapshot so an edited traefik.yml (or wildcard, panel
     # password, whitelist) stops reading as "applied" when it is not.
 
-    # For system administrators only, as on ``cloud.instance``: the snapshot
-    # holds the dashboard's password, and its hash is computed over it.
+    # For system administrators only, as on ``cloud.instance``: the
+    # dashboard's password is in the snapshot as a digest.
     applied_config_hash = fields.Char(
         copy=False,
         readonly=True,
@@ -1115,9 +1115,29 @@ class CloudHost(models.Model):
             "shared_guard",
         ]
 
+    def _conceal_snapshot(self, snapshot):
+        """Return a configuration snapshot without its secrets.
+
+        :param dict snapshot: as ``_render_config_snapshot`` returns it
+        :rtype: dict
+        """
+        self.ensure_one()
+        return _snapshot_diff.conceal(
+            self, snapshot, ("traefik_panel_password",),
+        )
+
+    def _config_snapshot(self):
+        """Return the snapshot that is hashed, kept and compared.
+
+        :rtype: dict
+        """
+        return self._conceal_snapshot(self._render_config_snapshot())
+
     def _render_config_snapshot(self):
         """Deterministic dict of everything full_setup ships for this
-        host: the declared fields plus the whitelist hostname set."""
+        host: the declared fields plus the whitelist hostname set.
+
+        With its secret in clear: what is kept is ``_config_snapshot``."""
         self.ensure_one()
         host = self.sudo()
         snap = {f: host[f] or "" for f in self._config_snapshot_fields()}
@@ -1127,9 +1147,7 @@ class CloudHost(models.Model):
     def _config_snapshot_hash(self):
         """SHA-256 hex digest of the canonical-JSON host snapshot."""
         self.ensure_one()
-        raw = json.dumps(
-            self._render_config_snapshot(), sort_keys=True, default=str,
-        )
+        raw = json.dumps(self._config_snapshot(), sort_keys=True, default=str)
         return hashlib.sha256(raw.encode()).hexdigest()
 
     # Same dependency stance as cloud.instance: anchor-only on purpose;
@@ -1143,7 +1161,7 @@ class CloudHost(models.Model):
         return {
             "applied_config_hash": self._config_snapshot_hash(),
             "applied_config_snapshot": _snapshot_diff.normalize(
-                self._render_config_snapshot(),
+                self._config_snapshot(),
             ),
         }
 
@@ -1157,7 +1175,7 @@ class CloudHost(models.Model):
         stored = self.sudo().applied_config_snapshot
         if not stored:
             return []
-        return _snapshot_diff.diff_keys(stored, self._render_config_snapshot())
+        return _snapshot_diff.diff_keys(stored, self._config_snapshot())
 
     @api.depends("applied_config_hash")
     def _compute_config_dirty(self):

@@ -93,7 +93,7 @@ class CloudSettings(models.Model):
 
     github_pat = EncryptedChar(
         string="GitHub Personal Access Token",
-        groups="incubacloud.group_cloud_manager",
+        groups="base.group_system",
         help=(
             "PAT used as fallback when no GitHub App is configured. "
             "Stored encrypted — never exposed in logs or API responses."

@@ -122,7 +122,7 @@ class CloudGitLabHook(models.Model):
         groups="incubacloud.group_cloud_consultant",
     )
     secret = EncryptedChar(
-        groups="incubacloud.group_cloud_manager", copy=False,
+        groups="base.group_system", copy=False,
         default=lambda self: secrets.token_urlsafe(32),
     )
     remote_hook_id = fields.Integer(

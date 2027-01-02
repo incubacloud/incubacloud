@@ -157,7 +157,7 @@ class CloudInstance(models.Model):
     )
     pitr_key = EncryptedChar(
         string="Recovery Encryption Key",
-        groups="incubacloud.group_cloud_developer",
+        groups="base.group_system",
         copy=False,
         help="Encrypts the archive on the host before it is uploaded. "
         "Lost with the panel, the archive cannot be read.",

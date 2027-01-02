@@ -149,7 +149,7 @@ class CloudBackupBackend(models.Model):
     )
     s3_secret_access_key = EncryptedChar(
         string="Secret Access Key",
-        groups="incubacloud.group_cloud_manager",
+        groups="base.group_system",
     )
 
     # ── SFTP ────────────────────────────────────────────────────────────────
@@ -178,7 +178,7 @@ class CloudBackupBackend(models.Model):
     )
     sftp_password = EncryptedChar(
         string="SFTP Password",
-        groups="incubacloud.group_cloud_manager",
+        groups="base.group_system",
         copy=False,
     )
     sftp_private_key = EncryptedText(
@@ -1244,6 +1244,11 @@ class CloudBackupBackend(models.Model):
     _PASSWORD_FIELDS = (
         "s3_secret_access_key", "sftp_private_key", "sftp_password",
     )
+    #: Whoever manages the destinations saves them.
+    _WRITE_ONLY_FIELDS = {
+        "s3_secret_access_key": "incubacloud.group_cloud_manager",
+        "sftp_password": "incubacloud.group_cloud_manager",
+    }
 
     def _check_server_fields(self, vals):
         """Refuse the fields only the server writes, unless it is writing.
@@ -1805,7 +1810,7 @@ class CloudBackupBackend(models.Model):
             return 0.0, 0
         kwargs = {
             "aws_access_key_id": self.s3_access_key_id,
-            "aws_secret_access_key": self.s3_secret_access_key,
+            "aws_secret_access_key": self.sudo().s3_secret_access_key,
         }
         if self.s3_endpoint_url:
             kwargs["endpoint_url"] = self.s3_endpoint_url
@@ -1847,11 +1852,11 @@ class CloudBackupBackend(models.Model):
             return
         if not self.s3_bucket:
             return
-        if not self.s3_access_key_id or not self.s3_secret_access_key:
+        if not self.s3_access_key_id or not self.sudo().s3_secret_access_key:
             return
         kwargs = {
             "aws_access_key_id": self.s3_access_key_id,
-            "aws_secret_access_key": self.s3_secret_access_key,
+            "aws_secret_access_key": self.sudo().s3_secret_access_key,
         }
         if self.s3_endpoint_url:
             kwargs["endpoint_url"] = self.s3_endpoint_url

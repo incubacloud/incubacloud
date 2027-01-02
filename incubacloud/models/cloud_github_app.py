@@ -50,7 +50,7 @@ class CloudGitHubApp(models.Model):
     )
     webhook_secret = EncryptedChar(
         string="Webhook Secret",
-        groups="incubacloud.group_cloud_manager",
+        groups="base.group_system",
         help=(
             "Secret used to validate incoming webhook HMAC-SHA256 signatures."
             " Must match the value configured in the GitHub App webhook settings."
@@ -137,7 +137,7 @@ class CloudGitHubApp(models.Model):
             app_id=self.app_id,
             installation_id=self.installation_id,
             private_key_pem=self.sudo().private_key,
-            webhook_secret=self.webhook_secret or "",
+            webhook_secret=self.sudo().webhook_secret or "",
         )
 
     # ── Installation auto-detection ─────────────────────────────────────────

@@ -1000,16 +1000,18 @@ class CrudMixin:
         if model == 'cloud.host':
             self._sec()._check_can_manage_hosts()
             record.check_access('read')
-            # A host's SSH and dashboard passwords are readable by system
-            # administrators only: the checks above are what lets a
-            # Manager reveal them.
-            record = record.sudo()
         elif model == 'cloud.backup.backend':
             self._sec()._check_can_manage_settings()
             record.check_access('read')
         else:
             # Require write access as a proxy for "trusted user"
             record.check_access('write')
+        # They are readable by system administrators only: the checks above
+        # are what lets a Developer reveal an instance's, and a Manager a
+        # host's or a backup destination's. A user writes themselves, and
+        # their own token is not shown back to them.
+        if model != 'res.users':
+            record = record.sudo()
         value = getattr(record, field, None) or ''
         return {'value': value}
     @http.route(['/cloud/get_host'], type='jsonrpc', auth='user')
@@ -2275,7 +2277,7 @@ class CrudMixin:
                     settings.metrics_central_direct_cert_expires or '',
             },
             # Write-only, as the remote-write token above.
-            'has_acme_dns_token': bool(settings.acme_dns_cloudflare_token),
+            'has_acme_dns_token': _has_encrypted(settings, 'acme_dns_cloudflare_token'),
             # The single path: its switch, who may write, and what the
             # central's name answered from its server.
             'metrics_central_single_path': bool(

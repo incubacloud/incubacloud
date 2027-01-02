@@ -126,7 +126,7 @@ class TestSftpPasswordModel(_PasswordCase):
     def test_a_manager_sets_it_and_cannot_read_it_back_from_the_page(self):
         self.assertIn("sftp_password", CloudBackupBackend._PASSWORD_FIELDS)
         field = self.env["cloud.backup.backend"]._fields["sftp_password"]
-        self.assertEqual(field.groups, "incubacloud.group_cloud_manager")
+        self.assertEqual(field.groups, "base.group_system")
         self.assertFalse(field.copy)
 
     def test_a_project_member_cannot_read_it(self):
@@ -171,7 +171,7 @@ class TestSftpPasswordModel(_PasswordCase):
         })
         backend.write({"sftp_auth_method": "password", "sftp_password": _PASSWORD})
         self.assertFalse(backend.sudo().sftp_private_key)
-        self.assertEqual(backend.sftp_password, _PASSWORD)
+        self.assertEqual(backend.sudo().sftp_password, _PASSWORD)
         backend.write({"sftp_auth_method": "key"})
         self.assertTrue(backend.sudo().sftp_private_key)
         self.assertFalse(backend.sudo().sftp_password)
