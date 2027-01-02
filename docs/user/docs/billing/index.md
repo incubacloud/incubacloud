@@ -188,8 +188,8 @@ If it still does not fit on the day of your renewal:
 
 - Your current plan renews for another period, monthly or annual, and the change
   stays **on hold**.
-- We check your usage every day. Once it has fitted for a full day, we apply the
-  change.
+- We check your usage every day and apply the change as soon as it fits. We tell
+  you by email at each renewal it is still on hold.
 - We then credit you the difference between the two plans for the days left in
   that period, as credit balance: it is deducted from your next invoice or, if
   there is no further invoice, as when you move to Free, refunded to your card

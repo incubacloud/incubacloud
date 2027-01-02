@@ -118,8 +118,8 @@ undoes it. On that day, with no invoice and no charge:
 - the extras you added are removed;
 - your account moves to Free, even with more servers or instances than Free
   allows;
-- any balance from servers you deleted earlier is refunded to your card within
-  1–2 business days.
+- any credit balance from servers you deleted earlier is refunded to your card
+  within 1–2 business days.
 
 ## Refund of the first charge
 

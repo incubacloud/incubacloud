@@ -32,7 +32,7 @@ Los precios no incluyen IVA.
 - En Free, el panel se duerme cuando no se usa y se despierta con la
   siguiente petición.
 - **Agency** incluye un servidor propio para su panel: un servidor
-  que ejecuta solo su panel, listo en 1 día hábil desde que se
+  que ejecuta solo su panel, listo en 1 día laborable desde que se
   suscribe a Agency o pasa a él. Se conserva mientras su suscripción siga en
   Agency.
 
@@ -141,13 +141,13 @@ nuestra primera respuesta:
 | Plan | Soporte |
 | --- | --- |
 | Free | Documentación |
-| Starter | Correo, primera respuesta en 3 días hábiles |
-| Pro | Correo prioritario, primera respuesta en 1 día hábil |
-| Agency | Correo, primera respuesta el mismo día hábil, y chat en vivo |
+| Starter | Correo, primera respuesta en 3 días laborables |
+| Pro | Correo prioritario, primera respuesta en 1 día laborable |
+| Agency | Correo, primera respuesta el mismo día laborable, y chat en vivo |
 
 - El **chat en vivo** (Agency) se abre desde su portal de cliente,
   `Mi cuenta`, en horario laboral.
-- Los **días hábiles** son de lunes a viernes, salvo los festivos de Barcelona
+- Los **días laborables** son de lunes a viernes, salvo los festivos de Barcelona
   (España). El **horario laboral** es de 9:00 a 18:00, hora de Madrid.
 
 ## Cambiar de plan { #changing-plans }
@@ -197,8 +197,8 @@ Si el día de la renovación sigue sin caber:
 
 - Su plan actual se renueva por otro período, mensual o anual, y el cambio queda
   **en espera**.
-- Revisamos su uso cada día. Cuando lleve un día entero cabiendo, aplicamos el
-  cambio.
+- Revisamos su uso cada día y aplicamos el cambio en cuanto quepa. Se lo decimos
+  por correo en cada renovación en que siga en espera.
 - Le abonamos entonces la diferencia entre los dos planes por los días que queden
   de ese período, como saldo a favor: se descuenta de su próxima factura o, si no
   hay otra factura, como al pasar a Free, se le devuelve en su tarjeta en 1–2 días
