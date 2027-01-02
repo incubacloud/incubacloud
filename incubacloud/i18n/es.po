@@ -20784,8 +20784,14 @@ msgstr ""
 #. module: incubacloud
 #. odoo-python
 #: code:addons/incubacloud/controllers/terminal.py:0
-msgid "View configured destination and credentials"
-msgstr "Ver destino y credenciales configurados"
+msgid "Close the console"
+msgstr "Cerrar la consola"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/controllers/terminal.py:0
+msgid "This console takes these commands: status, files, exit."
+msgstr "Esta consola admite estos comandos: status, files y exit."
 
 #. module: incubacloud
 #. odoo-javascript

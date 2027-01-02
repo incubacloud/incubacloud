@@ -26,6 +26,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   was kept; the "Changes not deployed" notices stay as they were.
 - A neutralized copy no longer keeps that configuration, nor the token each
   user's last sign-in through an OAuth provider left, whichever the provider.
+- **The address of a user's webhook is encrypted when it is saved**, as its
+  signing secret is: many services put the credential in the address. One
+  saved before this version stays as it is, and works, until it is saved
+  again; a later release encrypts those.
+- **A sign-in with GitHub no longer stores GitHub's token**
+  (`auth_oauth_github` 19.0.1.0.2). Odoo keeps a credential of each OAuth
+  sign-in and checks the session against it; it is now a random value.
+  Whoever is signed in stays signed in, and a token stored before is replaced
+  at that user's next sign-in with GitHub.
+- **The environment files of an instance on its server are readable by their
+  owner alone** (0600). A deploy, a rebuild or a plan change sets it, on the
+  instances there are too.
+
+### Changed
+
+- **On the backup service, a Developer's console takes the service's
+  commands**: `status`, the copies there are; `files`, the files of the last
+  one; and `exit`. An Administrator's is a shell, as before. The console's
+  help no longer names `/etc/backup.env`, a file the image does not have.
 
 ## [1.0.277] — unreleased
 

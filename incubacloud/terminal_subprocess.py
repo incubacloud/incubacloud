@@ -84,6 +84,7 @@ def main() -> int:
         environment=config.get("environment", ""),
         user_id=config.get("user_id"),
         welcome_banner=config.get("welcome_banner", ""),
+        limited_help=config.get("limited_help", ""),
     )
     auth_token = config.get("auth_token") or args.auth_token
     if not auth_token:

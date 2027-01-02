@@ -121,6 +121,15 @@ class TerminalController(TerminalProxyMixin, http.Controller):
         if service not in inst._shell_services():
             return {'ok': False, 'error': _('Unknown service')}
 
+        # The backup service's shell is for whoever may read the settings of
+        # its destination; the rest get its commands.
+        limited = (
+            service == 'backup'
+            and not env['cloud.security.mixin']._has_cloud_group(
+                'group_cloud_manager',
+            )
+        )
+
         sid = uuid.uuid4().hex
         auth_token = secrets.token_urlsafe(32)
 
@@ -167,7 +176,12 @@ class TerminalController(TerminalProxyMixin, http.Controller):
                 'instance_name': inst.name,
                 'environment': inst.environment or '',
                 'user_id': env.user.id,
-                'welcome_banner': _render_welcome_banner(inst, service),
+                'welcome_banner': _render_welcome_banner(
+                    inst, service, limited=limited,
+                ),
+                'limited_help': _(
+                    'This console takes these commands: status, files, exit.',
+                ) if limited else '',
             },
             subprocess_path=_SUBPROCESS_PATH,
             core_dir=_ADDON_DIR,
@@ -319,7 +333,7 @@ _ENV_COLOURS = {
 }
 
 
-def _render_welcome_banner(instance, service):
+def _render_welcome_banner(instance, service, limited=False):
     """Return the ANSI-coloured welcome text shown at terminal open.
 
     Doodba-specific. The listed commands surface tools Tecnativa ships
@@ -327,6 +341,13 @@ def _render_welcome_banner(instance, service):
     (``click-odoo``, ``click-odoo-update``) that operators rarely know
     about otherwise. All visible strings go through ``_()`` so a
     translated ``.po`` kicks in per user language.
+
+    :param instance: the ``cloud.instance`` whose console it is
+    :param str service: the compose service
+    :param bool limited: whether it is the backup service's limited console
+        (``terminal_session.LIMITED_CONSOLE``), which takes the names of its
+        commands
+    :rtype: str
     """
     env_label = (instance.environment or _("Unknown")).capitalize()
     env_col = _ENV_COLOURS.get(instance.environment, _ANSI_ACC)
@@ -410,18 +431,16 @@ def _render_welcome_banner(instance, service):
     elif service == 'backup':
         cmds = [
             (
-                'duplicity collection-status "$DST"',
+                'status' if limited else 'dup collection-status "$DST"',
                 _('List available backup chains on the remote destination'),
             ),
             (
-                'duplicity list-current-files "$DST"',
+                'files' if limited else 'dup list-current-files "$DST"',
                 _('List files in the most recent backup'),
             ),
-            (
-                'cat /etc/backup.env',
-                _('View configured destination and credentials'),
-            ),
         ]
+        if limited:
+            cmds.append(('exit', _('Close the console')))
     else:
         cmds = []
 

@@ -152,6 +152,30 @@ STUB
     [ "$(stat -c %a "$DIR/.docker/incubacloud.env")" = 600 ]
 }
 
+@test "ensure-secret-key leaves the environment files to their owner alone" {
+    # As copier leaves them, and the key it makes, whatever the umask.
+    umask 022
+    for f in odoo db-access db-creation smtp; do
+        echo "MADE_UP=1" > "$DIR/.docker/$f.env"
+    done
+    [ "$(stat -c %a "$DIR/.docker/odoo.env")" = 644 ]
+    run bash "$SCRIPT" ensure-secret-key "$DIR"
+    [ "$status" -eq 0 ]
+    for f in odoo db-access db-creation smtp incubacloud; do
+        [ "$(stat -c %a "$DIR/.docker/$f.env")" = 600 ]
+    done
+    [ "$(cat "$DIR/.docker/odoo.env")" = "MADE_UP=1" ]
+}
+
+@test "ensure-secret-key goes on when a file is another user's" {
+    echo "INCUBACLOUD_SECRET_KEY=existing" > "$DIR/.docker/incubacloud.env"
+    printf '#!/usr/bin/env bash\nexit 1\n' > "$TMP/bin/chmod"
+    /bin/chmod +x "$TMP/bin/chmod"
+    run bash "$SCRIPT" ensure-secret-key "$DIR"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"could not close"* ]]
+}
+
 @test "inject-secret-env targets prod.yaml and test.yaml, not common.yaml" {
     for f in prod.yaml test.yaml common.yaml; do
         printf 'services:\n  odoo:\n    env_file:\n      - .docker/odoo.env\n' \

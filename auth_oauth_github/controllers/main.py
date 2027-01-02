@@ -17,7 +17,9 @@ else:
 2. The callback exchanges that code for a token and reads the identity
    from the GitHub API with a proper ``Authorization`` header.
 3. It assembles the ``validation`` dict that
-   ``res.users._auth_oauth_signin`` expects and hands over.
+   ``res.users._auth_oauth_signin`` expects and hands over, with a random
+   value as the credential Odoo stores and checks the session against.
+   GitHub's token has done its part by then and is not kept.
 
 From step 3 onwards everything is stock: signup for a new visitor,
 linking for a known one, and any override a database has layered on top.
@@ -208,7 +210,10 @@ class GitHubOAuthController(http.Controller):
             _logger.exception("[github-oauth] login exchange failed")
             return self._login_error(ERROR_GENERIC)
 
-        params = {'access_token': access_token, 'state': state_raw}
+        # What Odoo stores on the user and authenticates the session with:
+        # nothing asks GitHub again, so its token is not it.
+        session_token = secrets.token_urlsafe(32)
+        params = {'access_token': session_token, 'state': state_raw}
         try:
             login = env['res.users']._auth_oauth_signin(
                 provider.id, validation, params,
@@ -225,7 +230,7 @@ class GitHubOAuthController(http.Controller):
             return self._login_error(ERROR_GENERIC)
 
         credential = {
-            'login': login, 'token': access_token, 'type': 'oauth_token',
+            'login': login, 'token': session_token, 'type': 'oauth_token',
         }
         auth_info = request.session.authenticate(request.env, credential)
         redirect = state.get('r') or ''

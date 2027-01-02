@@ -174,7 +174,7 @@ class ResUsers(models.Model):
         help='Numeric chat or channel ID where the bot sends messages.',
     )
     # Many services put the credential in the address itself.
-    cloud_webhook_url = fields.Char(
+    cloud_webhook_url = EncryptedChar(
         string='External Webhook URL',
         groups='base.group_system',
         help='HTTPS endpoint that receives POST notifications on job '
