@@ -2671,9 +2671,11 @@ class CloudInstance(models.Model):
         if name == "project_id":
             return not (self.env.su and self.custom_remote_dir)
         # The answers of the last deploy name the series, as a number, and
-        # the database's settings; the rest is not among them.
+        # the database's settings, its password as a digest; the rest is not
+        # among them.
         answers = (inst.applied_config_snapshot or {}).get("answers") or {}
-        return name not in answers or str(value or empty) != str(answers[name])
+        asked = inst._conceal_answers({name: value or empty})[name]
+        return name not in answers or str(asked) != str(answers[name])
 
     def write(self, vals):
         self._check_guarded_vals(vals)
