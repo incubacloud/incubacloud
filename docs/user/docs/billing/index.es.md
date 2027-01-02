@@ -204,9 +204,25 @@ Si el día de la renovación sigue sin caber:
   hay otra factura, como al pasar a Free, se le devuelve en su tarjeta en 1–2 días
   laborables.
 
-Mientras tenga saldo a favor, su portal y la página **Plan** de su panel lo
-muestran con cada factura rectificativa: el motivo, la fecha y el importe. La
-retirada de un extra que aún usa sigue la misma regla.
+La retirada de un extra que aún usa sigue la misma regla.
+
+## Saldo a favor { #credit-balance }
+
+Cuando borra un servidor antes de que acabe el período que pagó, o se aplica una
+bajada de plan que estaba en espera, los días que quedan se le abonan como saldo
+a favor, con una factura rectificativa. Se descuenta de su próxima factura. Su
+portal y la página **Plan** de su panel lo muestran con cada factura
+rectificativa: el motivo, la fecha y el importe.
+
+También puede recibirlo en su tarjeta en cualquier momento: abra **Plan** en su
+panel, o la página de su cuenta, y pulse **Devolver a mi tarjeta**. La devolución
+va a la tarjeta con la que pagó y suele tardar entre 5 y 10 días laborables en
+aparecer en su extracto, según su banco. No se emite ninguna factura nueva.
+
+El botón no se ofrece mientras tenga una factura sin pagar, que su saldo paga
+primero, mientras uno de sus pagos esté sin confirmar o mientras su cuenta tenga
+el cierre programado. Lo que no se pagó con tarjeta se lo devolvemos por
+transferencia.
 
 ## Si falla un pago { #if-a-payment-fails }
 

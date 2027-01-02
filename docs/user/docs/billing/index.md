@@ -195,9 +195,24 @@ If it still does not fit on the day of your renewal:
   there is no further invoice, as when you move to Free, refunded to your card
   within 1–2 business days.
 
-While you have a credit balance, your portal and the **Plan** page of your panel
-show it with each credit note: why, when and how much. Removing an extra you are
-still using follows the same rule.
+Removing an extra you are still using follows the same rule.
+
+## Credit balance
+
+When you delete a server before the end of the period you paid for, or a smaller
+plan that was on hold is applied, the days left are credited to you as credit
+balance, with a credit note. It is deducted from your next invoice. Your portal
+and the **Plan** page of your panel show it with each credit note: why, when and
+how much.
+
+You can also have it refunded to your card at any time: open **Plan** in your
+panel, or your account page, and press **Refund to my card**. The refund goes to
+the card you paid with and usually takes 5 to 10 business days to appear on your
+statement, depending on your bank. No new invoice is issued.
+
+The button is not offered while you have an unpaid invoice, which your balance
+pays first, while one of your payments is not confirmed or while your account is
+set to close. What was not paid by card we refund by bank transfer.
 
 ## If a payment fails
 
