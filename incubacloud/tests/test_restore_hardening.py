@@ -1141,7 +1141,7 @@ class TestAnArchiveThatCannotLoadIsRefused(RestoreFixture, TransactionCase):
     def test_a_move_s_archive_is_not_read_twice(self):
         self.instance.sudo().move_target_host_id = self.host
         words, _labels = self._verify(self._restore(as_move=True))
-        self.assertEqual(words[-3], "move")
+        self.assertEqual(words[-2], "move")
 
 
 class TestAFailedRestoreSaysWhatIsLeft(RestoreFixture, TransactionCase):
