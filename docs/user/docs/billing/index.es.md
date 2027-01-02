@@ -172,10 +172,11 @@ nuestra primera respuesta:
 - **Desde Free**: pasar de Free a un plan de pago se hace en la página de pago: el plan
   nuevo se aplica cuando ese pago se completa.
 - **Bajar de plan**: se programa para el inicio de su próximo ciclo de
-  facturación; conserva el nivel superior hasta entonces. Puede cancelar una
-  bajada pendiente en cualquier momento antes de que se aplique. No se reembolsa
-  nada cuando baja de plan, quita o cancela algo: conserva lo que pagó hasta su
-  próxima renovación, y el cambio se aplica entonces.
+  facturación, si su uso cabe entonces; conserva el nivel superior hasta ese día.
+  Puede cancelar una bajada pendiente en cualquier momento antes de que se
+  aplique. No se reembolsa nada cuando baja de plan, quita o cancela algo:
+  conserva lo que pagó hasta su próxima renovación, y el cambio se aplica
+  entonces. La excepción es un cambio [en espera](#change-on-hold).
 
 !!! warning "Bajar de plan con demasiados recursos"
     Una bajada se rechaza mientras use más Odoo de producción de los que
@@ -183,6 +184,29 @@ nuestra primera respuesta:
     conservar el exceso como extras de pago. Un paso a Free también se
     rechaza mientras tenga aún un VPS bajo demanda, almacenamiento gestionado de
     copias activo o extras: libérelos, cancélelos o quítelos primero.
+
+### Un cambio que no cabe en la renovación { #change-on-hold }
+
+Su uso puede crecer después de programar una bajada. Su panel y su portal de
+cliente lo dicen mientras no quepa, y le escribimos 7, 3 y 1 días antes de la
+renovación (en un plan anual, también 15 días antes). Puede quitar lo que sobra,
+conservarlo como extras al precio que se le muestra o anular el cambio. Nunca
+añadimos extras que no haya aceptado.
+
+Si el día de la renovación sigue sin caber:
+
+- Su plan actual se renueva por otro período, mensual o anual, y el cambio queda
+  **en espera**.
+- Revisamos su uso cada día. Cuando lleve un día entero cabiendo, aplicamos el
+  cambio.
+- Le abonamos entonces la diferencia entre los dos planes por los días que queden
+  de ese período, como saldo a favor: se descuenta de su próxima factura o, si no
+  hay otra factura, como al pasar a Free, se le devuelve a su tarjeta en 1–2 días
+  hábiles.
+
+Mientras tenga saldo a favor, su portal y la página **Plan** de su panel lo
+muestran con cada nota de abono: el motivo, la fecha y el importe. La retirada de
+un extra que aún usa sigue la misma regla.
 
 ## Si falla un pago { #if-a-payment-fails }
 

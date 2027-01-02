@@ -162,11 +162,12 @@ our first reply:
   plan's price.
 - **From Free** — moving from Free to a paid plan goes through checkout: the new
   plan applies once that payment goes through.
-- **Downgrading** — scheduled for the start of your next billing cycle; you keep
-  the higher tier until then. You can cancel a pending downgrade at any time
-  before it applies. Nothing is refunded when you downgrade, remove or cancel
-  something: you keep what you paid for until your next renewal, and the change
-  applies then.
+- **Downgrading** — scheduled for the start of your next billing cycle, if your
+  usage fits then; you keep the higher tier until then. You can cancel a pending
+  downgrade at any time before it applies. Nothing is refunded when you
+  downgrade, remove or cancel something: you keep what you paid for until your
+  next renewal, and the change applies then. The exception is a change
+  [on hold](#change-on-hold).
 
 !!! warning "Downgrading with too many resources"
     A downgrade is refused while you use more production Odoo than the target
@@ -174,6 +175,29 @@ our first reply:
     as paid extras. A move to Free is also refused while you still have an
     on-demand VPS, active managed backup storage or extras: release, cancel or
     remove them first.
+
+### A change that does not fit at the renewal { #change-on-hold }
+
+Your usage can grow after you schedule a downgrade. Your panel and your customer
+portal say so while it does not fit, and we email you 7, 3 and 1 days before the
+renewal (also 15 days before, on an annual plan). You can remove what is over,
+keep it as extras at the price shown, or cancel the change. We never add extras
+you have not accepted.
+
+If it still does not fit on the day of your renewal:
+
+- Your current plan renews for another period, monthly or annual, and the change
+  stays **on hold**.
+- We check your usage every day. Once it has fitted for a full day, we apply the
+  change.
+- We then credit you the difference between the two plans for the days left in
+  that period, as credit balance: it is deducted from your next invoice or, if
+  there is no further invoice, as when you move to Free, refunded to your card
+  within 1–2 business days.
+
+While you have a credit balance, your portal and the **Plan** page of your panel
+show it with each credit note: why, when and how much. Removing an extra you are
+still using follows the same rule.
 
 ## If a payment fails
 
