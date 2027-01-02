@@ -28,8 +28,10 @@ setup() {
     # a load leaves ``marked`` when it finds a fresh one, and ages it, as
     # hours do; the check of the archive does the same with ``read_marked``.
     # DB_LOG is the file the log of the database server is read from once the
-    # load began, LOG_FAILS the daemon that keeps none, NO_DB a server without
-    # a container; MODULES is what the count of Odoo's modules answers (41 by
+    # load began, after the line of what the load's psql runs first, which
+    # LOG_ROTATED leaves out; LOG_FAILS is the daemon that keeps none, NO_DB a
+    # server without a container; a load writes what its psql reads first to
+    # ``psqlrc``; MODULES is what the count of Odoo's modules answers (41 by
     # default, empty without the table), MODULES_FAILS fails it.
     export MARK="$TMP/mark"
     cat > "$TMP/bin/docker" <<'STUB'
@@ -39,6 +41,9 @@ case "$*" in
     "compose ps -a -q db") [ -n "${NO_DB:-}" ] || echo db0 ;;
     "logs --since "*" db0")
         [ -z "${LOG_FAILS:-}" ] || { echo 'Error response from daemon: configured logging driver does not support reading' >&2; exit 1; }
+        [ -n "${LOG_ROTATED:-}" ] || printf '2027-01-01 17:12:46.098 GMT [158] %s\n' \
+            'ERROR:  42703: column "incubacloud_load_check" does not exist at character 8' \
+            'STATEMENT:  SELECT incubacloud_load_check;' >&2
         [ -z "${DB_LOG:-}" ] || cat "$DB_LOG" >&2 ;;
     *"FROM public.ir_module_module"*)
         [ -z "${MODULES_FAILS:-}" ] || { echo 'psql: error: connection refused' >&2; exit 2; }
@@ -77,6 +82,11 @@ case "$*" in
             : > "$STUB_DIR/marked"
             touch -d "6 hours ago" "$MARK"
         fi
+        for arg in "$@"; do
+            # What the container's shell does before it runs the loader.
+            [ "${before:-}" != -c ] || PSQLRC="$STUB_DIR/psqlrc" /bin/sh -c "$arg" sh true
+            before="$arg"
+        done
         if [ -n "${LOAD_STARTED:-}" ]; then
             : > "$LOAD_STARTED"
             /bin/sleep 30
@@ -220,7 +230,7 @@ STUB
 @test "restore-db mounts the zip read-only and copies over the DB" {
     run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP"
     [ "$status" -eq 0 ]
-    [[ "$(cat "$CALLS")" == *"docker compose run --label traefik.enable=false --label sablier.enable=false --rm -v $ZIP:/mnt/restore.zip:ro --name incubacloud-restore-"*" odoo click-odoo-restoredb --copy --force prod /mnt/restore.zip"* ]]
+    [[ "$(cat "$CALLS")" == *"docker compose run --label traefik.enable=false --label sablier.enable=false --rm -v $ZIP:/mnt/restore.zip:ro --name incubacloud-restore-"*" odoo sh -c "*" sh click-odoo-restoredb --copy --force prod /mnt/restore.zip"* ]]
 }
 
 @test "restore-db does not neutralize unless asked" {
@@ -238,14 +248,14 @@ STUB
 @test "restore-db loads with the series' tool the panel names" {
     IC_DB_TOOL=odoo-db run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" 1
     [ "$status" -eq 0 ]
-    [[ "$(cat "$CALLS")" == *"docker compose run --label traefik.enable=false --label sablier.enable=false --rm -v $ZIP:/mnt/restore.zip:ro --name incubacloud-restore-"*" odoo odoo db load --neutralize --force prod /mnt/restore.zip"* ]]
+    [[ "$(cat "$CALLS")" == *"docker compose run --label traefik.enable=false --label sablier.enable=false --rm -v $ZIP:/mnt/restore.zip:ro --name incubacloud-restore-"*" odoo sh -c "*" sh odoo db load --neutralize --force prod /mnt/restore.zip"* ]]
     [[ "$(cat "$CALLS")" != *"click-odoo"* ]]
 }
 
 @test "restore-db loads a move as moved, keeping the database's secret" {
     run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" 0 move
     [ "$status" -eq 0 ]
-    [[ "$(cat "$CALLS")" == *"odoo click-odoo-restoredb --move --force prod /mnt/restore.zip"* ]]
+    [[ "$(cat "$CALLS")" == *" sh click-odoo-restoredb --move --force prod /mnt/restore.zip"* ]]
     [[ "$(cat "$CALLS")" != *"--copy"* ]]
 }
 
@@ -423,11 +433,11 @@ LINE 2: UPDATE res_users SET printer_id = NULL;'
     [[ "$output" != *"left:"* ]]
 }
 
-# _db_log <statement> [error]: add a statement that failed to what the
-# database server logs during the load.
+# _db_log <statement> [error]: add a statement of the load that failed to
+# what the database server logs meanwhile.
 _db_log() {
     export DB_LOG="$TMP/db.log"
-    printf '2027-01-01 17:12:47.098 GMT [158] ERROR:  %s\n2027-01-01 17:12:47.098 GMT [158] STATEMENT:  %s\n' \
+    printf '2027-01-01 17:12:47.098 GMT [158] ERROR:  42704: %s\n2027-01-01 17:12:47.098 GMT [158] STATEMENT:  %s\n' \
         "${2:-something went wrong}" "$1" >> "$DB_LOG"
 }
 
@@ -436,6 +446,24 @@ _restore() {
     rm -f "$STUB_DIR/oid_read"
     : > "$CALLS"
     run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" "$1" "${2:-copy}"
+}
+
+@test "restore-db marks the sessions of the load, and keeps what a statement that fails would undo" {
+    for how in "0 copy" "1 copy" "0 move"; do
+        rm -f "$STUB_DIR/psqlrc"
+        # shellcheck disable=SC2086  # the two arguments
+        _restore $how
+        [ "$status" -eq 0 ]
+        load="$(grep 'restoredb' "$CALLS")"
+        # Their errors are written with a code, which another session's lack.
+        [[ "$load" == *" -e PGOPTIONS=-c log_error_verbosity=verbose "* ]]
+        # And psql goes on after one inside a transaction of the dump's.
+        [[ "$load" == *" -e PSQLRC=/tmp/"* ]]
+        [ "$(cat "$STUB_DIR/psqlrc")" = '\set ON_ERROR_ROLLBACK on
+SELECT incubacloud_load_check;' ]
+        # Nothing but the load is run so.
+        [ "$(grep -c 'PGOPTIONS\|PSQLRC=/tmp' "$CALLS")" -eq 1 ]
+    done
 }
 
 @test "restore-db refuses a copy that did not load whole, names what failed and keeps none of it" {
@@ -538,6 +566,35 @@ _restore() {
             esac
             unset "$fails"
         done
+    done
+}
+
+@test "restore-db refuses a copy when the log of its load is not whole" {
+    export LOG_ROTATED=1
+    for how in "0 copy" "1 copy" "0 move"; do
+        # shellcheck disable=SC2086  # the two arguments
+        _restore $how
+        [ "$status" -eq 76 ]
+        [[ "$output" == *"[incubacloud] load refused: disk=ok; odoo=ok; log=unread; failed=0"* ]]
+    done
+    # What it does say failed is named.
+    _db_log 'CREATE TABLE public.mapa (' 'type "x" does not exist'
+    _restore 0
+    [ "$status" -eq 76 ]
+    [[ "$output" == *"[incubacloud] load failed: CREATE TABLE public.mapa: "*"[incubacloud] load refused: disk=ok; odoo=ok; log=ok; failed=1"* ]]
+}
+
+@test "restore-db keeps a copy when it is another session that failed meanwhile" {
+    export DB_LOG="$TMP/db.log"
+    printf '2027-01-01 17:12:47.098 GMT [178] %s\n' \
+        'ERROR:  canceling statement due to statement timeout' 'STATEMENT:  SELECT' > "$DB_LOG"
+    for how in "0 copy" "1 copy" "0 move"; do
+        # shellcheck disable=SC2086  # the two arguments
+        _restore $how
+        [ "$status" -eq 0 ]
+        [[ "$output" == *"[incubacloud] load ignored: 1 (other sessions 1)"* ]]
+        [[ "$output" != *"load refused"* ]]
+        [[ "$(cat "$CALLS")" != *"dropdb"* ]]
     done
 }
 
