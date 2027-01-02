@@ -6,7 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [1.0.275] — unreleased
+## [1.0.276] — unreleased
 
 ### Changed
 
@@ -23,7 +23,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Three comments about a staging whose command still sets its cron threads
   name the version that changed it instead of a date.
 
-## [1.0.274] — unreleased
+## [1.0.275] — unreleased
 
 ### Changed
 
@@ -42,6 +42,41 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   Where the panel's monitoring is managed for it, the server's page already
   hid the direct port and the public path; the server now refuses them too,
   by the page's route and by a direct call.
+
+## [1.0.274] — unreleased
+
+### Changed
+
+- **A restore from a ZIP or a link ends with the whole database, or fails.** Odoo
+  loads the dump with `psql`, which goes on after a statement that fails, and
+  the restore ended in green with tables, rows or keys missing: a full disk, an
+  extension the server does not have. The job now reads what the database server
+  logged during the load and, if anything failed, keeps none of it, leaves the
+  instance as any restore that fails, and names what failed and what to do. A
+  production still has the backup taken before; a move to another server is
+  undone. Only a closed list passes, as it changes nothing in the database:
+  owners, permissions, settings of the load, comments, what every new database
+  has and the removals of `pg_dump --clean`, of any kind, when what they remove
+  is not there. What another session of the server failed in meanwhile does not
+  count.
+  A statement that fails inside a transaction written by hand in the dump no
+  longer undoes, in silence, what came before it there. A database without
+  Odoo's modules, and a load that cannot be checked, its log having rotated
+  too, are refused. The restores of the Backups tab already stopped at the
+  first error.
+- **A dump made on PostgreSQL 18 or later is refused, before anything is
+  replaced, when the instance runs an earlier version**: that server cannot
+  create five of Odoo's own tables from it.
+- **A dump that creates a database (`pg_dump --create`, or any dump of
+  `pg_dumpall`) is refused, before anything is replaced**, whatever that
+  database is called: the panel creates the instance's, and the dump was loaded
+  beside it, leaving it empty.
+- **A `pg_dump` archive (`.dump`) is refused on every Odoo version, before
+  anything is replaced.** From 8.0 to 19.0 it was loaded, and since it holds no
+  attachments the instance lost its own. The guide says how to make the ZIP
+  from one.
+- **A ZIP loads on Odoo 20 in an instance that has no database yet and has an
+  initial language**: Doodba added to the load an option Odoo 20 does not take.
 
 ## [1.0.273] — unreleased
 
