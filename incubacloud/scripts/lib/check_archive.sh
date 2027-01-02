@@ -31,6 +31,8 @@
 # A dump that creates a database (``pg_dump --create``) is refused, whatever
 # that database is called, the instance's own name too: here Odoo makes it,
 # and what follows would be loaded into another, or not at all (2-jan-2027).
+# So is a dump of ``pg_dumpall``, told by the header it always starts with,
+# with or without ``--clean``.
 
 # Print the program on stdout, for a container's ``python -c``. Its argument
 # is the version of PostgreSQL the instance runs, empty when it is not known;
@@ -61,6 +63,9 @@ BEFORE = re.compile(br"""\s+|--[^\n]*|/\*[\s\S]*?\*/|\\[^\n]*|
     |SELECT\ pg_catalog\.set_config|(?:CREATE|ALTER|DROP|COMMENT\ ON)\s+DATABASE)\b
     (?:[^;'"]|'[^']*'|"[^"]*")*;""", re.X | re.I)
 CREATES = re.compile(br"CREATE\s+DATABASE\b", re.I)
+# What pg_dumpall writes first, on every version (12 to 18): its dumps create
+# the databases they hold, and the drops of --clean stop the reading above.
+CLUSTER = re.compile(br"\s*--\r?\n-- PostgreSQL database cluster dump\r?\n")
 DAMAGED = [zipfile.BadZipfile, zlib.error, struct.error, EOFError, IOError, ValueError]
 try:
     import lzma
@@ -124,7 +129,9 @@ def check_dump(archive):
     made_on = MADE_ON.search(start[:4096])
     if made_on and RUNS and int(made_on.group(1)) >= 18 > int(RUNS.group()):
         return "newer-server"
-    return "creates-database" if creates_database(start) else None
+    if CLUSTER.match(start) or creates_database(start):
+        return "creates-database"
+    return None
 
 
 def check_zip():

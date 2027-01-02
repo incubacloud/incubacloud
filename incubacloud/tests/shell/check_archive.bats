@@ -232,6 +232,50 @@ _made_on() {
     _check; _refused creates-database
 }
 
+# _dumpall <how> <text>: make $TMP/a.zip with a dump as pg_dumpall writes it,
+# with that before the database it holds.
+_dumpall() {
+    python3 - "$TMP/a.zip" "$1" "$OPENS" "$TABLE" "$CLOSES" "$2" <<'PY'
+import sys
+import zipfile
+path, how, opens, table, closes, text = sys.argv[1:]
+cluster = "--\n-- PostgreSQL database cluster dump\n--\n\n\\restrict Ujg6\n\nSET default_transaction_read_only = off;\nSET client_encoding = 'UTF8';\n\n"
+dump = [part.replace("\\n", "\n") for part in (opens, table, closes)]
+with zipfile.ZipFile(path, "w", getattr(zipfile, how)) as archive:
+    archive.writestr("dump.sql", cluster + text + "\n\\connect midb\n\n" + dump[0] + dump[1] + dump[2]
+                     + "\n--\n-- PostgreSQL database cluster dump complete\n--\n\n")
+PY
+}
+
+@test "a dump of pg_dumpall is refused, with its drops and whatever else it holds before the database" {
+    # pg_dumpall writes the same first lines on PostgreSQL 12 to 18.
+    for before in "CREATE DATABASE midb WITH TEMPLATE = template0;" \
+            $'DROP DATABASE IF EXISTS midb;\n\nDROP ROLE IF EXISTS casa;\n\nCREATE ROLE casa;' \
+            $'DROP ROLE IF EXISTS casa;\nCREATE DATABASE midb;' \
+            $'COMMENT ON ROLE casa IS \'mine\';\nDROP DATABASE IF EXISTS midb;' \
+            $'\\connect template1\nCREATE TABLE public.t (a text);\nDROP DATABASE IF EXISTS midb;' \
+            ''; do
+        for how in ZIP_STORED ZIP_DEFLATED; do
+            _dumpall "$how" "$before"
+            _check 17; _refused creates-database
+            _check; _refused creates-database
+        done
+    done
+}
+
+@test "the header of pg_dumpall only counts at the start of the file" {
+    for where in $'-- PostgreSQL database cluster dump\n' \
+            $'COMMENT ON DATABASE prod IS \'\n--\n-- PostgreSQL database cluster dump\n--\n\';' \
+            $'CREATE TABLE public.t (a text);\nCOPY public.t (a) FROM stdin;\n--\n-- PostgreSQL database cluster dump\n--\n\\.\n'; do
+        _begins "$where"
+        _check 17; _loads
+    done
+    _zip ZIP_DEFLATED dump.sql "--\n-- PostgreSQL database cluster dump\n--\n\n$TABLE"
+    _check; _refused creates-database
+    _zip ZIP_DEFLATED dump.sql "$OPENS$TABLE$CLOSES"$'\n--\n-- PostgreSQL database cluster dump\n--\n'
+    _check; _loads
+}
+
 @test "the same words where they are not a statement refuse nothing" {
     words=$'\nCREATE DATABASE midb WITH TEMPLATE = template0;\n'
     for text in "-- CREATE DATABASE midb;" "/*$words*/" '\echo CREATE DATABASE midb;' \

@@ -30,9 +30,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **A dump made on PostgreSQL 18 or later is refused, before anything is
   replaced, when the instance runs an earlier version**: that server cannot
   create five of Odoo's own tables from it.
-- **A dump that creates a database (`pg_dump --create`) is refused, before
-  anything is replaced**, whatever that database is called: the panel creates
-  the instance's, and the dump was loaded beside it, leaving it empty.
+- **A dump that creates a database (`pg_dump --create`, or any dump of
+  `pg_dumpall`) is refused, before anything is replaced**, whatever that
+  database is called: the panel creates the instance's, and the dump was loaded
+  beside it, leaving it empty.
 - **A `pg_dump` archive (`.dump`) is refused on every Odoo version, before
   anything is replaced.** From 8.0 to 19.0 it was loaded, and since it holds no
   attachments the instance lost its own. The guide says how to make the ZIP

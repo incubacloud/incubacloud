@@ -98,7 +98,8 @@ After the load, the job checks that the whole database came in. If anything in
 it could not be loaded, the restore fails, none of it is kept, and the job names
 what failed. Only what changes nothing in the database is let through: owners
 and permissions of users that exist only on the source server, settings of the
-load itself, comments, and what every new database already has.
+load itself, comments, commands that delete something that does not exist, and
+what every new database already has.
 
 ### From your browser
 

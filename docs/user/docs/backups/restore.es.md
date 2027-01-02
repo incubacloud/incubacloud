@@ -110,8 +110,8 @@ Después de la carga, la tarea comprueba que la base de datos ha entrado entera.
 Si algo no se pudo cargar, la restauración falla, no se conserva nada de ella y
 la tarea dice qué falló. Solo se deja pasar lo que no cambia nada en la base de
 datos: dueños y permisos de usuarios que solo existen en el servidor de origen,
-ajustes de la propia carga, comentarios y lo que ya tiene toda base de datos
-nueva.
+ajustes de la propia carga, comentarios, órdenes de borrar algo que no existe y
+lo que ya tiene toda base de datos nueva.
 
 ### Desde su navegador { #from-your-browser }
 
