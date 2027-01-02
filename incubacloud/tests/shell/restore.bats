@@ -27,11 +27,27 @@ setup() {
     # The backup container runs with BACKUP_RUNS, its restore's mark at MARK;
     # a load leaves ``marked`` when it finds a fresh one, and ages it, as
     # hours do; the check of the archive does the same with ``read_marked``.
+    # DB_LOG is the file the log of the database server is read from once the
+    # load began, after the line of what the load's psql runs first, which
+    # LOG_ROTATED leaves out; LOG_FAILS is the daemon that keeps none, NO_DB a
+    # server without a container; a load writes what its psql reads first to
+    # ``psqlrc``; MODULES is what the count of Odoo's modules answers (41 by
+    # default, empty without the table), MODULES_FAILS fails it.
     export MARK="$TMP/mark"
     cat > "$TMP/bin/docker" <<'STUB'
 #!/usr/bin/env bash
 echo "docker $*" >> "$CALLS"
 case "$*" in
+    "compose ps -a -q db") [ -n "${NO_DB:-}" ] || echo db0 ;;
+    "logs --since "*" db0")
+        [ -z "${LOG_FAILS:-}" ] || { echo 'Error response from daemon: configured logging driver does not support reading' >&2; exit 1; }
+        [ -n "${LOG_ROTATED:-}" ] || printf '2027-01-01 17:12:46.098 GMT [158] %s\n' \
+            'ERROR:  42703: column "incubacloud_load_check" does not exist at character 8' \
+            'STATEMENT:  SELECT incubacloud_load_check;' >&2
+        [ -z "${DB_LOG:-}" ] || cat "$DB_LOG" >&2 ;;
+    *"FROM public.ir_module_module"*)
+        [ -z "${MODULES_FAILS:-}" ] || { echo 'psql: error: connection refused' >&2; exit 2; }
+        [ -z "${MODULES-41}" ] || echo "${MODULES-41}" ;;
     *" exec -T backup "*)
         [ -n "${BACKUP_RUNS:-}" ] || { echo 'service "backup" is not running' >&2; exit 1; }
         while [ "$1" != backup ]; do shift; done
@@ -66,6 +82,12 @@ case "$*" in
             : > "$STUB_DIR/marked"
             touch -d "6 hours ago" "$MARK"
         fi
+        for arg in "$@"; do
+            # What the container's shell does before it runs the loader.
+            [ "${before:-}" != -c ] || /bin/sh -c "$arg" sh \
+                sh -c 'cat "$PSQLRC" > "$STUB_DIR/psqlrc"; rm "$PSQLRC"'
+            before="$arg"
+        done
         if [ -n "${LOAD_STARTED:-}" ]; then
             : > "$LOAD_STARTED"
             /bin/sleep 30
@@ -140,14 +162,15 @@ teardown() {
     [ "$chmod_line" -lt "$check_line" ]
 }
 
-@test "verify-file hands the check the tool that will load the archive" {
-    run bash "$SCRIPT" verify-file "$DIR" "$ZIP"
+@test "verify-file hands the check the version of PostgreSQL the instance runs, and no tool" {
+    run bash "$SCRIPT" verify-file "$DIR" "$ZIP" copy 17
+    [ "$status" -eq 0 ]
     [ "$(grep -c '^PY$' "$CALLS")" -eq 0 ]
-    grep -q '^verdict("ok") click-odoo$' "$CALLS"
+    grep -q '^verdict("ok") 17$' "$CALLS"
     : > "$CALLS"
     IC_DB_TOOL=odoo-db run bash "$SCRIPT" verify-file "$DIR" "$ZIP"
     [ "$status" -eq 0 ]
-    grep -q '^verdict("ok") odoo-db$' "$CALLS"
+    grep -q '^verdict("ok") $' "$CALLS"
 }
 
 @test "verify-file exits 71 naming why the archive cannot be loaded" {
@@ -208,7 +231,7 @@ STUB
 @test "restore-db mounts the zip read-only and copies over the DB" {
     run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP"
     [ "$status" -eq 0 ]
-    [[ "$(cat "$CALLS")" == *"docker compose run --label traefik.enable=false --label sablier.enable=false --rm -v $ZIP:/mnt/restore.zip:ro --name incubacloud-restore-"*" odoo click-odoo-restoredb --copy --force prod /mnt/restore.zip"* ]]
+    [[ "$(cat "$CALLS")" == *"docker compose run --label traefik.enable=false --label sablier.enable=false --rm -v $ZIP:/mnt/restore.zip:ro --name incubacloud-restore-"*" odoo sh -c "*" sh click-odoo-restoredb --copy --force prod /mnt/restore.zip"* ]]
 }
 
 @test "restore-db does not neutralize unless asked" {
@@ -226,14 +249,14 @@ STUB
 @test "restore-db loads with the series' tool the panel names" {
     IC_DB_TOOL=odoo-db run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" 1
     [ "$status" -eq 0 ]
-    [[ "$(cat "$CALLS")" == *"docker compose run --label traefik.enable=false --label sablier.enable=false --rm -v $ZIP:/mnt/restore.zip:ro --name incubacloud-restore-"*" odoo odoo db load --neutralize --force prod /mnt/restore.zip"* ]]
+    [[ "$(cat "$CALLS")" == *"docker compose run --label traefik.enable=false --label sablier.enable=false --rm -v $ZIP:/mnt/restore.zip:ro --name incubacloud-restore-"*" odoo sh -c "*" sh odoo db load --neutralize --force prod /mnt/restore.zip"* ]]
     [[ "$(cat "$CALLS")" != *"click-odoo"* ]]
 }
 
 @test "restore-db loads a move as moved, keeping the database's secret" {
     run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" 0 move
     [ "$status" -eq 0 ]
-    [[ "$(cat "$CALLS")" == *"odoo click-odoo-restoredb --move --force prod /mnt/restore.zip"* ]]
+    [[ "$(cat "$CALLS")" == *" sh click-odoo-restoredb --move --force prod /mnt/restore.zip"* ]]
     [[ "$(cat "$CALLS")" != *"--copy"* ]]
 }
 
@@ -400,11 +423,254 @@ LINE 2: UPDATE res_users SET printer_id = NULL;'
     done
 }
 
-@test "restore-db runs nothing on a copy it does not neutralize once it is loaded" {
+@test "restore-db only reads on a copy it does not neutralize once it is loaded" {
     IC_NEUTRALIZE=sql run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" 0
     [ "$status" -eq 0 ]
-    [[ "$(tail -n 1 "$CALLS")" == *"click-odoo-restoredb"* ]]
+    after="$(sed -n '/click-odoo-restoredb/,$p' "$CALLS" | tail -n +2)"
+    [ "$(grep -c '^docker ' <<< "$after")" -eq 3 ]
+    grep -q '^docker compose ps -a -q db$' <<< "$after"
+    grep -q '^docker logs --since 20.*Z db0$' <<< "$after"
+    grep -q 'FROM public.ir_module_module' <<< "$after"
     [[ "$output" != *"left:"* ]]
+}
+
+# _db_log <statement> [error]: add a statement of the load that failed to
+# what the database server logs meanwhile.
+_db_log() {
+    export DB_LOG="$TMP/db.log"
+    printf '2027-01-01 17:12:47.098 GMT [158] ERROR:  42704: %s\n2027-01-01 17:12:47.098 GMT [158] STATEMENT:  %s\n' \
+        "${2:-something went wrong}" "$1" >> "$DB_LOG"
+}
+
+# _restore <neutralize> [copy|move]: load once more, from a clean slate.
+_restore() {
+    rm -f "$STUB_DIR/oid_read"
+    : > "$CALLS"
+    run bash "$SCRIPT" restore-db "$DIR" prod "$ZIP" "$1" "${2:-copy}"
+}
+
+@test "restore-db marks the sessions of the load, and keeps what a statement that fails would undo" {
+    for how in "0 copy" "1 copy" "0 move"; do
+        rm -f "$STUB_DIR/psqlrc"
+        # shellcheck disable=SC2086  # the two arguments
+        _restore $how
+        [ "$status" -eq 0 ]
+        load="$(grep -B 3 'restoredb' "$CALLS")"
+        # Their errors are written with a code, which another session's lack.
+        [[ "$load" == *" -e PGOPTIONS=-c log_error_verbosity=verbose "* ]]
+        # And psql goes on after one inside a transaction of the dump's.
+        [ "$(cat "$STUB_DIR/psqlrc")" = '\set ON_ERROR_ROLLBACK on
+SELECT incubacloud_load_check;' ]
+        # Nothing but the load is run so.
+        [ "$(grep -c 'PGOPTIONS' "$CALLS")" -eq 1 ]
+        [ "$(grep -c 'PSQLRC=' "$CALLS")" -eq 1 ]
+    done
+}
+
+@test "restore-db refuses a copy that did not load whole, names what failed and keeps none of it" {
+    # Odoo loads with psql, without ON_ERROR_STOP and its output thrown
+    # away: it ends well whatever statement failed.
+    _db_log 'CREATE EXTENSION IF NOT EXISTS ic_sola WITH SCHEMA public;' 'extension "ic_sola" is not available'
+    _db_log 'COPY public.ic_sola_ref (id, t) FROM stdin;' 'relation "public.ic_sola_ref" does not exist'
+    _db_log 'GRANT SELECT ON TABLE public.t TO lector;' 'role "lector" does not exist'
+    for neutralizer in odoo sql; do
+        for neutralize in 0 1; do
+            IC_NEUTRALIZE="$neutralizer" _restore "$neutralize"
+            [ "$status" -eq 76 ]
+            [ "$(tail -n 6 <<< "$output")" = '[incubacloud] load ignored: 1 (privileges 1)
+[incubacloud] load failed: CREATE EXTENSION IF NOT EXISTS ic_sola: extension "ic_sola" is not available
+[incubacloud] load failed: COPY public.ic_sola_ref
+[incubacloud] load refused: disk=ok; odoo=ok; log=ok; failed=2
+[incubacloud] left: none
+[incubacloud] ERROR: The archive was not loaded whole; the instance was left without a database. Restore again.' ]
+            # The empty database that takes no connections, in its place.
+            [[ "$(cat "$CALLS")" == *"/var/lib/odoo/filestore/"*"dropdb --if-exists"*"createdb"*"ALLOW_CONNECTIONS false"* ]]
+            # Nothing was neutralized on what is not to be kept.
+            [[ "$(cat "$CALLS")" != *"UPDATE ir_cron SET active = false"* ]]
+            [[ "$(cat "$CALLS")" != *"incubacloud_cron_pause"* ]]
+        done
+    done
+}
+
+@test "restore-db refuses a copy with a table that was there already" {
+    _db_log 'CREATE TABLE public.ir_cron (' 'relation "ir_cron" already exists'
+    _restore 0
+    [ "$status" -eq 76 ]
+    [[ "$output" == *"load failed: CREATE TABLE public.ir_cron: "* ]]
+}
+
+@test "restore-db of a move that did not load whole fails and removes nothing" {
+    _db_log 'CREATE TABLE public.mapa (' 'type "x" does not exist'
+    _restore 0 move
+    [ "$status" -eq 76 ]
+    [ "$(tail -n 3 <<< "$output")" = '[incubacloud] load failed: CREATE TABLE public.mapa: type "x" does not exist
+[incubacloud] load refused: disk=ok; odoo=ok; log=ok; failed=1
+[incubacloud] ERROR: The archive was not loaded whole.' ]
+    [[ "$output" != *"left:"* ]]
+    [[ "$(cat "$CALLS")" != *"dropdb"* ]]
+    [[ "$(cat "$CALLS")" != *"/var/lib/odoo/filestore/"* ]]
+}
+
+@test "restore-db ends well when only statements of the list failed, or none" {
+    for log in none list; do
+        [ "$log" = none ] || _db_log 'CREATE EXTENSION unaccent' 'extension "unaccent" already exists'
+        for how in "0 copy" "1 copy" "0 move"; do
+            # shellcheck disable=SC2086  # the two arguments
+            _restore $how
+            [ "$status" -eq 0 ]
+            [[ "$output" != *"load refused"* ]]
+            [[ "$(cat "$CALLS")" != *"dropdb"* ]]
+        done
+    done
+    [[ "$output" == *"[incubacloud] load ignored: 1 (existing 1)"* ]]
+}
+
+@test "restore-db refuses a load that creates a database, its own too" {
+    _db_log 'CREATE DATABASE prod WITH TEMPLATE = template0;' 'database "prod" already exists'
+    for how in "0 copy" "0 move"; do
+        # shellcheck disable=SC2086  # the two arguments
+        _restore $how
+        [ "$status" -eq 76 ]
+        [[ "$output" == *"load failed: CREATE DATABASE prod: database \"prod\" already exists"* ]]
+    done
+}
+
+@test "restore-db refuses a database without Odoo's modules, or with none" {
+    for modules in "" 0; do
+        for how in "0 copy" "1 copy" "0 move"; do
+            # shellcheck disable=SC2086  # the two arguments
+            MODULES="$modules" _restore $how
+            [ "$status" -eq 76 ]
+            [[ "$output" == *"[incubacloud] load refused: disk=ok; odoo=none; log=ok; failed=0"* ]]
+        done
+    done
+}
+
+@test "restore-db refuses what it cannot check was loaded whole" {
+    # docker compose logs ends well, with nothing, for a container that is
+    # gone or whose driver keeps no log: it would pass for a good load.
+    for fails in LOG_FAILS NO_DB MODULES_FAILS; do
+        for how in "0 copy" "1 copy" "0 move"; do
+            export "$fails=1"
+            # shellcheck disable=SC2086  # the two arguments
+            _restore $how
+            [ "$status" -eq 76 ]
+            case "$fails" in
+                MODULES_FAILS) [[ "$output" == *"load refused: disk=ok; odoo=unread; log=ok; failed=0"* ]] ;;
+                *) [[ "$output" == *"load refused: disk=ok; odoo=ok; log=unread; failed=0"* ]] ;;
+            esac
+            unset "$fails"
+        done
+    done
+}
+
+@test "restore-db refuses a copy when the log of its load is not whole" {
+    export LOG_ROTATED=1
+    for how in "0 copy" "1 copy" "0 move"; do
+        # shellcheck disable=SC2086  # the two arguments
+        _restore $how
+        [ "$status" -eq 76 ]
+        [[ "$output" == *"[incubacloud] load refused: disk=ok; odoo=ok; log=unread; failed=0"* ]]
+    done
+    # What it does say failed is named.
+    _db_log 'CREATE TABLE public.mapa (' 'type "x" does not exist'
+    _restore 0
+    [ "$status" -eq 76 ]
+    [[ "$output" == *"[incubacloud] load failed: CREATE TABLE public.mapa: "*"[incubacloud] load refused: disk=ok; odoo=ok; log=ok; failed=1"* ]]
+}
+
+@test "restore-db keeps a copy when it is another session that failed meanwhile" {
+    export DB_LOG="$TMP/db.log"
+    printf '2027-01-01 17:12:47.098 GMT [178] %s\n' \
+        'ERROR:  canceling statement due to statement timeout' 'STATEMENT:  SELECT' > "$DB_LOG"
+    for how in "0 copy" "1 copy" "0 move"; do
+        # shellcheck disable=SC2086  # the two arguments
+        _restore $how
+        [ "$status" -eq 0 ]
+        [[ "$output" == *"[incubacloud] load ignored: 1 (other sessions 1)"* ]]
+        [[ "$output" != *"load refused"* ]]
+        [[ "$(cat "$CALLS")" != *"dropdb"* ]]
+    done
+}
+
+@test "restore-db refuses a copy whose disk filled up, whatever failed for it" {
+    _db_log "COMMENT ON TABLE public.b IS 'b';" 'could not extend file "base/1/2": No space left on device'
+    for how in "0 copy" "1 copy" "0 move"; do
+        # shellcheck disable=SC2086  # the two arguments
+        _restore $how
+        [ "$status" -eq 76 ]
+        [[ "$output" == *"[incubacloud] load refused: disk=full; odoo=ok; log=ok; failed=0"* ]]
+    done
+}
+
+@test "restore-db says that the disk filled up when the load itself failed" {
+    # Odoo may fail for it with an error of its own.
+    _db_log 'COPY public.res_groups (id) FROM stdin;' 'could not extend file "base/1/2": No space left on device'
+    export LOAD_STATUS=1 LOAD_OUTPUT='Record does not exist or has been deleted'
+    for neutralize in 0 1; do
+        _restore "$neutralize"
+        [ "$status" -eq 76 ]
+        [ "$(tail -n 3 <<< "$output")" = '[incubacloud] load refused: disk=full
+[incubacloud] left: none
+[incubacloud] ERROR: The archive could not be loaded; the instance was left without a database. Restore again.' ]
+        [[ "$output" != *"load failed: "* ]]
+    done
+    _restore 0 move
+    [ "$status" -eq 1 ]
+    [ "${lines[-1]}" = "[incubacloud] load refused: disk=full" ]
+    # In the loader's own output alone.
+    unset DB_LOG
+    export LOAD_OUTPUT='OSError: [Errno 28] No space left on device'
+    _restore 0
+    [ "$status" -eq 76 ]
+    [[ "$output" == *"[incubacloud] load refused: disk=full"* ]]
+    _restore 0 move
+    [ "$status" -eq 1 ]
+    [ "${lines[-1]}" = "[incubacloud] load refused: disk=full" ]
+}
+
+@test "restore-db of a load that failed for anything else ends as it did" {
+    _db_log 'UPDATE res_users SET printer_id = NULL;' 'column "printer_id" does not exist'
+    export LOAD_STATUS=1 LOAD_OUTPUT="$NEUTRALIZE_TRACEBACK"
+    for fails in "" LOG_FAILS; do
+        [ -z "$fails" ] || export "$fails=1"
+        for how in "0 copy" "1 copy" "0 move"; do
+            # shellcheck disable=SC2086  # the two arguments
+            _restore $how
+            [ "$status" -ne 0 ]
+            [[ "$output" != *"load refused"* ]]
+            [[ "$output" != *"load failed"* ]]
+            [[ "$output" != *"load ignored"* ]]
+        done
+    done
+}
+
+@test "restore-db reads the log from the beginning of the load, before it writes on the copy" {
+    IC_NEUTRALIZE=sql _restore 1
+    [ "$status" -eq 0 ]
+    since="$(sed -n 's/^docker logs --since \(.*\) db0$/\1/p' "$CALLS")"
+    [[ "$since" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{9}Z$ ]]
+    [ "$(( $(date +%s) - $(date -d "$since" +%s) ))" -lt 60 ]
+    read_line="$(grep -n '^docker logs' "$CALLS" | cut -d: -f1)"
+    load="$(grep -n 'restoredb' "$CALLS" | head -1 | cut -d: -f1)"
+    neutral="$(grep -n 'UPDATE ir_cron SET active = false' "$CALLS" | head -1 | cut -d: -f1)"
+    drop="$(grep -n 'incubacloud_cron_pause' "$CALLS" | head -1 | cut -d: -f1)"
+    [ "$load" -lt "$read_line" ]
+    [ "$read_line" -lt "$neutral" ]
+    [ "$neutral" -lt "$drop" ]
+}
+
+@test "restore-db refused lets the daily copy run and leaves no file of its own" {
+    mkdir "$TMP/tmp"
+    export TMPDIR="$TMP/tmp" BACKUP_RUNS=1
+    _db_log 'CREATE TABLE public.mapa (' 'type "x" does not exist'
+    for how in "0 copy" "1 copy" "0 move"; do
+        # shellcheck disable=SC2086  # the two arguments
+        _restore $how
+        [ "$status" -eq 76 ]
+        [ ! -e "$MARK" ]
+        [ -z "$(ls "$TMP/tmp")" ]
+    done
 }
 
 @test "restore-db refuses a database name that is not an identifier" {

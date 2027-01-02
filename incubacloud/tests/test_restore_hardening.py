@@ -1010,11 +1010,12 @@ class TestAnArchiveThatCannotLoadIsRefused(RestoreFixture, TransactionCase):
             get_module_path("incubacloud"), "scripts", "lib", "check_archive.sh",
         ).read_text(encoding="utf-8")
         reasons = set(re.findall(
-            r'(?:verdict\(|return |else |if newer )"([a-z-]+)"', program,
+            r'(?:verdict\(|return |else )"([a-z-]+)"', program,
         )) - {"ok"}
         self.assertEqual(reasons, {
             "empty", "web-page", "not-archive", "needs-zip", "damaged",
-            "unreadable", "no-dump", "no-database", "cut-dump", "newer-dump",
+            "unreadable", "no-dump", "no-database", "cut-dump", "newer-server",
+            "creates-database",
         })
         catalogue = {
             entry.msgid: entry.msgstr
@@ -1028,7 +1029,10 @@ class TestAnArchiveThatCannotLoadIsRefused(RestoreFixture, TransactionCase):
             with self.subTest(reason=reason):
                 error, = executor.parse_results(self._refused(reason))
                 self.assertTrue(error.endswith(kept))
-                text = error.removesuffix(kept)
+                text = error.removesuffix(kept).replace(
+                    f"PostgreSQL {self.instance.postgres_version},",
+                    "PostgreSQL %(version)s,",
+                )
                 self.assertTrue(catalogue[text])
                 said.add(text)
         self.assertEqual(len(said), len(reasons), "each says its own")
@@ -1066,22 +1070,78 @@ class TestAnArchiveThatCannotLoadIsRefused(RestoreFixture, TransactionCase):
         for mode in ("browser", "from_job", "rsync", "ssh_upload", "from_url"):
             with self.subTest(mode=mode), download:
                 words, labels = self._verify(self._restore(mode=mode))
-                self.assertEqual(words[-1], "copy")
-                self.assertIn("IC_DB_TOOL=click-odoo", words)
+                self.assertEqual(
+                    words[-2:], ["copy", self.instance.postgres_version],
+                )
                 self.assertLess(
                     labels.index("Verify backup file"),
                     labels.index("Stop Odoo service"),
                 )
 
-    def test_the_check_knows_the_tool_of_the_series(self):
-        latest = self._instance("inst-twenty", odoo_version="20.0")
-        words, _labels = self._verify(self._restore(latest))
-        self.assertIn("IC_DB_TOOL=odoo-db", words)
+    def test_the_check_knows_the_instance_s_postgresql(self):
+        for version in ("16", "18"):
+            instance = self._instance(f"inst-pg-{version}", postgres_version=version)
+            words, _labels = self._verify(self._restore(instance))
+            self.assertEqual(words[-1], version)
+
+    def test_a_dump_that_creates_a_database_is_refused_and_the_instance_kept(self):
+        """``pg_dump --create``, of whatever database it is."""
+        error, = self._restore().parse_results(self._refused("creates-database"))
+        self.assertEqual(
+            error,
+            "This backup includes commands that create its own database"
+            " (pg_dump's --create option), and here IncubaCloud creates the"
+            " database. Make the backup again without that option and restore"
+            " it. Nothing was restored: the instance goes on with the database"
+            " it had.",
+        )
+        self._fail(self._refused("creates-database"))
+        self.assertEqual(self.instance.status, "ok")
+        catalogue = {
+            entry.msgid: entry.msgstr
+            for entry in polib.pofile(file_path("incubacloud/i18n/es.po"))
+        }
+        self.assertEqual(
+            catalogue[error.partition(" Nothing was restored")[0]],
+            "Esta copia incluye órdenes para crear su propia base de datos"
+            " (opción --create de pg_dump), y aquí la base la crea IncubaCloud."
+            " Haga de nuevo la copia sin esa opción y restáurela.",
+        )
+
+    def test_a_dump_of_postgresql_18_is_refused_naming_the_instance_s(self):
+        """Odoo's own tables would be missing: refused before anything goes."""
+        instance = self._instance("inst-pg-old", postgres_version="16")
+        executor = self._restore(instance)
+        error, = executor.parse_results(self._refused("newer-server"))
+        self.assertEqual(
+            error,
+            "The backup was made on PostgreSQL 18 or later, and this instance"
+            " runs PostgreSQL 16, which cannot create some of Odoo's own tables"
+            " from it. Restore it into an instance that runs PostgreSQL 18."
+            " Nothing was restored: the instance goes on with the database it"
+            " had.",
+        )
+        instance.sudo().status = "ok"
+        with patch.object(type(executor), "_sys", autospec=True):
+            asyncio.run(executor.on_failure(self._refused("newer-server"), [error]))
+        self.assertEqual(instance.status, "ok")
+
+    def test_a_pg_dump_archive_asks_for_a_zip_on_every_series(self):
+        for version in ("14.0", "19.0", "20.0"):
+            instance = self._instance(
+                f"inst-dump-{version[:2]}", odoo_version=version,
+            )
+            error, = self._restore(instance).parse_results(self._refused("needs-zip"))
+            self.assertTrue(error.startswith(
+                "The file is a pg_dump archive, and only a ZIP can be restored."
+                " Restore a ZIP with dump.sql, in plain SQL, at its top and the"
+                " filestore folder beside it. Nothing was restored:"
+            ))
 
     def test_a_move_s_archive_is_not_read_twice(self):
         self.instance.sudo().move_target_host_id = self.host
         words, _labels = self._verify(self._restore(as_move=True))
-        self.assertEqual(words[-1], "move")
+        self.assertEqual(words[-2], "move")
 
 
 class TestAFailedRestoreSaysWhatIsLeft(RestoreFixture, TransactionCase):
@@ -1237,6 +1297,210 @@ class TestAFailedRestoreSaysWhatIsLeft(RestoreFixture, TransactionCase):
             self.assertEqual(lines, [
                 f"✗ 'Restore database' exited with status {status}",
             ])
+
+    _WHOLE = {
+        "disk": "The server's disk filled up while the backup was loading, and"
+                " not all of it could be loaded. Free up space on the server or"
+                " enlarge its disk, then restore again.",
+        "odoo": "The backup was loaded, but it holds no Odoo database that can"
+                " be used: its table of modules (ir_module_module) is missing"
+                " or empty. Make the backup again at its source, then restore"
+                " it.",
+        "names": "The backup could not be loaded whole on this database server,"
+                 " so none of it was kept. Statements that failed: %(names)s."
+                 " The same file will fail again: fix this at its source and"
+                 " make the backup again.",
+        "no_names": "The backup could not be loaded whole on this database"
+                    " server, so none of it was kept. The same file will fail"
+                    " again: fix this at its source and make the backup again.",
+        "extensions": "This server could not create the extensions"
+                      " %(extensions)s. If the database does not use them,"
+                      " remove them at its source (DROP EXTENSION) and make the"
+                      " backup again. If it does use them, it cannot be"
+                      " restored here.",
+        "unread": "It could not be checked that the backup was loaded whole, so"
+                  " none of it was kept. Restore again.",
+    }
+
+    def _refused_load(self, *failed, disk="ok", odoo="ok", log="ok", count=None,
+                      left="none", status=76):
+        """The results of a load ``restore.sh`` refused, or that failed.
+
+        :param failed: what follows ``load failed: ``, a line each
+        :param count: the statements that failed, those lines by default
+        """
+        said = ["noise", *(f"[incubacloud] load failed: {line}" for line in failed)]
+        said.append(
+            f"[incubacloud] load refused: disk={disk}; odoo={odoo}; log={log};"
+            f" failed={len(failed) if count is None else count}",
+        )
+        if left:
+            said.append(f"[incubacloud] left: {left}")
+        said.append("[incubacloud] ERROR: The archive was not loaded whole.")
+        return {
+            "Stop Odoo service": {"exit_status": 0, "stdout": ""},
+            "Restore database": {
+                "exit_status": status, "stdout": "\n".join(said) + "\n",
+            },
+        }
+
+    def test_why_a_load_was_refused_goes_before_what_is_left(self):
+        failed = ("CREATE TABLE public.t: an error",)
+        for instance in (self.production, self.instance):
+            for left, rest in self._TEXTS.items():
+                for why, found in (
+                    ("disk", {"disk": "full"}),
+                    ("odoo", {"odoo": "none"}),
+                    ("unread", {"log": "unread"}),
+                    ("unread", {"odoo": "unread"}),
+                ):
+                    with self.subTest(left=left, why=found, instance=instance.name):
+                        lines = self._say(
+                            self._executor(instance),
+                            self._refused_load(*failed, left=left, **found),
+                        )
+                        self.assertEqual(lines, [f"✗ {self._WHOLE[why]} {rest}"])
+                        self.assertEqual(instance.status, "error")
+
+    def test_the_disk_is_said_before_any_other_reason(self):
+        error, = self._executor().parse_results(self._refused_load(
+            "CREATE EXTENSION IF NOT EXISTS postgis: no", disk="full",
+            odoo="none", log="unread",
+        ))
+        self.assertEqual(error, f"{self._WHOLE['disk']} {self._TEXTS['none']}")
+
+    def test_a_load_that_failed_for_the_disk_says_so(self):
+        results = self._loaded("none")
+        results["Restore database"]["stdout"] = (
+            "[incubacloud] load refused: disk=full\n"
+            + results["Restore database"]["stdout"]
+        )
+        error, = self._executor().parse_results(results)
+        self.assertEqual(error, f"{self._WHOLE['disk']} {self._TEXTS['none']}")
+
+    def _error(self, *failed, **found):
+        """The error of a load refused for *failed*, without what is left."""
+        error, = self._executor().parse_results(self._refused_load(*failed, **found))
+        rest = f" {self._TEXTS['none']}"
+        self.assertTrue(error.endswith(rest))
+        return error.removesuffix(rest)
+
+    def test_the_statements_that_failed_are_named(self):
+        self.assertEqual(
+            self._error(
+                'CREATE TABLE public."Tabla: rara": type "x" does not exist',
+                'COPY public."Tabla: rara"',
+                "ALTER TABLE ONLY public.t: an error", "ALTER TABLE ONLY public.t: another",
+                "SELECT pg_catalog.setval",
+            ),
+            self._WHOLE["names"] % {"names": (
+                'CREATE TABLE public."Tabla: rara", COPY public."Tabla: rara",'
+                " ALTER TABLE ONLY public.t, SELECT pg_catalog.setval"
+            )},
+        )
+
+    def test_ten_statements_are_named_and_the_rest_counted(self):
+        names = [f"CREATE TABLE public.t{n}" for n in range(20)]
+        shown = ", ".join(names[:10])
+        lines = [f"{name}: no" for name in names]
+        self.assertEqual(
+            self._error(*lines, count=25),
+            self._WHOLE["names"] % {"names": f"{shown} and 15 more"},
+        )
+        self.assertEqual(
+            self._error(*lines[:10]), self._WHOLE["names"] % {"names": shown},
+        )
+
+    def test_a_load_whose_statements_have_no_name_names_none(self):
+        self.assertEqual(self._error(count=3), self._WHOLE["no_names"])
+
+    def test_the_extensions_the_server_has_not_are_named_after(self):
+        names = (
+            "CREATE EXTENSION IF NOT EXISTS postgis",
+            'CREATE EXTENSION IF NOT EXISTS "uuid-ossp"',
+            "COPY public.spatial_ref_sys",
+        )
+        self.assertEqual(
+            self._error(f"{names[0]}: not available", f"{names[1]}: no", names[2]),
+            self._WHOLE["names"] % {"names": ", ".join(names)} + " "
+            + self._WHOLE["extensions"] % {"extensions": 'postgis, "uuid-ossp"'},
+        )
+
+    def test_a_name_of_the_archive_is_text(self):
+        """It comes from a file of somebody else's: never HTML, nor a control
+        character, nor longer than 200."""
+        error = self._error(
+            'CREATE TABLE "<img src=x onerror=alert(1)>%(x)s %s": an error',
+            'COPY public."a\u202eb\x1b[31m"',
+            f'COPY "{"z" * 300}"',
+        )
+        self.assertIs(type(error), str)
+        self.assertIn('CREATE TABLE "<img src=x onerror=alert(1)>%(x)s %s", ', error)
+        self.assertIn('COPY public."ab[31m", ', error)
+        self.assertIn(f'COPY "{"z" * 194}. ', error)
+
+    def test_a_production_is_told_its_backup_after_a_refused_load(self):
+        backup = self._backup("chain:left")
+        lines = self._say(
+            self._executor(chain="chain:left"),
+            self._refused_load("CREATE TABLE public.t: an error"),
+        )
+        self.assertEqual(lines[1:], [
+            f"The backup taken before this restore (job {backup.id}) holds the"
+            " database as it was: restore it from the Backups tab.",
+        ])
+
+    def test_a_move_that_did_not_load_whole_says_why_before_its_error(self):
+        self._backup("chain:left")
+        self.production.sudo().move_target_host_id = self.host
+        names = {"names": "CREATE TABLE public.t"}
+        for status, found, why, rest in (
+            (76, {}, self._WHOLE["names"] % names, "The archive was not loaded whole."),
+            (1, {"disk": "full"}, self._WHOLE["disk"],
+             "'Restore database' exited with status 1"),
+        ):
+            lines = self._say(
+                self._executor(chain="chain:left", as_move=True),
+                self._refused_load(
+                    "CREATE TABLE public.t: an error", left=None, status=status,
+                    **found,
+                ),
+            )
+            self.assertEqual(lines, [f"✗ {why} {rest}"])
+
+    def test_a_restore_that_ended_well_says_nothing_of_what_it_ignored(self):
+        self.assertEqual(self._executor().parse_results({"Restore database": {
+            "exit_status": 0,
+            "stdout": "[incubacloud] load ignored: 225 (owner 4, privileges 221)\n",
+        }}), [])
+
+    def test_why_a_load_was_refused_is_in_spanish(self):
+        catalogue = {
+            entry.msgid: entry.msgstr
+            for entry in polib.pofile(file_path("incubacloud/i18n/es.po"))
+            if not entry.fuzzy
+        }
+        for text in (*self._WHOLE.values(), "%(names)s and %(more)s more"):
+            with self.subTest(text=text):
+                self.assertTrue(catalogue.get(text))
+        self.env["res.lang"]._activate_lang("es_ES")
+        executor = self._executor()
+        executor.env = executor.env(
+            context=executor.env.context | {"lang": "es_ES"},
+        )
+        error, = executor.parse_results(self._refused_load(
+            "CREATE EXTENSION IF NOT EXISTS postgis: no", count=3,
+        ))
+        self.assertTrue(error.startswith(
+            "La copia no se pudo cargar entera en este servidor de base de"
+            " datos, así que no se ha conservado nada de ella. Órdenes que"
+            " fallaron: CREATE EXTENSION IF NOT EXISTS postgis y 2 más. Con el"
+            " mismo archivo volverá a pasar: corríjalo en el origen y haga de"
+            " nuevo la copia. Este servidor no pudo crear las extensiones"
+            " postgis. Si la base de datos no las usa, quítelas en el origen"
+            " (DROP EXTENSION) y haga de nuevo la copia. Si las usa, no se puede"
+            " restaurar aquí. "
+        ), error)
 
     def _cut(self, ran, running, cancelled=False, **payload):
         """End a restore whose *running* step was cut, *ran* done before.

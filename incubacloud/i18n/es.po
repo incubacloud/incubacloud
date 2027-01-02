@@ -34847,13 +34847,25 @@ msgstr ""
 #. odoo-python
 #: code:addons/incubacloud/models/restore_instance_executor.py:0
 msgid ""
-"The backup was made by a version of PostgreSQL newer than this instance "
-"reads. Restore a ZIP with dump.sql, in plain SQL, at its top and the "
-"filestore folder beside it."
+"The backup was made on PostgreSQL 18 or later, and this instance runs "
+"PostgreSQL %(version)s, which cannot create some of Odoo's own tables from "
+"it. Restore it into an instance that runs PostgreSQL 18."
 msgstr ""
-"La copia se hizo con una versión de PostgreSQL más nueva que las que lee "
-"esta instancia. Restaure un ZIP con dump.sql, en SQL plano, en su raíz y la"
-" carpeta filestore a su lado."
+"La copia se hizo en PostgreSQL 18 o posterior y esta instancia usa "
+"PostgreSQL %(version)s, que no puede crear con ella algunas tablas propias "
+"de Odoo. Restáurela en una instancia con PostgreSQL 18."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/restore_instance_executor.py:0
+msgid ""
+"This backup includes commands that create its own database (pg_dump's "
+"--create option), and here IncubaCloud creates the database. Make the backup "
+"again without that option and restore it."
+msgstr ""
+"Esta copia incluye órdenes para crear su propia base de datos (opción "
+"--create de pg_dump), y aquí la base la crea IncubaCloud. Haga de nuevo la "
+"copia sin esa opción y restáurela."
 
 #. module: incubacloud
 #. odoo-python
@@ -34870,12 +34882,11 @@ msgstr ""
 #. odoo-python
 #: code:addons/incubacloud/models/restore_instance_executor.py:0
 msgid ""
-"The file is a pg_dump archive, and this version of Odoo only loads a ZIP. "
-"Restore a ZIP with dump.sql, in plain SQL, at its top and the filestore "
-"folder beside it."
+"The file is a pg_dump archive, and only a ZIP can be restored. Restore a ZIP"
+" with dump.sql, in plain SQL, at its top and the filestore folder beside it."
 msgstr ""
-"El archivo es una copia de pg_dump y esta versión de Odoo solo carga un "
-"ZIP. Restaure un ZIP con dump.sql, en SQL plano, en su raíz y la carpeta "
+"El archivo es una copia de pg_dump y solo se puede restaurar un ZIP. "
+"Restaure un ZIP con dump.sql, en SQL plano, en su raíz y la carpeta "
 "filestore a su lado."
 
 #. module: incubacloud
@@ -34984,6 +34995,47 @@ msgstr ""
 #. module: incubacloud
 #. odoo-python
 #: code:addons/incubacloud/models/_restore_left.py:0
+msgid "%(names)s and %(more)s more"
+msgstr "%(names)s y %(more)s más"
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/_restore_left.py:0
+msgid ""
+"It could not be checked that the backup was loaded whole, so none of it was "
+"kept. Restore again."
+msgstr ""
+"No se pudo comprobar que la copia se cargara entera, así que no se ha "
+"conservado nada de ella. Restaure de nuevo."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/_restore_left.py:0
+msgid ""
+"The backup could not be loaded whole on this database server, so none of it "
+"was kept. Statements that failed: %(names)s. The same file will fail again: "
+"fix this at its source and make the backup again."
+msgstr ""
+"La copia no se pudo cargar entera en este servidor de base de datos, así que"
+" no se ha conservado nada de ella. Órdenes que fallaron: %(names)s. Con el "
+"mismo archivo volverá a pasar: corríjalo en el origen y haga de nuevo la "
+"copia."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/_restore_left.py:0
+msgid ""
+"The backup could not be loaded whole on this database server, so none of it "
+"was kept. The same file will fail again: fix this at its source and make the"
+" backup again."
+msgstr ""
+"La copia no se pudo cargar entera en este servidor de base de datos, así que"
+" no se ha conservado nada de ella. Con el mismo archivo volverá a pasar: "
+"corríjalo en el origen y haga de nuevo la copia."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/_restore_left.py:0
 msgid ""
 "The restore failed before the instance's database was replaced: the instance"
 " keeps the database it had. Odoo was left stopped: start the instance."
@@ -35012,6 +35064,42 @@ msgid ""
 msgstr ""
 "La copia hecha antes de esta restauración (trabajo %(job)s) guarda la base "
 "de datos como estaba: restáurela desde la pestaña Copias de seguridad."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/_restore_left.py:0
+msgid ""
+"The backup was loaded, but it holds no Odoo database that can be used: its "
+"table of modules (ir_module_module) is missing or empty. Make the backup "
+"again at its source, then restore it."
+msgstr ""
+"La copia se ha cargado, pero no contiene una base de datos de Odoo que se "
+"pueda usar: falta su tabla de módulos (ir_module_module) o está vacía. Haga "
+"de nuevo la copia en su origen y restáurela."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/_restore_left.py:0
+msgid ""
+"The server's disk filled up while the backup was loading, and not all of it "
+"could be loaded. Free up space on the server or enlarge its disk, then "
+"restore again."
+msgstr ""
+"El disco del servidor se llenó mientras se cargaba la copia y no se pudo "
+"cargar entera. Libere espacio en el servidor o amplíe su disco y restaure de"
+" nuevo."
+
+#. module: incubacloud
+#. odoo-python
+#: code:addons/incubacloud/models/_restore_left.py:0
+msgid ""
+"This server could not create the extensions %(extensions)s. If the database "
+"does not use them, remove them at its source (DROP EXTENSION) and make the "
+"backup again. If it does use them, it cannot be restored here."
+msgstr ""
+"Este servidor no pudo crear las extensiones %(extensions)s. Si la base de "
+"datos no las usa, quítelas en el origen (DROP EXTENSION) y haga de nuevo la "
+"copia. Si las usa, no se puede restaurar aquí."
 
 #. module: incubacloud
 #. odoo-python
